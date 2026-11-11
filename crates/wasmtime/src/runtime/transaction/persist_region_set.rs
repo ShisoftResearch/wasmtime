@@ -550,6 +550,42 @@ impl<R> TxDurableLogBackend for MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    fn prepare_gc_direct_records(
+        &mut self,
+        preparation: &PreparationExclusion,
+        lengths: &[usize],
+    ) -> Result<super::persist::direct_append::DirectRecordBatch> {
+        ensure!(self.regions.len() == 1, "moving GC requires one native region");
+        TxDurableLogBackend::prepare_gc_direct_records(&mut self.regions[0], preparation, lengths)
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    fn prepare_direct_records(
+        &mut self,
+        stream: u32,
+        lengths: &[usize],
+    ) -> Result<super::persist::direct_append::DirectRecordBatch> {
+        ensure!(
+            self.regions.len() == 1,
+            "direct reservations require a single native region"
+        );
+        TxDurableLogBackend::prepare_direct_records(&mut self.regions[0], stream, lengths)
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    fn write_direct_records(
+        &mut self,
+        batch: super::persist::direct_append::DirectRecordBatch,
+        records: &[Vec<u8>],
+    ) -> Result<Vec<DurableDataRecordPointer>> {
+        ensure!(
+            self.regions.len() == 1,
+            "direct reservations require a single native region"
+        );
+        TxDurableLogBackend::write_direct_records(&mut self.regions[0], batch, records)
+    }
+
     fn gc_global_block(&self, region: u32, block: u32) -> Result<u32> {
         let target = self
             .regions
@@ -1675,6 +1711,18 @@ mod tests {
         }
     }
 
+    fn without_durable_io<T>(action: impl FnOnce() -> T) -> T {
+        use crate::runtime::vm::block_region::io_measurement;
+        let _run = io_measurement::begin();
+        let result = action();
+        let io = io_measurement::snapshot();
+        assert_eq!(io.write_attempted_calls, 0);
+        assert_eq!(io.flush_attempted_calls, 0);
+        assert_eq!(io.fence_data_attempted_calls, 0);
+        assert_eq!(io.fence_all_attempted_calls, 0);
+        result
+    }
+
     fn test_layout() -> PersistentTypeLayout {
         PersistentTypeLayout::Struct {
             id: TypeLayoutId::new(112).unwrap(),
@@ -1717,23 +1765,26 @@ mod tests {
         let mut log = TxDurableLog::with_backend(backend);
         let layout = test_layout();
         log.ensure_type_layout(&layout).unwrap();
-        let publication = test_publication(layout.id().get());
+        let publication = PendingPublication::tmemory_size(None, 0, 7, 9).unwrap();
+        let mut fixture = super::super::persist::test_support::PublicationFixture::default();
+        let binding = fixture.bind(&log, 12).unwrap();
+        let stream = binding.stream_id();
 
         let marker = {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new(&mut sink, 12, 12);
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new(&mut sink, stream, 12);
             publisher
                 .publish_object_publication_before_commit(&publication)
                 .unwrap()
         };
         {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new(&mut sink, 12, 12);
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new(&mut sink, stream, 12);
             publisher.publish_commit_lp(marker).unwrap();
         }
 
-        assert!(log.log_entries_for_region_for_test(0, 12).is_empty());
-        let entries = log.log_entries_for_region_for_test(1, 12);
+        assert!(log.log_entries_for_region_for_test(0, stream).is_empty());
+        let entries = log.log_entries_for_region_for_test(1, stream);
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].role().unwrap(), TxLogEntryRole::TObjectPub);
         assert_eq!(entries[0].tx_meta & 1, 1);
@@ -1774,14 +1825,12 @@ mod tests {
         let backend =
             MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::Pinned(2)).unwrap();
         let mut log = TxDurableLog::with_backend(backend);
-        let publication = test_publication(test_layout().id().get());
-        let err = {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new(&mut sink, 12, 12);
-            publisher
-                .publish_object_publication_before_commit(&publication)
-                .unwrap_err()
-        };
+        let runtime = crate::runtime::transaction::TransactionRegionRuntime::default();
+        let err = without_durable_io(|| log.prepare_publication_target(&runtime).unwrap_err());
+        for region in 0..2 {
+            assert!(log.log_entries_for_region_for_test(region, 12).is_empty());
+        }
+        assert!(runtime.begin_persistent_gc().is_ok());
 
         assert!(err.to_string().contains("out of bounds"));
     }
@@ -1793,14 +1842,12 @@ mod tests {
                 .unwrap();
         let _owner = scoped_thread_owned_region_owner_for_test(backend.backend_id_for_test(), None);
         let mut log = TxDurableLog::with_backend(backend);
-        let publication = test_publication(test_layout().id().get());
-        let err = {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new(&mut sink, 12, 12);
-            publisher
-                .publish_object_publication_before_commit(&publication)
-                .unwrap_err()
-        };
+        let runtime = crate::runtime::transaction::TransactionRegionRuntime::default();
+        let err = without_durable_io(|| log.prepare_publication_target(&runtime).unwrap_err());
+        for region in 0..2 {
+            assert!(log.log_entries_for_region_for_test(region, 12).is_empty());
+        }
+        assert!(runtime.begin_persistent_gc().is_ok());
 
         assert!(
             err.to_string()
@@ -1818,23 +1865,26 @@ mod tests {
         let mut log = TxDurableLog::with_backend(backend);
         let layout = test_layout();
         log.ensure_type_layout(&layout).unwrap();
-        let publication = test_publication(layout.id().get());
+        let publication = PendingPublication::tmemory_size(None, 0, 7, 9).unwrap();
+        let mut fixture = super::super::persist::test_support::PublicationFixture::default();
+        let binding = fixture.bind(&log, 12).unwrap();
+        let stream = binding.stream_id();
 
         let marker = {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new(&mut sink, 12, 12);
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new(&mut sink, stream, 12);
             publisher
                 .publish_object_publication_before_commit(&publication)
                 .unwrap()
         };
         {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new(&mut sink, 12, 12);
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new(&mut sink, stream, 12);
             publisher.publish_commit_lp(marker).unwrap();
         }
 
-        assert!(log.log_entries_for_region_for_test(0, 12).is_empty());
-        let entries = log.log_entries_for_region_for_test(1, 12);
+        assert!(log.log_entries_for_region_for_test(0, stream).is_empty());
+        let entries = log.log_entries_for_region_for_test(1, stream);
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].role().unwrap(), TxLogEntryRole::TObjectPub);
         assert_eq!(entries[0].tx_meta & 1, 1);
@@ -1913,14 +1963,12 @@ mod tests {
             MultiRegionDurableLogBackend::new_for_test(2, 32, RegionSelection::ThreadOwned)
                 .unwrap();
         let mut log = TxDurableLog::with_backend(backend);
-        let publication = test_publication(test_layout().id().get());
-        let err = {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new(&mut sink, 12, 12);
-            publisher
-                .publish_object_publication_before_commit(&publication)
-                .unwrap_err()
-        };
+        let runtime = crate::runtime::transaction::TransactionRegionRuntime::default();
+        let err = without_durable_io(|| log.prepare_publication_target(&runtime).unwrap_err());
+        for region in 0..2 {
+            assert!(log.log_entries_for_region_for_test(region, 12).is_empty());
+        }
+        assert!(runtime.begin_persistent_gc().is_ok());
 
         assert!(
             err.to_string()
@@ -1952,7 +2000,8 @@ mod tests {
             last_recovery_timing: Mutex::new(None),
         };
         let mut log = TxDurableLog::with_backend(backend);
-        let publication = test_publication(test_layout().id().get());
+        // This RecordingRegion models flush routing, not native graph allocation.
+        let publication = PendingPublication::tmemory_size(None, 0, 7, 9).unwrap();
 
         let marker = {
             let mut sink = log.stream_sink(12);
@@ -2123,6 +2172,15 @@ mod tests {
             &ObjectPayload::Struct(vec![ObjectValue::I32(22)]),
         )
         .unwrap();
+        #[cfg(feature = "transaction-address-offset")]
+        let expected_record = {
+            let mut bytes = expected_record;
+            let mut header =
+                crate::runtime::transaction::TxObjectHeader::read_from_prefix(&bytes).unwrap();
+            header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG;
+            bytes[..core::mem::size_of_val(&header)].copy_from_slice(&header.as_bytes());
+            bytes
+        };
         let publication_v1 = PendingPublication::persistent_object(
             PackedGranuleDomain::TStruct,
             41,
@@ -2142,7 +2200,13 @@ mod tests {
             41,
             8,
             layout.id().get(),
-            expected_record.clone(),
+            encode_object_record_for_test(
+                41,
+                8,
+                layout.id().get(),
+                &ObjectPayload::Struct(vec![ObjectValue::I32(22)]),
+            )
+            .unwrap(),
         )
         .unwrap();
 
@@ -2156,7 +2220,11 @@ mod tests {
             .unwrap();
 
         append_committed_publication_to_region_log(
-            &mut backend.regions[0],
+            &mut backend.regions[if cfg!(feature = "transaction-address-offset") {
+                1
+            } else {
+                0
+            }],
             30,
             &PendingPublication::persistent_global_root(0, 1, [Some(41)]).unwrap(),
         )
@@ -2221,17 +2289,36 @@ mod tests {
         )
         .unwrap();
 
-        // Roots in each region name the object owned by the other region.
+        // Table roots cross regions. Offset roots stay within their native address scope;
+        // both regions still participate in recovery and worker planning.
         append_committed_publication_to_region_log(
             &mut backend.regions[0],
             30,
-            &PendingPublication::persistent_global_root(0, 1, [Some(99)]).unwrap(),
+            &PendingPublication::persistent_global_root(
+                0,
+                1,
+                [Some(if cfg!(feature = "transaction-address-offset") {
+                    41
+                } else {
+                    99
+                })],
+            )
+            .unwrap(),
         )
         .unwrap();
         append_committed_publication_to_region_log(
             &mut backend.regions[1],
             31,
-            &PendingPublication::persistent_global_root(1, 1, [Some(41)]).unwrap(),
+            &PendingPublication::persistent_global_root(
+                1,
+                1,
+                [Some(if cfg!(feature = "transaction-address-offset") {
+                    99
+                } else {
+                    41
+                })],
+            )
+            .unwrap(),
         )
         .unwrap();
 
@@ -2272,23 +2359,20 @@ mod tests {
     where
         R: DurableRegionStorage,
     {
-        let record = super::super::persist::encode_data_record(publication)?;
-        let pointer = TxDurableLogBackend::append_data_record(
-            region,
-            stream_id,
-            DurableDataStream::ObjectPublication,
-            &record,
-        )?;
-        let entry = TMemory::publication_log_entry(
-            publication.logical_id,
-            publication.version,
-            stream_id << 1,
-            pointer.data_block,
-            pointer.data_offset,
-            pointer.data_block_generation,
-            true,
-        )?;
-        TxDurableLogBackend::append_log_entry(region, stream_id, entry)?;
-        Ok(pointer)
+        let markers =
+            super::super::persist::test_support::publish_raw_region_publications_for_test(
+                region,
+                stream_id,
+                stream_id,
+                core::slice::from_ref(publication),
+            )?;
+        let marker = markers[0];
+        Ok(DurableDataRecordPointer {
+            chunk_start_block: marker.chunk_start_block,
+            data_block: marker.data_block,
+            data_offset: marker.data_offset,
+            data_block_generation: marker.data_block_generation,
+            durable_region_index: marker.durable_region_index,
+        })
     }
 }

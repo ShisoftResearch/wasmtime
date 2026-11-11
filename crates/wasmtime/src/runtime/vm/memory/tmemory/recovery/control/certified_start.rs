@@ -1,7 +1,9 @@
 //! Inactive reader authority for a closed, possibly physically retired prefix.
 //!
 //! This is deliberately not a decoded receipt or a writer's observed cut. The
-//! production constructor accepts only a private selected semantic bundle.
+//! reusable production authority comes only from a complete selected bundle.
+//! Selection may prepare an internal start from its private authenticated claim;
+//! that cursor and its results cannot escape before complete semantic closure.
 //! Runtime recovery activation remains separate; test fixtures have their own
 //! explicit constructor. Neither decoding nor retained-LP validation suffices.
 
@@ -44,10 +46,32 @@ impl CertifiedStreamStart {
         scope: crate::runtime::transaction::persist::gc_control::ControlScope,
         stream: u32,
     ) -> Result<Self> {
-        use crate::runtime::transaction::persist::gc_control::ControlResume;
         let cut = bundle
             .cut_for_start(scope, stream)?
             .context("genesis grants no prefix authority")?;
+        Self::from_cut(bundle.id(), scope, stream, cut)
+    }
+
+    /// Internal preparation claim: this start remains private to selection
+    /// until the whole semantic closure succeeds. It is never a bundle proof.
+    pub(in crate::runtime::vm::memory::tmemory::recovery) fn from_selection(
+        claim: &super::semantic::selection::SelectionReplayClaim,
+    ) -> Result<Self> {
+        Self::from_cut(
+            claim.id(),
+            claim.cut().scope,
+            claim.cut().stream,
+            claim.cut(),
+        )
+    }
+
+    fn from_cut(
+        id: crate::runtime::transaction::persist::gc_control::ControlBatchId,
+        scope: crate::runtime::transaction::persist::gc_control::ControlScope,
+        stream: u32,
+        cut: &crate::runtime::transaction::persist::gc_control::ControlCut,
+    ) -> Result<Self> {
+        use crate::runtime::transaction::persist::gc_control::ControlResume;
         let closed = ClosedLogPosition {
             incarnation_high: scope.incarnation_high,
             incarnation_low: scope.incarnation_low,
@@ -81,8 +105,8 @@ impl CertifiedStreamStart {
         };
         let value = Self {
             closed,
-            seal_serial: bundle.id().serial,
-            capture_nonce: bundle.id().nonce,
+            seal_serial: id.serial,
+            capture_nonce: id.nonce,
             resume,
         };
         value.validate_shape()?;
@@ -103,14 +127,24 @@ impl CertifiedStreamStart {
         view: &BlockRegionBackendView<'_>,
         region: u32,
     ) -> Result<()> {
+        self.validate_scope_parts(view.storage_incarnation()?, view.block_size(), region)
+    }
+
+    /// Fixed facts decoded from the actual region header under the caller's
+    /// stable observation. This validates existing authority; it mints none.
+    pub(crate) fn validate_scope_parts(
+        self,
+        incarnation: super::super::super::durable_log::StorageIncarnation,
+        block_size: usize,
+        region: u32,
+    ) -> Result<()> {
         self.validate_shape()?;
         ensure!(
             self.closed.region == region
-                && self.closed.replay_position().incarnation == view.storage_incarnation()?,
+                && self.closed.replay_position().incarnation == incarnation,
             "certified replay storage scope mismatch"
         );
-        let capacity = view
-            .block_size()
+        let capacity = block_size
             .checked_sub(size_of::<super::super::super::durable_log::LogBlockHeader>())
             .context("certified replay block is smaller than its log header")?
             / size_of::<TxLogEntry>();
@@ -223,7 +257,16 @@ impl CertifiedPrefixStart {
         view: &BlockRegionBackendView<'_>,
         region: u32,
     ) -> Result<()> {
-        let inc = view.storage_incarnation()?;
+        self.validate_scope_parts(view.storage_incarnation()?, view.block_size(), region)
+    }
+
+    /// Validate already certified prefix authority against decoded region facts.
+    pub(crate) fn validate_scope_parts(
+        &self,
+        inc: super::super::super::durable_log::StorageIncarnation,
+        _block_size: usize,
+        region: u32,
+    ) -> Result<()> {
         ensure!(
             region == self.scope.region
                 && inc.high == self.scope.incarnation_high

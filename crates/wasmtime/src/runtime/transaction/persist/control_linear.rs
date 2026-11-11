@@ -7,17 +7,13 @@ use crate::runtime::transaction::region_runtime::{
     PersistentGcRegionPermit, TransactionRegionRuntime,
 };
 use crate::runtime::vm::block_region::{
-    CaptureBarrier, ControlPhysicalInventory, ValidatedControlBundle,
+    CaptureBarrier, CaptureReadObservation, ControlPhysicalInventory, ValidatedControlBundle,
 };
 use gc_control::{CapturedEndpoint, ControlScope};
-use sha2::{Digest, Sha256};
 
 #[derive(Debug)]
 pub(crate) struct ReconciledLinearCapture {
-    owner: Arc<StorageExecutionOwner>,
-    backings: Vec<StorageCoordinationKey>,
-    revisions: Vec<crate::runtime::vm::block_region::AppendPolicyRevision>,
-    metadata_digest: [u8; 32],
+    observation: CaptureReadObservation,
     endpoints: BTreeMap<(ControlScope, u32), CapturedEndpoint>,
     _linear_pins: Vec<Arc<StorageBackingPin>>,
     rollback_bytes: u64,
@@ -33,24 +29,9 @@ impl ReconciledLinearCapture {
         barrier: &CaptureBarrier<'_>,
         reader: &GcPageReader,
     ) -> Result<()> {
-        barrier.validate_reader(reader)?;
-        let (digest, backings) = metadata_stamp(reader)?;
-        ensure!(
-            digest == self.metadata_digest && backings == self.backings,
-            "linear reconciliation capture metadata changed"
-        );
-        ensure!(
-            self.revisions.len() == reader.region_count()? as usize,
-            "linear reconciliation cohort changed"
-        );
-        for (region, revision) in self.revisions.iter().enumerate() {
-            ensure!(
-                barrier.revision(region as u32)? == *revision,
-                "linear reconciliation authority revision changed"
-            );
-            self.owner.validate(&self.backings[region])?;
-        }
-        Ok(())
+        // The exact live capture excludes native metadata writers. Preparation
+        // or registration permanently ends this read phase, even on I/O error.
+        self.observation.validate(barrier, reader)
     }
 
     pub(crate) fn validate_application_endpoint(
@@ -81,16 +62,19 @@ impl TxDurableLog {
         runtime.validate_capture_admission(permit)?;
         runtime.ensure_quiescent_cleaner_admission()?;
         let reader = self.gc_page_reader()?;
-        barrier.validate_reader(&reader)?;
+        let observation = barrier.read_observation(&reader)?;
         let owner = runtime.storage_execution_owner()?;
-        let (metadata_digest, backings) = metadata_stamp(&reader)?;
-        for backing in &backings {
-            owner.validate(backing)?;
-        }
+        let mut backings = Vec::new();
         let selected = ValidatedControlBundle::read_selected(&reader, 0)?;
         let mut endpoints = BTreeMap::new();
         for region in 0..reader.region_count()? {
             reader.with_region_view(region, |view| {
+                let backing = view
+                    .mapped_region_source()
+                    .context("linear capture lacks mapped backing")?
+                    .storage_coordination_key()?;
+                owner.validate(&backing)?;
+                backings.push(backing);
                 let inventory = ControlPhysicalInventory::scan(view, region)?;
                 let mut streams = inventory
                     .streams
@@ -143,14 +127,8 @@ impl TxDurableLog {
         } else {
             (Vec::new(), 0)
         };
-        let revisions = (0..reader.region_count()?)
-            .map(|r| barrier.revision(r))
-            .collect::<Result<Vec<_>>>()?;
         let proof = ReconciledLinearCapture {
-            owner,
-            backings,
-            revisions,
-            metadata_digest,
+            observation,
             endpoints,
             _linear_pins: linear_pins,
             rollback_bytes,
@@ -158,59 +136,6 @@ impl TxDurableLog {
         proof.validate(barrier, &reader)?;
         Ok(proof)
     }
-}
-
-/// Hash only the authenticated metadata view, not historical object bodies.
-/// This is an explicit synchronous O(metadata) validation pass; no fixed memory
-/// cap or spill file is introduced, and it performs no persistent writes.
-fn metadata_stamp(reader: &GcPageReader) -> Result<([u8; 32], Vec<StorageCoordinationKey>)> {
-    let mut digest = Sha256::new();
-    let mut backings = Vec::new();
-    for region in 0..reader.region_count()? {
-        reader.with_region_view(region, |view| {
-            let source = view
-                .mapped_region_source()
-                .context("linear capture lacks mapped backing")?;
-            backings.push(source.storage_coordination_key()?);
-            let inventory = ControlPhysicalInventory::scan(view, region)?;
-            digest.update(region.to_le_bytes());
-            digest.update(inventory.scope.incarnation_high.to_le_bytes());
-            digest.update(inventory.scope.incarnation_low.to_le_bytes());
-            for block in 0..view.num_blocks() {
-                digest.update(view.block_meta(u32::try_from(block)?)?.as_bytes());
-            }
-            for (stream, physical) in inventory.streams {
-                digest.update(stream.to_le_bytes());
-                for log in physical.logs {
-                    let header = view.log_block_header(log.block)?;
-                    digest.update(header.as_bytes());
-                    for ordinal in 0..header.entry_count {
-                        let entry = view.log_block_entry(log.block, ordinal)?;
-                        digest.update(entry.logical_id.to_le_bytes());
-                        for n in [
-                            entry.version,
-                            entry.tx_meta,
-                            entry.data_block,
-                            entry.data_offset,
-                            entry.crc32,
-                            entry.entry_meta,
-                        ] {
-                            digest.update(n.to_le_bytes());
-                        }
-                    }
-                }
-                for (_, (block, _)) in physical
-                    .object_chunks
-                    .into_iter()
-                    .chain(physical.undo_chunks)
-                {
-                    digest.update(view.data_chunk_header(block)?.as_bytes());
-                }
-            }
-            Ok(())
-        })?;
-    }
-    Ok((digest.finalize().into(), backings))
 }
 
 #[cfg(all(test, unix))]

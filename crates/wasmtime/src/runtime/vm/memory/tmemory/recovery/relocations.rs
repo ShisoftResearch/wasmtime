@@ -13,6 +13,9 @@ use crate::runtime::transaction::persist::{
 use crate::runtime::vm::pack_object_granule_id;
 use core::sync::atomic::{AtomicBool, Ordering};
 
+mod canonical;
+pub(crate) use canonical::CanonicalCandidateCursor;
+
 /// Publication authority is either a retained ordinary LP or a genuine witness
 /// minted by selected-control validation. A physical descriptor is never proof
 /// that an ordinary application transaction committed.

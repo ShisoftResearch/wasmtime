@@ -453,6 +453,25 @@ impl TxLogEntryRole {
 }
 
 impl TxLogEntry {
+    /// Decode the fixed log ABI. CRC and role validation remain the reader's
+    /// responsibility; decoding alone confers no committed authority.
+    pub(crate) fn from_bytes(bytes: impl AsRef<[u8]>) -> Result<Self> {
+        let bytes = bytes.as_ref();
+        ensure!(
+            bytes.len() == core::mem::size_of::<Self>(),
+            "durable tx log entry length mismatch"
+        );
+        Ok(Self {
+            logical_id: u64::from_le_bytes(bytes[0..8].try_into().unwrap()),
+            version: u32::from_le_bytes(bytes[8..12].try_into().unwrap()),
+            tx_meta: u32::from_le_bytes(bytes[12..16].try_into().unwrap()),
+            data_block: u32::from_le_bytes(bytes[16..20].try_into().unwrap()),
+            data_offset: u32::from_le_bytes(bytes[20..24].try_into().unwrap()),
+            crc32: u32::from_le_bytes(bytes[24..28].try_into().unwrap()),
+            entry_meta: u32::from_le_bytes(bytes[28..32].try_into().unwrap()),
+        })
+    }
+
     pub(crate) fn new(
         logical_id: u64,
         version: u32,
@@ -775,12 +794,13 @@ impl RecoveredGcRecord {
         Ok(bytes)
     }
 
-    pub(crate) fn decode(
+    /// Pure fixed-size identity/framing checks, not body or CRC authority.
+    /// Ranged readers must authenticate the actual complete body separately.
+    pub(crate) fn validate_header(
         header: TxDataRecordHeader,
-        payload: &[u8],
-        stream_id: u32,
+        payload_len: usize,
         entry: TxLogEntry,
-    ) -> Result<Self> {
+    ) -> Result<()> {
         ensure!(entry.validate_crc32(), "corrupt GC log entry");
         ensure!(
             entry.role()? == TxLogEntryRole::Gc && header.role()? == TxDataRecordRole::Gc,
@@ -797,9 +817,30 @@ impl RecoveredGcRecord {
             "unsupported GC record encoding"
         );
         ensure!(
-            payload.len() >= 16 && usize::try_from(header.payload_len)? == payload.len(),
+            payload_len >= 16 && usize::try_from(header.payload_len)? == payload_len,
             "invalid GC payload length"
         );
+        Ok(())
+    }
+
+    /// Validate the fixed GC wrapper prefix. This does not authenticate its
+    /// trailing payload or checksum and cannot authorize a recovered record.
+    pub(crate) fn validate_wrapper(prefix: &[u8], stream_id: u32) -> Result<u64> {
+        ensure!(prefix.len() == 12, "invalid GC wrapper prefix length");
+        ensure!(
+            u32::from_le_bytes(prefix[8..12].try_into().unwrap()) == stream_id,
+            "GC record stream identity mismatch"
+        );
+        Ok(u64::from_le_bytes(prefix[..8].try_into().unwrap()))
+    }
+
+    pub(crate) fn decode(
+        header: TxDataRecordHeader,
+        payload: &[u8],
+        stream_id: u32,
+        entry: TxLogEntry,
+    ) -> Result<Self> {
+        Self::validate_header(header, payload.len(), entry)?;
         let checksum_offset = payload.len() - 4;
         let expected = u32::from_le_bytes(payload[checksum_offset..].try_into().unwrap());
         let mut checksum = crc32fast::Hasher::new();
@@ -809,15 +850,12 @@ impl RecoveredGcRecord {
             checksum.finalize() == expected,
             "GC record checksum mismatch"
         );
-        ensure!(
-            u32::from_le_bytes(payload[8..12].try_into().unwrap()) == stream_id,
-            "GC record stream identity mismatch"
-        );
+        let sequence = Self::validate_wrapper(&payload[..12], stream_id)?;
         Ok(Self {
             stream_id,
             txid: header.version,
             epoch: header.logical_id,
-            sequence: u64::from_le_bytes(payload[..8].try_into().unwrap()),
+            sequence,
             payload: payload[12..checksum_offset].to_vec(),
         })
     }

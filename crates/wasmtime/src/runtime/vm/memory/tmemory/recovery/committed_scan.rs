@@ -14,6 +14,13 @@ use super::control::{CertifiedResume, CertifiedStreamStart};
 use super::*;
 use crate::runtime::transaction::persist::gc_control::MaintenanceResume;
 
+mod certified_builder;
+pub(crate) use certified_builder::CertifiedReplayCursorBuilder;
+mod raw;
+pub(crate) use raw::{PhysicalLogEntryCursor, RawClassifiedEntry, RawTransactionCursor};
+mod ranged;
+pub(crate) use ranged::RangedScanProgress;
+
 /// An address at a transaction boundary, not a count or a raw append frontier.
 /// `entry` may equal the block's entry count (the boundary after its last LP).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -41,6 +48,13 @@ pub(crate) trait RecoveryLogIndex {
         region: &BlockRegionBackendView<'_>,
         ordinal: usize,
     ) -> Result<Option<IndexedLogBlock>>;
+
+    /// Resident descriptor lookup with no physical I/O or decoding. Ranged
+    /// readers require this route so adapter header reads cannot escape their
+    /// byte accounting. Storage-backed adapters must stage discovery first.
+    fn resident_block_at(&self, _ordinal: usize) -> Result<Option<IndexedLogBlock>> {
+        bail!("ranged replay requires a resident log index")
+    }
 }
 
 impl RecoveryLogIndex for RecoveredStream {
@@ -158,6 +172,7 @@ pub(crate) struct CommittedStreamCursor {
     initial_certified_start: Option<CertifiedStreamStart>,
     poisoned: bool,
     reject_abandoned: bool,
+    ranged_read: Option<ranged::StagedRead>,
 }
 
 enum ReadResult {
@@ -193,6 +208,7 @@ impl CommittedStreamCursor {
             initial_certified_start: None,
             poisoned: false,
             reject_abandoned: false,
+            ranged_read: None,
         }
     }
 
@@ -235,164 +251,29 @@ impl CommittedStreamCursor {
     /// must enumerate this entire stream, in sequence order, under the same
     /// stable view as subsequent steps. Covered blocks may still be present;
     /// their entries are not read. Index ordinals are resolved here, not granted
-    /// by an unchecked caller offset. This metadata-only setup scans the index;
-    /// it is not an O(1)-work constructor or a proof of index completeness.
+    /// by an unchecked caller offset. This synchronous convenience drains the
+    /// same builder used by cooperative callers.
     pub(crate) fn from_certified_start(
         view: &BlockRegionBackendView<'_>,
         region: u32,
         index: &dyn RecoveryLogIndex,
         start: &CertifiedStreamStart,
     ) -> Result<Self> {
-        start.validate_scope(view, region)?;
-        let cut = start.closed();
-        let first_sequence = match start.resume() {
-            CertifiedResume::RetainedBoundary => cut.block_sequence,
-            CertifiedResume::RequiredTail(first) => first.sequence,
-            CertifiedResume::EmptyFrontier {
-                next_log_sequence, ..
-            } => next_log_sequence,
-        };
-        let mut ordinal = 0usize;
-        let mut first = None;
-        let mut previous = None;
-        while let Some(address) = index.block_at(view, ordinal)? {
-            if let Some(sequence) = previous {
-                ensure!(
-                    address.sequence > sequence,
-                    "certified replay index is not strictly ordered"
-                );
-                if sequence >= first_sequence {
-                    ensure!(
-                        sequence.checked_add(1) == Some(address.sequence),
-                        "certified replay index has an uncovered gap"
-                    );
-                }
-            }
-            validate_certified_block(view, address, cut.stream)?;
-            if address.sequence == cut.block_sequence {
-                ensure!(
-                    address.block == cut.log_block && address.generation == cut.log_generation,
-                    "certified cut block identity mismatch"
-                );
-                if !matches!(start.resume(), CertifiedResume::RetainedBoundary) {
-                    ensure!(
-                        view.log_block_header(address.block)?.entry_count == cut.next_entry,
-                        "certified retired cut block still contains an uncovered tail"
-                    );
-                }
-            }
-            if address.sequence >= first_sequence && first.is_none() {
-                first = Some((ordinal, address));
-            }
-            previous = Some(address.sequence);
-            ordinal = ordinal
-                .checked_add(1)
-                .context("certified replay index ordinal overflow")?;
-        }
-        let entry = match start.resume() {
-            CertifiedResume::RetainedBoundary => cut.next_entry,
-            _ => 0,
-        };
-        if let Some((_, address)) = first {
-            validate_certified_first(*start, address, entry)?;
-            let header = view.log_block_header(address.block)?;
-            ensure!(
-                entry <= header.entry_count,
-                "certified replay boundary exceeds retained tail"
-            );
-        } else {
-            ensure!(
-                matches!(start.resume(), CertifiedResume::EmptyFrontier { .. }),
-                "certified replay required tail is missing"
-            );
-        }
-        let mut cursor = Self::new(cut.replay_position().incarnation, cut.stream);
-        cursor.read.ordinal = first.map_or(ordinal, |(at, _)| at);
-        cursor.read.entry = entry;
-        cursor.safe_position = Some(cut.replay_position());
-        cursor.certified_start = Some(*start);
-        cursor.initial_certified_start = Some(*start);
-        Ok(cursor)
+        let mut builder = CertifiedReplayCursorBuilder::from_start(*start, region);
+        while builder.step(view, index, usize::MAX)?.status == ScanStatus::More {}
+        builder.finish()
     }
 
-    /// Start after an authenticated raw maintenance endpoint. This authority is
-    /// distinct from an application commit boundary: no final LP is invented.
+    /// Synchronous convenience over the same staged prefix validator.
     pub(crate) fn from_certified_prefix(
         view: &BlockRegionBackendView<'_>,
         region: u32,
         index: &dyn RecoveryLogIndex,
         start: &CertifiedPrefixStart,
     ) -> Result<Self> {
-        start.validate_scope(view, region)?;
-        let next = start.endpoint().next_log_sequence;
-        let mut ordinal = 0usize;
-        let mut previous = None;
-        let mut first = None;
-        while let Some(address) = index.block_at(view, ordinal)? {
-            validate_certified_block(view, address, start.stream())?;
-            if let Some(old) = previous {
-                ensure!(
-                    address.sequence > old,
-                    "maintenance replay index is not strictly ordered"
-                );
-                if old >= next {
-                    ensure!(
-                        old.checked_add(1) == Some(address.sequence),
-                        "maintenance replay suffix has a gap"
-                    );
-                }
-            }
-            if let Some(end) = start.endpoint().last_log {
-                if address.sequence == end.sequence {
-                    ensure!(
-                        address.block == end.block
-                            && address.generation == end.generation
-                            && view.log_block_header(address.block)?.entry_count == end.entry,
-                        "retained maintenance endpoint changed"
-                    );
-                }
-            }
-            if address.sequence >= next && first.is_none() {
-                first = Some((ordinal, address));
-            }
-            previous = Some(address.sequence);
-            ordinal = ordinal
-                .checked_add(1)
-                .context("maintenance replay ordinal overflow")?;
-        }
-        match (start.resume(), first) {
-            (MaintenanceResume::RequiredTail(expected), Some((_, actual))) => ensure!(
-                actual.sequence == next
-                    && actual.sequence == expected.sequence
-                    && actual.block == expected.block
-                    && actual.generation == expected.generation
-                    && expected.entry == 0,
-                "maintenance replay required successor changed"
-            ),
-            (MaintenanceResume::RequiredTail(_), None) => {
-                bail!("maintenance replay required successor missing")
-            }
-            (MaintenanceResume::EmptyFrontier, Some((_, actual))) => ensure!(
-                actual.sequence == next,
-                "maintenance replay does not begin at exact sequence floor"
-            ),
-            (MaintenanceResume::EmptyFrontier, None) => {}
-        }
-        let inc = view.storage_incarnation()?;
-        let mut cursor = Self::new(inc, start.stream());
-        cursor.read.ordinal = first.map_or(ordinal, |(at, _)| at);
-        if let Some((_, address)) = first {
-            cursor.initial_boundary = Some(ReplayPosition {
-                incarnation: inc,
-                stream: start.stream(),
-                block: address.block,
-                generation: address.generation,
-                sequence: address.sequence,
-                entry: 0,
-            });
-        }
-        cursor.certified_prefix = Some(start.clone());
-        Ok(cursor)
+        let mut builder = CertifiedReplayCursorBuilder::from_prefix(start.clone(), region);
+        while builder.step(view, index, usize::MAX)?.status == ScanStatus::More {}
+        builder.finish()
     }
 
     /// Actual retained log descriptors from this unused authenticated start,
@@ -513,9 +394,12 @@ impl CommittedStreamCursor {
             }
         }
         if let Some(start) = &self.certified_prefix {
-            start.validate_scope(region, start.scope().region)?;
+            if let Err(error) = start.validate_scope(region, start.scope().region) {
+                self.poisoned = true;
+                return Err(error);
+            }
         }
-        let result = self.step_inner(region, index, operation_budget, emit);
+        let result = self.step_inner(region, index, operation_budget, emit, None);
         if result.is_err() {
             self.poisoned = true;
         }
@@ -528,8 +412,21 @@ impl CommittedStreamCursor {
         index: &dyn RecoveryLogIndex,
         budget: usize,
         emit: &mut dyn FnMut(CommittedScanEvent) -> Result<()>,
+        mut bytes: Option<&mut u64>,
     ) -> Result<ScanProgress> {
         for operation in 0..budget {
+            // Byte exhaustion cannot turn a large work allowance into a spin.
+            // Begin/Commit need no read and may still use the remaining work.
+            if bytes.as_deref().is_some_and(|remaining| *remaining == 0)
+                && self
+                    .emitting
+                    .is_none_or(|output| output.began && output.read != output.end)
+            {
+                return Ok(ScanProgress {
+                    operations: operation,
+                    status: ScanStatus::More,
+                });
+            }
             if let Some(mut output) = self.emitting {
                 if !output.began {
                     emit(CommittedScanEvent::Begin {
@@ -563,7 +460,13 @@ impl CommittedStreamCursor {
                     self.emitting = None;
                     continue;
                 } else {
-                    match self.read_one(region, index, &mut output.read)? {
+                    let Some(result) =
+                        self.read_next(region, index, &mut output.read, bytes.as_deref_mut())?
+                    else {
+                        self.emitting = Some(output);
+                        continue;
+                    };
+                    match result {
                         ReadResult::Entry(entry, position) => {
                             ensure!(
                                 txid(entry) == output.txid,
@@ -603,7 +506,10 @@ impl CommittedStreamCursor {
             }
             let start = self.read;
             let mut read = self.read;
-            let result = self.read_one(region, index, &mut read)?;
+            let Some(result) = self.read_next(region, index, &mut read, bytes.as_deref_mut())?
+            else {
+                continue;
+            };
             self.read = read;
             match result {
                 ReadResult::Entry(entry, position) => {
@@ -669,39 +575,44 @@ impl CommittedStreamCursor {
         })
     }
 
-    fn read_one(
+    fn read_next(
         &mut self,
         region: &BlockRegionBackendView<'_>,
         index: &dyn RecoveryLogIndex,
         read: &mut ReadCursor,
-    ) -> Result<ReadResult> {
-        let Some(address) = index.block_at(region, read.ordinal)? else {
+        bytes: Option<&mut u64>,
+    ) -> Result<Option<ReadResult>> {
+        if let Some(bytes) = bytes {
+            self.read_staged(region, index, read, bytes)
+        } else {
             ensure!(
-                self.certified_start.is_none() || read.previous_sequence.is_none(),
-                "certified replay tail disappeared from its index"
+                self.ranged_read.is_none(),
+                "cannot switch replay mode during a staged read"
             );
-            if let Some(start) = self.initial_certified_start {
-                ensure!(
-                    matches!(start.resume(), CertifiedResume::EmptyFrontier { .. }),
-                    "certified replay required tail is missing"
-                );
-            }
-            return Ok(ReadResult::End);
-        };
+            self.read_one(region, index, read).map(Some)
+        }
+    }
+
+    fn validate_read_metadata(
+        &mut self,
+        block_size: usize,
+        address: IndexedLogBlock,
+        meta: super::super::durable_log::BlockMeta,
+        header: LogBlockHeader,
+        read: &mut ReadCursor,
+    ) -> Result<ReplayPosition> {
         if self.certified_start.is_some()
             || self.certified_prefix.is_some()
             || self.reject_abandoned
         {
-            validate_certified_block(region, address, self.stream)?;
+            validate_certified_block_parts(block_size, address, self.stream, meta, header)?;
         }
-        let meta = region.block_meta(address.block)?;
         ensure!(
             meta.is_active_or_sealed()?
                 && meta.kind()? == BlockKind::Log
                 && meta.generation == address.generation,
             "replay log block generation or kind mismatch"
         );
-        let header = region.log_block_header(address.block)?;
         ensure!(
             header.magic == LOG_BLOCK_MAGIC
                 && header.stream_id == self.stream
@@ -710,7 +621,7 @@ impl CommittedStreamCursor {
         );
         ensure!(
             header.entry_count as usize
-                <= (region.block_size() - size_of::<LogBlockHeader>()) / size_of::<TxLogEntry>(),
+                <= (block_size - size_of::<LogBlockHeader>()) / size_of::<TxLogEntry>(),
             "replay log entry count exceeds capacity"
         );
         let position = ReplayPosition {
@@ -753,6 +664,53 @@ impl CommittedStreamCursor {
             read.entry <= header.entry_count,
             "replay boundary exceeds log tail"
         );
+        Ok(position)
+    }
+
+    fn validate_read_entry(bytes: &[u8], position: ReplayPosition) -> Result<TxLogEntry> {
+        #[cfg(not(test))]
+        let _ = position;
+        let entry = TxLogEntry::from_bytes(bytes)?;
+        #[cfg(test)]
+        crate::runtime::transaction::recovery_measurement::entry(
+            (
+                [position.incarnation.high, position.incarnation.low],
+                position.stream,
+                position.block,
+                position.generation,
+                position.entry,
+            ),
+            true,
+            entry.validate_crc32(),
+        );
+        ensure!(entry.validate_crc32(), "corrupt committed scan log entry");
+        entry.role()?;
+        Ok(entry)
+    }
+
+    fn read_one(
+        &mut self,
+        region: &BlockRegionBackendView<'_>,
+        index: &dyn RecoveryLogIndex,
+        read: &mut ReadCursor,
+    ) -> Result<ReadResult> {
+        let Some(address) = index.block_at(region, read.ordinal)? else {
+            ensure!(
+                self.certified_start.is_none() || read.previous_sequence.is_none(),
+                "certified replay tail disappeared from its index"
+            );
+            if let Some(start) = self.initial_certified_start {
+                ensure!(
+                    matches!(start.resume(), CertifiedResume::EmptyFrontier { .. }),
+                    "certified replay required tail is missing"
+                );
+            }
+            return Ok(ReadResult::End);
+        };
+        let meta = region.block_meta(address.block)?;
+        let header = region.log_block_header(address.block)?;
+        let position =
+            self.validate_read_metadata(region.block_size(), address, meta, header, read)?;
         if read.entry == header.entry_count {
             // Keep an active tail address so a later append or LP change can be
             // observed. Move only if the index actually supplies a successor.
@@ -769,30 +727,7 @@ impl CommittedStreamCursor {
             .and_then(|base| base.checked_add(read.entry as usize * size_of::<TxLogEntry>()))
             .context("replay entry byte offset overflow")?;
         let bytes = region.read(offset, 32)?;
-        let u32_at = |at| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
-        let entry = TxLogEntry {
-            logical_id: u64::from_le_bytes(bytes[..8].try_into().unwrap()),
-            version: u32_at(8),
-            tx_meta: u32_at(12),
-            data_block: u32_at(16),
-            data_offset: u32_at(20),
-            crc32: u32_at(24),
-            entry_meta: u32_at(28),
-        };
-        #[cfg(test)]
-        crate::runtime::transaction::recovery_measurement::entry(
-            (
-                [position.incarnation.high, position.incarnation.low],
-                position.stream,
-                position.block,
-                position.generation,
-                position.entry,
-            ),
-            true,
-            entry.validate_crc32(),
-        );
-        ensure!(entry.validate_crc32(), "corrupt committed scan log entry");
-        entry.role()?;
+        let entry = Self::validate_read_entry(&bytes, position)?;
         read.entry += 1;
         Ok(ReadResult::Entry(entry, position))
     }
@@ -805,6 +740,16 @@ fn validate_certified_block(
 ) -> Result<()> {
     let meta = view.block_meta(address.block)?;
     let header = view.log_block_header(address.block)?;
+    validate_certified_block_parts(view.block_size(), address, stream, meta, header)
+}
+
+fn validate_certified_block_parts(
+    block_size: usize,
+    address: IndexedLogBlock,
+    stream: u32,
+    meta: super::super::durable_log::BlockMeta,
+    header: LogBlockHeader,
+) -> Result<()> {
     // Fresh allocations have generation zero; only exact equality establishes
     // identity, together with active allocation state, kind, scope and geometry.
     ensure!(
@@ -819,8 +764,7 @@ fn validate_certified_block(
             && header.block_seq == address.sequence,
         "certified replay log identity or generation mismatch"
     );
-    let capacity = view
-        .block_size()
+    let capacity = block_size
         .checked_sub(size_of::<LogBlockHeader>())
         .context("certified replay block is smaller than its log header")?
         / size_of::<TxLogEntry>();

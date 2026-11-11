@@ -15,17 +15,24 @@ const GRAPH: &str = r#"(module
     (tstruct.get $N $v (tref.cast_read (tglobal.get $root)))))"#;
 
 fn fixture(blocks: usize) -> Result<(tempfile::TempDir, Store<()>, Instance)> {
+    fixture_for_collector(blocks, crate::TransactionPersistentCollector::default())
+}
+fn fixture_for_collector(
+    blocks: usize,
+    collector: crate::TransactionPersistentCollector,
+) -> Result<(tempfile::TempDir, Store<()>, Instance)> {
     let directory = tempfile::tempdir()?;
     let mut config = Config::new();
     config.wasm_gc(true).retain_wasm_bytecode(true);
     let engine = Engine::new(&config)?;
     let module = Module::new(&engine, GRAPH)?;
     let mut store = Store::new(&engine, ());
-    store.create_transaction_storage(
+    store.create_transaction_storage_with_collector(
         &module,
-        directory.path().join("memory"),
-        directory.path().join("log"),
+        &directory.path().join("memory"),
+        &directory.path().join("log"),
         u32::try_from(blocks)?,
+        collector,
     )?;
     let instance = Instance::new(&mut store, &module, &[])?;
     instance
@@ -292,7 +299,9 @@ fn automatic_gc_default_matches_compiled_collector_capabilities() {
 fn automatic_gc_pressure_large_postcollection_refresh_prevents_repeated_collection() -> Result<()> {
     let (_directory, mut store, instance) = fixture(SAMPLE_WORK * 3 + 17)?;
     let mut config = schedule(u64::MAX);
-    config.gc.max_slices = Some(100_000);
+    config.gc.max_slices = crate::TransactionPersistentCollector::default()
+        .supports_incremental_collection()
+        .then_some(100_000);
     store.set_transaction_persistent_gc_schedule(Some(config))?;
     let started = Instant::now();
     let mut pending_maintenance = None;
@@ -383,6 +392,11 @@ fn automatic_gc_pressure_initial_headroom_witness_admits_without_partial_geometr
     Ok(())
 }
 
+// This test specifically requires a GC invocation that returns unfinished.
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel"
+))]
 #[test]
 fn automatic_gc_pressure_rolling_sample_progresses_across_gc_ticks() -> Result<()> {
     let blocks = SAMPLE_WORK * 3 + 17;
@@ -410,5 +424,65 @@ fn automatic_gc_pressure_rolling_sample_progresses_across_gc_ticks() -> Result<(
         published,
         "maintenance ticks restarted a clear rolling probe"
     );
+    Ok(())
+}
+
+#[cfg(feature = "transaction-gc-reference")]
+#[test]
+fn automatic_gc_pressure_rolling_sample_progresses_across_synchronous_cycles() -> Result<()> {
+    let blocks = SAMPLE_WORK * 3 + 17;
+    let (_directory, mut store, instance) =
+        fixture_for_collector(blocks, crate::TransactionPersistentCollector::Reference)?;
+    let mut config = schedule(8);
+    config.gc = TransactionPersistentGcConfig::default();
+    config.interval_calls = 1;
+    store.set_transaction_persistent_gc_schedule(Some(config))?;
+    let value = instance.get_typed_func::<(), i32>(&mut store, "value")?;
+    assert_eq!(value.call(&mut store, ())?, 10);
+    let initial = store.transaction_persistent_gc_status();
+    assert_eq!(
+        (
+            initial.application_calls,
+            initial.completed_cycles,
+            initial.deferred_calls
+        ),
+        (1, 1, 0)
+    );
+    assert!(
+        initial.last_error.is_none() && initial.last_report.as_ref().is_some_and(|r| r.complete)
+    );
+    assert_eq!(initial.phase, "idle");
+    assert!(
+        initial.space.is_empty(),
+        "initial pressure probe was not incremental"
+    );
+    let mut published = false;
+    for _ in 0..blocks.div_ceil(SAMPLE_WORK) {
+        let before = store.transaction_persistent_gc_status();
+        let status = store.poll_transaction_persistent_gc()?;
+        ensure!(status.last_error.is_none(), "{status:?}");
+        assert_eq!(
+            status.maintenance_calls, initial.maintenance_calls,
+            "idle polls repeated synchronous collection"
+        );
+        assert!(status.sampled_blocks - before.sampled_blocks <= SAMPLE_WORK as u64);
+        assert_eq!(status.phase, "idle");
+        if !status.space.is_empty() {
+            assert!(status.transactions_allowed && !status.pressure);
+            assert_eq!(status.completed_cycles, 1);
+            published = true;
+            break;
+        }
+    }
+    assert!(
+        published,
+        "synchronous completion restarted the rolling pressure probe"
+    );
+    let write = instance.get_typed_func::<i32, ()>(&mut store, "write")?;
+    write.call(&mut store, 77)?;
+    assert_eq!(value.call(&mut store, ())?, 77);
+    let status = store.transaction_persistent_gc_status();
+    assert!(status.completed_cycles >= 3 && status.last_error.is_none());
+    assert_eq!(status.deferred_calls, 0);
     Ok(())
 }

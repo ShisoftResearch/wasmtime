@@ -1,8 +1,8 @@
 //! Actual owner-backed linear rollback and typed capture proof. No mocked
 //! commit bits or decoded receipt can mint ReconciledLinearCapture here.
 use super::*;
-mod region_set_tests;
 mod pgc_tests;
+mod region_set_tests;
 use crate::runtime::transaction::region_runtime::{
     PersistentGcRegionAdmission, RegionStoreAttachment,
 };
@@ -273,7 +273,7 @@ fn typed_linear_capture_proof_rejects_another_actual_backing() -> Result<()> {
     let other_reader = second.log.gc_page_reader()?;
     let error = proof.validate(&other_barrier, &other_reader).unwrap_err();
     assert!(
-        format!("{error:#}").contains("metadata changed"),
+        format!("{error:#}").contains("belongs to another capture"),
         "{error:#}"
     );
     assert!(CapturedNonobjects::read_reconciled(&other_barrier, &other_reader, 0, &proof).is_err());
@@ -336,6 +336,89 @@ fn typed_linear_capture_actual_mapping_failures_mint_no_proof_and_keep_aliases_e
             CapturedNonobjects::read_reconciled(&barrier, &reader, 0, &proof)?;
             f.assert_excluded(&barrier, &reader)?;
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn typed_linear_capture_reuses_read_phase_across_calls_but_not_a_fresh_capture() -> Result<()> {
+    let mut f = Fixture::new()?;
+    f.publish_write(11, 50, true, 0)?;
+    let (admission, barrier) = f.capture()?;
+    let reader = f.log.gc_page_reader()?;
+    let proof =
+        f.log
+            .reconcile_linear_for_capture(&f.runtime, admission.permit(), &barrier, &f.config)?;
+    assert_eq!(proof.rollback_bytes(), 0);
+    // Model distinct read subphases using the same still-owned barrier. The
+    // proof retains exact endpoints rather than accepting caller projections.
+    for _ in 0..3 {
+        proof.validate(&barrier, &reader)?;
+        CapturedNonobjects::read_reconciled(&barrier, &reader, 0, &proof)?;
+    }
+    let (&(scope, stream), endpoint) = proof.endpoints.iter().next().unwrap();
+    proof.validate_application_endpoint(scope, stream, endpoint)?;
+    let mut wrong_endpoint = endpoint.clone();
+    wrong_endpoint.next_txid += 1;
+    assert!(
+        proof
+            .validate_application_endpoint(scope, stream, &wrong_endpoint)
+            .is_err()
+    );
+    let revision = barrier.revision(0)?;
+    drop(barrier);
+    let fresh = CaptureBarrier::acquire(&f.runtime, admission.permit(), &reader)?;
+    assert_eq!(fresh.revision(0)?, revision);
+    assert!(proof.validate(&fresh, &reader).is_err());
+    assert!(CapturedNonobjects::read_reconciled(&fresh, &reader, 0, &proof).is_err());
+    Ok(())
+}
+
+#[test]
+fn typed_linear_capture_log_path_and_hardlink_rollback_aliases_fail_before_writes() -> Result<()> {
+    let _measurement = io_measurement::begin();
+    for hardlink in [false, true] {
+        let mut f = Fixture::new()?;
+        f.publish_write(11, 99, false, 0)?;
+        let path = if hardlink {
+            let alias = f._directory.path().join("log-as-linear");
+            std::fs::hard_link(&f.log_path, &alias)?;
+            alias
+        } else {
+            f.log_path.clone()
+        };
+        let config = TransactionConfig::with_file_backed_tmemory_existing_path(path)?;
+        let (admission, barrier) = f.capture()?;
+        let reader = f.log.gc_page_reader()?;
+        let before_bytes = std::fs::read(&f.log_path)?;
+        let before = io_measurement::snapshot();
+        let error = f
+            .log
+            .reconcile_linear_for_capture(&f.runtime, admission.permit(), &barrier, &config)
+            .unwrap_err();
+        assert!(
+            format!("{error:#}").contains("linear storage overlaps transaction-log backing"),
+            "{error:#}"
+        );
+        let after = io_measurement::snapshot();
+        assert_eq!(after.write_attempted_calls, before.write_attempted_calls);
+        assert_eq!(after.flush_attempted_calls, before.flush_attempted_calls);
+        assert_eq!(
+            after.fence_all_attempted_calls,
+            before.fence_all_attempted_calls
+        );
+        assert_eq!(
+            after.fence_data_attempted_calls,
+            before.fence_data_attempted_calls
+        );
+        assert_eq!(std::fs::read(&f.log_path)?, before_bytes);
+        assert_eq!(f.granule()?, vec![99; TMEMORY_GRANULE_SIZE]);
+        f.assert_excluded(&barrier, &reader)?;
+        // Refused linear reconciliation did not mutate the observed log, so
+        // the same live barrier still has a genuine read-only observation.
+        barrier
+            .read_observation(&reader)?
+            .validate(&barrier, &reader)?;
     }
     Ok(())
 }

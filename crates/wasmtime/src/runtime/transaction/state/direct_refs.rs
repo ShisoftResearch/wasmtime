@@ -9,6 +9,172 @@ use crate::runtime::transaction::persist::direct_address::{
     DirectObjectReadResult, DirectObjectValue, DirectSourceAdmission,
 };
 
+/// Immutable classification after promotion/root discovery and before effects.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum DirectCommitMode {
+    Volatile,
+    NativeNoMove,
+    NativeGraph,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PreparedDirectCommit {
+    mode: DirectCommitMode,
+    backend: u64,
+    transaction: TransactionId,
+}
+
+impl PreparedDirectCommit {
+    pub(crate) fn publishes_native_graph(&self) -> bool {
+        self.mode == DirectCommitMode::NativeGraph
+    }
+
+    pub(crate) fn acquire(
+        &self,
+        state: &TransactionState,
+        runtime: &TransactionRegionRuntime,
+    ) -> Result<Option<region_runtime::DirectReferenceRelocationGuard>> {
+        self.validate_backend(state)?;
+        if self.mode == DirectCommitMode::NativeGraph {
+            Ok(Some(runtime.begin_direct_reference_relocation()?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn validate_backend(&self, state: &TransactionState) -> Result<()> {
+        ensure!(
+            state.active_transaction() == Some(self.transaction),
+            "prepared direct commit transaction changed"
+        );
+        ensure!(
+            state.durable_log.publication_plan_identity() == self.backend,
+            "prepared direct commit backend changed"
+        );
+        ensure!(
+            state.durable_log.is_volatile() == (self.mode == DirectCommitMode::Volatile),
+            "prepared direct commit capability changed"
+        );
+        Ok(())
+    }
+
+    pub(crate) fn validate_pending(
+        &self,
+        state: &TransactionState,
+        objects: &ObjectTable,
+    ) -> Result<()> {
+        self.validate_backend(state)?;
+        if self.mode == DirectCommitMode::NativeNoMove {
+            ensure!(
+                state.direct_commit_has_no_graph_work(objects)?,
+                "no-move commit gained pending graph work"
+            );
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate(
+        &self,
+        state: &TransactionState,
+        publications: &[persist::PendingPublication],
+        roots: &PersistentRootDelta,
+    ) -> Result<()> {
+        self.validate_backend(state)?;
+        if self.mode == DirectCommitMode::NativeNoMove {
+            ensure!(
+                roots.roots.is_empty()
+                    && !publications
+                        .iter()
+                        .any(|publication| persist::direct_graph::is_object(publication)
+                            || publication.kind
+                                == crate::runtime::vm::PackedGranuleDomain::TGlobal as u16
+                            || publication.kind
+                                == crate::runtime::vm::PackedGranuleDomain::TTable as u16),
+                "no-move commit acquired graph work after preparation"
+            );
+        }
+        if self.mode == DirectCommitMode::NativeGraph {
+            state
+                .shared_region_runtime
+                .as_ref()
+                .context("native graph requires shared runtime")?
+                .ensure_direct_reference_relocation_admitted()?;
+        }
+        Ok(())
+    }
+}
+
+impl TransactionState {
+    #[cfg(feature = "transaction-mvcc")]
+    pub(crate) fn retained_extern_bridges(
+        &self,
+        owner: crate::store::StoreId,
+    ) -> Result<Option<BTreeSet<u32>>> {
+        self.visibility_for_new_workspace()
+            .runtime()
+            .owned_extern_bridges(owner)
+    }
+
+    #[cfg(all(test, feature = "transaction-mvcc"))]
+    pub(crate) fn retained_terminal_stream_for_test(&self) -> Option<u32> {
+        self.mvcc_terminal_commit
+            .as_ref()
+            .map(|terminal| terminal.stream_id)
+    }
+
+    fn direct_commit_has_no_graph_work(&self, objects: &ObjectTable) -> Result<bool> {
+        // Finalization records every retained local in staged_objects, clears
+        // local/escaped state, and the draft builders visit staged_objects only.
+        // A second finalization is inert when all three are empty.
+        Ok(self.staged_objects.is_empty()
+            && self.local_object_table.slots.is_empty()
+            && self.escaped_objects.is_empty()
+            && self.staged_persistent_root_delta(objects)?.roots.is_empty())
+    }
+
+    pub(crate) fn retain_quarantined_direct_commit_admission(
+        &mut self,
+        admission: Option<region_runtime::DirectReferenceRelocationGuard>,
+    ) {
+        if self.publication_requires_recovery() && admission.is_some() {
+            self.direct_commit_quarantine_admission = admission;
+        }
+    }
+
+    pub(crate) fn prepare_direct_commit(
+        &self,
+        objects: &ObjectTable,
+    ) -> Result<PreparedDirectCommit> {
+        let transaction = self.active_transaction_required()?;
+        let mode = if self.durable_log.is_volatile() {
+            DirectCommitMode::Volatile
+        } else if self.direct_commit_has_no_graph_work(objects)? {
+            DirectCommitMode::NativeNoMove
+        } else {
+            DirectCommitMode::NativeGraph
+        };
+        Ok(PreparedDirectCommit {
+            mode,
+            backend: self.durable_log.publication_plan_identity(),
+            transaction,
+        })
+    }
+
+    pub(crate) fn close_prepared_direct_commit(
+        &mut self,
+        plan: &PreparedDirectCommit,
+        objects: &mut ObjectTable,
+        publications: &mut Vec<persist::PendingPublication>,
+        roots: &mut PersistentRootDelta,
+    ) -> Result<()> {
+        plan.validate(self, publications, roots)?;
+        if plan.mode == DirectCommitMode::NativeGraph {
+            self.close_direct_publication_graph(objects, publications, roots)?;
+        }
+        Ok(())
+    }
+}
+
 impl TransactionState {
     /// A directly addressed current value still passes the selected visibility
     /// policy. Historical MVCC values keep their ordinary semantic value path.
@@ -161,13 +327,41 @@ pub(crate) struct PreparedDirectWorkspaceRoots {
 impl TransactionState {
     pub(crate) fn prepare_direct_workspace_roots(
         &self,
+        owner: crate::store::StoreId,
         mut rewrite: impl FnMut(u64) -> Result<u64>,
     ) -> Result<PreparedDirectWorkspaceRoots> {
         fn global(
             value: GlobalSnapshot,
+            owner: crate::store::StoreId,
             rewrite: &mut impl FnMut(u64) -> Result<u64>,
         ) -> Result<GlobalSnapshot> {
             Ok(match value {
+                GlobalSnapshot::RootedExtern { wrapper, inner } => {
+                    ensure!(
+                        wrapper.owner == owner,
+                        "native extern wrapper belongs to another Store"
+                    );
+                    ensure!(
+                        rewrite(wrapper.bridge)? == wrapper.bridge,
+                        "native extern root locator cannot become an object offset"
+                    );
+                    GlobalSnapshot::RootedExtern {
+                        wrapper,
+                        inner: inner.map(&mut *rewrite).transpose()?,
+                    }
+                }
+                #[cfg(feature = "transaction-mvcc")]
+                GlobalSnapshot::ExternalizedObjectRoot { wrapper, inner } => {
+                    ensure!(
+                        wrapper.owner == owner,
+                        "native extern wrapper belongs to another Store"
+                    );
+                    ensure!(
+                        rewrite(wrapper.bridge)? == wrapper.bridge,
+                        "native extern root locator cannot become an object offset"
+                    );
+                    GlobalSnapshot::ExternalizedObjectRoot { wrapper, inner }
+                }
                 GlobalSnapshot::TxnRef(raw) => GlobalSnapshot::TxnRef(rewrite(raw)?),
                 GlobalSnapshot::ExternalizedRef { wrapper, inner } => {
                     GlobalSnapshot::ExternalizedRef {
@@ -180,9 +374,36 @@ impl TransactionState {
         }
         fn table(
             value: TableElementSnapshot,
+            owner: crate::store::StoreId,
             rewrite: &mut impl FnMut(u64) -> Result<u64>,
         ) -> Result<TableElementSnapshot> {
             Ok(match value {
+                TableElementSnapshot::RootedExtern { wrapper, inner } => {
+                    ensure!(
+                        wrapper.owner == owner,
+                        "native extern wrapper belongs to another Store"
+                    );
+                    ensure!(
+                        rewrite(wrapper.bridge)? == wrapper.bridge,
+                        "native extern root locator cannot become an object offset"
+                    );
+                    TableElementSnapshot::RootedExtern {
+                        wrapper,
+                        inner: inner.map(&mut *rewrite).transpose()?,
+                    }
+                }
+                #[cfg(feature = "transaction-mvcc")]
+                TableElementSnapshot::ExternalizedObjectRoot { wrapper, inner } => {
+                    ensure!(
+                        wrapper.owner == owner,
+                        "native extern wrapper belongs to another Store"
+                    );
+                    ensure!(
+                        rewrite(wrapper.bridge)? == wrapper.bridge,
+                        "native extern root locator cannot become an object offset"
+                    );
+                    TableElementSnapshot::ExternalizedObjectRoot { wrapper, inner }
+                }
                 TableElementSnapshot::TxnRef(raw) => TableElementSnapshot::TxnRef(rewrite(raw)?),
                 other => other,
             })
@@ -193,20 +414,20 @@ impl TransactionState {
         };
         for (&key, &value) in &self.staged_globals {
             plan.globals
-                .push((None, key, value, global(value, &mut rewrite)?));
+                .push((None, key, value, global(value, owner, &mut rewrite)?));
         }
         for (&key, &value) in &self.staged_table_elements {
             plan.tables
-                .push((None, key, value, table(value, &mut rewrite)?));
+                .push((None, key, value, table(value, owner, &mut rewrite)?));
         }
         for (&id, workspace) in &self.suspended {
             for (&key, &value) in &workspace.staged_globals {
                 plan.globals
-                    .push((Some(id), key, value, global(value, &mut rewrite)?));
+                    .push((Some(id), key, value, global(value, owner, &mut rewrite)?));
             }
             for (&key, &value) in &workspace.staged_table_elements {
                 plan.tables
-                    .push((Some(id), key, value, table(value, &mut rewrite)?));
+                    .push((Some(id), key, value, table(value, owner, &mut rewrite)?));
             }
         }
         Ok(plan)
@@ -224,6 +445,10 @@ impl TransactionState {
             publications.len() == markers.len(),
             "direct publication marker count mismatch"
         );
+        // In-memory append receipts are vector indices, never physical words.
+        if self.durable_log.is_volatile() {
+            return Ok(BTreeMap::new());
+        }
         let mut targets = BTreeMap::new();
         for (publication, marker) in publications.iter().zip(markers) {
             if !persist::direct_graph::is_object(publication) {
@@ -581,3 +806,6 @@ mod publication_root_tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod commit_plan_tests;

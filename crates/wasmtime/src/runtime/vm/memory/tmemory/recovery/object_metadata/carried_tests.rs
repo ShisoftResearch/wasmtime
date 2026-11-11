@@ -261,9 +261,116 @@ fn fixture() -> Fixture {
     fixture_with_retirement_check(|_| {})
 }
 
+#[cfg(feature = "transaction-address-offset")]
+fn in_place_fixture(before_close: impl FnOnce(&mut FileBackedMemoryBlockRegion)) -> Fixture {
+    // GCIP1 preserves the one current source, and carries the EXACT certificate
+    // into the next C. There is no relocation predecessor/successor chain.
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("carried");
+    let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 128).unwrap();
+    let inc = region.storage_incarnation().unwrap();
+    let layout = TypeLayoutId::DEFAULT_STRUCT.get();
+    let logical = pack_object_granule_id(PackedGranuleDomain::TStruct, 41).unwrap();
+    let body = super::super::test_support::scalar_object_body(
+        &encode_object_record_for_test(
+            41,
+            3,
+            layout,
+            &ObjectPayload::Struct(vec![ObjectValue::I32(712)]),
+        )
+        .unwrap(),
+    );
+    let bytes = TMemory::encode_publication_data_record(
+        logical,
+        3,
+        PackedGranuleDomain::TStruct as u16,
+        layout,
+        &body,
+    )
+    .unwrap();
+    let cursor = region.stream_cursor(0x4000_0007);
+    let at = region.append_data_record(cursor, &bytes).unwrap();
+    let initial = GcObjectRecordRef {
+        incarnation_high: inc.high,
+        incarnation_low: inc.low,
+        region: 0,
+        chunk: at.chunk_start_block,
+        block: at.data_block,
+        generation: region.view().block_meta(at.data_block).unwrap().generation,
+        offset: at.data_offset,
+        len: bytes.len() as u32,
+        object: 41,
+        version: 3,
+        layout,
+        checksum: crc32fast::hash(&bytes),
+    };
+    let mut entry = TxLogEntry::new(logical, 3, 3, initial.block, initial.offset);
+    entry.set_data_block_generation(initial.generation).unwrap();
+    entry.seal_crc32();
+    region.flush_data_chunk(initial.chunk).unwrap();
+    region.fence().unwrap();
+    let stream = region.stream_cursor(7);
+    let log = region.append_log_entry(stream, entry).unwrap();
+    region.flush_log_block(log).unwrap();
+    region.fence().unwrap();
+    let ordinary = copy_origins::capture_copy_origins(
+        &region.view(),
+        0,
+        &discover_streams(&region.view()).unwrap(),
+    )
+    .unwrap()[&(41, 3)];
+    let certificate = GcCopyCertificate {
+        serial: 1,
+        epoch: 1,
+        predecessor_serial: 0,
+        kind: PackedGranuleDomain::TStruct as u32,
+        origin: ordinary
+            .bind(initial, PackedGranuleDomain::TStruct as u32)
+            .unwrap(),
+        expected: initial,
+        replacement: initial,
+    };
+    seal(&mut region, certificate, 1, false);
+    let first_witness = witness(&region);
+    install_selected_policy(&mut region);
+    seal(&mut region, certificate, 2, true);
+    install_selected_policy(&mut region);
+    // Retire/wipe only covered ordinary LPs. The original in-place body is the
+    // current body and MUST remain; removing it would be corruption in GCIP1.
+    region.retire_chunk_for_gc(log, BlockKind::Log).unwrap();
+    region
+        .write(log as usize * BLOCK_SIZE, &vec![0; BLOCK_SIZE])
+        .unwrap();
+    region.flush(0, region.view().bytes_len()).unwrap();
+    region.fence().unwrap();
+    before_close(&mut region);
+    drop(region);
+    let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
+    assert_eq!(
+        read_gc_object_ref_in_view(&region.view(), inc, initial, false).unwrap(),
+        bytes
+    );
+    let last_witness = witness(&region);
+    assert_eq!(*last_witness.certificate(), certificate);
+    Fixture {
+        _directory: directory,
+        region,
+        ordinary,
+        first: certificate,
+        last: certificate,
+        first_witness,
+        last_witness,
+        bytes,
+    }
+}
+
 fn fixture_with_retirement_check(
     before_close: impl FnOnce(&mut FileBackedMemoryBlockRegion),
 ) -> Fixture {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        return in_place_fixture(before_close);
+    }
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("carried");
     let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 128).unwrap();
@@ -472,7 +579,7 @@ fn carried_candidate_materializes_after_original_and_predecessor_proofs_are_remo
 }
 
 #[test]
-fn carried_candidate_same_origin_joins_highest_serial_in_either_order() {
+fn carried_candidate_joins_table_chain_or_exact_in_place_reuse_in_either_order() {
     let f = fixture();
     let ordinary = ObjectCandidate::from_ordinary(f.ordinary, None).unwrap();
     let first = ObjectCandidate::from_carried(f.first_witness).unwrap();
@@ -484,7 +591,7 @@ fn carried_candidate_same_origin_joins_highest_serial_in_either_order() {
     ] {
         let data = metadata(&f, candidates);
         let selected = data.selected().unwrap();
-        assert_eq!(selected[&41].1.certificate().unwrap().serial, 2);
+        assert_eq!(selected[&41].1.certificate().unwrap().serial, f.last.serial);
         assert_eq!(
             data.materialize_selected_records(&[41]).unwrap()[0].data_block,
             f.last.replacement.block
@@ -532,6 +639,40 @@ fn carried_candidate_distinct_lp_and_ordinal_conflicts_fail_before_liveness() {
 #[test]
 fn carried_candidate_same_serial_different_destination_is_an_error() {
     let f = fixture();
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let mut unsupported = f.last;
+        unsupported.replacement.block += 1;
+        let before = f
+            .region
+            .view()
+            .read(0, f.region.view().bytes_len())
+            .unwrap();
+        assert!(
+            unsupported
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("GCIP1 requires")
+        );
+        let current = ObjectCandidate::from_carried(f.last_witness).unwrap();
+        assert_eq!(
+            metadata(&f, vec![current, current])
+                .materialize_selected_records(&[41])
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            f.region
+                .view()
+                .read(0, f.region.view().bytes_len())
+                .unwrap(),
+            before
+        );
+        return;
+    }
+
     let mut altered = f.last;
     altered.replacement = f.first.replacement;
     // Different physically valid-shaped copy, same serial, same original.
@@ -573,7 +714,7 @@ fn carried_candidate_newest_missing_never_falls_back_and_dead_body_is_not_read()
             .certificate()
             .unwrap()
             .serial,
-        2
+        f.last.serial
     );
     assert!(data.materialize_selected_records(&[41]).is_err());
     assert!(
@@ -615,8 +756,43 @@ fn carried_candidate_older_origin_conflict_survives_newer_version_and_empty_root
 }
 
 #[test]
-fn carried_candidate_validates_observed_chain_and_accepts_self_contained_suffix() {
+fn carried_candidate_validates_table_chain_or_refuses_offset_successor_and_reuses_in_place() {
     let f = fixture();
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let mut unsupported = f.last;
+        unsupported.predecessor_serial = unsupported.serial;
+        unsupported.serial += 1;
+        let before = f
+            .region
+            .view()
+            .read(0, f.region.view().bytes_len())
+            .unwrap();
+        assert!(
+            unsupported
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("GCIP1 requires")
+        );
+        let current = ObjectCandidate::from_carried(f.last_witness).unwrap();
+        assert_eq!(
+            metadata(&f, vec![current, current])
+                .materialize_selected_records(&[41])
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            f.region
+                .view()
+                .read(0, f.region.view().bytes_len())
+                .unwrap(),
+            before
+        );
+        return;
+    }
+
     let latest = ObjectCandidate::from_carried(f.last_witness).unwrap();
     // A lone certified suffix requires no fabricated initial certificate.
     assert!(metadata(&f, vec![latest]).validate_global_origins().is_ok());
@@ -691,7 +867,7 @@ fn carried_candidate_serial_and_known_predecessor_are_scoped_across_objects() {
             ..f.last.replacement
         };
         let certificate = GcCopyCertificate {
-            serial: if fault == 0 { 2 } else { 3 },
+            serial: if fault == 0 { f.last.serial } else { 3 },
             epoch: 3,
             predecessor_serial: if fault == 0 { 0 } else { 2 },
             origin: ordinary.bind(initial, f.last.kind).unwrap(),
@@ -699,6 +875,17 @@ fn carried_candidate_serial_and_known_predecessor_are_scoped_across_objects() {
             replacement,
             ..f.last
         };
+        #[cfg(feature = "transaction-address-offset")]
+        if fault == 1 {
+            assert!(
+                certificate
+                    .validate()
+                    .unwrap_err()
+                    .to_string()
+                    .contains("GCIP1 requires")
+            );
+            continue;
+        }
         let foreign = ObjectCandidate::from_ordinary(ordinary, Some(certificate)).unwrap();
         let carried = ObjectCandidate::from_carried(f.last_witness).unwrap();
         for candidates in [vec![foreign, carried], vec![carried, foreign]] {
@@ -743,8 +930,55 @@ fn selected_recovery_reopens_after_ordinary_and_predecessor_history_is_physicall
 }
 
 #[test]
-fn selected_recovery_joins_committed_suffix_certificate_to_retired_ordinary_origin() {
+fn selected_recovery_joins_table_suffix_certificate_or_refuses_offset_relocation_suffix() {
     let mut f = fixture();
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let baseline = recover_region(&f.region.view(), TypeLayoutRegistry::default()).unwrap();
+        assert_eq!(baseline.materialize_reachable_objects().unwrap().len(), 1);
+        let unsupported = f.last;
+        append_gc(
+            &mut f.region,
+            GC_RELOCATION_STREAM,
+            3,
+            unsupported.epoch,
+            unsupported.serial,
+            unsupported.encode().unwrap().to_vec(),
+        );
+        let before = f
+            .region
+            .view()
+            .read(0, f.region.view().bytes_len())
+            .unwrap();
+        let error = recover_region(&f.region.view(), TypeLayoutRegistry::default()).unwrap_err();
+        assert!(
+            error.to_string().contains(
+                "visible stream absent from capture contract and ineligible for untrimmed birth"
+            ),
+            "{error:#}"
+        );
+        // The independent raw relocation decoder also refuses GCIP1 as a source
+        // of authority. Recovery's earlier contract gate must remain intact.
+        let raw = certificates::capture_copy_certificates(
+            &f.region.view(),
+            0,
+            &discover_streams(&f.region.view()).unwrap(),
+        )
+        .unwrap_err();
+        assert!(
+            raw.to_string()
+                .contains("direct survivor witnesses require a selected main control seal")
+        );
+        assert_eq!(
+            f.region
+                .view()
+                .read(0, f.region.view().bytes_len())
+                .unwrap(),
+            before
+        );
+        return;
+    }
+
     install_selected_policy(&mut f.region);
     let copy_stream = 1001;
     let replacement = append_copy(&mut f.region, copy_stream, &f.bytes, f.last.origin.initial);
@@ -893,3 +1127,6 @@ fn selected_recovery_does_not_replay_interior_abort_over_later_committed_granule
         41
     );
 }
+
+#[cfg(feature = "transaction-address-offset")]
+pub(in crate::runtime::vm::memory::tmemory::recovery) mod offset_cases;

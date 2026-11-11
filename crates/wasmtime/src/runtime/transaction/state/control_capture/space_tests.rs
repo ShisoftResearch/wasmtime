@@ -81,6 +81,23 @@ fn actual_state_capacity_refusal_is_zero_io_retains_cycle_and_cold_roots() -> Re
             .map(|w| *w.certificate())
             .collect::<Vec<_>>();
         assert_eq!(certificates.len(), 2);
+        // Compare against the actual persisted selected-format records, not
+        // the publisher's draft IR (direct records have a distinct ABI).
+        let source_bytes = certificates
+            .iter()
+            .map(|certificate| {
+                state.durable_log.gc_page_reader()?.with_region_view(
+                    certificate.replacement.region,
+                    |view| {
+                        read_gc_object_record_in_view(
+                            view,
+                            view.storage_incarnation()?,
+                            certificate.replacement,
+                        )
+                    },
+                )
+            })
+            .collect::<Result<Vec<_>>>()?;
         let finite_file_length = std::fs::metadata(&path)?.len();
 
         // All B tracing/publication precedes this window. Existing survivors
@@ -217,15 +234,7 @@ fn actual_state_capacity_refusal_is_zero_io_retains_cycle_and_cold_roots() -> Re
                                         view.storage_incarnation()?,
                                         certificate.replacement,
                                     )?;
-                                    let expected = encode_object_record_for_test(
-                                        id,
-                                        1,
-                                        101,
-                                        &ObjectPayload::Struct(vec![ObjectValue::I32(
-                                            70 + id as i32,
-                                        )]),
-                                    )?;
-                                    assert_eq!(&bytes[24..], expected.as_slice());
+                                    assert_eq!(bytes, source_bytes[index]);
                                     Ok(())
                                 },
                             )?;

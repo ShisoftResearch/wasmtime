@@ -22,9 +22,9 @@ pub(crate) use execution_owner::{StorageExecutionOwner, check_storage_execution_
 mod append_policy;
 pub(crate) use append_policy::NativeMutationGuard;
 pub(crate) use append_policy::{
-    AppendPolicyRevision, AppendPolicySlot, CaptureBarrier, OwnedAppendLease,
-    PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
-    lookup_pending_control_cohort, restore_control_cohort,
+    AppendPolicyRevision, AppendPolicySlot, CaptureBarrier, CaptureReadObservation,
+    OwnedAppendLease, PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion,
+    PreparedControlInstall, lookup_pending_control_cohort, restore_control_cohort,
 };
 mod append_receipt;
 pub(crate) use append_receipt::NativeLogAppendReceipt;
@@ -57,7 +57,7 @@ pub(crate) use super::recovery::control::semantic::birth_tests::{
 pub(crate) use super::recovery::{
     certificates::capture_copy_certificates,
     closed_cuts::is_application_log_stream,
-    control::semantic::{SelectedStreamReplay, StreamReplayKind, ValidatedControlBundle},
+    control::semantic::{ControlSelection, SelectedStreamReplay, StreamReplayKind, ValidatedControlBundle},
     control::{
         GC_CARRIER_STREAM, GC_CONTROL_STREAM, PhysicalInventory as ControlPhysicalInventory,
         attempts::ControlAllocationFrontiers,
@@ -3153,20 +3153,7 @@ impl<'a> BlockRegionBackendView<'a> {
 }
 
 fn decode_tx_log_entry(bytes: impl AsRef<[u8]>) -> Result<TxLogEntry> {
-    let bytes = bytes.as_ref();
-    ensure!(
-        bytes.len() == size_of::<TxLogEntry>(),
-        "durable tx log entry length mismatch"
-    );
-    Ok(TxLogEntry {
-        logical_id: u64::from_le_bytes(bytes[0..8].try_into().unwrap()),
-        version: u32::from_le_bytes(bytes[8..12].try_into().unwrap()),
-        tx_meta: u32::from_le_bytes(bytes[12..16].try_into().unwrap()),
-        data_block: u32::from_le_bytes(bytes[16..20].try_into().unwrap()),
-        data_offset: u32::from_le_bytes(bytes[20..24].try_into().unwrap()),
-        crc32: u32::from_le_bytes(bytes[24..28].try_into().unwrap()),
-        entry_meta: u32::from_le_bytes(bytes[28..32].try_into().unwrap()),
-    })
+    TxLogEntry::from_bytes(bytes)
 }
 
 fn block_kind_for_data_record(bytes: &[u8]) -> Result<BlockKind> {
@@ -8003,7 +7990,7 @@ pub(crate) fn file_backed_region_storage_incarnation(path: &Path) -> Result<Stor
     Ok(header.storage_incarnation)
 }
 
-fn validate_type_layout_metadata_desc(desc: MetaDataDesc, num_blocks: usize) -> Result<()> {
+pub(crate) fn validate_type_layout_metadata_desc(desc: MetaDataDesc, num_blocks: usize) -> Result<()> {
     match desc.kind {
         TYPE_LAYOUT_META_KIND => {}
         kind => {
@@ -8182,6 +8169,17 @@ pub fn publish_committed_struct_object(
         type_info,
         &ObjectPayload::Struct(fields),
     )?;
+    #[cfg(feature = "transaction-address-offset")]
+    let object_record = {
+        // This diagnostic publisher has scalar fields only; the direct wire
+        // representation changes its flag, not any reference slots.
+        let mut bytes = object_record;
+        let mut header = crate::runtime::transaction::TxObjectHeader::read_from_prefix(&bytes)?;
+        header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG;
+        bytes[..size_of::<crate::runtime::transaction::TxObjectHeader>()]
+            .copy_from_slice(&header.as_bytes());
+        bytes
+    };
     publish_committed_data_record_into_region(
         &mut region,
         stream_id,
@@ -8200,12 +8198,40 @@ pub fn publish_committed_global_object_root(
     object_id: u64,
 ) -> Result<()> {
     let mut payload = Vec::new();
+    #[cfg(feature = "transaction-address-offset")]
+    let mut region = FileBackedMemoryBlockRegion::open_for_test(path)?;
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let recovered = recover_file_backed_region_snapshot(&region)?;
+        let winner = recovered.winners.iter().find(|winner| {
+            super::unpack_object_granule_id(winner.logical_id)
+                .is_ok_and(|(_, id)| id == object_id)
+        }).context("global root target has no committed object publication")?;
+        let meta = region.view().block_meta(winner.data_block)?;
+        let offset = u64::from(winner.data_block)
+            .checked_mul(BLOCK_SIZE as u64)
+            .and_then(|at| at.checked_add(u64::from(winner.data_offset)))
+            .context("global root target offset overflow")?;
+        let raw = crate::runtime::transaction::direct_address::PersistentDirectRef::new(offset, meta.generation)?.as_raw();
+        payload.extend_from_slice(&raw.to_le_bytes());
+    }
     payload.extend_from_slice(
         &object_id
             .checked_add(1)
             .context("object root encoding overflow")?
             .to_le_bytes(),
     );
+    #[cfg(feature = "transaction-address-offset")]
+    return publish_committed_data_record_into_region(
+        &mut region,
+        stream_id,
+        (PackedGranuleDomain::TGlobal as u64) << 60,
+        1,
+        PackedGranuleDomain::TGlobal as u16,
+        0,
+        &payload,
+    );
+    #[cfg(not(feature = "transaction-address-offset"))]
     publish_committed_data_record(
         path,
         stream_id,

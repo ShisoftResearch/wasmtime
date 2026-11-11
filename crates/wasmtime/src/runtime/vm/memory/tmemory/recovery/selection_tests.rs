@@ -10,6 +10,9 @@ use crate::runtime::transaction::{
 };
 use crate::runtime::vm::pack_object_granule_id;
 
+#[path = "selection_tests/offset.rs"]
+mod offset;
+
 fn body(version: u32, value: i32) -> Vec<u8> {
     let layout = TypeLayoutId::DEFAULT_STRUCT.get();
     let bytes = encode_object_record_for_test(
@@ -19,6 +22,7 @@ fn body(version: u32, value: i32) -> Vec<u8> {
         &ObjectPayload::Struct(vec![ObjectValue::I32(value)]),
     )
     .unwrap();
+    let bytes = super::test_support::scalar_object_body(&bytes);
     TMemory::encode_publication_data_record(
         pack_object_granule_id(PackedGranuleDomain::TStruct, 41).unwrap(),
         version,
@@ -35,8 +39,18 @@ fn append_object(
     bytes: &[u8],
     logged: bool,
 ) -> GcObjectRecordRef {
-    let stream = region.stream_cursor(stream_id);
-    let location = region.append_data_record(stream, bytes).unwrap();
+    // Data and LP namespaces are distinct. A selected capture authenticates
+    // the physical ObjectData stream header, not just the publication LP.
+    let data_stream_id = 0x4000_0000 | stream_id;
+    let data_stream = region.stream_cursor(data_stream_id);
+    let location = region.append_data_record(data_stream, bytes).unwrap();
+    assert_eq!(
+        region
+            .data_chunk_header(location.chunk_start_block)
+            .unwrap()
+            .stream_id,
+        data_stream_id
+    );
     let header = TxDataRecordHeader::from_bytes(&bytes[..24]).unwrap();
     let (_, object) = unpack_object_granule_id(header.logical_id).unwrap();
     let incarnation = region.storage_incarnation().unwrap();
@@ -55,7 +69,8 @@ fn append_object(
         );
         entry.set_data_block_generation(generation).unwrap();
         entry.seal_crc32();
-        region.append_log_entry(stream, entry).unwrap();
+        let log_stream = region.stream_cursor(stream_id);
+        region.append_log_entry(log_stream, entry).unwrap();
     }
     GcObjectRecordRef {
         incarnation_high: incarnation.high,
@@ -300,6 +315,10 @@ fn selection_dead_corrupt_latest_preserves_floors_and_reached_latest_never_falls
 
 #[test]
 fn selection_newer_ordinary_skips_missing_obsolete_copy_destination() {
+    if cfg!(feature = "transaction-address-offset") {
+        offset::newer_ordinary_skips_obsolete_original();
+        return;
+    }
     let directory = tempfile::tempdir().unwrap();
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("obsolete-copy"), 64)
@@ -321,6 +340,10 @@ fn selection_newer_ordinary_skips_missing_obsolete_copy_destination() {
 
 #[test]
 fn selection_missing_latest_copy_destination_errors_without_ordinary_fallback() {
+    if cfg!(feature = "transaction-address-offset") {
+        offset::missing_current_original_never_falls_back();
+        return;
+    }
     let directory = tempfile::tempdir().unwrap();
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("selected-copy"), 64)

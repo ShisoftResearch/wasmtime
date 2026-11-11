@@ -70,7 +70,9 @@ impl CheckedModule {
             ensure!(
                 matches!(global.wasm_ty, WasmValType::Ref(ty)
                     if ty.is_transactional_ref()
-                        && ty.heap_type.top() == wasmtime_environ::WasmHeapTopType::Any),
+                        && (ty.heap_type.top() == wasmtime_environ::WasmHeapTopType::Any
+                            || (ty.nullable
+                                && ty.heap_type.top() == wasmtime_environ::WasmHeapTopType::Extern))),
                 "checked module storage currently supports only transactional object roots"
             );
         }

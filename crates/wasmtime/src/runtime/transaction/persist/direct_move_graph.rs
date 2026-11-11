@@ -344,6 +344,42 @@ pub(crate) fn semantic_digest(
     )
 }
 
+/// Digest multiple records against one immutable, batch-local child catalog.
+/// Construction performs no validation: the first digest preserves the
+/// one-shot catalog-before-record error order, including for empty batches.
+pub(crate) struct SemanticDigestBatch<'a> {
+    scope: GcCopyScope,
+    region_bytes: u64,
+    children: &'a [GcObjectRecordRef],
+    catalog: Option<Catalog>,
+}
+
+impl<'a> SemanticDigestBatch<'a> {
+    pub(crate) fn new(
+        scope: GcCopyScope,
+        region_bytes: u64,
+        children: &'a [GcObjectRecordRef],
+    ) -> Self {
+        Self {
+            scope,
+            region_bytes,
+            children,
+            catalog: None,
+        }
+    }
+
+    pub(crate) fn digest(&mut self, record: &[u8]) -> Result<[u8; 32]> {
+        if self.catalog.is_none() {
+            self.catalog = Some(Catalog::new(
+                self.scope,
+                self.region_bytes,
+                self.children.iter().copied(),
+            )?);
+        }
+        digest_with_catalog(record, self.catalog.as_ref().unwrap())
+    }
+}
+
 fn digest_with_catalog(record: &[u8], catalog: &Catalog) -> Result<[u8; 32]> {
     let frame = frame(record)?;
     let mut digest = Sha256::new();
@@ -708,6 +744,170 @@ mod tests {
 
     fn rechecksum(source: &mut DirectMoveGraphSource) {
         source.reference.checksum = crc32fast::hash(&source.record);
+    }
+
+    #[test]
+    fn semantic_digest_batch_matches_versions_aliases_and_pointer_like_scalars() {
+        let v1 = source(1, 1, 7, 1, &[slot(OBJECT_VALUE_ABI_TAG_I64, 11, 0)], false);
+        let v2 = source(2, 1, 7, 2, &[slot(OBJECT_VALUE_ABI_TAG_I64, 22, 0)], true);
+        let parent = source(
+            3,
+            1,
+            9,
+            3,
+            &[
+                edge_slot(1, 1, 7),
+                edge_slot(1, 1, 7),
+                edge_slot(2, 1, 7),
+                slot(OBJECT_VALUE_ABI_TAG_I64, raw(2, 1), 0),
+            ],
+            false,
+        );
+        let sources = [v1, v2, parent];
+        let children = sources.iter().map(|s| s.reference).collect::<Vec<_>>();
+        validate_current_graph(scope(), BYTES, &sources).unwrap();
+        let mut batch = SemanticDigestBatch::new(scope(), BYTES, &children);
+        for source in sources.iter().chain(sources.iter().rev()) {
+            assert_eq!(
+                batch.digest(&source.record).unwrap(),
+                semantic_digest(scope(), BYTES, &source.record, &children).unwrap()
+            );
+        }
+        // Changing only the physical child to another version of the SAME object
+        // must change the digest, even after earlier requests populated the batch.
+        let before = batch.digest(&sources[2].record).unwrap();
+        let mut changed = sources[2].record.clone();
+        let start = frame(&changed).unwrap().slots;
+        changed[start + 4..start + 12].copy_from_slice(&raw(2, 1).to_le_bytes());
+        let after = batch.digest(&changed).unwrap();
+        assert_ne!(before, after);
+        assert_eq!(
+            after,
+            semantic_digest(scope(), BYTES, &changed, &children).unwrap()
+        );
+    }
+
+    #[test]
+    fn semantic_digest_batch_preserves_record_corruption_errors_after_success() {
+        let leaf = source(1, 1, 7, 1, &[slot(OBJECT_VALUE_ABI_TAG_I64, 11, 0)], false);
+        let parent = source(2, 1, 9, 2, &[edge_slot(1, 1, 7)], false);
+        let children = [leaf.reference, parent.reference];
+        let mut batch = SemanticDigestBatch::new(scope(), BYTES, &children);
+        assert_eq!(
+            batch.digest(&parent.record).unwrap(),
+            semantic_digest(scope(), BYTES, &parent.record, &children).unwrap()
+        );
+        let start = frame(&parent.record).unwrap().slots;
+        let mut missing = parent.record.clone();
+        missing[start + 4..start + 12].copy_from_slice(&raw(4, 1).to_le_bytes());
+        let mut wrong_identity = parent.record.clone();
+        wrong_identity[start + 12..start + 20].copy_from_slice(&100_u64.to_le_bytes());
+        let mut legacy_tag = parent.record.clone();
+        legacy_tag[start..start + 4].copy_from_slice(&OBJECT_VALUE_ABI_TAG_REF.to_le_bytes());
+        for (record, expected) in [
+            (Vec::new(), "moving record is truncated"),
+            (missing, "moving graph has an unclosed physical child"),
+            (
+                wrong_identity,
+                "moving edge cached identity does not match physical child",
+            ),
+            (legacy_tag, "legacy ID reference in moving record"),
+        ] {
+            let old = semantic_digest(scope(), BYTES, &record, &children).unwrap_err();
+            let new = batch.digest(&record).unwrap_err();
+            assert_eq!(format!("{old:#}"), format!("{new:#}"));
+            assert!(format!("{new:#}").contains(expected));
+        }
+        assert_eq!(
+            batch.digest(&leaf.record).unwrap(),
+            semantic_digest(scope(), BYTES, &leaf.record, &children).unwrap()
+        );
+    }
+
+    #[test]
+    fn semantic_digest_batch_is_lazy_and_preserves_catalog_before_frame_errors() {
+        let invalid_scope = GcCopyScope {
+            incarnation_high: 0,
+            incarnation_low: 0,
+            region: 0,
+        };
+        let mut empty = SemanticDigestBatch::new(invalid_scope, 0, &[]);
+        let requests: [&[u8]; 0] = [];
+        let digests = requests
+            .into_iter()
+            .map(|record| empty.digest(record))
+            .collect::<Result<Vec<_>>>()
+            .unwrap();
+        assert!(digests.is_empty());
+        let old = semantic_digest(invalid_scope, 0, &[], &[]).unwrap_err();
+        let new = empty.digest(&[]).unwrap_err();
+        assert_eq!(format!("{old:#}"), format!("{new:#}"));
+        assert!(format!("{new:#}").contains("moving scope has no incarnation"));
+
+        let scalar = source(1, 1, 7, 1, &[slot(OBJECT_VALUE_ABI_TAG_I64, 11, 0)], false);
+        let mut no_children = SemanticDigestBatch::new(scope(), BYTES, &[]);
+        assert_eq!(
+            no_children.digest(&scalar.record).unwrap(),
+            semantic_digest(scope(), BYTES, &scalar.record, &[]).unwrap()
+        );
+        let reference = scalar.reference;
+        let mut foreign = reference;
+        foreign.incarnation_high += 1;
+        let mut outside = reference;
+        outside.chunk = 32;
+        outside.block = 32;
+        let mut overlapping = reference;
+        overlapping.offset += 8;
+        overlapping.object += 1;
+        for (scope, bytes, children, expected) in [
+            (
+                invalid_scope,
+                BYTES,
+                vec![reference],
+                "moving scope has no incarnation",
+            ),
+            (
+                scope(),
+                BYTES - 1,
+                vec![reference],
+                "invalid moving region bounds",
+            ),
+            (
+                scope(),
+                BYTES,
+                vec![foreign],
+                "moving reference has foreign incarnation or region",
+            ),
+            (
+                scope(),
+                BYTES,
+                vec![outside],
+                "moving extent exceeds region bounds",
+            ),
+            (
+                scope(),
+                BYTES,
+                vec![reference, reference],
+                "duplicate moving physical key",
+            ),
+            (
+                scope(),
+                BYTES,
+                vec![reference, overlapping],
+                "moving physical extents overlap",
+            ),
+        ] {
+            let mut batch = SemanticDigestBatch::new(scope, bytes, &children);
+            // A malformed record must not mask the catalog's earlier failure.
+            let old = semantic_digest(scope, bytes, &[], &children).unwrap_err();
+            let new = batch.digest(&[]).unwrap_err();
+            assert_eq!(format!("{old:#}"), format!("{new:#}"));
+            assert!(format!("{new:#}").contains(expected));
+            assert_eq!(
+                format!("{new:#}"),
+                format!("{:#}", batch.digest(&[]).unwrap_err())
+            );
+        }
     }
 
     #[test]

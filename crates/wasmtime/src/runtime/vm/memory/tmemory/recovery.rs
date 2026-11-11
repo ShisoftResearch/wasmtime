@@ -48,7 +48,7 @@ mod retained_tests;
 mod scan_oracle_tests;
 #[cfg(test)]
 mod selection_tests;
-mod undo_recovery;
+pub(crate) mod undo_recovery;
 pub(crate) mod winner_index;
 use undo_recovery::UndoMetadata;
 
@@ -1439,7 +1439,7 @@ fn validate_direct_root_addresses(
     index: &DataChunkIndex,
     payload: &[u8],
 ) -> Result<()> {
-    use crate::runtime::transaction::direct_address::{DIRECT_OBJECT_RECORD_FLAG, DirectRef};
+    use crate::runtime::transaction::direct_address::DirectRef;
     use crate::runtime::transaction::persist::direct_address::{
         DirectObjectValue, decode_direct_root_slot,
     };
@@ -1458,31 +1458,57 @@ fn validate_direct_root_addresses(
         let block = u32::try_from(reference.file_offset() / BLOCK_SIZE as u64)?;
         let offset = u32::try_from(reference.file_offset() % BLOCK_SIZE as u64)?;
         let meta = region.block_meta(block)?;
-        ensure!(
-            meta.is_active_or_sealed()?
-                && meta.kind()? == BlockKind::ObjectData
-                && meta.generation == reference.generation(),
-            "direct root physical generation or allocation mismatch"
-        );
+        validate_direct_root_allocation(reference, meta)?;
         with_publication_payload(region, index, block, offset, &mut |outer, _, bytes| {
-            let (domain, object) = unpack_object_granule_id(outer.logical_id)?;
+            // Preserve the old error order before reading the inner prefix.
+            unpack_object_granule_id(outer.logical_id)?;
             let inner = TxObjectHeader::read_from_prefix(bytes)?;
-            ensure!(
-                outer.role()? == TxDataRecordRole::TObjectPub
-                    && outer.kind == domain as u16
-                    && object == identity.object_index
-                    && inner.object_id == identity.object_index
-                    && inner.version == outer.version
-                    && inner.type_layout_id == outer.type_info
-                    && inner.record_len == bytes.len() as u64
-                    && inner.flags & DIRECT_OBJECT_RECORD_FLAG != 0
-                    && object_domain_matches_object_kind(domain, inner.kind),
-                "direct root physical address does not match cached identity or object header"
-            );
-            TypeLayoutId::new(inner.type_layout_id).context("direct root layout is zero")?;
+            validate_direct_root_object(identity, outer, inner, bytes.len())?;
             Ok(())
         })?;
     }
+    Ok(())
+}
+
+/// Fixed allocation check shared with ranged selected-root validation.
+#[cfg(feature = "transaction-address-offset")]
+fn validate_direct_root_allocation(
+    reference: crate::runtime::transaction::direct_address::PersistentDirectRef,
+    meta: super::durable_log::BlockMeta,
+) -> Result<()> {
+    ensure!(
+        meta.is_active_or_sealed()?
+            && meta.kind()? == BlockKind::ObjectData
+            && meta.generation == reference.generation(),
+        "direct root physical generation or allocation mismatch"
+    );
+    Ok(())
+}
+
+/// Validate only the actual outer header, object prefix and framed length.
+/// There is no root/object body checksum to infer from these fixed checks.
+#[cfg(feature = "transaction-address-offset")]
+fn validate_direct_root_object(
+    identity: crate::runtime::transaction::ObjectId,
+    outer: TxDataRecordHeader,
+    inner: TxObjectHeader,
+    payload_len: usize,
+) -> Result<()> {
+    use crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG;
+    let (domain, object) = unpack_object_granule_id(outer.logical_id)?;
+    ensure!(
+        outer.role()? == TxDataRecordRole::TObjectPub
+            && outer.kind == domain as u16
+            && object == identity.object_index
+            && inner.object_id == identity.object_index
+            && inner.version == outer.version
+            && inner.type_layout_id == outer.type_info
+            && inner.record_len == payload_len as u64
+            && inner.flags & DIRECT_OBJECT_RECORD_FLAG != 0
+            && object_domain_matches_object_kind(domain, inner.kind),
+        "direct root physical address does not match cached identity or object header"
+    );
+    TypeLayoutId::new(inner.type_layout_id).context("direct root layout is zero")?;
     Ok(())
 }
 
@@ -2382,6 +2408,9 @@ pub(crate) fn recover_region_for_test(region: &VMemoryBlockRegion) -> Result<Rec
 pub(crate) fn recovery_worker_count_for_test(options: RecoveryOptions, item_count: usize) -> usize {
     recovery_worker_count(options, item_count)
 }
+
+#[cfg(test)]
+mod test_support;
 
 #[cfg(test)]
 mod tests {
@@ -3355,6 +3384,7 @@ mod tests {
             ]),
         )
         .unwrap();
+        let record = test_support::scalar_object_body(&record);
         let data_record = TMemory::encode_publication_data_record(
             pack_object_granule_id(PackedGranuleDomain::TStruct, 41).unwrap(),
             3,
@@ -3608,6 +3638,7 @@ mod tests {
             &ObjectPayload::Struct(vec![ObjectValue::I32(value)]),
         )
         .unwrap();
+        let record = test_support::scalar_object_body(&record);
         let logical = pack_object_granule_id(PackedGranuleDomain::TStruct, 41).unwrap();
         let bytes = TMemory::encode_publication_data_record(
             logical,
@@ -3642,7 +3673,23 @@ mod tests {
             version,
             PackedGranuleDomain::TGlobal as u16,
             0,
-            &42u64.to_le_bytes(),
+            &crate::runtime::transaction::persist::test_support::encode_root_slots_for_test(&[
+                Some((
+                    crate::runtime::transaction::ObjectId { object_index: 41 },
+                    crate::runtime::transaction::persist::DurableDataRecordPointer {
+                        chunk_start_block: location.chunk_start_block,
+                        data_block: location.data_block,
+                        data_offset: location.data_offset,
+                        data_block_generation: region
+                            .view()
+                            .block_meta(location.data_block)
+                            .unwrap()
+                            .generation,
+                        durable_region_index: 0,
+                    },
+                )),
+            ])
+            .unwrap(),
         )
         .unwrap();
         let root = region.append_data_record(stream, &root_bytes).unwrap();
@@ -3726,6 +3773,7 @@ mod tests {
             &ObjectPayload::Struct(vec![ObjectValue::I32(33)]),
         )
         .unwrap();
+        let expected_record = test_support::scalar_object_body(&expected_record);
         let dir = tempfile::tempdir().unwrap();
         let (input1, _) = rooted_file_object_input(&dir.path().join("first"), 0, 1, 11);
         let (input2, _) = rooted_file_object_input(&dir.path().join("second"), 1, 3, 33);
@@ -3810,7 +3858,7 @@ mod tests {
     }
 
     #[test]
-    fn merged_recovered_regions_defer_body_validation_until_root_materialization() {
+    fn merged_recovered_regions_defer_table_bodies_or_reject_corrupt_offset_root_prefix() {
         use super::super::block_region::FileBackedMemoryBlockRegion;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("corrupt-selected-body");
@@ -3822,6 +3870,23 @@ mod tests {
                 &[255; 24],
             )
             .unwrap();
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            // Direct durable roots authenticate the physical header before a
+            // merged result can escape; this corrupt prefix fails at that gate.
+            let before = writer.view().read(0, writer.view().bytes_len()).unwrap();
+            let error = RecoveredRegion::merge_region_set(vec![input]).unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("publication data record extends beyond data chunk tail")
+            );
+            assert_eq!(
+                writer.view().read(0, writer.view().bytes_len()).unwrap(),
+                before
+            );
+            return;
+        }
         // Ordinary origins and root bytes are retained; merging their metadata
         // must not dereference this corrupt selected object body.
         let merged = RecoveredRegion::merge_region_set(vec![input]).unwrap();
@@ -4846,7 +4911,9 @@ mod tests {
         object_ids: &[Option<u64>],
     ) {
         let domain = packed_granule_domain(logical_id).unwrap();
-        let payload = encode_root_object_refs(object_ids);
+        // Decoded-root/prefix fixture only: explicit data-only target frames,
+        // no object LPs and no graph-liveness claim.
+        let payload = test_support::framing_only_root_slots(region, object_ids).unwrap();
         let record = TMemory::encode_publication_data_record(
             logical_id,
             version,
@@ -4915,7 +4982,9 @@ mod tests {
         object_ids: &[Option<u64>],
     ) {
         let domain = packed_granule_domain(logical_id).unwrap();
-        let payload = encode_root_object_refs(object_ids);
+        // Decoded-root/prefix fixture only: explicit data-only target frames,
+        // no object LPs and no graph-liveness claim.
+        let payload = test_support::framing_only_root_slots(region, object_ids).unwrap();
         let record = TMemory::encode_publication_data_record(
             logical_id,
             version,
@@ -5050,6 +5119,7 @@ mod tests {
         let (domain, object_id) = unpack_object_granule_id(logical_id).unwrap();
         let object_record =
             encode_object_record_for_test(object_id, version, type_layout_id, &payload).unwrap();
+        let object_record = test_support::scalar_object_body(&object_record);
         let publication = TMemory::encode_publication_data_record(
             logical_id,
             version,
@@ -5334,7 +5404,7 @@ mod tests {
                 1,
                 root_logical_id,
                 root_version,
-                encode_root_object_refs(&[root]),
+                test_support::framing_only_root_slots(&mut region, &[root]).unwrap(),
             ),
             (
                 2,

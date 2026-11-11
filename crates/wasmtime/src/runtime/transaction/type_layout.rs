@@ -2,6 +2,7 @@
 
 use crate::prelude::*;
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 const TYPE_LAYOUT_RECORD_MAGIC: u32 = 0x544c_4159; // "TLAY"
@@ -83,8 +84,8 @@ pub(crate) enum PersistentTypeLayout {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TypeLayoutRegistry {
-    layouts: BTreeMap<TypeLayoutId, PersistentTypeLayout>,
-    fingerprints: BTreeMap<u64, Vec<TypeLayoutId>>,
+    layouts: Arc<BTreeMap<TypeLayoutId, PersistentTypeLayout>>,
+    fingerprints: Arc<BTreeMap<u64, Vec<TypeLayoutId>>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -457,6 +458,12 @@ impl PersistentTypeLayout {
 
 impl TypeLayoutRegistry {
     pub(crate) fn insert(&mut self, layout: PersistentTypeLayout) -> Result<()> {
+        if let PersistentTypeLayout::Struct { fields, .. } = &layout {
+            ensure!(
+                fields.len() <= MAX_STRUCT_TRACE_FIELDS,
+                "persistent type layout field count exceeds maximum"
+            );
+        }
         let id = layout.id();
         ensure!(id.get() != 0, "persistent type layout id cannot be zero");
 
@@ -470,26 +477,29 @@ impl TypeLayoutRegistry {
         }
 
         let fingerprint = layout.fingerprint();
-        if let Some(existing_ids) = self.fingerprints.get_mut(&fingerprint) {
-            for existing_id in existing_ids.iter().copied() {
-                let existing = self.layouts.get(&existing_id).with_context(|| {
-                    format!(
-                        "persistent type layout fingerprint {fingerprint:#x} is registered to missing layout id {}",
-                        existing_id.get()
-                    )
-                })?;
-                ensure!(
-                    existing.shape_eq_ignoring_id(&layout),
-                    "persistent type layout fingerprint {fingerprint:#x} is already registered to incompatible layout id {}",
-                    existing_id.get()
-                );
-            }
-            existing_ids.push(id);
-        } else {
-            self.fingerprints.insert(fingerprint, vec![id]);
+        if let Some(existing_ids) = self.fingerprints.get(&fingerprint) {
+            // Both maps are private and insert is their only writer. Every
+            // alias was checked against this class before admission, so shape
+            // equality is transitive and one representative suffices.
+            let existing_id = existing_ids
+                .first()
+                .context("empty persistent fingerprint class")?;
+            let existing = self.layouts.get(existing_id).with_context(|| {
+                format!("persistent type layout fingerprint {fingerprint:#x} is registered to missing layout id {}", existing_id.get())
+            })?;
+            ensure!(
+                existing.shape_eq_ignoring_id(&layout),
+                "persistent type layout fingerprint {fingerprint:#x} is already registered to incompatible layout id {}",
+                existing_id.get()
+            );
         }
-
-        self.layouts.insert(id, layout);
+        // Clones share immutable maps. A later mutation retains the existing
+        // independent-value behavior; a fresh cohort-merge registry is unique.
+        Arc::make_mut(&mut self.fingerprints)
+            .entry(fingerprint)
+            .or_default()
+            .push(id);
+        Arc::make_mut(&mut self.layouts).insert(id, layout);
         Ok(())
     }
 
@@ -515,6 +525,20 @@ impl TypeLayoutRegistry {
         self.layouts.values()
     }
 
+    /// One ordered layout, with at most the schema's 4096 struct fields.
+    /// Cloned RAM metadata is not a storage read and must not be charged as I/O.
+    pub(crate) fn next_layout_after(
+        &self,
+        id: Option<TypeLayoutId>,
+    ) -> Option<PersistentTypeLayout> {
+        use core::ops::Bound::{Excluded, Unbounded};
+        let lower = id.map_or(Unbounded, Excluded);
+        self.layouts
+            .range((lower, Unbounded))
+            .next()
+            .map(|(_, layout)| layout.clone())
+    }
+
     pub(crate) fn encode_all(&self) -> Result<Vec<u8>> {
         let mut bytes = Vec::new();
         for layout in self.iter() {
@@ -533,6 +557,9 @@ impl TypeLayoutRegistry {
         Ok(registry)
     }
 }
+
+#[cfg(test)]
+mod registry_tests;
 
 fn decode_header_element_kind(raw: u8) -> Result<TraceSlotKind> {
     TraceSlotKind::from_raw(raw).context("invalid persistent type layout header element kind")

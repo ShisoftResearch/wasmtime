@@ -21,7 +21,7 @@ fn automatic_forget_defers_live_current_copy_pin_without_failing_gc_completion()
     let mut objects = install(&mut log, &runtime)?;
     runtime.set_durable_gc_pending(true)?;
     let permit = runtime.begin_durable_gc_for_test()?;
-    let certificate = prior_copy(&mut log, &runtime, &mut objects)?;
+    let certificate = prior_copy(&mut log, &runtime, &mut objects, &permit)?;
     drop(permit);
     runtime.set_durable_gc_pending(false)?;
     let address = certificate.replacement;

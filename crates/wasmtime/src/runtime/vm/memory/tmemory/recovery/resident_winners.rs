@@ -86,6 +86,14 @@ impl ResidentWinnerBuilder {
         Ok(())
     }
 
+    /// Discard one already-validated fixed candidate after a validation-only
+    /// gate has retained its regional latest metadata. No terminal whole-map
+    /// destructor is hidden inside successful completion.
+    pub(crate) fn discard_one(&mut self) -> Result<bool> {
+        ensure!(!self.poisoned, "resident recovery builder requires restart");
+        Ok(self.candidates.pop_first().is_some())
+    }
+
     /// Consume all validated groups and return the latest version per logical
     /// ID, in strictly ascending logical-ID order. No whole-history clone is
     /// made; candidate nodes are consumed as the result vector is constructed.

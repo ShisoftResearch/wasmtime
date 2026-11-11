@@ -9,6 +9,9 @@ use super::*;
 use crate::runtime::transaction::GC_RELOCATION_STREAM;
 use crate::runtime::transaction::persist::GcCopyCertificate;
 
+mod ranged;
+pub(crate) use ranged::{CertificateRecordCursor, GcRecordValidationCursor};
+
 #[cfg(test)]
 const RECORD_BYTES: usize = GcCopyCertificate::ENCODED_LEN + 40;
 
@@ -262,7 +265,13 @@ mod tests {
     }
 
     #[test]
-    fn certificates_file_backed_order_duplicates_multiblock_and_incomplete_tail() {
+    fn certificates_file_backed_order_duplicates_multiblock_and_incomplete_tail_or_offset_selected_in_place()
+     {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            use super::super::object_metadata::carried_tests::offset_cases::{Case, check};
+            return check(Case::OrderProvisional);
+        }
         let dir = tempfile::tempdir().unwrap();
         let mut region =
             FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("certificates"), 128)
@@ -314,7 +323,13 @@ mod tests {
     }
 
     #[test]
-    fn certificates_file_backed_reject_committed_bad_formats_envelopes_and_scope() {
+    fn certificates_file_backed_reject_committed_bad_formats_envelopes_and_scope_or_offset_selected_in_place()
+     {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            use super::super::object_metadata::carried_tests::offset_cases::{Case, check};
+            return check(Case::FormatsScope);
+        }
         let dir = tempfile::tempdir().unwrap();
         for case in 0..10 {
             let mut region = FileBackedMemoryBlockRegion::create_for_test(
@@ -372,7 +387,13 @@ mod tests {
     }
 
     #[test]
-    fn certificates_file_backed_reject_order_and_missing_committed_bytes() {
+    fn certificates_file_backed_reject_order_and_missing_committed_bytes_or_offset_selected_in_place()
+     {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            use super::super::object_metadata::carried_tests::offset_cases::{Case, check};
+            return check(Case::OrderMissing);
+        }
         let dir = tempfile::tempdir().unwrap();
         for case in 0..3 {
             let mut region = FileBackedMemoryBlockRegion::create_for_test(
@@ -412,7 +433,13 @@ mod tests {
     }
 
     #[test]
-    fn committed_certificate_groups_two_and_three_reopen_in_frame_order() {
+    fn committed_certificate_groups_two_and_three_reopen_in_frame_order_or_offset_selected_in_place()
+     {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            use super::super::object_metadata::carried_tests::offset_cases::{Case, check};
+            return check(Case::Groups);
+        }
         let dir = tempfile::tempdir().unwrap();
         for count in [2, 3] {
             let path = dir.path().join(format!("group-{count}"));
@@ -452,7 +479,13 @@ mod tests {
     }
 
     #[test]
-    fn committed_certificate_groups_reject_later_frames_with_valid_outer_crc() {
+    fn committed_certificate_groups_reject_later_frames_with_valid_outer_crc_or_offset_selected_in_place()
+     {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            use super::super::object_metadata::carried_tests::offset_cases::{Case, check};
+            return check(Case::LateFrames);
+        }
         let dir = tempfile::tempdir().unwrap();
         for case in 0..14 {
             let mut region = FileBackedMemoryBlockRegion::create_for_test(
@@ -554,7 +587,13 @@ mod tests {
     }
 
     #[test]
-    fn certificate_groups_require_one_final_lp_and_ignore_provisional_bodies() {
+    fn certificate_groups_require_one_final_lp_and_ignore_provisional_bodies_or_offset_selected_in_place()
+     {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            use super::super::object_metadata::carried_tests::offset_cases::{Case, check};
+            return check(Case::SingletonProvisional);
+        }
         let dir = tempfile::tempdir().unwrap();
         for committed in [false, true] {
             let mut region = FileBackedMemoryBlockRegion::create_for_test(
@@ -603,7 +642,12 @@ mod tests {
     }
 
     #[test]
-    fn certificate_group_crc_covers_every_frame_and_wrapper_length() {
+    fn certificate_group_crc_covers_every_frame_and_wrapper_length_or_offset_selected_in_place() {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            use super::super::object_metadata::carried_tests::offset_cases::{Case, check};
+            return check(Case::Crc);
+        }
         let dir = tempfile::tempdir().unwrap();
         for case in 0..2 {
             let mut region = FileBackedMemoryBlockRegion::create_for_test(
@@ -642,7 +686,13 @@ mod tests {
     }
 
     #[test]
-    fn certificate_group_recovery_has_no_producer_cap_and_checks_later_blocks() {
+    fn certificate_group_recovery_has_no_producer_cap_and_checks_later_blocks_or_offset_selected_in_place()
+     {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            use super::super::object_metadata::carried_tests::offset_cases::{Case, check};
+            return check(Case::Large);
+        }
         use crate::runtime::vm::block_region::PersistentGcRegion;
 
         let dir = tempfile::tempdir().unwrap();

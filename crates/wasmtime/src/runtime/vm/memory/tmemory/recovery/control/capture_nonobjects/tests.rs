@@ -4,6 +4,7 @@ use super::super::super::{TMemory, TxLogEntry, TxLogEntryRole, packed_granule_do
 use super::*;
 use crate::runtime::transaction::persistent_root_logical_id;
 use crate::runtime::vm::block_region::FileBackedMemoryBlockRegion;
+use crate::runtime::vm::memory::tmemory::recovery::test_support;
 use crate::runtime::vm::pack_tmemory_size_logical_id;
 
 fn fixture() -> (tempfile::TempDir, FileBackedMemoryBlockRegion) {
@@ -67,14 +68,48 @@ fn publication(
     append_lp(region, entry);
     entry
 }
+// The moving format retains the exact keyed physical slot, including an
+// explicit 16-byte null global. Its table clear still contains ZERO slots.
+fn expected_null_global(index: u32, version: u32) -> ControlPayload {
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    {
+        ControlPayload::PhysicalRoot(
+            crate::runtime::transaction::persist::direct_move::DirectMoveRoot {
+                key: PersistentRootKey::Global {
+                    instance: Some(2),
+                    global_index: index,
+                },
+                version,
+                slots: vec![[0; 16]],
+            },
+        )
+    }
+    #[cfg(not(feature = "transaction-gc-offset-moving"))]
+    {
+        ControlPayload::Global {
+            instance: Some(2),
+            index,
+            version,
+            roots: vec![],
+        }
+    }
+}
 fn project(region: &FileBackedMemoryBlockRegion) -> Result<CapturedNonobjects> {
     read_projection(&GcPageReader::from_region_view(&region.view())?, 0)
 }
 #[test]
 fn typed_projection_preserves_null_global_empty_table_and_scoped_size_versions() {
     let (_dir, mut region) = fixture();
-    publication(&mut region, global(3), 1, 1, true, &43u64.to_le_bytes());
-    publication(&mut region, global(3), 2, 2, true, &0u64.to_le_bytes());
+    // Deliberately superseded malformed body: no referent is needed/read.
+    publication(&mut region, global(3), 1, 1, true, &[0xff]);
+    publication(
+        &mut region,
+        global(3),
+        2,
+        2,
+        true,
+        &test_support::null_root(),
+    );
     let table = ControlPayload::Table {
         instance: Some(4),
         table: 5,
@@ -89,13 +124,18 @@ fn typed_projection_preserves_null_global_empty_table_and_scoped_size_versions()
     let projection = project(&region).unwrap();
     assert_eq!(projection.selected_batch(), None);
     assert_eq!(projection.payloads().len(), 3);
-    assert!(projection.payloads().contains(&ControlPayload::Global {
-        instance: Some(2),
-        index: 3,
-        version: 2,
-        roots: vec![]
-    }));
-    assert!(projection.payloads().contains(&table));
+    assert!(projection.payloads().contains(&expected_null_global(3, 2)));
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    let expected_table = ControlPayload::PhysicalRoot(
+        crate::runtime::transaction::persist::direct_move::DirectMoveRoot {
+            key: table.root_key().unwrap().unwrap(),
+            version: 7,
+            slots: vec![],
+        },
+    );
+    #[cfg(not(feature = "transaction-gc-offset-moving"))]
+    let expected_table = table;
+    assert!(projection.payloads().contains(&expected_table));
     assert!(projection.into_payloads().contains(&ControlPayload::Size {
         instance: Some(8),
         memory: 9,
@@ -107,9 +147,23 @@ fn typed_projection_preserves_null_global_empty_table_and_scoped_size_versions()
 fn capture_rejects_terminal_provisional_and_abandoned_transaction_before_later_commit() {
     for later_commit in [false, true] {
         let (_dir, mut region) = fixture();
-        publication(&mut region, global(0), 1, 1, false, &0u64.to_le_bytes());
+        publication(
+            &mut region,
+            global(0),
+            1,
+            1,
+            false,
+            &test_support::null_root(),
+        );
         if later_commit {
-            publication(&mut region, global(1), 1, 2, true, &0u64.to_le_bytes());
+            publication(
+                &mut region,
+                global(1),
+                1,
+                2,
+                true,
+                &test_support::null_root(),
+            );
         }
         assert!(project(&region).is_err());
     }
@@ -117,24 +171,47 @@ fn capture_rejects_terminal_provisional_and_abandoned_transaction_before_later_c
 #[test]
 fn capture_accepts_complete_multi_entry_transaction_then_next_commit() {
     let (_dir, mut region) = fixture();
-    publication(&mut region, global(0), 1, 1, false, &0u64.to_le_bytes());
-    publication(&mut region, global(1), 1, 1, true, &0u64.to_le_bytes());
-    publication(&mut region, global(2), 1, 2, true, &0u64.to_le_bytes());
+    publication(
+        &mut region,
+        global(0),
+        1,
+        1,
+        false,
+        &test_support::null_root(),
+    );
+    publication(
+        &mut region,
+        global(1),
+        1,
+        1,
+        true,
+        &test_support::null_root(),
+    );
+    publication(
+        &mut region,
+        global(2),
+        1,
+        2,
+        true,
+        &test_support::null_root(),
+    );
     assert_eq!(project(&region).unwrap().payloads().len(), 3);
 }
 #[test]
 fn obsolete_bad_body_is_not_read_but_latest_bad_body_is_fatal() {
     let (_dir, mut region) = fixture();
     publication(&mut region, global(0), 1, 1, true, &[0xff]);
-    publication(&mut region, global(0), 2, 2, true, &0u64.to_le_bytes());
+    publication(
+        &mut region,
+        global(0),
+        2,
+        2,
+        true,
+        &test_support::null_root(),
+    );
     assert_eq!(
         project(&region).unwrap().payloads(),
-        &[ControlPayload::Global {
-            instance: Some(2),
-            index: 0,
-            version: 2,
-            roots: vec![],
-        }]
+        &[expected_null_global(0, 2)]
     );
     publication(&mut region, global(0), 3, 3, true, &[0xff]);
     assert!(project(&region).is_err());
@@ -142,10 +219,24 @@ fn obsolete_bad_body_is_not_read_but_latest_bad_body_is_fatal() {
 #[test]
 fn older_canonical_conflict_at_same_body_pointer_is_not_hidden_by_newer_version() {
     let (_dir, mut region) = fixture();
-    let mut first = publication(&mut region, global(0), 1, 1, true, &0u64.to_le_bytes());
+    let mut first = publication(
+        &mut region,
+        global(0),
+        1,
+        1,
+        true,
+        &test_support::null_root(),
+    );
     first.tx_meta = (2 << 1) | 1;
     append_lp(&mut region, first);
-    publication(&mut region, global(0), 2, 3, true, &0u64.to_le_bytes());
+    publication(
+        &mut region,
+        global(0),
+        2,
+        3,
+        true,
+        &test_support::null_root(),
+    );
     assert!(project(&region).is_err());
 }
 #[test]
@@ -161,7 +252,14 @@ fn empty_storage_projection_has_no_invented_bindings_or_authority() {
 #[test]
 fn latest_missing_publication_is_fatal_without_older_fallback() {
     let (_dir, mut region) = fixture();
-    publication(&mut region, global(0), 1, 1, true, &0u64.to_le_bytes());
+    publication(
+        &mut region,
+        global(0),
+        1,
+        1,
+        true,
+        &test_support::null_root(),
+    );
     let mut missing = TxLogEntry::new(global(0), 2, (2 << 1) | 1, 127, 0);
     missing.set_role(TxLogEntryRole::TObjectPub);
     append_lp(&mut region, missing);
@@ -173,7 +271,14 @@ fn fresh_selected_control_failure_is_not_treated_as_unsealed_capture() {
     use super::super::GC_CONTROL_STREAM;
     use crate::runtime::transaction::persist::RecoveredGcRecord;
     let (_dir, mut region) = fixture();
-    publication(&mut region, global(0), 1, 1, true, &0u64.to_le_bytes());
+    publication(
+        &mut region,
+        global(0),
+        1,
+        1,
+        true,
+        &test_support::null_root(),
+    );
     let bytes = RecoveredGcRecord {
         stream_id: GC_CONTROL_STREAM,
         txid: 1,
@@ -214,19 +319,25 @@ fn fresh_selected_plan_captures_post_seal_root_and_checks_transaction_completene
     let policy = region.prepare_append_policy(Arc::new(selected), 0).unwrap();
     region.install_append_policy(policy).unwrap();
     region.refresh_from_image().unwrap();
-    publication(&mut region, global(0), 1, 1, true, &0u64.to_le_bytes());
+    publication(
+        &mut region,
+        global(0),
+        1,
+        1,
+        true,
+        &test_support::null_root(),
+    );
     let projection = project(&region).unwrap();
     assert_eq!(projection.selected_batch(), Some(selected_id));
-    assert_eq!(
-        projection.payloads(),
-        &[ControlPayload::Global {
-            instance: Some(2),
-            index: 0,
-            version: 1,
-            roots: vec![],
-        }]
+    assert_eq!(projection.payloads(), &[expected_null_global(0, 1)]);
+    publication(
+        &mut region,
+        global(1),
+        1,
+        2,
+        false,
+        &test_support::null_root(),
     );
-    publication(&mut region, global(1), 1, 2, false, &0u64.to_le_bytes());
     assert!(project(&region).is_err());
 }
 
@@ -234,7 +345,14 @@ fn fresh_selected_plan_captures_post_seal_root_and_checks_transaction_completene
 fn real_barrier_captures_same_file_alias_and_excludes_writer_leases() {
     use crate::runtime::transaction::TransactionRegionRuntime;
     let (dir, mut region) = fixture();
-    publication(&mut region, global(0), 1, 1, true, &0u64.to_le_bytes());
+    publication(
+        &mut region,
+        global(0),
+        1,
+        1,
+        true,
+        &test_support::null_root(),
+    );
     let alias = FileBackedMemoryBlockRegion::open_for_test(&dir.path().join("capture")).unwrap();
     let reader = GcPageReader::from_region_view(&region.view()).unwrap();
     let alias_reader = GcPageReader::from_region_view(&alias.view()).unwrap();
@@ -242,15 +360,7 @@ fn real_barrier_captures_same_file_alias_and_excludes_writer_leases() {
     let permit = runtime.begin_persistent_gc().unwrap();
     let barrier = CaptureBarrier::acquire(&runtime, &permit, &reader).unwrap();
     let captured = CapturedNonobjects::read(&barrier, &alias_reader, 0).unwrap();
-    assert_eq!(
-        captured.payloads(),
-        &[ControlPayload::Global {
-            instance: Some(2),
-            index: 0,
-            version: 1,
-            roots: vec![],
-        }]
-    );
+    assert_eq!(captured.payloads(), &[expected_null_global(0, 1)]);
     let inc = region.view().storage_incarnation().unwrap();
     let scope = ControlScope {
         incarnation_high: inc.high,

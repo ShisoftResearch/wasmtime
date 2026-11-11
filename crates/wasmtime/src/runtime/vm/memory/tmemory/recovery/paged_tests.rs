@@ -465,7 +465,7 @@ fn pgc_empty_stream_and_staged_pages_have_no_authority_and_keep_application_stat
         1,
         PackedGranuleDomain::TGlobal as u16,
         0,
-        &0u64.to_le_bytes(),
+        &super::test_support::null_root(),
     )
     .unwrap();
     let application = region.stream_cursor(3);
@@ -646,7 +646,7 @@ fn production_recovery_resident_reduction_returns_only_current_winners() {
             version,
             PackedGranuleDomain::TGlobal as u16,
             0,
-            &0u64.to_le_bytes(),
+            &super::test_support::null_root(),
         )
         .unwrap();
         let location = region.append_data_record(stream, &bytes).unwrap();
@@ -790,6 +790,7 @@ fn raw_object_bytes_for(object: u64, version: u32) -> Vec<u8> {
         &ObjectPayload::Struct(vec![ObjectValue::I32(42)]),
     )
     .unwrap();
+    let body = super::test_support::scalar_object_body(&body);
     TMemory::encode_publication_data_record(
         ((PackedGranuleDomain::TStruct as u64) << 60) | object,
         version,
@@ -916,7 +917,13 @@ fn recovery_rejects_previous_region_format_even_without_directory_records() {
 }
 
 #[test]
-fn relocation_chain_recovers_before_reading_retired_original_or_intermediate() {
+fn relocation_table_chain_or_offset_exact_carry_after_origin_lp_retirement() {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        use super::object_metadata::carried_tests::offset_cases::{Case, check};
+        check(Case::RetiredOriginCarry);
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("relocation");
     let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 64).unwrap();
@@ -1001,7 +1008,13 @@ fn relocation_chain_recovers_before_reading_retired_original_or_intermediate() {
 }
 
 #[test]
-fn relocation_rejects_stale_expected_source_and_keeps_duplicate_policy() {
+fn relocation_table_or_offset_rejects_stale_source_and_keeps_duplicate_policy() {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        use super::object_metadata::carried_tests::offset_cases::{Case, check};
+        check(Case::StaleExpectedAndDuplicate);
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("relocation"), 64).unwrap();
@@ -1116,7 +1129,13 @@ fn recovery_without_gc_rejects_identical_ordinary_entries_at_distinct_final_lps(
 }
 
 #[test]
-fn relocation_rejects_forged_origin_and_kind_before_destination_read() {
+fn relocation_table_or_offset_rejects_forged_origin_and_kind_before_body_read() {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        use super::object_metadata::carried_tests::offset_cases::{Case, check};
+        check(Case::ForgedOriginBeforeBody);
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     for forged in ["ordinal", "txid", "final-lp", "kind"] {
         let mut region =
@@ -1164,7 +1183,13 @@ fn relocation_rejects_forged_origin_and_kind_before_destination_read() {
 }
 
 #[test]
-fn relocation_missing_final_destination_is_corruption_not_dead() {
+fn relocation_table_destination_or_offset_current_source_missing_is_corruption() {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        use super::object_metadata::carried_tests::offset_cases::{Case, check};
+        check(Case::MissingCurrentBody);
+        return;
+    }
     use crate::runtime::transaction::GC_COPY_STREAM;
     let dir = tempfile::tempdir().unwrap();
     let mut region =

@@ -160,7 +160,7 @@ fn bootstrap_partial_overlap_rejects_before_file_effects_or_private_issuance() {
 
 fn publish_root(log: &mut TxDurableLog, runtime: &TransactionRegionRuntime, version: u32) -> u32 {
     let (segment, binding) = bind(log, runtime, version);
-    let publication = PendingPublication::persistent_global_root(0, version, []).unwrap();
+    let publication = PendingPublication::persistent_global_root(0, version, [None]).unwrap();
     {
         let mut sink = log.bound_stream_sink(&binding).unwrap();
         let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), binding.txid());

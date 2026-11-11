@@ -128,7 +128,11 @@ impl GcGraph for Graph<'_> {
 }
 
 #[test]
-fn mixed_cleaner_two_region_groups_drain_before_source_retirement_and_reopen() -> Result<()> {
+fn mixed_cleaner_two_region_policy_preserves_publication_and_reopen() -> Result<()> {
+    #[cfg(feature = "transaction-address-offset")]
+    if cfg!(feature = "transaction-address-offset") {
+        return direct_native_region_policy();
+    }
     use crate::runtime::transaction::persist::RecoveredGcRecord;
     use crate::runtime::vm::TxDataRecordHeader;
     use crate::runtime::vm::block_region::{capture_copy_certificates, discover_streams};
@@ -437,6 +441,171 @@ fn mixed_cleaner_two_region_groups_drain_before_source_retirement_and_reopen() -
             }
             Ok(())
         })?
+    );
+    Ok(())
+}
+
+/// A direct graph needs one native address space. Reject a cohort reservation
+/// before changing either file, then publish/recover a supported single-region
+/// graph through the real bound publisher (including DIRECT flags/root words).
+#[cfg(feature = "transaction-address-offset")]
+fn direct_native_region_policy() -> Result<()> {
+    use crate::runtime::transaction::object_heap::TxObjectHeader;
+    use crate::runtime::transaction::persist::DurableSink;
+    use crate::runtime::vm::TxDataRecordHeader;
+    use crate::runtime::vm::block_region::BLOCK_SIZE;
+
+    let directory = tempfile::tempdir()?;
+    let paths = [directory.path().join("zero"), directory.path().join("one")];
+    for path in &paths {
+        drop(TxDurableLog::create_file_backed(path, 64)?);
+    }
+    {
+        let runtime = TransactionRegionRuntime::default();
+        let _attachment = runtime.attach_store();
+        let mut log = open(&paths)?;
+        let target = log.prepare_publication_target(&runtime)?;
+        let segment = runtime.acquire_log_segment()?;
+        let (_, binding) = target.bind(&runtime, segment, 1)?;
+        let before = paths
+            .iter()
+            .map(std::fs::read)
+            .collect::<std::io::Result<Vec<_>>>()?;
+        let error = log
+            .bound_stream_sink(&binding)?
+            .prepare_direct_records(&[128])
+            .expect_err("a direct reservation cannot span native regions");
+        assert!(format!("{error:#}").contains("single native region"));
+        for (path, bytes) in paths.iter().zip(before) {
+            assert_eq!(
+                std::fs::read(path)?,
+                bytes,
+                "rejected reservation changed a region"
+            );
+        }
+        for region in 0..2 {
+            assert!(
+                log.log_entries_for_region_for_test(region, binding.stream_id())
+                    .is_empty()
+            );
+        }
+    }
+
+    let path = directory.path().join("supported");
+    {
+        let runtime = TransactionRegionRuntime::default();
+        let _attachment = runtime.attach_store();
+        let mut log = TxDurableLog::create_file_backed_for_execution(
+            &path,
+            64,
+            None,
+            runtime.storage_execution_owner()?,
+        )?;
+        log.ensure_type_layout(&PersistentTypeLayout::Struct {
+            id: TypeLayoutId::new(101).unwrap(),
+            fingerprint: 101,
+            body_size: 20,
+            fields: vec![StructTraceField {
+                field_index: 0,
+                field_offset: 0,
+                value_size: 20,
+                kind: TraceSlotKind::Scalar,
+            }],
+        })?;
+        let bytes = encode_object_record_for_test(
+            1,
+            1,
+            101,
+            &ObjectPayload::Struct(vec![ObjectValue::I32(71)]),
+        )?;
+        let drafts = [
+            PendingPublication::persistent_object(PackedGranuleDomain::TStruct, 1, 1, 101, bytes)?,
+            PendingPublication::persistent_global_root(0, 1, [Some(1)])?,
+        ];
+        let target = log.prepare_publication_target(&runtime)?;
+        let segment = runtime.acquire_log_segment()?;
+        let (_, binding) = target.bind(&runtime, segment, 1)?;
+        let markers = {
+            let mut sink = log.bound_stream_sink(&binding)?;
+            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 1);
+            let markers =
+                publisher.publish_object_publications_before_commit_with_markers(&drafts)?;
+            publisher.publish_commit_lp(*markers.last().unwrap())?;
+            markers
+        };
+        // Do not keep user admission across maintenance admission.
+        drop(binding);
+        let reader = log.gc_page_reader()?;
+        reader.with_region_view(0, |view| {
+            let at = markers[0].data_block as usize * BLOCK_SIZE + markers[0].data_offset as usize;
+            let header = TxObjectHeader::read_from_prefix(&view.read(
+                at + size_of::<TxDataRecordHeader>(),
+                size_of::<TxObjectHeader>(),
+            )?)?;
+            assert_ne!(
+                header.flags
+                    & crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG,
+                0
+            );
+            let root_at =
+                markers[1].data_block as usize * BLOCK_SIZE + markers[1].data_offset as usize;
+            let outer = TxDataRecordHeader::from_bytes(
+                &view.read(root_at, size_of::<TxDataRecordHeader>())?,
+            )?;
+            assert_eq!(outer.payload_len, 16);
+            let root = view.read(root_at + size_of::<TxDataRecordHeader>(), 16)?;
+            let expected = crate::runtime::transaction::direct_address::PersistentDirectRef::new(
+                at as u64,
+                markers[0].data_block_generation,
+            )?;
+            assert_eq!(
+                u64::from_le_bytes(root[..8].try_into().unwrap()),
+                expected.as_raw()
+            );
+            assert_eq!(u64::from_le_bytes(root[8..].try_into().unwrap()), 2);
+            Ok(())
+        })?;
+        runtime.set_durable_gc_pending(true)?;
+        let _admission = runtime.begin_durable_gc_with_policy()?;
+        let mut context = reader.capture_copy_context()?;
+        let mut cleaner = MixedChunkCleaner::new(1);
+        let mut objects = ObjectTable::default();
+        let before = std::fs::read(&path)?;
+        let report = cleaner.step(
+            &mut log,
+            &mut objects,
+            &runtime,
+            &mut context,
+            1,
+            128,
+            &mut |_, _| -> Result<bool> {
+                bail!("direct cleaner must not enter table liveness/copy protocol")
+            },
+        )?;
+        assert!(report.done);
+        assert_eq!((report.copied_objects, report.copied_bytes), (0, 0));
+        assert!(report.reclaimed_chunks.is_empty());
+        assert_eq!(std::fs::read(&path)?, before);
+    }
+    let reopened = TxDurableLog::open_file_backed(&path)?;
+    let recovered = reopened
+        .recover_region_snapshot()?
+        .context("native region missing")?;
+    assert_eq!(recovered.root_object_ids, vec![1]);
+    let winners = recovered.materialize_reachable_objects_with_roots(&[])?;
+    assert_eq!(winners.len(), 1);
+    assert_eq!(winners[0].object_id, 1);
+    let mut table = ObjectTable::default();
+    table.rebuild_from_mapped_recovered_object_winners(
+        &recovered.type_layouts,
+        &winners,
+        reopened
+            .cloned_mapped_region_source()
+            .context("reopened native source missing")?,
+    )?;
+    assert_eq!(
+        table.payload(ObjectId { object_index: 1 })?,
+        ObjectPayload::Struct(vec![ObjectValue::I32(71)])
     );
     Ok(())
 }

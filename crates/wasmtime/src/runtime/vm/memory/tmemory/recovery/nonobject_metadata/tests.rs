@@ -2,6 +2,7 @@ use super::super::control::{GC_CARRIER_STREAM, GC_CONTROL_STREAM};
 use super::*;
 use crate::runtime::transaction::persist::gc_control::*;
 use crate::runtime::vm::block_region::FileBackedMemoryBlockRegion;
+use crate::runtime::vm::memory::tmemory::recovery::test_support;
 
 fn fixture() -> (tempfile::TempDir, FileBackedMemoryBlockRegion) {
     let dir = tempfile::tempdir().unwrap();
@@ -65,6 +66,19 @@ fn publication(
     append_entry(region, stream, entry);
     entry
 }
+// This module tests root-fact decoding, not object liveness. Non-null root
+// frames use explicitly data-only targets and never publish object LPs.
+fn framing_only_root_publication(
+    region: &mut FileBackedMemoryBlockRegion,
+    stream: u32,
+    logical: u64,
+    version: u32,
+    txid: u32,
+    raw: u64,
+) -> TxLogEntry {
+    let slots = test_support::framing_only_root_slots(region, &[raw.checked_sub(1)]).unwrap();
+    publication(region, stream, logical, version, txid, &slots)
+}
 fn missing(region: &mut FileBackedMemoryBlockRegion, logical: u64, version: u32, txid: u32) {
     let mut entry = TxLogEntry::new(logical, version, (txid << 1) | 1, 127, 0);
     entry.set_role(TxLogEntryRole::TObjectPub);
@@ -90,8 +104,8 @@ fn materialize(
 #[test]
 fn distinct_final_lps_at_same_pointer_conflict_even_below_newer_root() {
     let (_dir, mut region) = fixture();
-    let mut first = publication(&mut region, 7, global(3), 1, 1, &0u64.to_le_bytes());
-    publication(&mut region, 7, global(3), 2, 2, &42u64.to_le_bytes());
+    let mut first = publication(&mut region, 7, global(3), 1, 1, &test_support::null_root());
+    framing_only_root_publication(&mut region, 7, global(3), 2, 2, 42);
     first.tx_meta = (3 << 1) | 1;
     append_entry(&mut region, 7, first);
     let mut metadata = NonobjectMetadata::new();
@@ -102,7 +116,7 @@ fn distinct_final_lps_at_same_pointer_conflict_even_below_newer_root() {
 #[test]
 fn changed_regional_suffix_observation_disables_reuse() -> Result<()> {
     let (_directory, mut region) = fixture();
-    publication(&mut region, 7, global(3), 1, 1, &10u64.to_le_bytes());
+    framing_only_root_publication(&mut region, 7, global(3), 1, 1, 10);
     let incarnation = region.storage_incarnation()?;
     let scope = ControlScope {
         incarnation_high: incarnation.high,
@@ -115,14 +129,7 @@ fn changed_regional_suffix_observation_disables_reuse() -> Result<()> {
     assert_eq!(first.final_txid, 1);
     let newest_id = 42u64;
     // Nullable table roots encode object n as n + 1.
-    publication(
-        &mut region,
-        7,
-        global(3),
-        2,
-        2,
-        &(newest_id + 1).to_le_bytes(),
-    );
+    framing_only_root_publication(&mut region, 7, global(3), 2, 2, newest_id + 1);
     scan(&mut metadata, &region, 0, None)?;
     assert!(metadata.observed_suffix(scope, None, 7).is_none());
     let facts = materialize(metadata, &region)?;
@@ -135,7 +142,7 @@ fn changed_regional_suffix_observation_disables_reuse() -> Result<()> {
 #[test]
 fn distinct_ordinals_in_same_transaction_are_not_duplicate_replay() {
     let (_dir, mut region) = fixture();
-    let first = publication(&mut region, 8, global(3), 1, 1, &0u64.to_le_bytes());
+    let first = publication(&mut region, 8, global(3), 1, 1, &test_support::null_root());
     // Same pointer twice in one different stream/transaction, both committed
     // by its final LP. The ordinal and entry position distinguish publications.
     let mut entry = first;
@@ -149,8 +156,8 @@ fn distinct_ordinals_in_same_transaction_are_not_duplicate_replay() {
 #[test]
 fn exact_metadata_rescan_is_idempotent_and_empty_root_survives() {
     let (_dir, mut region) = fixture();
-    publication(&mut region, 7, global(3), 1, 1, &42u64.to_le_bytes());
-    publication(&mut region, 7, global(3), 2, 2, &0u64.to_le_bytes());
+    framing_only_root_publication(&mut region, 7, global(3), 1, 1, 42);
+    publication(&mut region, 7, global(3), 2, 2, &test_support::null_root());
     let mut metadata = NonobjectMetadata::new();
     scan(&mut metadata, &region, 0, None).unwrap();
     scan(&mut metadata, &region, 0, None).unwrap();
@@ -172,7 +179,7 @@ fn exact_metadata_rescan_is_idempotent_and_empty_root_survives() {
 fn global_reduction_skips_missing_root_in_other_region_before_any_body_read() {
     let (_a, mut newest) = fixture();
     let (_b, mut old) = fixture();
-    publication(&mut newest, 7, global(3), 2, 1, &0u64.to_le_bytes());
+    publication(&mut newest, 7, global(3), 2, 1, &test_support::null_root());
     missing(&mut old, global(3), 1, 1);
     let mut metadata = NonobjectMetadata::new();
     scan(&mut metadata, &old, 1, None).unwrap();
@@ -187,9 +194,9 @@ fn global_reduction_skips_missing_root_in_other_region_before_any_body_read() {
 fn older_cross_region_equal_version_conflict_is_not_hidden_by_newer_version() {
     let (_a, mut a) = fixture();
     let (_b, mut b) = fixture();
-    publication(&mut a, 7, global(3), 1, 1, &0u64.to_le_bytes());
-    publication(&mut a, 7, global(3), 3, 2, &0u64.to_le_bytes());
-    publication(&mut b, 7, global(3), 1, 1, &0u64.to_le_bytes());
+    publication(&mut a, 7, global(3), 1, 1, &test_support::null_root());
+    publication(&mut a, 7, global(3), 3, 2, &test_support::null_root());
+    publication(&mut b, 7, global(3), 1, 1, &test_support::null_root());
     let mut metadata = NonobjectMetadata::new();
     scan(&mut metadata, &a, 0, None).unwrap();
     assert!(scan(&mut metadata, &b, 1, None).is_err());
@@ -198,9 +205,9 @@ fn older_cross_region_equal_version_conflict_is_not_hidden_by_newer_version() {
 fn selected_missing_or_malformed_root_errors_without_older_fallback() {
     for malformed in [false, true] {
         let (_dir, mut region) = fixture();
-        publication(&mut region, 7, global(3), 1, 1, &42u64.to_le_bytes());
+        framing_only_root_publication(&mut region, 7, global(3), 1, 1, 42);
         if malformed {
-            publication(&mut region, 7, global(3), 2, 2, &[0; 16]);
+            publication(&mut region, 7, global(3), 2, 2, &[0; 24]);
         } else {
             missing(&mut region, global(3), 2, 2);
         }
@@ -212,8 +219,8 @@ fn selected_missing_or_malformed_root_errors_without_older_fallback() {
 #[test]
 fn malformed_obsolete_root_is_never_decoded() {
     let (_dir, mut region) = fixture();
-    publication(&mut region, 7, global(3), 1, 1, &[0; 16]);
-    publication(&mut region, 7, global(3), 2, 2, &0u64.to_le_bytes());
+    publication(&mut region, 7, global(3), 1, 1, &[0; 24]);
+    publication(&mut region, 7, global(3), 2, 2, &test_support::null_root());
     let mut metadata = NonobjectMetadata::new();
     scan(&mut metadata, &region, 0, None).unwrap();
     assert!(
@@ -378,7 +385,7 @@ fn seal_root(
 #[test]
 fn covered_ordinary_is_excluded_but_same_value_uncovered_equal_version_conflicts() {
     let (_dir, mut region) = fixture();
-    publication(&mut region, 7, global(3), 1, 1, &0u64.to_le_bytes());
+    publication(&mut region, 7, global(3), 1, 1, &test_support::null_root());
     let inventory = PhysicalInventory::scan(&region.view(), 0).unwrap();
     let (boundary, commits) = inventory.untrimmed_boundary(&region.view(), 7).unwrap();
     let boundary = boundary.unwrap();
@@ -407,7 +414,7 @@ fn covered_ordinary_is_excluded_but_same_value_uncovered_equal_version_conflicts
             .roots
             .is_empty()
     );
-    publication(&mut region, 7, global(3), 1, 2, &0u64.to_le_bytes());
+    publication(&mut region, 7, global(3), 1, 2, &test_support::null_root());
     // A recovery session validates one stable physical snapshot. Reconstruct
     // the bundle after the append before testing both conflict insertion orders.
     let bundle = ValidatedControlBundle::read_selected(
@@ -451,9 +458,9 @@ fn scope_mismatch_poisoning_and_provisional_nonpublication() {
 fn append_preserves_older_conflicts_after_local_selection() {
     let (_a, mut a) = fixture();
     let (_b, mut b) = fixture();
-    publication(&mut a, 7, global(3), 1, 1, &0u64.to_le_bytes());
-    publication(&mut a, 7, global(3), 2, 2, &0u64.to_le_bytes());
-    publication(&mut b, 7, global(3), 1, 1, &0u64.to_le_bytes());
+    publication(&mut a, 7, global(3), 1, 1, &test_support::null_root());
+    publication(&mut a, 7, global(3), 2, 2, &test_support::null_root());
+    publication(&mut b, 7, global(3), 1, 1, &test_support::null_root());
     let mut first = NonobjectMetadata::new();
     scan(&mut first, &a, 0, None).unwrap();
     let facts = first
@@ -472,7 +479,7 @@ fn append_preserves_older_conflicts_after_local_selection() {
 fn direct_view_rejects_foreign_selected_region_but_global_selection_discards_old_missing() {
     let (_a, mut a) = fixture();
     let (_b, mut b) = fixture();
-    publication(&mut a, 7, global(3), 2, 1, &0u64.to_le_bytes());
+    publication(&mut a, 7, global(3), 2, 1, &test_support::null_root());
     missing(&mut b, global(3), 1, 1);
     let mut first = NonobjectMetadata::new();
     scan(&mut first, &a, 0, None).unwrap();
@@ -506,7 +513,7 @@ fn volatile_view_untrimmed_scan_materializes_without_mapped_backend() {
         1,
         PackedGranuleDomain::TGlobal as u16,
         0,
-        &0u64.to_le_bytes(),
+        &test_support::null_root(),
     )
     .unwrap();
     let data = region.stream_cursor(0x4000_0007);
@@ -543,8 +550,8 @@ fn volatile_view_untrimmed_scan_materializes_without_mapped_backend() {
 fn mapped_backend_route_requires_only_selected_regions_and_exact_incarnation() {
     let (_a, mut a) = fixture();
     let (_b, mut b) = fixture();
-    publication(&mut a, 7, global(3), 1, 1, &0u64.to_le_bytes());
-    publication(&mut b, 7, global(4), 1, 1, &0u64.to_le_bytes());
+    publication(&mut a, 7, global(3), 1, 1, &test_support::null_root());
+    publication(&mut b, 7, global(4), 1, 1, &test_support::null_root());
     let mut metadata = NonobjectMetadata::new();
     scan(&mut metadata, &a, 0, None).unwrap();
     scan(&mut metadata, &b, 1, None).unwrap();
@@ -588,7 +595,7 @@ fn mapped_backend_route_requires_only_selected_regions_and_exact_incarnation() {
 }
 
 fn seal_initial_root(region: &mut FileBackedMemoryBlockRegion) {
-    publication(region, 7, global(3), 1, 1, &0u64.to_le_bytes());
+    publication(region, 7, global(3), 1, 1, &test_support::null_root());
     let inventory = PhysicalInventory::scan(&region.view(), 0).unwrap();
     let (boundary, commits) = inventory.untrimmed_boundary(&region.view(), 7).unwrap();
     let boundary = boundary.unwrap();
@@ -617,7 +624,7 @@ fn seal_initial_root(region: &mut FileBackedMemoryBlockRegion) {
 fn born_stream_roots_and_sizes_join_carried_metadata_after_file_reopen() {
     let (dir, mut region) = fixture();
     seal_initial_root(&mut region);
-    publication(&mut region, 8, global(3), 2, 1, &43u64.to_le_bytes());
+    framing_only_root_publication(&mut region, 8, global(3), 2, 1, 43);
     let size = crate::runtime::vm::pack_tmemory_size_logical_id(Some(2), 3).unwrap();
     publication(&mut region, 9, size, 3, 1, &16u64.to_le_bytes());
     drop(region);
@@ -651,7 +658,7 @@ fn born_stream_roots_and_sizes_join_carried_metadata_after_file_reopen() {
 fn born_stream_nonobject_rejects_truncated_inventory_instead_of_omitting_values() {
     let (_dir, mut region) = fixture();
     seal_initial_root(&mut region);
-    publication(&mut region, 8, global(3), 2, 1, &42u64.to_le_bytes());
+    framing_only_root_publication(&mut region, 8, global(3), 2, 1, 42);
     let bundle = ValidatedControlBundle::read_selected(
         &GcPageReader::from_region_view(&region.view()).unwrap(),
         0,
@@ -673,7 +680,7 @@ fn born_stream_nonobject_rejects_truncated_inventory_instead_of_omitting_values(
 fn born_stream_equal_version_root_conflicts_with_carried_root() {
     let (_dir, mut region) = fixture();
     seal_initial_root(&mut region);
-    publication(&mut region, 8, global(3), 1, 1, &0u64.to_le_bytes());
+    publication(&mut region, 8, global(3), 1, 1, &test_support::null_root());
     let bundle = ValidatedControlBundle::read_selected(
         &GcPageReader::from_region_view(&region.view()).unwrap(),
         0,
@@ -692,3 +699,6 @@ fn born_stream_equal_version_root_conflicts_with_carried_root() {
         assert!(metadata.finish().is_err());
     }
 }
+
+#[path = "validation/tests.rs"]
+mod staged_validation;

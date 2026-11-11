@@ -30,6 +30,76 @@ fn publish_copy(log: &mut TxDurableLog, certificate: GcCopyCertificate) -> Resul
     log.publish_gc_copy_certificate(certificate, &source, &replacement)
 }
 
+/// The low-level copier has no Store root rewrite authority, even in a
+/// moving-capable build. Check its real admission boundary with a validated
+/// direct source; a proposed GCIP1 witness is valid but not a standalone LP.
+pub(super) fn assert_copy_refused_without_effects(
+    log: &mut TxDurableLog,
+    source: GcObjectRecordRef,
+) {
+    use crate::runtime::vm::block_region::io_measurement;
+    let reader = log.gc_page_reader().unwrap();
+    let snapshot = || {
+        reader
+            .with_region_view(source.region, |view| {
+                Ok(view.read(0, view.bytes_len())?.to_vec())
+            })
+            .unwrap()
+    };
+    let before = snapshot();
+    let proof = validated(log, source).unwrap();
+    let mut context = reader.capture_copy_context().unwrap();
+    let provenance = context.prepare_source(source, proof.kind()).unwrap();
+    let certificate = super::certificate::selected_certificate_for_test(GcCopyCertificate {
+        serial: 1,
+        epoch: 1,
+        predecessor_serial: 0,
+        kind: proof.kind(),
+        origin: provenance.origin,
+        expected: source,
+        replacement: source,
+    });
+    assert_eq!(
+        GcCopyCertificate::decode(&certificate.encode().unwrap()).unwrap(),
+        certificate
+    );
+    {
+        let _measurement = io_measurement::begin();
+        let measured = io_measurement::snapshot();
+        let error = log.begin_gc_object_copy(proof.clone()).err().unwrap();
+        assert!(format!("{error:#}").contains("without Store root authority"));
+        let error = log
+            .publish_gc_copy_certificate(certificate, &proof, &proof)
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("selected main control seal"));
+        let after = io_measurement::snapshot();
+        assert_eq!(after.write_attempted_calls, measured.write_attempted_calls);
+        assert_eq!(after.flush_attempted_calls, measured.flush_attempted_calls);
+        assert_eq!(
+            after.fence_data_attempted_calls,
+            measured.fence_data_attempted_calls
+        );
+        assert_eq!(
+            after.fence_all_attempted_calls,
+            measured.fence_all_attempted_calls
+        );
+    }
+    assert_eq!(
+        snapshot(),
+        before,
+        "refusal changed source, roots, LPs or allocation geometry"
+    );
+    assert_eq!(validated(log, source).unwrap().reference(), source);
+    assert_eq!(
+        context.prepare_source(source, proof.kind()).unwrap(),
+        provenance
+    );
+    assert!(
+        log.log_entries_for_region_for_test(source.region as usize, GC_RELOCATION_STREAM)
+            .is_empty()
+    );
+}
+
 pub(super) fn publish_object(
     log: &mut TxDurableLog,
     id: u64,
@@ -50,12 +120,14 @@ pub(super) fn publish_object(
         payload.clone(),
     )
     .unwrap();
-    let mut sink = log.stream_sink(7);
-    let mut publisher = StreamPublisher::new(&mut sink, 7, id as u32);
-    let marker = publisher
-        .publish_object_publication_before_commit(&record)
-        .unwrap();
-    publisher.publish_commit_lp(marker).unwrap();
+    let marker =
+        crate::runtime::transaction::persist::test_support::publish_raw_publications_for_test(
+            log,
+            7,
+            id as u32,
+            &[record],
+        )
+        .unwrap()[0];
     PersistentRecoveredRecordLocation {
         object_id: ObjectId { object_index: id },
         version: 1,
@@ -67,7 +139,29 @@ pub(super) fn publish_object(
 
 fn rotate_source(path: &Path) {
     let mut region = FileBackedMemoryBlockRegion::open_for_test(path).unwrap();
-    let chunk = region.alloc_data_chunk(0x4000_0007, 1, 65536).unwrap();
+    // Direct reservations issue a fresh chunk per batch; ordinary appends may
+    // share a tail. Derive the next sequence from actual issued native headers.
+    let view = region.view();
+    let mut next_sequence = 0;
+    for block in 0..u32::try_from(view.num_blocks()).unwrap() {
+        let meta = view.block_meta(block).unwrap();
+        if meta.is_active_or_sealed().unwrap()
+            && meta.kind().unwrap() == BlockKind::ObjectData
+            && meta.chunk_start == block
+        {
+            let header = view.data_chunk_header(block).unwrap();
+            if header.stream_id == 0x4000_0007 {
+                next_sequence = next_sequence.max(header.chunk_seq.checked_add(1).unwrap());
+            }
+        }
+    }
+    let chunk = region
+        .alloc_data_chunk(0x4000_0007, next_sequence, 65536)
+        .unwrap();
+    assert_eq!(
+        region.data_chunk_header(chunk).unwrap().chunk_seq,
+        next_sequence
+    );
     region.flush_data_chunk(chunk).unwrap();
     region.fence().unwrap();
 }
@@ -104,6 +198,10 @@ fn gc_copy_backend_unpublished_tail_at_former_encoded_cap() {
         })
         .is_err()
     );
+    if cfg!(feature = "transaction-address-offset") {
+        assert_copy_refused_without_effects(&mut log, source);
+        return;
+    }
     let mut copy = begin_copy(&mut log, source);
     assert!(log.finish_gc_object_copy(&mut copy).is_err());
     let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
@@ -177,6 +275,10 @@ fn gc_copy_backend_relocation_replays_after_source_retired_and_reused() {
     drop(log);
     rotate_source(&path);
     let mut log = TxDurableLog::open_file_backed(&path).unwrap();
+    if cfg!(feature = "transaction-address-offset") {
+        assert_copy_refused_without_effects(&mut log, source);
+        return;
+    }
     let mut copy = begin_copy(&mut log, source);
     while !log.gc_copy_object_step(&mut copy, 32).unwrap() {}
     let (replacement, _) = finish_copy(&mut log, &mut copy);
@@ -343,12 +445,14 @@ fn publish_array(log: &mut TxDurableLog, elements: usize) -> PersistentRecovered
     let publication =
         PendingPublication::persistent_object(PackedGranuleDomain::TArray, 1, 1, 101, payload)
             .unwrap();
-    let mut sink = log.stream_sink(7);
-    let mut publisher = StreamPublisher::new(&mut sink, 7, 1);
-    let marker = publisher
-        .publish_object_publication_before_commit(&publication)
-        .unwrap();
-    publisher.publish_commit_lp(marker).unwrap();
+    let marker =
+        crate::runtime::transaction::persist::test_support::publish_raw_publications_for_test(
+            log,
+            7,
+            1,
+            &[publication],
+        )
+        .unwrap()[0];
     PersistentRecoveredRecordLocation {
         object_id: ObjectId { object_index: 1 },
         version: 1,
@@ -435,6 +539,22 @@ fn gc_copy_backend_large_array_17_block_chunk_publish_retire_and_reopen() {
         .capture_copy_context()
         .unwrap();
     let provenance = context.prepare_source(source, 7).unwrap();
+    if cfg!(feature = "transaction-address-offset") {
+        assert_eq!(provenance.origin.initial, source);
+        assert_eq!(provenance.predecessor_serial, 0);
+        assert_copy_refused_without_effects(&mut log, source);
+        drop(log);
+        let reopened = TxDurableLog::open_file_backed(&path).unwrap();
+        let recovered = reopened.recover_region_snapshot().unwrap().unwrap();
+        let winners = recovered.materialize_selected_object_records(&[1]).unwrap();
+        assert_eq!(winners.len(), 1);
+        assert_eq!(
+            (winners[0].data_block, winners[0].data_offset),
+            (source.block, source.offset)
+        );
+        assert_eq!(validated(&reopened, source).unwrap().reference(), source);
+        return;
+    }
     let mut copy = log.begin_gc_object_copy(source_proof).unwrap();
     let short_last = loop {
         let before = copy.written;
@@ -618,6 +738,10 @@ fn gc_copy_backend_readback_crc_failure_leaves_tail_unpublished() {
     let mut log = TxDurableLog::create_file_backed(&path, 64).unwrap();
     let location = publish_object(&mut log, 1, 6554);
     let source = log.describe_gc_object_source(location).unwrap();
+    if cfg!(feature = "transaction-address-offset") {
+        assert_copy_refused_without_effects(&mut log, source);
+        return;
+    }
     let mut copy = begin_copy(&mut log, source);
     while !log.gc_copy_object_step(&mut copy, 4096).unwrap() {}
     assert!(log.finish_gc_object_copy(&mut copy).is_err());
@@ -733,6 +857,11 @@ fn gc_copy_backend_invalid_budgets_and_unrepresentable_extents_do_not_allocate()
             }
         }
     }
+    if cfg!(feature = "transaction-address-offset") {
+        drop(_guard);
+        assert_copy_refused_without_effects(&mut log, source);
+        return;
+    }
     let mut copy = begin_copy(&mut log, source);
     for bytes in [0, 4097] {
         let before = io_measurement::snapshot();
@@ -766,7 +895,22 @@ fn gc_copy_backend_crossblock_fixed_prefix_requires_both_generations_before_proo
     let publication =
         PendingPublication::persistent_object(PackedGranuleDomain::TStruct, 1, 1, 101, payload)
             .unwrap();
-    let bytes = crate::runtime::transaction::persist::encode_data_record(&publication).unwrap();
+    let offset = BLOCK_SIZE - 24;
+    let pointer = DurableDataRecordPointer {
+        chunk_start_block: chunk,
+        data_block: chunk,
+        data_offset: offset as u32,
+        data_block_generation: generation,
+        durable_region_index: 0,
+    };
+    let persisted =
+        crate::runtime::transaction::persist::test_support::encode_persisted_publications_for_test(
+            &[publication],
+            &[pointer],
+            |_| bail!("scalar fixture has no external reference"),
+        )
+        .unwrap();
+    let bytes = crate::runtime::transaction::persist::encode_data_record(&persisted[0]).unwrap();
     let offset = BLOCK_SIZE - 24; // Outer header ends at the block boundary.
     let absolute = chunk as usize * BLOCK_SIZE + offset;
     image.write(absolute, &bytes).unwrap();
@@ -827,6 +971,10 @@ fn gc_copy_backend_partial_large_copy_crash_preserves_original_and_restart() {
     let location = publish_array(&mut log, 6554);
     let source = log.describe_gc_object_source(location).unwrap();
     assert!(source.len > 65536);
+    if cfg!(feature = "transaction-address-offset") {
+        assert_copy_refused_without_effects(&mut log, source);
+        return;
+    }
     let mut copy = begin_copy(&mut log, source);
     for _ in 0..17 {
         assert!(!log.gc_copy_object_step(&mut copy, 4096).unwrap());
@@ -955,6 +1103,10 @@ fn gc_copy_abandoned_increment_requires_rebuild_before_restart() {
     layout(&mut log);
     let location = publish_object(&mut log, 1, 1);
     let source = log.describe_gc_object_source(location).unwrap();
+    if cfg!(feature = "transaction-address-offset") {
+        assert_copy_refused_without_effects(&mut log, source);
+        return;
+    }
     let mut copy = begin_copy(&mut log, source);
     assert!(!log.gc_copy_object_step(&mut copy, 1).unwrap());
     drop(copy);

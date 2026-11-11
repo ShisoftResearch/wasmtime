@@ -190,7 +190,17 @@ fn two_large_current_certificates_reuse_across_captures_and_copy_only_updated_ve
                 .unwrap()
         });
         let first = capture_round(&mut log, &runtime, &mut objects, 1, false)?;
-        assert_eq!((first.copied, first.reused), (2, 0));
+        assert_eq!(
+            (first.copied, first.reused),
+            (
+                if cfg!(feature = "transaction-address-offset") {
+                    0
+                } else {
+                    2
+                },
+                0
+            )
+        );
         assert_eq!(first.certificates.len(), 2);
         first_certificates = first.certificates;
         let finite_length = std::fs::metadata(&path)?.len();
@@ -213,15 +223,29 @@ fn two_large_current_certificates_reuse_across_captures_and_copy_only_updated_ve
             {
                 let mut sink = log.bound_stream_sink(&binding)?;
                 let mut publisher = StreamPublisher::new(&mut sink, lease.stream_id(), 1);
-                let marker = publisher
-                    .publish_object_publication_before_commit(&array_publication(1, 2, 31)?)?;
-                publisher.publish_commit_lp(marker)?;
+                let mut drafts = vec![array_publication(1, 2, 31)?];
+                if cfg!(feature = "transaction-address-offset") {
+                    drafts.push(PendingPublication::persistent_global_root(0, 2, [Some(1)])?);
+                }
+                let markers =
+                    publisher.publish_object_publications_before_commit_with_markers(&drafts)?;
+                publisher.publish_commit_lp(*markers.last().unwrap())?;
             }
             drop(binding);
             runtime.release_log_segment_reusable(lease)?;
         }
         let updated = capture_round(&mut log, &runtime, &mut objects, 5, false)?;
-        assert_eq!((updated.copied, updated.reused), (1, 1));
+        assert_eq!(
+            (updated.copied, updated.reused),
+            (
+                if cfg!(feature = "transaction-address-offset") {
+                    0
+                } else {
+                    1
+                },
+                1
+            )
+        );
         assert_eq!(updated.certificates[1], first_certificates[1]);
         assert_eq!(updated.certificates[0].replacement.object, 1);
         assert_eq!(updated.certificates[0].replacement.version, 2);

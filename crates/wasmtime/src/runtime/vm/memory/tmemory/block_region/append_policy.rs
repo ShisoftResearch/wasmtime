@@ -20,8 +20,9 @@ pub(super) mod capture;
 pub(super) use capture::NativeExclusion;
 pub(crate) use capture::NativeMutationGuard;
 pub(crate) use capture::{
-    CaptureAccess, CaptureBarrier, PendingControlRecovery, PendingRecoveryAdoption,
-    PreparationExclusion, PreparedControlInstall, lookup_pending_control_cohort,
+    CaptureAccess, CaptureBarrier, CaptureReadObservation, PendingControlRecovery,
+    PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
+    lookup_pending_control_cohort,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

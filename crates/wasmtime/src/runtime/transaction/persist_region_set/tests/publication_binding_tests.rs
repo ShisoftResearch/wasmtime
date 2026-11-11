@@ -61,12 +61,52 @@ fn bind(files: &Files, runtime: &TransactionRegionRuntime, txid: u32) -> Arc<Bou
     assert_eq!(binding.scope().unwrap().region, 1);
     binding
 }
-fn publications() -> Vec<PendingPublication> {
+fn graph_publications() -> Vec<PendingPublication> {
     vec![
         test_publication_with(41, 7, test_layout().id().get(), 99),
         PendingPublication::persistent_global_root(0, 1, [Some(41)]).unwrap(),
     ]
 }
+// Multi-region direct graphs are explicitly refused below. Metadata-only
+// publication remains supported and exercises destination stability in both modes.
+fn publications() -> Vec<PendingPublication> {
+    #[cfg(not(feature = "transaction-address-offset"))]
+    return graph_publications();
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let root = PendingPublication::persistent_global_root(0, 1, [None]).unwrap();
+        vec![
+            PendingPublication::tmemory_size(None, 0, 7, 9).unwrap(),
+            root,
+        ]
+    }
+}
+
+#[cfg(feature = "transaction-address-offset")]
+fn assert_direct_refused_without_writes(files: &mut Files, binding: &Arc<BoundPublication>) {
+    let before = bytes(&files.paths);
+    no_writes(|| {
+        let mut sink = files.log.bound_stream_sink(binding).unwrap();
+        let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 11);
+        let error = publisher
+            .publish_object_publications_before_commit_with_markers(&graph_publications())
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("single native region"),
+            "{error:#}"
+        );
+    });
+    assert_eq!(bytes(&files.paths), before);
+    for region in 0..2 {
+        assert!(
+            files
+                .log
+                .log_entries_for_region_for_test(region, binding.stream_id())
+                .is_empty()
+        );
+    }
+}
+
 fn assert_reopened(
     paths: &[std::path::PathBuf; 2],
     stream: u32,
@@ -122,10 +162,15 @@ fn assert_reopened(
         1,
     )
     .unwrap();
-    assert_eq!(recovered.root_object_ids, [41]);
     let live = recovered.materialize_reachable_objects().unwrap();
-    assert_eq!(live.len(), 1);
-    assert_eq!((live[0].object_id, live[0].version), (41, 7));
+    if cfg!(feature = "transaction-address-offset") {
+        assert!(recovered.root_object_ids.is_empty());
+        assert!(live.is_empty());
+    } else {
+        assert_eq!(recovered.root_object_ids, [41]);
+        assert_eq!(live.len(), 1);
+        assert_eq!((live[0].object_id, live[0].version), (41, 7));
+    }
 }
 
 #[test]
@@ -143,8 +188,17 @@ fn publication_binding_prepare_fixes_actual_file_destination_before_first_data()
     assert_eq!(binding.scope().unwrap().region, 1);
     let layout = test_layout();
     files.log.ensure_type_layout_for(&binding, &layout).unwrap();
+    #[cfg(feature = "transaction-address-offset")]
+    assert_direct_refused_without_writes(&mut files, &binding);
     let values = publications();
-    let encoded = values
+    let persisted =
+        crate::runtime::transaction::persist::test_support::encode_persisted_publications_for_test(
+            &values,
+            &[],
+            |_| bail!("metadata fixture has no external object target"),
+        )
+        .unwrap();
+    let encoded = persisted
         .iter()
         .map(|p| encode_data_record(p).unwrap())
         .collect::<Vec<_>>();
@@ -176,7 +230,14 @@ fn publication_binding_actual_file_destination_stays_fixed_after_data_before_lp(
         .ensure_type_layout_for(&binding, &test_layout())
         .unwrap();
     let values = publications();
-    let encoded = values
+    let persisted =
+        crate::runtime::transaction::persist::test_support::encode_persisted_publications_for_test(
+            &values,
+            &[],
+            |_| bail!("metadata fixture has no external object target"),
+        )
+        .unwrap();
+    let encoded = persisted
         .iter()
         .map(|p| encode_data_record(p).unwrap())
         .collect::<Vec<_>>();
@@ -431,4 +492,32 @@ fn publication_binding_partial_selected_cohort_rejected_before_io() {
     }
     assert!(runtime.begin_persistent_gc().is_ok());
     drop(second);
+}
+
+#[test]
+fn publication_binding_single_native_region_commits_direct_graph_and_reopens() {
+    use crate::runtime::transaction::persist::test_support::{
+        PublicationFixture, publish_bound_publications_for_test,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("single-native");
+    let mut log = TxDurableLog::create_file_backed(&path, 64).unwrap();
+    log.ensure_type_layout(&test_layout()).unwrap();
+    let mut fixture = PublicationFixture::default();
+    let markers =
+        publish_bound_publications_for_test(&mut log, &mut fixture, 11, &graph_publications())
+            .unwrap();
+    assert_eq!(markers.len(), 2);
+    assert!(
+        markers
+            .iter()
+            .all(|m| m.durable_region_index == 0 && m.receipt.region() == 0)
+    );
+    drop(log);
+    let reopened = TxDurableLog::open_file_backed(&path).unwrap();
+    let recovered = reopened.recover_region_snapshot().unwrap().unwrap();
+    assert_eq!(recovered.root_object_ids, [41]);
+    let live = recovered.materialize_reachable_objects().unwrap();
+    assert_eq!(live.len(), 1);
+    assert_eq!((live[0].object_id, live[0].version), (41, 7));
 }

@@ -14,11 +14,128 @@ use alloc::collections::VecDeque;
 use core::ops::Bound::{Excluded, Unbounded};
 use std::time::Instant;
 
+mod delta;
+mod frontier_encoding;
+mod preparation;
+use delta::DeltaCursor;
+use frontier_encoding::FrontierEncoder;
+use preparation::{CaptureOwners, ClosingPreparation, EMarks};
+
+#[cfg(test)]
+mod tests;
+
+/// The capturing variant has no current inventory or installation authority.
+/// Ready exists only after every source gate, delta and context encoder finishes.
+#[derive(Debug)]
+pub(super) enum RetainedClosing {
+    Capturing(ClosingPreparation),
+    Ready(ReadyClosing),
+}
+
+impl RetainedClosing {
+    fn capture(
+        state: &TransactionState,
+        cycle: &mut RuntimePagedGc,
+        marks: Option<EMarks>,
+        retries: u8,
+        closed: bool,
+    ) -> Result<Self> {
+        Ok(Self::Capturing(ClosingPreparation::begin(
+            state, cycle, marks, retries, closed,
+        )?))
+    }
+    pub(super) fn metadata_usage(&self) -> (usize, usize, usize) {
+        match self {
+            Self::Capturing(p) => p.metadata_usage(),
+            Self::Ready(r) => r.metadata_usage(),
+        }
+    }
+    pub(super) fn can_interleave(&self) -> bool {
+        match self {
+            Self::Capturing(p) => !p.poisoned && p.stamp.is_some(),
+            Self::Ready(r) => !r.poisoned && r.can_interleave(),
+        }
+    }
+    pub(super) fn is_private_preparation(&self) -> bool {
+        match self {
+            Self::Capturing(p) => !p.poisoned && p.stamp.is_some(),
+            Self::Ready(r) => !r.poisoned && r.is_private_preparation(),
+        }
+    }
+    pub(super) fn needs_root_handles(&self, config: TransactionPersistentGcConfig) -> bool {
+        match self {
+            Self::Capturing(_) => config.max_slices != Some(1),
+            Self::Ready(r) => {
+                matches!(r.phase, Phase::Handoff)
+                    || (matches!(r.phase, Phase::Gather | Phase::Prepare)
+                        && config.max_slices != Some(1))
+            }
+        }
+    }
+    #[cfg(all(test, feature = "transaction-gc-parallel"))]
+    pub(super) fn gathering_from_storage_for_test(&self) -> bool {
+        match self {
+            Self::Capturing(p) => !p.marks.complete,
+            Self::Ready(r) => matches!(r.phase, Phase::Gather),
+        }
+    }
+    #[cfg(test)]
+    fn reconciliation_timing(&self) -> ReconciliationTiming {
+        match self {
+            Self::Capturing(p) => p.reconciliation_timing,
+            Self::Ready(r) => r.reconciliation_timing,
+        }
+    }
+    fn flush_pending(&self) -> bool {
+        matches!(self, Self::Ready(r) if r.flush_pending)
+    }
+    fn set_flush_pending(&mut self, pending: bool) {
+        if let Self::Ready(r) = self {
+            r.flush_pending = pending;
+        }
+    }
+    fn poison(&mut self) {
+        match self {
+            Self::Capturing(p) => p.poisoned = true,
+            Self::Ready(r) => r.poisoned = true,
+        }
+    }
+    fn poisoned(&self) -> bool {
+        match self {
+            Self::Capturing(p) => p.poisoned,
+            Self::Ready(r) => r.poisoned,
+        }
+    }
+    fn stamp(&self) -> Option<&PreparationStamp> {
+        match self {
+            Self::Capturing(p) => p.stamp.as_ref(),
+            Self::Ready(r) => r.stamp.as_ref(),
+        }
+    }
+    fn retries(&self) -> u8 {
+        match self {
+            Self::Capturing(p) => p.retries,
+            Self::Ready(r) => r.retries,
+        }
+    }
+    fn take_marks(&mut self) -> EMarks {
+        match self {
+            Self::Capturing(p) => core::mem::take(&mut p.marks),
+            Self::Ready(r) => EMarks {
+                ids: core::mem::take(&mut r.marked_e),
+                live: r.live,
+                complete: !matches!(r.phase, Phase::Gather),
+            },
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Phase {
     Gather,
     Prepare,
     Handoff,
+    Layouts,
     Reconcile,
     DurableRoots,
     Handles,
@@ -71,17 +188,21 @@ impl PreparationStamp {
 /// Entirely owned restartable process-local preparation. Before the F seal,
 /// recovery rederives this from committed E and a fresh F snapshot. No borrowed
 /// Store, source view, or log writer survives a call.
-pub(super) struct RetainedClosing {
+struct ReadyClosing {
     phase: Phase,
     inventory: RetainedObjectInventory,
     mapped: Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
     marked_e: BTreeSet<u64>,
     live: durable_gc::paged::LiveCursor,
     delta: BTreeSet<u64>,
+    union_count: usize,
     added_delta: Option<u64>,
     prepared_through: Option<u64>,
     prepared: VecDeque<RecoveredObjectWinner>,
     layouts: TypeLayoutRegistry,
+    layout_after: Option<super::super::type_layout::TypeLayoutId>,
+    _capture_owners: CaptureOwners,
+    poisoned: bool,
     stamp: Option<PreparationStamp>,
     retries: u8,
     roots: alloc::collections::btree_set::IntoIter<ObjectId>,
@@ -116,7 +237,7 @@ pub(in crate::runtime::transaction) struct ReconciliationTiming {
     install_nanos: u128,
 }
 
-impl core::fmt::Debug for RetainedClosing {
+impl core::fmt::Debug for ReadyClosing {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("RetainedClosing")
             .field("phase", &self.phase)
@@ -138,7 +259,7 @@ fn charge_sync(report: &mut TransactionPersistentGcReport, start: Instant) {
         .saturating_add(u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX));
 }
 
-impl RetainedClosing {
+impl ReadyClosing {
     /// Occupied inline/key-value payloads only, excluding tree nodes, builder
     /// allocations, spare capacities, mappings and shared Arc targets.
     pub(super) fn metadata_usage(&self) -> (usize, usize, usize) {
@@ -151,11 +272,7 @@ impl RetainedClosing {
             + self.view_bytes.len()
             + self.frontier_bytes.len()
             + self.prepared.len() * core::mem::size_of::<RecoveredObjectWinner>();
-        (
-            inventory.object_entries,
-            self.marked_e.union(&self.delta).count(),
-            bytes,
-        )
+        (inventory.object_entries, self.union_count, bytes)
     }
 
     #[cfg(all(test, feature = "transaction-gc-parallel"))]
@@ -176,116 +293,6 @@ impl RetainedClosing {
         // One step can enter Handoff but cannot execute it. Larger calls may
         // execute Handoff immediately and therefore need fresh entry roots.
         self.can_interleave() && !(config.max_slices == Some(1) && self.is_private_preparation())
-    }
-
-    fn capture(
-        state: &mut TransactionState,
-        handles: &[u32],
-        cycle: &mut RuntimePagedGc,
-        marks: Option<BTreeSet<u64>>,
-    ) -> Result<Self> {
-        let stamp = PreparationStamp::capture(state)?;
-        ensure!(
-            decode_final_view_ref(cycle.collector.context())?.is_none(),
-            "unfinalized closing already has a durable F descriptor"
-        );
-        let reader = state.durable_log.gc_page_reader()?;
-        let e = cycle
-            .retained_view
-            .as_ref()
-            .context("F closing lost its retained E inventory")?;
-        let mut captured = None;
-        #[cfg(test)]
-        let capture_start = Instant::now();
-        #[cfg(test)]
-        let mut reconciliation_timing = ReconciliationTiming::default();
-        let supported = state
-            .durable_log
-            .with_recovered_region_snapshot(&mut |recovered, _| {
-                ensure!(captured.is_none(), "F snapshot callback repeated");
-                #[cfg(test)]
-                let inventory_start = Instant::now();
-                let inventory = retained::current_inventory(recovered)?;
-                let delta = e.changed_versions(inventory.versions())?;
-                let mapped = inventory.mapped_source()?;
-                #[cfg(test)]
-                let cut_start = Instant::now();
-                let cut = RetainedObjectCut::capture_current_snapshot(recovered, &reader)?;
-                #[cfg(test)]
-                {
-                    reconciliation_timing.snapshot_nanos =
-                        inventory_start.duration_since(capture_start).as_nanos();
-                    reconciliation_timing.inventory_nanos =
-                        cut_start.duration_since(inventory_start).as_nanos();
-                    reconciliation_timing.cut_nanos = cut_start.elapsed().as_nanos();
-                }
-                // Counts and anonymous history come from this same F scan. Birth
-                // remains E's frontier because the collector GcView is unchanged.
-                let frontier = frontier::encode(
-                    &recovered.application_frontier,
-                    cycle.collector.view().birth_frontier,
-                    recovered.forgotten_application_commits,
-                )?;
-                let bytes = cut.encode()?;
-                captured = Some((
-                    inventory,
-                    delta,
-                    mapped,
-                    bytes,
-                    frontier,
-                    recovered.type_layouts.clone(),
-                ));
-                Ok(())
-            })?;
-        ensure!(supported, "F closing requires mapped recovery inventory");
-        let (inventory, delta, mapped, view_bytes, frontier_bytes, layouts) =
-            captured.context("F snapshot missing")?;
-        let roots = state.persistent_root_ids()?.into_iter();
-        #[cfg(feature = "transaction-gc-parallel")]
-        let prepared = marks.or_else(|| {
-            cycle
-                .parallel_trace
-                .take()
-                .and_then(|trace| trace.take_prepared_marks(cycle.collector.manifest_ref()))
-        });
-        #[cfg(not(feature = "transaction-gc-parallel"))]
-        let prepared = marks;
-        let (phase, marked_e) = match prepared {
-            Some(marks) => (Phase::Prepare, marks),
-            None => (Phase::Gather, BTreeSet::new()),
-        };
-        Ok(Self {
-            phase,
-            inventory,
-            mapped,
-            marked_e,
-            live: Default::default(),
-            delta,
-            added_delta: None,
-            prepared_through: None,
-            prepared: VecDeque::new(),
-            layouts,
-            stamp,
-            retries: 0,
-            roots,
-            handles: handles.to_vec().into_iter(),
-            bridge: None,
-            visit: None,
-            candidate: None,
-            current: None,
-            view_bytes,
-            view_cursor: 0,
-            view_pages: GcRootBuilder::new(ContextTag::View),
-            view_ref: None,
-            frontier_bytes,
-            frontier_cursor: 0,
-            frontier_pages: GcRootBuilder::new(ContextTag::Frontier),
-            frontier_ref: None,
-            flush_pending: false,
-            before_seal: None,
-            #[cfg(test)]
-            reconciliation_timing,
-        })
     }
 
     fn check_root(&self, object: ObjectId) -> Result<()> {
@@ -397,6 +404,72 @@ impl RetainedClosing {
 }
 
 impl TransactionState {
+    fn retained_closing_step(
+        &mut self,
+        objects: &mut ObjectTable,
+        handles: &[u32],
+        config: TransactionPersistentGcConfig,
+        cycle: &mut RuntimePagedGc,
+        closing: &mut RetainedClosing,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<bool> {
+        ensure!(
+            !closing.poisoned(),
+            "F closing requires committed-authority recovery after error"
+        );
+        // Under the real GC admission, authority observation also proves the
+        // operational retains_graph pin. It protects generations across open
+        // returns; Arc ownership alone is never used as a retirement fence.
+        let current = if let Some(stamp) = closing.stamp() {
+            stamp.is_current(self)?
+        } else {
+            self.shared_region_runtime
+                .as_ref()
+                .context("F preparation requires shared runtime")?
+                .gc_preparation_authority()?;
+            true
+        };
+        if !current {
+            let retries = closing
+                .retries()
+                .checked_add(1)
+                .context("F retry counter overflow")?;
+            report.closing_retries += 1;
+            let marks = closing.take_marks();
+            let start = Instant::now();
+            let replacement = RetainedClosing::capture(
+                self,
+                cycle,
+                Some(marks),
+                retries,
+                retries >= 2 || config.max_slices.is_none(),
+            );
+            charge_sync(report, start);
+            *closing = replacement?;
+            return Ok(false);
+        }
+        match closing {
+            RetainedClosing::Capturing(p) => {
+                let start = Instant::now();
+                let ready = p.step(cycle, config);
+                // Combined source-preparation attribution: helper-internal
+                // inventory/cut work is not separately timed by this wrapper.
+                #[cfg(test)]
+                {
+                    p.reconciliation_timing.snapshot_nanos += start.elapsed().as_nanos();
+                }
+                charge_sync(report, start);
+                if ready? {
+                    *closing = RetainedClosing::Ready(p.finish_ready()?);
+                }
+                Ok(false)
+            }
+            RetainedClosing::Ready(r) => {
+                self.retained_ready_closing_step(objects, handles, config, cycle, r, report)
+            }
+        }
+    }
+
     #[cfg(test)]
     pub(in crate::runtime::transaction) fn gc_reconciliation_timing_for_test(
         &self,
@@ -406,7 +479,7 @@ impl TransactionState {
                 .as_ref()?
                 .closing
                 .as_ref()?
-                .reconciliation_timing,
+                .reconciliation_timing(),
         )
     }
 
@@ -439,25 +512,19 @@ impl TransactionState {
             return Ok(false);
         }
         if cycle.closing.is_none() {
-            // Synchronous unfiltered metadata scan/encoding happens before
-            // ANY F-stage page/manifest writes. Layout merge waits for handoff. These
-            // costs are explicit, not claimed to fit the payload byte budget.
             let start = Instant::now();
-            let captured = RetainedClosing::capture(self, handles, cycle, None);
+            let captured =
+                RetainedClosing::capture(self, cycle, None, 0, config.max_slices.is_none());
             charge_sync(report, start);
-            let mut captured = captured?;
-            if config.max_slices.is_none() {
-                captured.stamp = None;
-            }
-            cycle.closing = Some(captured);
+            cycle.closing = Some(captured?);
             report.slices += 1;
         }
         let mut closing = cycle.closing.take().context("F closing state missing")?;
         let result = (|| {
             while config.max_slices.is_none_or(|limit| report.slices < limit) {
-                if closing.flush_pending {
+                if closing.flush_pending() {
                     Self::flush_paged_gc(&mut self.durable_log, cycle, report)?;
-                    closing.flush_pending = cycle.collector.needs_flush();
+                    closing.set_flush_pending(cycle.collector.needs_flush());
                     continue;
                 }
                 let sealed = self.retained_closing_step(
@@ -475,6 +542,9 @@ impl TransactionState {
             }
             Ok(false)
         })();
+        if result.is_err() {
+            closing.poison();
+        }
         report.marked_objects = cycle.collector.report().discovered;
         if matches!(result, Ok(true)) {
             cycle.finalized = true;
@@ -487,13 +557,13 @@ impl TransactionState {
         result
     }
 
-    fn retained_closing_step(
+    fn retained_ready_closing_step(
         &mut self,
         objects: &mut ObjectTable,
         handles: &[u32],
         config: TransactionPersistentGcConfig,
         cycle: &mut RuntimePagedGc,
-        closing: &mut RetainedClosing,
+        closing: &mut ReadyClosing,
         report: &mut TransactionPersistentGcReport,
     ) -> Result<bool> {
         match closing.phase {
@@ -502,7 +572,9 @@ impl TransactionState {
                 let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
                 for _ in 0..config.slice_work {
                     if let Some(id) = marks.next_live(&mut closing.live)? {
-                        closing.marked_e.insert(id);
+                        if closing.marked_e.insert(id) && !closing.delta.contains(&id) {
+                            closing.union_count += 1;
+                        }
                     } else {
                         closing.phase = Phase::Prepare;
                         break;
@@ -529,31 +601,23 @@ impl TransactionState {
                 }
             }
             Phase::Handoff => {
-                if let Some(stamp) = &closing.stamp {
-                    if !stamp.is_current(self)? {
-                        report.closing_retries += 1;
-                        let start = Instant::now();
-                        let marks = core::mem::take(&mut closing.marked_e);
-                        let retries = closing.retries + 1;
-                        let replacement =
-                            RetainedClosing::capture(self, handles, cycle, Some(marks));
-                        charge_sync(report, start);
-                        let mut replacement = replacement?;
-                        replacement.retries = retries;
-                        if retries >= 2 || config.max_slices.is_none() {
-                            replacement.stamp = None;
-                        }
-                        *closing = replacement;
-                        return Ok(false);
-                    }
-                    closing.roots = self.persistent_root_ids()?.into_iter();
-                    closing.handles = handles.to_vec().into_iter();
-                }
-                // Stamp validation and the first install share one exclusive
-                // admission interval. The tail keeps admission closed.
+                // The wrapper checked the exact stamp and retained-graph pin
+                // immediately before this step. Root handles are fresh even
+                // after closed fallback; no source helper installs state.
+                closing.roots = self.persistent_root_ids()?.into_iter();
+                closing.handles = handles.to_vec().into_iter();
                 closing.stamp = None;
-                objects.merge_recovered_type_layouts(&closing.layouts)?;
-                closing.phase = Phase::Reconcile;
+                closing.phase = Phase::Layouts;
+            }
+            Phase::Layouts => {
+                if let Some(layout) = closing.layouts.next_layout_after(closing.layout_after) {
+                    closing.layout_after = Some(layout.id());
+                    let mut single = TypeLayoutRegistry::default();
+                    single.insert(layout)?;
+                    objects.merge_recovered_type_layouts(&single)?;
+                } else {
+                    closing.phase = Phase::Reconcile;
+                }
             }
             Phase::Reconcile => {
                 if let Some(winner) = closing.prepared.pop_front() {

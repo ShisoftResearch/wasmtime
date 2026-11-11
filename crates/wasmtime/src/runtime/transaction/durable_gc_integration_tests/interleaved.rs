@@ -90,11 +90,9 @@ fn increments() -> TransactionPersistentGcConfig {
 
 fn check_completion_epoch(report: &super::super::TransactionPersistentGcReport, trace_epoch: u64) {
     assert!(report.complete);
+    assert_eq!(report.epoch, trace_epoch);
     if cfg!(feature = "transaction-gc-offset-moving") {
-        assert!(report.epoch > trace_epoch);
         assert!(report.copied_objects > 0);
-    } else {
-        assert_eq!(report.epoch, trace_epoch);
     }
 }
 

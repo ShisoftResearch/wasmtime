@@ -390,10 +390,12 @@ impl TransactionExternRef {
 
     /// Creates a transactional external reference with a durable host identity.
     ///
-    /// Transactional references can be published into persistent tables,
-    /// globals, and objects. To publish a host external reference, Wasmtime
-    /// must be able to encode an identity that the embedder can bind again
-    /// after reopening the persistent state. `namespace` identifies the
+    /// Persistent object fields can retain a host external reference using an
+    /// identity that the embedder binds again after reopening persistent state.
+    /// Native storage currently rejects standalone extern leaves in persistent
+    /// globals and transactional tables: their root records represent objects
+    /// or null. Volatile storage can hold these leaves in globals and tables.
+    /// `namespace` identifies the
     /// embedder-defined class of handles and `handle` identifies this external
     /// reference within that namespace.
     ///

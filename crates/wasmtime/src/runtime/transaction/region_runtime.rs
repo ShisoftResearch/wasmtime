@@ -2306,6 +2306,7 @@ impl TransactionRegionRuntime {
         ensure!(
             admission.gc_active
                 && admission.durable_gc_pending
+                && admission.retains_graph()
                 && admission.attached_stores == 1
                 && admission.active_user_commits == 0,
             "GC preparation observation requires exclusive pending admission"
@@ -3939,6 +3940,29 @@ mod gc_access_tests {
         assert!(session.validate().is_err());
         drop(second_store);
         session.validate().unwrap();
+    }
+
+    #[test]
+    fn preparation_observation_requires_the_same_retained_pin_that_blocks_retirement() {
+        let runtime = super::TransactionRegionRuntime::default();
+        let _attachment = runtime.attach_store();
+        assert!(runtime.gc_preparation_authority().is_err());
+        let gc = runtime.begin_persistent_gc().unwrap();
+        runtime.set_durable_gc_pending(true).unwrap();
+        assert!(runtime.gc_preparation_authority().is_err());
+        let key = super::SourceKey {
+            incarnation_high: 1, incarnation_low: 2, region: 0,
+            chunk: 10, span_blocks: 1, generation: 7,
+        };
+        for phase in [super::RetainedGcAdmission::ExclusiveTrace, super::RetainedGcAdmission::OpenTrace] {
+            runtime.set_retained_gc_admission(phase).unwrap();
+            assert!(runtime.gc_preparation_authority().is_ok());
+            assert!(runtime.begin_source_retirement(key, &gc).is_err());
+        }
+        runtime.set_retained_gc_admission(super::RetainedGcAdmission::Finalized).unwrap();
+        assert!(runtime.gc_preparation_authority().is_err());
+        runtime.begin_source_retirement(key, &gc).unwrap().finish_rejected().unwrap();
+        runtime.set_durable_gc_pending(false).unwrap();
     }
 
     #[test]

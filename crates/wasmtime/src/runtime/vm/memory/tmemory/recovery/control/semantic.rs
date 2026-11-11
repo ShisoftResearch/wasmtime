@@ -1,12 +1,15 @@
 //! Selected control metadata authority. No writer, retirement, or recovery
 //! activation lives here. Constructors read the committed seal themselves.
 //! Layout and PGC authority stay pinned; full completed-epoch replacement and
-//! control/PGC rollover are still required. Scans are synchronous O(metadata)
-//! with resident collections, not bounded-memory or constant-work operations.
+//! control/PGC rollover are still required. Nonmoving selected preparation is
+//! cooperative with resident collections. Synchronous callers drain the same
+//! private closure; moving graph/rebind staging remains a qualification gap.
 //! Bootstrap uses a log-only metadata pass to select the committed head before
 //! any data-header inventory. After selected envelope/carrier validation, a
 //! separate complete physical inventory establishes semantic replay inputs.
-use super::super::committed_scan::{CommittedScanEvent, CommittedStreamCursor, ScanStatus};
+use super::super::committed_scan::{
+    CertifiedReplayCursorBuilder, CommittedScanEvent, CommittedStreamCursor, ScanStatus,
+};
 use super::attempts::ControlAttemptCursor;
 use super::carriers::CarrierScanCursor;
 pub(crate) use super::certified_start::CertifiedPrefixStart;
@@ -16,6 +19,7 @@ use super::*;
 mod direct_move;
 mod empty_pgc;
 mod forget;
+pub(in crate::runtime::vm::memory::tmemory::recovery) mod selection;
 mod v4;
 use crate::runtime::transaction::PersistentRootKey;
 use crate::runtime::transaction::persist::gc_control::*;
@@ -24,6 +28,7 @@ use crate::runtime::transaction::{GC_COPY_STREAM, GC_RELOCATION_STREAM, PAGED_GC
 #[cfg(feature = "transaction-gc-offset-moving")]
 pub(crate) use direct_move::{CarriedMovingWitness, CarriedTraceRebind};
 pub(crate) use forget::StreamForgettingWitness;
+pub(crate) use selection::{ControlSelection, SelectedControlCursor, SelectedReplayPreparation};
 use v4::{origin_before, validate_endpoint_transition};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -119,6 +124,86 @@ impl SelectedStreamReplay {
     }
     pub(crate) fn kind(&self) -> StreamReplayKind {
         self.kind
+    }
+
+    /// Prepare a replay start from an already complete selected snapshot.
+    /// The caller preserves that snapshot's source stamp and physical pin
+    /// through every preparation/replay slice. It must discard this state
+    /// before reading again if either changes.
+    pub(crate) fn preparation_builder(
+        &self,
+        bundle: &ValidatedControlBundle,
+    ) -> Result<SelectedReplayPreparation> {
+        ensure!(
+            !self.is_discharged()
+                && self.batch == bundle.id()
+                && bundle
+                    .replay_stream(self.scope, self.stream)?
+                    .is_some_and(|owned| core::ptr::eq(owned, self)),
+            "replay preparation belongs to another selected bundle"
+        );
+        ensure!(
+            namespace(self.stream)? == Namespace::Eligible,
+            "maintenance observation is not replay cut authority"
+        );
+        match self.evidence {
+            ReplayEvidence::Known {
+                start: Some(start), ..
+            } => Ok(SelectedReplayPreparation::certified(
+                CertifiedReplayCursorBuilder::from_start(start, self.scope.region),
+            )),
+            ReplayEvidence::Known { start: None, .. } | ReplayEvidence::BornUntrimmed => {
+                // Complete bundle construction already validated this stream's
+                // physical snapshot and untrimmed start. Repeating those scans
+                // is unnecessary while the enclosing snapshot remains current.
+                Ok(SelectedReplayPreparation::untrimmed(
+                    CommittedStreamCursor::new(
+                        super::super::super::durable_log::StorageIncarnation {
+                            high: self.scope.incarnation_high,
+                            low: self.scope.incarnation_low,
+                        },
+                        self.stream,
+                    ),
+                ))
+            }
+        }
+    }
+    /// Prepare maintenance replay from this complete selected snapshot. As with
+    /// application preparation, the caller must retain its pin and revalidate
+    /// the source stamp before each step and before using the result.
+    pub(crate) fn maintenance_preparation_builder(
+        &self,
+        bundle: &ValidatedControlBundle,
+    ) -> Result<SelectedReplayPreparation> {
+        ensure!(
+            self.stream == PAGED_GC_STREAM
+                && self.batch == bundle.id()
+                && bundle
+                    .replay_stream(self.scope, self.stream)?
+                    .is_some_and(|owned| core::ptr::eq(owned, self)),
+            "maintenance replay preparation belongs to another selected bundle"
+        );
+        if bundle
+            .maintenance_prefix(self.scope, self.stream)?
+            .is_some()
+        {
+            Ok(SelectedReplayPreparation::certified(
+                CertifiedReplayCursorBuilder::from_prefix(
+                    CertifiedPrefixStart::from_bundle(bundle, self.scope, self.stream)?,
+                    self.scope.region,
+                ),
+            ))
+        } else {
+            Ok(SelectedReplayPreparation::untrimmed(
+                CommittedStreamCursor::new(
+                    super::super::super::durable_log::StorageIncarnation {
+                        high: self.scope.incarnation_high,
+                        low: self.scope.incarnation_low,
+                    },
+                    self.stream,
+                ),
+            ))
+        }
     }
     /// Uses ONLY the selected bundle's authenticated physical index. Callers
     /// keep the whole recovery session stable, and validate any independently
@@ -218,7 +303,7 @@ pub(crate) struct ValidatedControlBundle {
     envelope: ControlEnvelope,
     contract: CaptureContract,
     floors: BTreeMap<ControlScope, ControlFloors>,
-    inventories: BTreeMap<ControlScope, PhysicalInventory>,
+    inventories: BTreeMap<ControlScope, Arc<PhysicalInventory>>,
     replay_streams: BTreeMap<(ControlScope, u32), SelectedStreamReplay>,
     copies: Vec<CarriedCopyWitness>,
     #[cfg(feature = "transaction-gc-offset-moving")]
@@ -266,6 +351,20 @@ impl ValidatedControlBundle {
         reader: &GcPageReader,
         publisher_region: u32,
     ) -> Result<Option<Self>> {
+        #[cfg(not(feature = "transaction-gc-offset-moving"))]
+        {
+            selection::read_selected(reader, publisher_region)
+        }
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        {
+            Self::read_selected_legacy(reader, publisher_region)
+        }
+    }
+
+    // Stable semantic oracle for differential tests; moving mode retains this
+    // implementation until graph/rebind body readers are cooperatively staged.
+    #[cfg(any(test, feature = "transaction-gc-offset-moving"))]
+    fn read_selected_legacy(reader: &GcPageReader, publisher_region: u32) -> Result<Option<Self>> {
         let selected = reader.with_region_view(publisher_region, |view| {
             // Log-only bootstrap: unrelated data headers must not influence
             // which committed head is selected. This is a distinct pass from
@@ -398,7 +497,7 @@ impl ValidatedControlBundle {
                 floors.contains_key(&inventory.scope),
                 "capture scope has no floors"
             );
-            inventories.insert(inventory.scope, inventory);
+            inventories.insert(inventory.scope, Arc::new(inventory));
         }
         // Check namespace policy even for currently absent captured streams.
         for stream in &contract.streams {
@@ -563,7 +662,31 @@ impl ValidatedControlBundle {
     pub(crate) fn inventory(&self, scope: ControlScope) -> Result<&PhysicalInventory> {
         self.inventories
             .get(&scope)
+            .map(Arc::as_ref)
             .context("scope absent from selected control authority")
+    }
+    pub(crate) fn copy_at(&self, ordinal: usize) -> Option<&CarriedCopyWitness> {
+        self.copies.get(ordinal)
+    }
+    pub(crate) fn root_at(&self, ordinal: usize) -> Option<&CarriedRootFact> {
+        self.roots.get(ordinal)
+    }
+    pub(crate) fn size_at(&self, ordinal: usize) -> Option<&CarriedSizeFact> {
+        self.sizes.get(ordinal)
+    }
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(crate) fn physical_root_at(
+        &self,
+        ordinal: usize,
+    ) -> Option<&crate::runtime::transaction::persist::direct_move::DirectMoveRoot> {
+        self.physical_roots.get(ordinal)
+    }
+    pub(crate) fn floor(&self, scope: ControlScope) -> Option<&ControlFloors> {
+        self.floors.get(&scope)
+    }
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(crate) fn move_at(&self, ordinal: usize) -> Option<&CarriedMovingWitness> {
+        self.moves.get(ordinal)
     }
     pub(crate) fn replay_streams(&self) -> impl Iterator<Item = &SelectedStreamReplay> {
         self.replay_streams.values()
@@ -690,10 +813,13 @@ impl ValidatedControlBundle {
         &self.contract
     }
     fn stream(&self, scope: ControlScope, stream: u32) -> Option<&CapturedStream> {
+        // CaptureContract validation requires strict (scope, stream) order.
+        // The private bundle is exposed only after that validation completes.
         self.contract
             .streams
-            .iter()
-            .find(|s| s.scope == scope && s.stream == stream)
+            .binary_search_by_key(&(scope, stream), |s| (s.scope, s.stream))
+            .ok()
+            .map(|index| &self.contract.streams[index])
     }
     pub(super) fn cut_for_start(
         &self,

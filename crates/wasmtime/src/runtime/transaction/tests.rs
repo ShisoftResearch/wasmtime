@@ -154,7 +154,19 @@ fn direct_extern_history_pins_bridge_until_mvcc_snapshot_finishes() -> Result<()
         table_index: 0,
         granule_index: 0,
     };
-    let before = TableGranuleSnapshot::new(vec![TableElementSnapshot::TxnRef(raw)])?;
+    assert!(matches!(
+        direct_address::DirectRef::decode(raw)?,
+        direct_address::DirectRef::Extern(_)
+    ));
+    // Shared history names the registered identity. The Store-local bridge is
+    // retained conservatively while an older snapshot is registered.
+    let before = TableGranuleSnapshot::new(vec![TableElementSnapshot::SelectedExternRef(
+        DurableExternIdentity {
+            namespace: 0x4558,
+            handle: 197,
+            type_layout_id: type_layout::TypeLayoutId::BUILTIN_EXTERN,
+        },
+    )])?;
     let after = TableGranuleSnapshot::new(vec![TableElementSnapshot::TxnRef(0)])?;
     let (commit, mut pending) = visibility.runtime().begin_pending_commit()?;
     let mut prepare = visibility.runtime().begin_prepare(commit)?;
@@ -891,12 +903,51 @@ fn all_persistent_gc_policy_calls() -> Vec<MvccGcPolicyCall> {
         MvccGcPolicyCall::MarkSweep,
         MvccGcPolicyCall::Maintenance,
         MvccGcPolicyCall::FinishSweep,
+        #[cfg(not(feature = "transaction-address-offset"))]
         MvccGcPolicyCall::Compaction,
     ]
 }
 
+#[cfg(feature = "transaction-address-offset")]
 #[test]
-fn mvcc_gc_policy_local_dispatches_all_four_entries() {
+fn offset_gc_policy_rejects_object_table_compaction_without_callback_or_admission_leak() {
+    for mode in [GcMvccMode::CurrentStateOnly, GcMvccMode::MvccCompliant] {
+        for shared in [false, true] {
+            let (policy, calls) = RecordingPersistentGc::new(mode);
+            let runtime = TransactionRegionRuntime::default();
+            let mut state = TransactionState::default();
+            if shared {
+                runtime.set_persistent_gc_policy_for_test(policy).unwrap();
+                state.set_shared_region_runtime(Some(runtime.clone()));
+            } else {
+                state.set_persistent_gc_policy_for_test(policy);
+            }
+            let mut objects = ObjectTable::default();
+            let error = invoke_persistent_gc_policy_entry(
+                MvccGcPolicyCall::Compaction,
+                &mut state,
+                &mut objects,
+            )
+            .unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("explicit object-table compaction is unsupported")
+            );
+            assert!(calls.lock().unwrap().is_empty());
+            // Rejection must not strand either shared GC admission or the
+            // MVCC barrier; ordinary transactions and the supported callback
+            // entries remain usable immediately afterward.
+            let user = runtime.begin_user_transaction_region().unwrap();
+            drop(user);
+            invoke_all_persistent_gc_policy_entries(&mut state, &mut objects);
+            assert_eq!(*calls.lock().unwrap(), all_persistent_gc_policy_calls());
+        }
+    }
+}
+
+#[test]
+fn mvcc_gc_policy_local_dispatches_all_supported_entries() {
     let (policy, calls) = RecordingPersistentGc::new(GcMvccMode::CurrentStateOnly);
     let mut state = TransactionState::default();
     let mut objects = ObjectTable::default();
@@ -908,7 +959,7 @@ fn mvcc_gc_policy_local_dispatches_all_four_entries() {
 }
 
 #[test]
-fn mvcc_gc_policy_shared_dispatches_all_four_entries() {
+fn mvcc_gc_policy_shared_dispatches_all_supported_entries() {
     let (local_policy, local_calls) = RecordingPersistentGc::new(GcMvccMode::CurrentStateOnly);
     let (shared_policy, shared_calls) = RecordingPersistentGc::new(GcMvccMode::CurrentStateOnly);
     let runtime = TransactionRegionRuntime::default();
@@ -959,7 +1010,7 @@ fn mvcc_gc_policy_modes_receive_only_the_contractual_metadata_view() {
         invoke_all_persistent_gc_policy_entries(&mut state, &mut objects);
 
         let observations = observations.lock().unwrap();
-        assert_eq!(observations.len(), 4);
+        assert_eq!(observations.len(), all_persistent_gc_policy_calls().len());
         if expects_view {
             assert!(
                 observations
@@ -1171,7 +1222,10 @@ fn mvcc_gc_policy_rebases_before_callback_and_sees_only_current_object_slots() {
 
     invoke_all_persistent_gc_policy_entries(&mut state, &mut objects);
 
-    assert_eq!(callback_count.load(std::sync::atomic::Ordering::Relaxed), 4);
+    assert_eq!(
+        callback_count.load(std::sync::atomic::Ordering::Relaxed),
+        all_persistent_gc_policy_calls().len()
+    );
 }
 
 #[cfg(feature = "transaction-mvcc")]
@@ -7961,9 +8015,26 @@ fn mvcc_visibility_ttable_historical_gc_ref_becomes_usable_transaction_handle() 
     use core::sync::atomic::{AtomicU32, Ordering};
 
     let engine = crate::Engine::default();
+    let historical_read = if cfg!(feature = "transaction-address-offset") {
+        // Native WasmGC refs remain native in the offset ABI. Read the
+        // historical payload instead of merely returning a constant witness.
+        r#"(if (i32.eqz
+              (ref.eq (ttable.get $t (i32.const 0))
+                      (table.get $source (i32.const 0))))
+              (then unreachable))
+            (struct.get $s 0
+              (tref.cast_read
+                (ref.as_non_null (ttable.get $t (i32.const 0)))))"#
+    } else {
+        r#"(drop
+              (tref.cast_read
+                (ref.as_non_null (ttable.get $t (i32.const 0)))))
+            (i32.const 11)"#
+    };
     let module = transaction_test_module(
         &engine,
-        r#"
+        &format!(
+            r#"
             (module
               (type $s (struct (field i32)))
               (import "host" "advance" (func $advance))
@@ -7978,11 +8049,9 @@ fn mvcc_visibility_ttable_historical_gc_ref_becomes_usable_transaction_handle() 
                   (struct.new $s (i32.const 22))))
               (tfunc (export "read_after_advance") (result i32)
                 (call $advance)
-                (drop
-                  (tref.cast_read
-                    (ref.as_non_null (ttable.get $t (i32.const 0)))))
-                (i32.const 11)))
-        "#,
+                {historical_read}))
+        "#
+        ),
     );
     let runtime = TransactionRegionRuntime::new_for_test();
     let visibility = runtime.visibility_for_test();
@@ -8083,25 +8152,66 @@ fn mvcc_visibility_ttable_historical_gc_ref_becomes_usable_transaction_handle() 
         .begin_with_region_runtime(&runtime)
         .unwrap();
     assert_eq!(read_after_advance.call(&mut store, ()).unwrap(), 11);
-    let old_raw = old_reference
+    let old = old_reference
         .lock()
         .unwrap()
         .as_ref()
         .unwrap()
-        .to_rooted(&mut store)
-        .to_raw(&mut store)
-        .unwrap();
-    let promoted = store
-        .transaction_state()
-        .promoted_gc_ref_for_test(old_raw)
-        .unwrap();
-    assert_eq!(
-        store
+        .to_rooted(&mut store);
+    let old_raw = old.to_raw(&mut store).unwrap();
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        let promoted = store
             .transaction_state()
-            .staged_object_payload_for_test(promoted)
-            .unwrap(),
-        &ObjectPayload::Struct(vec![ObjectValue::I32(11)])
-    );
+            .promoted_gc_ref_for_test(old_raw)
+            .unwrap();
+        assert_eq!(
+            store
+                .transaction_state()
+                .staged_object_payload_for_test(promoted)
+                .unwrap(),
+            &ObjectPayload::Struct(vec![ObjectValue::I32(11)])
+        );
+    }
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        assert_eq!(
+            store.transaction_state().promoted_gc_ref_for_test(old_raw),
+            None
+        );
+        let crate::Ref::Any(Some(source_old)) = source.get(&mut store, 0).unwrap() else {
+            panic!("old source must remain an ordinary GC object")
+        };
+        let crate::Ref::Any(Some(replacement)) = source.get(&mut store, 1).unwrap() else {
+            panic!("replacement source must remain an ordinary GC object")
+        };
+        let crate::Ref::Any(Some(current)) = table.get(&mut store, 0).unwrap() else {
+            panic!("current physical table element must remain an ordinary GC object")
+        };
+        assert!(crate::Rooted::ref_eq(&store, &old, &source_old).unwrap());
+        assert!(!crate::Rooted::ref_eq(&store, &old, &replacement).unwrap());
+        assert!(crate::Rooted::ref_eq(&store, &current, &replacement).unwrap());
+        assert!(!crate::Rooted::ref_eq(&store, &current, &old).unwrap());
+        assert_eq!(
+            old.as_struct(&store)
+                .unwrap()
+                .unwrap()
+                .field(&mut store, 0)
+                .unwrap()
+                .unwrap_i32(),
+            11
+        );
+        assert_eq!(
+            current
+                .as_struct(&store)
+                .unwrap()
+                .unwrap()
+                .field(&mut store, 0)
+                .unwrap()
+                .unwrap_i32(),
+            22
+        );
+    }
     let context = store.as_context_mut();
     let store = context.0.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
@@ -17327,8 +17437,10 @@ fn durable_func_extern_registry_hooks_rebind_live_refs_after_reopen() -> Result<
         None
     );
 
+    let external = crate::ExternRef::new(&mut store, 0x5142_u32)?;
+    let raw_external = external.to_raw(&mut store)?;
     store.transaction_register_durable_func_ref_for_test(&func, func_identity)?;
-    store.transaction_register_durable_extern_ref_for_test(0x5142, extern_identity)?;
+    store.transaction_register_durable_extern_ref_for_test(raw_external, extern_identity)?;
 
     assert!(
         store
@@ -17337,7 +17449,7 @@ fn durable_func_extern_registry_hooks_rebind_live_refs_after_reopen() -> Result<
     );
     assert_eq!(
         store.transaction_resolve_durable_extern_ref_for_test(extern_identity),
-        Some(0x5142)
+        Some(raw_external)
     );
     Ok(())
 }
@@ -20003,56 +20115,96 @@ mod file_backed_object_layout_recovery {
     fn file_backed_persistent_gc_retires_whole_dead_object_chunk() {
         let dir = tempfile::tempdir().unwrap();
         let tx_log_path = dir.path().join("persistent-gc-retire-whole-dead.bin");
-        let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64).unwrap();
-        let mut state = TransactionState::new_for_test_with_durable_log(
-            TransactionId::from_raw(0x813),
-            durable_log,
-        );
-        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
-        let mut objects = ObjectTable::default();
-        let object_a = objects
-            .allocate_persistent_struct_for_gc_ref_with_wasmtime_type_namespace(
-                0x8130,
-                813,
+        #[cfg(feature = "transaction-address-offset")]
+        let (object_a, object_b) = {
+            // Construct two independent selected physical extents for this
+            // storage-retirement test. A normal offset COW commit republishes
+            // the complete resident graph and would put A beside B again.
+            drop(TxDurableLog::create_file_backed(&tx_log_path, 64).unwrap());
+            let a = ObjectId { object_index: 89 };
+            let b = ObjectId { object_index: 90 };
+            crate::runtime::vm::block_region::publish_committed_struct_object(
+                &tx_log_path,
+                0x813,
+                a.object_index,
                 1,
-                vec![ObjectValue::I32(1)],
+                12,
+                &[11, 0],
             )
             .unwrap();
-
-        state.acquire_object_write(&mut objects, object_a).unwrap();
-        state
-            .stage_struct_field(&mut objects, object_a, 0, ObjectValue::I32(11))
-            .unwrap();
-        state
-            .stage_global(0, GlobalSnapshot::GcRef(0x8130))
-            .unwrap();
-        let initial_txid = u32::try_from(state.active_transaction_required_raw().unwrap()).unwrap();
-        commit_active_file_backed_publications_for_test(initial_txid, &mut objects, &mut state)
-            .unwrap();
-
-        let second_tx = state.begin().unwrap();
-        let object_b = objects
-            .allocate_persistent_struct_for_gc_ref_with_wasmtime_type_namespace(
-                0x8131,
-                814,
-                2,
-                vec![ObjectValue::I32(2)],
+            crate::runtime::vm::block_region::publish_committed_struct_object(
+                &tx_log_path,
+                0x814,
+                b.object_index,
+                1,
+                12,
+                &[22, 0],
             )
             .unwrap();
-        state.acquire_object_write(&mut objects, object_b).unwrap();
-        state
-            .stage_struct_field(&mut objects, object_b, 0, ObjectValue::I32(22))
+            crate::runtime::vm::block_region::publish_committed_global_object_root(
+                &tx_log_path,
+                0x815,
+                b.object_index,
+            )
             .unwrap();
-        state
-            .stage_global(0, GlobalSnapshot::GcRef(0x8131))
+            (a, b)
+        };
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let (object_a, object_b) = {
+            let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64).unwrap();
+            let mut state = TransactionState::new_for_test_with_durable_log(
+                TransactionId::from_raw(0x813),
+                durable_log,
+            );
+            let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+            let mut objects = ObjectTable::default();
+            let object_a = objects
+                .allocate_persistent_struct_for_gc_ref_with_wasmtime_type_namespace(
+                    0x8130,
+                    813,
+                    1,
+                    vec![ObjectValue::I32(1)],
+                )
+                .unwrap();
+
+            state.acquire_object_write(&mut objects, object_a).unwrap();
+            state
+                .stage_struct_field(&mut objects, object_a, 0, ObjectValue::I32(11))
+                .unwrap();
+            state
+                .stage_global(0, GlobalSnapshot::GcRef(0x8130))
+                .unwrap();
+            let initial_txid =
+                u32::try_from(state.active_transaction_required_raw().unwrap()).unwrap();
+            commit_active_file_backed_publications_for_test(initial_txid, &mut objects, &mut state)
+                .unwrap();
+
+            let second_tx = state.begin().unwrap();
+            let object_b = objects
+                .allocate_persistent_struct_for_gc_ref_with_wasmtime_type_namespace(
+                    0x8131,
+                    814,
+                    2,
+                    vec![ObjectValue::I32(2)],
+                )
+                .unwrap();
+            state.acquire_object_write(&mut objects, object_b).unwrap();
+            state
+                .stage_struct_field(&mut objects, object_b, 0, ObjectValue::I32(22))
+                .unwrap();
+            state
+                .stage_global(0, GlobalSnapshot::GcRef(0x8131))
+                .unwrap();
+            commit_active_file_backed_publications_for_test(
+                u32::try_from(second_tx.as_raw()).unwrap(),
+                &mut objects,
+                &mut state,
+            )
             .unwrap();
-        commit_active_file_backed_publications_for_test(
-            u32::try_from(second_tx.as_raw()).unwrap(),
-            &mut objects,
-            &mut state,
-        )
-        .unwrap();
-        drop(state);
+            drop(state);
+
+            (object_a, object_b)
+        };
 
         let (recovered, object_winners) =
             inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
@@ -20297,6 +20449,37 @@ mod file_backed_object_layout_recovery {
             )
             .unwrap();
         state.set_shared_region_runtime(Some(runtime));
+        if cfg!(feature = "transaction-address-offset") {
+            // Object-table copying is a different operation from native
+            // offset collection. Refusal must preserve both the live address
+            // and the mixed chunk, including its unreachable neighbour.
+            let image_before = std::fs::read(&tx_log_path).unwrap();
+            let payload_before = objects.payload(live).unwrap();
+            let error = state
+                .compact_persistent_object_chunks_for_test(&mut objects, &report)
+                .unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("explicit object-table compaction is unsupported")
+            );
+            assert_eq!(std::fs::read(&tx_log_path).unwrap(), image_before);
+            assert_eq!(objects.payload(live).unwrap(), payload_before);
+            drop(state);
+            drop(objects);
+            drop(rebuilt);
+            let (after, winners) =
+                inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
+            assert_eq!(after.root_object_ids, vec![live.object_index]);
+            assert_eq!(winners, before_winners);
+            assert!(
+                retire_unreachable_object_chunks_for_test(&tx_log_path, &[dead.object_index])
+                    .unwrap()
+                    .is_empty()
+            );
+            assert_eq!(after.materialize_reachable_objects().unwrap().len(), 1);
+            return;
+        }
         let compact = state
             .compact_persistent_object_chunks_for_test(&mut objects, &report)
             .unwrap();
@@ -22265,15 +22448,18 @@ mod model_object_rebuild {
                 .checked_add(400)
                 .context("model object history txid overflow")?;
             let publication = model_publication(record)?;
-            let marker = {
-                let mut sink = log.stream_sink(stream_id);
-                let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
-                publisher.publish_object_publication_before_commit(&publication)?
-            };
+            // This is an arbitrary committed/uncommitted image history model,
+            // not a test of frontdoor publication admission.
+            let markers = persist::test_support::stage_raw_publications_for_test(
+                &mut log,
+                stream_id,
+                txid,
+                &[publication],
+            )?;
             if record.committed {
-                let mut sink = log.stream_sink(stream_id);
-                let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
-                publisher.publish_commit_lp(marker)?;
+                persist::test_support::commit_raw_publications_for_test(
+                    &mut log, stream_id, &markers,
+                )?;
             }
         }
         drop(log);
@@ -26345,7 +26531,9 @@ fn commit_active_file_backed_publications_for_test(
     let mut publications = Vec::new();
     state.promote_persistent_references_before_commit(objects)?;
     state.commit_object_payloads_into(objects, &mut publications)?;
-    let root_delta = state.staged_persistent_root_delta(objects)?;
+    let mut root_delta = state.staged_persistent_root_delta(objects)?;
+    #[cfg(feature = "transaction-address-offset")]
+    state.close_direct_publication_graph(objects, &mut publications, &mut root_delta)?;
     let persistent_gc_delta = state.persistent_gc_commit_delta(objects, &publications)?;
     publications.extend(state.persistent_root_publications(&root_delta)?);
 
@@ -26378,16 +26566,15 @@ fn recover_file_backed_object_without_layout_metadata_for_test(
     let mut durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64)?;
     let stream_id = 41;
     let txid = 41;
-    let marker = {
-        let mut sink = durable_log.stream_sink(stream_id);
-        let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
-        publisher.publish_object_publication_before_commit(publication)?
-    };
-    {
-        let mut sink = durable_log.stream_sink(stream_id);
-        let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
-        publisher.publish_commit_lp(marker)?;
-    }
+    // This deliberately omits schema registration to test recovery's layout
+    // check. Build a valid current-format image, not an unbound application
+    // publication whose admission fails before that check.
+    persist::test_support::publish_raw_publications_for_test(
+        &mut durable_log,
+        stream_id,
+        txid,
+        core::slice::from_ref(publication),
+    )?;
     drop(durable_log);
     crate::runtime::vm::block_region::publish_committed_global_object_root(&tx_log_path, 42, 41)?;
     crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_test(&tx_log_path)
@@ -26431,7 +26618,7 @@ fn persistent_promotion_commit_path_publishes_promoted_root_object() {
 }
 
 #[test]
-fn persistent_root_commit_root_only_writes_final_marker() {
+fn persistent_root_only_commit_uses_selected_addressing_publication() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("root-only.bin");
     let log = TxDurableLog::create_file_backed(&path, 64).unwrap();
@@ -26460,7 +26647,7 @@ fn persistent_root_commit_root_only_writes_final_marker() {
         .unwrap();
     assert!(
         publications.is_empty(),
-        "root-only transaction must not republish the body"
+        "root-only transaction has no changed body before physical graph closure"
     );
     let (second_stream, second_txid) = state.prepare_publication_for_test().unwrap();
     assert_eq!(u64::from(second_txid), tx.as_raw());
@@ -26474,10 +26661,27 @@ fn persistent_root_commit_root_only_writes_final_marker() {
         recovered.application_frontier,
         BTreeMap::from([(first_stream, 1), (second_stream, 1)])
     );
+    #[cfg(not(feature = "transaction-address-offset"))]
     assert_eq!(
         winners, before,
         "root-only final LP preserves the committed body and version"
     );
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        assert_eq!(winners.len(), before.len());
+        let previous = recovered_object_winner_by_id_for_test(&before, root);
+        let current = recovered_object_winner_by_id_for_test(&winners, root);
+        assert!(current.version > previous.version);
+        assert_ne!(
+            (current.data_block, current.data_offset),
+            (previous.data_block, previous.data_offset)
+        );
+        let replay = recover_file_backed_objects_from_path_for_test(&path).unwrap();
+        assert_eq!(
+            replay.rebuilt.payload(root).unwrap(),
+            ObjectPayload::Struct(vec![ObjectValue::I32(9)])
+        );
+    }
 }
 
 #[test]
@@ -27918,6 +28122,54 @@ fn append_committed_object_winner(
     )
     .unwrap();
     let location = region.append_data_record(stream, &record).unwrap();
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let recovered = crate::runtime::vm::recover_region_for_test(region).unwrap();
+        let meta = region.view().block_meta(location.data_block).unwrap();
+        let assigned = [persist::DurableDataRecordPointer {
+            chunk_start_block: location.chunk_start_block,
+            data_block: location.data_block,
+            data_offset: location.data_offset,
+            data_block_generation: meta.generation,
+            durable_region_index: 0,
+        }];
+        let encoded = persist::test_support::encode_persisted_publications_for_test(
+            core::slice::from_ref(publication),
+            &assigned,
+            |object| {
+                let previous = recovered
+                    .winners
+                    .iter()
+                    .find(|winner| {
+                        crate::runtime::vm::unpack_object_granule_id(winner.logical_id)
+                            .is_ok_and(|(_, id)| id == object.object_index)
+                    })
+                    .context("fixture graph target has no committed publication")?;
+                let meta = region.view().block_meta(previous.data_block)?;
+                Ok(persist::DurableDataRecordPointer {
+                    chunk_start_block: meta.chunk_start,
+                    data_block: previous.data_block,
+                    data_offset: previous.data_offset,
+                    data_block_generation: meta.generation,
+                    durable_region_index: 0,
+                })
+            },
+        )
+        .unwrap();
+        let body = TMemory::encode_publication_data_record(
+            publication.logical_id,
+            publication.version,
+            publication.kind,
+            publication.type_layout_id,
+            &encoded[0].payload,
+        )
+        .unwrap();
+        assert_eq!(body.len(), record.len());
+        let at = location.data_block as usize * crate::runtime::vm::block_region::BLOCK_SIZE
+            + location.data_offset as usize;
+        // The data reservation is not yet published by any LP.
+        region.write(at, &body).unwrap();
+    }
     let log_block = region.alloc_log_block(stream_id, block_seq).unwrap();
     let entry = TMemory::publication_log_entry(
         publication.logical_id,
@@ -31152,7 +31404,41 @@ fn append_committed_root_update_for_marker_test(
     version: u32,
     object_ids: &[Option<u64>],
 ) {
+    #[cfg(not(feature = "transaction-address-offset"))]
     let payload = encode_root_object_refs_for_marker_test(object_ids);
+    #[cfg(feature = "transaction-address-offset")]
+    let payload = {
+        let recovered = crate::runtime::vm::recover_region_for_test(region).unwrap();
+        let slots = object_ids
+            .iter()
+            .map(|id| {
+                id.map(|id| {
+                    let winner = recovered
+                        .winners
+                        .iter()
+                        .find(|winner| {
+                            crate::runtime::vm::unpack_object_granule_id(winner.logical_id)
+                                .is_ok_and(|(_, found)| found == id)
+                        })
+                        .context("fixture root target has no committed object")?;
+                    let meta = region.view().block_meta(winner.data_block)?;
+                    Ok::<_, crate::Error>((
+                        ObjectId { object_index: id },
+                        persist::DurableDataRecordPointer {
+                            chunk_start_block: meta.chunk_start,
+                            data_block: winner.data_block,
+                            data_offset: winner.data_offset,
+                            data_block_generation: meta.generation,
+                            durable_region_index: 0,
+                        },
+                    ))
+                })
+                .transpose()
+            })
+            .collect::<Result<Vec<_>>>()
+            .unwrap();
+        persist::test_support::encode_root_slots_for_test(&slots).unwrap()
+    };
     let record = TMemory::encode_publication_data_record(
         logical_id,
         version,
@@ -34448,6 +34734,18 @@ fn transaction_native_external_wrapper_roundtrips_object_and_i31() {
     );
 }
 
+// Offset references are opaque to native WasmGC. Their Store bridges are
+// reclaimed by our collector after a complete stopped-root inventory, rather
+// than by leaving one host-call scope.
+fn assert_quiescent_transaction_extern_bridges_reclaimed(store: &mut crate::Store<()>) {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let report = store.transaction_gc().unwrap();
+        assert!(!report.deferred);
+    }
+    assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+}
+
 #[test]
 fn transaction_external_handle_dedup_survives_repeated_copying_gc() {
     let mut config = crate::Config::new();
@@ -34546,7 +34844,7 @@ fn transaction_external_handle_dedup_survives_repeated_copying_gc() {
             .unwrap(),
         701
     );
-    assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+    assert_quiescent_transaction_extern_bridges_reclaimed(&mut store);
 }
 
 #[test]
@@ -34590,7 +34888,10 @@ fn transaction_external_scope_is_unwind_safe_for_dynamic_and_typed_calls() {
         run.call(&mut store, &[], &mut []).unwrap()
     }));
     assert!(dynamic_panic.is_err());
-    assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+    assert!(store.transaction_state().active_transaction().is_none());
+    assert!(store.transaction_state().can_collect_volatile_objects());
+    assert_eq!(current_thread_transaction(), None);
+    assert_quiescent_transaction_extern_bridges_reclaimed(&mut store);
     assert_eq!(
         store.as_context_mut().0.gc_roots().enter_lifo_scope(),
         lifo_before
@@ -34601,7 +34902,10 @@ fn transaction_external_scope_is_unwind_safe_for_dynamic_and_typed_calls() {
         run.call(&mut store, ()).unwrap()
     }));
     assert!(typed_panic.is_err());
-    assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+    assert!(store.transaction_state().active_transaction().is_none());
+    assert!(store.transaction_state().can_collect_volatile_objects());
+    assert_eq!(current_thread_transaction(), None);
+    assert_quiescent_transaction_extern_bridges_reclaimed(&mut store);
     assert_eq!(
         store.as_context_mut().0.gc_roots().enter_lifo_scope(),
         lifo_before
@@ -34615,7 +34919,7 @@ fn transaction_external_scope_is_unwind_safe_for_dynamic_and_typed_calls() {
             .unwrap(),
         709
     );
-    assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+    assert_quiescent_transaction_extern_bridges_reclaimed(&mut store);
 }
 
 #[test]
@@ -34704,7 +35008,7 @@ fn transaction_external_global_get_is_an_operand_stack_root(transaction_test_mod
         .unwrap()
         .call(&mut store, ())
         .unwrap();
-    assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+    assert_eq!(store.transaction_extern_root_count_for_test(), usize::from(cfg!(feature = "transaction-address-offset")));
     assert_eq!(
         instance
             .get_typed_func::<(), i32>(&mut store, "run")
@@ -34713,6 +35017,7 @@ fn transaction_external_global_get_is_an_operand_stack_root(transaction_test_mod
             .unwrap(),
         727
     );
+    assert_quiescent_transaction_extern_bridges_reclaimed(&mut store);
 }
 }
 
@@ -34741,7 +35046,9 @@ fn transaction_external_global_write_uses_gc_barriers(transaction_test_module) {
                       (tref.cast_read
                         (tref.cast (tref $s)
                           (tany.convert_textern
-                            (tglobal.get $external)))))))
+                            (tglobal.get $external))))))
+                  (tfunc (export "clear")
+                    (tglobal.set $external (tref.null textern))))
                 "#,
         );
         let mut store = crate::Store::new(&engine, ());
@@ -34766,7 +35073,17 @@ fn transaction_external_global_write_uses_gc_barriers(transaction_test_module) {
             743,
             "collector {collector:?} retained a stale transactional external global"
         );
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            let report = store.transaction_gc().unwrap();
+            assert!(!report.deferred);
+        }
+        // The wrapper owns the transactional object root independently of the
+        // temporary host bridge. Check the global again after bridge pruning.
         assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+        assert_eq!(instance.get_typed_func::<(), i32>(&mut store, "read").unwrap().call(&mut store, ()).unwrap(), 743);
+        instance.get_typed_func::<(), ()>(&mut store, "clear").unwrap().call(&mut store, ()).unwrap();
+        assert_quiescent_transaction_extern_bridges_reclaimed(&mut store);
     }
 }
 }
@@ -35557,7 +35874,7 @@ fn transaction_external_identity_survives_local_select_block_and_real_gc() {
             .unwrap(),
         307
     );
-    assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+    assert_quiescent_transaction_extern_bridges_reclaimed(&mut store);
 }
 
 #[test]
@@ -35726,7 +36043,7 @@ fn typed_transaction_any_external_result_is_retained_across_real_gc() {
             .unwrap(),
         509
     );
-    assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+    assert_quiescent_transaction_extern_bridges_reclaimed(&mut store);
 }
 
 #[test]

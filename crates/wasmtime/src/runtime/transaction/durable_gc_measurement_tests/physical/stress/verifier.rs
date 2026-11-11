@@ -176,7 +176,14 @@ fn stress_verifier_rejects_actual_guest_corruptions() -> Result<()> {
         "head_null",
         "head_self",
     ] {
+        let directory = tempfile::tempdir()?;
         let mut store = Store::new(&engine, ());
+        store.create_transaction_storage(
+            &module,
+            directory.path().join("memory"),
+            directory.path().join("log"),
+            64,
+        )?;
         let instance = Instance::new(&mut store, &module, &[])?;
         instance
             .get_typed_func::<(i32, i32, i32), ()>(&mut store, "seed")?
@@ -240,7 +247,14 @@ fn stress_verifier_checks_full_and_partial_head_groups_with_nulls() -> Result<()
     config.wasm_gc(true).retain_wasm_bytecode(true);
     let engine = Engine::new(&config)?;
     let module = Module::new(&engine, stress_graph()?)?;
+    let directory = tempfile::tempdir()?;
     let mut store = Store::new(&engine, ());
+    store.create_transaction_storage(
+        &module,
+        directory.path().join("memory"),
+        directory.path().join("log"),
+        64,
+    )?;
     let instance = Instance::new(&mut store, &module, &[])?;
     instance
         .get_typed_func::<(i32, i32, i32), ()>(&mut store, "seed")?

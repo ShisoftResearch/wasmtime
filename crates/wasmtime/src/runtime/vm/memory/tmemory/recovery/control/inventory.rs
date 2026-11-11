@@ -11,6 +11,9 @@ use super::super::committed_scan::{
 use super::super::*;
 use crate::runtime::transaction::persist::gc_control::ControlScope;
 
+mod cursor;
+pub(crate) use cursor::{PhysicalInventoryCursor, PhysicalInventoryProgress};
+
 #[derive(Debug, Default)]
 pub(crate) struct PhysicalStream {
     pub(crate) logs: Vec<IndexedLogBlock>,
@@ -22,6 +25,10 @@ pub(crate) struct PhysicalStream {
 }
 
 impl RecoveryLogIndex for PhysicalStream {
+    fn resident_block_at(&self, ordinal: usize) -> Result<Option<IndexedLogBlock>> {
+        Ok(self.logs.get(ordinal).copied())
+    }
+
     fn block_at(
         &self,
         _: &BlockRegionBackendView<'_>,

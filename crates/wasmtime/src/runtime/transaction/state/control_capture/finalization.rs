@@ -101,9 +101,10 @@ impl FinalControlCapture {
         })
     }
 
-    /// One finalization unit. The snapshot/encoding unit is synchronous and
-    /// metadata-sized; subsequent units initialize one reserved extent or
-    /// publish one encoded record. There is no unreserved append fallback.
+    /// One finalization unit. Reconciliation, metadata observation and encoding
+    /// have separate read-only units under the same held capture barrier.
+    /// Subsequent units initialize one reserved extent or publish one encoded
+    /// record. There is no unreserved append fallback.
     pub(in super::super) fn step(
         &mut self,
         log: &mut TxDurableLog,
@@ -127,12 +128,20 @@ impl FinalControlCapture {
             if self.plan.is_none() {
                 let start = std::time::Instant::now();
                 if self.reconciled.is_none() {
-                    self.reconciled =
-                        Some(log.reconcile_linear_for_capture(runtime, permit, barrier, config)?);
+                    let reconciled =
+                        log.reconcile_linear_for_capture(runtime, permit, barrier, config)?;
+                    progress.rollback_bytes = reconciled.rollback_bytes();
+                    self.reconciled = Some(reconciled);
+                    progress.synchronous_nanos =
+                        u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX);
+                    return Ok(progress);
                 }
                 if self.snapshot.is_none() {
                     self.snapshot =
                         Some(MetadataSnapshot::read(barrier, &reader, runtime, permit)?);
+                    progress.synchronous_nanos =
+                        u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX);
+                    return Ok(progress);
                 }
                 let reconciled = self.reconciled.as_ref().unwrap();
                 let (plan, successors) = self.snapshot.as_ref().unwrap().publication(
@@ -153,7 +162,6 @@ impl FinalControlCapture {
                 )?;
                 progress.encoded_records = u64::try_from(plan.records().len())?;
                 progress.encoded_bytes = plan.total_data_bytes();
-                progress.rollback_bytes = reconciled.rollback_bytes();
                 progress.synchronous_nanos =
                     u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX);
                 self.successors = successors;
@@ -168,6 +176,9 @@ impl FinalControlCapture {
                 self.plan.take().unwrap(),
                 &self.successors,
             )?);
+            // Reservation consumes the read-only phase. Its owned native ticket
+            // now supplies the publication/retry authority.
+            self.reconciled = None;
             return Ok(progress);
         }
         let reservation = self.reservation.as_mut().unwrap();

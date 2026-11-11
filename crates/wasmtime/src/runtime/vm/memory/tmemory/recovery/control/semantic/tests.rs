@@ -286,7 +286,7 @@ fn carried_certificate(region: &FileBackedMemoryBlockRegion) -> GcCopyCertificat
         layout: 7,
         checksum: 99,
     };
-    GcCopyCertificate {
+    let certificate = GcCopyCertificate {
         serial: 1,
         epoch: 1,
         predecessor_serial: 0,
@@ -307,7 +307,14 @@ fn carried_certificate(region: &FileBackedMemoryBlockRegion) -> GcCopyCertificat
             block: 91,
             ..initial
         },
-    }
+    };
+    // Select the valid base proof format before individual tests inject faults.
+    #[cfg(feature = "transaction-address-offset")]
+    let certificate = GcCopyCertificate {
+        replacement: certificate.expected,
+        ..certificate
+    };
+    certificate
 }
 fn closed_payloads(region: &FileBackedMemoryBlockRegion) -> Vec<ControlPayload> {
     let mut values = payloads(region);
@@ -577,3 +584,6 @@ mod v4;
 mod forgetting;
 
 mod empty_pgc;
+
+#[cfg(not(feature = "transaction-gc-offset-moving"))]
+mod selection;

@@ -3,9 +3,10 @@
 use super::retirement_repair::plan as repair_plan;
 use super::*;
 use crate::runtime::transaction::encode_object_record_for_test;
+#[cfg(not(feature = "transaction-address-offset"))]
+use crate::runtime::transaction::persist::GcCopyCertificate;
 use crate::runtime::transaction::persist::{
-    GcCopyCertificate, GcObjectRecordRef, GcObjectValidation, PendingPublication, StreamPublisher,
-    TxDurableLog,
+    GcObjectRecordRef, GcObjectValidation, PendingPublication, TxDurableLog,
 };
 use crate::runtime::transaction::type_layout::{PersistentTypeLayout, TraceSlotKind, TypeLayoutId};
 use crate::runtime::transaction::{
@@ -32,26 +33,18 @@ fn seed() -> Seed {
         element_kind: TraceSlotKind::Scalar,
     })
     .unwrap();
-    let payload = encode_object_record_for_test(
-        1,
-        1,
-        101,
-        &ObjectPayload::Array(vec![ObjectValue::I32(7); 16 * BLOCK_SIZE / 20 + 1]),
-    )
-    .unwrap();
-    let record_len = payload.len() as u64;
-    let publication =
-        PendingPublication::persistent_object(PackedGranuleDomain::TArray, 1, 1, 101, payload)
-            .unwrap();
-    let marker = {
-        let mut sink = log.stream_sink(7);
-        let mut publisher = StreamPublisher::new(&mut sink, 7, 1);
-        let marker = publisher
-            .publish_object_publication_before_commit(&publication)
-            .unwrap();
-        publisher.publish_commit_lp(marker).unwrap();
-        marker
-    };
+    let publication = retirement_array_publication(1);
+    let record_len = publication.payload.len() as u64;
+    // This seed is a parser/retirement source image, not an application
+    // publisher admission or production GC producer test.
+    let marker =
+        crate::runtime::transaction::persist::test_support::publish_raw_publications_for_test(
+            &mut log,
+            7,
+            1,
+            &[publication],
+        )
+        .unwrap()[0];
     let source = log
         .describe_gc_object_source(PersistentRecoveredRecordLocation {
             object_id: ObjectId { object_index: 1 },
@@ -64,53 +57,133 @@ fn seed() -> Seed {
     drop(log);
     // Reopening after rotation makes the large source a non-tail chunk.
     let mut image = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
-    let tail = image.alloc_data_chunk(0x4000_0007, 1, 65536).unwrap();
+    let sequence = image
+        .data_chunk_header(source.chunk)
+        .unwrap()
+        .chunk_seq
+        .checked_add(1)
+        .unwrap();
+    let tail = image
+        .alloc_data_chunk(0x4000_0007, sequence, 65536)
+        .unwrap();
     image.flush_data_chunk(tail).unwrap();
     image.fence().unwrap();
     drop(image);
     let mut log = TxDurableLog::open_file_backed(&path).unwrap();
-    let mut context = log
-        .gc_page_reader()
-        .unwrap()
-        .capture_copy_context()
-        .unwrap();
-    let provenance = context.prepare_source(source, 7).unwrap();
     let mut validation = GcObjectValidation::from_reference(source, false).unwrap();
     while !log
         .validate_gc_object_step(&mut validation, 4096, 1)
         .unwrap()
         .done
     {}
-    let mut copy = log
-        .begin_gc_object_copy(validation.finish().unwrap())
+    let proof = validation.finish().unwrap();
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let replacement = {
+        let mut context = log
+            .gc_page_reader()
+            .unwrap()
+            .capture_copy_context()
+            .unwrap();
+        let provenance = context.prepare_source(source, 7).unwrap();
+        let mut copy = log.begin_gc_object_copy(proof).unwrap();
+        while !log.gc_copy_object_step(&mut copy, 4096).unwrap() {}
+        while !log.verify_gc_copy_step(&mut copy, 4096, 1).unwrap().done {}
+        let (replacement_proof, _) = log.finish_gc_object_copy(&mut copy).unwrap();
+        let replacement = replacement_proof.reference();
+        log.publish_gc_copy_certificate(
+            GcCopyCertificate {
+                serial: 1,
+                epoch: 1,
+                predecessor_serial: 0,
+                kind: 7,
+                origin: provenance.origin,
+                expected: source,
+                replacement,
+            },
+            copy.source_proof(),
+            &replacement_proof,
+        )
         .unwrap();
-    while !log.gc_copy_object_step(&mut copy, 4096).unwrap() {}
-    while !log.verify_gc_copy_step(&mut copy, 4096, 1).unwrap().done {}
-    let (replacement_proof, _) = log.finish_gc_object_copy(&mut copy).unwrap();
-    let replacement = replacement_proof.reference();
-    log.publish_gc_copy_certificate(
-        GcCopyCertificate {
-            serial: 1,
-            epoch: 1,
-            predecessor_serial: 0,
-            kind: 7,
-            origin: provenance.origin,
-            expected: source,
-            replacement,
-        },
-        copy.source_proof(),
-        &replacement_proof,
-    )
-    .unwrap();
-    drop(copy);
-    drop(context);
+        drop(copy);
+        drop(context);
+        replacement
+    };
+    #[cfg(feature = "transaction-address-offset")]
+    let replacement = {
+        // Standalone copying has no Store root authority. Establish its actual
+        // refusal, then use supported ordinary supersession for the SAME
+        // 17-block dead/live geometry. No durable roots exist in this fixture;
+        // assert_selected_copy requests object 1 explicitly on every reopen.
+        let before = std::fs::read(&path).unwrap();
+        let frontier = log
+            .recover_region_snapshot()
+            .unwrap()
+            .unwrap()
+            .application_frontier;
+        {
+            let _run = io_measurement::begin();
+            let error = log.begin_gc_object_copy(proof).err().unwrap();
+            assert!(format!("{error:#}").contains("without Store root authority"));
+            let measured = io_measurement::snapshot();
+            assert_eq!(measured.write_attempted_calls, 0);
+            assert_eq!(measured.flush_attempted_calls, 0);
+            assert_eq!(measured.fence_data_attempted_calls, 0);
+            assert_eq!(measured.fence_all_attempted_calls, 0);
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(
+            log.recover_region_snapshot()
+                .unwrap()
+                .unwrap()
+                .application_frontier,
+            frontier
+        );
+        let publication = retirement_array_publication(2);
+        let record_len = publication.payload.len() as u64;
+        let marker =
+            crate::runtime::transaction::persist::test_support::publish_raw_publications_for_test(
+                &mut log,
+                31,
+                2,
+                &[publication],
+            )
+            .unwrap()[0];
+        log.describe_gc_object_source(PersistentRecoveredRecordLocation {
+            object_id: ObjectId { object_index: 1 },
+            version: 2,
+            data_block: marker.data_block,
+            data_offset: marker.data_offset,
+            record_len,
+        })
+        .unwrap()
+    };
     drop(log);
-    Seed {
+    let seed = Seed {
         _directory: directory,
         path,
         source,
         replacement,
-    }
+    };
+    let image = raw_open(&seed.path);
+    assert_selected_copy(&image, &seed);
+    assert_eq!(
+        image.block_metas[seed.source.chunk as usize].chunk_blocks,
+        17
+    );
+    assert_ne!(seed.source.chunk, seed.replacement.chunk);
+    seed
+}
+
+fn retirement_array_publication(version: u32) -> PendingPublication {
+    let payload = encode_object_record_for_test(
+        1,
+        version,
+        101,
+        &ObjectPayload::Array(vec![ObjectValue::I32(7); 16 * BLOCK_SIZE / 20 + 1]),
+    )
+    .unwrap();
+    PendingPublication::persistent_object(PackedGranuleDomain::TArray, 1, version, 101, payload)
+        .unwrap()
 }
 
 // Open metadata without running the production orphan cleanup. This is also
@@ -152,6 +225,41 @@ fn assert_selected_copy(image: &FileBackedMemoryBlockRegion, seed: &Seed) {
         .materialize_reachable_objects_with_roots(&[1])
         .unwrap();
     assert_eq!(selected.len(), 1);
+    assert_eq!(
+        (
+            selected[0].object_id,
+            selected[0].version,
+            selected[0].type_layout_id
+        ),
+        (
+            seed.replacement.object,
+            seed.replacement.version,
+            seed.replacement.layout
+        )
+    );
+    let expected =
+        crate::runtime::transaction::persist::test_support::encode_persisted_publications_for_test(
+            &[retirement_array_publication(seed.replacement.version)],
+            &[
+                crate::runtime::transaction::persist::DurableDataRecordPointer {
+                    chunk_start_block: seed.replacement.chunk,
+                    data_block: seed.replacement.block,
+                    data_offset: seed.replacement.offset,
+                    data_block_generation: seed.replacement.generation,
+                    durable_region_index: seed.replacement.region,
+                },
+            ],
+            |_| bail!("scalar repair fixture has no outside edges"),
+        )
+        .unwrap()
+        .remove(0)
+        .payload;
+    selected[0]
+        .with_view_record_bytes(&image.view(), &mut |bytes| {
+            assert_eq!(bytes, expected.as_slice());
+            Ok(())
+        })
+        .unwrap();
     assert_eq!(
         (selected[0].data_block, selected[0].data_offset),
         (seed.replacement.block, seed.replacement.offset)
@@ -554,7 +662,9 @@ impl PersistentGcRegion for RepairObserver<'_> {
     fn gc_mark_block_large_free(&mut self, block: usize) -> Result<()> {
         self.image.gc_mark_block_large_free(block)
     }
-    fn gc_mutation_guard(&self) -> Result<Option<crate::runtime::vm::block_region::NativeMutationGuard>> {
+    fn gc_mutation_guard(
+        &self,
+    ) -> Result<Option<crate::runtime::vm::block_region::NativeMutationGuard>> {
         self.image.gc_mutation_guard()
     }
     fn gc_write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()> {

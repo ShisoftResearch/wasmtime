@@ -4,9 +4,7 @@ use crate::runtime::transaction::region_runtime::{
     SourceRetirementOutcome, TransactionRegionRuntime,
 };
 use crate::runtime::transaction::state::{TransactionPersistentGcConfig, TransactionState};
-use crate::runtime::transaction::type_layout::{
-    PersistentTypeLayout, StructTraceField, TraceSlotKind,
-};
+use crate::runtime::transaction::type_layout::{PersistentTypeLayout, TraceSlotKind};
 use crate::runtime::transaction::{ObjectId, ObjectPayload, ObjectTable, ObjectValue};
 use crate::runtime::vm::block_region::{
     BLOCK_SIZE, FileBackedMemoryBlockRegion, PersistentGcRegion,
@@ -14,42 +12,36 @@ use crate::runtime::vm::block_region::{
 use std::path::Path;
 
 fn whole_dead_file(path: &Path) -> (TxDurableLog, SourceKey) {
-    let mut region = FileBackedMemoryBlockRegion::create_for_test(path, 96).unwrap();
-    let source_chunk = region
-        .alloc_data_chunk(0x4000_0007, 0, 16 * BLOCK_SIZE + 1)
-        .unwrap();
-    region.flush_data_chunk(source_chunk).unwrap();
-    region.fence().unwrap();
-    drop(region);
+    drop(FileBackedMemoryBlockRegion::create_for_test(path, 96).unwrap());
     let mut log = TxDurableLog::open_file_backed(path).unwrap();
-    log.ensure_type_layout(&PersistentTypeLayout::Struct {
+    log.ensure_type_layout(&PersistentTypeLayout::Array {
         id: TypeLayoutId::new(101).unwrap(),
         fingerprint: 101,
-        body_size: 20,
-        fields: vec![StructTraceField {
-            field_index: 0,
-            field_offset: 0,
-            value_size: 20,
-            kind: TraceSlotKind::Scalar,
-        }],
+        element_size: 20,
+        element_kind: TraceSlotKind::Scalar,
     })
     .unwrap();
-    let payload =
-        encode_object_record_for_test(1, 1, 101, &ObjectPayload::Struct(vec![ObjectValue::I32(7)]))
-            .unwrap();
+    // Publish a genuinely large, correctly typed record. Direct reservations
+    // allocate their own extent rather than reusing a preallocated empty tail.
+    let payload = encode_object_record_for_test(
+        1,
+        1,
+        101,
+        &ObjectPayload::Array(vec![ObjectValue::I32(7); 16 * BLOCK_SIZE / 20 + 1]),
+    )
+    .unwrap();
     let len = payload.len() as u64;
     let publication =
-        PendingPublication::persistent_object(PackedGranuleDomain::TStruct, 1, 1, 101, payload)
+        PendingPublication::persistent_object(PackedGranuleDomain::TArray, 1, 1, 101, payload)
             .unwrap();
-    let marker = {
-        let mut sink = log.stream_sink(7);
-        let mut publisher = StreamPublisher::new(&mut sink, 7, 1);
-        let marker = publisher
-            .publish_object_publication_before_commit(&publication)
-            .unwrap();
-        publisher.publish_commit_lp(marker).unwrap();
-        marker
-    };
+    let marker =
+        crate::runtime::transaction::persist::test_support::publish_raw_publications_for_test(
+            &mut log,
+            7,
+            1,
+            &[publication],
+        )
+        .unwrap()[0];
     let source = log
         .describe_gc_object_source(PersistentRecoveredRecordLocation {
             object_id: ObjectId { object_index: 1 },
@@ -59,10 +51,21 @@ fn whole_dead_file(path: &Path) -> (TxDurableLog, SourceKey) {
             record_len: len,
         })
         .unwrap();
-    assert_eq!(source.chunk, source_chunk);
+    assert_eq!(source.chunk, marker.chunk_start_block);
+    assert!(source.len as usize > 16 * BLOCK_SIZE);
     drop(log);
     let mut region = FileBackedMemoryBlockRegion::open_for_test(path).unwrap();
-    let tail = region.alloc_data_chunk(0x4000_0007, 1, 64).unwrap();
+    let source_header = region.data_chunk_header(source.chunk).unwrap();
+    assert_eq!(source_header.stream_id, 0x4000_0007);
+    let next_sequence = source_header.chunk_seq.checked_add(1).unwrap();
+    let tail = region
+        .alloc_data_chunk(source_header.stream_id, next_sequence, 64)
+        .unwrap();
+    assert_ne!(tail, source.chunk);
+    assert_eq!(
+        region.data_chunk_header(tail).unwrap().chunk_seq,
+        next_sequence
+    );
     region.flush_data_chunk(tail).unwrap();
     region.fence().unwrap();
     let meta = region.view().block_meta(source.chunk).unwrap();
@@ -191,32 +194,49 @@ fn whole_dead_full_collection_reports_incomplete_while_pinned_then_completes() {
     // while the resumable capture owns this backing between GC calls.
     let reader = state.durable_log.gc_page_reader().unwrap();
     let snapshot_metadata = || {
-        reader.with_region_view(key.region, |view| {
-            let incarnation = view.storage_incarnation()?;
-            assert_eq!(incarnation.high, key.incarnation_high);
-            assert_eq!(incarnation.low, key.incarnation_low);
-            (key.chunk..key.chunk + key.span_blocks)
-                .map(|block| Ok(view.block_meta(block)?.as_bytes().to_vec()))
-                .collect::<Result<Vec<_>>>()
-        }).unwrap()
+        reader
+            .with_region_view(key.region, |view| {
+                let incarnation = view.storage_incarnation()?;
+                assert_eq!(incarnation.high, key.incarnation_high);
+                assert_eq!(incarnation.low, key.incarnation_low);
+                (key.chunk..key.chunk + key.span_blocks)
+                    .map(|block| Ok(view.block_meta(block)?.as_bytes().to_vec()))
+                    .collect::<Result<Vec<_>>>()
+            })
+            .unwrap()
     };
     let before = snapshot_metadata();
     // No max_slices escape hatch: the state loop must yield on backpressure.
     let config = TransactionPersistentGcConfig::default();
     let first = state
-        .durable_persistent_gc(&mut objects, vec![], config, &crate::runtime::transaction::TransactionConfig::default())
+        .durable_persistent_gc(
+            &mut objects,
+            vec![],
+            config,
+            &crate::runtime::transaction::TransactionConfig::default(),
+        )
         .unwrap();
     assert!(!first.complete && !first.reclaimed_chunks.contains(&key.chunk));
     assert!(!state.gc_maintenance_replay);
     let again = state
-        .durable_persistent_gc(&mut objects, vec![], config, &crate::runtime::transaction::TransactionConfig::default())
+        .durable_persistent_gc(
+            &mut objects,
+            vec![],
+            config,
+            &crate::runtime::transaction::TransactionConfig::default(),
+        )
         .unwrap();
     assert!(!again.complete && again.epoch == first.epoch);
     assert_eq!(snapshot_metadata(), before);
     assert!(runtime.begin_user_transaction_region().is_err());
     drop(lease);
     let completed = state
-        .durable_persistent_gc(&mut objects, vec![], config, &crate::runtime::transaction::TransactionConfig::default())
+        .durable_persistent_gc(
+            &mut objects,
+            vec![],
+            config,
+            &crate::runtime::transaction::TransactionConfig::default(),
+        )
         .unwrap();
     assert!(completed.complete);
     assert_eq!(completed.epoch, first.epoch);
@@ -309,7 +329,9 @@ impl PersistentGcRegion for FaultRegion<'_> {
     fn gc_mark_block_large_free(&mut self, block: usize) -> Result<()> {
         self.inner.gc_mark_block_large_free(block)
     }
-    fn gc_mutation_guard(&self) -> Result<Option<crate::runtime::vm::block_region::NativeMutationGuard>> {
+    fn gc_mutation_guard(
+        &self,
+    ) -> Result<Option<crate::runtime::vm::block_region::NativeMutationGuard>> {
         self.inner.gc_mutation_guard()
     }
     fn gc_write_block_meta(

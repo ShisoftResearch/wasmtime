@@ -16,6 +16,8 @@ use crate::runtime::vm::block_region::{
 
 mod certificate;
 pub(crate) use certificate::{GcCopyCertificate, GcPublicationOrigin};
+#[cfg(test)]
+pub(crate) use certificate::selected_certificate_for_test;
 mod context;
 pub(crate) use context::GcCopyContext;
 mod origin_index;

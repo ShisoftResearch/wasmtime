@@ -59,6 +59,56 @@ fn control_copy_group_keeps_both_old_aliases_until_end_of_inventory_drain() -> R
     runtime.set_durable_gc_pending(true)?;
     let permit = runtime.begin_durable_gc_for_test()?;
     let mut prepared = PreparedControlCapture::begin(&mut log, &runtime, &permit, 1)?;
+    if cfg!(feature = "transaction-address-offset") {
+        let bytes_before = std::fs::read(directory.path().join("group-end-drain"))?;
+        let mut ready = false;
+        for _ in 0..1000 {
+            let progress = prepared.step(&mut log, &runtime, &mut objects, 64)?;
+            assert!(progress.bytes <= 64);
+            assert_eq!(progress.copied_objects, 0);
+            assert_eq!(progress.copied_bytes, 0);
+            assert!(physical_copy_groups(&log, 0)?.is_empty());
+            for (index, id) in ids.into_iter().enumerate() {
+                assert!(same_source(
+                    &before[index],
+                    &runtime.persistent_object_directory_entry(id)?.unwrap()
+                ));
+                assert_eq!(
+                    objects.object_id_for_transaction_ref_handle(aliases[index])?,
+                    id
+                );
+                assert_eq!(
+                    objects.payload(id)?,
+                    ObjectPayload::Struct(vec![ObjectValue::I32(71 + index as i32)])
+                );
+            }
+            if progress.ready {
+                ready = true;
+                break;
+            }
+        }
+        assert!(ready);
+        let (barrier, certificates) = prepared.into_captured_objects(&permit)?;
+        assert_eq!(
+            certificates
+                .iter()
+                .map(|c| c.expected.object)
+                .collect::<Vec<_>>(),
+            vec![1, 2]
+        );
+        assert!(certificates[0].serial < certificates[1].serial);
+        for certificate in &certificates {
+            assert_eq!(certificate.origin.initial, certificate.expected);
+            assert_eq!(certificate.expected, certificate.replacement);
+            assert_eq!(certificate.predecessor_serial, 0);
+        }
+        assert_eq!(
+            std::fs::read(directory.path().join("group-end-drain"))?,
+            bytes_before
+        );
+        barrier.validate_reader(&log.gc_page_reader()?)?;
+        return Ok(());
+    }
     let mut staged = 0;
     let mut drained = false;
     let mut ready = false;
@@ -122,6 +172,10 @@ fn control_copy_group_keeps_both_old_aliases_until_end_of_inventory_drain() -> R
 
 #[test]
 fn control_reuse_and_region_change_drain_copies_in_certificate_inventory_id_order() -> Result<()> {
+    if cfg!(feature = "transaction-address-offset") {
+        return offset_cohort_refusal_and_local_capture();
+    }
+
     let directory = tempfile::tempdir()?;
     let runtime = TransactionRegionRuntime::default();
     let _attachment = runtime.attach_store();
@@ -206,7 +260,7 @@ fn control_reuse_and_region_change_drain_copies_in_certificate_inventory_id_orde
     objects.set_shared_region_runtime(Some(runtime.clone()));
     runtime.set_durable_gc_pending(true)?;
     let permit = runtime.begin_durable_gc_for_test()?;
-    let reused = prior_copy(&mut log, &runtime, &mut objects)?;
+    let reused = prior_copy(&mut log, &runtime, &mut objects, &permit)?;
     let mut prepared = PreparedControlCapture::begin(&mut log, &runtime, &permit, 2)?;
     let mut drains = Vec::new();
     let mut reuse_count = 0;
@@ -282,6 +336,8 @@ fn control_reuse_and_region_change_drain_copies_in_certificate_inventory_id_orde
 fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Result<()> {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("complete-capture");
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    let expected_physical_roots;
     {
         let runtime = TransactionRegionRuntime::default();
         let _attachment = runtime.attach_store();
@@ -293,6 +349,34 @@ fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Resul
         )?;
         seed(&mut log)?;
         let mut objects = install(&mut log, &runtime)?;
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        {
+            // Derive the exact INPUT slot before capture, from the installed,
+            // validated ordinary source. Do not infer its address from output.
+            let entry = runtime
+                .persistent_object_directory_entry(ObjectId { object_index: 1 })?
+                .context("fixture durable root source missing")?;
+            let address = log.describe_gc_resident_object_extent(&entry)?.address();
+            let offset = u64::from(address.block)
+                * crate::runtime::vm::block_region::BLOCK_SIZE as u64
+                + u64::from(address.offset);
+            let raw = crate::runtime::transaction::direct_address::PersistentDirectRef::new(
+                offset,
+                address.generation,
+            )?
+            .as_raw();
+            let mut slot = [0u8; 16];
+            slot[..8].copy_from_slice(&raw.to_le_bytes());
+            slot[8..].copy_from_slice(&2u64.to_le_bytes()); // object 1 + 1
+            expected_physical_roots = vec![persist::direct_move::DirectMoveRoot {
+                key: PersistentRootKey::Global {
+                    instance: None,
+                    global_index: 0,
+                },
+                version: 1,
+                slots: vec![slot],
+            }];
+        }
         runtime.set_durable_gc_pending(true)?;
         let permit = runtime.begin_durable_gc_for_test()?;
         let mut prepared = PreparedControlCapture::begin(&mut log, &runtime, &permit, 1)?;
@@ -306,6 +390,20 @@ fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Resul
             FinalControlCapture::from_prepared(&mut prepared, &permit, &log.gc_page_reader()?)?;
         let mut ready = false;
         let mut encoded = 0;
+        // Read-only reconciliation and metadata observation now return
+        // separately, retaining the same capture exclusion across calls.
+        for _ in 0..2 {
+            let progress = finalizing.step(
+                &mut log,
+                &runtime,
+                &permit,
+                &TransactionConfig::default(),
+                0,
+                2,
+            )?;
+            assert_eq!(progress.encoded_records, 0);
+            assert!(!progress.install_ready);
+        }
         let error = finalizing
             .step(
                 &mut log,
@@ -352,11 +450,22 @@ fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Resul
         let selected = finalizing.verified.as_ref().unwrap().selected();
         assert_eq!(selected.copies().count(), 2);
         assert_eq!(selected.roots().count(), 1);
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        assert_eq!(
+            selected.physical_roots(),
+            expected_physical_roots.as_slice()
+        );
         use crate::runtime::transaction::persist::gc_control::ControlClass;
         let envelope = selected.envelope();
         assert!(envelope.total > encoded);
         assert_eq!(envelope.counts[ControlClass::Copy as usize], 2);
+        #[cfg(not(feature = "transaction-gc-offset-moving"))]
         assert_eq!(envelope.counts[ControlClass::Global as usize], 1);
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        {
+            assert_eq!(envelope.counts[ControlClass::Global as usize], 0);
+            assert_eq!(envelope.counts[ControlClass::PhysicalRoot as usize], 1);
+        }
         assert_eq!(envelope.counts[ControlClass::Floors as usize], 1);
         assert_eq!(envelope.counts[ControlClass::CaptureContract as usize], 1);
         let expected_batch = selected.id();
@@ -437,7 +546,28 @@ fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Resul
         }
         assert!(done);
         assert!(retired_logs > 0);
-        assert!(retired_data > 0 && retired_bytes > 0);
+        if cfg!(feature = "transaction-address-offset") {
+            // Both originals share the ordinary data chunk with the root.
+            // GCIP1 must retain that chunk; only its superseded logs retire.
+            assert_eq!(retired_data, 0);
+            for certificate in
+                crate::runtime::vm::block_region::ValidatedControlBundle::read_selected(
+                    &log.gc_page_reader()?,
+                    0,
+                )?
+                .unwrap()
+                .copies()
+                .map(|w| *w.certificate())
+            {
+                let mut validation =
+                    GcObjectValidation::from_reference(certificate.expected, false)?;
+                while !log.validate_gc_object_step(&mut validation, 128, 1)?.done {}
+                assert_eq!(validation.finish()?.reference(), certificate.expected);
+            }
+        } else {
+            assert!(retired_data > 0);
+        }
+        assert!(retired_bytes > 0);
         assert!(runtime.set_durable_gc_pending(false).is_err());
         drop(retirement);
         runtime.set_durable_gc_pending(false)?;
@@ -465,6 +595,11 @@ fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Resul
             .context("missing grouped control after reopen")?;
         assert_eq!(selected.copies().count(), 2);
         assert_eq!(selected.roots().count(), 1);
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        assert_eq!(
+            selected.physical_roots(),
+            expected_physical_roots.as_slice()
+        );
         assert_eq!(recovered.root_object_ids, vec![1]);
         let winners = recovered.materialize_reachable_objects_with_roots(&[])?;
         assert_eq!(winners.len(), 1);

@@ -100,9 +100,10 @@ impl StoreOpaque {
     ) -> Result<R> {
         self.transaction_region_runtime()
             .ensure_direct_reference_relocation_admitted()?;
+        let owner = self.id();
         let mut roots = self.transaction_stack_roots()?;
         let workspaces = roots.with_gc_state(|state, objects| {
-            state.prepare_direct_workspace_roots(|raw| {
+            state.prepare_direct_workspace_roots(owner, |raw| {
                 state.relocate_direct_reference(objects, raw, targets)
             })
         })?;
@@ -143,9 +144,11 @@ impl StoreOpaque {
     ) -> Result<R> {
         self.transaction_region_runtime()
             .ensure_direct_reference_relocation_admitted()?;
+        let owner = self.id();
         let mut roots = self.transaction_stack_roots()?;
-        let workspaces = roots
-            .with_gc_state(|state, _objects| state.prepare_direct_workspace_roots(&mut relocate))?;
+        let workspaces = roots.with_gc_state(|state, _objects| {
+            state.prepare_direct_workspace_roots(owner, &mut relocate)
+        })?;
         let plan = roots.prepare_fixups(|_state, _objects, raw| relocate(raw))?;
         plan.publish_and_apply(move |state, objects| {
             workspaces.validate(state)?;

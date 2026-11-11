@@ -102,16 +102,20 @@ impl StoreOpaque {
             self.transaction_state().can_collect_volatile_objects(),
             "extern bridge collection requires a quiescent transaction boundary"
         );
-        // Retained MVCC histories may be the only owners of an old bridge
-        // word. Keep all bindings until both snapshots and pending commits end.
-        #[cfg(feature = "transaction-mvcc")]
-        if !self
-            .transaction_state()
-            .direct_extern_history_is_quiescent()?
-        {
-            return Ok(());
-        }
         let mut live = BTreeSet::new();
+        // Quiescence does not mean that current VersionTable heads are empty.
+        // Keep this owner's wrappers in every still-retained version too.
+        #[cfg(feature = "transaction-mvcc")]
+        {
+            let Some(history) = self
+                .transaction_state()
+                .retained_extern_bridges(self.id())?
+            else {
+                return Ok(());
+            };
+            live.extend(history);
+        }
+        let owner = self.id();
         let mut roots = self.transaction_stack_roots()?;
         let mut visit = |raw| {
             if let DirectRef::Extern(handle) = DirectRef::decode(raw)? {
@@ -119,8 +123,8 @@ impl StoreOpaque {
             }
             Ok(raw)
         };
-        let workspace =
-            roots.with_gc_state(|state, _| state.prepare_direct_workspace_roots(&mut visit))?;
+        let workspace = roots
+            .with_gc_state(|state, _| state.prepare_direct_workspace_roots(owner, &mut visit))?;
         let plan = roots.prepare_fixups(|_, _, raw| visit(raw))?;
         // Identity plans disclose live addresses. Release them before dropping
         // owned native roots or mutating the Store's extern bridge registry.

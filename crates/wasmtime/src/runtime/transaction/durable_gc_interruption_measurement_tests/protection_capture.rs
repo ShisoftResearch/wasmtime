@@ -695,6 +695,7 @@ mod tests {
     }
 
     #[cfg(feature = "transaction-mvcc")]
+    #[cfg(any(feature = "transaction-gc-retained", feature = "transaction-gc-parallel"))]
     #[test]
     fn native_file_distinguishes_current_and_retained_e_versions() -> Result<()> {
         let (_dir, mut store, instance) = fixture()?;
@@ -746,6 +747,9 @@ mod tests {
     }
 
     #[test]
+    // The census observes the marked graph before physical cleanup. A
+    // synchronous collector exposes no host boundary between those phases.
+    #[cfg(any(feature = "transaction-gc-retained", feature = "transaction-gc-parallel"))]
     fn native_file_shared_live_dead_and_final_generation_reuse() -> Result<()> {
         let (_dir, mut store, instance) = fixture()?;
         let config = TransactionPersistentGcConfig {

@@ -67,6 +67,7 @@ mod region_runtime;
 #[cfg(feature = "transaction")]
 pub(crate) mod reopen;
 mod retained_view;
+pub(crate) use retained_view::SourcePreparation;
 mod state;
 #[cfg(test)]
 mod trace_measurement;
@@ -173,7 +174,7 @@ pub(crate) use durable_ref::{
     DurableExternIdentity, DurableFuncIdentity, DurableReferenceRegistry,
 };
 #[cfg(all(test, feature = "transaction-mvcc"))]
-pub(crate) use mvcc::MvccCommitFaultPoint;
+pub(crate) use mvcc::{CommitState, MvccCommitFaultPoint, MvccCommitTestHook};
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use mvcc::{
     InstalledDomainKeys, MvccRuntime, PreparedDomainValues, PreparedObjectValue, PreparedValue,
@@ -203,6 +204,8 @@ use type_layout::TypeLayoutId;
 use type_layout::{PersistentTypeKind, PersistentTypeLayout, TraceSlotKind, TypeLayoutRegistry};
 
 pub(crate) use state::PersistentRootKey;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) use state::{NativeExternRoot, PreparedDirectCommit};
 #[cfg(feature = "transaction-gc-offset-moving")]
 pub(crate) use state::{DirectMovingAdmission, moving_test_crash};
 pub(crate) use state::{

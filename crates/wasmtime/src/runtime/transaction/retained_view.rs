@@ -190,6 +190,10 @@ impl RetainedGraphView {
         changed_record_versions(self.inventory.versions(), current)
     }
 
+    pub(crate) fn versions(&self) -> &BTreeMap<u64, u32> {
+        self.inventory.versions()
+    }
+
     /// Validate a bijection with the COMPLETE immutable original E inventory,
     /// including objects that the collector has not marked or prepared. Native
     /// source bodies must independently be read/authenticated from native

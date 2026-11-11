@@ -1,5 +1,15 @@
 use crate::prelude::*;
+// These tests exercise host-visible partial cycles and mutator admission.
+// Both incremental collectors own this contract; Reference runs its synchronous
+// collection, unsupported-config and actual-I/O recovery tests in `reference`.
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel"
+))]
 mod interleaved;
+#[cfg(feature = "transaction-gc-offset-moving")]
+mod moving_epoch_report_regression;
+mod native_extern_root_tests;
 mod pending_publication;
 #[cfg(feature = "transaction-gc-reference")]
 mod reference;
@@ -55,6 +65,11 @@ fn small_slices(max_slices: Option<u64>) -> TransactionPersistentGcConfig {
     }
 }
 
+// Requires an unfinished cycle between host calls.
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel"
+))]
 #[test]
 fn durable_gc_public_batches_slices_and_blocks_mutation_until_complete() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -101,6 +116,11 @@ fn durable_gc_public_batches_slices_and_blocks_mutation_until_complete() -> Resu
     Ok(())
 }
 
+// Requires an unfinished cycle between host calls.
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel"
+))]
 #[test]
 fn durable_gc_public_resumes_partial_array_after_reopen() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -385,6 +405,10 @@ fn durable_gc_public_rejects_invalid_budgets_before_mutation() -> Result<()> {
     Ok(())
 }
 
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel"
+))]
 #[test]
 #[ignore]
 fn durable_gc_public_crash_child() -> Result<()> {
@@ -399,6 +423,11 @@ fn durable_gc_public_crash_child() -> Result<()> {
     std::process::exit(73);
 }
 
+// Requires an unfinished cycle between host calls.
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel"
+))]
 #[test]
 fn durable_gc_public_repeated_process_exit_resumes_committed_batches() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -474,10 +503,24 @@ fn durable_gc_public_rejects_shared_region_until_other_store_detaches() -> Resul
     let mut other = super::TransactionState::default();
     other.set_shared_region_runtime(Some(runtime));
     assert!(store.transaction_persistent_gc(small_slices(None)).is_err());
-    instance
-        .get_typed_func::<i32, ()>(&mut store, "set")?
-        .call(&mut store, 10)?;
+    let set = instance.get_typed_func::<i32, ()>(&mut store, "set")?;
+    if cfg!(feature = "transaction-address-offset") {
+        let error = set
+            .call(&mut store, 10)
+            .expect_err("direct writes need exclusive Store attachment");
+        assert!(format!("{error:#}").contains("exactly one attached Store"));
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "value")?
+                .call(&mut store, ())?,
+            9
+        );
+    } else {
+        set.call(&mut store, 10)?;
+    }
     drop(other);
+    // Detaching restores the supported native publication path.
+    set.call(&mut store, 10)?;
     assert!(
         store
             .transaction_persistent_gc(small_slices(None))?
@@ -498,14 +541,57 @@ fn durable_gc_public_requires_checked_persistent_storage() -> Result<()> {
     let mut store = Store::new(&engine, ());
     let instance = Instance::new(&mut store, &module, &[])?;
     assert!(store.transaction_persistent_gc(small_slices(None)).is_err());
+    // Volatile publication is supported in both address ABIs. Durable GC still
+    // requires checked persistent storage, and its refusal must preserve roots.
     instance
         .get_typed_func::<i32, ()>(&mut store, "seed")?
         .call(&mut store, 12)?;
+    for after_gc_refusal in [false, true] {
+        if after_gc_refusal {
+            assert!(store.transaction_persistent_gc(small_slices(None)).is_err());
+        }
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "value")?
+                .call(&mut store, ())?,
+            12
+        );
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "alias")?
+                .call(&mut store, ())?,
+            1
+        );
+    }
+    // The same graph in checked native storage supports the durable collector.
+    let directory = tempfile::tempdir()?;
+    let mut native = Store::new(&engine, ());
+    native.create_transaction_storage(
+        &module,
+        directory.path().join("memory"),
+        directory.path().join("log"),
+        256,
+    )?;
+    let instance = Instance::new(&mut native, &module, &[])?;
+    instance
+        .get_typed_func::<i32, ()>(&mut native, "seed")?
+        .call(&mut native, 12)?;
+    assert!(
+        native
+            .transaction_persistent_gc(small_slices(None))?
+            .complete
+    );
     assert_eq!(
         instance
-            .get_typed_func::<(), i32>(&mut store, "value")?
-            .call(&mut store, ())?,
+            .get_typed_func::<(), i32>(&mut native, "value")?
+            .call(&mut native, ())?,
         12
+    );
+    assert_eq!(
+        instance
+            .get_typed_func::<(), i32>(&mut native, "alias")?
+            .call(&mut native, ())?,
+        1
     );
     Ok(())
 }
@@ -660,6 +746,11 @@ fn durable_gc_public_pages_large_root_snapshot_and_reopens() -> Result<()> {
     Ok(())
 }
 
+// Requires an unfinished cycle between host calls.
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel"
+))]
 #[test]
 fn durable_gc_public_prepublication_capture_restarts_after_reopen() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -712,31 +803,41 @@ fn durable_gc_public_prepublication_capture_restarts_after_reopen() -> Result<()
 }
 
 #[test]
-fn durable_gc_public_evacuates_mixed_chunk_preserving_alias_and_reopen() -> Result<()> {
+fn durable_gc_public_mixed_chunk_collection_preserves_alias_and_reopen() -> Result<()> {
     exercise_mixed_chunk_gc(None)
 }
 
 #[test]
-fn durable_gc_public_recovers_uncertain_relocation_without_changing_aliases() -> Result<()> {
+fn durable_gc_public_relocation_recovery_or_direct_compaction_rejection_preserves_aliases()
+-> Result<()> {
     exercise_mixed_chunk_gc(Some(MixedGcFault::CommitAck))
 }
 
 #[test]
-fn durable_gc_public_retries_unpublished_copy_without_changing_aliases() -> Result<()> {
+fn durable_gc_public_copy_retry_or_direct_compaction_rejection_preserves_aliases() -> Result<()> {
     exercise_mixed_chunk_gc(Some(MixedGcFault::CopyWrite))
 }
 
 #[test]
-fn durable_gc_public_replays_entire_control_group_after_partial_alias_install() -> Result<()> {
+fn durable_gc_public_control_group_replay_or_direct_compaction_rejection() -> Result<()> {
     exercise_partial_group_install(false)
 }
 
 #[test]
-fn durable_gc_public_replays_entire_mixed_group_after_partial_alias_install() -> Result<()> {
+fn durable_gc_public_mixed_group_replay_or_direct_compaction_rejection() -> Result<()> {
     exercise_partial_group_install(true)
 }
 
 fn exercise_partial_group_install(mixed: bool) -> Result<()> {
+    if cfg!(feature = "transaction-address-offset") {
+        // Direct records cannot enter the object-table copy/install protocol.
+        // Exercise its explicit rejection and the supported collector instead.
+        return exercise_mixed_chunk_gc(Some(if mixed {
+            MixedGcFault::CommitAck
+        } else {
+            MixedGcFault::CopyWrite
+        }));
+    }
     use super::persist::{
         GC_RELOCATION_STREAM, GcCopyCertificate, GcObjectValidation, RecoveredGcRecord,
     };
@@ -1080,7 +1181,33 @@ fn exercise_mixed_chunk_gc(fault: Option<MixedGcFault>) -> Result<()> {
         let before = runtime
             .persistent_object_directory_entry(identity)?
             .context("anchor directory entry missing")?;
-        if let Some(fault) = fault {
+        if cfg!(feature = "transaction-address-offset") && fault.is_some() {
+            let (state, objects) = store.transaction_state_and_object_table_mut();
+            let error = state
+                .compact_persistent_object_chunks_for_test(
+                    objects,
+                    &super::PersistentRecoveryGcReport::default(),
+                )
+                .expect_err("object-table compaction cannot relocate direct references");
+            assert!(
+                format!("{error:#}").contains("explicit object-table compaction is unsupported")
+            );
+            let unchanged = runtime
+                .persistent_object_directory_entry(identity)?
+                .unwrap();
+            assert_eq!(unchanged.record_version, before.record_version);
+            assert_eq!(unchanged.directory_version, before.directory_version);
+            assert_eq!(
+                unchanged.record_source.as_ref().unwrap().location,
+                before.record_source.as_ref().unwrap().location
+            );
+            assert_eq!(
+                instance
+                    .get_typed_func::<(), i32>(&mut store, "value")?
+                    .call(&mut store, ())?,
+                12000
+            );
+        } else if let Some(fault) = fault {
             let _fault = match fault {
                 MixedGcFault::CopyWrite => {
                     super::durable_gc::cleaner::fail_after_next_copy_increment_for_test()
@@ -1105,7 +1232,7 @@ fn exercise_mixed_chunk_gc(fault: Option<MixedGcFault>) -> Result<()> {
         }
         let report = store.transaction_persistent_gc(TransactionPersistentGcConfig::default())?;
         assert!(report.complete);
-        if fault != Some(MixedGcFault::CommitAck) {
+        if !cfg!(feature = "transaction-address-offset") && fault != Some(MixedGcFault::CommitAck) {
             assert!(
                 report.copied_objects >= 1,
                 "no mixed chunk was evacuated: {report:?}"
@@ -1117,10 +1244,21 @@ fn exercise_mixed_chunk_gc(fault: Option<MixedGcFault>) -> Result<()> {
             .context("relocated anchor missing")?;
         assert_eq!(after.record_version, before.record_version);
         assert_eq!(after.directory_version, before.directory_version);
-        assert_ne!(
-            after.record_source.as_ref().unwrap().location,
-            before.record_source.as_ref().unwrap().location
-        );
+        if cfg!(feature = "transaction-address-offset")
+            && !cfg!(feature = "transaction-gc-offset-moving")
+        {
+            assert_eq!(report.copied_objects, 0);
+            assert_eq!(report.copied_bytes, 0);
+            assert_eq!(
+                after.record_source.as_ref().unwrap().location,
+                before.record_source.as_ref().unwrap().location
+            );
+        } else {
+            assert_ne!(
+                after.record_source.as_ref().unwrap().location,
+                before.record_source.as_ref().unwrap().location
+            );
+        }
         assert!(!report.reclaimed_chunks.is_empty());
         let mut scope = RootScope::new(&mut store);
         let alias = reference.to_rooted(&mut scope)?;

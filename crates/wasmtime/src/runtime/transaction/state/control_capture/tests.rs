@@ -20,6 +20,12 @@ mod forget;
 mod forget_source_guard;
 
 #[path = "space_tests.rs"]
+// This scenario stops between increments of control preparation to exhaust
+// storage. The synchronous reference collector has no such public boundary.
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel"
+))]
 mod space;
 
 #[path = "resident_extent_tests.rs"]
@@ -32,10 +38,8 @@ mod maintenance_first_use;
 mod retention;
 
 fn publish(log: &mut TxDurableLog, publication: PendingPublication, txid: u32) -> Result<()> {
-    let mut sink = log.stream_sink(7);
-    let mut writer = StreamPublisher::new(&mut sink, 7, txid);
-    let marker = writer.publish_object_publication_before_commit(&publication)?;
-    writer.publish_commit_lp(marker)
+    persist::test_support::publish_raw_publications_for_test(log, 7, txid, &[publication])?;
+    Ok(())
 }
 
 fn seed(log: &mut TxDurableLog) -> Result<()> {
@@ -100,6 +104,116 @@ fn install(log: &mut TxDurableLog, runtime: &TransactionRegionRuntime) -> Result
     Ok(objects)
 }
 
+/// Direct references cannot encode a cohort region. Exercise the actual bound
+/// publication rejection before native mutation, then a real local sealed
+/// capture and cold reopen rather than suppressing multi-region test coverage.
+fn offset_cohort_refusal_and_local_capture() -> Result<()> {
+    use crate::runtime::transaction::persist_region_set::MultiRegionDurableLogBackend;
+    use crate::runtime::vm::block_region::{FileBackedMemoryBlockRegion, io_measurement};
+    let directory = tempfile::tempdir()?;
+    let paths = [directory.path().join("zero"), directory.path().join("one")];
+    for path in &paths {
+        drop(FileBackedMemoryBlockRegion::create_for_test(path, 32)?);
+    }
+    let regions = paths
+        .iter()
+        .map(|path| FileBackedMemoryBlockRegion::open_for_test(path))
+        .collect::<Result<Vec<_>>>()?;
+    let mut cohort = TxDurableLog::with_backend(
+        MultiRegionDurableLogBackend::from_opened_file_backed_regions_for_test(regions)?,
+    );
+    let runtime = TransactionRegionRuntime::default();
+    let _attachment = runtime.attach_store();
+    let target = cohort.prepare_publication_target(&runtime)?;
+    let lease = runtime.acquire_log_segment()?;
+    let (lease, binding) = target.bind(&runtime, lease, 1)?;
+    let draft = PendingPublication::persistent_object(
+        PackedGranuleDomain::TStruct,
+        1,
+        1,
+        101,
+        encode_object_record_for_test(
+            1,
+            1,
+            101,
+            &ObjectPayload::Struct(vec![ObjectValue::I32(71)]),
+        )?,
+    )?;
+    let before = paths
+        .iter()
+        .map(std::fs::read)
+        .collect::<std::io::Result<Vec<_>>>()?;
+    {
+        let _measurement = io_measurement::begin();
+        let mut sink = cohort.bound_stream_sink(&binding)?;
+        let mut publisher = StreamPublisher::new(&mut sink, lease.stream_id(), 1);
+        let error = publisher
+            .publish_object_publications_before_commit_with_markers(&[
+                draft,
+                PendingPublication::persistent_global_root(0, 1, [Some(1)])?,
+            ])
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("single native region"));
+        let measured = io_measurement::snapshot();
+        assert_eq!(measured.write_attempted_calls, 0);
+        assert_eq!(measured.flush_attempted_calls, 0);
+        assert_eq!(measured.fence_data_attempted_calls, 0);
+        assert_eq!(measured.fence_all_attempted_calls, 0);
+    }
+    assert_eq!(
+        paths
+            .iter()
+            .map(std::fs::read)
+            .collect::<std::io::Result<Vec<_>>>()?,
+        before
+    );
+    drop(binding);
+    runtime.release_log_segment_reusable(lease)?;
+    drop(cohort);
+    let path = directory.path().join("local");
+    let local_runtime = TransactionRegionRuntime::default();
+    let _local_attachment = local_runtime.attach_store();
+    let mut log = TxDurableLog::create_file_backed_for_execution(
+        &path,
+        128,
+        None,
+        local_runtime.storage_execution_owner()?,
+    )?;
+    seed(&mut log)?;
+    let mut objects = install(&mut log, &local_runtime)?;
+    local_runtime.set_durable_gc_pending(true)?;
+    let permit = local_runtime.begin_durable_gc_for_test()?;
+    let certificate = prior_copy(&mut log, &local_runtime, &mut objects, &permit)?;
+    assert_eq!(certificate.origin.initial, certificate.expected);
+    assert_eq!(certificate.expected, certificate.replacement);
+    assert_eq!(certificate.predecessor_serial, 0);
+    for id in [1, 2] {
+        assert_eq!(
+            objects.payload(ObjectId { object_index: id })?,
+            ObjectPayload::Struct(vec![ObjectValue::I32(70 + id as i32)])
+        );
+    }
+    drop(permit);
+    local_runtime.set_durable_gc_pending(false)?;
+    drop(objects);
+    drop(log);
+    drop(_local_attachment);
+    drop(local_runtime);
+    let mut cold = TxDurableLog::open_file_backed(&path)?;
+    cold.with_recovered_region_snapshot(&mut |recovered, _| {
+        assert_eq!(recovered.root_object_ids, vec![1]);
+        let selected = recovered
+            .selected_control()
+            .context("local seal was not retained")?;
+        assert_eq!(selected.copies().count(), 2);
+        let live = recovered.materialize_reachable_objects_with_roots(&[])?;
+        assert_eq!(live.len(), 1);
+        assert_eq!(live[0].object_id, 1);
+        Ok(())
+    })?;
+    Ok(())
+}
+
 /// Create a genuine prior copy under ordinary quiescent admission, so the
 /// exhaustive producer must handle a current GC_COPY source as well as a mixed
 /// writable ordinary source. This fixture never fabricates a certificate.
@@ -107,42 +221,95 @@ fn prior_copy(
     log: &mut TxDurableLog,
     runtime: &TransactionRegionRuntime,
     objects: &mut ObjectTable,
+    permit: &region_runtime::PersistentGcRegionPermit,
 ) -> Result<GcCopyCertificate> {
-    let expected = runtime
-        .persistent_object_directory_entry(ObjectId { object_index: 2 })?
-        .unwrap();
-    let location = &expected.record_source.as_ref().unwrap().location;
-    let extent = log.describe_gc_object_extent(PersistentRecoveredRecordLocation {
-        object_id: expected.object_id,
-        version: expected.record_version,
-        data_block: location.data_block,
-        data_offset: location.data_offset,
-        record_len: location.record_len,
-    })?;
-    let mut validation = GcObjectValidation::from_extent(extent)?;
-    while !log.validate_gc_object_step(&mut validation, 128, 1)?.done {}
-    let source = validation.finish()?;
-    let mut context = log.gc_page_reader()?.capture_copy_context()?;
-    let provenance = context.prepare_source(source.reference(), source.kind())?;
-    let mut copy = log.begin_gc_object_copy(source.clone())?;
-    while !log.gc_copy_object_step(&mut copy, 128)? {}
-    while !log.verify_gc_copy_step(&mut copy, 128, 1)?.done {}
-    let (destination, replacement) = log.finish_gc_object_copy(&mut copy)?;
-    let certificate = GcCopyCertificate {
-        serial: 1,
-        epoch: 1,
-        predecessor_serial: provenance.predecessor_serial,
-        kind: source.kind(),
-        origin: provenance.origin,
-        expected: source.reference(),
-        replacement: destination.reference(),
-    };
-    log.publish_gc_copy_certificate(certificate, &source, &destination)?;
-    let installed = runtime
-        .apply_committed_persistent_relocation(&expected, replacement)?
-        .unwrap();
-    objects.install_persistent_object_directory_entry(installed)?;
-    Ok(certificate)
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        // GCIP1 has no standalone commit LP. Obtain the prior certificate from
+        // an actual verified and installed complete main control seal.
+        let mut prepared = PreparedControlCapture::begin(log, runtime, permit, 1)?;
+        let mut ready = false;
+        for _ in 0..1000 {
+            if prepared.step(log, runtime, objects, 64)?.ready {
+                ready = true;
+                break;
+            }
+        }
+        ensure!(ready, "initial in-place capture did not finish");
+        let mut finalizing =
+            FinalControlCapture::from_prepared(&mut prepared, permit, &log.gc_page_reader()?)?;
+        ready = false;
+        for _ in 0..1000 {
+            if finalizing
+                .step(
+                    log,
+                    runtime,
+                    permit,
+                    &TransactionConfig::default(),
+                    runtime.persistent_object_allocation_frontier()?,
+                    2,
+                )?
+                .install_ready
+            {
+                ready = true;
+                break;
+            }
+        }
+        ensure!(ready, "initial in-place seal did not finish");
+        let certificate = *finalizing
+            .verified
+            .as_ref()
+            .unwrap()
+            .selected()
+            .copies()
+            .find(|w| w.certificate().expected.object == 2)
+            .context("missing host in-place witness")?
+            .certificate();
+        log.install_control_publication(runtime, &mut finalizing.verified, || {})?;
+        assert_eq!(certificate.origin.initial, certificate.expected);
+        assert_eq!(certificate.expected, certificate.replacement);
+        assert_eq!(certificate.predecessor_serial, 0);
+        Ok(certificate)
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        let _ = permit;
+        let expected = runtime
+            .persistent_object_directory_entry(ObjectId { object_index: 2 })?
+            .unwrap();
+        let location = &expected.record_source.as_ref().unwrap().location;
+        let extent = log.describe_gc_object_extent(PersistentRecoveredRecordLocation {
+            object_id: expected.object_id,
+            version: expected.record_version,
+            data_block: location.data_block,
+            data_offset: location.data_offset,
+            record_len: location.record_len,
+        })?;
+        let mut validation = GcObjectValidation::from_extent(extent)?;
+        while !log.validate_gc_object_step(&mut validation, 128, 1)?.done {}
+        let source = validation.finish()?;
+        let mut context = log.gc_page_reader()?.capture_copy_context()?;
+        let provenance = context.prepare_source(source.reference(), source.kind())?;
+        let mut copy = log.begin_gc_object_copy(source.clone())?;
+        while !log.gc_copy_object_step(&mut copy, 128)? {}
+        while !log.verify_gc_copy_step(&mut copy, 128, 1)?.done {}
+        let (destination, replacement) = log.finish_gc_object_copy(&mut copy)?;
+        let certificate = GcCopyCertificate {
+            serial: 1,
+            epoch: 1,
+            predecessor_serial: provenance.predecessor_serial,
+            kind: source.kind(),
+            origin: provenance.origin,
+            expected: source.reference(),
+            replacement: destination.reference(),
+        };
+        log.publish_gc_copy_certificate(certificate, &source, &destination)?;
+        let installed = runtime
+            .apply_committed_persistent_relocation(&expected, replacement)?
+            .unwrap();
+        objects.install_persistent_object_directory_entry(installed)?;
+        Ok(certificate)
+    }
 }
 
 #[test]
@@ -165,7 +332,7 @@ fn exhaustive_capture_copies_ordinary_tail_and_reuses_host_prior_copy() -> Resul
     });
     runtime.set_durable_gc_pending(true)?;
     let permit = runtime.begin_durable_gc_for_test()?;
-    let old_copy = prior_copy(&mut log, &runtime, &mut objects)?;
+    let old_copy = prior_copy(&mut log, &runtime, &mut objects, &permit)?;
     let mut preparation = PreparedControlCapture::begin(&mut log, &runtime, &permit, 2)?;
     assert!(runtime.set_durable_gc_pending(false).is_err());
     let mut copied = 0;
@@ -182,11 +349,32 @@ fn exhaustive_capture_copies_ordinary_tail_and_reuses_host_prior_copy() -> Resul
         }
         assert!(step < 999, "capture failed to finish");
     }
-    assert_eq!(copied, 1);
-    assert_eq!(reused, 1);
+    assert_eq!(
+        copied,
+        if cfg!(feature = "transaction-address-offset") {
+            0
+        } else {
+            1
+        }
+    );
+    assert_eq!(
+        reused,
+        if cfg!(feature = "transaction-address-offset") {
+            2
+        } else {
+            1
+        }
+    );
     let (barrier, certificates) = preparation.into_captured_objects(&permit)?;
     assert_eq!(certificates.len(), 2);
-    assert_eq!(bytes, u64::from(certificates[0].replacement.len));
+    assert_eq!(
+        bytes,
+        if cfg!(feature = "transaction-address-offset") {
+            0
+        } else {
+            u64::from(certificates[0].replacement.len)
+        }
+    );
     assert_eq!(
         certificates[1], old_copy,
         "reuse must preserve the whole committed certificate"
@@ -217,7 +405,6 @@ fn selected_epoch_floor_survives_pgc_reset_and_never_wraps() {
     assert!(fresh_gc_epoch(0, u64::MAX).is_err());
 }
 
-#[cfg(not(feature = "transaction-address-offset"))]
 #[test]
 fn small_control_capture_finishes_after_slice_budget_shrinks() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -238,7 +425,14 @@ fn small_control_capture_finishes_after_slice_budget_shrinks() -> Result<()> {
     let mut complete = false;
     let mut copied = 0;
     for _ in 0..128 {
-        shrunk |= matches!(preparation.phase, CopyPhase::SmallCopies);
+        #[cfg(not(feature = "transaction-address-offset"))]
+        {
+            shrunk |= matches!(preparation.phase, CopyPhase::SmallCopies);
+        }
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            shrunk = true;
+        }
         let budget = if shrunk { 56 } else { 4096 };
         let progress = preparation.step(&mut log, &runtime, &mut objects, budget)?;
         assert!(progress.bytes <= budget);
@@ -249,16 +443,33 @@ fn small_control_capture_finishes_after_slice_budget_shrinks() -> Result<()> {
         }
     }
     assert!(shrunk && complete);
-    assert_eq!(copied, 2);
+    assert_eq!(
+        copied,
+        if cfg!(feature = "transaction-address-offset") {
+            0
+        } else {
+            2
+        }
+    );
     let (barrier, certificates) = preparation.into_captured_objects(&permit)?;
     assert_eq!(certificates.len(), 2);
-    assert_eq!(
-        certificates[0].replacement.block as usize * crate::runtime::vm::block_region::BLOCK_SIZE
-            + certificates[0].replacement.offset as usize
-            + certificates[0].replacement.len as usize,
-        certificates[1].replacement.block as usize * crate::runtime::vm::block_region::BLOCK_SIZE
-            + certificates[1].replacement.offset as usize,
-    );
+    if cfg!(feature = "transaction-address-offset") {
+        for certificate in &certificates {
+            assert_eq!(certificate.origin.initial, certificate.expected);
+            assert_eq!(certificate.expected, certificate.replacement);
+            assert_eq!(certificate.predecessor_serial, 0);
+        }
+    } else {
+        assert_eq!(
+            certificates[0].replacement.block as usize
+                * crate::runtime::vm::block_region::BLOCK_SIZE
+                + certificates[0].replacement.offset as usize
+                + certificates[0].replacement.len as usize,
+            certificates[1].replacement.block as usize
+                * crate::runtime::vm::block_region::BLOCK_SIZE
+                + certificates[1].replacement.offset as usize,
+        );
+    }
     drop(barrier);
     drop(preparation);
     runtime.set_durable_gc_pending(false)?;

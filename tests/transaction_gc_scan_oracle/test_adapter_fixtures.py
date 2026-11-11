@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import unittest
 
-from adapter_fixtures import fixtures, UNSUPPORTED
+from adapter_fixtures import fixtures, offset_fixtures, UNSUPPORTED
 from adapter_compare import compare_adapter
 from oracle import outcome, logical_state
 
@@ -51,6 +51,28 @@ class AdapterFixtures(unittest.TestCase):
                 self.assertNotIn(token,bodies)
             else:
                 self.assertEqual(bodies[token],dict(corrupt=True))
+
+    def test_offset_inputs_are_modeled_before_damage_without_changing_table_cases(self):
+        table = fixtures()
+        records = offset_fixtures(table)
+        self.assertEqual(table, fixtures())
+        self.assertEqual(len(records), 19)
+        for fixture in records:
+            with self.subTest(name=fixture["name"]):
+                actual = outcome(fixture["history"])
+                if "expected_error" in fixture:
+                    self.assertEqual(actual["error"]["code"], fixture["expected_error"])
+                else:
+                    self.assertTrue(actual["ok"], actual)
+                    self.assertEqual(logical_state(actual["result"]), fixture["expected_logical"])
+                    self.assertEqual(actual["result"]["recorded_version_floors"], fixture["expected_recorded_version_floors"])
+                if fixture.get("native_contract") == "explicit_root_v2_before_damage":
+                    original = next(f for f in table if f["name"] == fixture["logical_case"])
+                    self.assertEqual(fixture["history"]["bodies"], original["history"]["bodies"])
+                    self.assertEqual(fixture["history"]["events"][:-1], original["history"]["events"])
+                    self.assertEqual(fixture["history"]["events"][-1]["entries"], [dict(type="root", key="global:g0", version=2, values=[1])])
+        saved = [json.loads(line) for line in Path(__file__).with_name("adapter_fixtures_offset.jsonl").read_text().splitlines()]
+        self.assertEqual(saved, records)
 
     def test_floor_comparison_and_keyed_root_classes_are_not_dropped(self):
         wanted = fixtures()[:2]

@@ -325,4 +325,4 @@ impl RecoveredObjectMetadata {
 mod tests;
 
 #[cfg(test)]
-mod carried_tests;
+pub(super) mod carried_tests;

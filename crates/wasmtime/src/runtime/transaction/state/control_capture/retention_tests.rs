@@ -46,7 +46,9 @@ fn public_same_store_gc_completes_resident_sweep_after_forget_and_defer() -> Res
     let mut without_forget = 0;
     let mut steady_cells = None;
     let gc_config = TransactionPersistentGcConfig {
-        max_slices: Some(16),
+        max_slices: crate::TransactionPersistentCollector::default()
+            .supports_incremental_collection()
+            .then_some(16),
         ..Default::default()
     };
     for round in 0..20 {

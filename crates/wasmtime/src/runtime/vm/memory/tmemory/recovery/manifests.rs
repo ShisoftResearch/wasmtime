@@ -3,6 +3,7 @@
 //! selected root only; failure is an error, not permission to roll back.
 
 use super::*;
+use crate::runtime::transaction::persist::GcPageReader;
 use crate::runtime::transaction::{
     GcManifestScanCursor, read_gc_record_in_view, scan_gc_manifests_in_view,
 };
@@ -118,3 +119,11 @@ impl LatestManifestCursor {
         }
     }
 }
+
+mod record;
+mod validation;
+pub(crate) use record::candidate_ref_parts;
+pub(crate) use validation::PgcManifestValidationCursor;
+
+#[cfg(test)]
+mod tests;

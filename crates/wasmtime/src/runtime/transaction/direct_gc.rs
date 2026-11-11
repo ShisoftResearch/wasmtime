@@ -146,6 +146,8 @@ mod tests {
     }
 
     fn collect(store: &mut Store<()>) -> Result<()> {
+        let incremental =
+            crate::TransactionPersistentCollector::default().supports_incremental_collection();
         wait_for_direct_gc("direct in-place collection", || {
             // Qualify the common in-place witness phase independently of
             // whether the outer Store API selects subsequent moving compaction.
@@ -153,9 +155,15 @@ mod tests {
                 .as_context_mut()
                 .0
                 .collect_persistent_transaction_objects_in_place(TransactionPersistentGcConfig {
-                    max_slices: Some(8),
+                    max_slices: incremental.then_some(8),
                     ..Default::default()
                 })?;
+            if !incremental {
+                ensure!(
+                    r.complete && r.transactions_allowed,
+                    "synchronous Reference returned partial in-place collection: {r:?}"
+                );
+            }
             assert_eq!((r.copied_objects, r.copied_bytes), (0, 0));
             let done = r.complete;
             Ok((r, done))
@@ -219,6 +227,11 @@ mod tests {
         Ok(live)
     }
 
+    // Requires an unfinished cycle observable between host calls.
+    #[cfg(any(
+        feature = "transaction-gc-retained",
+        feature = "transaction-gc-parallel"
+    ))]
     #[test]
     fn direct_gc_interleaving_preserves_e_and_retires_old_physical_copies() -> Result<()> {
         let dir = tempfile::tempdir()?;
@@ -479,6 +492,12 @@ mod tests {
         Ok(())
     }
 
+    // The before-seal cut is a partial-call contract. Reference has separate
+    // actual-I/O fault/process-exit recovery coverage in the integration tests.
+    #[cfg(any(
+        feature = "transaction-gc-retained",
+        feature = "transaction-gc-parallel"
+    ))]
     #[test]
     #[ignore = "subprocess crash entry point"]
     fn direct_gc_crash_checkpoint_child() -> Result<()> {
@@ -539,6 +558,11 @@ mod tests {
         std::process::exit(0); // No Store, runtime or mapping destructors.
     }
 
+    // Requires an unfinished cycle observable between host calls.
+    #[cfg(any(
+        feature = "transaction-gc-retained",
+        feature = "transaction-gc-parallel"
+    ))]
     #[test]
     fn direct_gc_crash_before_after_first_and_reused_seals() -> Result<()> {
         let (engine, module) = engine_module()?;

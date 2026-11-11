@@ -51,6 +51,15 @@ pub(crate) fn empty_type_layout_metadata_block() -> Vec<u8> {
 }
 
 pub(crate) fn load_type_layout_registry_from_block(bytes: &[u8]) -> Result<TypeLayoutRegistry> {
+    let payload_len = type_layout_payload_len(bytes, bytes.len())?;
+    TypeLayoutRegistry::decode_all(
+        &bytes[TYPE_LAYOUT_METADATA_HEADER_LEN..TYPE_LAYOUT_METADATA_HEADER_LEN + payload_len],
+    )
+}
+
+/// The framing rule shared by complete-block loading and ranged preparation.
+/// Unused capacity after the declared payload has never been decoded.
+pub(crate) fn type_layout_payload_len(bytes: &[u8], capacity: usize) -> Result<usize> {
     ensure!(
         bytes.len() >= TYPE_LAYOUT_METADATA_HEADER_LEN,
         "transactional type layout metadata block is shorter than the header"
@@ -60,12 +69,10 @@ pub(crate) fn load_type_layout_registry_from_block(bytes: &[u8]) -> Result<TypeL
     let payload_len = usize::try_from(payload_len)
         .context("transactional type layout metadata payload length overflow")?;
     ensure!(
-        payload_len <= bytes.len() - TYPE_LAYOUT_METADATA_HEADER_LEN,
+        payload_len <= capacity.saturating_sub(TYPE_LAYOUT_METADATA_HEADER_LEN),
         "transactional type layout metadata payload exceeds block capacity"
     );
-    TypeLayoutRegistry::decode_all(
-        &bytes[TYPE_LAYOUT_METADATA_HEADER_LEN..TYPE_LAYOUT_METADATA_HEADER_LEN + payload_len],
-    )
+    Ok(payload_len)
 }
 
 pub(crate) fn append_type_layout_to_block(

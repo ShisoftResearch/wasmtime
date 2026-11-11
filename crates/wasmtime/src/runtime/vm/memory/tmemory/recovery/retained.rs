@@ -16,6 +16,18 @@ use crate::runtime::transaction::persist::{
 
 const MAGIC: &[u8; 8] = b"RTVIEW01";
 
+mod encoding;
+pub(crate) use encoding::RetainedCutEncodingCursor;
+
+mod stream;
+pub(crate) use stream::{RetainedStreamCursor, RetainedStreamMetadata};
+
+mod snapshot;
+pub(crate) use snapshot::{CapturedRetainedSnapshot, RetainedSnapshotCursor};
+
+mod layouts;
+pub(crate) use layouts::RetainedLayoutInputsCursor;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Baseline {
     id: ControlBatchId,

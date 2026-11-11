@@ -38,6 +38,53 @@ fn gc_copy_region_one_publication_stays_local_when_application_selects_zero() {
     let origin = origins[1][&(1, 1)]
         .bind(source, PackedGranuleDomain::TStruct as u32)
         .unwrap();
+    if cfg!(feature = "transaction-address-offset") {
+        let before = paths
+            .iter()
+            .map(std::fs::read)
+            .collect::<std::io::Result<Vec<_>>>()
+            .unwrap();
+        let proof = validated(&log, source).unwrap();
+        let error = log.begin_gc_object_copy(proof).err().unwrap();
+        assert!(error.to_string().contains("without Store root authority"));
+        let invalid = GcCopyCertificate {
+            serial: 1,
+            epoch: 1,
+            predecessor_serial: 0,
+            kind: PackedGranuleDomain::TStruct as u32,
+            origin,
+            expected: source,
+            replacement: source,
+        };
+        assert!(
+            invalid
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("one native region")
+        );
+        assert_eq!(
+            paths
+                .iter()
+                .map(std::fs::read)
+                .collect::<std::io::Result<Vec<_>>>()
+                .unwrap(),
+            before
+        );
+        for region in [0, 1] {
+            assert!(
+                log.log_entries_for_region_for_test(region, GC_RELOCATION_STREAM)
+                    .is_empty()
+            );
+        }
+        drop(log);
+        // The same physical source is a valid local original in its own native
+        // file. It may yield GCIP1, while standalone copying still cannot move it.
+        source.region = 0;
+        let mut local = TxDurableLog::open_file_backed(&paths[1]).unwrap();
+        super::tests::assert_copy_refused_without_effects(&mut local, source);
+        return;
+    }
     let mut copy = begin_copy(&mut log, source);
     assert_eq!(copy.destination.region, 1);
     while !log.gc_copy_object_step(&mut copy, 32).unwrap() {}

@@ -112,6 +112,8 @@ impl CommitUndo {
                             TableElementSnapshot::GcRef(raw) => {
                                 SavedGcRoot::capture(store.store_opaque_mut(), raw, true)?
                             }
+                            #[cfg(feature = "transaction-address-offset")]
+                            TableElementSnapshot::RootedExtern { .. } => None,
                             TableElementSnapshot::TxnRef(_) | TableElementSnapshot::FuncRef(_) => {
                                 None
                             }

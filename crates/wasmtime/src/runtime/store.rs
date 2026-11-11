@@ -3700,6 +3700,59 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    #[cfg(all(feature = "gc", feature = "transaction"))]
+    fn transaction_extern_bridge_collection_preserves_explicit_durable_binding() -> Result<()> {
+        let mut store = Store::<()>::default();
+        // Register a genuine native reference. An arbitrary u32 is not a GC
+        // allocation and must never be used to initialize an owned root.
+        let reference = ExternRef::new(&mut store, 123u32)?;
+        let native = reference.to_raw(&mut store)?;
+        let identity = crate::runtime::transaction::DurableExternIdentity {
+            namespace: 0x7374,
+            handle: 0x7374_6f72_6500_0001,
+            type_layout_id: crate::runtime::transaction::type_layout::TypeLayoutId::BUILTIN_EXTERN,
+        };
+        store.transaction_register_durable_extern_ref_for_test(native, identity)?;
+        assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+        {
+            let store = store.as_context_mut().0;
+            let scope = store.transaction_enter_extern_scope();
+            let bridge = store.transaction_extern_handle(reference)?;
+            assert!(store.transaction_extern_for_handle(bridge).is_some());
+            assert_eq!(store.transaction_extern_root_count_for_test(), 1);
+            drop(scope);
+            assert_eq!(store.transaction_extern_scope_depth, 0);
+            #[cfg(feature = "transaction-address-offset")]
+            {
+                assert_eq!(store.transaction_extern_root_count_for_test(), 1);
+                assert_eq!(store.transaction_durable_extern_bindings.len(), 1);
+            }
+            #[cfg(not(feature = "transaction-address-offset"))]
+            assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+        }
+        let report = store.transaction_gc()?;
+        assert!(!report.deferred);
+        assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+        assert_eq!(
+            store.transaction_resolve_durable_extern_ref_for_test(identity),
+            Some(native)
+        );
+        assert_eq!(
+            reference.data(&store)?.unwrap().downcast_ref::<u32>(),
+            Some(&123)
+        );
+        #[cfg(feature = "transaction-address-offset")]
+        assert!(
+            store
+                .as_context_mut()
+                .0
+                .transaction_durable_extern_bindings
+                .contains_key(&identity)
+        );
+        Ok(())
+    }
+
     struct FuelTank {
         pub consumed_fuel: i64,
         pub reserve_fuel: u64,
@@ -3844,14 +3897,92 @@ mod tests {
     }
 
     #[cfg(all(feature = "transaction", unix))]
+    fn publish_recovered_store_fixture(
+        path: &std::path::Path,
+        root: crate::runtime::transaction::ObjectId,
+        garbage: crate::runtime::transaction::ObjectId,
+    ) -> Result<()> {
+        use crate::runtime::transaction::persist::{
+            PendingPublication, StreamPublisher, TxDurableLog,
+        };
+        use crate::runtime::transaction::type_layout::{
+            PersistentTypeLayout, StructTraceField, TraceSlotKind, TypeLayoutId,
+        };
+        use crate::runtime::transaction::{
+            ObjectKind, ObjectPayload, ObjectValue, TransactionRegionRuntime,
+            encode_object_record_for_recovery,
+        };
+        use crate::runtime::vm::PackedGranuleDomain;
+
+        let runtime = TransactionRegionRuntime::default();
+        let mut fixture_state = TransactionState::default();
+        fixture_state.set_shared_region_runtime(Some(runtime.clone()));
+        let mut log = TxDurableLog::create_file_backed_for_execution(
+            path,
+            64,
+            None,
+            runtime.storage_execution_owner()?,
+        )?;
+        log.ensure_type_layout(&PersistentTypeLayout::Struct {
+            id: TypeLayoutId::new(12).unwrap(),
+            fingerprint: 0x7374_6f72_6500_000c,
+            body_size: 8,
+            fields: (0..2)
+                .map(|field_index| StructTraceField {
+                    field_index,
+                    field_offset: field_index * 4,
+                    value_size: 4,
+                    kind: TraceSlotKind::Scalar,
+                })
+                .collect(),
+        })?;
+        let mut publications = Vec::new();
+        for (object, fields) in [(root, [7, 9]), (garbage, [1, 3])] {
+            let record = encode_object_record_for_recovery(
+                object.object_index,
+                1,
+                ObjectKind::Struct as u16,
+                12,
+                &ObjectPayload::Struct(fields.into_iter().map(ObjectValue::I32).collect()),
+            )?;
+            publications.push(PendingPublication::persistent_object(
+                PackedGranuleDomain::TStruct,
+                object.object_index,
+                1,
+                12,
+                record,
+            )?);
+        }
+        // Publish the objects and root in one bound batch: direct builds must
+        // serialize the actual physical destination and cached identity, not a
+        // legacy eight-byte ObjectId+1 pretending to be a durable root slot.
+        publications.push(PendingPublication::persistent_global_root(
+            0,
+            1,
+            [Some(root.object_index)],
+        )?);
+        {
+            let target = log.prepare_publication_target(&runtime)?;
+            let segment = runtime.acquire_log_segment()?;
+            let binding = target.bind(&runtime, segment, 1)?.1;
+            let mut sink = log.bound_stream_sink(&binding)?;
+            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 1);
+            let markers =
+                publisher.publish_object_publications_before_commit_with_markers(&publications)?;
+            publisher.publish_commit_lp(*markers.last().unwrap())?;
+        }
+        let recovered = log.recover_region_snapshot()?.unwrap();
+        let winners = recovered.materialize_reachable_objects()?;
+        assert_eq!(winners.len(), 1);
+        assert_eq!(winners[0].object_id, root.object_index);
+        Ok(())
+    }
+
+    #[cfg(all(feature = "transaction", unix))]
     #[test]
     fn store_transaction_open_file_backed_storage_rebuilds_recovered_object_table() {
         use crate::runtime::transaction::{ObjectId, ObjectPayload, ObjectValue};
         use crate::runtime::vm::TMemory;
-        use crate::runtime::vm::block_region::{
-            create_file_backed_region_image, publish_committed_global_object_root,
-            publish_committed_struct_object,
-        };
 
         let dir = tempfile::tempdir().unwrap();
         let tmemory_path = dir.path().join("phase.tmemory");
@@ -3862,12 +3993,7 @@ mod tests {
         let tmemory_config =
             TransactionConfig::with_file_backed_tmemory_path(tmemory_path.clone()).unwrap();
         drop(TMemory::new(tmemory_config, 1, Some(1)).unwrap());
-        create_file_backed_region_image(&tx_log_path, 64).unwrap();
-        publish_committed_struct_object(&tx_log_path, 1, root.object_index, 1, 12, &[7, 9])
-            .unwrap();
-        publish_committed_struct_object(&tx_log_path, 2, garbage.object_index, 1, 12, &[1, 3])
-            .unwrap();
-        publish_committed_global_object_root(&tx_log_path, 3, root.object_index).unwrap();
+        publish_recovered_store_fixture(&tx_log_path, root, garbage).unwrap();
 
         let engine = Engine::default();
         let mut store = Store::new(&engine, ());
@@ -3894,10 +4020,6 @@ mod tests {
     fn recovered_store_shared_directory_filters_unreachable_objects() {
         use crate::runtime::transaction::{ObjectId, ObjectPayload, ObjectValue};
         use crate::runtime::vm::TMemory;
-        use crate::runtime::vm::block_region::{
-            create_file_backed_region_image, publish_committed_global_object_root,
-            publish_committed_struct_object,
-        };
 
         let dir = tempfile::tempdir().unwrap();
         let tmemory_path = dir.path().join("phase.tmemory");
@@ -3908,12 +4030,7 @@ mod tests {
         let tmemory_config =
             TransactionConfig::with_file_backed_tmemory_path(tmemory_path.clone()).unwrap();
         drop(TMemory::new(tmemory_config, 1, Some(1)).unwrap());
-        create_file_backed_region_image(&tx_log_path, 64).unwrap();
-        publish_committed_struct_object(&tx_log_path, 1, root.object_index, 1, 12, &[7, 9])
-            .unwrap();
-        publish_committed_struct_object(&tx_log_path, 2, garbage.object_index, 1, 12, &[1, 3])
-            .unwrap();
-        publish_committed_global_object_root(&tx_log_path, 3, root.object_index).unwrap();
+        publish_recovered_store_fixture(&tx_log_path, root, garbage).unwrap();
 
         let engine = Engine::default();
         let mut recovered_store = Store::new(&engine, ());

@@ -67,6 +67,8 @@ pub(crate) use control_publication::ControlPublicationProgress;
 pub(super) mod publication_binding;
 #[cfg(test)]
 mod receipt_tests;
+#[cfg(test)]
+pub(crate) mod test_support;
 pub(crate) use publication_binding::BoundPublication;
 
 #[cfg(test)]
@@ -688,6 +690,12 @@ pub(crate) struct DurableDataRecordPointer {
 }
 
 pub(crate) trait DurableSink {
+    /// Explicit resident publication capability; missing native regions never
+    /// authorize an in-memory fallback.
+    fn publication_is_volatile(&self) -> bool {
+        false
+    }
+
     #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
@@ -1313,6 +1321,13 @@ impl TxDurableLog {
     pub(crate) fn is_volatile(&self) -> bool {
         self.storage.publication_is_volatile()
     }
+
+    /// Identifies this backend instance across prepared/parked commits.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn publication_plan_identity(&self) -> u64 {
+        self.publication_instance
+    }
+
     pub(crate) fn append_gc_record(
         &mut self,
         stream_id: u32,
@@ -3246,6 +3261,10 @@ where
 }
 
 impl DurableSink for TxDurableLogSink<'_> {
+    fn publication_is_volatile(&self) -> bool {
+        self.log.is_volatile()
+    }
+
     #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
@@ -3528,7 +3547,17 @@ where
         }
 
         #[cfg(feature = "transaction-address-offset")]
-        let records = {
+        let records = if self.sink.publication_is_volatile() {
+            let mut records = Vec::with_capacity(publications.len());
+            for publication in publications {
+                let record = encode_data_record(publication)?;
+                let pointer = self
+                    .sink
+                    .append_data_record(&record, DurableDataStream::ObjectPublication)?;
+                records.push((publication, pointer));
+            }
+            records
+        } else {
             let lengths = direct_graph::object_record_lengths(publications)?;
             let batch = if lengths.is_empty() {
                 None
@@ -3895,6 +3924,7 @@ struct RetirementFailingDurability {
 
 #[cfg(test)]
 impl DurableSink for RetirementFailingDurability {
+    fn publication_is_volatile(&self) -> bool { self.inner.publication_is_volatile() }
     fn append_data_record(
         &mut self,
         record: &[u8],
@@ -3952,6 +3982,7 @@ impl DurableSink for RetirementFailingDurability {
 
 #[cfg(test)]
 impl DurableSink for RecordingDurability {
+    fn publication_is_volatile(&self) -> bool { true }
     fn append_data_record(
         &mut self,
         _record: &[u8],
@@ -4025,23 +4056,11 @@ impl DurableSink for RecordingDurability {
 
 #[cfg(test)]
 fn sample_publications() -> Vec<PendingPublication> {
+    // These ordering fixtures need valid metadata drafts, not fabricated
+    // object domains or a native reservation implementation in the recorder.
     vec![
-        PendingPublication {
-            logical_id: 0x1000,
-            version: 1,
-            kind: 7,
-            type_layout_id: 0x10,
-            payload: vec![1, 2, 3, 4],
-            bumps_object_granule_version: false,
-        },
-        PendingPublication {
-            logical_id: 0x1001,
-            version: 2,
-            kind: 9,
-            type_layout_id: 0x20,
-            payload: vec![5, 6, 7, 8, 9],
-            bumps_object_granule_version: false,
-        },
+        PendingPublication::tmemory_size(None, 0, 1, 3).unwrap(),
+        PendingPublication::persistent_global_root(0, 2, [None]).unwrap(),
     ]
 }
 
@@ -4180,6 +4199,7 @@ mod tests {
     }
 
     fn assert_gc_mixed_log_and_cleaner(log: &mut TxDurableLog) -> Vec<RecoveredGcRecord> {
+        let mut publication_fixture = test_support::PublicationFixture::default();
         log.ensure_type_layout(&test_struct_type_layout()).unwrap();
         let publication = PendingPublication::persistent_object_for_test(
             PackedGranuleDomain::TStruct,
@@ -4195,17 +4215,24 @@ mod tests {
             .unwrap(),
         );
         let marker = {
-            let mut sink = log.stream_sink(7);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, 7, 1);
+            let binding = publication_fixture.bind_stream(&log, 7, 1).unwrap();
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 1);
             let marker = publisher
                 .publish_object_publication_before_commit(&publication)
                 .unwrap();
             publisher.publish_commit_lp(marker).unwrap();
             marker
         };
-        log.append_gc_record(7, 2, 9, 4, b"graph and frontier")
-            .unwrap();
-        let entries = log.log_entries_for_test(7);
+        log.append_gc_record(
+            publication_fixture.stream_id(7),
+            2,
+            9,
+            4,
+            b"graph and frontier",
+        )
+        .unwrap();
+        let entries = log.log_entries_for_test(publication_fixture.stream_id(7));
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].role().unwrap(), TxLogEntryRole::TObjectPub);
         assert_eq!(entries[1].role().unwrap(), TxLogEntryRole::Gc);
@@ -4223,7 +4250,10 @@ mod tests {
                 .len(),
             1
         );
-        assert_eq!(recovered.application_frontier, BTreeMap::from([(7, 1)]));
+        assert_eq!(
+            recovered.application_frontier,
+            BTreeMap::from([(publication_fixture.stream_id(7), 1)])
+        );
         let records = recovered
             .materialize_selected_object_records(&[41])
             .unwrap();
@@ -4241,8 +4271,10 @@ mod tests {
                 .is_empty()
         );
         let large = vec![0xa5; 2 * crate::runtime::vm::block_region::BLOCK_SIZE];
-        log.append_gc_record(7, 3, 9, 5, &large).unwrap();
-        log.append_gc_record(7, 4, 10, 0, b"").unwrap();
+        log.append_gc_record(publication_fixture.stream_id(7), 3, 9, 5, &large)
+            .unwrap();
+        log.append_gc_record(publication_fixture.stream_id(7), 4, 10, 0, b"")
+            .unwrap();
         let records = log.recover_gc_records().unwrap();
         assert_eq!(records.len(), 3);
         assert_eq!(records[0].payload, b"graph and frontier");
@@ -4269,7 +4301,9 @@ mod tests {
                 .len(),
             1
         );
-        reopened.append_gc_record(7, 5, 10, 1, b"resumed").unwrap();
+        reopened
+            .append_gc_record(records[0].stream_id, 5, 10, 1, b"resumed")
+            .unwrap();
         drop(reopened);
         let reopened = TxDurableLog::open_file_backed(&path).unwrap();
         assert_eq!(
@@ -4295,13 +4329,16 @@ mod tests {
         txid: u32,
         publication: &PendingPublication,
     ) -> PendingCommitLogEntry {
-        let mut sink = log.stream_sink(stream_id);
-        let mut publisher = StreamPublisher::new_for_test(&mut sink, stream_id, txid);
-        let marker = publisher
-            .publish_object_publication_before_commit(publication)
-            .unwrap();
-        publisher.publish_commit_lp(marker).unwrap();
-        marker
+        // Parser/cleaner source construction, not an application admission test.
+        test_support::publish_raw_publications_for_test(
+            log,
+            stream_id,
+            txid,
+            core::slice::from_ref(publication),
+        )
+        .unwrap()
+        .pop()
+        .unwrap()
     }
 
     fn assert_metadata_chunk_survives_cleaning(
@@ -4310,8 +4347,13 @@ mod tests {
         new: &PendingPublication,
     ) {
         log.ensure_type_layout(&test_struct_type_layout()).unwrap();
-        publish_record_for_gc_cleaner_test(log, 8, 1, old);
-        let metadata = publish_record_for_gc_cleaner_test(log, 7, 2, new);
+        test_support::publish_raw_publications_for_test(
+            log,
+            8,
+            1,
+            &[test_struct_publication(41, 6, 8), old.clone()],
+        )
+        .unwrap();
         let object = PendingPublication::persistent_object_for_test(
             PackedGranuleDomain::TStruct,
             41,
@@ -4325,7 +4367,10 @@ mod tests {
             )
             .unwrap(),
         );
-        let marker = publish_record_for_gc_cleaner_test(log, 7, 3, &object);
+        // Native direct reservations start a fresh chunk. Append metadata AFTER
+        // this object, through the ordinary stream tail, to test a mixed chunk.
+        let marker = publish_record_for_gc_cleaner_test(log, 7, 2, &object);
+        let metadata = publish_record_for_gc_cleaner_test(log, 7, 3, new);
         assert_eq!(metadata.chunk_start_block, marker.chunk_start_block);
         let recovered = log.recover_region_snapshot().unwrap().unwrap();
         let records = recovered
@@ -4412,12 +4457,6 @@ mod tests {
         let mut dax = TxDurableLog::create_dax_pmem_research_for_test(32).unwrap();
         for log in [&mut file, &mut dax] {
             log.ensure_type_layout(&test_struct_type_layout()).unwrap();
-            let old = publish_record_for_gc_cleaner_test(
-                log,
-                7,
-                1,
-                &PendingPublication::persistent_global_root(1, 1, [Some(41)]).unwrap(),
-            );
             let object = PendingPublication::persistent_object_for_test(
                 PackedGranuleDomain::TStruct,
                 41,
@@ -4431,7 +4470,15 @@ mod tests {
                 )
                 .unwrap(),
             );
-            let marker = publish_record_for_gc_cleaner_test(log, 7, 2, &object);
+            // Keep the original two source commits and real mixed-chunk
+            // geometry: object first, then its physical root in the same tail.
+            let marker = publish_record_for_gc_cleaner_test(log, 7, 1, &object);
+            let old = publish_record_for_gc_cleaner_test(
+                log,
+                7,
+                2,
+                &PendingPublication::persistent_global_root(1, 1, [Some(41)]).unwrap(),
+            );
             assert_eq!(old.chunk_start_block, marker.chunk_start_block);
             publish_record_for_gc_cleaner_test(
                 log,
@@ -4692,22 +4739,6 @@ mod tests {
         Ok(())
     }
 
-    fn publish_single_object_publication_for_test(
-        log: &mut TxDurableLog,
-        txid: u32,
-        publication: PendingPublication,
-    ) -> Result<()> {
-        let marker = {
-            let mut sink = log.stream_sink(1);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, 1, txid);
-            publisher.publish_object_publication_before_commit(&publication)?
-        };
-        let mut sink = log.stream_sink(1);
-        let mut publisher = StreamPublisher::new_for_test(&mut sink, 1, txid);
-        publisher.publish_commit_lp(marker)?;
-        Ok(())
-    }
-
     #[test]
     fn commit_publishes_only_the_last_entry_with_lp() {
         let mut recorder = RecordingDurability::default();
@@ -4871,6 +4902,7 @@ mod tests {
 
     #[test]
     fn file_backed_object_publication_without_lp_is_not_committed() {
+        let mut publication_fixture = test_support::PublicationFixture::default();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("tx-log.bin");
         let mut log = TxDurableLog::create_file_backed(&path, 32).unwrap();
@@ -4889,8 +4921,9 @@ mod tests {
         );
 
         {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, 12, 12);
+            let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
             publisher
                 .publish_object_publication_before_commit(&publication)
                 .unwrap();
@@ -4903,11 +4936,13 @@ mod tests {
 
     #[test]
     fn file_backed_publisher_stamps_data_block_generation_on_log_entry() {
+        let mut publication_fixture = test_support::PublicationFixture::default();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("generation-log.bin");
         let mut log = TxDurableLog::create_file_backed(&path, 64).unwrap();
-        let mut sink = log.stream_sink(7);
-        let mut publisher = StreamPublisher::new(&mut sink, 7, 11);
+        let binding = publication_fixture.bind_stream(&log, 7, 11).unwrap();
+        let mut sink = log.bound_stream_sink(&binding).unwrap();
+        let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 11);
 
         let publication = PendingPublication::persistent_object_for_test(
             PackedGranuleDomain::TStruct,
@@ -4927,7 +4962,7 @@ mod tests {
             .unwrap();
         publisher.publish_commit_lp(marker).unwrap();
 
-        let entries = log.log_entries_for_test(7);
+        let entries = log.log_entries_for_test(publication_fixture.stream_id(7));
 
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].data_block_generation(), 0);
@@ -5072,6 +5107,7 @@ mod tests {
 
     #[test]
     fn file_backed_transaction_log_commits_object_pub_and_tmemory_undo_with_one_lp() {
+        let mut publication_fixture = test_support::PublicationFixture::default();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("tx-log.bin");
         let mut log = TxDurableLog::create_file_backed(&path, 32).unwrap();
@@ -5092,8 +5128,9 @@ mod tests {
         );
 
         let object_marker = {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, 12, 12);
+            let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
             publisher
                 .publish_tmemory_undo_before_in_place_write(&undo)
                 .unwrap();
@@ -5102,13 +5139,14 @@ mod tests {
                 .unwrap()
         };
         {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, 12, 12);
+            let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
             publisher.publish_commit_lp(object_marker).unwrap();
         }
         assert_eq!(
             {
-                let entries = log.log_entries_for_test(12);
+                let entries = log.log_entries_for_test(publication_fixture.stream_id(12));
                 assert_eq!(entries.len(), 2);
                 entries
                     .iter()
@@ -5127,6 +5165,7 @@ mod tests {
 
     #[test]
     fn dax_pmem_durable_region_log_recovers_object_publication() {
+        let mut publication_fixture = test_support::PublicationFixture::default();
         let mut log = TxDurableLog::create_dax_pmem_research_for_test(32).unwrap();
         log.ensure_type_layout(&test_struct_type_layout()).unwrap();
         let publication = PendingPublication::persistent_object_for_test(
@@ -5144,15 +5183,17 @@ mod tests {
         );
 
         let marker = {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, 12, 12);
+            let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
             publisher
                 .publish_object_publication_before_commit(&publication)
                 .unwrap()
         };
         {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, 12, 12);
+            let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
             publisher.publish_commit_lp(marker).unwrap();
         }
 
@@ -5220,6 +5261,7 @@ mod tests {
 
     #[test]
     fn dax_pmem_durable_region_log_snapshot_callback_exposes_mapped_source() {
+        let mut publication_fixture = test_support::PublicationFixture::default();
         let mut log = TxDurableLog::create_dax_pmem_research_for_test(32).unwrap();
         log.ensure_type_layout(&test_struct_type_layout()).unwrap();
         let expected_record = encode_object_record_for_test(
@@ -5238,15 +5280,17 @@ mod tests {
         );
 
         let marker = {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, 12, 12);
+            let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
             publisher
                 .publish_object_publication_before_commit(&publication)
                 .unwrap()
         };
         {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, 12, 12);
+            let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
             publisher.publish_commit_lp(marker).unwrap();
         }
 
@@ -5269,11 +5313,26 @@ mod tests {
         .unwrap();
 
         assert!(consumed);
-        assert_eq!(recovered_record, Some(expected_record));
+        let expected = test_support::encode_persisted_publications_for_test(
+            &[publication],
+            &[DurableDataRecordPointer {
+                chunk_start_block: marker.chunk_start_block,
+                data_block: marker.data_block,
+                data_offset: marker.data_offset,
+                data_block_generation: marker.data_block_generation,
+                durable_region_index: marker.durable_region_index,
+            }],
+            |_| bail!("scalar fixture has no outside graph edges"),
+        )
+        .unwrap()
+        .remove(0)
+        .payload;
+        assert_eq!(recovered_record, Some(expected));
     }
 
     #[test]
     fn dax_pmem_durable_log_retires_dead_object_chunk_and_reuses_generation() {
+        let mut publication_fixture = test_support::PublicationFixture::default();
         let mut log = TxDurableLog::create_dax_pmem_research_for_test(32).unwrap();
         log.ensure_type_layout(&test_struct_type_layout()).unwrap();
         let first_publication = PendingPublication::persistent_object_for_test(
@@ -5291,8 +5350,9 @@ mod tests {
         );
 
         let first_marker = {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, 12, 12);
+            let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
             let marker = publisher
                 .publish_object_publication_before_commit(&first_publication)
                 .unwrap();
@@ -5336,8 +5396,9 @@ mod tests {
             .unwrap(),
         );
         let second_marker = {
-            let mut sink = log.stream_sink(13);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, 13, 13);
+            let binding = publication_fixture.bind_stream(&log, 13, 13).unwrap();
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 13);
             publisher
                 .publish_object_publication_before_commit(&second_publication)
                 .unwrap()
@@ -6250,20 +6311,9 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         txid: u32,
         publications: &[PendingPublication],
     ) -> Result<()> {
-        let stream_id = u32::try_from(root_index)
-            .context("stress root index exceeds u32")?
-            .checked_add(1)
-            .context("stress stream id overflow")?;
-        let marker = {
-            let mut sink = log.stream_sink(stream_id);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, stream_id, txid);
-            publisher.publish_object_publications_before_commit(publications)?
-        };
-        if let Some(marker) = marker {
-            let mut sink = log.stream_sink(stream_id);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, stream_id, txid);
-            publisher.publish_commit_lp(marker)?;
-        }
+        let _ = root_index; // Object IDs carry root identity; the runtime issues stream names.
+        let mut fixture = test_support::PublicationFixture::default();
+        test_support::publish_bound_publications_for_test(log, &mut fixture, txid, publications)?;
         Ok(())
     }
 
@@ -6324,6 +6374,12 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         )
         .unwrap();
 
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            let mut header = TxObjectHeader::read_from_prefix(&record).unwrap();
+            header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG;
+            record[..size_of::<TxObjectHeader>()].copy_from_slice(&header.as_bytes());
+        }
         validate_recovered_stress_array_record(seed, &sample, &record).unwrap();
 
         let corrupt_offset = record.len() - 3;
@@ -6474,7 +6530,16 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             object_id: sample.object_id,
             version: 1,
             kind: ObjectKind::Array as u16,
-            flags: 0,
+            flags: {
+                #[cfg(feature = "transaction-address-offset")]
+                {
+                    crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                }
+                #[cfg(not(feature = "transaction-address-offset"))]
+                {
+                    0
+                }
+            },
             type_layout_id: STRESS_ARRAY_TYPE_LAYOUT_ID,
         };
         if let Some(mismatch_offset) =
@@ -6619,7 +6684,16 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             object_id,
             version: 1,
             kind: ObjectKind::Array as u16,
-            flags: 0,
+            flags: {
+                #[cfg(feature = "transaction-address-offset")]
+                {
+                    crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                }
+                #[cfg(not(feature = "transaction-address-offset"))]
+                {
+                    0
+                }
+            },
             type_layout_id: STRESS_ARRAY_TYPE_LAYOUT_ID,
         };
         let object_header_len = core::mem::size_of::<TxObjectHeader>();
@@ -6946,6 +7020,20 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             second_marker.data_block_generation,
             first_marker.data_block_generation + 1
         );
+        let expected = test_support::encode_persisted_publications_for_test(
+            &[test_struct_publication(42, 1, 11)],
+            &[DurableDataRecordPointer {
+                chunk_start_block: second_marker.chunk_start_block,
+                data_block: second_marker.data_block,
+                data_offset: second_marker.data_offset,
+                data_block_generation: second_marker.data_block_generation,
+                durable_region_index: second_marker.durable_region_index,
+            }],
+            |_| bail!("scalar fixture has no outside edges"),
+        )
+        .unwrap()
+        .remove(0)
+        .payload;
         let consumed = log
             .with_recovered_region_snapshot(&mut |recovered, source| {
                 let records = recovered.materialize_selected_object_records(&[42])?;
@@ -6955,12 +7043,6 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                 assert_eq!(winner.version, 1);
                 assert_eq!(winner.data_block, second_marker.data_block);
                 assert_eq!(winner.data_offset, second_marker.data_offset);
-                let expected = encode_object_record_for_test(
-                    42,
-                    1,
-                    TEST_STRUCT_TYPE_LAYOUT_ID,
-                    &ObjectPayload::Struct(vec![ObjectValue::I32(11)]),
-                )?;
                 winner.with_source_record_bytes(source.unwrap().as_ref(), &mut |bytes| {
                     assert_eq!(bytes, expected);
                     Ok(())
@@ -6980,6 +7062,7 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
     #[test]
     #[ignore = "requires real fsdax PMEM and WASMTIME_TEST_REAL_PMEM=1"]
     fn dax_pmem_fsdax_durable_log_reuses_retired_object_chunk_after_reopen() {
+        let mut publication_fixture = test_support::PublicationFixture::default();
         let file_name = format!("dax-pmem-object-gc-{}.log", std::process::id());
         let Some(path) = real_pmem_durable_log_test_path(&file_name) else {
             eprintln!("set WASMTIME_TEST_REAL_PMEM=1 to run this test");
@@ -6992,8 +7075,10 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             let mut log = TxDurableLog::create_dax_pmem_fsdax_for_test(&path, 32).unwrap();
             log.ensure_type_layout(&test_struct_type_layout()).unwrap();
             first_marker = {
-                let mut sink = log.stream_sink(12);
-                let mut publisher = StreamPublisher::new_for_test(&mut sink, 12, 12);
+                let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+                let mut sink = log.bound_stream_sink(&binding).unwrap();
+                let mut publisher =
+                    StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
                 let marker = publisher
                     .publish_object_publication_before_commit(&test_struct_publication(41, 7, 9))
                     .unwrap();
@@ -7026,8 +7111,10 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         {
             let mut log = TxDurableLog::open_dax_pmem_fsdax_for_test(&path, 32).unwrap();
             let second_marker = {
-                let mut sink = log.stream_sink(13);
-                let mut publisher = StreamPublisher::new_for_test(&mut sink, 13, 13);
+                let binding = publication_fixture.bind_stream(&log, 13, 13).unwrap();
+                let mut sink = log.bound_stream_sink(&binding).unwrap();
+                let mut publisher =
+                    StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 13);
                 let marker = publisher
                     .publish_object_publication_before_commit(&test_struct_publication(42, 1, 11))
                     .unwrap();
@@ -7332,6 +7419,8 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         let mut sampled_expected_records = BTreeMap::new();
         let sampled_object_ids = [0u64, 17, 255, 511];
 
+        let mut fixture = test_support::PublicationFixture::default();
+        let mut batch = Vec::new();
         for object_id in 0..512u64 {
             let object_record = large_recovery_record_for_test(object_id, layout.id().get())?;
             expected_record_lens.push(u64::try_from(object_record.len())?);
@@ -7345,13 +7434,21 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                 layout.id().get(),
                 object_record,
             )?;
-            publish_single_object_publication_for_test(
-                &mut log,
-                u32::try_from(object_id)? + 1,
-                publication,
-            )?;
+            batch.push(publication);
+            if batch.len() == 32 {
+                // Reserve small records together; one new chunk per object
+                // would change this fixed-capacity fixture's storage geometry.
+                test_support::publish_bound_publications_for_test(
+                    &mut log,
+                    &mut fixture,
+                    u32::try_from(object_id / 32)? + 1,
+                    &batch,
+                )?;
+                batch.clear();
+            }
         }
 
+        assert!(batch.is_empty());
         let recovered = log.recover_region_snapshot()?.unwrap();
         // Explicit publication-record inspection; this workload has no durable
         // roots and does not ask normal recovery to retain all 512 bodies.
@@ -7378,13 +7475,38 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             .map(|winner| (winner.object_id, winner))
             .collect::<BTreeMap<_, _>>();
         for (object_id, expected_record) in &sampled_expected_records {
+            let expected_record = {
+                let winner = winners_by_id[object_id];
+                let pointer = log.gc_page_reader()?.with_region_view(0, |view| {
+                    let meta = view.block_meta(winner.data_block)?;
+                    Ok(DurableDataRecordPointer {
+                        chunk_start_block: meta.chunk_start,
+                        data_block: winner.data_block,
+                        data_offset: winner.data_offset,
+                        data_block_generation: meta.generation,
+                        durable_region_index: 0,
+                    })
+                })?;
+                let draft = PendingPublication::persistent_object(
+                    PackedGranuleDomain::TStruct,
+                    *object_id,
+                    1,
+                    layout.id().get(),
+                    expected_record.clone(),
+                )?;
+                test_support::encode_persisted_publications_for_test(&[draft], &[pointer], |_| {
+                    bail!("scalar sample has no outside edges")
+                })?
+                .remove(0)
+                .payload
+            };
             let winner = winners_by_id.get(object_id).with_context(|| {
                 format!("missing recovered winner for sampled object {object_id}")
             })?;
             assert_recovered_winner_matches_expected_record(
                 winner,
                 mapped_source,
-                expected_record,
+                &expected_record,
             )?;
         }
         Ok(())
@@ -7437,6 +7559,7 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
 
     #[test]
     fn file_backed_transaction_log_separates_object_and_tmemory_data_streams() {
+        let mut publication_fixture = test_support::PublicationFixture::default();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("tx-log.bin");
         let mut log = TxDurableLog::create_file_backed(&path, 32).unwrap();
@@ -7457,8 +7580,9 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         );
 
         {
-            let mut sink = log.stream_sink(12);
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, 12, 12);
+            let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
             publisher
                 .publish_tmemory_undo_before_in_place_write(&undo)
                 .unwrap();
@@ -7467,7 +7591,7 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                 .unwrap();
         }
 
-        let entries = log.log_entries_for_test(12);
+        let entries = log.log_entries_for_test(publication_fixture.stream_id(12));
         assert_eq!(entries[0].role().unwrap(), TxLogEntryRole::TMemoryUndo);
         assert_eq!(entries[1].role().unwrap(), TxLogEntryRole::TObjectPub);
         let tmemory_data_stream = log
@@ -8366,12 +8490,15 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                 records_by_tx.entry(record.tx).or_default().push(record);
             }
 
+            let mut publication_fixture = test_support::PublicationFixture::default();
             for (tx, tx_records) in records_by_tx {
                 let stream_id = 100 + tx;
                 let mut final_marker = None;
                 {
-                    let mut sink = log.stream_sink(stream_id);
-                    let mut publisher = StreamPublisher::new_for_test(&mut sink, stream_id, tx);
+                    let binding = publication_fixture.bind_stream(&log, stream_id, tx)?;
+                    let mut sink = log.bound_stream_sink(&binding)?;
+                    let mut publisher =
+                        StreamPublisher::new_for_test(&mut sink, binding.stream_id(), tx);
                     for record in tx_records {
                         let marker = match record.role {
                             ModelRole::TObjectPub => publisher
@@ -8389,8 +8516,10 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                     }
                 }
                 if let Some(marker) = final_marker {
-                    let mut sink = log.stream_sink(stream_id);
-                    let mut publisher = StreamPublisher::new_for_test(&mut sink, stream_id, tx);
+                    let binding = publication_fixture.bind_stream(&log, stream_id, tx)?;
+                    let mut sink = log.bound_stream_sink(&binding)?;
+                    let mut publisher =
+                        StreamPublisher::new_for_test(&mut sink, binding.stream_id(), tx);
                     publisher.publish_commit_lp(marker)?;
                 }
             }
@@ -8795,6 +8924,7 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
 
         #[derive(Debug)]
         struct BackendObservation {
+            actual_streams: BTreeMap<u32, u32>,
             streams: BTreeMap<u32, Vec<TxLogEntry>>,
             file_backed_data_stream_ids: Option<BTreeMap<(u32, usize), u32>>,
             recovery: Option<BackendRecoverySummary>,
@@ -8847,7 +8977,11 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         }
 
         impl DurableLogTestHandle {
-            fn observe(self, scenario: &BackendScenario) -> Result<BackendObservation> {
+            fn observe(
+                self,
+                scenario: &BackendScenario,
+                actual_streams: BTreeMap<u32, u32>,
+            ) -> Result<BackendObservation> {
                 let DurableLogTestHandle {
                     factory,
                     _tempdir,
@@ -8860,7 +8994,7 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                     .then(BTreeMap::<(u32, usize), u32>::new);
 
                 for tx in &scenario.transactions {
-                    let entries = log.log_entries_for_test(tx.stream_id);
+                    let entries = log.log_entries_for_test(actual_streams[&tx.stream_id]);
                     if let Some(data_stream_ids) = file_backed_data_stream_ids.as_mut() {
                         for (entry_index, entry) in entries.iter().enumerate() {
                             data_stream_ids.insert(
@@ -8883,6 +9017,7 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                 let _ = _tempdir;
 
                 Ok(BackendObservation {
+                    actual_streams,
                     streams,
                     file_backed_data_stream_ids,
                     recovery,
@@ -9267,50 +9402,50 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             scenario: &BackendScenario,
         ) -> Result<BackendObservation> {
             let mut handle = factory.create()?;
-            if scenario.transactions.iter().any(|tx| {
-                tx.records
-                    .iter()
-                    .any(|record| (*record).is_object_publication())
-            }) {
+            if scenario
+                .transactions
+                .iter()
+                .any(|tx| tx.records.iter().any(|r| r.is_object_publication()))
+            {
                 handle.log.ensure_type_layout(&test_struct_type_layout())?;
             }
-
+            let mut fixture = test_support::PublicationFixture::default();
+            let mut actual_streams = BTreeMap::new();
             for tx in &scenario.transactions {
-                assert!(
-                    !tx.records.is_empty(),
-                    "scenario transactions must publish at least one record"
-                );
-
+                ensure!(!tx.records.is_empty(), "scenario transaction is empty");
+                let binding = fixture.bind_stream(&handle.log, tx.stream_id, tx.txid)?;
+                actual_streams.insert(tx.stream_id, binding.stream_id());
+                let mut sink = handle.log.bound_stream_sink(&binding)?;
+                let mut publisher =
+                    StreamPublisher::new_for_test(&mut sink, binding.stream_id(), tx.txid);
                 let mut final_marker = None;
-                {
-                    let mut sink = handle.log.stream_sink(tx.stream_id);
-                    let mut publisher =
-                        StreamPublisher::new_for_test(&mut sink, tx.stream_id, tx.txid);
-                    for record in &tx.records {
-                        let marker = match record {
-                            BackendScenarioRecord::TObjectPub { .. }
-                            | BackendScenarioRecord::TRootPub { .. } => publisher
-                                .publish_object_publication_before_commit(&pending_publication(
-                                    *record,
-                                ))?,
-                            BackendScenarioRecord::TMemoryUndo { .. } => publisher
-                                .publish_tmemory_undo_before_in_place_write(&pending_undo(
-                                    *record,
-                                ))?,
-                        };
-                        final_marker = Some(marker);
+                let mut publications = Vec::new();
+                for record in &tx.records {
+                    match record {
+                        BackendScenarioRecord::TMemoryUndo { .. } => {
+                            ensure!(
+                                publications.is_empty(),
+                                "scenario must publish undo before its graph batch"
+                            );
+                            final_marker =
+                                Some(publisher.publish_tmemory_undo_before_in_place_write(
+                                    &pending_undo(*record),
+                                )?);
+                        }
+                        _ => publications.push(pending_publication(*record)),
                     }
                 }
-
+                if let Some(marker) =
+                    publisher.publish_object_publications_before_commit(&publications)?
+                {
+                    final_marker = Some(marker);
+                }
                 if tx.commit {
-                    let mut sink = handle.log.stream_sink(tx.stream_id);
-                    let mut publisher =
-                        StreamPublisher::new_for_test(&mut sink, tx.stream_id, tx.txid);
-                    publisher.publish_commit_lp(final_marker.unwrap())?;
+                    publisher
+                        .publish_commit_lp(final_marker.context("scenario has no final marker")?)?;
                 }
             }
-
-            handle.observe(scenario)
+            handle.observe(scenario, actual_streams)
         }
 
         fn assert_log_properties(
@@ -9433,10 +9568,10 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                     .get(&tx.stream_id)
                     .unwrap_or_else(|| panic!("missing stream {}", tx.stream_id));
                 let expected_object_stream_id = DurableDataStream::ObjectPublication
-                    .file_backed_stream_id(tx.stream_id)
+                    .file_backed_stream_id(observation.actual_streams[&tx.stream_id])
                     .unwrap();
                 let expected_tmemory_stream_id = DurableDataStream::TMemoryUndo
-                    .file_backed_stream_id(tx.stream_id)
+                    .file_backed_stream_id(observation.actual_streams[&tx.stream_id])
                     .unwrap();
 
                 for (entry_index, entry) in actual_entries.iter().enumerate() {

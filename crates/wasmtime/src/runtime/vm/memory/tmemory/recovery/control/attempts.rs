@@ -1,6 +1,7 @@
 //! One metadata capture shared by seal selection, carrier reduction and attempt
 //! allocation. Orphan/provisional LPs advance observed maxima, never authority.
 //! No body reads, durable reservations, log deletion, or recovery activation.
+use super::super::super::durable_log::{BlockMeta, LogBlockHeader, StorageIncarnation};
 use super::inventory::PhysicalInventory;
 use super::semantic::ValidatedControlBundle;
 use super::*;
@@ -25,8 +26,21 @@ impl AttemptEntry {
         let meta = view.block_meta(p.block)?;
         let header = view.log_block_header(p.block)?;
         let current = view.log_block_entry(p.block, p.entry)?;
+        self.validate_observation(view.storage_incarnation()?, meta, header, current)
+    }
+
+    /// Check fixed metadata already read under the caller's stable observation.
+    /// This does not read or authenticate the referenced publication body.
+    pub(super) fn validate_observation(
+        &self,
+        incarnation: StorageIncarnation,
+        meta: BlockMeta,
+        header: LogBlockHeader,
+        current: TxLogEntry,
+    ) -> Result<()> {
+        let p = self.position;
         ensure!(
-            view.storage_incarnation()? == p.incarnation
+            incarnation == p.incarnation
                 && meta.is_active_or_sealed()?
                 && meta.kind()? == BlockKind::Log
                 && meta.generation == p.generation
@@ -164,6 +178,7 @@ fn next_txid(maximum: Option<u32>) -> Result<u32> {
 
 #[derive(Debug, Default)]
 pub(crate) struct ControlAttemptCursor {
+    staged: ranged::AttemptRead,
     scope: Option<ControlScope>,
     stream: usize,
     block: usize,
@@ -200,6 +215,9 @@ impl ControlAttemptCursor {
         work: usize,
     ) -> Result<bool> {
         ensure!(work > 0, "control attempt scan requires positive work");
+        // Preserve this older API's one-header/LP work unit and its per-call
+        // revalidation behavior. The cooperative API ranges those same pure
+        // validators instead of manufacturing byte charges around these reads.
         let inc = view.storage_incarnation()?;
         let scope = inventory.scope;
         ensure!(
@@ -218,53 +236,18 @@ impl ControlAttemptCursor {
                 break;
             }
             let stream = [GC_CONTROL_STREAM, GC_CARRIER_STREAM][self.stream];
-            let Some(index) = inventory.streams.get(&stream) else {
-                self.advance_stream();
-                continue;
-            };
-            let Some(address) = index.logs.get(self.block) else {
+            let Some(address) = inventory
+                .streams
+                .get(&stream)
+                .and_then(|s| s.logs.get(self.block))
+                .copied()
+            else {
                 self.advance_stream();
                 continue;
             };
             let meta = view.block_meta(address.block)?;
             let header = view.log_block_header(address.block)?;
-            let capacity = view
-                .block_size()
-                .checked_sub(size_of::<super::super::super::durable_log::LogBlockHeader>())
-                .context("control attempt block too short")?
-                / size_of::<TxLogEntry>();
-            ensure!(
-                meta.is_active_or_sealed()?
-                    && meta.kind()? == BlockKind::Log
-                    && meta.generation == address.generation
-                    && meta.chunk_start == address.block
-                    && meta.chunk_blocks == 1
-                    && meta.owner_thread == stream
-                    && header.magic == LOG_BLOCK_MAGIC
-                    && header.stream_id == stream
-                    && header.block_seq == address.sequence
-                    && header.entry_count as usize <= capacity,
-                "control attempt log identity changed"
-            );
-            let identity = (
-                address.block,
-                address.generation,
-                address.sequence,
-                header.entry_count,
-            );
-            if let Some(old) = self.header {
-                ensure!(
-                    old == identity,
-                    "control attempt log count/identity changed"
-                );
-            } else {
-                ensure!(
-                    self.previous_sequence
-                        .is_none_or(|old| old < address.sequence),
-                    "duplicate or conflicting control log block sequence"
-                );
-                self.header = Some(identity);
-            }
+            self.validate_block(view.block_size(), address, meta, header, stream)?;
             if self.entry == header.entry_count {
                 self.previous_sequence = Some(address.sequence);
                 self.block += 1;
@@ -277,62 +260,7 @@ impl ControlAttemptCursor {
                 "control attempt entry exceeds captured count"
             );
             let entry = view.log_block_entry(address.block, self.entry)?;
-            #[cfg(test)]
-            crate::runtime::transaction::recovery_measurement::native(|n, valid| {
-                crate::runtime::transaction::recovery_measurement::increment(
-                    &mut n.control_attempt_entry_visits,
-                    valid,
-                )
-            });
-            ensure!(
-                entry.validate_crc32(),
-                "corrupt control seal/carrier log entry"
-            );
-            ensure!(
-                entry.role()? == TxLogEntryRole::Gc
-                    && entry.version == entry.tx_meta >> 1
-                    && entry.logical_id != 0,
-                "invalid control attempt log identity"
-            );
-            let located = AttemptEntry {
-                position: ReplayPosition {
-                    incarnation: inc,
-                    stream,
-                    block: address.block,
-                    generation: address.generation,
-                    sequence: address.sequence,
-                    entry: self.entry,
-                },
-                entry,
-                entry_count: header.entry_count,
-            };
-            // Observe BEFORE singleton/commit filtering. Both reducers consume
-            // this same immutable metadata allocation afterward.
-            if stream == GC_CONTROL_STREAM {
-                self.observed.max_control_serial = Some(
-                    self.observed
-                        .max_control_serial
-                        .map_or(entry.logical_id, |n| n.max(entry.logical_id)),
-                );
-                self.observed.max_control_txid = Some(
-                    self.observed
-                        .max_control_txid
-                        .map_or(entry.version, |n| n.max(entry.version)),
-                );
-                self.control.push(located);
-            } else {
-                self.observed.max_carrier_nonce = Some(
-                    self.observed
-                        .max_carrier_nonce
-                        .map_or(entry.logical_id, |n| n.max(entry.logical_id)),
-                );
-                self.observed.max_carrier_txid = Some(
-                    self.observed
-                        .max_carrier_txid
-                        .map_or(entry.version, |n| n.max(entry.version)),
-                );
-                self.carriers.push(located);
-            }
+            self.admit_entry(address, header, entry, stream)?;
             self.entry += 1;
         }
         Ok(self.done)
@@ -427,3 +355,5 @@ pub(super) fn inventory(
 }
 #[cfg(test)]
 mod tests;
+
+mod ranged;

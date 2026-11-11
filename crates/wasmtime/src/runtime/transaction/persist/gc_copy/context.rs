@@ -195,19 +195,20 @@ mod tests {
             checksum: 1234,
         };
         let origin = ordinary[&(42, 7)].bind(initial, 6).unwrap();
-        let certificate = GcCopyCertificate {
-            serial: 3,
-            epoch: 5,
-            predecessor_serial: 0,
-            kind: 6,
-            origin,
-            expected: initial,
-            replacement: GcObjectRecordRef {
-                chunk: 20,
-                block: 20,
-                ..initial
-            },
-        };
+        let certificate =
+            super::super::certificate::selected_certificate_for_test(GcCopyCertificate {
+                serial: 3,
+                epoch: 5,
+                predecessor_serial: 0,
+                kind: 6,
+                origin,
+                expected: initial,
+                replacement: GcObjectRecordRef {
+                    chunk: 20,
+                    block: 20,
+                    ..initial
+                },
+            });
         (vec![ordinary], certificate)
     }
 
@@ -242,6 +243,23 @@ mod tests {
     fn copied_suffix_joins_retired_initial_without_body_reads_or_stale_fallback() {
         let (ordinary, a) = fixture();
         let b = next(a);
+        if cfg!(feature = "transaction-address-offset") {
+            assert!(GcCopyContext::from_scans(ordinary.clone(), vec![b]).is_err());
+            let mut context = GcCopyContext::from_scans(ordinary, vec![a]).unwrap();
+            assert_eq!(
+                context.prepare_source(a.expected, 6).unwrap().origin,
+                a.origin
+            );
+            assert_eq!(
+                context
+                    .prepare_source(a.expected, 6)
+                    .unwrap()
+                    .predecessor_serial,
+                a.serial
+            );
+            assert!(context.prepare_source(a.expected, 7).is_err());
+            return;
+        }
         let mut context = GcCopyContext::from_scans(ordinary, vec![b]).unwrap();
         assert_eq!(
             context.prepare_source(b.replacement, 6).unwrap(),
@@ -289,6 +307,20 @@ mod tests {
                 .predecessor_serial,
             3
         );
+        if cfg!(feature = "transaction-address-offset") {
+            let before = format!("{context:?}");
+            assert!(context.note_committed(b).is_err());
+            assert_eq!(format!("{context:?}"), before);
+            context.note_committed(a).unwrap();
+            assert_eq!(
+                context
+                    .prepare_source(a.expected, 6)
+                    .unwrap()
+                    .predecessor_serial,
+                a.serial
+            );
+            return;
+        }
         context.note_committed(b).unwrap();
         context.note_committed(a).unwrap();
         assert_eq!(
@@ -327,7 +359,17 @@ mod tests {
         let scope = GcCopyScope::of(a.expected);
         context.observe_serial_floor(scope, 99).unwrap();
         assert_eq!(context.max_serial(scope), 99);
-        assert!(context.prepare_source(a.expected, 6).is_err());
+        if cfg!(feature = "transaction-address-offset") {
+            assert_eq!(
+                context.prepare_source(a.expected, 6).unwrap().origin,
+                a.origin
+            );
+            let mut stale = a.expected;
+            stale.generation += 1;
+            assert!(context.prepare_source(stale, 6).is_err());
+        } else {
+            assert!(context.prepare_source(a.expected, 6).is_err());
+        }
     }
 
     #[test]
@@ -346,7 +388,17 @@ mod tests {
             ..b
         };
         assert!(GcCopyContext::from_scans(ordinary.clone(), vec![a, c]).is_err());
-        assert!(GcCopyContext::from_scans(ordinary, vec![a, b, c]).is_ok());
+        if cfg!(feature = "transaction-address-offset") {
+            assert!(GcCopyContext::from_scans(ordinary.clone(), vec![a, b, c]).is_err());
+            let mut valid = GcCopyContext::from_scans(ordinary, vec![a, a]).unwrap();
+            assert_eq!(
+                valid.prepare_source(a.expected, a.kind).unwrap().origin,
+                a.origin
+            );
+            assert_eq!(valid.max_serial(GcCopyScope::of(a.expected)), a.serial);
+        } else {
+            assert!(GcCopyContext::from_scans(ordinary, vec![a, b, c]).is_ok());
+        }
     }
 
     /// Two independent real storage incarnations publish the same logical

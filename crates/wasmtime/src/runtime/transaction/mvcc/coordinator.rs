@@ -134,6 +134,20 @@ impl MvccCoordinator {
         Ok(gc_metadata(&state))
     }
 
+    /// Read-only coordinator/domain lock order for native-root retention. This
+    /// observes existing metadata; it opens no GC epoch and rebases no history.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(super) fn with_quiescent_observation<R>(
+        &self,
+        observe: impl FnOnce(CommitTimestamp) -> Result<R>,
+    ) -> Result<Option<R>> {
+        let state = self.lock()?;
+        if !gc_metadata(&state).quiescent {
+            return Ok(None);
+        }
+        observe(state.visible_timestamp).map(Some)
+    }
+
     pub(super) fn with_gc_barrier<R>(
         &self,
         permit: &MvccGcBarrierPermit,

@@ -481,30 +481,16 @@ impl CapturedStream {
 impl CaptureContract {
     fn validate(&self) -> Result<()> {
         ensure!(!self.regions.is_empty(), "empty capture region inventory");
-        for scope in &self.regions {
-            scope.validate()?;
+        for (index, scope) in self.regions.iter().enumerate() {
+            validate_capture_region(index.checked_sub(1).map(|i| &self.regions[i]), *scope)?;
         }
-        ensure!(
-            self.regions.windows(2).all(|p| p[0].region < p[1].region),
-            "capture regions must have unique ordered indices"
-        );
-        ensure!(
-            self.streams
-                .windows(2)
-                .all(|p| (p[0].scope, p[0].stream) < (p[1].scope, p[1].stream)),
-            "capture streams must be unique and ordered"
-        );
-        for stream in &self.streams {
-            stream.validate()?;
-            ensure!(
-                !matches!(stream.state, CapturedStreamState::SupersededPrefix(_))
-                    || self.dependencies == CaptureDependencyPolicy::RetainImmutableLayouts,
-                "retained dependency policy cannot supersede maintenance"
-            );
-            ensure!(
+        for (index, stream) in self.streams.iter().enumerate() {
+            validate_capture_stream(
+                index.checked_sub(1).map(|i| &self.streams[i]),
+                stream,
+                self.dependencies,
                 self.regions.contains(&stream.scope),
-                "capture stream scope is not inventoried"
-            );
+            )?;
         }
         Ok(())
     }
@@ -829,11 +815,9 @@ impl ControlPayload {
         self.key()?;
         match self {
             Self::Global { roots, .. } | Self::Table { roots, .. } => {
-                ensure!(
-                    roots.iter().all(|id| *id < 1u64 << 60)
-                        && roots.windows(2).all(|p| p[0] < p[1]),
-                    "control roots must be unique ordered object IDs"
-                );
+                for (index, id) in roots.iter().enumerate() {
+                    validate_control_root(index.checked_sub(1).map(|i| roots[i]), *id)?;
+                }
                 if matches!(self, Self::Global { .. }) {
                     ensure!(roots.len() <= 1, "control global has multiple roots");
                 }
@@ -1248,6 +1232,41 @@ impl ControlBatchAccumulator {
     }
 }
 
+fn validate_control_root(previous: Option<u64>, id: u64) -> Result<()> {
+    ensure!(
+        id < 1u64 << 60 && previous.is_none_or(|old| old < id),
+        "control roots must be unique ordered object IDs"
+    );
+    Ok(())
+}
+fn validate_capture_region(previous: Option<&ControlScope>, scope: ControlScope) -> Result<()> {
+    scope.validate()?;
+    ensure!(
+        previous.is_none_or(|old| old.region < scope.region),
+        "capture regions must have unique ordered indices"
+    );
+    Ok(())
+}
+fn validate_capture_stream(
+    previous: Option<&CapturedStream>,
+    stream: &CapturedStream,
+    dependencies: CaptureDependencyPolicy,
+    inventoried: bool,
+) -> Result<()> {
+    ensure!(
+        previous.is_none_or(|old| (old.scope, old.stream) < (stream.scope, stream.stream)),
+        "capture streams must be unique and ordered"
+    );
+    stream.validate()?;
+    ensure!(
+        !matches!(stream.state, CapturedStreamState::SupersededPrefix(_))
+            || dependencies == CaptureDependencyPolicy::RetainImmutableLayouts,
+        "retained dependency policy cannot supersede maintenance"
+    );
+    ensure!(inventoried, "capture stream scope is not inventoried");
+    Ok(())
+}
+
 fn encode_roots(out: &mut Vec<u8>, key: u64, version: u32, roots: &[u64]) -> Result<()> {
     put64(out, key);
     put32(out, version);
@@ -1321,6 +1340,9 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 }
+
+mod ranged;
+pub(crate) use ranged::{CarrierBatchVerifier, CarrierDecodeCursor, DecodedCarrier};
 
 #[cfg(test)]
 mod tests;

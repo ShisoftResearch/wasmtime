@@ -1103,14 +1103,15 @@ fn transaction_commit_impl(store: &mut dyn VMStore, instance: InstanceId) -> Res
         }
     }
 
-    // Closing a physical graph rewrites even unchanged incoming edges. Keep
-    // its single-Store admission from preparation through all root updates.
-    #[cfg(feature = "transaction-address-offset")]
-    let _direct_relocation = store
-        .store_opaque()
-        .transaction_region_runtime()
-        .begin_direct_reference_relocation()?;
+    #[cfg(not(feature = "transaction-mvcc"))]
+    return transaction_commit_single_version_impl(store, instance);
+    #[cfg(feature = "transaction-mvcc")]
+    return transaction_commit_mvcc_impl(store, instance);
+}
 
+/// All entry points, including constructor/MVCC direct calls, retain escaping
+/// roots before promotion and immutable commit classification.
+fn preserve_transaction_commit_references(store: &mut dyn VMStore) -> Result<()> {
     #[cfg(feature = "transaction-address-offset")]
     {
         let roots = store.store_opaque_mut().transaction_stack_roots()?;
@@ -1126,10 +1127,7 @@ fn transaction_commit_impl(store: &mut dyn VMStore, instance: InstanceId) -> Res
     }
     transaction_preserve_global_refs(store)?;
 
-    #[cfg(not(feature = "transaction-mvcc"))]
-    return transaction_commit_single_version_impl(store, instance);
-    #[cfg(feature = "transaction-mvcc")]
-    return transaction_commit_mvcc_impl(store, instance);
+    Ok(())
 }
 
 fn publish_transaction_commit_authority(
@@ -1139,9 +1137,16 @@ fn publish_transaction_commit_authority(
     marker: crate::runtime::transaction::persist::PendingCommitLogEntry,
     publications: &[crate::runtime::transaction::persist::PendingPublication],
     markers: &[crate::runtime::transaction::persist::PendingCommitLogEntry],
+    #[cfg(feature = "transaction-address-offset")]
+    direct_commit: &crate::runtime::transaction::PreparedDirectCommit,
 ) -> Result<()> {
     #[cfg(feature = "transaction-address-offset")]
     {
+        direct_commit.validate(
+            store.store_opaque().transaction_state(),
+            publications,
+            &Default::default(),
+        )?;
         let targets = store
             .store_opaque()
             .transaction_state()
@@ -1172,6 +1177,7 @@ fn transaction_commit_single_version_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
 ) -> Result<()> {
+    preserve_transaction_commit_references(store)?;
     {
         let store = store.store_opaque_mut();
         let (engine, gc_store, durable_refs, state, object_table) =
@@ -1182,6 +1188,19 @@ fn transaction_commit_single_version_impl(
             .promote_persistent_references_before_commit_with_adapter(object_table, &mut adapter)?;
         state.finalize_transaction_local_objects_after_promotion(object_table)?;
     }
+    validate_staged_extern_leaves(store, instance)?;
+
+    #[cfg(feature = "transaction-address-offset")]
+    let direct_commit = {
+        let opaque = store.store_opaque_mut();
+        let (state, objects) = opaque.transaction_state_and_object_table_mut();
+        state.prepare_direct_commit(objects)?
+    };
+    #[cfg(feature = "transaction-address-offset")]
+    let direct_commit_admission = direct_commit.acquire(
+        store.store_opaque().transaction_state(),
+        store.store_opaque().transaction_region_runtime(),
+    )?;
 
     if !store
         .store_opaque()
@@ -1210,9 +1229,20 @@ fn transaction_commit_single_version_impl(
         .acquire_active_optimistic_certification()?;
 
     let mut undo = single_version_commit::CommitUndo::capture(store, instance)?;
-    let result = transaction_commit_single_version_certified(store, instance, &mut undo);
+    let result = transaction_commit_single_version_certified(
+        store,
+        instance,
+        &mut undo,
+        #[cfg(feature = "transaction-address-offset")]
+        &direct_commit,
+    );
     let result = undo.finish_on_error(store, result);
     let cleanup = abort_active_transaction_on_error(store, &result);
+    #[cfg(feature = "transaction-address-offset")]
+    store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .retain_quarantined_direct_commit_admission(direct_commit_admission);
     combine_operation_and_cleanup_results(
         result,
         cleanup,
@@ -1225,7 +1255,15 @@ fn transaction_commit_single_version_certified(
     store: &mut dyn VMStore,
     instance: InstanceId,
     undo: &mut single_version_commit::CommitUndo,
+    #[cfg(feature = "transaction-address-offset")]
+    direct_commit: &crate::runtime::transaction::PreparedDirectCommit,
 ) -> Result<()> {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let opaque = store.store_opaque_mut();
+        let (state, objects) = opaque.transaction_state_and_object_table_mut();
+        direct_commit.validate_pending(state, objects)?;
+    }
     let (records, read_granules, write_granules) = {
         let state = store.store_opaque_mut().transaction_state_mut();
         (
@@ -1288,7 +1326,8 @@ fn transaction_commit_single_version_certified(
         state.commit_object_payloads_into(object_table, &mut object_publications)?;
         let mut root_delta = state.staged_persistent_root_delta(&*object_table)?;
         #[cfg(feature = "transaction-address-offset")]
-        state.close_direct_publication_graph(
+        state.close_prepared_direct_commit(
+            &direct_commit,
             object_table,
             &mut object_publications,
             &mut root_delta,
@@ -1331,6 +1370,8 @@ fn transaction_commit_single_version_certified(
             marker,
             &durable_publications,
             &durable_publication_markers,
+            #[cfg(feature = "transaction-address-offset")]
+            &direct_commit,
         )?;
         lp_published = true;
     }
@@ -1424,6 +1465,7 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         return drive_mvcc_terminal_commit(store);
     }
 
+    preserve_transaction_commit_references(store)?;
     {
         let store = store.store_opaque_mut();
         let (engine, gc_store, durable_refs, state, object_table) =
@@ -1434,6 +1476,19 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
             .promote_persistent_references_before_commit_with_adapter(object_table, &mut adapter)?;
         state.finalize_transaction_local_objects_after_promotion(object_table)?;
     }
+    validate_staged_extern_leaves(store, instance)?;
+
+    #[cfg(feature = "transaction-address-offset")]
+    let direct_commit = {
+        let opaque = store.store_opaque_mut();
+        let (state, objects) = opaque.transaction_state_and_object_table_mut();
+        state.prepare_direct_commit(objects)?
+    };
+    #[cfg(feature = "transaction-address-offset")]
+    let direct_commit_admission = direct_commit.acquire(
+        store.store_opaque().transaction_state(),
+        store.store_opaque().transaction_region_runtime(),
+    )?;
 
     let (records, visibility, snapshot, transaction, reads, writes) = {
         let state = store.store_opaque_mut().transaction_state_mut();
@@ -1682,6 +1737,15 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
                         }
                         #[cfg(feature = "transaction-address-offset")]
                         TableElementSnapshot::NativeExternRef(_) => TableElementSnapshot::GcRef(0),
+                        #[cfg(feature = "transaction-address-offset")]
+                        TableElementSnapshot::SelectedExternRef(_) => {
+                            TableElementSnapshot::TxnRef(0)
+                        }
+                        #[cfg(feature = "transaction-address-offset")]
+                        TableElementSnapshot::RootedExtern { .. }
+                        | TableElementSnapshot::ExternalizedObjectRoot { .. } => {
+                            TableElementSnapshot::GcRef(0)
+                        }
                     })
                 }
                 _ => None,
@@ -1772,7 +1836,8 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
             state.prepare_mvcc_object_payload_publications(object_table)?;
         let mut root_delta = state.staged_persistent_root_delta(&*object_table)?;
         #[cfg(feature = "transaction-address-offset")]
-        state.close_direct_publication_graph(
+        state.close_prepared_direct_commit(
+            &direct_commit,
             object_table,
             &mut object_publications,
             &mut root_delta,
@@ -1797,6 +1862,10 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         .store_opaque_mut()
         .transaction_state_mut()
         .install_mvcc_terminal_commit(MvccTerminalCommitState {
+            #[cfg(feature = "transaction-address-offset")]
+            direct_commit,
+            #[cfg(feature = "transaction-address-offset")]
+            direct_commit_admission,
             instance,
             stream_id,
             txid,
@@ -1843,6 +1912,30 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
         .transaction_state_mut()
         .take_mvcc_terminal_commit()
         .context("MVCC terminal commit state is missing")?;
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let admission = (|| -> Result<()> {
+            if terminal.direct_commit_admission.is_none() {
+                terminal.direct_commit_admission = terminal.direct_commit.acquire(
+                    store.store_opaque().transaction_state(),
+                    store.store_opaque().transaction_region_runtime(),
+                )?;
+            }
+            terminal.direct_commit.validate(
+                store.store_opaque().transaction_state(),
+                &terminal.durable_publications,
+                &terminal.root_delta,
+            )?;
+            Ok(())
+        })();
+        if let Err(error) = admission {
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .install_mvcc_terminal_commit(terminal)?;
+            return Err(error);
+        }
+    }
     let visibility = store
         .store_opaque_mut()
         .transaction_state_mut()
@@ -1858,6 +1951,15 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
     }
 
     let attempt = (|| -> Result<()> {
+        ensure!(
+            terminal.durable_publication_markers.len() <= terminal.durable_publications.len(),
+            "retained publication progress exceeds prepared batch"
+        );
+        if terminal.decision == MvccTerminalDecision::ForceCommit {
+            // The LP (or markerless irreversible decision) is already accepted.
+            // Resume only the idempotent remaining installations and cleanup.
+            return force_complete_mvcc_commit(store, &visibility, &mut terminal);
+        }
         #[cfg(test)]
         visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterPreparation)?;
         install_mvcc_abortable_current_values(store, &visibility, &mut terminal)?;
@@ -1880,6 +1982,8 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
                 marker,
                 &terminal.durable_publications,
                 &terminal.durable_publication_markers,
+                #[cfg(feature = "transaction-address-offset")]
+                &terminal.direct_commit,
             )?;
             terminal.lp_published = true;
             terminal.decision = MvccTerminalDecision::ForceCommit;
@@ -2174,47 +2278,55 @@ fn publish_mvcc_durable_values(
     store: &mut dyn VMStore,
     terminal: &mut MvccTerminalCommitState,
 ) -> Result<()> {
+    ensure!(
+        terminal.durable_publication_markers.len() <= terminal.durable_publications.len(),
+        "retained publication progress exceeds prepared batch"
+    );
+    if terminal.durable_publication_markers.len() == terminal.durable_publications.len() {
+        // Preserve the accepted final marker, including an empty object batch
+        // whose final marker came from linear-memory undo publication.
+        return Ok(());
+    }
     #[cfg(feature = "transaction-address-offset")]
-    {
+    if terminal.direct_commit.publishes_native_graph() {
         ensure!(
             terminal.durable_publication_markers.is_empty(),
             "direct publication cannot resume a partial graph batch"
         );
-        let store = store.store_opaque_mut();
-        let (state, object_table) = store.transaction_state_and_object_table_mut();
+        let opaque = store.store_opaque_mut();
+        let (state, objects) = opaque.transaction_state_and_object_table_mut();
         let markers = state.publish_object_publications_before_commit_with_markers(
             terminal.stream_id,
             terminal.txid,
-            object_table,
+            objects,
             &terminal.durable_publications,
         )?;
         terminal.final_marker = markers.last().copied().or(terminal.final_marker);
         terminal.durable_publication_markers = markers;
         return Ok(());
     }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    {
-        while terminal.durable_publication_markers.len() < terminal.durable_publications.len() {
-            let index = terminal.durable_publication_markers.len();
-            let publication = terminal.durable_publications[index].clone();
-            let markers = {
-                let store = store.store_opaque_mut();
-                let (state, object_table) = store.transaction_state_and_object_table_mut();
-                state.publish_object_publications_before_commit_with_markers(
-                    terminal.stream_id,
-                    terminal.txid,
-                    &*object_table,
-                    core::slice::from_ref(&publication),
-                )?
-            };
-            let marker = *markers
-                .first()
-                .context("durable MVCC publication produced no marker")?;
-            terminal.durable_publication_markers.push(marker);
-            terminal.final_marker = Some(marker);
-        }
-        Ok(())
+    // Resident publications and native metadata retain ordinary accepted-prefix
+    // progress; graph records above are always published as one closed batch.
+    while terminal.durable_publication_markers.len() < terminal.durable_publications.len() {
+        let index = terminal.durable_publication_markers.len();
+        let publication = terminal.durable_publications[index].clone();
+        let markers = {
+            let opaque = store.store_opaque_mut();
+            let (state, objects) = opaque.transaction_state_and_object_table_mut();
+            state.publish_object_publications_before_commit_with_markers(
+                terminal.stream_id,
+                terminal.txid,
+                objects,
+                core::slice::from_ref(&publication),
+            )?
+        };
+        let marker = *markers
+            .first()
+            .context("durable MVCC publication produced no marker")?;
+        terminal.durable_publication_markers.push(marker);
+        terminal.final_marker = Some(marker);
     }
+    Ok(())
 }
 
 #[cfg(feature = "transaction-mvcc")]
@@ -2837,6 +2949,39 @@ fn semantic_transaction_global_snapshot(
     snapshot: GlobalSnapshot,
 ) -> Result<GlobalSnapshot> {
     #[cfg(feature = "transaction-address-offset")]
+    if let GlobalSnapshot::TxnRef(raw) = snapshot
+        && matches!(
+            crate::runtime::transaction::direct_address::DirectRef::decode(raw)?,
+            crate::runtime::transaction::direct_address::DirectRef::Extern(_)
+        )
+    {
+        let native = store.direct_extern_native_raw(raw)?;
+        return Ok(GlobalSnapshot::SelectedExternRef(
+            store.direct_extern_durable_identity_for_native(native)?,
+        ));
+    }
+    #[cfg(feature = "transaction-address-offset")]
+    let snapshot = if let GlobalSnapshot::ExternalizedRef { wrapper, inner } = snapshot {
+        GlobalSnapshot::RootedExtern {
+            wrapper: retain_native_extern_root(store, wrapper)?,
+            inner: Some(inner),
+        }
+    } else {
+        snapshot
+    };
+    #[cfg(feature = "transaction-address-offset")]
+    if let GlobalSnapshot::RootedExtern { wrapper, inner } = snapshot {
+        let raw = rooted_extern_word(store, wrapper)?;
+        if inner.is_none() {
+            return Ok(GlobalSnapshot::NativeExternRef(
+                store.direct_extern_durable_identity_for_native(raw)?,
+            ));
+        }
+        return store
+            .transaction_state()
+            .global_snapshot_for_shared_visibility(store.transaction_object_table(), snapshot);
+    }
+    #[cfg(feature = "transaction-address-offset")]
     if let GlobalSnapshot::GcRef(raw) = snapshot
         && raw != 0
     {
@@ -2867,9 +3012,49 @@ fn semantic_transaction_table_granule(
             .into_iter()
             .map(|element| {
                 #[cfg(feature = "transaction-address-offset")]
+                if let TableElementSnapshot::TxnRef(raw) = element
+                    && matches!(
+                        crate::runtime::transaction::direct_address::DirectRef::decode(raw)?,
+                        crate::runtime::transaction::direct_address::DirectRef::Extern(_)
+                    )
+                {
+                    let native = store.direct_extern_native_raw(raw)?;
+                    return Ok(TableElementSnapshot::SelectedExternRef(
+                        store.direct_extern_durable_identity_for_native(native)?,
+                    ));
+                }
+
+                #[cfg(feature = "transaction-address-offset")]
+                if let TableElementSnapshot::RootedExtern { wrapper, inner } = element {
+                    let raw = rooted_extern_word(store, wrapper)?;
+                    if inner.is_none() {
+                        return Ok(TableElementSnapshot::NativeExternRef(
+                            store.direct_extern_durable_identity_for_native(raw)?,
+                        ));
+                    }
+                    return store
+                        .transaction_state()
+                        .table_snapshot_for_shared_visibility(
+                            store.transaction_object_table(),
+                            element,
+                        );
+                }
+                #[cfg(feature = "transaction-address-offset")]
                 if let TableElementSnapshot::GcRef(raw) = element
                     && raw != 0
                 {
+                    if let Some(inner) = transaction_externalized_ref_raw(store, raw)? {
+                        let wrapper = retain_native_extern_root(store, raw)?;
+                        return store
+                            .transaction_state()
+                            .table_snapshot_for_shared_visibility(
+                                store.transaction_object_table(),
+                                TableElementSnapshot::RootedExtern {
+                                    wrapper,
+                                    inner: Some(inner),
+                                },
+                            );
+                    }
                     return Ok(TableElementSnapshot::NativeExternRef(
                         store.direct_extern_durable_identity_for_native(raw)?,
                     ));
@@ -3258,19 +3443,238 @@ pub(crate) fn transaction_bind_recovered_globals(
             );
             0
         };
-        write_transaction_global_snapshot_direct(
-            store,
-            instance,
-            global,
-            ty,
-            GlobalSnapshot::TxnRef(raw),
-        )?;
+        let snapshot = match ty {
+            WasmValType::Ref(reference)
+                if reference.is_transactional_ref()
+                    && reference.heap_type.top() == WasmHeapTopType::Extern =>
+            {
+                let wrapper = if raw == 0 {
+                    0
+                } else {
+                    transaction_textern_convert_tany(store, instance, raw)?
+                };
+                // No native-GC safepoint occurs between conversion and the
+                // barriered global write. The converter roots the inner object.
+                GlobalSnapshot::GcRef(wrapper)
+            }
+            _ => GlobalSnapshot::TxnRef(raw),
+        };
+        write_transaction_global_snapshot_direct(store, instance, global, ty, snapshot)?;
         store
             .store_opaque_mut()
             .transaction_state_mut()
             .complete_global_recovery_binding(key)?;
     }
     Ok(())
+}
+
+/// Persistent root records encode object identities/null, not extern leaves.
+/// Validate before admission, undo publication or current-state installation.
+fn validate_staged_extern_leaves(store: &mut dyn VMStore, default: InstanceId) -> Result<()> {
+    let globals = store
+        .store_opaque()
+        .transaction_state()
+        .staged_persistent_globals()
+        .collect::<Vec<_>>();
+    for (key, value) in globals {
+        let GranuleId::TGlobal {
+            instance,
+            global_index,
+            ..
+        } = key
+        else {
+            unreachable!()
+        };
+        let owner = instance.map(InstanceId::from_u32).unwrap_or(default);
+        let (_, _, ty) = transaction_global(store, owner, global_index)?;
+        let WasmValType::Ref(ty) = ty else { continue };
+        if !ty.is_transactional_ref() {
+            continue;
+        }
+        match ty.heap_type.top() {
+            WasmHeapTopType::Extern => validate_extern_root_capability(store, value)?,
+            WasmHeapTopType::Any => {
+                let raw = match value {
+                    GlobalSnapshot::TxnRef(raw) => raw,
+                    #[cfg(not(feature = "transaction-address-offset"))]
+                    GlobalSnapshot::GcRef(raw) => {
+                        validate_native_gc_extern_root_capability(store, raw)?;
+                        continue;
+                    }
+                    _ => continue,
+                };
+                validate_selected_extern_root_capability(store, raw)?;
+            }
+            _ => {}
+        }
+    }
+    // Every staged transactional table element is a persistent root entry.
+    // Ordinary tables and function references do not enter this extern gate.
+    let tables = store
+        .store_opaque()
+        .transaction_state()
+        .staged_persistent_table_snapshots()
+        .collect::<Vec<_>>();
+    for (key, value) in tables {
+        let (owner, table, _) = key.coordinates();
+        let owner = owner.map(InstanceId::from_u32).unwrap_or(default);
+        let kind = {
+            let instance = store.instance(owner);
+            let module = instance.env_module();
+            let table = module
+                .defined_ttable_index_from_runtime(DefinedTableIndex::from_u32(table))
+                .context("staged root targets a nontransactional table")?;
+            module.ttables[module.ttable_index(table)]
+                .ref_type
+                .heap_type
+                .top()
+        };
+        if kind == WasmHeapTopType::Any {
+            let raw = match value {
+                TableElementSnapshot::TxnRef(raw) => raw,
+                #[cfg(not(feature = "transaction-address-offset"))]
+                TableElementSnapshot::GcRef(raw) => {
+                    validate_native_gc_extern_root_capability(store, raw)?;
+                    continue;
+                }
+                _ => continue,
+            };
+            validate_selected_extern_root_capability(store, raw)?;
+            continue;
+        }
+        if kind != WasmHeapTopType::Extern {
+            continue;
+        }
+        let value = match value {
+            TableElementSnapshot::GcRef(raw) => GlobalSnapshot::GcRef(raw),
+            #[cfg(feature = "transaction-address-offset")]
+            TableElementSnapshot::RootedExtern { wrapper, inner } => {
+                GlobalSnapshot::RootedExtern { wrapper, inner }
+            }
+            #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+            TableElementSnapshot::ExternalizedObjectRoot { wrapper, inner } => {
+                GlobalSnapshot::ExternalizedObjectRoot { wrapper, inner }
+            }
+            #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+            TableElementSnapshot::NativeExternRef(identity) => {
+                GlobalSnapshot::NativeExternRef(identity)
+            }
+            _ => continue,
+        };
+        validate_extern_root_capability(store, value)?;
+    }
+    Ok(())
+}
+
+// Table-addressed GcRef snapshots are normalized native GC words, not selected
+// transaction-object handles. Preserve their established ABI discriminator.
+#[cfg(not(feature = "transaction-address-offset"))]
+fn validate_native_gc_extern_root_capability(store: &mut dyn VMStore, raw: u32) -> Result<()> {
+    let abi = ObjectValueAbi::from_live_parts(
+        OBJECT_VALUE_ABI_TAG_REF,
+        u64::from(raw),
+        OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
+    )?;
+    if matches!(
+        object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?,
+        ObjectValue::ExternRef(_)
+    ) {
+        store
+            .store_opaque()
+            .transaction_state()
+            .ensure_persistent_extern_leaf_supported()?;
+    }
+    Ok(())
+}
+
+fn validate_selected_extern_root_capability(
+    store: &mut dyn VMStore,
+    raw: TransactionRefBits,
+) -> Result<()> {
+    if matches!(
+        transaction_snapshot_value(store.store_opaque_mut(), raw)?,
+        ObjectValue::ExternRef(_)
+    ) {
+        store
+            .store_opaque()
+            .transaction_state()
+            .ensure_persistent_extern_leaf_supported()?;
+    }
+    Ok(())
+}
+
+fn validate_extern_root_capability(store: &mut dyn VMStore, value: GlobalSnapshot) -> Result<()> {
+    let raw = match value {
+        GlobalSnapshot::GcRef(raw) | GlobalSnapshot::ExternalizedRef { wrapper: raw, .. } => raw,
+        #[cfg(feature = "transaction-address-offset")]
+        GlobalSnapshot::RootedExtern { wrapper, .. } => {
+            rooted_extern_word(store.store_opaque_mut(), wrapper)?
+        }
+        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        GlobalSnapshot::ExternalizedObjectRoot { wrapper, .. } => {
+            rooted_extern_word(store.store_opaque_mut(), wrapper)?
+        }
+        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        GlobalSnapshot::NativeExternRef(identity) => store
+            .store_opaque_mut()
+            .direct_extern_native_for_durable_identity(identity)?,
+        _ => return Ok(()),
+    };
+    if raw == 0 {
+        return Ok(());
+    }
+    let object_root = {
+        let opaque = store.store_opaque_mut();
+        let (state, objects) = opaque.transaction_state_and_object_table_mut();
+        state.staged_extern_object_root(objects, value)?
+    };
+    if object_root.is_some() {
+        return Ok(());
+    }
+    // An externalized immediate is not an object root either. Ordinary
+    // externs must additionally retain their existing durable identity.
+    if transaction_externalized_ref_raw(store.store_opaque(), raw)?.is_none() {
+        let abi = ObjectValueAbi::from_live_parts(
+            OBJECT_VALUE_ABI_TAG_REF,
+            u64::from(raw),
+            OBJECT_VALUE_ABI_LIVE_REF_KIND_EXTERN,
+        )?;
+        object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
+    }
+    store
+        .store_opaque()
+        .transaction_state()
+        .ensure_persistent_extern_leaf_supported()?;
+    Ok(())
+}
+
+#[cfg(feature = "transaction-address-offset")]
+fn retain_native_extern_root(
+    store: &mut StoreOpaque,
+    raw: u32,
+) -> Result<crate::runtime::transaction::NativeExternRoot> {
+    let reference = {
+        let mut no_gc = AutoAssertNoGc::new(&mut *store);
+        ExternRef::_from_raw(&mut no_gc, raw).context("native extern root cannot be null")?
+    };
+    let bridge = store.transaction_extern_handle(reference)?;
+    Ok(crate::runtime::transaction::NativeExternRoot {
+        owner: store.id(),
+        bridge,
+    })
+}
+
+#[cfg(feature = "transaction-address-offset")]
+fn rooted_extern_word(
+    store: &mut StoreOpaque,
+    root: crate::runtime::transaction::NativeExternRoot,
+) -> Result<u32> {
+    // Check ownership before even refreshing a registry or looking up a handle.
+    ensure!(
+        root.owner == store.id(),
+        "native extern wrapper belongs to another Store"
+    );
+    store.direct_extern_native_raw(root.bridge)
 }
 
 fn stage_transaction_global_snapshot(
@@ -3294,13 +3698,38 @@ fn stage_transaction_global_snapshot(
                 ExternRef::_from_raw(&mut no_gc, wrapper)
                     .context("transactional external reference is null")?
             };
-            let _ = store.store_opaque_mut().transaction_extern_handle(rooted)?;
-            match transaction_externalized_ref_raw(store.store_opaque(), wrapper)? {
-                Some(inner) => {
-                    transaction_preserve_tref_result_impl(store.store_opaque_mut(), inner)?;
-                    GlobalSnapshot::ExternalizedRef { wrapper, inner }
+            let bridge = store.store_opaque_mut().transaction_extern_handle(rooted)?;
+            let inner = transaction_externalized_ref_raw(store.store_opaque(), wrapper)?;
+            if let Some(inner) = inner {
+                transaction_preserve_tref_result_impl(store.store_opaque_mut(), inner)?;
+            }
+            #[cfg(feature = "transaction-address-offset")]
+            {
+                if inner.is_none()
+                    && store.instance(instance).env_module().tglobals[global_index].persistent
+                {
+                    let abi = ObjectValueAbi::from_live_parts(
+                        OBJECT_VALUE_ABI_TAG_REF,
+                        u64::from(wrapper),
+                        OBJECT_VALUE_ABI_LIVE_REF_KIND_EXTERN,
+                    )?;
+                    object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
                 }
-                None => GlobalSnapshot::GcRef(wrapper),
+                GlobalSnapshot::RootedExtern {
+                    wrapper: crate::runtime::transaction::NativeExternRoot {
+                        owner: store.store_opaque().id(),
+                        bridge,
+                    },
+                    inner,
+                }
+            }
+            #[cfg(not(feature = "transaction-address-offset"))]
+            {
+                let _ = bridge;
+                match inner {
+                    Some(inner) => GlobalSnapshot::ExternalizedRef { wrapper, inner },
+                    None => GlobalSnapshot::GcRef(wrapper),
+                }
             }
         };
         store
@@ -3569,34 +3998,69 @@ fn global_snapshot_from_tag(tag: u32, value: u64) -> Result<GlobalSnapshot> {
     }
 }
 
-#[cfg(feature = "transaction-mvcc")]
+#[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
 fn materialize_transaction_global_snapshot(
     store: &mut StoreOpaque,
     snapshot: GlobalSnapshot,
 ) -> Result<GlobalSnapshot> {
     #[cfg(feature = "transaction-address-offset")]
-    if let GlobalSnapshot::NativeExternRef(identity) = snapshot {
-        return Ok(GlobalSnapshot::GcRef(
-            store.direct_extern_native_for_durable_identity(identity)?,
-        ));
-    }
-    let (object, wrapper) = match snapshot {
-        GlobalSnapshot::PersistentObjectRef(object) => (object, None),
-        GlobalSnapshot::ExternalizedObjectRef { wrapper, inner } => (inner, Some(wrapper)),
-        other => return Ok(other),
+    let snapshot = match snapshot {
+        #[cfg(feature = "transaction-mvcc")]
+        GlobalSnapshot::SelectedExternRef(identity) => {
+            store.direct_extern_native_for_durable_identity(identity)?;
+            return Ok(GlobalSnapshot::TxnRef(
+                store.direct_extern_for_durable_identity(identity)?,
+            ));
+        }
+
+        GlobalSnapshot::RootedExtern { wrapper, inner } => {
+            let raw = rooted_extern_word(store, wrapper)?;
+            return Ok(match inner {
+                Some(inner) => GlobalSnapshot::ExternalizedRef {
+                    wrapper: raw,
+                    inner,
+                },
+                None => GlobalSnapshot::GcRef(raw),
+            });
+        }
+        #[cfg(feature = "transaction-mvcc")]
+        GlobalSnapshot::ExternalizedObjectRoot { wrapper, inner } => {
+            let raw = rooted_extern_word(store, wrapper)?;
+            GlobalSnapshot::ExternalizedObjectRef {
+                wrapper: raw,
+                inner,
+            }
+        }
+        other => other,
     };
-    let raw = transaction_snapshot_raw_from_object_value(
-        store,
-        ObjectValue::Ref(Some(object)),
-        "MVCC transactional global object reference",
-    )?;
-    Ok(match wrapper {
-        Some(wrapper) => GlobalSnapshot::ExternalizedRef {
-            wrapper,
-            inner: raw,
-        },
-        None => GlobalSnapshot::TxnRef(raw),
-    })
+    #[cfg(feature = "transaction-mvcc")]
+    {
+        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        if let GlobalSnapshot::NativeExternRef(identity) = snapshot {
+            return Ok(GlobalSnapshot::GcRef(
+                store.direct_extern_native_for_durable_identity(identity)?,
+            ));
+        }
+        let (object, wrapper) = match snapshot {
+            GlobalSnapshot::PersistentObjectRef(object) => (object, None),
+            GlobalSnapshot::ExternalizedObjectRef { wrapper, inner } => (inner, Some(wrapper)),
+            other => return Ok(other),
+        };
+        let raw = transaction_snapshot_raw_from_object_value(
+            store,
+            ObjectValue::Ref(Some(object)),
+            "MVCC transactional global object reference",
+        )?;
+        Ok(match wrapper {
+            Some(wrapper) => GlobalSnapshot::ExternalizedRef {
+                wrapper,
+                inner: raw,
+            },
+            None => GlobalSnapshot::TxnRef(raw),
+        })
+    }
+    #[cfg(not(feature = "transaction-mvcc"))]
+    Ok(snapshot)
 }
 
 fn live_transaction_global_snapshot_for_read(
@@ -3604,7 +4068,7 @@ fn live_transaction_global_snapshot_for_read(
     snapshot: GlobalSnapshot,
     wasm_ty: WasmValType,
 ) -> Result<GlobalSnapshot> {
-    #[cfg(feature = "transaction-mvcc")]
+    #[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
     let snapshot = materialize_transaction_global_snapshot(store.store_opaque_mut(), snapshot)?;
     if let WasmValType::Ref(ref_ty) = wasm_ty
         && ref_ty.is_transactional_ref()
@@ -3756,12 +4220,20 @@ fn write_global_snapshot(
                 let value = VMGcRef::from_raw_u32(value);
                 global.write_gc_ref(store, value.as_ref())?;
             }
+            #[cfg(feature = "transaction-address-offset")]
+            GlobalSnapshot::RootedExtern { .. } => {
+                bail!("native extern root requires live materialization")
+            }
+            #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+            GlobalSnapshot::ExternalizedObjectRoot { .. } => {
+                bail!("native extern root requires live materialization")
+            }
             GlobalSnapshot::ExternalizedRef { wrapper, .. } => {
                 let value = VMGcRef::from_raw_u32(wrapper);
                 global.write_gc_ref(store, value.as_ref())?;
             }
             #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
-            GlobalSnapshot::NativeExternRef(_) => {
+            GlobalSnapshot::NativeExternRef(_) | GlobalSnapshot::SelectedExternRef(_) => {
                 bail!("native extern snapshot requires live materialization")
             }
             GlobalSnapshot::FuncRef(value) => {
@@ -3783,7 +4255,7 @@ fn write_transaction_global_snapshot(
     wasm_ty: WasmValType,
     value: GlobalSnapshot,
 ) -> Result<()> {
-    #[cfg(feature = "transaction-mvcc")]
+    #[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
     let value = materialize_transaction_global_snapshot(store, value)?;
     ensure_global_snapshot_type(value, wasm_ty)?;
     write_global_snapshot(store, global, value)
@@ -3799,7 +4271,19 @@ fn ensure_global_snapshot_type(value: GlobalSnapshot, ty: WasmValType) -> Result
         (GlobalSnapshot::FuncRef(_), WasmValType::Ref(ref_ty)) => {
             matches!(ref_ty.heap_type.top(), WasmHeapTopType::Func)
         }
+        #[cfg(feature = "transaction-address-offset")]
+        (GlobalSnapshot::RootedExtern { .. }, WasmValType::Ref(ref_ty)) => {
+            ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Extern
+        }
+        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        (GlobalSnapshot::ExternalizedObjectRoot { .. }, WasmValType::Ref(ref_ty)) => {
+            ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Extern
+        }
         (GlobalSnapshot::TxnRef(_), WasmValType::Ref(ref_ty)) => {
+            ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Any
+        }
+        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        (GlobalSnapshot::SelectedExternRef(_), WasmValType::Ref(ref_ty)) => {
             ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Any
         }
         #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
@@ -3834,13 +4318,21 @@ fn ensure_global_snapshot_type(value: GlobalSnapshot, ty: WasmValType) -> Result
 
 fn global_snapshot_bytes(value: GlobalSnapshot) -> Result<Vec<u8>> {
     Ok(match value {
+        #[cfg(feature = "transaction-address-offset")]
+        GlobalSnapshot::RootedExtern { .. } => {
+            bail!("native extern root requires live materialization")
+        }
+        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        GlobalSnapshot::ExternalizedObjectRoot { .. } => {
+            bail!("native extern root requires live materialization")
+        }
         GlobalSnapshot::I32(value) => value.to_ne_bytes().to_vec(),
         GlobalSnapshot::I64(value) => value.to_ne_bytes().to_vec(),
         GlobalSnapshot::F32(value) => value.to_ne_bytes().to_vec(),
         GlobalSnapshot::F64(value) => value.to_ne_bytes().to_vec(),
         GlobalSnapshot::V128(value) => value.to_vec(),
         #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
-        GlobalSnapshot::NativeExternRef(_) => {
+        GlobalSnapshot::NativeExternRef(_) | GlobalSnapshot::SelectedExternRef(_) => {
             bail!("native extern snapshot requires live materialization")
         }
         GlobalSnapshot::GcRef(value) => value.to_ne_bytes().to_vec(),
@@ -4423,15 +4915,32 @@ fn normalize_persistent_table_snapshot(
     };
     #[cfg(feature = "transaction-address-offset")]
     {
-        // Exact transactional externs keep native 32-bit GC slots. Never
-        // classify their words as selected direct/volatile object references.
-        let abi = ObjectValueAbi::from_live_parts(
-            OBJECT_VALUE_ABI_TAG_REF,
-            u64::from(gc_ref),
-            OBJECT_VALUE_ABI_LIVE_REF_KIND_EXTERN,
-        )?;
-        object_value_from_persistent_slot_abi(store, abi)?;
-        return Ok(snapshot);
+        if gc_ref == 0 {
+            return Ok(snapshot);
+        }
+        let inner = transaction_externalized_ref_raw(store, gc_ref)?;
+        if let Some(inner) = inner {
+            transaction_preserve_tref_result_impl(store, inner)?;
+        } else {
+            let abi = ObjectValueAbi::from_live_parts(
+                OBJECT_VALUE_ABI_TAG_REF,
+                u64::from(gc_ref),
+                OBJECT_VALUE_ABI_LIVE_REF_KIND_EXTERN,
+            )?;
+            object_value_from_persistent_slot_abi(store, abi)?;
+        }
+        let reference = {
+            let mut no_gc = AutoAssertNoGc::new(&mut *store);
+            ExternRef::_from_raw(&mut no_gc, gc_ref).context("native extern table root is null")?
+        };
+        let bridge = store.transaction_extern_handle(reference)?;
+        return Ok(TableElementSnapshot::RootedExtern {
+            wrapper: crate::runtime::transaction::NativeExternRoot {
+                owner: store.id(),
+                bridge,
+            },
+            inner,
+        });
     }
     #[cfg(not(feature = "transaction-address-offset"))]
     {
@@ -4550,39 +5059,75 @@ fn transaction_snapshot_raw_from_object_value(
     }
 }
 
-#[cfg(feature = "transaction-mvcc")]
+#[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
 fn materialize_transaction_table_snapshot(
     store: &mut StoreOpaque,
     snapshot: TableElementSnapshot,
 ) -> Result<TableElementSnapshot> {
     #[cfg(feature = "transaction-address-offset")]
-    if let TableElementSnapshot::NativeExternRef(identity) = snapshot {
-        return Ok(TableElementSnapshot::GcRef(
-            store.direct_extern_native_for_durable_identity(identity)?,
-        ));
-    }
-    let TableElementSnapshot::PersistentObjectRef(object) = snapshot else {
-        return Ok(snapshot);
+    let snapshot = match snapshot {
+        #[cfg(feature = "transaction-mvcc")]
+        TableElementSnapshot::SelectedExternRef(identity) => {
+            store.direct_extern_native_for_durable_identity(identity)?;
+            return Ok(TableElementSnapshot::TxnRef(
+                store.direct_extern_for_durable_identity(identity)?,
+            ));
+        }
+
+        TableElementSnapshot::RootedExtern { wrapper, .. } => {
+            return Ok(TableElementSnapshot::GcRef(rooted_extern_word(
+                store, wrapper,
+            )?));
+        }
+        #[cfg(feature = "transaction-mvcc")]
+        TableElementSnapshot::ExternalizedObjectRoot { wrapper, .. } => {
+            return Ok(TableElementSnapshot::GcRef(rooted_extern_word(
+                store, wrapper,
+            )?));
+        }
+        other => other,
     };
-    let raw = transaction_snapshot_raw_from_object_value(
-        store,
-        ObjectValue::Ref(Some(object)),
-        "MVCC transactional table object reference",
-    )?;
-    #[cfg(feature = "transaction-address-offset")]
+    #[cfg(feature = "transaction-mvcc")]
     {
-        Ok(TableElementSnapshot::TxnRef(raw))
+        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        if let TableElementSnapshot::NativeExternRef(identity) = snapshot {
+            return Ok(TableElementSnapshot::GcRef(
+                store.direct_extern_native_for_durable_identity(identity)?,
+            ));
+        }
+        let TableElementSnapshot::PersistentObjectRef(object) = snapshot else {
+            return Ok(snapshot);
+        };
+        let raw = transaction_snapshot_raw_from_object_value(
+            store,
+            ObjectValue::Ref(Some(object)),
+            "MVCC transactional table object reference",
+        )?;
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            Ok(TableElementSnapshot::TxnRef(raw))
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        {
+            Ok(TableElementSnapshot::GcRef(raw))
+        }
     }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    {
-        Ok(TableElementSnapshot::GcRef(raw))
-    }
+    #[cfg(not(feature = "transaction-mvcc"))]
+    Ok(snapshot)
 }
 
 fn table_element_snapshot_to_raw(value: TableElementSnapshot) -> *mut u8 {
     match value {
+        #[cfg(feature = "transaction-address-offset")]
+        TableElementSnapshot::RootedExtern { .. } => {
+            unreachable!("native extern root requires materialization")
+        }
         #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
-        TableElementSnapshot::NativeExternRef(_) => {
+        TableElementSnapshot::ExternalizedObjectRoot { .. } => {
+            unreachable!("native extern root requires materialization")
+        }
+        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        TableElementSnapshot::NativeExternRef(_) | TableElementSnapshot::SelectedExternRef(_) => {
             unreachable!("native extern snapshot requires live materialization")
         }
         TableElementSnapshot::FuncRef(value) => core::ptr::with_exposed_provenance_mut(value),
@@ -4603,7 +5148,7 @@ fn live_transaction_table_snapshot_for_read(
     store: &mut dyn VMStore,
     snapshot: TableElementSnapshot,
 ) -> Result<TableElementSnapshot> {
-    #[cfg(feature = "transaction-mvcc")]
+    #[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
     let snapshot = materialize_transaction_table_snapshot(store.store_opaque_mut(), snapshot)?;
     if let TableElementSnapshot::TxnRef(raw) = snapshot {
         transaction_snapshot_value(store.store_opaque_mut(), raw)?;
@@ -4670,7 +5215,7 @@ fn write_table_element_snapshot(
     index: u64,
     value: TableElementSnapshot,
 ) -> Result<()> {
-    #[cfg(feature = "transaction-mvcc")]
+    #[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
     let value = materialize_transaction_table_snapshot(store.store_opaque_mut(), value)?;
     ensure_defined_table_index_in_bounds(store, instance, table, index)?;
     let table_index = DefinedTableIndex::from_u32(table);
@@ -8544,6 +9089,40 @@ fn breakpoint(store: &mut dyn VMStore, _instance: InstanceId) -> Result<()> {
     Ok(())
 }
 
+#[cfg(all(
+    test,
+    feature = "transaction-mvcc",
+    feature = "transaction-address-offset",
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat",
+    unix
+))]
+#[path = "libcalls/commit_retry_tests.rs"]
+mod commit_retry_tests;
+
+#[cfg(all(
+    test,
+    feature = "transaction-address-offset",
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat",
+    unix
+))]
+#[path = "libcalls/staged_extern_tests.rs"]
+mod staged_extern_tests;
+
+#[cfg(all(
+    test,
+    feature = "transaction-address-offset",
+    feature = "transaction-mvcc",
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat"
+))]
+#[path = "libcalls/portable_extern_tests.rs"]
+mod portable_extern_tests;
+
 #[cfg(test)]
 #[path = "libcalls/snapshot_tests.rs"]
 mod snapshot_tests;
@@ -8749,52 +9328,185 @@ mod tests {
         }
     }
 
+    // A physical direct reference needs both the mapped record and the runtime
+    // that owns that mapping. A synthetic winner alone only supplies identity.
+    fn recovered_abi_fixture(
+        root: ObjectId,
+        child: ObjectId,
+    ) -> (tempfile::TempDir, TransactionState, ObjectTable) {
+        use crate::runtime::transaction::TransactionRegionRuntime;
+        use crate::runtime::transaction::persist::{PendingPublication, StreamPublisher, TxDurableLog};
+        use crate::runtime::transaction::type_layout::{
+            PersistentTypeLayout, StructTraceField, TraceSlotKind, TypeLayoutId,
+        };
+        use crate::runtime::vm::PackedGranuleDomain;
+
+        // Durable fields are serialized as tag:u32 + low:u64 + high:u64,
+        // independently of their native scalar/reference width or C padding.
+        const VALUE_BYTES: u32 = 4 + 8 + 8;
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = TransactionRegionRuntime::default();
+        let mut state = TransactionState::default();
+        state.set_shared_region_runtime(Some(runtime.clone()));
+        let mut log = TxDurableLog::create_file_backed_for_execution(
+            &dir.path().join("abi.log"),
+            64,
+            None,
+            runtime.storage_execution_owner().unwrap(),
+        )
+        .unwrap();
+        let mut publications = Vec::new();
+        for (object, id, value, kind) in [
+            (
+                root,
+                101,
+                ObjectValue::Ref(Some(child)),
+                TraceSlotKind::ObjectRef,
+            ),
+            (child, 102, ObjectValue::I32(9), TraceSlotKind::Scalar),
+        ] {
+            log.ensure_type_layout(&PersistentTypeLayout::Struct {
+                id: TypeLayoutId::new(id).unwrap(),
+                fingerprint: 0x6162_6900 + u64::from(id),
+                body_size: VALUE_BYTES,
+                fields: vec![StructTraceField {
+                    field_index: 0,
+                    field_offset: 0,
+                    value_size: VALUE_BYTES,
+                    kind,
+                }],
+            })
+            .unwrap();
+            let bytes = encode_object_record_for_recovery(
+                object.object_index,
+                1,
+                ObjectKind::Struct as u16,
+                id,
+                &ObjectPayload::Struct(vec![value]),
+            )
+            .unwrap();
+            publications.push(
+                PendingPublication::persistent_object(
+                    PackedGranuleDomain::TStruct,
+                    object.object_index,
+                    1,
+                    id,
+                    bytes,
+                )
+                .unwrap(),
+            );
+        }
+        publications
+            .push(PendingPublication::persistent_global_root(0, 1, [Some(root.object_index)]).unwrap());
+        {
+            let target = log.prepare_publication_target(&runtime).unwrap();
+            let segment = runtime.acquire_log_segment().unwrap();
+            let binding = target.bind(&runtime, segment, 1).unwrap().1;
+            let mut sink = log.bound_stream_sink(&binding).unwrap();
+            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 1);
+            let markers = publisher
+                .publish_object_publications_before_commit_with_markers(&publications)
+                .unwrap();
+            publisher
+                .publish_commit_lp(*markers.last().unwrap())
+                .unwrap();
+        }
+        let recovered = log.recover_region_snapshot().unwrap().unwrap();
+        let winners = recovered.materialize_reachable_objects().unwrap();
+        assert_eq!(winners.len(), 2);
+        let mut objects = ObjectTable::default();
+        objects
+            .rebuild_from_mapped_recovered_object_winners(
+                &recovered.type_layouts,
+                &winners,
+                log.cloned_mapped_region_source().unwrap(),
+            )
+            .unwrap();
+        assert_eq!(
+            objects.payload(root).unwrap(),
+            ObjectPayload::Struct(vec![ObjectValue::Ref(Some(child))])
+        );
+        assert_eq!(
+            objects.payload(child).unwrap(),
+            ObjectPayload::Struct(vec![ObjectValue::I32(9)])
+        );
+        state.install_durable_log(log).unwrap();
+        (dir, state, objects)
+    }
+
+    fn selected_volatile_handle(objects: &mut ObjectTable, object: ObjectId) -> TransactionRefBits {
+        let handle = objects
+            .transaction_ref_handle_for_object_id(object)
+            .unwrap();
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            crate::runtime::transaction::direct_address::DirectRef::Volatile(handle)
+                .as_raw()
+                .unwrap()
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        {
+            handle
+        }
+    }
+
+    fn assert_selected_abi_object(
+        state: &TransactionState,
+        objects: &ObjectTable,
+        raw: u64,
+        object: ObjectId,
+    ) {
+        let handle = TransactionRefBits::try_from(raw).unwrap();
+        assert_eq!(
+            state
+                .object_id_for_transaction_ref_handle(objects, handle)
+                .unwrap(),
+            object
+        );
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            use crate::runtime::transaction::direct_address::DirectRef;
+            assert_eq!(core::mem::size_of::<TransactionRefBits>(), 8);
+            match DirectRef::decode(raw).unwrap() {
+                DirectRef::Volatile(_) => assert!(raw > u64::from(u32::MAX)),
+                DirectRef::Persistent(_) => {}
+                _ => panic!("selected ABI did not name an object"),
+            }
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        assert_eq!(
+            objects
+                .object_id_for_transaction_ref_handle(u32::try_from(raw).unwrap())
+                .unwrap(),
+            object
+        );
+    }
+
     #[test]
     fn object_value_abi_roundtrips_transaction_handle_for_large_object_id() {
-        let missing_full_width_object_id = ObjectId {
+        let full_width_object_id = ObjectId {
             object_index: u64::from(u32::MAX) + 1,
         };
         let durable_raw =
             crate::runtime::transaction::PersistentObjectRefRaw::from_optional_object_id(Some(
-                missing_full_width_object_id,
+                full_width_object_id,
             ))
             .unwrap();
         assert!(durable_raw.as_raw() > u64::from(u32::MAX));
 
-        // Sparse full-width object ids are durable-only today because live slots are Vec-backed.
+        // Sparse object identity is independent of live reference width. Keep
+        // the smaller fixture on hosts whose slot indices cannot hold this ID.
         let root = ObjectId { object_index: 41 };
-        let child = ObjectId { object_index: 42 };
-        let mut objects = ObjectTable::default();
-        let recovered_fixture_source =
-            crate::runtime::vm::block_region::new_synthetic_recovered_winner_source_for_test();
-        let recovered_source =
-            crate::runtime::vm::block_region::synthetic_recovered_winner_source_for_test(
-                &recovered_fixture_source,
-            );
-        objects
-            .rebuild_reachable_from_recovery_with_source_for_test(
-                &TypeLayoutRegistry::default(),
-                &[
-                    recovered_struct_winner(
-                        &recovered_fixture_source,
-                        child,
-                        1,
-                        vec![ObjectValue::I32(9)],
-                    ),
-                    recovered_struct_winner(
-                        &recovered_fixture_source,
-                        root,
-                        1,
-                        vec![ObjectValue::Ref(Some(child))],
-                    ),
-                ],
-                &[root.object_index],
-                recovered_source.clone(),
-            )
+        let child = if usize::BITS > 32 {
+            full_width_object_id
+        } else {
+            ObjectId { object_index: 42 }
+        };
+        let (_dir, mut state, mut objects) = recovered_abi_fixture(root, child);
+        let expected_handle = state
+            .transaction_ref_handle_for_object_id_avoiding(&mut objects, child, |_| false)
             .unwrap();
-        let expected_handle = objects.transaction_ref_handle_for_object_id(child).unwrap();
         let mut durable_refs = DurableReferenceRegistry::default();
-        let mut state = TransactionState::default();
 
         let abi = live_transaction_abi_from_object_value(
             &mut durable_refs,
@@ -8807,12 +9519,7 @@ mod tests {
         assert_eq!(tag, OBJECT_VALUE_ABI_TAG_REF);
         assert_eq!(low, u64::from(expected_handle));
         assert_eq!(high, OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT);
-        assert_eq!(
-            objects
-                .object_id_for_transaction_ref_handle(u32::try_from(low).unwrap())
-                .unwrap(),
-            child
-        );
+        assert_selected_abi_object(&state, &objects, low, child);
         assert_eq!(
             object_value_from_transaction_abi(&mut durable_refs, Some(&state), &mut objects, abi)
                 .unwrap(),
@@ -8824,37 +9531,11 @@ mod tests {
     fn object_value_abi_roundtrips_recovered_persistent_object_ref_without_gc_ref() {
         let root = ObjectId { object_index: 41 };
         let child = ObjectId { object_index: 42 };
-        let mut objects = ObjectTable::default();
-        let recovered_fixture_source =
-            crate::runtime::vm::block_region::new_synthetic_recovered_winner_source_for_test();
-        let recovered_source =
-            crate::runtime::vm::block_region::synthetic_recovered_winner_source_for_test(
-                &recovered_fixture_source,
-            );
-        objects
-            .rebuild_reachable_from_recovery_with_source_for_test(
-                &TypeLayoutRegistry::default(),
-                &[
-                    recovered_struct_winner(
-                        &recovered_fixture_source,
-                        child,
-                        1,
-                        vec![ObjectValue::I32(9)],
-                    ),
-                    recovered_struct_winner(
-                        &recovered_fixture_source,
-                        root,
-                        1,
-                        vec![ObjectValue::Ref(Some(child))],
-                    ),
-                ],
-                &[root.object_index],
-                recovered_source.clone(),
-            )
+        let (_dir, mut state, mut objects) = recovered_abi_fixture(root, child);
+        let expected_handle = state
+            .transaction_ref_handle_for_object_id_avoiding(&mut objects, child, |_| false)
             .unwrap();
         let mut durable_refs = DurableReferenceRegistry::default();
-        let expected_handle = objects.transaction_ref_handle_for_object_id(child).unwrap();
-        let mut state = TransactionState::default();
 
         let abi = live_transaction_abi_from_object_value(
             &mut durable_refs,
@@ -8867,12 +9548,22 @@ mod tests {
         assert_eq!(tag, OBJECT_VALUE_ABI_TAG_REF);
         assert_eq!(low, u64::from(expected_handle));
         assert_eq!(high, OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT);
-        assert_eq!(
-            objects
-                .object_id_for_transaction_ref_handle(u32::try_from(low).unwrap())
-                .unwrap(),
-            child
-        );
+        assert_selected_abi_object(&state, &objects, low, child);
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            let error = object_value_from_transaction_abi(
+                &mut durable_refs,
+                None,
+                &mut objects,
+                abi,
+            )
+            .expect_err("physical refs require the admitting transaction runtime");
+            assert!(
+                error
+                    .to_string()
+                    .contains("direct persistent reference requires an attached transaction state")
+            );
+        }
         assert_eq!(
             object_value_from_transaction_abi(&mut durable_refs, Some(&state), &mut objects, abi)
                 .unwrap(),
@@ -8927,9 +9618,17 @@ mod tests {
         .unwrap();
         let mut durable_refs = DurableReferenceRegistry::default();
         let mut objects = ObjectTable::default();
-
-        let error = object_value_from_transaction_abi(&mut durable_refs, None, &mut objects, abi)
-            .expect_err("explicit persistent object refs must not fall back to i31");
+        let state = TransactionState::default();
+        let error =
+            object_value_from_transaction_abi(&mut durable_refs, Some(&state), &mut objects, abi)
+                .expect_err("explicit persistent object refs must not fall back to i31");
+        #[cfg(feature = "transaction-address-offset")]
+        assert!(
+            error
+                .to_string()
+                .contains("transaction reference does not name an object")
+        );
+        #[cfg(not(feature = "transaction-address-offset"))]
         assert!(
             error
                 .to_string()
@@ -8947,9 +9646,17 @@ mod tests {
         .unwrap();
         let mut durable_refs = DurableReferenceRegistry::default();
         let mut objects = ObjectTable::default();
-
-        let error = object_value_from_transaction_abi(&mut durable_refs, None, &mut objects, abi)
-            .expect_err("explicit persistent object refs must not decode null raw refs");
+        let state = TransactionState::default();
+        let error =
+            object_value_from_transaction_abi(&mut durable_refs, Some(&state), &mut objects, abi)
+                .expect_err("explicit persistent object refs must not decode null raw refs");
+        #[cfg(feature = "transaction-address-offset")]
+        assert!(
+            error
+                .to_string()
+                .contains("transaction reference does not name an object")
+        );
+        #[cfg(not(feature = "transaction-address-offset"))]
         assert!(
             error
                 .to_string()
@@ -8981,9 +9688,7 @@ mod tests {
             )
             .unwrap();
         let mut durable_refs = DurableReferenceRegistry::default();
-        let handle = objects
-            .transaction_ref_handle_for_object_id(object)
-            .unwrap();
+        let handle = selected_volatile_handle(&mut objects, object);
         let raw = u64::from(handle);
         assert!(!ObjectTable::is_raw_i31_ref(raw));
 
@@ -9032,12 +9737,11 @@ mod tests {
         let handle_object = objects
             .allocate_persistent_struct_for_gc_ref(0x716, vec![ObjectValue::I32(2)])
             .unwrap();
-        let handle = objects
-            .transaction_ref_handle_for_object_id(handle_object)
-            .unwrap();
+        let handle = selected_volatile_handle(&mut objects, handle_object);
         let mut durable_refs = DurableReferenceRegistry::default();
 
-        assert_ne!(handle, gc_raw);
+        assert_ne!(u64::from(handle), u64::from(gc_raw));
+        #[cfg(not(feature = "transaction-address-offset"))]
         assert_eq!(
             live_ref_value_from_raw(
                 &mut durable_refs,
@@ -9049,6 +9753,24 @@ mod tests {
             .unwrap(),
             ObjectValue::Ref(Some(gc_object))
         );
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            // A native GC bridge's old u32 raw is not a selected direct word,
+            // even if its bridge entry and object are both still present.
+            assert_eq!(
+                objects.object_id_for_live_gc_ref_bridge(gc_raw).unwrap(),
+                gc_object
+            );
+            let error = live_ref_value_from_raw(
+                &mut durable_refs,
+                None,
+                &mut objects,
+                OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
+                u64::from(gc_raw),
+            )
+            .unwrap_err();
+            assert!(error.to_string().contains("invalid direct handle tag"));
+        }
         assert_eq!(
             live_ref_value_from_raw(
                 &mut durable_refs,
@@ -9091,12 +9813,16 @@ mod tests {
         assert_eq!(tag, OBJECT_VALUE_ABI_TAG_REF);
         assert_ne!(low, u64::from(reserved_raw));
         assert_eq!(high, OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT);
-        assert_eq!(
-            objects
-                .object_id_for_transaction_ref_handle(u32::try_from(low).unwrap())
-                .unwrap(),
-            object
-        );
+        assert_selected_abi_object(&state, &objects, low, object);
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            let crate::runtime::transaction::direct_address::DirectRef::Volatile(handle) =
+                crate::runtime::transaction::direct_address::DirectRef::decode(low).unwrap()
+            else {
+                panic!("owned fixture needs a volatile direct handle")
+            };
+            assert_ne!(handle, reserved_raw);
+        }
     }
 
     #[test]
@@ -9172,6 +9898,9 @@ mod tests {
             u64::from(handle),
         )
         .unwrap_err();
+        #[cfg(feature = "transaction-address-offset")]
+        assert!(error.to_string().contains("invalid direct handle tag"));
+        #[cfg(not(feature = "transaction-address-offset"))]
         assert!(error.to_string().contains(
             "live reference raw collides with multiple transaction reference namespaces"
         ));
@@ -9189,6 +9918,21 @@ mod tests {
                 .to_string()
                 .contains("live external reference raw collides with transaction object handle")
         );
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            let selected = selected_volatile_handle(&mut objects, object);
+            assert_eq!(
+                live_ref_value_from_raw(
+                    &mut durable_refs,
+                    None,
+                    &mut objects,
+                    OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
+                    selected,
+                )
+                .unwrap(),
+                ObjectValue::Ref(Some(object))
+            );
+        }
     }
 
     #[test]
@@ -9406,9 +10150,7 @@ mod tests {
             )
             .unwrap();
         let mut durable_refs = DurableReferenceRegistry::default();
-        let handle = objects
-            .transaction_ref_handle_for_object_id(object)
-            .unwrap();
+        let handle = selected_volatile_handle(&mut objects, object);
 
         let err = live_ref_value_from_raw(
             &mut durable_refs,
@@ -9418,6 +10160,13 @@ mod tests {
             gc_raw,
         )
         .unwrap_err();
+        #[cfg(feature = "transaction-address-offset")]
+        assert!(
+            err.to_string()
+                .contains("direct persistent reference requires attached transaction state"),
+            "{err:?}"
+        );
+        #[cfg(not(feature = "transaction-address-offset"))]
         assert!(
             err.to_string()
                 .contains("unknown transactional object GC ref"),

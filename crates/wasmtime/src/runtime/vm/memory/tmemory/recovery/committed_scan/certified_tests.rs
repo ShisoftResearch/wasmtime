@@ -591,3 +591,5 @@ fn raw_classifier_starts_after_exact_certified_boundary_and_rejects_corruption()
         .unwrap_err();
     assert!(format!("{error:#}").contains("corrupt committed scan log entry"));
 }
+
+mod ranged_tests;

@@ -197,6 +197,21 @@ impl GcCopyCertificate {
     }
 }
 
+/// Construct a selected-format fixture from a known-valid copy template.
+/// Offsets discard the template's copy/predecessor fields and use the original
+/// source. Apply faults AFTER this constructor; never wrap a malformed input
+/// or a successor whose rejection is under test.
+#[cfg(test)]
+pub(crate) fn selected_certificate_for_test(mut copy: GcCopyCertificate) -> GcCopyCertificate {
+    if cfg!(feature = "transaction-address-offset") {
+        copy.predecessor_serial = 0;
+        copy.expected = copy.origin.initial;
+        copy.replacement = copy.origin.initial;
+    }
+    copy.validate().unwrap();
+    copy
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,7 +231,7 @@ mod tests {
             layout: 19,
             checksum: 1234,
         };
-        GcCopyCertificate {
+        selected_certificate_for_test(GcCopyCertificate {
             serial: 1,
             epoch: 5,
             predecessor_serial: 0,
@@ -237,14 +252,14 @@ mod tests {
                 block: 20,
                 ..initial
             },
-        }
+        })
     }
 
     #[test]
     fn gc_certificate_preserves_canonical_origin_across_moves() {
         let first = certificate();
         let first_bytes = first.encode().unwrap();
-        assert_eq!(&first_bytes[..8], b"GCRL2\0\0\0");
+        assert_eq!(&first_bytes[..5], GcCopyCertificate::MAGIC);
         assert_eq!(&first_bytes[64..72], &11u64.to_le_bytes());
         assert_eq!(GcCopyCertificate::decode(&first_bytes).unwrap(), first);
         let second = GcCopyCertificate {
@@ -258,6 +273,12 @@ mod tests {
             },
             ..first
         };
+        if cfg!(feature = "transaction-address-offset") {
+            assert!(second.encode().unwrap_err().to_string().contains("GCIP1"));
+            assert_eq!(GcCopyCertificate::decode(&first_bytes).unwrap(), first);
+            assert_eq!(first.origin.initial, first.replacement);
+            return;
+        }
         let decoded = GcCopyCertificate::decode(&second.encode().unwrap()).unwrap();
         assert_eq!(decoded.origin, first.origin);
         assert_eq!(decoded.expected, first.replacement);
@@ -280,7 +301,13 @@ mod tests {
             assert!(GcCopyCertificate::decode(&bad).is_err(), "offset {at}");
         }
         let mut old_magic = bytes;
-        old_magic[4] = b'1';
+        old_magic[..5].copy_from_slice(if cfg!(feature = "transaction-address-offset") {
+            b"GCRL2"
+        } else {
+            b"GCIP1"
+        });
+        assert!(GcCopyCertificate::decode(&old_magic).is_err());
+        old_magic[..5].copy_from_slice(b"GCRL1");
         assert!(GcCopyCertificate::decode(&old_magic).is_err());
         assert!(GcCopyCertificate::decode(&[0; 136]).is_err());
     }
@@ -320,7 +347,14 @@ mod tests {
         v.origin.initial.block += 1;
         variants.push(v);
         let mut v = valid;
-        v.replacement = v.expected;
+        v.replacement = if cfg!(feature = "transaction-address-offset") {
+            GcObjectRecordRef {
+                block: v.expected.block + 1,
+                ..v.expected
+            }
+        } else {
+            v.expected
+        };
         variants.push(v);
         let mut v = valid;
         v.replacement.version += 1;
@@ -399,7 +433,12 @@ mod tests {
             ..second
         });
         for (index, bad) in variants.into_iter().enumerate() {
-            // Every frame is independently valid. Only the group is invalid.
+            // A nonzero region is itself invalid GCIP1, before group admission.
+            if cfg!(feature = "transaction-address-offset") && bad.expected.region != 0 {
+                assert!(bad.encode().is_err());
+                continue;
+            }
+            // All remaining frames are independently valid; only the group fails.
             let mut bytes = second.encode().unwrap().to_vec();
             bytes.extend_from_slice(&bad.encode().unwrap());
             assert!(

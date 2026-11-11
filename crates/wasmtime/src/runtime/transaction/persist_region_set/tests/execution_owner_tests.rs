@@ -5,9 +5,7 @@
 
 use super::super::*;
 use super::*;
-use crate::runtime::transaction::persist::{
-    TxDurableLog, encode_data_record, shared_allocator_lock_for_storage,
-};
+use crate::runtime::transaction::persist::{TxDurableLog, shared_allocator_lock_for_storage};
 use crate::runtime::transaction::region_runtime::SourceKey;
 use crate::runtime::transaction::{TransactionConfig, TransactionRegionRuntime};
 use crate::runtime::vm::block_region::{
@@ -33,47 +31,31 @@ impl ExecutionFiles {
         let hard_link = directory.path().join("same-inode");
         let cloned = directory.path().join("copied-incarnation");
         let source = {
-            let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 32)?;
+            let mut log = TxDurableLog::create_file_backed(&path, 32)?;
             let layout = test_layout();
-            region.append_type_layout_metadata(&layout)?;
+            log.ensure_type_layout(&layout)?;
             let values = [
                 test_publication_with(41, 7, layout.id().get(), 99),
                 PendingPublication::persistent_global_root(0, 1, [Some(41)])?,
             ];
-            let data = region.stream_cursor(0x4000_0007);
-            let log = region.stream_cursor(7);
-            let mut source = None;
-            for (ordinal, value) in values.iter().enumerate() {
-                let bytes = encode_data_record(value)?;
-                let at = region.append_data_record(data, &bytes)?;
-                let meta = region.block_meta(at.chunk_start_block)?;
-                if source.is_none() {
-                    let inc = region.storage_incarnation()?;
-                    source = Some(SourceKey {
-                        incarnation_high: inc.high,
-                        incarnation_low: inc.low,
-                        region: 0,
-                        chunk: at.chunk_start_block,
-                        span_blocks: meta.chunk_blocks,
-                        generation: meta.generation,
-                    });
-                }
-                region.flush_data_chunk(at.chunk_start_block)?;
-                region.fence()?;
-                let final_bit = u32::from(ordinal + 1 == values.len());
-                let mut entry = TxLogEntry::new(
-                    value.logical_id,
-                    value.version,
-                    (11 << 1) | final_bit,
-                    at.data_block,
-                    at.data_offset,
-                );
-                entry.set_data_block_generation(meta.generation)?;
-                entry.seal_crc32();
-                let block = region.append_log_entry(log, entry)?;
-                region.flush_log_block(block)?;
-                region.fence()?;
-            }
+            let mut fixture =
+                crate::runtime::transaction::persist::test_support::PublicationFixture::default();
+            let markers = crate::runtime::transaction::persist::test_support::publish_bound_publications_for_test(
+                &mut log, &mut fixture, 11, &values,
+            )?;
+            let first = markers[0];
+            drop(log);
+            let region = FileBackedMemoryBlockRegion::open_for_test(&path)?;
+            let meta = region.block_meta(first.chunk_start_block)?;
+            let inc = region.storage_incarnation()?;
+            let source = Some(SourceKey {
+                incarnation_high: inc.high,
+                incarnation_low: inc.low,
+                region: 0,
+                chunk: first.chunk_start_block,
+                span_blocks: meta.chunk_blocks,
+                generation: meta.generation,
+            });
             let source = source.context("fixture did not publish object data")?;
             source.validate()?;
             source
@@ -131,6 +113,16 @@ fn materialize_fixture(
     assert_eq!(live.len(), 1);
     assert_eq!((live[0].object_id, live[0].version), (41, 7));
     let expected = test_publication_with(41, 7, test_layout().id().get(), 99);
+    // A scalar direct record has the same body and the native DIRECT header bit.
+    #[cfg(feature = "transaction-address-offset")]
+    let expected = {
+        let mut expected = expected;
+        let mut header =
+            crate::runtime::transaction::TxObjectHeader::read_from_prefix(&expected.payload)?;
+        header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG;
+        expected.payload[..core::mem::size_of_val(&header)].copy_from_slice(&header.as_bytes());
+        expected
+    };
     live[0].with_source_record_bytes(source, &mut |bytes| {
         assert_eq!(bytes, expected.payload.as_slice());
         Ok(())

@@ -179,7 +179,7 @@ impl ControlSealCursor {
             }
             return Ok(false);
         }
-        let metadata = self.attempts.as_ref().unwrap();
+        let metadata = Arc::clone(self.attempts.as_ref().unwrap());
         let inc = view.storage_incarnation()?;
         ensure!(
             metadata.scope()
@@ -203,31 +203,79 @@ impl ControlSealCursor {
             };
             located.validate(view)?;
             self.ordinal += 1;
-            let seal = ControlSeal {
-                region,
-                position: located.position,
-                entry: located.entry,
-            };
-            let txid = seal.entry.tx_meta >> 1;
-            if seal.entry.tx_meta & 1 == 0 {
-                self.pending_txid = Some(txid);
-                continue;
-            }
-            ensure!(
-                self.pending_txid != Some(txid),
-                "control seal must commit a singleton transaction"
-            );
-            self.pending_txid = None;
-            if let Some(previous) = self.seals.get(&seal.serial()) {
-                ensure!(
-                    *previous == seal,
-                    "conflicting committed control seal serial"
-                );
-            } else {
-                self.seals.insert(seal.serial(), seal);
-            }
+            self.reduce(*located, region)?;
         }
         Ok(self.done)
+    }
+    /// Reduce the complete immutable attempt observation under the outer
+    /// preparation stamp/source pin. No physical reads or partial authority.
+    pub(crate) fn step_authenticated(&mut self, region: u32, work: usize) -> Result<bool> {
+        ensure!(!self.poisoned, "control seal discovery requires restart");
+        let result = (|| {
+            let metadata = self.attempts.as_ref().context("control attempts missing")?;
+            ensure!(
+                metadata.scope().region == region,
+                "control seal discovery storage scope changed"
+            );
+            for _ in 0..work {
+                if self.done {
+                    break;
+                }
+                let located = self
+                    .attempts
+                    .as_ref()
+                    .unwrap()
+                    .entries(attempts::AttemptStream::Control)
+                    .get(self.ordinal)
+                    .copied();
+                let Some(located) = located else {
+                    self.done = true;
+                    break;
+                };
+                self.ordinal += 1;
+                self.reduce(located, region)?;
+            }
+            Ok(self.done)
+        })();
+        if result.is_err() {
+            self.poisoned = true;
+        }
+        result
+    }
+    fn reduce(&mut self, located: attempts::AttemptEntry, region: u32) -> Result<()> {
+        let seal = ControlSeal {
+            region,
+            position: located.position,
+            entry: located.entry,
+        };
+        let txid = seal.entry.tx_meta >> 1;
+        if seal.entry.tx_meta & 1 == 0 {
+            self.pending_txid = Some(txid);
+            return Ok(());
+        }
+        ensure!(
+            self.pending_txid != Some(txid),
+            "control seal must commit a singleton transaction"
+        );
+        self.pending_txid = None;
+        if let Some(previous) = self.seals.get(&seal.serial()) {
+            ensure!(
+                *previous == seal,
+                "conflicting committed control seal serial"
+            );
+        } else {
+            self.seals.insert(seal.serial(), seal);
+        }
+        Ok(())
+    }
+    /// Destructive bounded cleanup after the caller has saved latest(). No
+    /// subsequent selection query may use this reduced scratch collection.
+    pub(crate) fn discard_one(&mut self) -> Result<bool> {
+        ensure!(
+            self.done && !self.poisoned,
+            "control seal cleanup before completion"
+        );
+        Ok(self.seals.pop_first().is_some())
     }
     pub(crate) fn attempt_metadata(&self) -> Result<Arc<attempts::ControlAttemptMetadata>> {
         ensure!(

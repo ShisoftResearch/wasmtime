@@ -103,7 +103,8 @@ impl StoreOpaque {
         report.copied_bytes += copied_bytes;
         report.control_finalize_nanos +=
             u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
-        report.epoch = if tracing { trace_epoch } else { epoch };
+        // Public progress keeps the trace cycle; movement has separate authority.
+        report.epoch = trace_epoch;
         report.complete = !tracing;
         report.transactions_allowed = !tracing;
         Ok(())

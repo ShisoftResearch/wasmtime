@@ -140,15 +140,14 @@ mod tests {
             payload,
         )
         .unwrap();
-        let marker = {
-            let mut sink = log.stream_sink(7);
-            let mut publisher = StreamPublisher::new(&mut sink, 7, 8);
-            let marker = publisher
-                .publish_object_publication_before_commit(&publication)
-                .unwrap();
-            publisher.publish_commit_lp(marker).unwrap();
-            marker
-        };
+        let marker =
+            crate::runtime::transaction::persist::test_support::publish_raw_publications_for_test(
+                &mut log,
+                7,
+                8,
+                &[publication],
+            )
+            .unwrap()[0];
         let source = log
             .describe_gc_object_source(PersistentRecoveredRecordLocation {
                 object_id: ObjectId { object_index: 42 },
@@ -166,9 +165,13 @@ mod tests {
         let origin = origins[0][&(42, 1)]
             .bind(source, PackedGranuleDomain::TStruct as u32)
             .unwrap();
-        let mut copy = begin_copy(&mut log, source);
-        while !log.gc_copy_object_step(&mut copy, 32).unwrap() {}
-        let (replacement, _) = finish_copy(&mut log, &mut copy);
+        let replacement = if cfg!(feature = "transaction-address-offset") {
+            source
+        } else {
+            let mut copy = begin_copy(&mut log, source);
+            while !log.gc_copy_object_step(&mut copy, 32).unwrap() {}
+            finish_copy(&mut log, &mut copy).0
+        };
         let certificate = GcCopyCertificate {
             serial: u64::from(u32::MAX) + 17,
             epoch: 9,
@@ -208,6 +211,17 @@ mod tests {
                 .origin,
             first.origin
         );
+        if cfg!(feature = "transaction-address-offset") {
+            super::super::tests::assert_copy_refused_without_effects(&mut log, first.expected);
+            drop(log);
+            let reopened = TxDurableLog::open_file_backed(&path).unwrap();
+            assert!(captured(&reopened).is_empty());
+            assert_eq!(
+                validated(&reopened, first.expected).unwrap().reference(),
+                first.expected
+            );
+            return;
+        }
         publish_copy(&mut log, first).unwrap();
         assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 2);
         let mut copy = begin_copy(&mut log, first.replacement);
@@ -283,6 +297,20 @@ mod tests {
             assert!(captured(&log).is_empty());
             assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 1);
         }
+        if cfg!(feature = "transaction-address-offset") {
+            let source = validated(&log, good.expected).unwrap();
+            assert!(
+                publish_copy(&mut log, good)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("selected main control seal")
+            );
+            assert_eq!(source.reference(), good.expected);
+            assert!(captured(&log).is_empty());
+            assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 1);
+            super::super::tests::assert_copy_refused_without_effects(&mut log, good.expected);
+            return;
+        }
         publish_copy(&mut log, good).unwrap();
         assert_eq!(captured(&log), vec![good]);
     }
@@ -292,6 +320,16 @@ mod tests {
         first: GcCopyCertificate,
         count: usize,
     ) -> Vec<GcCopyCertificate> {
+        if cfg!(feature = "transaction-address-offset") {
+            // These are proposed original-source frames, not a fabricated
+            // committed relocation chain. No standalone LP may accept them.
+            return (0..count)
+                .map(|i| GcCopyCertificate {
+                    serial: first.serial + i as u64 * 7,
+                    ..first
+                })
+                .collect();
+        }
         let mut certificates = vec![first];
         while certificates.len() < count {
             let previous = *certificates.last().unwrap();
@@ -313,7 +351,8 @@ mod tests {
     fn gc_copy_groups_commit_one_lp_and_recover_complete_chains() {
         let dir = tempfile::tempdir().unwrap();
         for count in [1, 2, 3] {
-            let _io = crate::runtime::vm::block_region::io_measurement::begin();
+            let _io = (!cfg!(feature = "transaction-address-offset"))
+                .then(crate::runtime::vm::block_region::io_measurement::begin);
             let path = dir.path().join(format!("publisher-group-{count}"));
             let (mut log, first) = fixture(&path);
             let certificates = copy_chain(&mut log, first, count);
@@ -336,6 +375,21 @@ mod tests {
                 })
                 .collect::<Vec<_>>();
             assert!(captured(&log).is_empty());
+            if cfg!(feature = "transaction-address-offset") {
+                let bytes = certificates
+                    .iter()
+                    .flat_map(|c| c.encode().unwrap())
+                    .collect::<Vec<_>>();
+                assert_eq!(
+                    GcCopyCertificate::decode_group(&bytes).unwrap(),
+                    certificates
+                );
+                let error = log.publish_gc_copy_group(&entries).unwrap_err();
+                assert!(error.to_string().contains("selected main control seal"));
+                assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 1);
+                super::super::tests::assert_copy_refused_without_effects(&mut log, first.expected);
+                continue;
+            }
             let run = copy_measurement::begin();
             if count == 1 {
                 log.publish_gc_copy_certificate(first, &sources[0], &replacements[0])
@@ -452,6 +506,35 @@ mod tests {
                 "case {case} appended a committed prefix"
             );
             assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 1);
+            if cfg!(feature = "transaction-address-offset") {
+                // Scope/framing invariants are shared even though this writer
+                // refuses every GCIP1 group before inspecting its body proofs.
+                if matches!(case, 0..=6 | 8) {
+                    assert!(
+                        GcCopyCertificate::validate_group(
+                            entries.iter().map(|entry| &entry.certificate)
+                        )
+                        .is_err(),
+                        "wire gate case {case}"
+                    );
+                }
+                if matches!(case, 9 | 11 | 12) {
+                    let reader = log.gc_page_reader().unwrap();
+                    let bad_proof = if case == 12 {
+                        &bad_source
+                    } else {
+                        &bad_replacement
+                    };
+                    assert!(
+                        reader
+                            .with_region_view(0, |view| bad_proof.check(view))
+                            .is_err(),
+                        "proof gate case {case}"
+                    );
+                }
+                super::super::tests::assert_copy_refused_without_effects(&mut log, first.expected);
+                continue;
+            }
             // A rejected group consumes no LP identity or partial group state.
             log.publish_gc_copy_group(&[
                 GcCopyGroupEntry {
@@ -488,7 +571,22 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let error = log.publish_gc_copy_group(&entries).unwrap_err();
-        assert!(error.to_string().contains("64 KiB producer limit"));
+        assert!(
+            error
+                .to_string()
+                .contains(if cfg!(feature = "transaction-address-offset") {
+                    "selected main control seal"
+                } else {
+                    "64 KiB producer limit"
+                })
+        );
+        if cfg!(feature = "transaction-address-offset") {
+            assert!(entries.len() * GcCopyCertificate::ENCODED_LEN > 64 * 1024);
+            super::super::tests::assert_copy_refused_without_effects(
+                &mut log,
+                certificate.expected,
+            );
+        }
         assert!(captured(&log).is_empty());
         assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 1);
     }
@@ -499,12 +597,26 @@ mod tests {
             MappingIoFaultKind, MappingIoFaultTiming, inject_mapping_io_fault, io_measurement,
         };
 
-        let _io = io_measurement::begin();
+        let _io = (!cfg!(feature = "transaction-address-offset")).then(io_measurement::begin);
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("publisher-dirty-final-count");
         let (mut log, first) = fixture(&path);
         let certificates = copy_chain(&mut log, first, 2);
         let second = certificates[1];
+        if cfg!(feature = "transaction-address-offset") {
+            // A standalone GCIP1 attempt cannot reach a final fence. Actual
+            // main-seal flush/fence failures are exercised by pipeline tests.
+            super::super::tests::assert_copy_refused_without_effects(&mut log, first.expected);
+            assert!(captured(&log).is_empty());
+            drop(log);
+            let reopened = TxDurableLog::open_file_backed(&path).unwrap();
+            assert_eq!(
+                validated(&reopened, first.expected).unwrap().reference(),
+                first.expected
+            );
+            assert!(captured(&reopened).is_empty());
+            return;
+        }
         // Warm both relocation data and log allocations before counting fences.
         publish_copy(&mut log, first).unwrap();
         assert_eq!(captured(&log), vec![first]);

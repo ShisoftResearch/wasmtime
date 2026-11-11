@@ -175,11 +175,47 @@ def fixtures(seeds=(0, 1, 17, (1 << 64) - 1)):
     return out
 
 
+def offset_fixtures(records=None):
+    """Explicit physical-root contracts; transform INPUT before any writer/model.
+
+    Table histories stay unchanged. The two old obsolete-body successes still
+    exercise stale physical-root rejection. Additional positives publish root v2
+    in an actual extra ordinary transaction BEFORE the existing damage phase.
+    """
+    records = copy.deepcopy(fixtures() if records is None else records)
+    extra = []
+    for item in records:
+        item["addressing_policy"] = "offset"
+        name = item["name"]
+        if name not in ("corrupt-obsolete-body-newer-rooted", "missing-obsolete-body-newer-rooted"):
+            continue
+        item["logical_case"] = name
+        item["name"] = name + "-stale-direct-root-rejected"
+        item["expected_physical_error"] = "missing_reachable_body" if name.startswith("missing") else "body_mismatch"
+        item["native_contract"] = "stale_physical_root_rejection"
+        positive = copy.deepcopy(item)
+        positive.pop("expected_physical_error")
+        positive["name"] = name + "-with-root-v2"
+        positive["native_contract"] = "explicit_root_v2_before_damage"
+        events = positive["history"]["events"]
+        txid = max(e["key"]["txid"] for e in events if e["key"]["stream"] == 1) + 1
+        block = max(e["key"]["final_lp"]["block"] for e in events) + 1
+        key = transaction_key("adapter-store", 1, txid, log_position(block, sequence=txid, entry=0))
+        events.append(transaction(key, [root("global:g0", 2, [1])]))
+        positive["scan_input"] = retained_scan_view(positive["history"])
+        # Literal application effect of the new INPUT transaction. The separate
+        # eager Python model checks this exact history, including its extra LP.
+        positive["expected_logical"]["roots"] = [dict(key="global:g0", version=2, values=[1])]
+        extra.append(positive)
+    return records + extra
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--addressing", choices=("table", "offset"), default="table")
     args = parser.parse_args()
-    records = fixtures()
+    records = offset_fixtures() if args.addressing == "offset" else fixtures()
     with args.output.open("x",encoding="utf-8") as output:
         for record in records:
             output.write(json.dumps(record,sort_keys=True,separators=(",", ":"))+"\n")

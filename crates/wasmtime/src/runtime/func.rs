@@ -1670,6 +1670,23 @@ pub(crate) fn invoke_wasm_and_catch_traps<T>(
     invoke_wasm_and_catch_traps_impl(store, closure, |_| {})
 }
 
+#[cfg(all(feature = "std", panic = "unwind"))]
+struct WasmCallUnwindGuard<'a, 'store, T: 'static, F: FnOnce(&mut StoreOpaque)> {
+    store: &'a mut StoreContextMut<'store, T>,
+    cleanup: Option<F>,
+}
+
+#[cfg(all(feature = "std", panic = "unwind"))]
+impl<T: 'static, F: FnOnce(&mut StoreOpaque)> Drop for WasmCallUnwindGuard<'_, '_, T, F> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            if let Some(cleanup) = self.cleanup.take() {
+                cleanup(self.store.0);
+            }
+        }
+    }
+}
+
 fn invoke_wasm_and_catch_traps_impl<T>(
     store: &mut StoreContextMut<'_, T>,
     closure: impl FnMut(NonNull<VMContext>, Option<InterpreterRef<'_>>) -> bool,
@@ -1686,6 +1703,24 @@ fn invoke_wasm_and_catch_traps_impl<T>(
     // failure instead of letting it suppress the next independent call.
     let outermost_wasm_entry =
         unsafe { *store.0.vm_store_context().stack_limit.get() == usize::MAX };
+    // Declare the guard before EntryStoreContext: on Rust unwind the VM entry
+    // state is restored first, then only newly abandoned transaction work is
+    // cleaned. The typed Store borrow remains exclusive through guard drop.
+    #[cfg(all(feature = "std", panic = "unwind"))]
+    let mut unwind_guard = WasmCallUnwindGuard {
+        cleanup: Some({
+            let checkpoint = store.0.transaction_state().capture_unwind_checkpoint();
+            move |store: &mut StoreOpaque| {
+                let (state, objects) = store.transaction_state_and_object_table_mut();
+                // Failure has already poisoned the Store. Keep the original
+                // panic; do not run returning hooks or the FnOnce after_catch.
+                let _ = state.cleanup_new_workspaces_after_unwind(&checkpoint, objects);
+            }
+        }),
+        store,
+    };
+    #[cfg(all(feature = "std", panic = "unwind"))]
+    let store = &mut *unwind_guard.store;
     // The `enter_wasm` call below will reset the store context's
     // `stack_chain` to a new `InitialStack`, pointing to the
     // stack-allocated `initial_stack_csi`.

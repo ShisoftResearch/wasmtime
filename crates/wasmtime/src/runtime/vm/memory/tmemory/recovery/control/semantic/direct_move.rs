@@ -120,10 +120,11 @@ impl ValidatedControlBundle {
             let scope=GcCopyScope{incarnation_high:incarnation.high,incarnation_low:incarnation.low,region:0};
             validate_current_graph(scope,view.bytes_len() as u64,&sources)?;
             let children=sources.iter().map(|s|s.reference).collect::<Vec<_>>();
+            let mut digests=SemanticDigestBatch::new(scope,view.bytes_len() as u64,&children);
             for record in &records {
                 let source=sources.iter().find(|s|s.reference==record.replacement).context("moving replacement absent")?;
                 ensure!(crate::runtime::vm::TxDataRecordHeader::from_bytes(&source.record[..24])?.kind as u32==record.kind,"moving descriptor/native kind mismatch");
-                ensure!(semantic_digest(scope,view.bytes_len() as u64,&source.record,&children)?==record.semantic_digest,"moving scalar/edge semantic digest mismatch");
+                ensure!(digests.digest(&source.record)?==record.semantic_digest,"moving scalar/edge semantic digest mismatch");
             }
             let catalog=children.iter().map(|r|Ok((direct_raw(*r)?,r.object))).collect::<Result<BTreeMap<_,_>>>()?;
             for root in &self.physical_roots {
@@ -222,6 +223,7 @@ impl ValidatedControlBundle {
             region: 0,
         };
         validate_current_graph(scope, region_bytes, &sources)?;
+        let mut digests = SemanticDigestBatch::new(scope, region_bytes, &children);
         let mut entries = Vec::new();
         for source in &sources {
             let r = source.reference;
@@ -232,7 +234,7 @@ impl ValidatedControlBundle {
                 r.version,
                 kind,
                 r.layout,
-                semantic_digest(scope, region_bytes, &source.record, &children)?,
+                digests.digest(&source.record)?,
             ));
         }
         ensure!(

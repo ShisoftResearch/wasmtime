@@ -104,6 +104,66 @@ pub(crate) struct MvccRuntime {
 }
 
 impl MvccRuntime {
+    /// Keep this Store's wrappers in current visible heads while quiescent.
+    /// Older versions cannot be observed by a future snapshot. Foreign bridges are never looked up in this Store's registry.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn owned_extern_bridges(
+        &self,
+        owner: crate::store::StoreId,
+    ) -> Result<Option<BTreeSet<u32>>> {
+        use crate::runtime::transaction::direct_address::DirectRef;
+        use crate::runtime::transaction::{NativeExternRoot, TableElementSnapshot};
+        fn keep(
+            root: NativeExternRoot,
+            owner: crate::store::StoreId,
+            live: &mut BTreeSet<u32>,
+        ) -> Result<()> {
+            if root.owner != owner {
+                return Ok(());
+            }
+            let DirectRef::Extern(handle) = DirectRef::decode(root.bridge)? else {
+                bail!("native extern root locator is not an extern bridge");
+            };
+            live.insert(handle);
+            Ok(())
+        }
+        self.coordinator.with_quiescent_observation(|timestamp| {
+            let state = self.domains.lock()?;
+            let mut live = BTreeSet::new();
+            for value in state
+                .globals
+                .chains
+                .values()
+                .filter_map(|chain| chain.read_visible(timestamp))
+            {
+                match *value {
+                    GlobalSnapshot::RootedExtern { wrapper, .. }
+                    | GlobalSnapshot::ExternalizedObjectRoot { wrapper, .. } => {
+                        keep(wrapper, owner, &mut live)?
+                    }
+                    _ => {}
+                }
+            }
+            for snapshot in state
+                .tables
+                .chains
+                .values()
+                .filter_map(|chain| chain.read_visible(timestamp))
+            {
+                for value in snapshot.elements() {
+                    match *value {
+                        TableElementSnapshot::RootedExtern { wrapper, .. }
+                        | TableElementSnapshot::ExternalizedObjectRoot { wrapper, .. } => {
+                            keep(wrapper, owner, &mut live)?
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Ok(live)
+        })
+    }
+
     pub(crate) fn begin_pending_commit(
         &self,
     ) -> Result<(Arc<CommitRecord>, PendingCommitRegistration)> {
@@ -1003,6 +1063,10 @@ fn validate_transaction_snapshot_word(raw: wasmtime_environ::TransactionRefBits)
             ),
             "MVCC transaction object snapshot must retain ObjectId, not a physical reference"
         );
+        ensure!(
+            !matches!(DirectRef::decode(raw)?, DirectRef::Extern(_)),
+            "MVCC external snapshot must retain durable identity, not a Store-local bridge"
+        );
     }
     #[cfg(not(feature = "transaction-address-offset"))]
     let _ = raw;
@@ -1011,6 +1075,10 @@ fn validate_transaction_snapshot_word(raw: wasmtime_environ::TransactionRefBits)
 
 fn validate_global_snapshot(value: &GlobalSnapshot) -> Result<()> {
     match *value {
+        #[cfg(feature = "transaction-address-offset")]
+        GlobalSnapshot::RootedExtern {
+            inner: Some(raw), ..
+        } => validate_transaction_snapshot_word(raw),
         GlobalSnapshot::TxnRef(raw) | GlobalSnapshot::ExternalizedRef { inner: raw, .. } => {
             validate_transaction_snapshot_word(raw)
         }
@@ -1020,8 +1088,16 @@ fn validate_global_snapshot(value: &GlobalSnapshot) -> Result<()> {
 
 fn validate_table_snapshot(value: &TableGranuleSnapshot) -> Result<()> {
     for element in value.elements() {
-        if let crate::runtime::transaction::TableElementSnapshot::TxnRef(raw) = *element {
-            validate_transaction_snapshot_word(raw)?;
+        match *element {
+            crate::runtime::transaction::TableElementSnapshot::TxnRef(raw) => {
+                validate_transaction_snapshot_word(raw)?
+            }
+            #[cfg(feature = "transaction-address-offset")]
+            crate::runtime::transaction::TableElementSnapshot::RootedExtern {
+                inner: Some(raw),
+                ..
+            } => validate_transaction_snapshot_word(raw)?,
+            _ => {}
         }
     }
     Ok(())

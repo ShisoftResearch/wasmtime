@@ -2,7 +2,14 @@ use super::*;
 use crate::{AsContext, Config, Engine, Instance, Module, RootScope, TransactionAnyRef, Val};
 use std::time::Duration;
 
+// These crash cuts require a deliberately unfinished incremental checkpoint.
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel"
+))]
 mod crash;
+#[cfg(feature = "transaction-gc-reference")]
+mod reference_crash;
 
 const GRAPH: &str = r#"(module
   (type $N (tstruct (field $v (mut i32)) (field $next (mut (tref null $N)))))
@@ -36,14 +43,14 @@ fn engine_module() -> Result<(Engine, Module)> {
 }
 fn configured() -> TransactionPersistentGcSchedule {
     TransactionPersistentGcSchedule {
-        gc: TransactionPersistentGcConfig {
-            interleave_transactions: true,
-            max_slices: Some(8),
-            ..Default::default()
-        },
         interval_calls: 8,
         ..Default::default()
     }
+}
+fn slice_budget(slices: u64) -> Option<u64> {
+    crate::TransactionPersistentCollector::default()
+        .supports_incremental_collection()
+        .then_some(slices)
 }
 // Asynchronous markers finish independently of the host slice limit. Each
 // observer keeps its semantic assertions and returns Some only at its own cut.
@@ -143,10 +150,31 @@ fn exercise_sustained_calls(interval: u64) -> Result<()> {
         Ok((status, done))
     })?;
     assert_eq!(status.phase, "idle");
-    assert!(
-        writes_during_mark > 0,
-        "no mutator progress during marking: {status:?}"
-    );
+    if crate::TransactionPersistentCollector::default().supports_interleaved_marking() {
+        assert!(
+            writes_during_mark > 0,
+            "no mutator progress during marking: {status:?}"
+        );
+        assert!(
+            status.deferred_calls > 0,
+            "incremental maintenance never exercised admission: {status:?}"
+        );
+    } else {
+        assert_eq!(
+            writes_during_mark, 0,
+            "synchronous collection exposed unfinished marking"
+        );
+        assert_eq!(
+            status.deferred_calls, 0,
+            "synchronous cycles invented admission deferrals"
+        );
+        assert!(
+            status
+                .last_report
+                .as_ref()
+                .is_some_and(|report| report.complete)
+        );
+    }
     println!(
         "automatic_gc_observation interval={} calls={} cycles={} deferrals={} writes_during_mark={} retired_bytes={} metadata_bytes={} copied_bytes={}",
         interval,
@@ -159,7 +187,7 @@ fn exercise_sustained_calls(interval: u64) -> Result<()> {
         status.copied_bytes
     );
     assert!(
-        status.completed_cycles >= 2 && status.deferred_calls > 0 && status.retired_bytes > 0,
+        status.completed_cycles >= 2 && status.retired_bytes > 0,
         "{status:?}"
     );
     let reader = store.transaction_state().durable_gc_page_reader()?;
@@ -198,7 +226,7 @@ fn automatic_gc_returns_typed_and_untyped_references_before_collecting() -> Resu
         let (mut store, instance) = seed(&engine, &module, directory.path())?;
         let mut config = configured();
         config.interval_calls = 1;
-        config.gc.max_slices = Some(100_000);
+        config.gc.max_slices = slice_budget(100_000);
         store.set_transaction_persistent_gc_schedule(Some(config))?;
         let mut scope = RootScope::new(&mut store);
         let reference = if typed {
@@ -250,7 +278,7 @@ fn automatic_gc_pressure_refuses_before_guest_and_configuration_can_relieve_it()
     let (mut store, instance) = seed(&engine, &module, directory.path())?;
     let mut config = configured();
     config.interval_calls = 0;
-    config.gc.max_slices = Some(100_000);
+    config.gc.max_slices = slice_budget(100_000);
     config.free_block_watermark = Some(u64::MAX);
     store.set_transaction_persistent_gc_schedule(Some(config))?;
     let write = instance.get_typed_func::<i32, ()>(&mut store, "write")?;
@@ -313,7 +341,7 @@ fn automatic_gc_postcall_error_preserves_result_and_is_observable_retryable() ->
     }
     let mut config = configured();
     config.interval_calls = 1;
-    config.gc.max_slices = Some(100_000);
+    config.gc.max_slices = slice_budget(100_000);
     store.set_transaction_persistent_gc_schedule(Some(config))?;
     // Arming a fault before a read-only application call reaches its post-call
     // GC is safe: reads append no application records themselves.
@@ -401,7 +429,7 @@ fn automatic_gc_runs_only_after_outer_reentrant_call_returns() -> Result<()> {
         .call(&mut store, ())?;
     let mut config = configured();
     config.interval_calls = 1;
-    config.gc.max_slices = Some(100_000);
+    config.gc.max_slices = slice_budget(100_000);
     store.set_transaction_persistent_gc_schedule(Some(config))?;
     instance
         .get_typed_func::<(), ()>(&mut store, "outer")?
@@ -425,7 +453,7 @@ fn automatic_gc_runs_only_after_outer_reentrant_call_returns() -> Result<()> {
 }
 
 #[test]
-fn automatic_gc_rejects_unbounded_budget_and_requires_checked_storage() -> Result<()> {
+fn automatic_gc_validates_collector_budget_and_requires_checked_storage() -> Result<()> {
     let (engine, module) = engine_module()?;
     let mut store = Store::new(&engine, ());
     assert!(
@@ -440,14 +468,39 @@ fn automatic_gc_rejects_unbounded_budget_and_requires_checked_storage() -> Resul
         directory.path().join("log"),
         256,
     )?;
-    for budget in [None, Some(0)] {
+    let before = std::fs::read(directory.path().join("log"))?;
+    let incremental =
+        crate::TransactionPersistentCollector::default().supports_incremental_collection();
+    let budgets: &[Option<u64>] = if incremental {
+        &[None, Some(0)]
+    } else {
+        &[Some(0), Some(8)]
+    };
+    for &budget in budgets {
         let mut config = configured();
         config.gc.max_slices = budget;
-        assert!(
-            store
-                .set_transaction_persistent_gc_schedule(Some(config))
-                .is_err()
-        );
+        let error = store
+            .set_transaction_persistent_gc_schedule(Some(config))
+            .unwrap_err();
+        if !incremental {
+            assert!(format!("{error:#}").contains("requires max_slices = None"));
+        }
+        assert!(!store.transaction_persistent_gc_status().enabled);
+        assert_eq!(std::fs::read(directory.path().join("log"))?, before);
+    }
+    if !incremental {
+        let mut config = configured();
+        config.gc.interleave_transactions = true;
+        let error = store
+            .set_transaction_persistent_gc_schedule(Some(config))
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("does not support interleaved marking"));
+        assert_eq!(std::fs::read(directory.path().join("log"))?, before);
+        assert!(!store.transaction_persistent_gc_status().enabled);
+        // None is the valid synchronous budget, not an unbounded incremental call.
+        store.set_transaction_persistent_gc_schedule(Some(configured()))?;
+        assert!(store.transaction_persistent_gc_status().enabled);
+        store.set_transaction_persistent_gc_schedule(None)?;
     }
     assert!(!store.transaction_persistent_gc_status().enabled);
     assert!(store.request_transaction_persistent_gc().is_err());
@@ -537,7 +590,7 @@ fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> 
     };
     let mut config = configured();
     config.interval_calls = 0;
-    config.gc.max_slices = Some(64);
+    config.gc.max_slices = slice_budget(64);
     store.set_transaction_persistent_gc_schedule(Some(config))?;
     store.request_transaction_persistent_gc()?;
     let mut held_in_reclaim = 0;

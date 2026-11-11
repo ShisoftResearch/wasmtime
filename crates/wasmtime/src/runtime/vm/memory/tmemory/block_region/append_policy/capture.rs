@@ -213,6 +213,26 @@ pub(crate) struct CaptureBarrier<'gc> {
     armed: bool,
     pending_recovery: Option<Arc<super::super::control_reservation::PendingControlRegistration>>,
 }
+
+/// Evidence for reusing observations only while this exact capture remains
+/// read-only. This is neither a durable receipt nor permission to publish.
+#[derive(Debug)]
+pub(crate) struct CaptureReadObservation {
+    identity: Arc<CaptureIdentity>,
+}
+impl CaptureReadObservation {
+    pub(crate) fn validate(
+        &self,
+        barrier: &CaptureBarrier<'_>,
+        reader: &GcPageReader,
+    ) -> Result<()> {
+        ensure!(
+            Arc::ptr_eq(&self.identity, &barrier.identity),
+            "read observation belongs to another capture"
+        );
+        barrier.validate_read_only(reader)
+    }
+}
 impl core::fmt::Debug for CaptureBarrier<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("CaptureBarrier")
@@ -543,6 +563,20 @@ impl<'gc> CaptureBarrier<'gc> {
             })?;
         }
         Ok(())
+    }
+    fn validate_read_only(&self, reader: &GcPageReader) -> Result<()> {
+        ensure!(
+            !self.identity.preparing.load(Ordering::Acquire)
+                && self.identity.registration.get().is_none(),
+            "capture read observation invalidated by preparation or control registration"
+        );
+        self.validate_reader(reader)
+    }
+    pub(crate) fn read_observation(&self, reader: &GcPageReader) -> Result<CaptureReadObservation> {
+        self.validate_read_only(reader)?;
+        Ok(CaptureReadObservation {
+            identity: self.identity.clone(),
+        })
     }
     /// Sibling reservation code owns the exact plan and checks every write
     /// range/generation. This capability only authorizes that code to access
@@ -940,6 +974,9 @@ pub(crate) use installation::PreparedControlInstall;
 
 #[cfg(test)]
 mod preparation_tests;
+
+#[cfg(all(test, unix))]
+mod read_observation_tests;
 
 mod pending;
 pub(crate) use pending::{

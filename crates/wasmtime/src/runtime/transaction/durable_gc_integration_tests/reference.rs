@@ -198,6 +198,7 @@ fn reference_gc_volatile_bridge_and_owned_host_root_keep_cycles_alive() -> Resul
 
 #[test]
 fn reference_gc_rejects_incremental_contracts_before_storage_and_preserves_values() -> Result<()> {
+    use crate::runtime::vm::block_region::io_measurement;
     assert!(Collector::Reference.is_available());
     assert!(!Collector::Reference.supports_incremental_collection());
     assert!(!Collector::Reference.supports_interleaved_marking());
@@ -256,11 +257,40 @@ fn reference_gc_rejects_incremental_contracts_before_storage_and_preserves_value
             ..Default::default()
         },
     ] {
-        assert!(fresh.transaction_persistent_gc(invalid).is_err());
+        let before = std::fs::read(directory.path().join("log"))?;
+        {
+            let _measurement = io_measurement::begin();
+            let error = fresh.transaction_persistent_gc(invalid).unwrap_err();
+            if invalid.interleave_transactions {
+                assert!(
+                    error
+                        .to_string()
+                        .contains("does not support interleaved marking")
+                );
+            } else if invalid.max_slices == Some(8) {
+                assert!(
+                    error
+                        .to_string()
+                        .contains("synchronous and requires max_slices = None")
+                );
+            }
+            let io = io_measurement::snapshot();
+            assert_eq!(io.read_attempted_calls, 0);
+            assert_eq!(io.write_attempted_calls, 0);
+            assert_eq!(io.flush_attempted_calls, 0);
+            assert_eq!(io.fence_data_attempted_calls, 0);
+            assert_eq!(io.fence_all_attempted_calls, 0);
+        }
+        assert_eq!(std::fs::read(directory.path().join("log"))?, before);
         assert_eq!(value(&mut fresh, &instance, "value")?, 42);
         assert_eq!(value(&mut fresh, &instance, "alias")?, 1);
     }
-    collect(&mut fresh)?;
+    // A supported full call on the same real graph must still complete and
+    // preserve its values/aliases after all refused partial/interleaved calls.
+    let completed = collect(&mut fresh)?;
+    assert!(completed.complete && completed.transactions_allowed);
+    assert_eq!(value(&mut fresh, &instance, "value")?, 42);
+    assert_eq!(value(&mut fresh, &instance, "alias")?, 1);
     Ok(())
 }
 

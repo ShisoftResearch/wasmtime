@@ -73,6 +73,15 @@ impl GcCopyOriginIndex {
         Self::default()
     }
 
+    /// Release one fixed-size entry from scratch whose joins have completed.
+    /// Once draining begins this index must not be used for further validation.
+    pub(crate) fn discard_one(&mut self) -> bool {
+        self.certificates.pop_first().is_some()
+            || self.successors.pop_first().is_some()
+            || self.bindings.pop_first().is_some()
+            || self.serial_floors.pop_first().is_some()
+    }
+
     /// An ordinary binding may be observed before or after its copy suffix.
     /// Matching a certificate's canonical initial source never resets current.
     pub(crate) fn bind_ordinary(&mut self, kind: u32, origin: GcPublicationOrigin) -> Result<()> {
@@ -280,11 +289,20 @@ mod tests {
                 .unwrap(),
             Some(certificate)
         );
-        assert!(
-            index
-                .committed_current_copy(certificate.expected, certificate.kind)
-                .is_err()
-        );
+        if cfg!(feature = "transaction-address-offset") {
+            assert_eq!(
+                index
+                    .committed_current_copy(certificate.expected, certificate.kind)
+                    .unwrap(),
+                Some(certificate)
+            );
+        } else {
+            assert!(
+                index
+                    .committed_current_copy(certificate.expected, certificate.kind)
+                    .is_err()
+            );
+        }
         assert!(
             index
                 .committed_current_copy(certificate.replacement, 7)
@@ -309,6 +327,16 @@ mod tests {
         assert_eq!(index.max_serial(GcCopyScope::of(certificate.expected)), 999);
     }
 
+    fn reject_unchanged(index: &mut GcCopyOriginIndex, bad: GcCopyCertificate) {
+        let before = format!("{index:?}");
+        assert!(index.admit_committed(bad).is_err());
+        assert_eq!(
+            format!("{index:?}"),
+            before,
+            "rejection changed provenance or serial authority"
+        );
+    }
+
     fn first() -> GcCopyCertificate {
         let initial = GcObjectRecordRef {
             incarnation_high: 1,
@@ -324,7 +352,7 @@ mod tests {
             layout: 19,
             checksum: 1234,
         };
-        GcCopyCertificate {
+        super::super::certificate::selected_certificate_for_test(GcCopyCertificate {
             serial: 3,
             epoch: 5,
             predecessor_serial: 0,
@@ -345,7 +373,7 @@ mod tests {
                 block: 20,
                 ..initial
             },
-        }
+        })
     }
 
     fn successor(previous: GcCopyCertificate, serial: u64) -> GcCopyCertificate {
@@ -426,6 +454,19 @@ mod tests {
         let b = successor(a, 19);
         let mut index = GcCopyOriginIndex::new();
         index.bind_ordinary(a.kind, a.origin).unwrap();
+        if cfg!(feature = "transaction-address-offset") {
+            reject_unchanged(&mut index, b);
+            index.admit_committed(a).unwrap();
+            reject_unchanged(&mut index, b);
+            index.admit_committed(a).unwrap();
+            assert_eq!(
+                index.lookup(a.expected).unwrap().predecessor_serial,
+                a.serial
+            );
+            assert_eq!(index.lookup(a.expected).unwrap().origin, a.origin);
+            assert_eq!(index.max_serial(GcCopyScope::of(a.expected)), a.serial);
+            return;
+        }
         index.admit_committed(a).unwrap();
         index.admit_committed(b).unwrap();
         index.admit_committed(a).unwrap();
@@ -451,6 +492,17 @@ mod tests {
             if ordinary_first {
                 index.bind_ordinary(a.kind, a.origin).unwrap();
             }
+            if cfg!(feature = "transaction-address-offset") {
+                reject_unchanged(&mut index, b);
+                index.admit_committed(a).unwrap();
+                index.bind_ordinary(a.kind, a.origin).unwrap();
+                assert_eq!(index.lookup(a.expected).unwrap().origin, a.origin);
+                assert_eq!(
+                    index.lookup(a.expected).unwrap().predecessor_serial,
+                    a.serial
+                );
+                continue;
+            }
             index.admit_committed(b).unwrap();
             index.bind_ordinary(a.kind, a.origin).unwrap();
             assert_eq!(index.lookup(b.replacement).unwrap().predecessor_serial, 19);
@@ -469,6 +521,16 @@ mod tests {
         let c = successor(b, 37);
         let mut index = GcCopyOriginIndex::new();
         index.admit_committed(a).unwrap();
+        if cfg!(feature = "transaction-address-offset") {
+            for bad in [b, c, successor(a, 38)] {
+                reject_unchanged(&mut index, bad);
+            }
+            index.admit_committed(a).unwrap();
+            assert_eq!(index.lookup(a.expected).unwrap().origin, a.origin);
+            assert_eq!(index.certificates.len(), 1);
+            assert!(index.successors.is_empty());
+            return;
+        }
         assert!(index.admit_committed(c).is_err());
         assert_eq!(index.max_serial(GcCopyScope::of(a.expected)), a.serial);
         index.admit_committed(b).unwrap();
@@ -524,6 +586,10 @@ mod tests {
                     1 => source.incarnation_high += 1,
                     _ => source.incarnation_low += 1,
                 }
+            }
+            if cfg!(feature = "transaction-address-offset") && variant == 0 {
+                reject_unchanged(&mut index, separate);
+                continue;
             }
             index.admit_committed(separate).unwrap();
             assert_eq!(
@@ -583,7 +649,13 @@ mod tests {
                     })
                     .is_err()
             );
-            index.admit_committed(next).unwrap();
+            if cfg!(feature = "transaction-address-offset") {
+                reject_unchanged(&mut index, next);
+                index.admit_committed(a).unwrap();
+                assert_eq!(index.lookup(a.expected).unwrap().origin, a.origin);
+            } else {
+                index.admit_committed(next).unwrap();
+            }
         }
     }
 
@@ -674,6 +746,20 @@ mod tests {
         b.origin.initial.object += 1;
         b.expected.object += 1;
         b.replacement.object += 1;
+        if cfg!(feature = "transaction-address-offset") {
+            for reverse in [false, true] {
+                let mut index = GcCopyOriginIndex::new();
+                if reverse {
+                    reject_unchanged(&mut index, b);
+                }
+                index.admit_committed(a).unwrap();
+                reject_unchanged(&mut index, b);
+                assert_eq!(index.lookup(a.expected).unwrap().origin, a.origin);
+                assert_eq!(index.certificates.len(), 1);
+                assert!(index.successors.is_empty());
+            }
+            return;
+        }
         for reverse in [false, true] {
             let (accepted, rejected) = if reverse { (b, a) } else { (a, b) };
             let mut index = GcCopyOriginIndex::new();
@@ -702,6 +788,19 @@ mod tests {
         c.expected.object += 1;
         c.replacement.object += 1;
         let mut index = GcCopyOriginIndex::new();
+        if cfg!(feature = "transaction-address-offset") {
+            for bad in [b, c] {
+                reject_unchanged(&mut index, bad);
+            }
+            index.admit_committed(a).unwrap();
+            for bad in [c, b] {
+                reject_unchanged(&mut index, bad);
+            }
+            assert_eq!(index.lookup(a.expected).unwrap().origin, a.origin);
+            assert_eq!(index.certificates.len(), 1);
+            assert!(index.successors.is_empty());
+            return;
+        }
         index.admit_committed(b).unwrap();
         assert!(index.admit_committed(c).is_err());
         assert_eq!(index.certificates.len(), 1);
@@ -715,7 +814,15 @@ mod tests {
         let mut index = GcCopyOriginIndex::new();
         assert!(index.maybe_lookup(a.expected).unwrap().is_none());
         index.admit_committed(a).unwrap();
-        assert!(index.maybe_lookup(a.expected).is_err());
+        let stale = if cfg!(feature = "transaction-address-offset") {
+            GcObjectRecordRef {
+                generation: a.expected.generation + 1,
+                ..a.expected
+            }
+        } else {
+            a.expected
+        };
+        assert!(index.maybe_lookup(stale).is_err());
         let (kind, provenance) = index.maybe_lookup(a.replacement).unwrap().unwrap();
         assert_eq!(kind, a.kind);
         assert_eq!(provenance.origin, a.origin);

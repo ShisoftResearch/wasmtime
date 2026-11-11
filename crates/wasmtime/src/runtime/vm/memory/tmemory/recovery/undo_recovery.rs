@@ -2,6 +2,7 @@
 //! every stream/region suppress obsolete abandoned writes; no missing-body or
 //! decoder error can stand in for an authenticated rollback discharge.
 use super::*;
+use crate::runtime::transaction::persist::GcPageReader;
 
 #[derive(Debug, Default)]
 pub(super) struct UndoMetadata {
@@ -148,3 +149,11 @@ fn validate_retained_committed_undo(
     );
     Ok(())
 }
+
+#[cfg(test)]
+pub(crate) mod test_support;
+
+mod validation;
+pub(crate) use validation::UndoValidationCursor;
+#[cfg(test)]
+mod tests;

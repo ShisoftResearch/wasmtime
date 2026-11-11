@@ -11,7 +11,16 @@ use crate::runtime::vm::pack_object_granule_id;
 use serde_json::{Value, json};
 use std::io::Write;
 
+#[cfg(feature = "transaction-address-offset")]
+mod direct_fixture;
+
 const SCOPE: &str = "ordinary-file-v1";
+#[cfg(feature = "transaction-address-offset")]
+const DEFAULT_FIXTURES: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/transaction_gc_scan_oracle/adapter_fixtures_offset.jsonl"
+));
+#[cfg(not(feature = "transaction-address-offset"))]
 const DEFAULT_FIXTURES: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../tests/transaction_gc_scan_oracle/adapter_fixtures.jsonl"
@@ -51,6 +60,8 @@ struct Stored {
 }
 
 struct Workload {
+    #[cfg(feature = "transaction-address-offset")]
+    direct: direct_fixture::DirectFixture,
     region: FileBackedMemoryBlockRegion,
     sources: BTreeMap<String, Stored>,
     root_labels: BTreeMap<(u16, u64), String>,
@@ -99,79 +110,87 @@ impl Workload {
                 Ok(None)
             }
             "object" => {
-                let object = field(entry, "object")?;
-                let id = number(field(object, "id")?)?;
-                let version = version(field(object, "version")?)?;
-                let (domain, layout) = match (
-                    text(field(object, "kind")?)?,
-                    text(field(object, "layout")?)?,
-                ) {
-                    ("struct", "node") => {
-                        (PackedGranuleDomain::TStruct, TypeLayoutId::DEFAULT_STRUCT)
-                    }
-                    ("array", "array") => {
-                        (PackedGranuleDomain::TArray, TypeLayoutId::DEFAULT_ARRAY)
-                    }
-                    _ => bail!("unsupported adapter feature: object layout/kind"),
-                };
-                let mut slots = Vec::new();
-                for value in list(field(object, "values")?)? {
-                    slots.push(ObjectValue::I64(
-                        value.as_i64().context("adapter scalar exceeds i64")?,
-                    ));
+                #[cfg(feature = "transaction-address-offset")]
+                {
+                    self.direct_object_publication(entry)
                 }
-                for value in list(field(object, "refs")?)? {
-                    slots.push(ObjectValue::Ref(
-                        optional_id(value)?.map(|object_index| ObjectId { object_index }),
-                    ));
-                }
-                let payload = if domain == PackedGranuleDomain::TStruct {
-                    ObjectPayload::Struct(slots)
-                } else {
-                    ObjectPayload::Array(slots)
-                };
-                let record = encode_object_record_for_test(id, version, layout.get(), &payload)?;
-                let logical = pack_object_granule_id(domain, id)?;
-                let bytes = TMemory::encode_publication_data_record(
-                    logical,
-                    version,
-                    domain as u16,
-                    layout.get(),
-                    &record,
-                )?;
-                let source = field(entry, "source")?;
-                ensure!(
-                    number(field(source, "region")?)? == 0,
-                    "unsupported adapter feature: multiple regions"
-                );
-                let token = serde_json::to_string(source)?;
-                if let Some(stored) = self.sources.get(&token) {
+                #[cfg(not(feature = "transaction-address-offset"))]
+                {
+                    let object = field(entry, "object")?;
+                    let id = number(field(object, "id")?)?;
+                    let version = version(field(object, "version")?)?;
+                    let (domain, layout) = match (
+                        text(field(object, "kind")?)?,
+                        text(field(object, "layout")?)?,
+                    ) {
+                        ("struct", "node") => {
+                            (PackedGranuleDomain::TStruct, TypeLayoutId::DEFAULT_STRUCT)
+                        }
+                        ("array", "array") => {
+                            (PackedGranuleDomain::TArray, TypeLayoutId::DEFAULT_ARRAY)
+                        }
+                        _ => bail!("unsupported adapter feature: object layout/kind"),
+                    };
+                    let mut slots = Vec::new();
+                    for value in list(field(object, "values")?)? {
+                        slots.push(ObjectValue::I64(
+                            value.as_i64().context("adapter scalar exceeds i64")?,
+                        ));
+                    }
+                    for value in list(field(object, "refs")?)? {
+                        slots.push(ObjectValue::Ref(
+                            optional_id(value)?.map(|object_index| ObjectId { object_index }),
+                        ));
+                    }
+                    let payload = if domain == PackedGranuleDomain::TStruct {
+                        ObjectPayload::Struct(slots)
+                    } else {
+                        ObjectPayload::Array(slots)
+                    };
+                    let record =
+                        encode_object_record_for_test(id, version, layout.get(), &payload)?;
+                    let logical = pack_object_granule_id(domain, id)?;
+                    let bytes = TMemory::encode_publication_data_record(
+                        logical,
+                        version,
+                        domain as u16,
+                        layout.get(),
+                        &record,
+                    )?;
+                    let source = field(entry, "source")?;
                     ensure!(
-                        stored.bytes == bytes && stored.object == *object,
-                        "unsupported adapter feature: symbolic source reused with different contents"
+                        number(field(source, "region")?)? == 0,
+                        "unsupported adapter feature: multiple regions"
                     );
-                } else {
-                    let (location, generation) = self.append_data(&bytes)?;
-                    self.sources.insert(
-                        token.clone(),
-                        Stored {
-                            location,
-                            generation,
-                            bytes,
-                            object: object.clone(),
-                        },
+                    let token = serde_json::to_string(source)?;
+                    if let Some(stored) = self.sources.get(&token) {
+                        ensure!(
+                            stored.bytes == bytes && stored.object == *object,
+                            "unsupported adapter feature: symbolic source reused with different contents"
+                        );
+                    } else {
+                        let (location, generation) = self.append_data(&bytes)?;
+                        self.sources.insert(
+                            token.clone(),
+                            Stored {
+                                location,
+                                generation,
+                                bytes,
+                                object: object.clone(),
+                            },
+                        );
+                    }
+                    let stored = &self.sources[&token];
+                    let mut log = TxLogEntry::new(
+                        logical,
+                        version,
+                        0,
+                        stored.location.data_block,
+                        stored.location.data_offset,
                     );
+                    log.set_data_block_generation(stored.generation)?;
+                    Ok(Some(log))
                 }
-                let stored = &self.sources[&token];
-                let mut log = TxLogEntry::new(
-                    logical,
-                    version,
-                    0,
-                    stored.location.data_block,
-                    stored.location.data_offset,
-                );
-                log.set_data_block_generation(stored.generation)?;
-                Ok(Some(log))
             }
             "root" => {
                 let key = text(field(entry, "key")?)?;
@@ -199,14 +218,20 @@ impl Workload {
                         .insert((domain as u16, index), key.to_owned());
                     index
                 };
-                let mut payload = Vec::new();
-                for value in values {
-                    let raw = optional_id(value)?
-                        .map(|id| id.checked_add(1).context("adapter reference overflow"))
-                        .transpose()?
-                        .unwrap_or(0);
-                    payload.extend_from_slice(&raw.to_le_bytes());
-                }
+                #[cfg(feature = "transaction-address-offset")]
+                let payload = self.direct_root_payload(values)?;
+                #[cfg(not(feature = "transaction-address-offset"))]
+                let payload = {
+                    let mut payload = Vec::new();
+                    for value in values {
+                        let raw = optional_id(value)?
+                            .map(|id| id.checked_add(1).context("adapter reference overflow"))
+                            .transpose()?
+                            .unwrap_or(0);
+                        payload.extend_from_slice(&raw.to_le_bytes());
+                    }
+                    payload
+                };
                 let version = version(field(entry, "version")?)?;
                 let logical = ((domain as u64) << 60) | index;
                 let bytes = TMemory::encode_publication_data_record(
@@ -217,6 +242,8 @@ impl Workload {
                     &payload,
                 )?;
                 let (location, generation) = self.append_data(&bytes)?;
+                #[cfg(feature = "transaction-address-offset")]
+                self.note_root_publication(entry, location, generation, &bytes)?;
                 let mut log = TxLogEntry::new(
                     logical,
                     version,
@@ -256,6 +283,8 @@ impl Workload {
             .as_bool()
             .context("adapter commit action must be boolean")?;
         let stream = self.region.stream_cursor(stream_id);
+        #[cfg(feature = "transaction-address-offset")]
+        self.prepare_direct_transaction(event)?;
         let mut last = None;
         let mut log_blocks = BTreeSet::new();
         let mut data_chunks = BTreeSet::new();
@@ -304,6 +333,10 @@ impl Workload {
         } else {
             Value::Null
         };
+        #[cfg(feature = "transaction-address-offset")]
+        if committed {
+            self.direct_commit(event)?;
+        }
         self.transactions.push(
             json!({"symbolic":key,"actual_stream":stream_id,"actual_txid":txid,
             "actual_final_lp":actual_lp}),
@@ -439,18 +472,48 @@ fn observe(recovered: &RecoveredRegion, labels: &BTreeMap<(u16, u64), String>) -
                     header.kind == domain as u16,
                     "adapter observed root kind mismatch"
                 );
-                ensure!(bytes.len() % 8 == 0, "adapter observed partial root slot");
+                let slot_bytes = if cfg!(feature = "transaction-address-offset") {
+                    16
+                } else {
+                    8
+                };
                 ensure!(
-                    domain != PackedGranuleDomain::TGlobal || bytes.len() == 8,
+                    bytes.len() % slot_bytes == 0,
+                    "adapter observed partial root slot"
+                );
+                ensure!(
+                    domain != PackedGranuleDomain::TGlobal || bytes.len() == slot_bytes,
                     "adapter global root shape changed"
                 );
                 let values = bytes
-                    .chunks_exact(8)
-                    .map(|slot| {
-                        let raw = u64::from_le_bytes(slot.try_into().unwrap());
-                        json!(raw.checked_sub(1))
+                    .chunks_exact(slot_bytes)
+                    .map(|slot| -> Result<Value> {
+                        #[cfg(not(feature = "transaction-address-offset"))]
+                        {
+                            let raw = u64::from_le_bytes(slot.try_into().unwrap());
+                            Ok(json!(raw.checked_sub(1)))
+                        }
+                        #[cfg(feature = "transaction-address-offset")]
+                        {
+                            use crate::runtime::transaction::direct_address::DirectRef;
+                            use crate::runtime::transaction::persist::direct_address::{
+                                DirectObjectValue, decode_direct_root_slot,
+                            };
+                            let DirectObjectValue::Reference {
+                                reference,
+                                identity,
+                            } = decode_direct_root_slot(slot)?
+                            else {
+                                bail!("adapter observed non-reference root value");
+                            };
+                            ensure!(
+                                matches!(reference, DirectRef::Null | DirectRef::Persistent(_)),
+                                "adapter observed unexpected inline root"
+                            );
+                            Ok(json!(identity.map(|id| id.object_index)))
+                        }
                     })
-                    .collect::<Vec<_>>();
+                    .collect::<Result<Vec<_>>>()?;
                 roots.push(json!({"key":key,"version":winner.version,"values":values}));
                 Ok(())
             },
@@ -474,6 +537,8 @@ fn run_history(history: &Value) -> Result<Value> {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("ordinary-scan.region");
     let mut workload = Workload {
+        #[cfg(feature = "transaction-address-offset")]
+        direct: direct_fixture::DirectFixture::default(),
         region: FileBackedMemoryBlockRegion::create_for_test(&path, 32)?,
         sources: BTreeMap::new(),
         root_labels: BTreeMap::new(),
@@ -482,10 +547,23 @@ fn run_history(history: &Value) -> Result<Value> {
         transactions: Vec::new(),
         faults: Vec::new(),
     };
+    // The caller explicitly requests structural targets for references with no
+    // object declaration/ordinary LP anywhere in this INPUT history. They are
+    // not committed candidates and never participate in oracle version floors.
+    #[cfg(feature = "transaction-address-offset")]
+    let unpublished_ids = direct_fixture::unpublished_target_ids(history)?;
+    #[cfg(feature = "transaction-address-offset")]
+    for &id in &unpublished_ids {
+        workload.write_unpublished_target(id)?;
+    }
     for event in list(field(history, "events")?)? {
         workload.transaction(event)?;
     }
+    #[cfg(feature = "transaction-address-offset")]
+    workload.validate_before_damage()?;
     workload.damage_bodies(field(history, "bodies")?)?;
+    #[cfg(feature = "transaction-address-offset")]
+    let root_fault_bindings = workload.root_fault_bindings()?;
     let incarnation = workload.region.storage_incarnation()?;
     let placements = workload
         .sources
@@ -498,6 +576,8 @@ fn run_history(history: &Value) -> Result<Value> {
         "generation":s.generation,"offset":s.location.data_offset,"len":s.bytes.len()}}))
         })
         .collect::<Result<Vec<_>>>()?;
+    #[cfg(feature = "transaction-address-offset")]
+    let unpublished_bindings = workload.unpublished_bindings();
     let Workload {
         region,
         root_labels,
@@ -509,12 +589,36 @@ fn run_history(history: &Value) -> Result<Value> {
     let region = FileBackedMemoryBlockRegion::open_for_test(&path)?;
     let result = recover_region(&region.view(), region.load_type_layout_metadata()?);
     let mut row = match result {
-        Ok(recovered) => match observe(&recovered, &root_labels) {
-            Ok(row) => row,
-            Err(error) => known_runtime_error(error)?,
-        },
-        Err(error) => known_runtime_error(error)?,
+        Ok(recovered) => {
+            #[cfg(feature = "transaction-address-offset")]
+            {
+                let (_, floors) = recovered.committed_object_floors()?;
+                ensure!(
+                    unpublished_ids.iter().all(|id| !floors.contains_key(id)),
+                    "explicit unpublished target acquired a committed version floor"
+                );
+            }
+            match observe(&recovered, &root_labels) {
+                Ok(row) => row,
+                Err(error) => known_runtime_error(error)?,
+            }
+        }
+        Err(error) => {
+            #[cfg(feature = "transaction-address-offset")]
+            {
+                direct_fixture::classify_root_fault(error, &root_fault_bindings)?
+            }
+            #[cfg(not(feature = "transaction-address-offset"))]
+            {
+                known_runtime_error(error)?
+            }
+        }
     };
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        row["explicit_unpublished_targets"] = unpublished_bindings;
+        row["direct_root_fault_bindings"] = root_fault_bindings;
+    }
     row["adapter_scope"] = json!(SCOPE);
     row["physical_faults"] = json!(faults);
     row["source_bindings"] = json!(placements);
@@ -524,6 +628,25 @@ fn run_history(history: &Value) -> Result<Value> {
 
 fn check_expected(fixture: &Value, observed: &Value) -> Result<()> {
     // Expectations cannot enter the storage writer, scanner or materializer.
+    #[cfg(feature = "transaction-address-offset")]
+    if let Some(code) = fixture.get("expected_physical_error") {
+        ensure!(
+            fixture["addressing_policy"] == "offset"
+                && fixture["native_contract"] == "stale_physical_root_rejection",
+            "physical expectation lacks explicit input contract"
+        );
+        ensure!(
+            observed["ok"] == false
+                && observed["error"]["code"] == *code
+                && observed["error"]["native_phase"] == "direct_root_prefix"
+                && observed["direct_root_fault_bindings"]
+                    .as_array()
+                    .is_some_and(|v| !v.is_empty()),
+            "adapter physical-root mismatch for {}: {observed}",
+            fixture["name"]
+        );
+        return Ok(());
+    }
     if let Some(code) = fixture.get("expected_error") {
         ensure!(
             observed["ok"] == false && observed["error"]["code"] == *code,
@@ -572,7 +695,8 @@ fn scan_oracle_real_file_ordinary_histories() -> Result<()> {
             names.insert(name.to_owned()),
             "duplicate adapter fixture name"
         );
-        let mut row = run_history(field(&fixture, "history")?)?;
+        let mut row = run_history(field(&fixture, "history")?)
+            .with_context(|| format!("scan-oracle input {name}"))?;
         row["name"] = json!(name);
         row["schema"] = json!(1);
         row["seed"] = fixture["seed"].clone();

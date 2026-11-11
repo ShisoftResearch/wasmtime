@@ -669,3 +669,6 @@ fn normalize(logical: u64) -> Result<Option<Key>> {
 }
 #[cfg(test)]
 mod tests;
+
+mod validation;
+pub(crate) use validation::{FramedRecordCursor, FramedRecordHeader, NonobjectValidationCursor};

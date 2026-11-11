@@ -58,6 +58,14 @@ impl CarrierScanCursor {
         cursor.attempts = Some(attempts);
         Ok(cursor)
     }
+    /// No bootstrap scan: the caller supplies complete attempt metadata and
+    /// retains source protection/current preparation authority across steps.
+    pub(crate) fn from_attempts_ranged(
+        envelope: ControlEnvelope,
+        attempts: Arc<ControlAttemptMetadata>,
+    ) -> Result<RangedCarrierScanCursor> {
+        RangedCarrierScanCursor::new(envelope, attempts)
+    }
     pub(crate) fn step(
         &mut self,
         view: &BlockRegionBackendView<'_>,
@@ -207,3 +215,6 @@ impl CarrierScanCursor {
 
 #[cfg(test)]
 mod tests;
+
+mod ranged;
+pub(crate) use ranged::RangedCarrierScanCursor;

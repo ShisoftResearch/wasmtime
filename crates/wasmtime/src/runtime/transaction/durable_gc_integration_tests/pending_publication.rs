@@ -5,6 +5,13 @@ use crate::runtime::vm::block_region::{
     io_measurement,
 };
 
+// The fault is armed after a reserved publication has yielded to its caller.
+// Reference cannot expose that partial state; its real-I/O fault/cold-recovery
+// counterpart lives in reference::reference_gc_real_io_fault_process_exit_and_cold_recovery.
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel"
+))]
 #[test]
 fn durable_gc_public_dropped_publication_reopens_and_retries_with_original_owner() -> Result<()> {
     for kind in [
@@ -136,6 +143,23 @@ fn durable_gc_public_dropped_publication_reopens_and_retries_with_original_owner
                     .transaction_persistent_gc(small_slices(None))?
                     .complete
             );
+            // Exercise ordinary direct reservation/write on the same adopted
+            // backend after moving GC, not merely read its recovered state.
+            instance
+                .get_typed_func::<i32, ()>(&mut reopened, "set")?
+                .call(&mut reopened, 65)?;
+            assert_eq!(
+                instance
+                    .get_typed_func::<(), i32>(&mut reopened, "value")?
+                    .call(&mut reopened, ())?,
+                65
+            );
+            assert_eq!(
+                instance
+                    .get_typed_func::<(), i32>(&mut reopened, "alias")?
+                    .call(&mut reopened, ())?,
+                1
+            );
             drop(reopened);
             // No quarantined owner/session remains to block an ordinary restart.
             let mut fresh = Store::new(&engine, ());
@@ -145,7 +169,13 @@ fn durable_gc_public_dropped_publication_reopens_and_retries_with_original_owner
                 instance
                     .get_typed_func::<(), i32>(&mut fresh, "value")?
                     .call(&mut fresh, ())?,
-                64
+                65
+            );
+            assert_eq!(
+                instance
+                    .get_typed_func::<(), i32>(&mut fresh, "alias")?
+                    .call(&mut fresh, ())?,
+                1
             );
         }
     }
