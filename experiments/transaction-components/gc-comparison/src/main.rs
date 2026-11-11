@@ -358,7 +358,7 @@ fn counters(totals: &mut BTreeMap<&'static str, u64>, r: &GcReport) {
     }
 }
 
-const TIMING_NAMES: [&str; 28] = [
+const TIMING_NAMES: [&str; 29] = [
     "store_inclusive_ns",
     "state_inclusive_ns",
     "operation_inclusive_ns",
@@ -387,6 +387,7 @@ const TIMING_NAMES: [&str; 28] = [
     "prepared_cut_child_ns",
     "cycle_take_ns",
     "cycle_restore_assignment_ns",
+    "control_finalize_in_operation_ns",
 ];
 const PHASE_NAMES: [&str; 12] = [
     "entry_probe",
@@ -402,7 +403,7 @@ const PHASE_NAMES: [&str; 12] = [
     "forget_control",
     "other_or_trace",
 ];
-fn timings(r: &GcReport) -> [u128; 28] {
+fn timings(r: &GcReport) -> [u128; 29] {
     [
         r.measurement_store_nanos,
         r.measurement_state_nanos,
@@ -432,10 +433,11 @@ fn timings(r: &GcReport) -> [u128; 28] {
         r.measurement_prepared_cut_nanos,
         r.measurement_cycle_take_nanos,
         r.measurement_cycle_restore_nanos,
+        r.measurement_control_finalize_in_operation_nanos,
     ]
     .map(u128::from)
 }
-fn phase_mask(t: &[u128; 28]) -> u16 {
+fn phase_mask(t: &[u128; 29]) -> u16 {
     let mut mask = 0;
     for (bit, index) in [4, 8, 9, 14, 15, 16, 17, 18, 19, 20, 21]
         .into_iter()
@@ -450,7 +452,7 @@ fn phase_mask(t: &[u128; 28]) -> u16 {
     }
     mask
 }
-fn timing_details(t: &[u128; 28], api_ns: u128) -> Value {
+fn timing_details(t: &[u128; 29], api_ns: u128) -> Value {
     let raw = TIMING_NAMES
         .into_iter()
         .zip(t.iter().copied())
@@ -460,7 +462,20 @@ fn timing_details(t: &[u128; 28], api_ns: u128) -> Value {
     let boundary = t[1].checked_sub(t[2]);
     let adapter = t[0].checked_sub(t[1] + t[13]);
     let public = api_ns.checked_sub(t[0]);
-    let operation = t[2].checked_sub(t[3] + t[4] + t[8] + t[9] + t[14..22].iter().sum::<u128>());
+    // The legacy finalization total may be extended by the Store's moving
+    // wrapper AFTER the state operation has returned. Only its captured inner
+    // child is a sibling of the other operation timers.
+    let outside_finalize = t[19].checked_sub(t[28]);
+    let public_outside_finalize =
+        public.and_then(|n| outside_finalize.and_then(|outer| n.checked_sub(outer)));
+    let operation = t[2].checked_sub(
+        t[3] + t[4]
+            + t[8]
+            + t[9]
+            + t[14..19].iter().sum::<u128>()
+            + t[28]
+            + t[20..22].iter().sum::<u128>(),
+    );
     let probe = t[4].checked_sub(t[5] + t[6] + t[7]);
     let initialization = t[18].checked_sub(t[10] + t[11] + t[12]);
     let snapshot_outside_callback = t[6].checked_sub(t[24]);
@@ -476,6 +491,8 @@ fn timing_details(t: &[u128; 28], api_ns: u128) -> Value {
         snapshot_outside_callback,
         callback_outside_cut,
         operation_outside_cycle_assignments,
+        outside_finalize,
+        public_outside_finalize,
     ]
     .iter()
     .all(Option::is_some);
@@ -488,11 +505,12 @@ fn timing_details(t: &[u128; 28], api_ns: u128) -> Value {
         "control_prepare_outside_initialization_children_ns": initialization,
         "snapshot_call_outside_callback_ns": snapshot_outside_callback,
         "snapshot_callback_outside_prepared_cut_ns": callback_outside_cut,
-        "operation_residual_outside_cycle_take_restore_ns": operation_outside_cycle_assignments},
+        "operation_residual_outside_cycle_take_restore_ns": operation_outside_cycle_assignments,
+        "public_outside_in_place_adapter_and_outer_finalize_ns": public_outside_finalize},
         "residuals_valid": residuals_valid,
-        "scope": "inclusive wrappers and explicit child timers are not additive; snapshot outside callback includes recovery and caller-owned teardown; restore assignment excludes terminal unused-cycle callback-tail destruction; size metadata is not observed copy traffic; null residual means invalid timing attribution; public outside adapter includes moving wrappers when compiled"})
+        "scope": "inclusive wrappers and child timers are not additive; inner finalization is captured before the moving wrapper extends its legacy total; their checked difference covers that outer finalization, excluding pre-bootstrap and post-timer teardown; snapshot outside callback includes recovery and caller-owned teardown; restore assignment excludes terminal unused-cycle callback-tail destruction; size is not copy traffic; null means invalid attribution"})
 }
-fn window_details(w: &Window<28>) -> Value {
+fn window_details(w: &Window<29>) -> Value {
     let phase_calls = PHASE_NAMES
         .into_iter()
         .zip(w.phase_calls)
@@ -516,7 +534,7 @@ struct CallSnapshot {
     complete: bool,
     marked_objects: u64,
     counters: [(&'static str, u64); 27],
-    timings: [u128; 28],
+    timings: [u128; 29],
 }
 impl CallSnapshot {
     fn new(call: u64, duration_ns: u128, report: &GcReport) -> Self {
@@ -594,8 +612,8 @@ fn main() -> Result<()> {
     let mut during_latencies = Vec::new();
     let mut after_latencies = Vec::new();
     let mut totals = BTreeMap::new();
-    let mut windows = Windows::<28>::default();
-    let mut timing_totals = [0u128; 28];
+    let mut windows = Windows::<29>::default();
+    let mut timing_totals = [0u128; 29];
     let mut cycle_size_bytes = None;
     let mut calls = 0u64;
     let mut open_returns = 0u64;
@@ -773,8 +791,81 @@ fn main() -> Result<()> {
 mod timing_tests {
     use super::*;
     #[test]
+    fn moving_finalization_stays_outside_the_state_operation() {
+        let mut t = [0u128; 29];
+        t[0] = 100; // In-place Store adapter.
+        t[1] = 90;
+        t[2] = 70;
+        t[3] = 5;
+        t[13] = 5;
+        t[19] = 250; // Legacy total: 50 inside plus 200 in the moving wrapper.
+        t[28] = 50;
+        assert!(t[2].checked_sub(t[3] + t[19]).is_none()); // The old attribution fails.
+        let valid = timing_details(&t, 330);
+        assert_eq!(valid["residuals_valid"], true);
+        assert_eq!(valid["raw"]["control_finalize_ns"], 250);
+        assert_eq!(valid["raw"]["control_finalize_in_operation_ns"], 50);
+        assert_eq!(
+            valid["residuals"]["operation_outside_named_disjoint_work_ns"],
+            15
+        );
+        assert_eq!(
+            valid["raw"]["control_finalize_ns"].as_u64().unwrap()
+                - valid["raw"]["control_finalize_in_operation_ns"]
+                    .as_u64()
+                    .unwrap(),
+            200
+        );
+        assert_eq!(
+            valid["residuals"]["public_outside_in_place_adapter_and_outer_finalize_ns"],
+            30
+        );
+
+        let mut impossible_inner = t;
+        impossible_inner[19] = 49; // Keep the inner operation valid; only total < inner is impossible.
+        let invalid = timing_details(&impossible_inner, 330);
+        assert_eq!(invalid["residuals_valid"], false);
+        assert!(
+            invalid["residuals"]["public_outside_in_place_adapter_and_outer_finalize_ns"].is_null()
+        );
+        assert_eq!(invalid["raw"]["control_finalize_in_operation_ns"], 50);
+        assert_eq!(
+            invalid["residuals"]["operation_outside_named_disjoint_work_ns"],
+            15
+        );
+
+        let invalid_public = timing_details(&t, 150);
+        assert_eq!(invalid_public["residuals_valid"], false);
+        assert_eq!(
+            invalid_public["residuals"]["operation_outside_named_disjoint_work_ns"],
+            15
+        );
+        assert!(
+            invalid_public["residuals"]["public_outside_in_place_adapter_and_outer_finalize_ns"]
+                .is_null()
+        );
+
+        // Nonmoving reports capture exactly the legacy total: old arithmetic
+        // and the public residual remain unchanged, with no outer contribution.
+        t[19] = t[28];
+        let nonmoving = timing_details(&t, 130);
+        assert_eq!(nonmoving["residuals_valid"], true);
+        assert_eq!(
+            nonmoving["residuals"]["operation_outside_named_disjoint_work_ns"],
+            t[2] - t[3] - t[19]
+        );
+        assert_eq!(
+            nonmoving["raw"]["control_finalize_ns"],
+            nonmoving["raw"]["control_finalize_in_operation_ns"]
+        );
+        assert_eq!(
+            nonmoving["residuals"]["public_outside_in_place_adapter_and_outer_finalize_ns"],
+            30
+        );
+    }
+    #[test]
     fn nested_children_are_not_double_counted_and_negative_residual_is_explicit() {
-        let mut t = [0u128; 28];
+        let mut t = [0u128; 29];
         t[0] = 100;
         t[1] = 90;
         t[2] = 70;

@@ -200,6 +200,10 @@ def validate_gc(result, case, data_dir):
     require(uint(windows['max_ns'], 'window max') >= gc['max_public_call_ns'], 'window omitted public call')
     require(uint(windows['total_ns'], 'window total') >= gc['api_time_sum_ns'], 'window omitted API time')
     require(uint(result['gc_plus_all_transactions_wall_ns'], 'matched time') >= gc['wall_interval_ns'], 'matched time too small')
+    require(gc['timing']['residuals_valid'] is True, 'GC overall timing residuals invalid')
+    require(gc['first_call_details']['timing']['residuals_valid'] is True, 'GC first-call timing residuals invalid')
+    require(gc['peak_call_details']['timing']['residuals_valid'] is True, 'GC peak-call timing residuals invalid')
+    require(windows['winning_interval']['timing']['residuals_valid'] is True, 'GC winning-window timing residuals invalid')
     return result
 
 

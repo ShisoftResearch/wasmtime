@@ -31,7 +31,8 @@ def gc_result(case, data, ns=100, during=0):
         slice_work=1024 if case['workload']['scheduling'] == 'full' else 128,
         setup_garbage_allocations=8, setup_root_rewrites=8)
     r['gc'].update(wall_interval_ns=4*ns+10, api_time_sum_ns=ns, first_public_call_ns=ns//4,
-        max_public_call_ns=ns//2, calls=2, application_unavailable_windows=dict(max_ns=2*ns, total_ns=3*ns, count=1))
+        max_public_call_ns=ns//2, calls=2)
+    r['gc']['application_unavailable_windows'].update(max_ns=2*ns, total_ns=3*ns, count=1)
     r['gc']['marked_fixture_upper'] = r['gc']['graph_live_objects'] + (
         8 if r['parameters']['offsets'] and r['parameters']['interleave_transactions'] and during else 0)
     r['gc_plus_all_transactions_wall_ns'] = 10*ns

@@ -35,7 +35,11 @@ def gc_fixture(case, data):
                         conservative_marked_excess=0, counters=dict(reclaimed_chunk_entries=0, copied_objects=0,
                         copied_record_bytes=0, durable_batches=1), calls=1, wall_interval_ns=4,
                         api_time_sum_ns=2, max_public_call_ns=2,
-                        application_unavailable_windows=dict(max_ns=2, total_ns=2)),
+                        timing=dict(residuals_valid=True),
+                        first_call_details=dict(timing=dict(residuals_valid=True)),
+                        peak_call_details=dict(timing=dict(residuals_valid=True)),
+                        application_unavailable_windows=dict(max_ns=2, total_ns=2,
+                            winning_interval=dict(timing=dict(residuals_valid=True)))),
                 reopen=dict(exclusive_precision_check_marked=None), gc_plus_all_transactions_wall_ns=5)
 
 
@@ -137,6 +141,30 @@ class Contracts(unittest.TestCase):
             data = Path('/fixture/owned')
             runner.validate_gc(gc_fixture(case, data), case, data)
 
+    def test_gc_timing_residual_flags_are_required_for_every_scope(self):
+        case, data = self.moving[0], Path('/fixture/owned')
+        valid = gc_fixture(case, data)
+        runner.validate_gc(valid, case, data)
+        scopes = (
+            ('overall', ('timing',)),
+            ('first', ('first_call_details', 'timing')),
+            ('peak', ('peak_call_details', 'timing')),
+            ('winning', ('application_unavailable_windows', 'winning_interval', 'timing')),
+        )
+        for scope, path in scopes:
+            for invalid in (False, None, 'missing'):
+                with self.subTest(scope=scope, invalid=invalid):
+                    result = copy.deepcopy(valid)
+                    timing = result['gc']
+                    for key in path:
+                        timing = timing[key]
+                    if invalid == 'missing':
+                        del timing['residuals_valid']
+                    else:
+                        timing['residuals_valid'] = invalid
+                    with self.assertRaises((ValueError, KeyError)):
+                        runner.validate_gc(result, case, data)
+
     def test_reject_wrong_components_graph_chunk_and_progress(self):
         case, data = self.gc[0], Path('/fixture/owned')
         mutations = [
@@ -171,8 +199,8 @@ class Contracts(unittest.TestCase):
         result['transactions'].update(during_gc=0, after_gc=64)
         result['gc']['marked_fixture_upper'] = result['gc']['graph_live_objects']
         result['gc'].update(wall_interval_ns=10_000_000_000, api_time_sum_ns=10_000_000_000,
-                            max_public_call_ns=10_000_000_000,
-                            application_unavailable_windows=dict(max_ns=10_000_000_000, total_ns=10_000_000_000))
+                            max_public_call_ns=10_000_000_000)
+        result['gc']['application_unavailable_windows'].update(max_ns=10_000_000_000, total_ns=10_000_000_000)
         result['gc_plus_all_transactions_wall_ns'] = 10_000_000_001
         runner.validate_gc(result, case, data)
         ordinary_offset = next(c for c in self.gc if c['profile']['addressing'] == 'offset')

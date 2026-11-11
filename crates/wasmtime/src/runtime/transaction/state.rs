@@ -192,6 +192,10 @@ pub struct TransactionPersistentGcReport {
     /// Compile-time RuntimePagedGc size, not bytes copied or device traffic.
     /// Diagnostic drivers retain this scalar once rather than summing it.
     pub measurement_cycle_size_bytes: u64,
+    /// Snapshot of control_finalize_nanos before returning from the state operation.
+    /// The Store's later moving wrapper may extend the legacy total; this value
+    /// remains the finalization child of measurement_operation_nanos.
+    pub measurement_control_finalize_in_operation_nanos: u64,
     /// Paged mark manifest publications committed by this invocation.
     pub durable_batches: u64,
     /// Mark, context, and manifest payload bytes appended, excluding framing
@@ -6463,6 +6467,7 @@ impl TransactionState {
             report.measurement_cycle_take_nanos = measurements[10];
             report.measurement_cycle_restore_nanos = measurements[11];
             report.measurement_cycle_size_bytes = core::mem::size_of::<RuntimePagedGc>() as u64;
+            report.measurement_control_finalize_in_operation_nanos = report.control_finalize_nanos;
         }
         result
     }
