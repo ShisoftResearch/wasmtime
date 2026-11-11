@@ -409,3 +409,23 @@ capability. The implementation keeps the full per-poll validation.
 [Retirement model and decision](exclusive-retirement-authority-model/README.md)
 
 [Raw reconciliation profile](optimization-reconciliation-profile.json)
+
+## Step 13 · Profile current-F capture
+
+Test-only subphase timers split the synchronous capture from per-object
+reconciliation. On the distinct in-place-offset workload, medians were
+104 ms for recovery before the callback, 29 ms for the current inventory,
+and 41 ms for retained-cut capture. Materialization took 9.4 ms, directory
+reconciliation 1.6 ms, and heap installation 3.1 ms. The remaining closing
+work includes roots, the mark union, and F metadata publication.
+
+This directs the next model toward deriving the exact suffix boundary during
+the existing recovery pass. The general retained-cut validator must still
+replay saved boundaries during recovery.
+
+The final file-backed storage suite passed 50 tests on ext4, including raw
+copy ownership, ranged readback, partial-copy recovery, control-copy capture,
+uncertain finish, and exact seal readback. A production build without a
+persistent collector also passed `cargo check`.
+
+[Raw F capture profile](optimization-f-capture-profile.json)
