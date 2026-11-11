@@ -1,0 +1,450 @@
+{
+  "table": [
+    {
+      "capture": {
+        "calls": 4,
+        "mapped_reads": 13965,
+        "max_step_nanos": 10695131,
+        "nanos": 17344882
+      },
+      "elements": 32768,
+      "final_pause_nanos": 341755985,
+      "guest_nanos": [
+        13820121,
+        15951801,
+        15951801
+      ],
+      "initial_pause_nanos": 17351182,
+      "marked_objects": 4,
+      "marking": {
+        "calls": 2,
+        "mapped_reads": 1,
+        "max_step_nanos": 85990,
+        "nanos": 168790
+      },
+      "reclaim": {
+        "calls": 1107,
+        "mapped_reads": 55663,
+        "max_step_nanos": 20247972,
+        "nanos": 326189914
+      },
+      "seal": {
+        "calls": 21,
+        "mapped_reads": 5329,
+        "max_step_nanos": 4854190,
+        "nanos": 15114401
+      },
+      "trial": 1,
+      "workload": "alias"
+    },
+    {
+      "capture": {
+        "calls": 4,
+        "mapped_reads": 13965,
+        "max_step_nanos": 10262831,
+        "nanos": 16828971
+      },
+      "elements": 32768,
+      "final_pause_nanos": 336515825,
+      "guest_nanos": [
+        13763551,
+        15957371,
+        15957371
+      ],
+      "initial_pause_nanos": 16835231,
+      "marked_objects": 4,
+      "marking": {
+        "calls": 2,
+        "mapped_reads": 1,
+        "max_step_nanos": 87980,
+        "nanos": 168770
+      },
+      "reclaim": {
+        "calls": 1107,
+        "mapped_reads": 55663,
+        "max_step_nanos": 20970392,
+        "nanos": 321580294
+      },
+      "seal": {
+        "calls": 21,
+        "mapped_reads": 5329,
+        "max_step_nanos": 4616411,
+        "nanos": 14480261
+      },
+      "trial": 2,
+      "workload": "alias"
+    },
+    {
+      "capture": {
+        "calls": 4,
+        "mapped_reads": 13965,
+        "max_step_nanos": 14764551,
+        "nanos": 21528821
+      },
+      "elements": 32768,
+      "final_pause_nanos": 331608184,
+      "guest_nanos": [
+        14194441,
+        17668501,
+        17668501
+      ],
+      "initial_pause_nanos": 21536501,
+      "marked_objects": 4,
+      "marking": {
+        "calls": 2,
+        "mapped_reads": 1,
+        "max_step_nanos": 87440,
+        "nanos": 171480
+      },
+      "reclaim": {
+        "calls": 1107,
+        "mapped_reads": 55663,
+        "max_step_nanos": 20305542,
+        "nanos": 315991083
+      },
+      "seal": {
+        "calls": 21,
+        "mapped_reads": 5329,
+        "max_step_nanos": 4765400,
+        "nanos": 15231611
+      },
+      "trial": 3,
+      "workload": "alias"
+    },
+    {
+      "capture": {
+        "calls": 12,
+        "mapped_reads": 65141,
+        "max_step_nanos": 47202873,
+        "nanos": 62644695
+      },
+      "elements": 1024,
+      "final_pause_nanos": 2652905104,
+      "guest_nanos": [
+        14034071,
+        21074591,
+        21074591
+      ],
+      "initial_pause_nanos": 62656675,
+      "marked_objects": 1028,
+      "marking": {
+        "calls": 11,
+        "mapped_reads": 503,
+        "max_step_nanos": 1828660,
+        "nanos": 2395640
+      },
+      "reclaim": {
+        "calls": 10914,
+        "mapped_reads": 246281,
+        "max_step_nanos": 69036545,
+        "nanos": 2582012908
+      },
+      "seal": {
+        "calls": 1061,
+        "mapped_reads": 54622,
+        "max_step_nanos": 22893792,
+        "nanos": 66670805
+      },
+      "trial": 1,
+      "workload": "distinct"
+    },
+    {
+      "capture": {
+        "calls": 12,
+        "mapped_reads": 65141,
+        "max_step_nanos": 48199474,
+        "nanos": 60494585
+      },
+      "elements": 1024,
+      "final_pause_nanos": 2718754439,
+      "guest_nanos": [
+        13692271,
+        17072891,
+        17072891
+      ],
+      "initial_pause_nanos": 60506355,
+      "marked_objects": 1028,
+      "marking": {
+        "calls": 11,
+        "mapped_reads": 503,
+        "max_step_nanos": 1270330,
+        "nanos": 1823970
+      },
+      "reclaim": {
+        "calls": 10914,
+        "mapped_reads": 246281,
+        "max_step_nanos": 69158685,
+        "nanos": 2645085594
+      },
+      "seal": {
+        "calls": 1061,
+        "mapped_reads": 54622,
+        "max_step_nanos": 27344282,
+        "nanos": 69343195
+      },
+      "trial": 2,
+      "workload": "distinct"
+    },
+    {
+      "capture": {
+        "calls": 12,
+        "mapped_reads": 65141,
+        "max_step_nanos": 43866813,
+        "nanos": 59583844
+      },
+      "elements": 1024,
+      "final_pause_nanos": 2675425815,
+      "guest_nanos": [
+        13746961,
+        16625922,
+        16625922
+      ],
+      "initial_pause_nanos": 59594384,
+      "marked_objects": 1028,
+      "marking": {
+        "calls": 11,
+        "mapped_reads": 503,
+        "max_step_nanos": 1241560,
+        "nanos": 1762880
+      },
+      "reclaim": {
+        "calls": 10914,
+        "mapped_reads": 246281,
+        "max_step_nanos": 67618625,
+        "nanos": 2602660950
+      },
+      "seal": {
+        "calls": 1061,
+        "mapped_reads": 54622,
+        "max_step_nanos": 24402072,
+        "nanos": 68634955
+      },
+      "trial": 3,
+      "workload": "distinct"
+    }
+  ],
+  "offset": [
+    {
+      "capture": {
+        "calls": 4,
+        "mapped_reads": 14080,
+        "max_step_nanos": 11248151,
+        "nanos": 17749081
+      },
+      "elements": 32768,
+      "final_pause_nanos": 111957858,
+      "guest_nanos": [
+        58487874,
+        65610454,
+        65610454
+      ],
+      "initial_pause_nanos": 17754941,
+      "marked_objects": 4,
+      "marking": {
+        "calls": 2,
+        "mapped_reads": 195,
+        "max_step_nanos": 241730,
+        "nanos": 384350
+      },
+      "reclaim": {
+        "calls": 211,
+        "mapped_reads": 54465,
+        "max_step_nanos": 23974822,
+        "nanos": 91197396
+      },
+      "seal": {
+        "calls": 21,
+        "mapped_reads": 6634,
+        "max_step_nanos": 6783840,
+        "nanos": 20649972
+      },
+      "trial": 1,
+      "workload": "alias"
+    },
+    {
+      "capture": {
+        "calls": 4,
+        "mapped_reads": 14080,
+        "max_step_nanos": 11050131,
+        "nanos": 17827261
+      },
+      "elements": 32768,
+      "final_pause_nanos": 102186508,
+      "guest_nanos": [
+        59122234,
+        63085304,
+        63085304
+      ],
+      "initial_pause_nanos": 17834591,
+      "marked_objects": 4,
+      "marking": {
+        "calls": 2,
+        "mapped_reads": 195,
+        "max_step_nanos": 153500,
+        "nanos": 297330
+      },
+      "reclaim": {
+        "calls": 211,
+        "mapped_reads": 54465,
+        "max_step_nanos": 25739442,
+        "nanos": 81317796
+      },
+      "seal": {
+        "calls": 21,
+        "mapped_reads": 6634,
+        "max_step_nanos": 7382561,
+        "nanos": 20789452
+      },
+      "trial": 2,
+      "workload": "alias"
+    },
+    {
+      "capture": {
+        "calls": 4,
+        "mapped_reads": 14080,
+        "max_step_nanos": 10499620,
+        "nanos": 17044691
+      },
+      "elements": 32768,
+      "final_pause_nanos": 105152498,
+      "guest_nanos": [
+        57094534,
+        59216345,
+        59216345
+      ],
+      "initial_pause_nanos": 17049581,
+      "marked_objects": 4,
+      "marking": {
+        "calls": 2,
+        "mapped_reads": 195,
+        "max_step_nanos": 156340,
+        "nanos": 304340
+      },
+      "reclaim": {
+        "calls": 211,
+        "mapped_reads": 54465,
+        "max_step_nanos": 24582252,
+        "nanos": 83446916
+      },
+      "seal": {
+        "calls": 21,
+        "mapped_reads": 6634,
+        "max_step_nanos": 7699271,
+        "nanos": 21608302
+      },
+      "trial": 3,
+      "workload": "alias"
+    },
+    {
+      "capture": {
+        "calls": 12,
+        "mapped_reads": 65256,
+        "max_step_nanos": 47360784,
+        "nanos": 59325375
+      },
+      "elements": 1024,
+      "final_pause_nanos": 1191924967,
+      "guest_nanos": [
+        1514177141,
+        1583006975,
+        1583006975
+      ],
+      "initial_pause_nanos": 59336905,
+      "marked_objects": 1028,
+      "marking": {
+        "calls": 11,
+        "mapped_reads": 1570,
+        "max_step_nanos": 1426210,
+        "nanos": 2634180
+      },
+      "reclaim": {
+        "calls": 5357,
+        "mapped_reads": 801900,
+        "max_step_nanos": 305419162,
+        "nanos": 749886795
+      },
+      "seal": {
+        "calls": 1069,
+        "mapped_reads": 273983,
+        "max_step_nanos": 188645213,
+        "nanos": 440407982
+      },
+      "trial": 1,
+      "workload": "distinct"
+    },
+    {
+      "capture": {
+        "calls": 12,
+        "mapped_reads": 65256,
+        "max_step_nanos": 45183313,
+        "nanos": 56912024
+      },
+      "elements": 1024,
+      "final_pause_nanos": 1221240999,
+      "guest_nanos": [
+        1514485890,
+        1532329732,
+        1532329732
+      ],
+      "initial_pause_nanos": 56921744,
+      "marked_objects": 1028,
+      "marking": {
+        "calls": 11,
+        "mapped_reads": 1570,
+        "max_step_nanos": 1265421,
+        "nanos": 2311111
+      },
+      "reclaim": {
+        "calls": 5357,
+        "mapped_reads": 801900,
+        "max_step_nanos": 326922684,
+        "nanos": 781066107
+      },
+      "seal": {
+        "calls": 1069,
+        "mapped_reads": 273983,
+        "max_step_nanos": 176570723,
+        "nanos": 438420822
+      },
+      "trial": 2,
+      "workload": "distinct"
+    },
+    {
+      "capture": {
+        "calls": 12,
+        "mapped_reads": 65256,
+        "max_step_nanos": 48045444,
+        "nanos": 60080325
+      },
+      "elements": 1024,
+      "final_pause_nanos": 1163565645,
+      "guest_nanos": [
+        1513610390,
+        1596555286,
+        1596555286
+      ],
+      "initial_pause_nanos": 60093005,
+      "marked_objects": 1028,
+      "marking": {
+        "calls": 11,
+        "mapped_reads": 1570,
+        "max_step_nanos": 1261350,
+        "nanos": 2389890
+      },
+      "reclaim": {
+        "calls": 5357,
+        "mapped_reads": 801900,
+        "max_step_nanos": 294322591,
+        "nanos": 725541783
+      },
+      "seal": {
+        "calls": 1069,
+        "mapped_reads": 273983,
+        "max_step_nanos": 172877272,
+        "nanos": 436383262
+      },
+      "trial": 3,
+      "workload": "distinct"
+    }
+  ]
+}

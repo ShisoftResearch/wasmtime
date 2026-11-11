@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::runtime::transaction::durable_gc::{ReadBudget, ScanRead};
+use core::ops::Bound::{Excluded, Unbounded};
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::collections::VecDeque;
 use std::sync::{Condvar, Mutex};
@@ -17,10 +18,10 @@ const WORKER_READ_BUDGET: ReadBudget = ReadBudget {
 
 #[derive(Debug)]
 pub(super) struct ParallelTrace {
-    queue: Arc<MarkQueue>,
-    job: Option<JoinHandle<Result<BTreeSet<u64>>>>,
-    marks: Option<alloc::collections::btree_set::IntoIter<u64>>,
-    mark_count: u64,
+    job: Option<(Arc<MarkQueue>, JoinHandle<Result<BTreeSet<u64>>>)>,
+    marks: Option<BTreeSet<u64>>,
+    imported_through: Option<u64>,
+    completed_e: Option<GcPageRef>,
 }
 
 impl ParallelTrace {
@@ -41,29 +42,42 @@ impl ParallelTrace {
             .name("wasmtime-persistent-gc".into())
             .spawn(move || mark_snapshot(&work, &view, reader, roots, count))?;
         Ok(Self {
-            queue,
-            job: Some(job),
+            job: Some((queue, job)),
             marks: None,
-            mark_count: 0,
+            imported_through: None,
+            completed_e: None,
         })
     }
 
     fn is_running(&self) -> bool {
-        self.job.as_ref().is_some_and(|job| !job.is_finished())
+        self.job.as_ref().is_some_and(|(_, job)| !job.is_finished())
     }
 
     fn collect_result(&mut self, wait: bool) -> Result<bool> {
         if !wait && self.is_running() {
             return Ok(false);
         }
-        if let Some(job) = self.job.take() {
-            let marks = job
-                .join()
-                .map_err(|_| crate::format_err!("parallel GC coordinator panicked"))??;
-            self.mark_count = marks.len() as u64;
-            self.marks = Some(marks.into_iter());
+        if let Some((_queue, job)) = self.job.take() {
+            self.marks = Some(
+                job.join()
+                    .map_err(|_| crate::format_err!("parallel GC coordinator panicked"))??,
+            );
         }
         Ok(true)
+    }
+
+    pub(super) fn acknowledge_completed_e(&mut self, reference: GcPageRef) {
+        self.completed_e = Some(reference);
+    }
+
+    pub(super) fn take_prepared_marks(self, selected: Option<GcPageRef>) -> Option<BTreeSet<u64>> {
+        if self.completed_e.is_none() || self.completed_e != selected {
+            return None;
+        }
+        // This proof is tied to the exact selected Complete manifest. The
+        // worker already joined before its complete result could be imported.
+        let mut trace = self;
+        trace.marks.take()
     }
 }
 
@@ -71,8 +85,8 @@ impl Drop for ParallelTrace {
     fn drop(&mut self) {
         // Workers only borrow their own read views, but the Store owns source
         // admission and storage attachment. Join before either can be dropped.
-        if let Some(job) = self.job.take() {
-            self.queue.cancel();
+        if let Some((queue, job)) = self.job.take() {
+            queue.cancel();
             let _ = job.join();
         }
     }
@@ -297,7 +311,9 @@ impl TransactionState {
         if !trace.collect_result(config.max_slices.is_none())? {
             return Ok(TraceStep::Waiting);
         }
-        let marks = trace.marks.as_mut().context("parallel GC result missing")?;
+        let marks = trace.marks.as_ref().context("parallel GC result missing")?;
+        let bound = trace.imported_through.map_or(Unbounded, Excluded);
+        let mut remaining = marks.range((bound, Unbounded));
         let mut store = persist::TxGcPageStore::new(
             &mut self.durable_log,
             persist::PAGED_GC_STREAM,
@@ -309,14 +325,17 @@ impl TransactionState {
             if cycle.collector.needs_flush() {
                 break;
             }
-            let Some(id) = marks.next() else {
+            let Some(&id) = remaining.next() else {
                 cycle
                     .collector
-                    .finish_parallel_import(count, trace.mark_count)?;
-                cycle.parallel_trace = None;
+                    .finish_parallel_import(count, u64::try_from(marks.len())?)?;
+                if !cycle.interleave {
+                    cycle.parallel_trace = None;
+                }
                 break;
             };
             cycle.collector.import_parallel_mark(&mut store, id)?;
+            trace.imported_through = Some(id);
         }
         report.slices += 1;
         Ok(TraceStep::Marked)

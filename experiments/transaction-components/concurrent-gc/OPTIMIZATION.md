@@ -154,3 +154,29 @@ The paged storage suite separately passed 27 tests. Production checks passed
 for a transactional build without a persistent collector and a parallel-only
 direct-offset build. The retained changes use the existing public interface,
 manifest and mark formats, admission rules, and feature combinations.
+
+## Step 5 · Fresh comparison baseline
+
+The retained Step 2 code was remeasured on the same ext4 fixtures before testing the completed-E handoff.
+
+| Addressing | Workload | Final pause (ms) | Seal work (ms) | Reclaim work (ms) | Seal reads | Reclaim reads | Seal calls |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| table | alias | 336.5 | 15.1 | 321.6 | 5,329 | 55,663 | 21 |
+| table | distinct | 2675.4 | 68.6 | 2602.7 | 54,622 | 246,281 | 1,061 |
+| offset | alias | 105.2 | 20.8 | 83.4 | 6,634 | 54,465 | 21 |
+| offset | distinct | 1191.9 | 438.4 | 749.9 | 273,983 | 801,900 | 1,069 |
+
+[Raw step5baseline measurements](optimization-step5baseline.json)
+
+## Step 5 · Hand off the acknowledged E live set
+
+ParallelSnapshot imports through an ordered cursor and hands the joined set to F closing only when its full manifest reference matches the acknowledged completed E. Both collectors walk the ordered union of E and the current F delta, keeping them separate through root checks. This removes nine seal calls and 1,052 reads on each distinct workload. The worker set stays allocated through import and moves into closing without a second copy. Stale and recovered plans use the durable-reader path. [Model and evidence](prepared-maintenance/native-plan/README.md)
+
+| Addressing | Workload | Final pause (ms) | Seal work (ms) | Reclaim work (ms) | Seal reads | Reclaim reads | Seal calls |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| table | alias | 339.5 | 15.0 | 324.1 | 5,125 | 55,663 | 20 |
+| table | distinct | 2647.9 | 60.4 | 2582.4 | 53,570 | 246,281 | 1,052 |
+| offset | alias | 100.1 | 19.5 | 80.8 | 6,430 | 54,465 | 20 |
+| offset | distinct | 1130.9 | 419.1 | 705.4 | 272,931 | 801,900 | 1,060 |
+
+[Raw step5 measurements](optimization-step5.json)

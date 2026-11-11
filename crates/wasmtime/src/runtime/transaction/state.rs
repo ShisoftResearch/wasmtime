@@ -6410,6 +6410,8 @@ impl TransactionState {
             cycle.next_sequence,
             cycle.next_txid,
         )?;
+        #[cfg(feature = "transaction-gc-parallel")]
+        let was_complete = cycle.collector.complete();
         let flush = cycle.collector.flush_step(&mut store, 64 * 1024)?;
         cycle.next_sequence = store.next_sequence();
         cycle.next_txid = store.next_txid();
@@ -6422,6 +6424,13 @@ impl TransactionState {
                     .last_commit_position()
                     .context("GC publication position missing")?,
             });
+            #[cfg(feature = "transaction-gc-parallel")]
+            if !was_complete
+                && cycle.collector.complete()
+                && let Some(trace) = cycle.parallel_trace.as_mut()
+            {
+                trace.acknowledge_completed_e(reference);
+            }
         }
         report.durable_batches += u64::from(flush.published.is_some());
         report.slices += 1;

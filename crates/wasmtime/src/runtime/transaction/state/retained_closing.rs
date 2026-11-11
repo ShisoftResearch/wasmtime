@@ -35,10 +35,10 @@ pub(super) struct RetainedClosing {
     phase: Phase,
     inventory: RetainedObjectInventory,
     mapped: Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
-    keep: BTreeSet<u64>,
+    marked_e: BTreeSet<u64>,
     live: durable_gc::paged::LiveCursor,
-    delta: alloc::collections::btree_set::IntoIter<u64>,
-    pending_delta: Option<u64>,
+    delta: BTreeSet<u64>,
+    added_delta: Option<u64>,
     reconciled: Option<u64>,
     roots: alloc::collections::btree_set::IntoIter<ObjectId>,
     handles: alloc::vec::IntoIter<u32>,
@@ -62,8 +62,9 @@ impl core::fmt::Debug for RetainedClosing {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("RetainedClosing")
             .field("phase", &self.phase)
-            .field("keep", &self.keep.len())
-            .field("pending_delta", &self.pending_delta)
+            .field("marked_e", &self.marked_e.len())
+            .field("delta", &self.delta.len())
+            .field("added_delta", &self.added_delta)
             .field("view_cursor", &self.view_cursor)
             .field("frontier_cursor", &self.frontier_cursor)
             .field("flush_pending", &self.flush_pending)
@@ -84,19 +85,28 @@ impl RetainedClosing {
         let inventory = self.inventory.metadata_usage();
         let bytes = core::mem::size_of::<Self>() + inventory.inline_bytes_lower_bound
             - core::mem::size_of::<RetainedObjectInventory>()
-            + (self.keep.len() + self.delta.len()) * core::mem::size_of::<u64>()
+            + (self.marked_e.len() + self.delta.len()) * core::mem::size_of::<u64>()
             + self.roots.len() * core::mem::size_of::<ObjectId>()
             + self.handles.len() * core::mem::size_of::<u32>()
             + self.view_bytes.len()
             + self.frontier_bytes.len();
-        (inventory.object_entries, self.keep.len(), bytes)
+        (
+            inventory.object_entries,
+            self.marked_e.union(&self.delta).count(),
+            bytes,
+        )
+    }
+
+    #[cfg(all(test, feature = "transaction-gc-parallel"))]
+    pub(super) fn gathering_from_storage_for_test(&self) -> bool {
+        matches!(self.phase, Phase::Gather)
     }
 
     fn capture(
         state: &mut TransactionState,
         objects: &mut ObjectTable,
         handles: &[u32],
-        cycle: &RuntimePagedGc,
+        cycle: &mut RuntimePagedGc,
     ) -> Result<Self> {
         ensure!(
             decode_final_view_ref(cycle.collector.context())?.is_none(),
@@ -132,14 +142,25 @@ impl RetainedClosing {
         let (inventory, delta, mapped, view_bytes, frontier_bytes) =
             captured.context("F snapshot missing")?;
         let roots = state.persistent_root_ids()?.into_iter();
+        #[cfg(feature = "transaction-gc-parallel")]
+        let prepared = cycle
+            .parallel_trace
+            .take()
+            .and_then(|trace| trace.take_prepared_marks(cycle.collector.manifest_ref()));
+        #[cfg(not(feature = "transaction-gc-parallel"))]
+        let prepared = None;
+        let (phase, marked_e) = match prepared {
+            Some(marks) => (Phase::Reconcile, marks),
+            None => (Phase::Gather, BTreeSet::new()),
+        };
         Ok(Self {
-            phase: Phase::Gather,
+            phase,
             inventory,
             mapped,
-            keep: delta.clone(),
+            marked_e,
             live: Default::default(),
-            delta: delta.into_iter(),
-            pending_delta: None,
+            delta,
+            added_delta: None,
             reconciled: None,
             roots,
             handles: handles.to_vec().into_iter(),
@@ -162,7 +183,8 @@ impl RetainedClosing {
 
     fn check_root(&self, object: ObjectId) -> Result<()> {
         ensure!(
-            self.keep.contains(&object.object_index)
+            (self.marked_e.contains(&object.object_index)
+                || self.delta.contains(&object.object_index))
                 && self.inventory.contains(object.object_index),
             "current F root {} is outside committed E marks union current-version delta",
             object.object_index
@@ -349,7 +371,7 @@ impl TransactionState {
                 let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
                 for _ in 0..config.slice_work {
                     if let Some(id) = marks.next_live(&mut closing.live)? {
-                        closing.keep.insert(id);
+                        closing.marked_e.insert(id);
                     } else {
                         closing.phase = Phase::Reconcile;
                         break;
@@ -358,7 +380,9 @@ impl TransactionState {
             }
             Phase::Reconcile => {
                 let bound = closing.reconciled.map_or(Unbounded, Excluded);
-                if let Some(&object) = closing.keep.range((bound, Unbounded)).next() {
+                let next_e = closing.marked_e.range((bound, Unbounded)).next();
+                let next_delta = closing.delta.range((bound, Unbounded)).next();
+                if let Some(&object) = next_e.into_iter().chain(next_delta).min() {
                     // One source per step. materialize and ObjectTable mapped
                     // admission can synchronously validate the full record;
                     // charge wall time, not a fictitious bounded byte count.
@@ -404,11 +428,10 @@ impl TransactionState {
                     cycle.next_sequence,
                     cycle.next_txid,
                 )?;
+                let bound = closing.added_delta.map_or(Unbounded, Excluded);
+                let mut remaining = closing.delta.range((bound, Unbounded));
                 for _ in 0..config.slice_work {
-                    if closing.pending_delta.is_none() {
-                        closing.pending_delta = closing.delta.next();
-                    }
-                    let Some(id) = closing.pending_delta else {
+                    let Some(&id) = remaining.next() else {
                         closing.phase = Phase::DrainUnion;
                         break;
                     };
@@ -416,7 +439,7 @@ impl TransactionState {
                         closing.flush_pending = true;
                         break;
                     }
-                    closing.pending_delta = None;
+                    closing.added_delta = Some(id);
                 }
                 cycle.next_sequence = store.next_sequence();
                 cycle.next_txid = store.next_txid();

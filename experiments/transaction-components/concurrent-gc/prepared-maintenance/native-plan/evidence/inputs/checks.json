@@ -1,0 +1,184 @@
+[
+  {
+    "name": "SafeWorkerB1",
+    "module": "CompletedEHandoff.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeWorkerB2",
+    "module": "CompletedEHandoff.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeReaderB1",
+    "module": "CompletedEHandoff.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "FaultPartialImport",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "CompleteExact"
+  },
+  {
+    "name": "FaultEarlyBind",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "CacheCommitted"
+  },
+  {
+    "name": "FaultEarlyUnpin",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "WorkerProtected"
+  },
+  {
+    "name": "FaultRebind",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "ExactHandoff"
+  },
+  {
+    "name": "FaultIgnoreRef",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "ExactHandoff"
+  },
+  {
+    "name": "FaultUseLost",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "ExactHandoff"
+  },
+  {
+    "name": "FaultOmitDelta",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "DeltaIntact"
+  },
+  {
+    "name": "FaultMaxSuccessor",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "PrefixExact"
+  },
+  {
+    "name": "FaultConsumeDelta",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "DeltaIntact"
+  },
+  {
+    "name": "FaultIgnoreRoots",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "RootValidated"
+  },
+  {
+    "name": "FaultLateCommit",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "ExclusiveF"
+  },
+  {
+    "name": "FaultDropPending",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "DeltaPersisted"
+  },
+  {
+    "name": "FaultEarlyRetire",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "RetirementAuthorized"
+  },
+  {
+    "name": "FaultEagerUnion",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "BoundedWork"
+  },
+  {
+    "name": "WitnessFastChurn",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "NoFastChurn"
+  },
+  {
+    "name": "WitnessFallback",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "NoFallback"
+  },
+  {
+    "name": "WitnessRecoveryFallback",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "NoRecoveryFallback"
+  },
+  {
+    "name": "WitnessStaleFallback",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "NoStaleFallback"
+  },
+  {
+    "name": "WitnessLossFallback",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "NoLossFallback"
+  },
+  {
+    "name": "WitnessRootRejection",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "NoRootRejection"
+  },
+  {
+    "name": "WitnessFastSeal",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "NoFastSeal"
+  },
+  {
+    "name": "WitnessRecoveredRetire",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "NoRecoveredRetire"
+  },
+  {
+    "name": "SafeEmptyWorker",
+    "module": "CompletedEHandoff.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "FaultEarlyDrain",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "DeltaPersisted"
+  },
+  {
+    "name": "WitnessOverlapSeal",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "NoOverlapSeal"
+  },
+  {
+    "name": "WitnessFallbackSeal",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "NoFallbackSeal"
+  },
+  {
+    "name": "WitnessLostAckSeal",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "NoLostAckSeal"
+  },
+  {
+    "name": "WitnessPartialRecoverySeal",
+    "module": "CompletedEHandoff.tla",
+    "expect": "counterexample",
+    "invariant": "NoPartialRecoverySeal"
+  }
+]

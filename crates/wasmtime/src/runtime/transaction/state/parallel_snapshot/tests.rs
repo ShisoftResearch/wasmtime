@@ -56,17 +56,31 @@ fn setup(mode: TransactionStorageMode, directory: &std::path::Path) -> Transacti
 #[test]
 #[cfg(not(feature = "transaction-gc-offset-moving"))]
 fn parallel_gc_workers_overlap_commits_and_recover_the_latest_graph() -> Result<()> {
-    verify_overlapping_workers(false)
+    verify_overlapping_workers(TraceEnd::Apply)
 }
 
 #[test]
 #[cfg(not(feature = "transaction-gc-offset-moving"))]
 fn parallel_gc_dropping_store_joins_workers_before_reopen() -> Result<()> {
-    verify_overlapping_workers(true)
+    verify_overlapping_workers(TraceEnd::Drop)
+}
+
+#[test]
+#[cfg(not(feature = "transaction-gc-offset-moving"))]
+fn parallel_gc_rejects_prepared_marks_from_another_manifest() -> Result<()> {
+    verify_overlapping_workers(TraceEnd::Stale)
 }
 
 #[cfg(not(feature = "transaction-gc-offset-moving"))]
-fn verify_overlapping_workers(drop_during_trace: bool) -> Result<()> {
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum TraceEnd {
+    Apply,
+    Drop,
+    Stale,
+}
+
+#[cfg(not(feature = "transaction-gc-offset-moving"))]
+fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut config = Config::new();
     config.wasm_gc(true).retain_wasm_bytecode(true);
@@ -137,9 +151,38 @@ fn verify_overlapping_workers(drop_during_trace: bool) -> Result<()> {
     );
     let sum = instance.get_typed_func::<(), i32>(&mut store, "sum")?;
     assert_eq!(sum.call(&mut store, ())?, 50);
-    gc.max_slices = None;
-    if !drop_during_trace {
+    if end != TraceEnd::Drop {
         probe.release();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let progress = store.transaction_persistent_gc(gc)?;
+            assert!(!progress.complete);
+            let cycle = store.transaction_state_mut().paged_gc.as_mut().unwrap();
+            if cycle.collector.complete() {
+                assert!(cycle.closing.is_none());
+                let selected = cycle.collector.manifest_ref().unwrap();
+                let trace = cycle.parallel_trace.as_mut().unwrap();
+                assert_eq!(trace.completed_e, Some(selected));
+                if end == TraceEnd::Stale {
+                    trace.completed_e.as_mut().unwrap().sequence = selected.sequence + 1;
+                }
+                break;
+            }
+            ensure!(Instant::now() < deadline, "E completion stalled");
+            thread::yield_now();
+        }
+        assert!(!store.transaction_persistent_gc(gc)?.complete);
+        let cycle = store.transaction_state().paged_gc.as_ref().unwrap();
+        assert!(cycle.parallel_trace.is_none());
+        assert_eq!(
+            cycle
+                .closing
+                .as_ref()
+                .unwrap()
+                .gathering_from_storage_for_test(),
+            end == TraceEnd::Stale,
+        );
+        gc.max_slices = None;
         assert!(store.transaction_persistent_gc(gc)?.complete);
         assert_eq!(sum.call(&mut store, ())?, 50);
     }
@@ -164,7 +207,8 @@ fn verify_overlapping_workers(drop_during_trace: bool) -> Result<()> {
         &module,
         &setup(TransactionStorageMode::Open, dir.path()),
     )?;
-    if drop_during_trace {
+    if end == TraceEnd::Drop {
+        gc.max_slices = None;
         assert!(store.transaction_persistent_gc(gc)?.complete);
     }
     let instance = Instance::new(&mut store, &module, &[])?;
