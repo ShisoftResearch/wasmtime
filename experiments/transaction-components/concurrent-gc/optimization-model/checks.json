@@ -1,0 +1,216 @@
+[
+  {
+    "name": "SafeAllMasks",
+    "module": "CompletedMarkReads.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeScopes",
+    "module": "CompletedMarkReads.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeReadRetry",
+    "module": "CompletedMarkReads.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeMixedConsumers",
+    "module": "CompletedMarkReads.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "FaultRoot",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "ScopeBound"
+  },
+  {
+    "name": "FaultStore",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "ScopeBound"
+  },
+  {
+    "name": "FaultManifest",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "ScopeBound"
+  },
+  {
+    "name": "FaultFlush",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "ScopeBound"
+  },
+  {
+    "name": "FaultDirty",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "ScopeBound"
+  },
+  {
+    "name": "FaultSlice",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "ScopeBound"
+  },
+  {
+    "name": "FaultErrorAdvance",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "CursorContract"
+  },
+  {
+    "name": "FaultWrap",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "CursorContract"
+  },
+  {
+    "name": "FaultConsumedMask",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "SameResult"
+  },
+  {
+    "name": "WitnessHit",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "NoHitWitness"
+  },
+  {
+    "name": "WitnessMixed",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "NoMixedWitness"
+  },
+  {
+    "name": "WitnessMax",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "NoMaxWitness"
+  },
+  {
+    "name": "WitnessSparse",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "NoSparseWitness"
+  },
+  {
+    "name": "WitnessEmpty",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "NoEmptyWitness"
+  },
+  {
+    "name": "WitnessRetry",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "NoRetryWitness"
+  },
+  {
+    "name": "WitnessSwap",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "NoSwapWitness"
+  },
+  {
+    "name": "WitnessFlush",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "NoFlushWitness"
+  },
+  {
+    "name": "WitnessReject",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "NoRejectWitness"
+  },
+  {
+    "name": "FaultLaterLeaf",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "SameResult"
+  },
+  {
+    "name": "SafeCombined",
+    "module": "CompletedMarkReads.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeAllMasksScopes",
+    "module": "CompletedMarkReads.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "FaultGuard",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "Authorized"
+  },
+  {
+    "name": "FaultRootResult",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "SameResult"
+  },
+  {
+    "name": "FaultStoreResult",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "SameResult"
+  },
+  {
+    "name": "FaultFlushResult",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "SameResult"
+  },
+  {
+    "name": "WitnessExhausted",
+    "module": "CompletedMarkReads.tla",
+    "expect": "violation",
+    "invariant": "NoExhaustedWitness"
+  },
+  {
+    "name": "SafeReconcileBatch",
+    "module": "ReconcileBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeReconcileSingleton",
+    "module": "ReconcileBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "FaultReconcileSkip",
+    "module": "ReconcileBatch.tla",
+    "expect": "violation",
+    "invariant": "Prefix"
+  },
+  {
+    "name": "FaultReconcileAuthority",
+    "module": "ReconcileBatch.tla",
+    "expect": "violation",
+    "invariant": "NoAuthority"
+  },
+  {
+    "name": "WitnessReconcileBatch",
+    "module": "ReconcileBatch.tla",
+    "expect": "violation",
+    "invariant": "NoBatchWitness"
+  },
+  {
+    "name": "WitnessReconcileLarge",
+    "module": "ReconcileBatch.tla",
+    "expect": "violation",
+    "invariant": "NoLargeWitness"
+  },
+  {
+    "name": "WitnessReconcileRecovery",
+    "module": "ReconcileBatch.tla",
+    "expect": "violation",
+    "invariant": "NoRecoveryWitness"
+  }
+]

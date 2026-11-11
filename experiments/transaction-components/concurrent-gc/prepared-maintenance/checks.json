@@ -1,0 +1,61 @@
+[
+  {
+    "name": "Safe",
+    "module": "PreparedMaintenance.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "IgnoredStore",
+    "module": "PreparedMaintenance.tla",
+    "expect": "counterexample",
+    "invariant": "ExactInstall"
+  },
+  {
+    "name": "IgnoredFrontier",
+    "module": "PreparedMaintenance.tla",
+    "expect": "counterexample",
+    "invariant": "ExactInstall"
+  },
+  {
+    "name": "IgnoredAuthority",
+    "module": "PreparedMaintenance.tla",
+    "expect": "counterexample",
+    "invariant": "ExactInstall"
+  },
+  {
+    "name": "EarlyUnpin",
+    "module": "PreparedMaintenance.tla",
+    "expect": "counterexample",
+    "invariant": "WorkerProtected"
+  },
+  {
+    "name": "CommitAfterCheck",
+    "module": "PreparedMaintenance.tla",
+    "expect": "counterexample",
+    "invariant": "ExactInstall"
+  },
+  {
+    "name": "EarlyRetire",
+    "module": "PreparedMaintenance.tla",
+    "expect": "counterexample",
+    "invariant": "RetirementAuthorized"
+  },
+  {
+    "name": "Overlap",
+    "module": "PreparedMaintenance.tla",
+    "expect": "counterexample",
+    "invariant": "NoOverlap"
+  },
+  {
+    "name": "StaleRejected",
+    "module": "PreparedMaintenance.tla",
+    "expect": "counterexample",
+    "invariant": "NoStaleRejection"
+  },
+  {
+    "name": "RecoverRetire",
+    "module": "PreparedMaintenance.tla",
+    "expect": "counterexample",
+    "invariant": "NoRecoveredRetirement"
+  }
+]

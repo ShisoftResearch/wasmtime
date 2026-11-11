@@ -1,0 +1,12 @@
+{
+  "commit": "55385dd8b2247f8e52d760063022f60b5ec0c3a0",
+  "sha256": {
+    "crates/wasmtime/src/runtime/transaction/durable_gc/paged.rs": "940ca49f2c8f2ab24f1cafeec3a151f9cb8be78d8a611fdf60ed4174f1621694",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/page_store.rs": "0a852916e5734cabd3dfea3b28c20f2ece182962a1cdbfc4cea2fcf38a977762",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/paged/parallel.rs": "e4c2f35f7ea1ca580cc3cbc0e8d3685d9d76d98a0a4fe44e5f1e7b4f1b9eecfa",
+    "crates/wasmtime/src/runtime/transaction/state/parallel_snapshot.rs": "9d207f8763ff46662f00384478b5b2e43eeb78069a23b4d1577755dd612d47f2",
+    "crates/wasmtime/src/runtime/transaction/state/retained_closing.rs": "e2a288e68eb85fa71a77ae3e1ec4a4c1903bd637eaf4dca45cd913f78b958221",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "036df8e529d6a21bd777f6aefa0811184ff7a8a5589058b77e3688b1bb2e2975",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_pages.rs": "3fcff2d66f4e42c3bc649d9f7662033b1436110453eefdd25633ac8d306f1afc"
+  }
+}

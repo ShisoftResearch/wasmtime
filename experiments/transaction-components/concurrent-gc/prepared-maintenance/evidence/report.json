@@ -1,0 +1,460 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "Safe",
+      "module": "PreparedMaintenance.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "13836",
+        "5881",
+        "0"
+      ],
+      "depth": 20,
+      "violations": [],
+      "trace": [],
+      "seconds": 0.7152425106614828,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/Safe/states",
+        "-config",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/Safe.cfg",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+      ],
+      "log_sha256": "79a30d63ad869d55cb22b1688e87652d578c93ed51030b1857a090c240577bab"
+    },
+    {
+      "name": "IgnoredStore",
+      "module": "PreparedMaintenance.tla",
+      "expect": "counterexample",
+      "invariant": "ExactInstall",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "956",
+        "507",
+        "263"
+      ],
+      "depth": 7,
+      "violations": [
+        "ExactInstall"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
+        "ChangeStore line 29, col 16 to line 30, col 61 of module PreparedMaintenance",
+        "Install line 36, col 12 to line 37, col 51 of module PreparedMaintenance"
+      ],
+      "seconds": 0.6154934959486127,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/IgnoredStore/states",
+        "-config",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/IgnoredStore.cfg",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+      ],
+      "log_sha256": "87ff49eb3dbcf297d8556ab087df16cb28c34481d2b65303068b655ac230f94d"
+    },
+    {
+      "name": "IgnoredFrontier",
+      "module": "PreparedMaintenance.tla",
+      "expect": "counterexample",
+      "invariant": "ExactInstall",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "693",
+        "379",
+        "217"
+      ],
+      "depth": 7,
+      "violations": [
+        "ExactInstall"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "Commit line 22, col 11 to line 26, col 62 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
+        "Install line 36, col 12 to line 37, col 51 of module PreparedMaintenance"
+      ],
+      "seconds": 0.6154413362964988,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/IgnoredFrontier/states",
+        "-config",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/IgnoredFrontier.cfg",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+      ],
+      "log_sha256": "139c7c0b5941b7be8769fa955337164c664674d3b2cfb0ca3b6a82f7536d2358"
+    },
+    {
+      "name": "IgnoredAuthority",
+      "module": "PreparedMaintenance.tla",
+      "expect": "counterexample",
+      "invariant": "ExactInstall",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1125",
+        "605",
+        "309"
+      ],
+      "depth": 7,
+      "violations": [
+        "ExactInstall"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
+        "ChangeAuthority line 27, col 20 to line 28, col 53 of module PreparedMaintenance",
+        "Install line 36, col 12 to line 37, col 51 of module PreparedMaintenance"
+      ],
+      "seconds": 0.6147889858111739,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/IgnoredAuthority/states",
+        "-config",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/IgnoredAuthority.cfg",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+      ],
+      "log_sha256": "00c0839b984d27be31113636fc3b46c3da0c5c59ddb61b19763ff818a0a0fd79"
+    },
+    {
+      "name": "EarlyUnpin",
+      "module": "PreparedMaintenance.tla",
+      "expect": "counterexample",
+      "invariant": "WorkerProtected",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "21",
+        "21",
+        "16"
+      ],
+      "depth": 4,
+      "violations": [
+        "WorkerProtected"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
+        "EarlyRelease line 31, col 17 to line 32, col 51 of module PreparedMaintenance"
+      ],
+      "seconds": 0.6149694453924894,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/EarlyUnpin/states",
+        "-config",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/EarlyUnpin.cfg",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+      ],
+      "log_sha256": "16fe196ac623b32f22497966e01b4d1c7ed5c27dea986acfc5c1381f3314fd1d"
+    },
+    {
+      "name": "CommitAfterCheck",
+      "module": "PreparedMaintenance.tla",
+      "expect": "counterexample",
+      "invariant": "ExactInstall",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1054",
+        "574",
+        "297"
+      ],
+      "depth": 7,
+      "violations": [
+        "ExactInstall"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
+        "Install line 36, col 12 to line 37, col 51 of module PreparedMaintenance",
+        "Commit line 22, col 11 to line 26, col 62 of module PreparedMaintenance"
+      ],
+      "seconds": 0.6147072343155742,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/CommitAfterCheck/states",
+        "-config",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/CommitAfterCheck.cfg",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+      ],
+      "log_sha256": "28eec7dfe901bbcb1243ee1c59ca922f0deba229cc986bf739e9b173d1a5b6f5"
+    },
+    {
+      "name": "EarlyRetire",
+      "module": "PreparedMaintenance.tla",
+      "expect": "counterexample",
+      "invariant": "RetirementAuthorized",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1003",
+        "538",
+        "281"
+      ],
+      "depth": 7,
+      "violations": [
+        "RetirementAuthorized"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
+        "Install line 36, col 12 to line 37, col 51 of module PreparedMaintenance",
+        "Reclaim line 44, col 12 to line 47, col 57 of module PreparedMaintenance"
+      ],
+      "seconds": 0.6152079151943326,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/EarlyRetire/states",
+        "-config",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/EarlyRetire.cfg",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+      ],
+      "log_sha256": "85e2d1e3aac16dc7b6d951661a1ecf2893df3eab071835daf6408bd55d3dc4dc"
+    },
+    {
+      "name": "Overlap",
+      "module": "PreparedMaintenance.tla",
+      "expect": "counterexample",
+      "invariant": "NoOverlap",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "13",
+        "13",
+        "8"
+      ],
+      "depth": 4,
+      "violations": [
+        "NoOverlap"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
+        "Commit line 22, col 11 to line 26, col 62 of module PreparedMaintenance"
+      ],
+      "seconds": 0.6150758359581232,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/Overlap/states",
+        "-config",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/Overlap.cfg",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+      ],
+      "log_sha256": "39c340a13762b6f4864b1fb27879117e7c0278b5aa5af3bf5081ce77716ce074"
+    },
+    {
+      "name": "StaleRejected",
+      "module": "PreparedMaintenance.tla",
+      "expect": "counterexample",
+      "invariant": "NoStaleRejection",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "663",
+        "367",
+        "211"
+      ],
+      "depth": 7,
+      "violations": [
+        "NoStaleRejection"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
+        "Commit line 22, col 11 to line 26, col 62 of module PreparedMaintenance",
+        "Reject line 38, col 11 to line 40, col 57 of module PreparedMaintenance"
+      ],
+      "seconds": 0.5647439584136009,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/StaleRejected/states",
+        "-config",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/StaleRejected.cfg",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+      ],
+      "log_sha256": "7dd264fb4cfa4f3b09b9492bf9beff08be614131c30ae54c5d084cfc3874bc03"
+    },
+    {
+      "name": "RecoverRetire",
+      "module": "PreparedMaintenance.tla",
+      "expect": "counterexample",
+      "invariant": "NoRecoveredRetirement",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "4612",
+        "2217",
+        "803"
+      ],
+      "depth": 10,
+      "violations": [
+        "NoRecoveredRetirement"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
+        "Install line 36, col 12 to line 37, col 51 of module PreparedMaintenance",
+        "Seal line 41, col 9 to line 43, col 36 of module PreparedMaintenance",
+        "Reclaim line 44, col 12 to line 47, col 57 of module PreparedMaintenance",
+        "Crash line 48, col 10 to line 50, col 84 of module PreparedMaintenance",
+        "Recover line 51, col 12 to line 53, col 63 of module PreparedMaintenance"
+      ],
+      "seconds": 0.614873206242919,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/RecoverRetire/states",
+        "-config",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/RecoverRetire.cfg",
+        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+      ],
+      "log_sha256": "ca9c4f18fb4e7714cb1819df4ced5542d6242492a434b8c14f1615737751db21"
+    }
+  ]
+}

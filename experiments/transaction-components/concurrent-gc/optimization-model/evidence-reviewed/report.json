@@ -1,0 +1,1585 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "SafeAllMasks",
+      "module": "CompletedMarkReads.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "12439",
+        "4704",
+        "0"
+      ],
+      "depth": 9,
+      "violations": [],
+      "trace": [],
+      "seconds": 1.06683892570436,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeAllMasks/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeAllMasks/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/SafeAllMasks.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "9f4d1f837880ec6e1c3327be7f103d6ab584ab9260d7d2b5033bb1a3a0e5109d"
+    },
+    {
+      "name": "SafeScopes",
+      "module": "CompletedMarkReads.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "68232",
+        "14374",
+        "0"
+      ],
+      "depth": 11,
+      "violations": [],
+      "trace": [],
+      "seconds": 1.0669158464297652,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeScopes/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeScopes/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/SafeScopes.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "5ae83e1345eeb57594f6fa31dccde76b025040c4720a8c2486e7c25376b8b033"
+    },
+    {
+      "name": "SafeReadRetry",
+      "module": "CompletedMarkReads.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3809",
+        "1132",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [],
+      "trace": [],
+      "seconds": 0.8667645351961255,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeReadRetry/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeReadRetry/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/SafeReadRetry.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "749e882056f962b8436c991af874a113d86938a9d589f884b89bc09ab801b85e"
+    },
+    {
+      "name": "SafeMixedConsumers",
+      "module": "CompletedMarkReads.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "10957",
+        "1530",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [],
+      "trace": [],
+      "seconds": 0.9160970216616988,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeMixedConsumers/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeMixedConsumers/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/SafeMixedConsumers.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "f411931d23e97fa023ecd5b29ea7d61f99729d47773ce93c7346cffdea607d91"
+    },
+    {
+      "name": "FaultRoot",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "ScopeBound",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "683",
+        "230",
+        "218"
+      ],
+      "depth": 3,
+      "violations": [
+        "ScopeBound"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Contains line 74, col 5 to line 91, col 42 of module CompletedMarkReads",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6657013241201639,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultRoot/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultRoot/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultRoot.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "6d21381306dd01000347fc0ea4eae14b9aa5eca99b4e53556dfe3438044a12bd"
+    },
+    {
+      "name": "FaultStore",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "ScopeBound",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "683",
+        "230",
+        "218"
+      ],
+      "depth": 3,
+      "violations": [
+        "ScopeBound"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Contains line 74, col 5 to line 91, col 42 of module CompletedMarkReads",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads"
+      ],
+      "seconds": 0.7161457007750869,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultStore/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultStore/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultStore.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "1b75eeab8d01826a31ce2c13843ca4ed11232bf7429c36f4c5df215a19dc230a"
+    },
+    {
+      "name": "FaultManifest",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "ScopeBound",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "683",
+        "230",
+        "218"
+      ],
+      "depth": 3,
+      "violations": [
+        "ScopeBound"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Contains line 74, col 5 to line 91, col 42 of module CompletedMarkReads",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads"
+      ],
+      "seconds": 0.7162542110309005,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultManifest/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultManifest/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultManifest.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "6c1a9f4dcddc5a8609a3381cbbaf8848c9296308331c044cffbeb13e754c0b3a"
+    },
+    {
+      "name": "FaultFlush",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "ScopeBound",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "683",
+        "230",
+        "218"
+      ],
+      "depth": 3,
+      "violations": [
+        "ScopeBound"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads"
+      ],
+      "seconds": 0.7170370314270258,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultFlush/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultFlush/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultFlush.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "699e0be36e30ff63fae404a7b017448e0a9becd674ff700321599edfcb5d5fe8"
+    },
+    {
+      "name": "FaultDirty",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "ScopeBound",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "683",
+        "230",
+        "218"
+      ],
+      "depth": 3,
+      "violations": [
+        "ScopeBound"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6149786161258817,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultDirty/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultDirty/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultDirty.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "331c9318360cca40192ac35d0f2ffea6e349475c2989a70cd424331c09d6c084"
+    },
+    {
+      "name": "FaultSlice",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "ScopeBound",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "683",
+        "230",
+        "218"
+      ],
+      "depth": 3,
+      "violations": [
+        "ScopeBound"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads"
+      ],
+      "seconds": 0.7152698216959834,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultSlice/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultSlice/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultSlice.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "456ea25b1a53c3e9b28bc3cbe18ae7c3cc34c8410efff1bfd2f0ed56361ed5a0"
+    },
+    {
+      "name": "FaultErrorAdvance",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "CursorContract",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "59",
+        "28",
+        "24"
+      ],
+      "depth": 2,
+      "violations": [
+        "CursorContract"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadError line 96, col 5 to line 105, col 67 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6662477040663362,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultErrorAdvance/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultErrorAdvance/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultErrorAdvance.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "4f3a05c038eca31a66b121fb1582f77f3c3acc67f2d14b2817f2254d79172429"
+    },
+    {
+      "name": "FaultWrap",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "CursorContract",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "387",
+        "151",
+        "82"
+      ],
+      "depth": 3,
+      "violations": [
+        "CursorContract"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6701952144503593,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultWrap/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultWrap/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultWrap.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "83e85b7f78ff003cc8656aba97664a3983b12e5874621fb50325419e9780841c"
+    },
+    {
+      "name": "FaultConsumedMask",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "SameResult",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "359",
+        "112",
+        "96"
+      ],
+      "depth": 3,
+      "violations": [
+        "SameResult"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads",
+        "Contains line 74, col 5 to line 91, col 42 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6164700658991933,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultConsumedMask/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultConsumedMask/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultConsumedMask.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "49782e4ccc8c62b4f30164d6bb428d02299214cfb47ec7a1007b3f6aad521796"
+    },
+    {
+      "name": "WitnessHit",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "NoHitWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "212",
+        "91",
+        "77"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoHitWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads",
+        "Contains line 74, col 5 to line 91, col 42 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6149650160223246,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessHit/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessHit/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessHit.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "f2c26f858d009989145572ba1fa34b91f3722e1dfde1602118646c4a1b088002"
+    },
+    {
+      "name": "WitnessMixed",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "NoMixedWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "211",
+        "91",
+        "78"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoMixedWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads",
+        "Contains line 74, col 5 to line 91, col 42 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6662174826487899,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessMixed/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessMixed/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessMixed.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "f8bd6f83022906fbd63ac5c4bf9feeff7366f4a50bf0c1e466a2fef317117a6a"
+    },
+    {
+      "name": "WitnessMax",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "NoMaxWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "353",
+        "137",
+        "78"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoMaxWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6647312641143799,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessMax/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessMax/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessMax.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "fdd11c87a46756bfee4e901c0c554e3413d2876cc67ea16309c69dbeff21f43f"
+    },
+    {
+      "name": "WitnessSparse",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "NoSparseWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "109",
+        "48",
+        "40"
+      ],
+      "depth": 2,
+      "violations": [
+        "NoSparseWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6152702746912837,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessSparse/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessSparse/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessSparse.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "febda9c7127a040c9c91adb65986c0ccf9996a2e00427c6b6b245cb45cfe10ed"
+    },
+    {
+      "name": "WitnessEmpty",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "NoEmptyWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "33",
+        "18",
+        "15"
+      ],
+      "depth": 2,
+      "violations": [
+        "NoEmptyWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6150268148630857,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessEmpty/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessEmpty/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessEmpty.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "f337bcf533cf4cf712b8d53e6f3b521bc50f4432d0ecac7ab8adac5d6907bcc7"
+    },
+    {
+      "name": "WitnessRetry",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "NoRetryWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "315",
+        "129",
+        "92"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoRetryWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadError line 96, col 5 to line 105, col 67 of module CompletedMarkReads",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6656360141932964,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessRetry/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessRetry/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessRetry.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "9a1c64cc3e3cf6ed5e67adcf9ae5f8d8061cedd4f27ca2a0ac0132e06cb02e61"
+    },
+    {
+      "name": "WitnessSwap",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "NoSwapWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1804",
+        "389",
+        "352"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoSwapWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads",
+        "Contains line 74, col 5 to line 91, col 42 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6682675341144204,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessSwap/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessSwap/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessSwap.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "29deef72715d5a1dddb10d1359583482d1a302eab1ad454aa6f434a9efff99b9"
+    },
+    {
+      "name": "WitnessFlush",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "NoFlushWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1827",
+        "397",
+        "359"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoFlushWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads"
+      ],
+      "seconds": 0.7183908522129059,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessFlush/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessFlush/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessFlush.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "9dd4dbee5a4380ada75933b2260df7ba04934d749241d8e3258c87ce5b47d778"
+    },
+    {
+      "name": "WitnessReject",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "NoRejectWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1775",
+        "384",
+        "350"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoRejectWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads",
+        "Reject line 127, col 5 to line 133, col 89 of module CompletedMarkReads"
+      ],
+      "seconds": 0.7673171702772379,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessReject/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessReject/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessReject.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "ac46acc1e59284ab20eaefe0eac2fadd97dba985b963e008b3bf413463477960"
+    },
+    {
+      "name": "FaultLaterLeaf",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "SameResult",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "483",
+        "127",
+        "106"
+      ],
+      "depth": 3,
+      "violations": [
+        "SameResult"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Contains line 74, col 5 to line 91, col 42 of module CompletedMarkReads",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads"
+      ],
+      "seconds": 0.7692142901942134,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultLaterLeaf/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultLaterLeaf/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultLaterLeaf.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "d3c33ef9350b28db31b602b8e98484a57b2729d1642426d9ac5c42a26c6de437"
+    },
+    {
+      "name": "SafeCombined",
+      "module": "CompletedMarkReads.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "1311315",
+        "122108",
+        "0"
+      ],
+      "depth": 13,
+      "violations": [],
+      "trace": [],
+      "seconds": 3.078252948820591,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeCombined/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeCombined/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/SafeCombined.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "9131cced7e5becdc8dde20f27a8267e5fec651302312e6033ad3be592a29da3e"
+    },
+    {
+      "name": "SafeAllMasksScopes",
+      "module": "CompletedMarkReads.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "4545912",
+        "672509",
+        "0"
+      ],
+      "depth": 11,
+      "violations": [],
+      "trace": [],
+      "seconds": 14.742253763601184,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeAllMasksScopes/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeAllMasksScopes/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/SafeAllMasksScopes.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "1ac88667f5b42a6ce23b4742e5ae935a3824c74ed97e354f5eafd5ea47fea0ab"
+    },
+    {
+      "name": "FaultGuard",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "Authorized",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2024",
+        "384",
+        "352"
+      ],
+      "depth": 3,
+      "violations": [
+        "Authorized"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads"
+      ],
+      "seconds": 0.7680955687537789,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultGuard/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultGuard/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultGuard.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "9c83ce5ec9f911aafff8234230834a6ff414bdee86ae1f73bd7286e99bee4660"
+    },
+    {
+      "name": "FaultRootResult",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "SameResult",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "8980",
+        "2212",
+        "1965"
+      ],
+      "depth": 4,
+      "violations": [
+        "SameResult"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads",
+        "Contains line 74, col 5 to line 91, col 42 of module CompletedMarkReads"
+      ],
+      "seconds": 0.8664865242317319,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultRootResult/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultRootResult/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultRootResult.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "05e5e3834d2002f789c6db2c299e14944ad346c7472b4b29339695891ead9508"
+    },
+    {
+      "name": "FaultStoreResult",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "SameResult",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "8741",
+        "2160",
+        "1919"
+      ],
+      "depth": 4,
+      "violations": [
+        "SameResult"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Contains line 74, col 5 to line 91, col 42 of module CompletedMarkReads",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads"
+      ],
+      "seconds": 0.765984458848834,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultStoreResult/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultStoreResult/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultStoreResult.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "de0ba0984c1be62bc31a406caee420756375db0ed027d105be816383174f2785"
+    },
+    {
+      "name": "FaultFlushResult",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "SameResult",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "8798",
+        "2167",
+        "1925"
+      ],
+      "depth": 4,
+      "violations": [
+        "SameResult"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Contains line 74, col 5 to line 91, col 42 of module CompletedMarkReads",
+        "Boundary line 108, col 5 to line 124, col 66 of module CompletedMarkReads",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads"
+      ],
+      "seconds": 0.7667267890647054,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultFlushResult/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultFlushResult/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultFlushResult.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "0353d021ae7aaa4f845c2b9125b3b48fea9e64d7ed8211303d64f5264e338f3a"
+    },
+    {
+      "name": "WitnessExhausted",
+      "module": "CompletedMarkReads.tla",
+      "expect": "violation",
+      "invariant": "NoExhaustedWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "209",
+        "90",
+        "79"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoExhaustedWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReadNext line 46, col 5 to line 71, col 34 of module CompletedMarkReads",
+        "Exhausted line 135, col 5 to line 141, col 89 of module CompletedMarkReads"
+      ],
+      "seconds": 0.6659936727955937,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessExhausted/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessExhausted/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessExhausted.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/CompletedMarkReads.tla"
+      ],
+      "log_sha256": "5cdcb7d3b46df91d46774efe6e2d81f79451401d6503a63ebad902797d036dd7"
+    },
+    {
+      "name": "SafeReconcileBatch",
+      "module": "ReconcileBatch.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "42",
+        "31",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [],
+      "trace": [],
+      "seconds": 0.6151304757222533,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeReconcileBatch/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeReconcileBatch/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/SafeReconcileBatch.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/ReconcileBatch.tla"
+      ],
+      "log_sha256": "a5b28d05e4fcd38d3927736df26c3f474502ce422f5d88fc78619addab33c4be"
+    },
+    {
+      "name": "SafeReconcileSingleton",
+      "module": "ReconcileBatch.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "42",
+        "28",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [],
+      "trace": [],
+      "seconds": 0.6151510262861848,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeReconcileSingleton/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/SafeReconcileSingleton/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/SafeReconcileSingleton.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/ReconcileBatch.tla"
+      ],
+      "log_sha256": "270c441d89b60727dd857a768666e3c4ed7c015516be29a90f4eec848d753419"
+    },
+    {
+      "name": "FaultReconcileSkip",
+      "module": "ReconcileBatch.tla",
+      "expect": "violation",
+      "invariant": "Prefix",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "6",
+        "5",
+        "1"
+      ],
+      "depth": 3,
+      "violations": [
+        "Prefix"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Fail line 25, col 5 to line 29, col 76 of module ReconcileBatch"
+      ],
+      "seconds": 0.6665051439777017,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultReconcileSkip/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultReconcileSkip/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultReconcileSkip.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/ReconcileBatch.tla"
+      ],
+      "log_sha256": "704b587118852168adc40c2e1e97f6d20b70afa26a1e9a9a5b242be76bcb1c5e"
+    },
+    {
+      "name": "FaultReconcileAuthority",
+      "module": "ReconcileBatch.tla",
+      "expect": "violation",
+      "invariant": "NoAuthority",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "6",
+        "5",
+        "1"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoAuthority"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Fail line 25, col 5 to line 29, col 76 of module ReconcileBatch"
+      ],
+      "seconds": 0.6183766257017851,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultReconcileAuthority/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/FaultReconcileAuthority/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/FaultReconcileAuthority.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/ReconcileBatch.tla"
+      ],
+      "log_sha256": "f9b5db7cc0a69bd29e2457e8b088d04bca5ddecbb47d7f99fe6a2a39b82a94ae"
+    },
+    {
+      "name": "WitnessReconcileBatch",
+      "module": "ReconcileBatch.tla",
+      "expect": "violation",
+      "invariant": "NoBatchWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "9",
+        "7",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [
+        "NoBatchWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Install line 17, col 5 to line 23, col 58 of module ReconcileBatch",
+        "Install line 17, col 5 to line 23, col 58 of module ReconcileBatch"
+      ],
+      "seconds": 0.6153936553746462,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessReconcileBatch/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessReconcileBatch/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessReconcileBatch.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/ReconcileBatch.tla"
+      ],
+      "log_sha256": "9e3f21dbe235b26091b5e843a124c267a05834a546785b5b3c34031e13024bbc"
+    },
+    {
+      "name": "WitnessReconcileLarge",
+      "module": "ReconcileBatch.tla",
+      "expect": "violation",
+      "invariant": "NoLargeWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "17",
+        "14",
+        "2"
+      ],
+      "depth": 6,
+      "violations": [
+        "NoLargeWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Install line 17, col 5 to line 23, col 58 of module ReconcileBatch",
+        "Install line 17, col 5 to line 23, col 58 of module ReconcileBatch",
+        "Fail line 25, col 5 to line 29, col 76 of module ReconcileBatch",
+        "Recover line 38, col 5 to line 40, col 63 of module ReconcileBatch",
+        "Install line 17, col 5 to line 23, col 58 of module ReconcileBatch"
+      ],
+      "seconds": 0.6150274146348238,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessReconcileLarge/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessReconcileLarge/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessReconcileLarge.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/ReconcileBatch.tla"
+      ],
+      "log_sha256": "22f9807607379f831716e4ec770ff7759651057a96b5572c46fb9029dee5a096"
+    },
+    {
+      "name": "WitnessReconcileRecovery",
+      "module": "ReconcileBatch.tla",
+      "expect": "violation",
+      "invariant": "NoRecoveryWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "42",
+        "31",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [
+        "NoRecoveryWitness"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Install line 17, col 5 to line 23, col 58 of module ReconcileBatch",
+        "Install line 17, col 5 to line 23, col 58 of module ReconcileBatch",
+        "Fail line 25, col 5 to line 29, col 76 of module ReconcileBatch",
+        "Recover line 38, col 5 to line 40, col 63 of module ReconcileBatch",
+        "Install line 17, col 5 to line 23, col 58 of module ReconcileBatch",
+        "NextSlice line 31, col 5 to line 34, col 63 of module ReconcileBatch",
+        "Install line 17, col 5 to line 23, col 58 of module ReconcileBatch",
+        "Finish line 42, col 5 to line 44, col 63 of module ReconcileBatch"
+      ],
+      "seconds": 0.6150349965319037,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessReconcileRecovery/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/WitnessReconcileRecovery/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/WitnessReconcileRecovery.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/optimization-model/evidence-reviewed/inputs/ReconcileBatch.tla"
+      ],
+      "log_sha256": "11aa6a4ee2237fa1a853f8a38a401da412a0ab8915013e124b7ab3e995c02c67"
+    }
+  ]
+}

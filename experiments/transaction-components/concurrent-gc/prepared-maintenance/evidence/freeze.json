@@ -1,0 +1,20 @@
+{
+  "inputs": {
+    "IgnoredAuthority.cfg": "c506671162d1f692beb9dbe3a281ff671baff25b9a14daf6588e1118d712a433",
+    "IgnoredStore.cfg": "358b724af0ae5d78e7e380d2e94467c161f44c57be0e60176044c7bc964ca513",
+    "EarlyUnpin.cfg": "fda697c553bd5a58ab34878b2552c5474cba13546f12b570efeeaac4daeed1fe",
+    "RecoverRetire.cfg": "694a0060f78fe7222389b1078c574a718fb260557163a3d43820b47ef5ce69a8",
+    "EarlyRetire.cfg": "9b6a0f44a849f1f12164f203dd9e4b9ed6df35463e8d13b4a8cb1c33a66d4d56",
+    "CommitAfterCheck.cfg": "5dc656c5353c8b9397c8232648fba82a7a9a4f2b6018efc8eb16656fbb36f3ea",
+    "Safe.cfg": "d1c07e838c3c23539c3e4d015e5562b64b6b1a13ade0f87c160a663fc83c5267",
+    "IgnoredFrontier.cfg": "052c671694024737b359c5e7f255ab4e368b59abdb442804bf2a526774544846",
+    "Overlap.cfg": "fb86308322978aee1b45ff8b651b8fafe7af263d5df072ec5588aa3e09c5fbcd",
+    "check.py": "452b61704ca75f572e46797fff2b2a45160c74da014127e964f2637303940441",
+    "PreparedMaintenance.tla": "debb1286e88e83b3f0b0898e78731c3a05c4413c86981a65ddd7058f9d504eb4",
+    "checks.json": "f8e73dcaf4ce5471b6e5966d3f5beb94283450bd0c1b16ae1b2cf71256f1df5f",
+    "StaleRejected.cfg": "07cafd0ae76915175e3707303f2c619720c83f546183769801bea3396dca8ae9"
+  },
+  "jar": "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n"
+}
