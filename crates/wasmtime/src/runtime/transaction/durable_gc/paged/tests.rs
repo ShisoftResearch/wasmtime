@@ -740,3 +740,50 @@ fn unbounded_ram_keeps_work_and_phase_flush_triggers() {
     assert!(gc.needs_flush());
     assert_eq!(gc.report().phase, GcPhase::Marked);
 }
+
+#[test]
+fn completed_mark_read_session_reuses_a_leaf_and_keeps_sparse_order() {
+    let ids = [0, 1, 128, 255, 256, 10_000, u64::MAX];
+    let mut graph = Graph {
+        roots: ids.to_vec(),
+        edges: ids.into_iter().map(|id| (id, vec![])).collect(),
+    };
+    let mut store = MemoryStore::default();
+    let mut gc = new_gc();
+    finish(&mut gc, &mut graph, &mut store);
+
+    let start = store.reads;
+    let mut cursor = LiveCursor::default();
+    for id in ids {
+        assert_eq!(gc.next_live(&mut store, &mut cursor).unwrap(), Some(id));
+    }
+    let uncached_reads = store.reads - start;
+
+    let start = store.reads;
+    let mut cursor = LiveCursor::default();
+    {
+        let mut marks = gc.completed_mark_reads(&mut store).unwrap();
+        for id in ids {
+            assert_eq!(marks.next_live(&mut cursor).unwrap(), Some(id));
+        }
+        assert_eq!(marks.next_live(&mut cursor).unwrap(), None);
+    }
+    assert!(store.reads - start + 3 * (LEVELS + 1) <= uncached_reads);
+
+    let mut cursor = LiveCursor::default();
+    let pages = core::mem::take(&mut store.pages);
+    assert!(
+        gc.completed_mark_reads(&mut store)
+            .unwrap()
+            .next_live(&mut cursor)
+            .is_err()
+    );
+    store.pages = pages;
+    assert_eq!(
+        gc.completed_mark_reads(&mut store)
+            .unwrap()
+            .next_live(&mut cursor)
+            .unwrap(),
+        Some(0)
+    );
+}

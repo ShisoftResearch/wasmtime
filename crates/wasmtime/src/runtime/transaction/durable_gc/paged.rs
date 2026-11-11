@@ -358,6 +358,51 @@ impl Default for LiveCursor {
     }
 }
 
+/// Read-only, slice-local view of one completed mark tree. Borrowing both
+/// the collector and reader prevents reuse across an authority change.
+pub(crate) struct CompletedMarkReads<'a, S> {
+    collector: &'a PagedDurableGc,
+    store: &'a mut S,
+    leaf: Option<Leaf>,
+}
+
+impl<S: GcPageStore> CompletedMarkReads<'_, S> {
+    pub(crate) fn next_live(&mut self, cursor: &mut LiveCursor) -> Result<Option<u64>> {
+        let Some(start) = cursor.next else {
+            return Ok(None);
+        };
+        let start_key = start >> 8;
+        let mut key = start_key;
+        loop {
+            let leaf = if let Some(leaf) = self.leaf.as_ref().filter(|leaf| leaf.key == key) {
+                leaf
+            } else {
+                let Some((found, link)) =
+                    seek(self.store, self.collector.committed.root, key, false)?
+                else {
+                    cursor.next = None;
+                    return Ok(None);
+                };
+                self.leaf.insert(read_leaf(self.store, link, found)?)
+            };
+            let offset = if leaf.key == start_key {
+                start as usize & 255
+            } else {
+                0
+            };
+            if let Some(id) = leaf.first(offset, false) {
+                cursor.next = id.checked_add(1);
+                return Ok(Some(id));
+            }
+            if leaf.key == MAX_KEY {
+                cursor.next = None;
+                return Ok(None);
+            }
+            key = leaf.key + 1;
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct PagedGcReport {
     pub epoch: u64,
@@ -978,42 +1023,29 @@ impl PagedDurableGc {
             None => Ok(false),
         }
     }
+    pub(crate) fn completed_mark_reads<'a, S: GcPageStore>(
+        &'a self,
+        store: &'a mut S,
+    ) -> Result<CompletedMarkReads<'a, S>> {
+        self.ready()?;
+        ensure!(
+            self.complete(),
+            "partial GC marks are not liveness evidence"
+        );
+        Ok(CompletedMarkReads {
+            collector: self,
+            store,
+            leaf: None,
+        })
+    }
+
     /// A single bounded radix successor lookup, not a collected live-ID set.
     pub fn next_live(
         &self,
         store: &mut impl GcPageStore,
         cursor: &mut LiveCursor,
     ) -> Result<Option<u64>> {
-        self.ready()?;
-        ensure!(
-            self.complete(),
-            "partial GC marks are not liveness evidence"
-        );
-        let Some(start) = cursor.next else {
-            return Ok(None);
-        };
-        let mut key = start >> 8;
-        loop {
-            let Some((found, link)) = seek(store, self.committed.root, key, false)? else {
-                cursor.next = None;
-                return Ok(None);
-            };
-            let leaf = read_leaf(store, link, found)?;
-            let offset = if found == start >> 8 {
-                start as usize & 255
-            } else {
-                0
-            };
-            if let Some(id) = leaf.first(offset, false) {
-                cursor.next = id.checked_add(1);
-                return Ok(Some(id));
-            }
-            if found == MAX_KEY {
-                cursor.next = None;
-                return Ok(None);
-            }
-            key = found + 1;
-        }
+        self.completed_mark_reads(store)?.next_live(cursor)
     }
 }
 

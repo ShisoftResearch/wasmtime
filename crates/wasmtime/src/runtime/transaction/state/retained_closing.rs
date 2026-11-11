@@ -346,8 +346,9 @@ impl TransactionState {
         match closing.phase {
             Phase::Gather => {
                 let mut reader = self.durable_log.gc_page_reader()?;
+                let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
                 for _ in 0..config.slice_work {
-                    if let Some(id) = cycle.collector.next_live(&mut reader, &mut closing.live)? {
+                    if let Some(id) = marks.next_live(&mut closing.live)? {
                         closing.keep.insert(id);
                     } else {
                         closing.phase = Phase::Reconcile;

@@ -46,3 +46,16 @@ Values are medians of three trials. The distinct workload exposes the cost
 of repeatedly reading the same durable mark leaves during exclusive
 maintenance. The alias workload controls for changes when liveness is small.
 [Raw baseline measurements](optimization-baseline.json)
+
+## Step 1 · Reuse mark leaves during final gathering
+
+The ordered live cursor reuses one validated leaf within an exclusive host slice. It still walks the radix tree when crossing to a new key. On the distinct object-table workload, seal reads fell by 66%. Reclamation reads stayed identical.
+
+| Addressing | Workload | Final pause (ms) | Seal work (ms) | Reclaim work (ms) | Seal reads | Reclaim reads | Seal calls |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| table | alias | 350.2 | 15.9 | 334.5 | 5,329 | 57,058 | 21 |
+| table | distinct | 3187.0 | 66.7 | 3113.8 | 54,622 | 399,971 | 1,061 |
+| offset | alias | 112.0 | 20.7 | 91.2 | 6,634 | 56,700 | 21 |
+| offset | distinct | 1591.9 | 422.5 | 1168.3 | 273,983 | 955,590 | 1,069 |
+
+[Raw step1 measurements](optimization-step1.json)
