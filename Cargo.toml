@@ -176,6 +176,7 @@ windows-sys = { workspace = true, features = ["Win32_System_Memory"] }
 rustix = { workspace = true, features = ["param"] }
 
 [patch.crates-io]
+json-from-wast = { path = "../wasm-tools-transaction/crates/json-from-wast" }
 wasm-encoder = { path = "../wasm-tools-transaction/crates/wasm-encoder" }
 wasm-metadata = { path = "../wasm-tools-transaction/crates/wasm-metadata" }
 wasm-mutate = { path = "../wasm-tools-transaction/crates/wasm-mutate" }
