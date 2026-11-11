@@ -12,7 +12,7 @@ pub(crate) struct GcSmallCopyBatch {
     written: usize,
     validation: Option<GcObjectValidation>,
     verified: Vec<GcValidatedObject>,
-    poisoned: bool,
+    consumed: bool,
 }
 
 #[derive(Default)]
@@ -58,7 +58,7 @@ impl GcSmallCopyBatch {
             written: 0,
             validation: None,
             verified: Vec::new(),
-            poisoned: false,
+            consumed: false,
         })
     }
 
@@ -71,10 +71,10 @@ impl GcSmallCopyBatch {
         log: &mut DurableRegionLog<R>,
         bytes: usize,
     ) -> Result<GcSmallCopyProgress> {
-        ensure!(!self.poisoned, "raw copy batch requires restart");
+        ensure!(!self.consumed, "raw copy batch already consumed");
         let result = self.step_inner(log, bytes);
         if result.is_err() {
-            self.poisoned = true;
+            self.consumed = true;
         }
         result
     }
@@ -96,7 +96,6 @@ impl GcSmallCopyBatch {
         if self.reservation.is_none() {
             #[cfg(test)]
             let _timer = copy_measurement::enter(copy_measurement::Phase::Allocate);
-            ensure!(!self.records.is_empty(), "raw copy batch already finished");
             let reservation = log
                 .region
                 .gc_reserve_raw_copy(u32::try_from(self.payload.len())?)?;
@@ -189,8 +188,7 @@ impl GcSmallCopyBatch {
             };
             completed.push((proof, source));
         }
-        self.records.clear();
-        self.poisoned = true;
+        self.consumed = true;
         Ok(GcSmallCopyProgress {
             bytes: 0,
             completed: Some(completed),

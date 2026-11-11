@@ -2,8 +2,6 @@ use super::*;
 use crate::runtime::transaction::persist::GcSmallCopyBatch;
 use alloc::collections::VecDeque;
 
-const MAX_SMALL_RECORD: usize = 1024;
-
 #[derive(Debug, Default)]
 pub(super) struct SmallCopies {
     inputs: VecDeque<(PersistentObjectDirectoryEntry, GcValidatedObject)>,
@@ -26,7 +24,7 @@ pub(super) enum SmallCopyStep {
 
 impl SmallCopies {
     pub(super) fn eligible(source: &GcValidatedObject, bytes: usize) -> bool {
-        source.reference().len as usize <= bytes.min(MAX_SMALL_RECORD)
+        source.reference().len as usize <= bytes.min(MAX_GC_COPY_INCREMENT)
     }
 
     pub(super) fn before_phase(&mut self, phase: CopyPhase, bytes: usize) -> CopyPhase {
