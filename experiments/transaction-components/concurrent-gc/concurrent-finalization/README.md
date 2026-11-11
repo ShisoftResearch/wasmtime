@@ -22,6 +22,36 @@ and publication. Existing MVCC maintenance also excludes active snapshots.
 These facts make opening the admission flag alone unsafe. They also identify
 the contracts a concurrent coordinator must supply.
 
+## Other sources of application delay
+
+A follow-up source audit at `fcd6d0e803` identified additional work needed for
+low application latency beyond concurrent finalization.
+
+| Source | Current behavior | Implementation direction |
+| --- | --- | --- |
+| Initial E capture | Admission stays closed while roots and the retained source view are established and published. Handle/global/table/passive-element enumeration runs before the slice counter. Snapshot preparation also uses synchronous recovery metadata discovery. | Establish root coverage, prepare immutable input away from the Store thread, and bound root registration and enumeration. |
+| Store-thread maintenance | The scheduler invokes maintenance before or after application calls. Background workers perform E tracing. Other maintenance still occupies the same Store until the invocation returns. | Move eligible preparation and I/O to workers and keep bounded handoffs on the Store thread. |
+| MVCC admission and rebasing | Every maintenance admission requires zero active snapshots and pending commits. It then prepares, validates and completes a full rebase. Refusal can prevent GC progress; the barrier excludes new MVCC work while held. | Protect active snapshot dependencies with a horizon and incrementally prune history. |
+| Synchronous I/O and record work | Copy validation, metadata discovery/encoding, durable publication, flushes and fences can run synchronously. A bounded byte/work count supplies no maximum I/O duration. | Separate preparation and durability completion from guest execution, retain batching, and measure each synchronous boundary. |
+| Moving direct offsets | The optional moving collector performs full-graph preparation, publication and physical-reference repair while execution is stopped. This phase is explicitly outside `max_slices`. Direct-reference publication also has a safepoint for frame, host and workspace fixups. | Model concurrent movement and old-pointer lifetime, then supply barriers/forwarding or reduce the stopped publication interval. |
+| Volatile transactional collection | When invoked, the transactional heap collector traces reachable objects and compacts surviving records synchronously at a quiescent boundary. | Give this collector its own incremental protocol and roots/mutation coverage. |
+| Pressure observation and admission | When a watermark is configured, sampling scans all native blocks on the Store thread. Low space can refuse application entry until collection or a change in storage availability permits it. | Maintain allocation/retirement counters or sample incrementally, and provide collector headroom. Capacity shortages still require admission control. |
+| Recovery and uncertain publication | Storage scanning, reconstruction and pending maintenance can delay application admission after reopen or an uncertain write. | Measure restart and repair work separately from steady-state collection, preserving proof validation before reuse. |
+
+The automatic scheduler currently defaults `interleave_transactions` to false
+for offset builds. An explicitly configured offset collector can interleave
+marking. The default therefore also requires a deliberate policy decision when
+the concurrent path is qualified. Manual GC configuration defaults to
+`interleave_transactions = false` and `max_slices = None`.
+
+Relevant source paths include the
+[scheduler and pressure scan](../../../../crates/wasmtime/src/runtime/store/transaction_gc_schedule.rs),
+[root enumeration and moving dispatch](../../../../crates/wasmtime/src/runtime/store/gc.rs),
+[configuration and capture](../../../../crates/wasmtime/src/runtime/transaction/state.rs),
+[MVCC admission and rebase](../../../../crates/wasmtime/src/runtime/transaction/state/gc_admission_mvcc.rs),
+[direct-reference safepoints](../../../../crates/wasmtime/src/runtime/store/transaction_stack_roots.rs),
+and [volatile collection](../../../../crates/wasmtime/src/runtime/transaction/object_table.rs).
+
 The native audit used optimization baseline `40c385d142` and examined
 [admission and conditional relocation](../../../../crates/wasmtime/src/runtime/transaction/region_runtime.rs),
 [F capture and reconciliation](../../../../crates/wasmtime/src/runtime/transaction/state/retained_closing.rs),
