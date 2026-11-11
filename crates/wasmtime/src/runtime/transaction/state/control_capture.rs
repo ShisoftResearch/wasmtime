@@ -29,6 +29,8 @@ mod finalization;
 mod metadata;
 #[cfg(feature = "transaction-gc-offset-moving")]
 pub(crate) mod moving;
+#[cfg(not(feature = "transaction-address-offset"))]
+mod small_copy;
 pub(super) use finalization::FinalControlCapture;
 
 #[derive(Debug)]
@@ -75,6 +77,8 @@ enum CopyPhase {
         expected: PersistentObjectDirectoryEntry,
         copy: GcObjectCopy,
     },
+    #[cfg(not(feature = "transaction-address-offset"))]
+    SmallCopies,
     Publish {
         expected: PersistentObjectDirectoryEntry,
         certificate: GcCopyCertificate,
@@ -109,6 +113,8 @@ pub(super) struct PreparedControlCapture {
     #[cfg(feature = "transaction-address-offset")]
     in_place_serials: BTreeMap<GcCopyScope, u64>,
     pending: GcCopyBatch,
+    #[cfg(not(feature = "transaction-address-offset"))]
+    small: small_copy::SmallCopies,
     after: Option<ObjectId>,
     epoch: u64,
     preparation: PreparationExclusion,
@@ -174,6 +180,8 @@ impl PreparedControlCapture {
             #[cfg(feature = "transaction-address-offset")]
             in_place_serials: BTreeMap::new(),
             pending: GcCopyBatch::default(),
+            #[cfg(not(feature = "transaction-address-offset"))]
+            small: small_copy::SmallCopies::default(),
             after: None,
             epoch,
             preparation,
@@ -198,6 +206,8 @@ impl PreparedControlCapture {
         let bytes = byte_budget.min(MAX_GC_COPY_INCREMENT);
         let phase = core::mem::replace(&mut self.phase, CopyPhase::Poisoned);
         let mut progress = CopyPreparationProgress::default();
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let phase = self.small.before_phase(phase, bytes);
         let boundary = matches!(
             &phase,
             CopyPhase::Reuse { .. } | CopyPhase::Check { .. } | CopyPhase::Ready
@@ -208,7 +218,14 @@ impl PreparedControlCapture {
                 .needs_flush_for(GcCopyScope::of(certificate.expected)),
             _ => false,
         };
-        if !self.pending.is_empty() && (self.pending.is_full() || boundary || other_scope) {
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let reserve_batch = matches!(&phase, CopyPhase::SmallCopies)
+            && self.small.needs_publication_before_reserve(&self.pending);
+        #[cfg(feature = "transaction-address-offset")]
+        let reserve_batch = false;
+        if !self.pending.is_empty()
+            && (self.pending.is_full() || boundary || other_scope || reserve_batch)
+        {
             let committed =
                 self.pending
                     .publish(log, &mut self.context, runtime, objects, || Ok(()))?;
@@ -331,9 +348,17 @@ impl PreparedControlCapture {
             CopyPhase::Allocate { expected, source } => {
                 #[cfg(not(feature = "transaction-address-offset"))]
                 {
-                    CopyPhase::Copy {
-                        expected,
-                        copy: log.begin_gc_object_copy(source)?,
+                    if small_copy::SmallCopies::eligible(&source, bytes) {
+                        self.after = Some(expected.object_id);
+                        progress.bytes = source.reference().len as usize;
+                        self.small.buffer(log, expected, source)?;
+                        progress.metadata_entries = 1;
+                        CopyPhase::Select
+                    } else {
+                        CopyPhase::Copy {
+                            expected,
+                            copy: log.begin_gc_object_copy(source)?,
+                        }
                     }
                 }
                 #[cfg(feature = "transaction-address-offset")]
@@ -392,29 +417,19 @@ impl PreparedControlCapture {
             CopyPhase::Finish { expected, mut copy } => {
                 let (destination, replacement) = log.finish_gc_object_copy(&mut copy)?;
                 let source = copy.source_proof().clone();
-                let provenance = self
-                    .context
-                    .prepare_source(source.reference(), source.kind())?;
-                let certificate = GcCopyCertificate {
-                    serial: self
-                        .pending
-                        .next_serial(&self.context, GcCopyScope::of(source.reference()))?,
-                    epoch: self.epoch,
-                    predecessor_serial: provenance.predecessor_serial,
-                    kind: source.kind(),
-                    origin: provenance.origin,
-                    expected: source.reference(),
-                    replacement: destination.reference(),
-                };
-                certificate.validate()?;
-                CopyPhase::Publish {
+                self.prepare_copy_publication(expected, source, destination, replacement)?
+            }
+            #[cfg(not(feature = "transaction-address-offset"))]
+            CopyPhase::SmallCopies => match self.small.step(log, bytes, &mut progress)? {
+                small_copy::SmallCopyStep::More => CopyPhase::SmallCopies,
+                small_copy::SmallCopyStep::Verified {
                     expected,
-                    certificate,
                     source,
                     destination,
                     replacement,
-                }
-            }
+                } => self.prepare_copy_publication(expected, source, destination, replacement)?,
+                small_copy::SmallCopyStep::Resume(phase) => phase,
+            },
             CopyPhase::Publish {
                 expected,
                 certificate,
@@ -437,6 +452,12 @@ impl PreparedControlCapture {
                     replacement,
                 })?;
                 self.after = Some(expected.object_id);
+                #[cfg(not(feature = "transaction-address-offset"))]
+                if self.small.is_draining() {
+                    self.phase = CopyPhase::SmallCopies;
+                    self.preparation.validate()?;
+                    return Ok(progress);
+                }
                 CopyPhase::Select
             }
             CopyPhase::Check { after, ordinal } => {
@@ -496,6 +517,37 @@ impl PreparedControlCapture {
         };
         self.preparation.validate()?;
         Ok(progress)
+    }
+
+    fn prepare_copy_publication(
+        &mut self,
+        expected: PersistentObjectDirectoryEntry,
+        source: GcValidatedObject,
+        destination: GcValidatedObject,
+        replacement: PersistentObjectRecordSource,
+    ) -> Result<CopyPhase> {
+        let provenance = self
+            .context
+            .prepare_source(source.reference(), source.kind())?;
+        let certificate = GcCopyCertificate {
+            serial: self
+                .pending
+                .next_serial(&self.context, GcCopyScope::of(source.reference()))?,
+            epoch: self.epoch,
+            predecessor_serial: provenance.predecessor_serial,
+            kind: source.kind(),
+            origin: provenance.origin,
+            expected: source.reference(),
+            replacement: destination.reference(),
+        };
+        certificate.validate()?;
+        Ok(CopyPhase::Publish {
+            expected,
+            certificate,
+            source,
+            destination,
+            replacement,
+        })
     }
 
     /// Consume the preparation only after complete resident reconciliation.

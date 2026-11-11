@@ -1,0 +1,18 @@
+{
+  "date": "2026-11-10",
+  "authoring_agent": "Codex (GPT-6)",
+  "requested_baseline": "e835cc015d3497d74ea9277fc4dbf9926f84df01",
+  "head_at_handoff": "9e2d9fab4b9f1eced8f27220b6c36b12a00c37ea",
+  "platform": "Linux Shisoft-DEV 7.0.0-30-generic #30-Ubuntu SMP PREEMPT_DYNAMIC Fri Jul 31 18:22:54 UTC 2026 x86_64 GNU/Linux",
+  "native_scope": "Exclusive table control capture; initial candidate Linux FileBackedMemory only. Existing raw primitive retained; DAX modeled with paired per-write flush/fence, old callers unchanged.",
+  "working_tree_source_sha256": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/gc_copy.rs": "de24a845e9ee61eabc360089bf93a805106b8efa9b0d7d072f1918cbbbb198bc",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs": "55647a0b8d3555a912a6847a87f55343333655c7ea272fa163dedffd71b4c0d0",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "ee880d85331d4f073cc7bc6dc3ab48acd05baccdac0520b5d9c17f8f88524be5",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "3e5c382db36678c58921180ce4083fc5f2c28d58a4a0d1cf7bd835de1c517e06",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture.rs": "3fd1ee7c874c95faef5242461eefe8af1b538c2760311b19ba306a6e506e7c4f",
+    "crates/wasmtime/src/runtime/transaction/copy_batch.rs": "a588cf687fdb12422745e83bf924ea914138a5fb3b50333392a577db0752ca0f",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/certificate.rs": "e32e998cc5b314d7c0eef3a196da7f0ed5e0a259f833367d5bf048d229d1d61b"
+  },
+  "note": "Parent may edit native source concurrently. No native implementation or tests were executed by this batch-design task."
+}

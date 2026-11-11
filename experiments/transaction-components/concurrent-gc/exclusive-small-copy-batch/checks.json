@@ -1,0 +1,220 @@
+[
+  {
+    "name": "SafeFileAggregate",
+    "module": "SmallCopyBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeFileB1",
+    "module": "SmallCopyBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeDaxAggregate",
+    "module": "SmallCopyBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeVariableLength",
+    "module": "SmallCopyBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeFullWindow",
+    "module": "SmallCopyBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeCountBoundary",
+    "module": "SmallCopyBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeWindowBoundary",
+    "module": "SmallCopyBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeScopeBoundary",
+    "module": "SmallCopyBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeLargeFallback",
+    "module": "SmallCopyBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeInitialLargeFallback",
+    "module": "SmallCopyBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "FaultOverlapPartition",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "PartitionExact"
+  },
+  {
+    "name": "FaultWrongScope",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "SingleScope"
+  },
+  {
+    "name": "FaultOverflow",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "Bounds"
+  },
+  {
+    "name": "FaultCountOverflow",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "Bounds"
+  },
+  {
+    "name": "FaultDropBodyPersist",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "TailComplete"
+  },
+  {
+    "name": "FaultDaxCrossThread",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "ClosedDurable"
+  },
+  {
+    "name": "FaultSkipReadback",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "ClosedVerified"
+  },
+  {
+    "name": "FaultEarlyProof",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "ClosedDurable"
+  },
+  {
+    "name": "FaultEarlyLP",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "CommitClosed"
+  },
+  {
+    "name": "FaultEarlyRetire",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "SourcePreserved"
+  },
+  {
+    "name": "FaultSeparateRawSlot",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "NoOverlap"
+  },
+  {
+    "name": "FaultEarlyReuse",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "ReuseSafe"
+  },
+  {
+    "name": "FaultStaleToken",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "NoStaleWrite"
+  },
+  {
+    "name": "FaultDaxCommit",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "CommitDurable"
+  },
+  {
+    "name": "WitnessAmortized",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessAmortized"
+  },
+  {
+    "name": "WitnessShrunkBudget",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessShrunkBudget"
+  },
+  {
+    "name": "WitnessThreadHandoff",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessThreadHandoff"
+  },
+  {
+    "name": "WitnessPartialCrash",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessPartialCrash"
+  },
+  {
+    "name": "WitnessFinishedUncommitted",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessFinishedUncommitted"
+  },
+  {
+    "name": "WitnessLostAck",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessLostAck"
+  },
+  {
+    "name": "WitnessReplay",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessReplay"
+  },
+  {
+    "name": "WitnessPartialInstall",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessPartialInstall"
+  },
+  {
+    "name": "WitnessReuse",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessReuse"
+  },
+  {
+    "name": "WitnessLegacyBlocked",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessLegacyBlocked"
+  },
+  {
+    "name": "WitnessDaxHandoff",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessThreadHandoff"
+  },
+  {
+    "name": "WitnessLargeBoundary",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessBoundary"
+  },
+  {
+    "name": "WitnessScopeBoundary",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessBoundary"
+  },
+  {
+    "name": "WitnessFullBoundary",
+    "module": "SmallCopyBatch.tla",
+    "expect": "violation",
+    "invariant": "WitnessBoundary"
+  }
+]

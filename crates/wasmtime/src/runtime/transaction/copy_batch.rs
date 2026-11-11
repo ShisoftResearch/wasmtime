@@ -91,6 +91,12 @@ impl GcCopyBatch {
                 .is_some_and(|p| GcCopyScope::of(p.certificate.expected) != scope)
     }
 
+    #[cfg(not(feature = "transaction-address-offset"))]
+    pub(super) fn can_stage_group(&self, scope: GcCopyScope, count: usize) -> bool {
+        !self.needs_flush_for(scope)
+            && self.pending.len() + count <= PAYLOAD_TARGET / GcCopyCertificate::ENCODED_LEN
+    }
+
     pub(super) fn next_serial(&self, context: &GcCopyContext, scope: GcCopyScope) -> Result<u64> {
         ensure!(!self.poisoned, "GC copy group requires maintenance replay");
         let pending = self

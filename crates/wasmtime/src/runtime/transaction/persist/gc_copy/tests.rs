@@ -970,3 +970,75 @@ fn gc_copy_abandoned_increment_requires_rebuild_before_restart() {
     // Completing raw bytes is not publication: no relocation certificate exists.
     assert!(captured_certificates(&log).is_empty());
 }
+
+#[test]
+fn gc_small_copy_batch_requires_every_readback_before_finishing_tail() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("small-copy");
+    let mut log = TxDurableLog::create_file_backed(&path, 64)?;
+    layout(&mut log);
+    let mut sources = Vec::new();
+    let mut buffer = Vec::new();
+    for id in [1, 2] {
+        let location = publish_object(&mut log, id, 1);
+        let reference = log.describe_gc_object_source(location)?;
+        log.buffer_small_gc_copy(&validated(&log, reference)?, &mut buffer)?;
+        sources.push(reference);
+    }
+    let mut damaged = buffer.clone();
+    *damaged.last_mut().unwrap() ^= 1;
+    let mut batch = GcSmallCopyBatch::new(sources.clone(), damaged)?;
+    log.gc_small_copy_step(&mut batch, 4096)?;
+    log.gc_small_copy_step(&mut batch, 4096)?;
+    let error = loop {
+        match log.gc_small_copy_step(&mut batch, 56) {
+            Ok(progress) => assert!(progress.completed.is_none()),
+            Err(error) => break error,
+        }
+    };
+    assert!(format!("{error:#}").contains("checksum mismatch"));
+    drop(batch);
+    let mut retry = GcSmallCopyBatch::new(sources.clone(), buffer)?;
+    assert!(log.gc_small_copy_step(&mut retry, 56).is_err());
+    log.refresh_after_gc_failure()?;
+    let finished = (0..32)
+        .find_map(|_| {
+            let progress = log.gc_small_copy_step(&mut retry, 56).unwrap();
+            assert!(progress.bytes <= 56);
+            progress.completed
+        })
+        .context("batched copy made no progress")?;
+    assert_eq!(finished.len(), 2);
+    let first = finished[0].0.reference();
+    let second = finished[1].0.reference();
+    assert_eq!(first.chunk, second.chunk);
+    assert_eq!(first.generation, second.generation);
+    assert_eq!(
+        finished[0].1.location.data_record_offset + u64::from(first.len),
+        finished[1].1.location.data_record_offset
+    );
+    for ((proof, _), original) in finished.iter().zip(&sources) {
+        let reference = proof.reference();
+        assert_eq!(reference.object, original.object);
+        assert_eq!(reference.checksum, original.checksum);
+        log.storage.validate_gc_object_ref(reference)?;
+    }
+    drop(log);
+    let log = TxDurableLog::open_file_backed(&path)?;
+    let recovered = log
+        .recover_region_snapshot()?
+        .context("missing recovered region")?;
+    for (winner, source) in recovered
+        .materialize_reachable_objects_with_roots(&[1, 2])?
+        .iter()
+        .zip(sources)
+    {
+        assert_eq!(winner.object_id, source.object);
+        assert_eq!(
+            (winner.data_block, winner.data_offset),
+            (source.block, source.offset)
+        );
+    }
+    assert!(captured_certificates(&log).is_empty());
+    Ok(())
+}

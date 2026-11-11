@@ -7,6 +7,8 @@ use super::persist::{
     GcObjectValidation, GcValidatedObject, GcValidationProgress, LinearUndoChunkId,
     LogAppendReceipt, PendingCommitLogEntry, TxDurableLogBackend,
 };
+#[cfg(not(feature = "transaction-address-offset"))]
+use super::persist::{GcSmallCopyBatch, GcSmallCopyProgress};
 #[cfg(test)]
 use super::persist::{bind_opened_file_backed_region, bind_region_allocator_lock};
 use super::type_layout::{PersistentTypeLayout, TypeLayoutId};
@@ -808,6 +810,18 @@ where
         let (mut proof, source) = result?;
         proof.remap_region(index);
         Ok((proof, source))
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    fn gc_small_copy_step(
+        &mut self,
+        batch: &mut GcSmallCopyBatch,
+        bytes: usize,
+    ) -> Result<GcSmallCopyProgress> {
+        self.ensure_gc_relocation_region(batch.region())?;
+        self.regions
+            .get_mut(batch.region() as usize)
+            .context("GC raw copy batch region missing")?
+            .gc_small_copy_step_in_region(batch, bytes)
     }
     fn next_gc_object_chunk(
         &self,

@@ -915,6 +915,14 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     ) -> Result<(GcValidatedObject, super::PersistentObjectRecordSource)> {
         bail!("durable backend does not support object copy publication")
     }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    fn gc_small_copy_step(
+        &mut self,
+        _: &mut GcSmallCopyBatch,
+        _: usize,
+    ) -> Result<GcSmallCopyProgress> {
+        bail!("durable backend does not support batched raw copies")
+    }
     fn verify_gc_manifest_candidate(&self, _candidate: GcManifestCandidate) -> Result<()> {
         bail!("durable backend cannot verify a GC publication address")
     }
@@ -2921,6 +2929,15 @@ where
         c: &mut GcObjectCopy,
     ) -> Result<(GcValidatedObject, super::PersistentObjectRecordSource)> {
         self.with_shared_storage_lock(|this| gc_copy::finish_in_region(this, c))
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    fn gc_small_copy_step(
+        &mut self,
+        batch: &mut GcSmallCopyBatch,
+        bytes: usize,
+    ) -> Result<GcSmallCopyProgress> {
+        ensure!(batch.region() == 0, "GC raw copy batch region mismatch");
+        self.gc_small_copy_step_in_region(batch, bytes)
     }
     fn verify_gc_manifest_candidate(&self, candidate: GcManifestCandidate) -> Result<()> {
         self.with_shared_storage_lock_ref(|this| {

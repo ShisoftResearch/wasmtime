@@ -22,6 +22,10 @@ mod origin_index;
 pub(crate) use origin_index::{GcCopyOriginIndex, GcCopyProvenance, GcCopyScope};
 mod publisher;
 pub(crate) use publisher::GcCopyGroupEntry;
+#[cfg(not(feature = "transaction-address-offset"))]
+mod small_batch;
+#[cfg(not(feature = "transaction-address-offset"))]
+pub(crate) use small_batch::{GcSmallCopyBatch, GcSmallCopyProgress};
 
 #[cfg(test)]
 #[path = "gc_copy/measurement.rs"]

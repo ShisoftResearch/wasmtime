@@ -311,3 +311,35 @@ validation runs before the reserved-seal comparison.
 Both addressing profiles passed seven focused GC tests. Sixteen additional
 offset tests covered exact readback, lost acknowledgements, rejected
 receipts, retirement, interleaving, and repeated crash recovery.
+
+## Step 10 · Pack small object-table copies into one raw reservation
+
+Control preparation buffers at most 32 validated small records and 4 KiB
+of bytes in one storage scope. One raw reservation covers their contiguous
+destination range. Writes and per-record readback honor the current slice
+byte budget, including a budget reduction during an active copy. The
+aggregate tail becomes durable after every record passes readback. Each
+certificate then enters the existing group publisher. The coordinator drains
+an existing certificate group first if the complete aggregate would exceed
+its capacity or differ in scope. The original ranged path handles larger
+records and mixed-chunk evacuation. Offset builds compile their existing
+in-place path.
+
+The aggregate close rechecks the fixed metadata of up to 32 proofs under
+preparation exclusion. This is separate from the payload work budget. Scope
+routing and storage incarnation checks bind the shared native reservation
+to one region. Astra matched all 38 TLC expectations before the Rust edit.
+[Model and evidence](exclusive-small-copy-batch/README.md)
+
+| Object-table workload | Final pause (ms) | Control preparation (ms) | Raw allocations | Raw writes | Raw finishes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| alias | 347.3 → 312.4 | 197.1 → 185.2 | 4 → 4 | 164 → 164 | 4 → 4 |
+| distinct | 2946.2 → 678.9 | 2405.2 → 216.8 | 1,028 → 34 | 1,033 → 39 | 1,028 → 34 |
+
+Seven focused tests passed. Eighteen additional tests covered aggregate
+readback corruption, a reduced byte budget, mixed and ordinary control-copy
+replay, source revalidation, capacity refusal, and two-region recovery.
+The aggregate corruption test preserves the original objects through refresh,
+retry and reopen.
+
+[Raw Step 10 measurements](optimization-step10.json)
