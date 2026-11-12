@@ -1049,6 +1049,7 @@ mod tests {
         let committed = plan.publications.iter().find(|p| p.key == key(3)).unwrap();
         assert_eq!(committed.outcome.state(), CommitState::Committed(3));
         assert_eq!(committed.members.len(), 2);
+        use crate::runtime::transaction::ObjectId;
         use crate::runtime::transaction::direct_chain::{DirectChain, DirectChainMember};
         let publications = plan
             .publications
