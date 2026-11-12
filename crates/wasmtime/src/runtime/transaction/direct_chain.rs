@@ -1,10 +1,8 @@
-//! Shared outcomes for physical offset-version members, never an address index.
+//! Shared physical membership, outcomes, and scalar navigation certificates.
 //!
-//! Payloads and predecessor words stay in storage. Live reads address those
-//! records directly; this registry only answers whether an authenticated member
-//! belongs to a pending, aborted, or committed publication, plus one bounded
-//! certification timestamp/outcome per object. MVCC uses the same
-//! CommitRecord as the other domains written by that transaction.
+//! Addresses come from native record words, never from object IDs or ordinals.
+//! Predecessors are preparation inputs only; the installed registry retains
+//! object identity and an optional current-component ordinal per physical member.
 
 use super::ObjectId;
 use super::commit_record::{CommitRecord, CommitState};
@@ -12,19 +10,22 @@ use crate::prelude::*;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::num::NonZeroU64;
+use core::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
+
+#[cfg(test)]
+mod shortening_tests;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) struct DirectPublicationKey {
     pub(crate) stream: u32,
     pub(crate) transaction: u32,
 }
-
 impl DirectPublicationKey {
     pub(crate) fn as_raw(self) -> u64 {
         (u64::from(self.stream) << 32) | u64::from(self.transaction)
     }
-
     pub(crate) fn from_raw(raw: u64) -> Self {
         Self {
             stream: (raw >> 32) as u32,
@@ -33,18 +34,78 @@ impl DirectPublicationKey {
     }
 }
 
+/// Authenticated preparation input, not permanent predecessor/address metadata.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DirectChainMember {
+    pub(crate) object: ObjectId,
+    pub(crate) raw: u64,
+    pub(crate) predecessor: u64,
+    pub(crate) current_chain: bool,
+}
+
+/// The caller validates both native records and the predecessor's zero cell
+/// under publication admission before registration. The registry rechecks the
+/// exact predecessor publication/raw and its scalar tail position under lock.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DirectChainAppend {
+    pub(crate) object: ObjectId,
+    pub(crate) raw: u64,
+    pub(crate) predecessor: Option<(DirectPublicationKey, u64)>,
+}
+
+pub(crate) type DirectChainPublication = (
+    DirectPublicationKey,
+    Arc<CommitRecord>,
+    Vec<DirectChainMember>,
+);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct DirectChainPosition {
+    object: ObjectId,
+    epoch: u64,
+    ordinal: Option<NonZeroU64>,
+}
+impl DirectChainPosition {
+    pub(crate) fn epoch(&self) -> u64 {
+        self.epoch
+    }
+    pub(crate) fn ordinal(&self) -> Option<NonZeroU64> {
+        self.ordinal
+    }
+    pub(crate) fn strictly_after(&self, other: &Self) -> Result<bool> {
+        ensure!(
+            self.object == other.object,
+            "direct navigation changes object identity"
+        );
+        ensure!(
+            self.epoch != 0 && self.epoch == other.epoch,
+            "direct navigation changes topology epoch"
+        );
+        let this = self
+            .ordinal
+            .context("direct navigation target is detached E")?;
+        let previous = other
+            .ordinal
+            .context("direct navigation source is detached E")?;
+        Ok(this > previous)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Member {
+    object: ObjectId,
+    ordinal: Option<NonZeroU64>,
+}
 #[derive(Debug)]
 struct Publication {
     outcome: Arc<CommitRecord>,
-    members: BTreeSet<u64>,
+    members: BTreeMap<u64, Member>,
 }
-
-/// Certification metadata only. No payload, physical address, or history is
-/// retained here. A pending/aborted outcome cannot erase an earlier commit.
 #[derive(Debug)]
 struct ObjectState {
     previous_committed_ts: u64,
     latest_outcome: Arc<CommitRecord>,
+    tail_ordinal: Option<NonZeroU64>,
 }
 impl ObjectState {
     fn committed_timestamp(&self) -> u64 {
@@ -54,47 +115,132 @@ impl ObjectState {
         }
     }
 }
-
 #[derive(Debug, Default)]
 struct ChainState {
     publications: BTreeMap<DirectPublicationKey, Publication>,
     objects: BTreeMap<ObjectId, ObjectState>,
     timestamp_floor: u64,
+    epoch: u64,
+    revision: u64,
 }
 
-/// Complete, isolated registry replacement. Construction performs every
-/// allocation and validates recovery outcomes before touching a live registry.
+// Process-wide uniqueness also prevents a proof from an isolated staging
+// registry from matching another registry's epoch. Zero means uninitialized.
+static LAST_TOPOLOGY_EPOCH: AtomicU64 = AtomicU64::new(0);
+fn fresh_epoch() -> Result<u64> {
+    let mut previous = LAST_TOPOLOGY_EPOCH.load(Ordering::Relaxed);
+    loop {
+        let next = previous
+            .checked_add(1)
+            .context("direct topology epoch exhausted")?;
+        match LAST_TOPOLOGY_EPOCH.compare_exchange_weak(
+            previous,
+            next,
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        ) {
+            Ok(_) => return Ok(next),
+            Err(actual) => previous = actual,
+        }
+    }
+}
+fn next_revision(state: &ChainState) -> Result<u64> {
+    state
+        .revision
+        .checked_add(1)
+        .context("direct-chain revision exhausted")
+}
+fn validate_raw(raw: u64) -> Result<()> {
+    ensure!(
+        matches!(
+            super::direct_address::DirectRef::decode_durable(raw)?,
+            super::direct_address::DirectRef::Persistent(_)
+        ),
+        "direct publication member is not a physical reference"
+    );
+    Ok(())
+}
+fn validate_object(object: ObjectId) -> Result<()> {
+    ensure!(
+        object.object_index < (1u64 << 60),
+        "direct object exceeds namespace"
+    );
+    Ok(())
+}
+fn merge_object(state: &mut ChainState, object: ObjectId, outcome: &Arc<CommitRecord>) {
+    state
+        .objects
+        .entry(object)
+        .and_modify(|current| {
+            current.previous_committed_ts = current.committed_timestamp();
+            current.latest_outcome = outcome.clone();
+        })
+        .or_insert_with(|| ObjectState {
+            previous_committed_ts: 0,
+            latest_outcome: outcome.clone(),
+            tail_ordinal: None,
+        });
+}
+
+/// A fully validated isolated replacement; expected_live binds checkpoint
+/// preparation to the exact registry revision seen under publication admission.
 #[derive(Debug)]
-pub(crate) struct PreparedDirectChainState(ChainState);
+pub(crate) struct PreparedDirectChainState {
+    state: ChainState,
+    expected_live: Option<(u64, u64)>,
+}
 impl PreparedDirectChainState {
     pub(crate) fn timestamp_floor(&self) -> u64 {
-        self.0.timestamp_floor
+        self.state.timestamp_floor
+    }
+    #[cfg(test)]
+    pub(crate) fn validate_checkpoint(&self, chain: &DirectChain) -> Result<()> {
+        chain.lock_recovered_install()?.validate_checkpoint(self)
     }
 }
 
-/// Acquired before any shared recovery metadata moves. Installation is a pure
-/// swap; retain the displaced state until this and all outer locks are released.
+/// Keep the displaced registry alive until this and all outer locks are dropped.
 pub(crate) struct DirectChainInstallGuard<'a>(MutexGuard<'a, ChainState>);
 impl DirectChainInstallGuard<'_> {
     pub(crate) fn timestamp_floor(&self) -> u64 {
         self.0.timestamp_floor
     }
+    pub(crate) fn validate_checkpoint(&self, prepared: &PreparedDirectChainState) -> Result<()> {
+        if let Some(expected) = prepared.expected_live {
+            ensure!(
+                expected == (self.0.epoch, self.0.revision),
+                "direct-chain checkpoint registry changed after preparation"
+            );
+        }
+        Ok(())
+    }
     pub(crate) fn install(
         &mut self,
         mut prepared: PreparedDirectChainState,
     ) -> PreparedDirectChainState {
-        prepared.0.timestamp_floor = prepared.0.timestamp_floor.max(self.0.timestamp_floor);
-        core::mem::swap(&mut *self.0, &mut prepared.0);
+        // The parent must perform the fallible check BEFORE any shared swap.
+        // This assertion prevents an omitted check from silently installing a
+        // stale registry; holding this guard makes the checked revision stable.
+        assert!(
+            self.validate_checkpoint(&prepared).is_ok(),
+            "stale direct-chain checkpoint install"
+        );
+        prepared.state.timestamp_floor = prepared.state.timestamp_floor.max(self.0.timestamp_floor);
+        core::mem::swap(&mut *self.0, &mut prepared.state);
+        prepared.expected_live = None;
         prepared
     }
-    /// Validated recovery starts a fresh quiescent epoch at the reconstructed
-    /// floor, which may be lower than this process's previous clock. The outer
-    /// installer must replace RAM histories and clocks in the same locked swap.
+    /// Cold recovery also replaces the parent's clocks/histories quiescently.
     pub(crate) fn install_recovered(
         &mut self,
         mut prepared: PreparedDirectChainState,
     ) -> PreparedDirectChainState {
-        core::mem::swap(&mut *self.0, &mut prepared.0);
+        assert!(
+            self.validate_checkpoint(&prepared).is_ok(),
+            "stale direct-chain recovery install"
+        );
+        core::mem::swap(&mut *self.0, &mut prepared.state);
+        prepared.expected_live = None;
         prepared
     }
 }
@@ -103,147 +249,201 @@ impl DirectChainInstallGuard<'_> {
 pub(crate) struct DirectChain {
     state: Mutex<ChainState>,
 }
-
 impl DirectChain {
-    /// Called only after binding a publication to its actual storage owner.
-    /// A transaction key alone is not a proof that any record committed.
-    pub(crate) fn register(
-        &self,
-        key: DirectPublicationKey,
-        outcome: Arc<CommitRecord>,
-        members: impl IntoIterator<Item = u64>,
-    ) -> Result<()> {
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| crate::format_err!("direct-chain outcome lock is poisoned"))?;
-        let publication = state
-            .publications
-            .entry(key)
-            .or_insert_with(|| Publication {
-                outcome: outcome.clone(),
-                members: BTreeSet::new(),
-            });
-        ensure!(
-            Arc::ptr_eq(&publication.outcome, &outcome),
-            "direct publication key already belongs to another outcome"
-        );
-        for raw in members {
-            ensure!(
-                matches!(
-                    super::direct_address::DirectRef::decode_durable(raw)?,
-                    super::direct_address::DirectRef::Persistent(_)
-                ),
-                "direct publication member is not a physical reference"
-            );
-            publication.members.insert(raw);
-        }
-        Ok(())
+    /// Drain an isolated recovery registry. The caller installs this state
+    /// later under the complete live-runtime recovery lock set.
+    pub(crate) fn take_prepared_state(&self) -> Result<PreparedDirectChainState> {
+        let mut guard = self.lock_recovered_install()?;
+        Ok(PreparedDirectChainState {
+            state: core::mem::take(&mut *guard.0),
+            expected_live: None,
+        })
     }
 
-    /// Register authenticated members and bounded per-object certification
-    /// metadata under the publication gate. Object IDs never resolve addresses.
+    pub(crate) fn lock_recovered_install(&self) -> Result<DirectChainInstallGuard<'_>> {
+        Ok(DirectChainInstallGuard(self.state.lock().map_err(
+            |_| crate::format_err!("direct-chain outcome lock is poisoned"),
+        )?))
+    }
+
+    /// New descriptors are already bound to their actual publication owner by
+    /// native authentication. No registry scan substitutes for that authority.
+    /// All fallible checks precede mutation; installation failure afterwards
+    /// must retain publication admission and quarantine, never reuse the rank.
     pub(crate) fn register_object_members(
         &self,
         key: DirectPublicationKey,
         outcome: Arc<CommitRecord>,
-        members: impl IntoIterator<Item = (ObjectId, u64)>,
+        members: impl IntoIterator<Item = DirectChainAppend>,
     ) -> Result<()> {
         let members = members.into_iter().collect::<Vec<_>>();
-        let mut physical = BTreeMap::new();
-        for &(object, raw) in &members {
+        ensure!(!members.is_empty(), "direct publication has no members");
+        let mut raws = BTreeSet::new();
+        let mut objects = BTreeSet::new();
+        for member in &members {
+            validate_raw(member.raw)?;
+            validate_object(member.object)?;
             ensure!(
-                object.object_index < (1u64 << 60),
-                "direct object exceeds namespace"
+                raws.insert(member.raw),
+                "duplicate direct append physical member"
             );
             ensure!(
-                matches!(
-                    super::direct_address::DirectRef::decode_durable(raw)?,
-                    super::direct_address::DirectRef::Persistent(_)
-                ),
-                "direct publication member is not a physical reference"
+                objects.insert(member.object),
+                "duplicate direct append object"
             );
-            if let Some(previous) = physical.insert(raw, object) {
-                ensure!(
-                    previous == object,
-                    "direct physical member has conflicting object identities"
-                );
+            if let Some((_, raw)) = member.predecessor {
+                validate_raw(raw)?;
+                ensure!(raw != member.raw, "direct append is its own predecessor");
             }
         }
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| crate::format_err!("direct-chain outcome lock is poisoned"))?;
+        let mut guard = self.lock_recovered_install()?;
+        let state = &mut *guard.0;
         if let Some(existing) = state.publications.get(&key) {
             ensure!(
                 Arc::ptr_eq(&existing.outcome, &outcome),
                 "direct publication key already belongs to another outcome"
             );
         }
+        let mut additions = Vec::new();
+        for member in members {
+            let predecessor = match member.predecessor {
+                Some((previous_key, previous_raw)) => {
+                    let previous = state
+                        .publications
+                        .get(&previous_key)
+                        .and_then(|p| p.members.get(&previous_raw))
+                        .context("direct append predecessor lacks exact publication membership")?;
+                    ensure!(
+                        previous.object == member.object,
+                        "direct append predecessor changes object identity"
+                    );
+                    Some(
+                        previous
+                            .ordinal
+                            .context("direct append predecessor is detached E")?,
+                    )
+                }
+                None => None,
+            };
+            let ordinal = NonZeroU64::new(match predecessor {
+                Some(rank) => rank
+                    .get()
+                    .checked_add(1)
+                    .context("direct ordinal exhausted")?,
+                None => 1,
+            })
+            .unwrap();
+            if let Some(existing) = state
+                .publications
+                .get(&key)
+                .and_then(|p| p.members.get(&member.raw))
+            {
+                ensure!(
+                    existing.object == member.object && existing.ordinal == Some(ordinal),
+                    "direct re-registration changes member identity or position"
+                );
+                continue;
+            }
+            let tail = state
+                .objects
+                .get(&member.object)
+                .and_then(|o| o.tail_ordinal);
+            ensure!(
+                tail == predecessor,
+                "direct append predecessor is not the certified tail"
+            );
+            additions.push((member.object, member.raw, ordinal));
+        }
+        if additions.is_empty() {
+            return Ok(());
+        }
+        let revision = next_revision(state)?;
+        let epoch = if state.epoch == 0 {
+            fresh_epoch()?
+        } else {
+            state.epoch
+        };
+        for &(object, _, ordinal) in &additions {
+            merge_object(state, object, &outcome);
+            state.objects.get_mut(&object).unwrap().tail_ordinal = Some(ordinal);
+        }
         let publication = state
             .publications
             .entry(key)
             .or_insert_with(|| Publication {
-                outcome: outcome.clone(),
-                members: BTreeSet::new(),
+                outcome,
+                members: BTreeMap::new(),
             });
-        publication
-            .members
-            .extend(members.iter().map(|&(_, raw)| raw));
-        for (object, _) in members {
-            state
-                .objects
-                .entry(object)
-                .and_modify(|current| {
-                    // Capture the previous Arc's committed outcome before replacing
-                    // it. Unordered recovered commits also merge through this max.
-                    current.previous_committed_ts = current.committed_timestamp();
-                    current.latest_outcome = outcome.clone();
-                })
-                .or_insert_with(|| ObjectState {
-                    previous_committed_ts: 0,
-                    latest_outcome: outcome.clone(),
-                });
+        for (object, raw, ordinal) in additions {
+            publication.members.insert(
+                raw,
+                Member {
+                    object,
+                    ordinal: Some(ordinal),
+                },
+            );
         }
+        state.epoch = epoch;
+        state.revision = revision;
         Ok(())
     }
 
+    pub(crate) fn navigation_position(
+        &self,
+        key: DirectPublicationKey,
+        raw: u64,
+        object: ObjectId,
+    ) -> Result<DirectChainPosition> {
+        let guard = self.lock_recovered_install()?;
+        let member = guard
+            .0
+            .publications
+            .get(&key)
+            .and_then(|p| p.members.get(&raw))
+            .context("direct version is not a validated publication member")?;
+        ensure!(
+            member.object == object,
+            "direct navigation changes object identity"
+        );
+        Ok(DirectChainPosition {
+            object,
+            epoch: guard.0.epoch,
+            ordinal: member.ordinal,
+        })
+    }
     pub(crate) fn latest_object_timestamp(&self, object: ObjectId) -> Result<Option<u64>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| crate::format_err!("direct-chain outcome lock is poisoned"))?;
-        Ok(state
+        let guard = self.lock_recovered_install()?;
+        Ok(guard
+            .0
             .objects
             .get(&object)
             .map(ObjectState::committed_timestamp))
     }
 
+    /// Complete canonical topology input, including every current member and
+    /// detached E member. Saved mutable cells, stamps, and input order do not
+    /// establish rank. All predecessor indexes below are temporary RAM scratch.
     pub(crate) fn prepare_recovered_state(
         timestamp_floor: u64,
-        publications: impl IntoIterator<
-            Item = (
-                DirectPublicationKey,
-                Arc<CommitRecord>,
-                Vec<(ObjectId, u64)>,
-            ),
-        >,
+        publications: impl IntoIterator<Item = DirectChainPublication>,
     ) -> Result<PreparedDirectChainState> {
         ensure!(
             timestamp_floor < u64::MAX,
             "invalid recovered direct-chain timestamp floor"
         );
-        let staged = Self::default();
-        let mut keys = BTreeSet::new();
-        let mut physical_members = BTreeSet::new();
+        let mut state = ChainState {
+            timestamp_floor,
+            ..Default::default()
+        };
+        let mut topology = BTreeMap::new();
         for (key, outcome, members) in publications {
-            ensure!(
-                keys.insert(key),
-                "duplicate recovered direct publication key"
-            );
             ensure!(
                 !members.is_empty(),
                 "recovered direct publication has no members"
+            );
+            ensure!(
+                !state.publications.contains_key(&key),
+                "duplicate recovered direct publication key"
             );
             match outcome.state() {
                 CommitState::Committed(timestamp) => ensure!(
@@ -253,410 +453,324 @@ impl DirectChain {
                 CommitState::Aborted => {}
                 CommitState::Pending => bail!("recovered direct outcome is still pending"),
             }
-            for &(_, raw) in &members {
+            let mut physical = BTreeMap::new();
+            for member in members {
+                validate_object(member.object)?;
+                validate_raw(member.raw)?;
+                if member.predecessor != 0 {
+                    validate_raw(member.predecessor)?;
+                }
                 ensure!(
-                    physical_members.insert(raw),
+                    member.current_chain || member.predecessor == 0,
+                    "detached E member has a live predecessor"
+                );
+                ensure!(
+                    member.current_chain || matches!(outcome.state(), CommitState::Committed(_)),
+                    "detached E member is not committed"
+                );
+                ensure!(
+                    topology.insert(member.raw, (key, member)).is_none(),
                     "duplicate recovered direct physical member"
                 );
+                merge_object(&mut state, member.object, &outcome);
+                physical.insert(
+                    member.raw,
+                    Member {
+                        object: member.object,
+                        ordinal: None,
+                    },
+                );
             }
-            staged.register_object_members(key, outcome, members)?;
+            state.publications.insert(
+                key,
+                Publication {
+                    outcome,
+                    members: physical,
+                },
+            );
         }
-        staged.observe_timestamp(timestamp_floor)?;
-        staged.take_prepared_state()
+        let mut roots = BTreeMap::new();
+        let mut successors = BTreeMap::new();
+        let mut expected = 0usize;
+        for (&raw, &(_, member)) in &topology {
+            if !member.current_chain {
+                continue;
+            }
+            expected += 1;
+            if member.predecessor == 0 {
+                ensure!(
+                    roots.insert(member.object, raw).is_none(),
+                    "multiple current direct roots for one object"
+                );
+            } else {
+                let (_, previous) = topology
+                    .get(&member.predecessor)
+                    .context("current direct predecessor is missing or superseded")?;
+                ensure!(
+                    previous.current_chain && previous.object == member.object,
+                    "current direct predecessor changes identity or component"
+                );
+                ensure!(
+                    successors.insert(member.predecessor, raw).is_none(),
+                    "forked current direct chain"
+                );
+            }
+        }
+        let mut reached = BTreeSet::new();
+        for (object, root) in roots {
+            let mut cursor = Some(root);
+            let mut rank = 0u64;
+            while let Some(raw) = cursor {
+                ensure!(
+                    reached.insert(raw),
+                    "cyclic or merged current direct topology"
+                );
+                rank = rank.checked_add(1).context("direct ordinal exhausted")?;
+                let ordinal = NonZeroU64::new(rank).unwrap();
+                let (key, _) = topology.get(&raw).unwrap();
+                state
+                    .publications
+                    .get_mut(key)
+                    .unwrap()
+                    .members
+                    .get_mut(&raw)
+                    .unwrap()
+                    .ordinal = Some(ordinal);
+                state.objects.get_mut(&object).unwrap().tail_ordinal = Some(ordinal);
+                cursor = successors.get(&raw).copied();
+            }
+        }
+        ensure!(
+            reached.len() == expected,
+            "current direct topology has disconnected or cyclic members"
+        );
+        state.epoch = fresh_epoch()?;
+        Ok(PreparedDirectChainState {
+            state,
+            expected_live: None,
+        })
     }
 
-    /// Online checkpoint replacement removes covered old physical members,
-    /// while retaining exact registrations whose publication lies outside the
-    /// selected cut. The predicate classifies existing authority only; it never
-    /// grants commitment or admits another body with the same key.
+    /// Preserve old ranks only for exact selected members, plus every uncovered
+    /// registration (including pending/aborted outcomes). No predecessors need
+    /// to remain in RAM: contiguous old ranks prove the entire retained chain.
     pub(crate) fn preserve_uncovered_checkpoint_members(
+        &self,
+        prepared: PreparedDirectChainState,
+        covered: impl FnMut(DirectPublicationKey) -> Result<bool>,
+    ) -> Result<PreparedDirectChainState> {
+        self.prepare_checkpoint(prepared, covered, false)
+    }
+
+    /// EXPLICIT normalized producer path. Prefer exact preservation. A changed
+    /// topology can use the already validated fresh registry ONLY with no
+    /// uncovered publications and compatible/repaired native cells under the
+    /// parent's exclusive installation admission. Never a generic fallback.
+    pub(crate) fn prepare_normalized_checkpoint(
+        &self,
+        prepared: PreparedDirectChainState,
+        covered: impl FnMut(DirectPublicationKey) -> Result<bool>,
+    ) -> Result<PreparedDirectChainState> {
+        self.prepare_checkpoint(prepared, covered, true)
+    }
+
+    fn prepare_checkpoint(
         &self,
         mut prepared: PreparedDirectChainState,
         mut covered: impl FnMut(DirectPublicationKey) -> Result<bool>,
+        normalized: bool,
     ) -> Result<PreparedDirectChainState> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| crate::format_err!("direct-chain outcome lock is poisoned"))?;
-        let mut retained_outcomes = BTreeSet::new();
-        let mut physical = BTreeMap::new();
-        for (&key, publication) in &prepared.0.publications {
-            for &raw in &publication.members {
-                physical.insert(raw, key);
-            }
-        }
-        for (&key, publication) in &state.publications {
+        ensure!(
+            prepared.expected_live.is_none(),
+            "direct checkpoint state was already bound"
+        );
+        let guard = self.lock_recovered_install()?;
+        let live = &*guard.0;
+        let revision = next_revision(live)?;
+        let mut uncovered = BTreeSet::new();
+        for (&key, publication) in &live.publications {
             if covered(key)? {
                 ensure!(
                     publication.outcome.state() != CommitState::Pending,
                     "checkpoint covers a pending publication owner"
                 );
-                continue;
-            }
-            retained_outcomes.insert(Arc::as_ptr(&publication.outcome));
-            for &raw in &publication.members {
-                ensure!(
-                    physical
-                        .insert(raw, key)
-                        .is_none_or(|previous| previous == key),
-                    "uncovered member conflicts with selected publication membership"
-                );
-            }
-            let replacement = prepared
-                .0
-                .publications
-                .entry(key)
-                .or_insert_with(|| Publication {
-                    outcome: publication.outcome.clone(),
-                    members: BTreeSet::new(),
-                });
-            ensure!(
-                Arc::ptr_eq(&replacement.outcome, &publication.outcome),
-                "checkpoint changes an uncovered shared outcome"
-            );
-            replacement
-                .members
-                .extend(publication.members.iter().copied());
-        }
-        // One bounded scalar/outcome per retained identity. Keep the existing
-        // latest Arc for an uncovered transaction, including pending/aborted
-        // outcomes, and merge the committed maximum with selected metadata.
-        // No physical-member-to-object history or address lookup is introduced.
-        for (&object, previous) in &state.objects {
-            if let Some(replacement) = prepared.0.objects.get_mut(&object) {
-                let committed = replacement
-                    .committed_timestamp()
-                    .max(previous.committed_timestamp());
-                replacement.previous_committed_ts = committed;
-                if retained_outcomes.contains(&Arc::as_ptr(&previous.latest_outcome)) {
-                    replacement.latest_outcome = previous.latest_outcome.clone();
-                }
-            } else if retained_outcomes.contains(&Arc::as_ptr(&previous.latest_outcome)) {
-                prepared.0.objects.insert(
-                    object,
-                    ObjectState {
-                        previous_committed_ts: previous.committed_timestamp(),
-                        latest_outcome: previous.latest_outcome.clone(),
-                    },
-                );
+            } else {
+                uncovered.insert(key);
             }
         }
-        prepared.0.timestamp_floor = prepared.0.timestamp_floor.max(state.timestamp_floor);
+        let preserve = preserve_checkpoint(live, &mut prepared.state, &uncovered);
+        if let Err(error) = preserve {
+            // preserve_checkpoint performs all checks before mutating prepared.
+            if !normalized || !uncovered.is_empty() {
+                return Err(error);
+            }
+            // No unvalidated topology is constructed here: prepare_recovered_state
+            // authenticated complete selected predecessor coverage already.
+            prepared.state.timestamp_floor =
+                prepared.state.timestamp_floor.max(live.timestamp_floor);
+        }
+        prepared.state.revision = revision;
+        prepared.expected_live = Some((live.epoch, live.revision));
         Ok(prepared)
     }
 
-    /// Drain ONLY an isolated recovery staging registry. The live replacement
-    /// is installed later under the owner's complete recovery lock set.
-    pub(crate) fn take_prepared_state(&self) -> Result<PreparedDirectChainState> {
-        let mut guard = self.lock_recovered_install()?;
-        Ok(PreparedDirectChainState(core::mem::take(&mut *guard.0)))
-    }
-
-    pub(crate) fn lock_recovered_install(&self) -> Result<DirectChainInstallGuard<'_>> {
-        Ok(DirectChainInstallGuard(self.state.lock().map_err(
-            |_| crate::format_err!("direct-chain outcome lock is poisoned"),
-        )?))
-    }
-
-    /// The caller has pinned and validated the physical record and its key.
-    /// Checking exact membership prevents a plausible header/key from becoming
-    /// publication authority for unrelated bytes at another offset.
     pub(crate) fn outcome(&self, key: DirectPublicationKey, raw: u64) -> Result<CommitState> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| crate::format_err!("direct-chain outcome lock is poisoned"))?;
-        let publication = state
+        let guard = self.lock_recovered_install()?;
+        let publication = guard
+            .0
             .publications
             .get(&key)
             .context("direct version has no registered publication outcome")?;
         ensure!(
-            publication.members.contains(&raw),
+            publication.members.contains_key(&raw),
             "direct version is not a validated publication member"
         );
         Ok(publication.outcome.state())
     }
-
-    /// Decision reuse only: callers must supply independent authenticated
-    /// physical membership (e.g. the selected ChainMember checkpoint). A key
-    /// alone is never permission to admit or resolve an object address.
     pub(crate) fn publication_outcome(
         &self,
         key: DirectPublicationKey,
     ) -> Result<Option<Arc<CommitRecord>>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| crate::format_err!("direct-chain outcome lock is poisoned"))?;
-        Ok(state.publications.get(&key).map(|p| p.outcome.clone()))
+        let guard = self.lock_recovered_install()?;
+        Ok(guard.0.publications.get(&key).map(|p| p.outcome.clone()))
     }
-
     pub(crate) fn timestamp_floor(&self) -> Result<u64> {
-        Ok(self
-            .state
-            .lock()
-            .map_err(|_| crate::format_err!("direct-chain outcome lock is poisoned"))?
-            .timestamp_floor)
+        Ok(self.lock_recovered_install()?.0.timestamp_floor)
     }
-
-    /// Publication admission serializes reservation in single-version builds.
-    /// MVCC reserves through its coordinator instead and observes that same
-    /// timestamp here after the shared outcome has committed.
     pub(crate) fn next_timestamp(&self) -> Result<u64> {
         self.timestamp_floor()?
             .checked_add(1)
-            .filter(|timestamp| *timestamp < u64::MAX)
+            .filter(|t| *t < u64::MAX)
             .context("direct-chain timestamp exhausted")
     }
-
     pub(crate) fn observe_timestamp(&self, timestamp: u64) -> Result<()> {
         ensure!(timestamp < u64::MAX, "invalid direct-chain timestamp");
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| crate::format_err!("direct-chain outcome lock is poisoned"))?;
-        state.timestamp_floor = state.timestamp_floor.max(timestamp);
+        let mut guard = self.lock_recovered_install()?;
+        if timestamp > guard.0.timestamp_floor {
+            let revision = next_revision(&guard.0)?;
+            guard.0.timestamp_floor = timestamp;
+            guard.0.revision = revision;
+        }
         Ok(())
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::runtime::transaction::direct_address::PersistentDirectRef;
-
-    #[test]
-    fn physical_members_share_one_transaction_outcome() -> Result<()> {
-        let chain = DirectChain::default();
-        let key = DirectPublicationKey {
-            stream: 7,
-            transaction: 3,
-        };
-        let a = PersistentDirectRef::new(4096, 1)?.as_raw();
-        let b = PersistentDirectRef::new(8192, 1)?.as_raw();
-        let outcome = Arc::new(CommitRecord::pending());
-        chain.register(key, outcome.clone(), [a, b])?;
-        assert_eq!(chain.outcome(key, a)?, CommitState::Pending);
-        outcome.commit(9)?;
-        assert_eq!(chain.outcome(key, a)?, CommitState::Committed(9));
-        assert_eq!(chain.outcome(key, b)?, CommitState::Committed(9));
-        assert!(
-            chain
-                .outcome(key, PersistentDirectRef::new(12288, 1)?.as_raw())
-                .is_err()
+/// Validate the entire exact membership merge BEFORE modifying staged state.
+fn preserve_checkpoint(
+    live: &ChainState,
+    selected: &mut ChainState,
+    uncovered: &BTreeSet<DirectPublicationKey>,
+) -> Result<()> {
+    let mut ranks: BTreeMap<ObjectId, BTreeSet<NonZeroU64>> = BTreeMap::new();
+    let mut physical = BTreeMap::new();
+    for (&key, publication) in &selected.publications {
+        let old = live
+            .publications
+            .get(&key)
+            .context("checkpoint changes direct publication membership")?;
+        ensure!(
+            Arc::ptr_eq(&old.outcome, &publication.outcome),
+            "checkpoint changes a shared direct outcome"
         );
-        assert!(
-            chain
-                .register(key, Arc::new(CommitRecord::pending()), [a])
-                .is_err()
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn aborted_members_remain_routable_without_visible_payloads() -> Result<()> {
-        let chain = DirectChain::default();
-        let key = DirectPublicationKey {
-            stream: 9,
-            transaction: 4,
-        };
-        let raw = PersistentDirectRef::new(4096, 2)?.as_raw();
-        let outcome = Arc::new(CommitRecord::pending());
-        chain.register(key, outcome.clone(), [raw])?;
-        outcome.abort()?;
-        assert_eq!(chain.outcome(key, raw)?, CommitState::Aborted);
-        assert_eq!(chain.timestamp_floor()?, 0);
-        Ok(())
-    }
-
-    #[test]
-    fn timestamp_floor_is_monotone_and_rejects_overflow() -> Result<()> {
-        let chain = DirectChain::default();
-        assert_eq!(chain.next_timestamp()?, 1);
-        chain.observe_timestamp(30)?;
-        chain.observe_timestamp(10)?;
-        assert_eq!(chain.next_timestamp()?, 31);
-        assert!(chain.observe_timestamp(u64::MAX).is_err());
-        chain.observe_timestamp(u64::MAX - 1)?;
-        assert!(chain.next_timestamp().is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn recovered_epoch_rebases_exact_floor_and_replaces_physical_membership() -> Result<()> {
-        let chain = DirectChain::default();
-        let key = DirectPublicationKey {
-            stream: 7,
-            transaction: 1,
-        };
-        let object = ObjectId { object_index: 3 };
-        let old_raw = PersistentDirectRef::new(4096, 1)?.as_raw();
-        let new_raw = PersistentDirectRef::new(8192, 1)?.as_raw();
-        let outcome = Arc::new(CommitRecord::pending());
-        outcome.commit(3)?;
-        chain.register_object_members(key, outcome.clone(), [(object, old_raw)])?;
-        chain.observe_timestamp(99)?;
-        let prepared =
-            DirectChain::prepare_recovered_state(3, [(key, outcome, vec![(object, new_raw)])])?;
-        let mut guard = chain.lock_recovered_install()?;
-        let displaced = guard.install_recovered(prepared);
-        drop(guard);
-        drop(displaced);
-        assert_eq!(chain.timestamp_floor()?, 3);
-        assert_eq!(chain.next_timestamp()?, 4);
-        assert!(chain.outcome(key, old_raw).is_err());
-        assert_eq!(chain.outcome(key, new_raw)?, CommitState::Committed(3));
-        assert_eq!(chain.latest_object_timestamp(object)?, Some(3));
-        Ok(())
-    }
-
-    #[test]
-    fn pending_and_aborted_object_outcomes_preserve_prior_committed_timestamp() -> Result<()> {
-        let chain = DirectChain::default();
-        let object = ObjectId { object_index: 7 };
-        let raw = PersistentDirectRef::new(4096, 1)?.as_raw();
-        let key = |transaction| DirectPublicationKey {
-            stream: 7,
-            transaction,
-        };
-        let committed = Arc::new(CommitRecord::pending());
-        committed.commit(9)?;
-        chain.register_object_members(key(1), committed, [(object, raw)])?;
-        let pending = Arc::new(CommitRecord::pending());
-        chain.register_object_members(key(2), pending.clone(), [(object, raw + 4)])?;
-        assert_eq!(chain.latest_object_timestamp(object)?, Some(9));
-        pending.abort()?;
-        assert_eq!(chain.latest_object_timestamp(object)?, Some(9));
-        let next = Arc::new(CommitRecord::pending());
-        chain.register_object_members(key(3), next.clone(), [(object, raw + 8)])?;
-        next.commit(14)?;
-        assert_eq!(chain.latest_object_timestamp(object)?, Some(14));
-        assert_eq!(
-            chain.latest_object_timestamp(ObjectId { object_index: 8 })?,
-            None
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn checkpoint_replaces_covered_members_and_preserves_uncovered_outcomes_and_scalars()
-    -> Result<()> {
-        let chain = DirectChain::default();
-        let object = ObjectId { object_index: 3 };
-        let suffix_only = ObjectId { object_index: 4 };
-        let dead = ObjectId { object_index: 5 };
-        let key = |transaction| DirectPublicationKey {
-            stream: 7,
-            transaction,
-        };
-        let raw = |block: u64| PersistentDirectRef::new(block * 4096, 1).map(|r| r.as_raw());
-        let committed = |timestamp| -> Result<Arc<CommitRecord>> {
-            let outcome = Arc::new(CommitRecord::pending());
-            outcome.commit(timestamp)?;
-            Ok(outcome)
-        };
-        let covered = committed(3)?;
-        chain.register_object_members(key(1), covered.clone(), [(object, raw(1)?)])?;
-        chain.register_object_members(key(2), committed(4)?, [(dead, raw(2)?)])?;
-        let suffix = committed(8)?;
-        chain.register_object_members(key(3), suffix.clone(), [(object, raw(3)?)])?;
-        let aborted = Arc::new(CommitRecord::pending());
-        aborted.abort()?;
-        chain.register_object_members(key(4), aborted.clone(), [(object, raw(4)?)])?;
-        let pending = Arc::new(CommitRecord::pending());
-        chain.register_object_members(
-            key(5),
-            pending.clone(),
-            [(object, raw(5)?), (suffix_only, raw(6)?)],
-        )?;
-        chain.observe_timestamp(12)?;
-        let prepared =
-            DirectChain::prepare_recovered_state(3, [(key(1), covered, vec![(object, raw(10)?)])])?;
-        let prepared = chain
-            .preserve_uncovered_checkpoint_members(prepared, |key| Ok(key.transaction <= 2))?;
-        let displaced = chain.lock_recovered_install()?.install(prepared);
-        drop(displaced);
-        assert!(chain.outcome(key(1), raw(1)?).is_err());
-        assert!(chain.outcome(key(2), raw(2)?).is_err());
-        assert_eq!(chain.outcome(key(1), raw(10)?)?, CommitState::Committed(3));
-        assert!(Arc::ptr_eq(
-            &chain.publication_outcome(key(3))?.unwrap(),
-            &suffix
-        ));
-        assert!(Arc::ptr_eq(
-            &chain.publication_outcome(key(4))?.unwrap(),
-            &aborted
-        ));
-        assert!(Arc::ptr_eq(
-            &chain.publication_outcome(key(5))?.unwrap(),
-            &pending
-        ));
-        assert_eq!(chain.outcome(key(3), raw(3)?)?, CommitState::Committed(8));
-        assert_eq!(chain.outcome(key(4), raw(4)?)?, CommitState::Aborted);
-        assert_eq!(chain.outcome(key(5), raw(6)?)?, CommitState::Pending);
-        assert_eq!(chain.latest_object_timestamp(object)?, Some(8));
-        assert_eq!(chain.latest_object_timestamp(dead)?, None);
-        assert_eq!(chain.timestamp_floor()?, 12);
-        pending.commit(13)?;
-        assert_eq!(chain.latest_object_timestamp(object)?, Some(13));
-        assert_eq!(chain.latest_object_timestamp(suffix_only)?, Some(13));
-        Ok(())
-    }
-
-    #[test]
-    fn checkpoint_conflict_fails_before_changing_live_registry() -> Result<()> {
-        let chain = DirectChain::default();
-        let object = ObjectId { object_index: 3 };
-        let key = DirectPublicationKey {
-            stream: 7,
-            transaction: 1,
-        };
-        let raw = PersistentDirectRef::new(4096, 1)?.as_raw();
-        let outcome = Arc::new(CommitRecord::pending());
-        outcome.commit(3)?;
-        chain.register_object_members(key, outcome.clone(), [(object, raw)])?;
-        let other = Arc::new(CommitRecord::pending());
-        other.commit(3)?;
-        let prepared =
-            DirectChain::prepare_recovered_state(3, [(key, other, vec![(object, raw)])])?;
-        assert!(
-            chain
-                .preserve_uncovered_checkpoint_members(prepared, |_| Ok(false))
-                .is_err()
-        );
-        assert!(Arc::ptr_eq(
-            &chain.publication_outcome(key)?.unwrap(),
-            &outcome
-        ));
-        assert_eq!(chain.outcome(key, raw)?, CommitState::Committed(3));
-        Ok(())
-    }
-
-    #[test]
-    fn unordered_recovered_object_outcomes_merge_the_maximum_committed_timestamp() -> Result<()> {
-        let object = ObjectId { object_index: 7 };
-        let mut publications = Vec::new();
-        for (transaction, timestamp) in [(1, 40), (2, 11), (3, 28)] {
-            let outcome = Arc::new(CommitRecord::pending());
-            outcome.commit(timestamp)?;
-            publications.push((
-                DirectPublicationKey {
-                    stream: 7,
-                    transaction,
-                },
-                outcome,
-                vec![(
-                    object,
-                    PersistentDirectRef::new(u64::from(transaction) * 4096, 1)?.as_raw(),
-                )],
-            ));
+        for (&raw, member) in &publication.members {
+            let previous = old
+                .members
+                .get(&raw)
+                .context("checkpoint changes a physical direct member")?;
+            ensure!(
+                previous.object == member.object
+                    && previous.ordinal.is_some() == member.ordinal.is_some(),
+                "checkpoint changes a direct member identity or current role"
+            );
+            physical.insert(raw, key);
+            if let Some(ordinal) = previous.ordinal {
+                ensure!(
+                    ranks.entry(previous.object).or_default().insert(ordinal),
+                    "duplicate current direct ordinal"
+                );
+            }
         }
-        let prepared = DirectChain::prepare_recovered_state(40, publications)?;
-        let chain = DirectChain::default();
-        let old = chain.lock_recovered_install()?.install(prepared);
-        drop(old);
-        assert_eq!(chain.latest_object_timestamp(object)?, Some(40));
-        assert_eq!(chain.next_timestamp()?, 41);
-        Ok(())
     }
+    for key in uncovered {
+        let publication = &live.publications[key];
+        for (&raw, member) in &publication.members {
+            if let Some(previous_key) = physical.insert(raw, *key) {
+                ensure!(
+                    previous_key == *key,
+                    "uncovered member conflicts with selected publication membership"
+                );
+                continue;
+            }
+            if let Some(ordinal) = member.ordinal {
+                ensure!(
+                    ranks.entry(member.object).or_default().insert(ordinal),
+                    "duplicate current direct ordinal"
+                );
+            }
+        }
+    }
+    for (object, ordinals) in &ranks {
+        let tail = live
+            .objects
+            .get(object)
+            .and_then(|o| o.tail_ordinal)
+            .context("retained current object has no certified tail ordinal")?;
+        let mut expected = 0u64;
+        for rank in ordinals {
+            expected = expected
+                .checked_add(1)
+                .context("direct ordinal exhausted")?;
+            ensure!(
+                rank.get() == expected,
+                "checkpoint drops a current direct predecessor rank"
+            );
+        }
+        ensure!(
+            expected == tail.get(),
+            "checkpoint drops a current direct suffix rank"
+        );
+    }
+    // All semantic checks above succeeded; only infallible merges remain.
+    for (&key, publication) in &mut selected.publications {
+        let old = &live.publications[&key];
+        for (&raw, member) in &mut publication.members {
+            *member = old.members[&raw];
+        }
+    }
+    let mut retained_outcomes = BTreeSet::new();
+    for key in uncovered {
+        let old = &live.publications[key];
+        retained_outcomes.insert(Arc::as_ptr(&old.outcome));
+        selected
+            .publications
+            .entry(*key)
+            .or_insert_with(|| Publication {
+                outcome: old.outcome.clone(),
+                members: BTreeMap::new(),
+            })
+            .members
+            .extend(old.members.iter().map(|(&raw, &member)| (raw, member)));
+    }
+    for key in uncovered {
+        let old = &live.publications[key];
+        for member in old.members.values() {
+            merge_object(selected, member.object, &old.outcome);
+        }
+    }
+    for (&object, previous) in &live.objects {
+        if let Some(replacement) = selected.objects.get_mut(&object) {
+            replacement.previous_committed_ts = replacement
+                .committed_timestamp()
+                .max(previous.committed_timestamp());
+            if retained_outcomes.contains(&Arc::as_ptr(&previous.latest_outcome)) {
+                replacement.latest_outcome = previous.latest_outcome.clone();
+            }
+        }
+    }
+    for (&object, replacement) in &mut selected.objects {
+        replacement.tail_ordinal = ranks.get(&object).and_then(|r| r.last().copied());
+    }
+    selected.epoch = live.epoch;
+    selected.timestamp_floor = selected.timestamp_floor.max(live.timestamp_floor);
+    Ok(())
 }

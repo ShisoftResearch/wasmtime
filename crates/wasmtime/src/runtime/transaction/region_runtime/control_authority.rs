@@ -158,6 +158,8 @@ impl PreparedControlRuntimeAuthority {
         let mut metadata = self.runtime.lock_persistent_metadata()?;
         #[cfg(feature = "transaction-address-offset")]
         let mut chain = self.runtime.direct_chain().lock_recovered_install()?;
+        #[cfg(feature = "transaction-address-offset")]
+        chain.validate_checkpoint(&self.direct_chain)?;
         // Selected membership replaces covered RAM nodes; the prepared state
         // also carries exact existing registrations outside this selected cut.
         // Install both in the same swap as native authority and local roots.

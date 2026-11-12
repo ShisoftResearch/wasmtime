@@ -125,6 +125,33 @@ impl NativeExclusion {
             preparation: None,
         })
     }
+    /// Optional cache maintenance must not turn a captured read into an error.
+    /// Ownership and poison remain errors even when a capture is active. The
+    /// active count excludes capture until the callback and its byte locks end;
+    /// the admission mutex is never held while running the callback.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(in super::super) fn try_with_mutation<T>(
+        self: &Arc<Self>,
+        requested_owner: &Option<Arc<StorageExecutionOwner>>,
+        callback: impl FnOnce() -> Result<T>,
+    ) -> Result<Option<T>> {
+        let mut state = self.lock()?;
+        check_storage_execution_owner(&self.key, requested_owner.as_ref())?;
+        if state.capture.is_some() {
+            return Ok(None);
+        }
+        state.active = state
+            .active
+            .checked_add(1)
+            .context("native mutation counter overflow")?;
+        let _mutation = NativeMutationGuard {
+            native: self.clone(),
+            _owner: requested_owner.clone(),
+            preparation: None,
+        };
+        drop(state);
+        callback().map(Some)
+    }
     pub(in super::super) fn begin_preparation_mutation(
         self: &Arc<Self>,
         requested_owner: &Option<Arc<StorageExecutionOwner>>,
@@ -220,6 +247,76 @@ struct Participant {
     // and native handles. An inode identity must not be recycled mid-capture.
     pending_pin: Arc<PendingBacking>,
     primary_bound: AtomicBool,
+}
+
+#[cfg(all(test, unix, feature = "transaction-address-offset"))]
+mod forward_cell_admission_tests {
+    use super::*;
+
+    #[test]
+    fn captured_cell_hint_skips_but_wrong_owner_still_errors() -> Result<()> {
+        let mapping = FileBackedMapping::new_temp(4096)?;
+        let owner = Arc::new(StorageExecutionOwner::new());
+        owner.claim(vec![mapping.backing_lifetime_pin()?])?;
+        mapping.store_rebuildable_forward_cell_with_owner(4, 1, &owner)?;
+        let native = &mapping.inner.native_exclusion;
+        native.lock()?.capture = Some(Arc::new(CaptureIdentity::default()));
+        assert!(!mapping.try_replace_rebuildable_forward_cell_with_owner(4, 1, 2, &owner)?);
+        let foreign = Arc::new(StorageExecutionOwner::new());
+        assert!(
+            mapping
+                .try_replace_rebuildable_forward_cell_with_owner(4, 1, 2, &foreign)
+                .is_err()
+        );
+        // The callback must not run during capture, even without byte access.
+        assert_eq!(
+            native.try_with_mutation(&Some(owner.clone()), || -> Result<()> {
+                panic!("captured optional mutation invoked its callback")
+            })?,
+            None
+        );
+        assert_eq!(mapping.read(4, 8)?, 1u64.to_le_bytes());
+        assert_eq!(native.lock()?.active, 0);
+        native.lock()?.capture = None;
+        assert!(mapping.try_replace_rebuildable_forward_cell_with_owner(4, 1, 2, &owner)?);
+        Ok(())
+    }
+
+    #[test]
+    fn optional_mutation_releases_admission_mutex_and_unwinds_active_count() -> Result<()> {
+        let mapping = FileBackedMapping::new_temp(4096)?;
+        let owner = Arc::new(StorageExecutionOwner::new());
+        owner.claim(vec![mapping.backing_lifetime_pin()?])?;
+        let native = &mapping.inner.native_exclusion;
+        let result = native.try_with_mutation(&Some(owner.clone()), || -> Result<()> {
+            assert_eq!(native.lock()?.active, 1);
+            assert!(native.begin_owner_claim().is_err());
+            bail!("callback failure")
+        });
+        assert!(result.unwrap_err().to_string().contains("callback failure"));
+        assert_eq!(native.lock()?.active, 0);
+        assert_eq!(native.try_with_mutation(&Some(owner), || Ok(7))?, Some(7));
+        assert_eq!(native.lock()?.active, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn optional_mutation_propagates_admission_poison() -> Result<()> {
+        let mapping = FileBackedMapping::new_temp(4096)?;
+        let owner = Arc::new(StorageExecutionOwner::new());
+        owner.claim(vec![mapping.backing_lifetime_pin()?])?;
+        let native = mapping.inner.native_exclusion.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = native.state.lock().unwrap();
+            panic!("poison optional native admission");
+        })
+        .join();
+        let error = mapping
+            .try_replace_rebuildable_forward_cell_with_owner(4, 1, 2, &owner)
+            .unwrap_err();
+        assert!(error.to_string().contains("native exclusion poisoned"));
+        Ok(())
+    }
 }
 
 /// Capturing is not permission to publish application records or trim storage.

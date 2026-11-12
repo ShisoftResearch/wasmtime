@@ -57,6 +57,8 @@ fn capture_round(
 ) -> Result<Round> {
     runtime.set_durable_gc_pending(true)?;
     let permit = runtime.begin_durable_gc_for_test()?;
+    #[cfg(feature = "transaction-address-offset")]
+    refresh_direct_chain(log, runtime, &permit)?;
     // Mirror admitted winner reconciliation after a real ordinary publication,
     // refreshing slots in place rather than rebuilding and losing aliases.
     log.with_recovered_region_snapshot(&mut |recovered, mapped| {

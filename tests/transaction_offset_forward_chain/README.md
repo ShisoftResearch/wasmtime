@@ -57,6 +57,11 @@ creation, so recovery cannot conceal root loss by rebuilding the fixture.
   no sleeps or timing-dependent races. This runtime-sharing fixture is
   distinct from the checked, one-Store recovery fixture.
 
+The snapshot harness also holds the original struct/array aliases across 64
+writer commits. It must retain value 10 for the active old reader, then expose
+the final committed pair to a fresh transaction. This exercises a long immutable
+history while forward links may be shortened.
+
 Both visibility profiles run the same checked GC/recovery tests. GC is always
 quiescent: no active or suspended transaction or old MVCC reader is present
 during collection/movement. `ParallelSnapshot` is excluded when the build selects

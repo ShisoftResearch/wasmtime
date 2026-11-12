@@ -3,6 +3,7 @@
 //! uncovered registrations even when its selected inventory is the older cut.
 use super::*;
 use crate::runtime::transaction::commit_record::CommitState;
+use crate::runtime::transaction::direct_chain::DirectChainAppend;
 use crate::runtime::transaction::persist::test_support::{
     PublicationFixture, publish_bound_publications_for_test,
 };
@@ -81,12 +82,25 @@ fn native_uncovered_suffix_defers_forget_and_survives_checkpoint_registry_replac
         runtime.direct_chain().register_object_members(
             group.key,
             group.outcome.clone(),
-            [(
-                ObjectId {
+            [DirectChainAppend {
+                object: ObjectId {
                     object_index: version.object,
                 },
-                version.raw,
-            )],
+                raw: version.raw,
+                predecessor: if version.metadata.predecessor == 0 {
+                    None
+                } else {
+                    Some((
+                        plan.versions
+                            .iter()
+                            .find(|v| v.raw == version.metadata.predecessor)
+                            .context("native suffix predecessor was not recovered")?
+                            .metadata
+                            .publication,
+                        version.metadata.predecessor,
+                    ))
+                },
+            }],
         )?;
         runtime
             .direct_chain()

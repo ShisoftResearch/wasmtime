@@ -267,6 +267,7 @@ fn actual_state_capacity_refusal_is_zero_io_retains_cycle_and_cold_roots() -> Re
     // Every original mapping, source wrapper, owner and capture session is gone.
     // A remains authority and the uncovered B progress remains valid evidence.
     let runtime = TransactionRegionRuntime::default();
+    let _attachment = runtime.attach_store();
     let mut reopened =
         TxDurableLog::open_file_backed_for_execution(&path, runtime.storage_execution_owner()?)?;
     reopened.with_recovered_region_snapshot(&mut |recovered, _| {

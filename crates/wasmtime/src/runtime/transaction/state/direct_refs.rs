@@ -2,7 +2,7 @@
 use super::*;
 use crate::runtime::transaction::commit_record::{CommitRecord, CommitState};
 use crate::runtime::transaction::direct_address::DirectRef;
-use crate::runtime::transaction::direct_chain::DirectPublicationKey;
+use crate::runtime::transaction::direct_chain::{DirectChainAppend, DirectPublicationKey};
 use crate::runtime::transaction::persist::direct_address::DirectSourceAdmission;
 use crate::runtime::transaction::persist::direct_address::DirectSourcePins;
 
@@ -194,14 +194,15 @@ impl TransactionState {
             return Ok(());
         };
         let targets = self.direct_publication_targets(publications, markers)?;
+        if targets.is_empty() {
+            // Root-only and other-domain commits have a shared decision but
+            // introduce no physical object member or navigation ordinal.
+            return Ok(());
+        }
         let runtime = self.shared_region_runtime.as_ref().unwrap().clone();
-        runtime.direct_chain().register_object_members(
-            publication.key,
-            publication.outcome.clone(),
-            targets.iter().map(|(&object, &raw)| (object, raw)),
-        )?;
         let space = self.durable_log.direct_address_space(runtime.clone())?;
         let permit = runtime.begin_user_transaction_region()?;
+        let mut members = Vec::with_capacity(targets.len());
         for (&object, &raw) in &targets {
             let DirectRef::Persistent(reference) = DirectRef::decode_durable(raw)? else {
                 unreachable!()
@@ -223,19 +224,51 @@ impl TransactionState {
                     metadata.predecessor == predecessor.as_raw(),
                     "direct member predecessor mismatch"
                 );
-                space
-                    .resolve_with_cached_identity(
-                        *predecessor,
-                        object,
-                        DirectSourceAdmission::User(&permit),
-                    )?
-                    .install_successor(raw)?;
+                let previous = space.resolve_with_cached_identity(
+                    *predecessor,
+                    object,
+                    DirectSourceAdmission::User(&permit),
+                )?;
+                ensure!(
+                    previous.successor()? == 0,
+                    "direct append observed a stale physical tail"
+                );
+                members.push(DirectChainAppend {
+                    object,
+                    raw,
+                    predecessor: Some((
+                        previous.version_metadata()?.publication,
+                        predecessor.as_raw(),
+                    )),
+                });
             } else {
                 ensure!(
                     metadata.predecessor == 0,
                     "new direct object has an unexpected predecessor"
                 );
+                members.push(DirectChainAppend {
+                    object,
+                    raw,
+                    predecessor: None,
+                });
             }
+        }
+        // Under the serialized publication gate, authenticate each observed
+        // predecessor against the independent scalar tail before issuing any
+        // new ordinal. A later edge-write failure keeps admission quarantined.
+        runtime.direct_chain().register_object_members(
+            publication.key,
+            publication.outcome.clone(),
+            members,
+        )?;
+        for (&object, predecessor) in &publication.plan.as_ref().unwrap().predecessors {
+            space
+                .resolve_with_cached_identity(
+                    *predecessor,
+                    object,
+                    DirectSourceAdmission::User(&permit),
+                )?
+                .install_successor(targets[&object])?;
         }
         Ok(())
     }

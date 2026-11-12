@@ -80,6 +80,11 @@ fn seed(log: &mut TxDurableLog) -> Result<()> {
 }
 
 fn install(log: &mut TxDurableLog, runtime: &TransactionRegionRuntime) -> Result<ObjectTable> {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let permit = runtime.begin_storage_recovery()?;
+        refresh_direct_chain(log, runtime, &permit)?;
+    }
     let mut objects = ObjectTable::default();
     log.with_recovered_region_snapshot(&mut |recovered, mapped| {
         // ID 2 is a detached host/bridge survivor, not a durable root. The GC
@@ -105,6 +110,74 @@ fn install(log: &mut TxDurableLog, runtime: &TransactionRegionRuntime) -> Result
     })?;
     objects.set_shared_region_runtime(Some(runtime.clone()));
     Ok(objects)
+}
+
+/// These fixtures publish through raw native test sinks instead of the guest
+/// commit path. Mirror its missing registry/cell installation from a complete
+/// authenticated recovery plan at a quiescent boundary, never from object IDs.
+#[cfg(feature = "transaction-address-offset")]
+fn refresh_direct_chain(
+    log: &TxDurableLog,
+    runtime: &TransactionRegionRuntime,
+    permit: &region_runtime::PersistentGcRegionPermit,
+) -> Result<()> {
+    use crate::runtime::transaction::direct_chain::{DirectChain, DirectChainMember};
+    runtime.validate_capture_admission(permit)?;
+    let reader = log.gc_page_reader()?;
+    log.with_recovered_region_snapshot(&mut |recovered, mapped| {
+        let plan = persist::direct_chain_recovery::plan(recovered, &reader)?;
+        let mut members: BTreeMap<_, _> = plan
+            .versions
+            .iter()
+            .map(|v| {
+                (
+                    v.raw,
+                    DirectChainMember {
+                        object: ObjectId {
+                            object_index: v.object,
+                        },
+                        raw: v.raw,
+                        predecessor: v.metadata.predecessor,
+                        current_chain: v.current_chain,
+                    },
+                )
+            })
+            .collect();
+        let publications = plan
+            .publications
+            .into_iter()
+            .map(|p| {
+                let physical = p
+                    .members
+                    .into_iter()
+                    .map(|raw| {
+                        members
+                            .remove(&raw)
+                            .context("fixture publication lacks its authenticated physical member")
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                Ok((p.key, p.outcome, physical))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        ensure!(members.is_empty(), "fixture has unowned physical members");
+        let prepared = DirectChain::prepare_recovered_state(plan.timestamp_floor, publications)?;
+        let source = mapped.context("fixture mapping absent")?;
+        let owner = runtime.storage_execution_owner()?;
+        for write in plan.forward_writes {
+            source.store_rebuildable_forward_cell_with_owner(
+                usize::try_from(write.cell_offset)?,
+                write.successor,
+                &owner,
+            )?;
+        }
+        let displaced = runtime
+            .direct_chain()
+            .lock_recovered_install()?
+            .install_recovered(prepared);
+        drop(displaced);
+        Ok(())
+    })?;
+    Ok(())
 }
 
 /// Direct references cannot encode a cohort region. Exercise the actual bound

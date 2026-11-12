@@ -37,6 +37,18 @@ fn instantiate(
 #[test]
 fn old_snapshot_reads_old_pair_after_two_native_commits_and_new_snapshot_reads_new_pair()
 -> wasmtime::Result<()> {
+    snapshot_survives_updates(&[20, 30])
+}
+
+#[test]
+fn old_snapshot_preserves_history_after_sixty_four_commits_and_forward_shortening()
+-> wasmtime::Result<()> {
+    snapshot_survives_updates(&(20..84).collect::<Vec<_>>())
+}
+
+fn snapshot_survives_updates(values: &[i32]) -> wasmtime::Result<()> {
+    let latest = *values.last().unwrap();
+    let updates = values.to_vec();
     let directory = tempfile::tempdir()?;
     let runtime = create_shared_file_backed_runtime_for_test(
         directory.path().join("memory"),
@@ -67,7 +79,7 @@ fn old_snapshot_reads_old_pair_after_two_native_commits_and_new_snapshot_reads_n
                 .spawn(|| -> wasmtime::Result<()> {
                     let mut writer = writer_for_callback.lock().unwrap();
                     let (store, write) = &mut *writer;
-                    for value in [20, 30] {
+                    for &value in &updates {
                         assert_eq!(write.call(&mut *store, value)?, (value, value));
                     }
                     Ok(())
@@ -82,13 +94,13 @@ fn old_snapshot_reads_old_pair_after_two_native_commits_and_new_snapshot_reads_n
             .get_typed_func::<(), (i32, i32, i32, i32)>(&mut reader_store, "old_snapshot")?
             .call(&mut reader_store, ())?,
         (10, 10, 10, 10),
-        "captured native aliases must retain the reader's snapshot across both commits"
+        "captured native aliases must retain the reader's snapshot across every commit"
     );
     assert_eq!(
         reader
             .get_typed_func::<(), (i32, i32)>(&mut reader_store, "read")?
             .call(&mut reader_store, ())?,
-        (30, 30),
+        (latest, latest),
         "a fresh transaction must see the complete newest pair"
     );
     // No GC or moving operation is attempted with the old snapshot active.

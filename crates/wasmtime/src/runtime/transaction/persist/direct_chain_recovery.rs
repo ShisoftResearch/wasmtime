@@ -506,6 +506,7 @@ fn finish(
     // A unique root and successor are insufficient on their own: a disconnected
     // cycle could coexist with a valid chain for that same logical object.
     let mut reached = BTreeSet::new();
+    let mut tails = BTreeMap::new();
     for root in roots.into_values() {
         let mut cursor = Some(root);
         let mut last_committed_stamp = None;
@@ -523,14 +524,23 @@ fn finish(
                 last_committed_stamp = Some(version.metadata.timestamp);
             }
             cursor = successors.get(&raw).copied();
+            if cursor.is_none() {
+                tails.insert(version.object, raw);
+            }
         }
     }
     ensure!(
         reached.len() == versions.values().filter(|v| v.current_chain).count(),
         "physical chain has cyclic or unrooted ancestry"
     );
-    for (predecessor, successor) in successors {
-        cells.get_mut(&predecessor).unwrap().successor = successor;
+    // Cells are disposable navigation hints. After authenticating the ENTIRE
+    // immutable topology, repair each current member directly to its tail.
+    // Keep every immutable predecessor, including pending/aborted history:
+    // snapshot selection still walks that history after reaching the tail.
+    // Detached E and unselected copies retain zero cells.
+    for version in versions.values().filter(|v| v.current_chain) {
+        let tail = tails[&version.object];
+        cells.get_mut(&version.raw).unwrap().successor = if version.raw == tail { 0 } else { tail };
     }
     validate_current_application_edges(recovered, view, &versions, &committed)?;
 
@@ -1029,7 +1039,7 @@ mod tests {
             .iter()
             .map(|w| (w.raw, w.successor))
             .collect();
-        assert_eq!(links[&a], aborted);
+        assert_eq!(links[&a], b);
         assert_eq!(links[&aborted], b);
         assert_eq!(links[&b], 0);
         assert_eq!(links[&peer], 0);

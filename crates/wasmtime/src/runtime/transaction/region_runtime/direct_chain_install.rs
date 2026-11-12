@@ -10,10 +10,12 @@ impl TransactionRegionRuntime {
     ) -> Result<PreparedDirectChainState> {
         use crate::runtime::transaction::commit_record::{CommitRecord, CommitState};
         use crate::runtime::transaction::direct_address::PersistentDirectRef;
-        use crate::runtime::transaction::direct_chain::{DirectChain, DirectPublicationKey};
+        use crate::runtime::transaction::direct_chain::{
+            DirectChain, DirectChainMember, DirectPublicationKey,
+        };
         let mut publications = BTreeMap::<
             DirectPublicationKey,
-            (Arc<CommitRecord>, bool, u64, Vec<(ObjectId, u64)>),
+            (Arc<CommitRecord>, bool, u64, Vec<DirectChainMember>),
         >::new();
         let mut floor = self.direct_chain().timestamp_floor()?;
         for member in selected.chain_members() {
@@ -58,12 +60,14 @@ impl TransactionRegionRuntime {
                 entry.1 == member.committed && entry.2 == member.timestamp,
                 "selected members disagree on one transaction decision"
             );
-            entry.3.push((
-                ObjectId {
+            entry.3.push(DirectChainMember {
+                object: ObjectId {
                     object_index: r.object,
                 },
                 raw,
-            ));
+                predecessor: member.predecessor,
+                current_chain: member.current_chain,
+            });
         }
         let prepared = DirectChain::prepare_recovered_state(
             floor,
@@ -71,10 +75,23 @@ impl TransactionRegionRuntime {
                 .into_iter()
                 .map(|(key, (outcome, _, _, members))| (key, outcome, members)),
         )?;
-        self.direct_chain()
-            .preserve_uncovered_checkpoint_members(prepared, |key| {
-                checkpoint_covers_publication(selected, key)
-            })
+        if selected
+            .moving_epoch()
+            .is_some_and(|epoch| epoch.normalized)
+        {
+            // Normalization already certified replacement physical bodies and
+            // allocated fresh zero hint cells. A suffix cannot be rebound to
+            // those copies merely because its logical identity matches.
+            self.direct_chain()
+                .prepare_normalized_checkpoint(prepared, |key| {
+                    checkpoint_covers_publication(selected, key)
+                })
+        } else {
+            self.direct_chain()
+                .preserve_uncovered_checkpoint_members(prepared, |key| {
+                    checkpoint_covers_publication(selected, key)
+                })
+        }
     }
 
     pub(crate) fn install_recovered_direct_chain_staging(
@@ -222,7 +239,9 @@ mod tests {
     use super::*;
     use crate::runtime::transaction::commit_record::CommitRecord;
     use crate::runtime::transaction::direct_address::PersistentDirectRef;
-    use crate::runtime::transaction::direct_chain::{DirectChain, DirectPublicationKey};
+    use crate::runtime::transaction::direct_chain::{
+        DirectChain, DirectChainMember, DirectPublicationKey,
+    };
 
     fn staged(timestamp: u64) -> Result<TransactionRegionRuntime> {
         let runtime = TransactionRegionRuntime::default();
@@ -236,10 +255,12 @@ mod tests {
                     transaction: 1,
                 },
                 outcome,
-                vec![(
-                    ObjectId { object_index: 7 },
-                    PersistentDirectRef::new(4096, 1)?.as_raw(),
-                )],
+                vec![DirectChainMember {
+                    object: ObjectId { object_index: 7 },
+                    raw: PersistentDirectRef::new(4096, 1)?.as_raw(),
+                    predecessor: 0,
+                    current_chain: true,
+                }],
             )],
         )?;
         runtime.install_recovered_direct_chain_staging(state)?;

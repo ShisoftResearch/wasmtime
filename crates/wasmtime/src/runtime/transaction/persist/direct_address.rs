@@ -10,6 +10,7 @@ use crate::prelude::*;
 use crate::runtime::transaction::direct_address::{
     DIRECT_OBJECT_RECORD_FLAG, DirectRef, PersistentDirectRef,
 };
+use crate::runtime::transaction::direct_chain::DirectChainPosition;
 use crate::runtime::transaction::object_heap::{
     ObjectRecordProjection, TxArrayHeader, TxObjectHeader, project_object_record,
 };
@@ -100,31 +101,75 @@ impl super::TxDurableLog {
 impl DirectAddressSpace {
     /// Walk physical successors, including aborted versions. Source admission
     /// stays live for the entire walk, and each successor is pinned before its
-    /// predecessor is released. This never consults an ObjectId address index.
+    /// predecessor is released. Keep only the anchor, current and next leases;
+    /// authenticated ordinals replace an unbounded visited-address set. This
+    /// never consults an ObjectId address index.
     pub(crate) fn tail(
         &self,
         reference: PersistentDirectRef,
         admission: DirectSourceAdmission<'_>,
     ) -> Result<PinnedPersistentRecord> {
-        let mut record = self.resolve(reference, admission)?;
-        let identity = record.identity();
-        let mut seen = alloc::collections::BTreeSet::new();
+        let anchor = self.resolve(reference, admission)?;
+        let identity = anchor.identity();
+        // Authenticate the initial member even when its forward cell is zero.
+        let anchor_position = anchor.navigation_position()?;
+        ensure!(
+            anchor_position.ordinal().is_some(),
+            "detached E member cannot navigate a current chain"
+        );
+        let observed = anchor.successor()?;
+        let DirectRef::Persistent(first) = DirectRef::decode_durable(observed)? else {
+            ensure!(observed == 0, "non-object direct successor");
+            return Ok(anchor);
+        };
+        let mut record = self.resolve_with_cached_identity(first, identity, admission)?;
+        let mut position = record.navigation_position()?;
+        ensure!(
+            position.strictly_after(&anchor_position)?,
+            "direct first successor does not advance the authenticated chain"
+        );
         loop {
-            ensure!(
-                seen.insert(record.reference().as_raw()),
-                "cycle in direct version successors"
-            );
             let raw = record.successor()?;
             let DirectRef::Persistent(next) = DirectRef::decode_durable(raw)? else {
                 ensure!(raw == 0, "non-object direct successor");
+                let target = record.reference().as_raw();
+                if observed != target {
+                    // The same user/GC permit that admitted these records stays
+                    // borrowed throughout proof validation and CAS. User
+                    // admission excludes control installs; GC is exclusive.
+                    // Leases alone would not freeze the topology epoch.
+                    let source_now = anchor.navigation_position()?;
+                    let target_now = record.navigation_position()?;
+                    if source_now.epoch() == anchor_position.epoch()
+                        && source_now.ordinal() == anchor_position.ordinal()
+                        && target_now.strictly_after(&source_now)?
+                    {
+                        anchor.space.validate_binding()?;
+                        record.space.validate_binding()?;
+                        let owner = self.0.runtime.storage_execution_owner()?;
+                        // No slice callbacks are live here. Capture exclusion
+                        // or a concurrent hint replacement merely skips this
+                        // optimization; actual storage/admission errors escape.
+                        self.0
+                            .source
+                            .try_replace_rebuildable_forward_cell_with_owner(
+                                anchor.forward_cell_offset()?,
+                                observed,
+                                target,
+                                &owner,
+                            )?;
+                    }
+                }
                 return Ok(record);
             };
             let successor = self.resolve_with_cached_identity(next, identity, admission)?;
+            let successor_position = successor.navigation_position()?;
             ensure!(
-                successor.version_metadata()?.predecessor == record.reference().as_raw(),
-                "direct successor has another predecessor"
+                successor_position.strictly_after(&position)?,
+                "direct successor does not advance the authenticated chain"
             );
             record = successor;
+            position = successor_position;
         }
     }
 
@@ -137,11 +182,14 @@ impl DirectAddressSpace {
         use crate::runtime::transaction::commit_record::CommitState;
         let mut record = self.tail(reference, admission)?;
         let identity = record.identity();
-        let mut seen = alloc::collections::BTreeSet::new();
+        let mut position = record.navigation_position()?;
         loop {
             let raw = record.reference().as_raw();
-            ensure!(seen.insert(raw), "cycle in direct version predecessors");
             let version = record.version_metadata()?;
+            ensure!(
+                position.ordinal().is_some(),
+                "detached E member cannot navigate a current chain"
+            );
             match self
                 .0
                 .runtime
@@ -164,7 +212,14 @@ impl DirectAddressSpace {
                 ensure!(version.predecessor == 0, "non-object direct predecessor");
                 return Ok(None);
             };
-            record = self.resolve_with_cached_identity(previous, identity, admission)?;
+            let predecessor = self.resolve_with_cached_identity(previous, identity, admission)?;
+            let predecessor_position = predecessor.navigation_position()?;
+            ensure!(
+                position.strictly_after(&predecessor_position)?,
+                "direct predecessor does not decrease the authenticated chain"
+            );
+            record = predecessor;
+            position = predecessor_position;
         }
     }
 
@@ -460,6 +515,14 @@ pub(crate) struct PinnedPersistentRecord {
 }
 
 impl PinnedPersistentRecord {
+    fn navigation_position(&self) -> Result<DirectChainPosition> {
+        self.space.0.runtime.direct_chain().navigation_position(
+            self.version_metadata()?.publication,
+            self.reference().as_raw(),
+            self.identity(),
+        )
+    }
+
     pub(crate) fn version_metadata(&self) -> Result<super::direct_chain_format::VersionMetadata> {
         use super::direct_chain_format::{
             AUX_ALLOCATION_BYTES, AUX_IMMUTABLE_BYTES, CHAIN_RECORD_FLAG,
@@ -911,6 +974,491 @@ mod tests {
         bytes.extend_from_slice(&low.to_le_bytes());
         bytes.extend_from_slice(&high.to_le_bytes());
         bytes
+    }
+
+    struct ChainFixture {
+        _directory: tempfile::TempDir,
+        _attachment: RegionStoreAttachment,
+        region: FileBackedMemoryBlockRegion,
+        runtime: TransactionRegionRuntime,
+        space: DirectAddressSpace,
+        words: Vec<PersistentDirectRef>,
+    }
+
+    #[derive(Debug)]
+    struct LeaseObservingSource {
+        source: Arc<dyn MappedRegionSource>,
+        runtime: TransactionRegionRuntime,
+        peak: Arc<AtomicU64>,
+    }
+
+    impl LeaseObservingSource {
+        fn observe(&self) -> Result<()> {
+            let live = self.runtime.source_lease_usage()?.unwrap().live_leases as u64;
+            self.peak.fetch_max(live, Ordering::Relaxed);
+            ensure!(live <= 3, "direct walk retained more than three leases");
+            Ok(())
+        }
+    }
+
+    impl MappedRegionSource for LeaseObservingSource {
+        fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
+            self.source.storage_coordination_key()
+        }
+
+        fn storage_coordination_key_for_range(
+            &self,
+            offset: usize,
+            len: usize,
+        ) -> Result<Option<(StorageCoordinationKey, usize)>> {
+            self.source.storage_coordination_key_for_range(offset, len)
+        }
+
+        fn with_mapped_slice(
+            &self,
+            offset: usize,
+            len: usize,
+            callback: &mut dyn FnMut(&[u8]) -> Result<()>,
+        ) -> Result<()> {
+            self.observe()?;
+            self.source.with_mapped_slice(offset, len, callback)
+        }
+
+        fn try_replace_rebuildable_forward_cell_with_owner(
+            &self,
+            offset: usize,
+            expected: u64,
+            replacement: u64,
+            owner: &Arc<crate::runtime::vm::block_region::StorageExecutionOwner>,
+        ) -> Result<bool> {
+            self.observe()?;
+            self.source.try_replace_rebuildable_forward_cell_with_owner(
+                offset,
+                expected,
+                replacement,
+                owner,
+            )
+        }
+    }
+
+    impl ChainFixture {
+        fn new(length: u32, aborted: Option<u32>) -> Result<Self> {
+            use crate::runtime::transaction::direct_chain::DirectPublicationKey;
+            use crate::runtime::transaction::persist::direct_chain_format::{
+                self, VersionMetadata,
+            };
+            use crate::runtime::transaction::state::TransactionState;
+            use crate::runtime::transaction::type_layout::{
+                PersistentTypeLayout, StructTraceField, TraceSlotKind,
+            };
+            use crate::runtime::vm::block_region::recover_file_backed_region_snapshot;
+            use crate::runtime::vm::{TxLogEntry, pack_object_granule_id};
+
+            let directory = tempfile::tempdir()?;
+            let mut region = FileBackedMemoryBlockRegion::create_for_test(
+                &directory.path().join("shortening"),
+                128,
+            )?;
+            region.append_type_layout_metadata(&PersistentTypeLayout::Struct {
+                id: TypeLayoutId::new(101).unwrap(),
+                fingerprint: 1,
+                body_size: VALUE_BYTES as u32,
+                fields: vec![StructTraceField {
+                    field_index: 0,
+                    field_offset: 0,
+                    value_size: VALUE_BYTES as u32,
+                    kind: TraceSlotKind::Scalar,
+                }],
+            })?;
+            let mut words: Vec<PersistentDirectRef> = Vec::new();
+            for transaction in 1..=length {
+                let body = encode_object_record_for_test(
+                    7,
+                    transaction,
+                    101,
+                    &ObjectPayload::Struct(vec![ObjectValue::I32(transaction as i32)]),
+                )?;
+                let outer = TxDataRecordHeader {
+                    logical_id: pack_object_granule_id(PackedGranuleDomain::TStruct, 7)?,
+                    version: transaction,
+                    kind: PackedGranuleDomain::TStruct as u16,
+                    role: 0,
+                    payload_len: u32::try_from(body.len())?,
+                    type_info: 101,
+                };
+                let allocation = direct_chain_format::encode_version_record(
+                    [outer.as_bytes().as_slice(), body.as_slice()].concat(),
+                    VersionMetadata {
+                        predecessor: words.last().map_or(0, |word| word.as_raw()),
+                        timestamp: u64::from(transaction),
+                        publication: DirectPublicationKey {
+                            stream: 7,
+                            transaction,
+                        },
+                    },
+                )?;
+                let stream = region.stream_cursor(0x4000_0007);
+                let at = region.append_data_record(stream, &allocation)?;
+                region.flush_data_chunk(at.chunk_start_block)?;
+                words.push(PersistentDirectRef::new(
+                    u64::from(at.data_block) * BLOCK_SIZE as u64 + u64::from(at.data_offset),
+                    region.block_generation(at.data_block)?,
+                )?);
+                if aborted != Some(transaction) {
+                    let mut entry = TxLogEntry::new(
+                        outer.logical_id,
+                        transaction,
+                        (transaction << 1) | 1,
+                        at.data_block,
+                        at.data_offset,
+                    );
+                    entry.set_data_block_generation(region.block_generation(at.data_block)?)?;
+                    entry.seal_crc32();
+                    let stream = region.stream_cursor(7);
+                    let block = region.append_log_entry(stream, entry)?;
+                    region.flush_log_block(block)?;
+                }
+            }
+            region.fence()?;
+            let recovered = recover_file_backed_region_snapshot(&region)?;
+            let mut state = TransactionState::default();
+            state.recovery_gc_reader = Some(super::super::GcPageReader::from_region_view(
+                &region.view(),
+            )?);
+            let prepared = state.prepare_recovered_direct_chain_install(&recovered)?;
+            let runtime = TransactionRegionRuntime::default();
+            let attachment = runtime.attach_store_for_test();
+            let source = region.view().mapped_region_source().unwrap();
+            runtime
+                .storage_execution_owner()?
+                .claim(vec![source.backing_lifetime_pin()?])?;
+            let permit = runtime.begin_storage_recovery()?;
+            let staged = TransactionRegionRuntime::default();
+            prepared.install_staging(&runtime, &staged, &permit)?;
+            runtime
+                .prepare_recovered_runtime_install(staged, false, false, &permit)?
+                .commit_with_local(&permit, || ())?;
+            let space = DirectAddressSpace::from_mapped_regions(
+                vec![MappedGcReadBackend::from_view(&region.view())?],
+                region.view().storage_incarnation()?,
+                runtime.clone(),
+            )?;
+            // Recovery may already install direct-to-tail cells. Explicitly
+            // seed immediate valid edges so this fixture measures live reads.
+            let owner = runtime.storage_execution_owner()?;
+            for (index, &word) in words.iter().enumerate() {
+                let record = space.resolve(word, DirectSourceAdmission::Gc(&permit))?;
+                source.store_rebuildable_forward_cell_with_owner(
+                    record.forward_cell_offset()?,
+                    words.get(index + 1).map_or(0, |word| word.as_raw()),
+                    &owner,
+                )?;
+            }
+            drop(permit);
+            Ok(Self {
+                _directory: directory,
+                _attachment: attachment,
+                region,
+                runtime,
+                space,
+                words,
+            })
+        }
+
+        fn set_successor(
+            &self,
+            index: usize,
+            raw: u64,
+            admission: DirectSourceAdmission<'_>,
+        ) -> Result<()> {
+            let record = self.space.resolve(self.words[index], admission)?;
+            self.space
+                .0
+                .source
+                .store_rebuildable_forward_cell_with_owner(
+                    record.forward_cell_offset()?,
+                    raw,
+                    &self.runtime.storage_execution_owner()?,
+                )
+        }
+
+        fn replace_predecessor(
+            &self,
+            index: usize,
+            predecessor: u64,
+            admission: DirectSourceAdmission<'_>,
+        ) -> Result<()> {
+            let record = self.space.resolve(self.words[index], admission)?;
+            let at = usize::try_from(record.reference().file_offset())?;
+            let len = OUTER_BYTES
+                + record.header().record_len as usize
+                + super::super::direct_chain_format::AUX_IMMUTABLE_BYTES;
+            let mut immutable = self.region.view().read(at, len)?;
+            super::super::direct_chain_format::replace_metadata(
+                &mut immutable,
+                super::super::direct_chain_format::VersionMetadata {
+                    predecessor,
+                    ..record.version_metadata()?
+                },
+            )?;
+            FileBackedMemoryBlockRegion::open_with_execution_owner(
+                &self._directory.path().join("shortening"),
+                Some(self.runtime.storage_execution_owner()?),
+            )?
+            .write(at, &immutable)
+        }
+
+        fn install_test_topology(
+            &self,
+            current: &[bool],
+            permit: &PersistentGcRegionPermit,
+        ) -> Result<()> {
+            use crate::runtime::transaction::direct_chain::{DirectChain, DirectChainMember};
+            self.runtime.validate_capture_admission(permit)?;
+            ensure!(
+                current.len() == self.words.len(),
+                "test topology count mismatch"
+            );
+            let mut publications = Vec::new();
+            for (&word, &current_chain) in self.words.iter().zip(current) {
+                let record = self
+                    .space
+                    .resolve(word, DirectSourceAdmission::Gc(permit))?;
+                let metadata = record.version_metadata()?;
+                let outcome = self
+                    .runtime
+                    .direct_chain()
+                    .publication_outcome(metadata.publication)?
+                    .context("test member lacks an outcome")?;
+                publications.push((
+                    metadata.publication,
+                    outcome,
+                    vec![DirectChainMember {
+                        object: record.identity(),
+                        raw: word.as_raw(),
+                        predecessor: metadata.predecessor,
+                        current_chain,
+                    }],
+                ));
+            }
+            let prepared =
+                DirectChain::prepare_recovered_state(self.words.len() as u64, publications)?;
+            let displaced = self
+                .runtime
+                .direct_chain()
+                .lock_recovered_install()?
+                .install_recovered(prepared);
+            drop(displaced);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn native_tail_shortens_actual_cells_and_preserves_snapshot_predecessors() -> Result<()> {
+        let fixture = ChainFixture::new(3, None)?;
+        let permit = fixture.runtime.begin_user_transaction_region()?;
+        let admission = DirectSourceAdmission::User(&permit);
+        let before = fixture.space.counters();
+        let tail = fixture.space.tail(fixture.words[0], admission)?;
+        assert_eq!(tail.reference(), fixture.words[2]);
+        assert_eq!(
+            tail.version_metadata()?.predecessor,
+            fixture.words[1].as_raw()
+        );
+        assert_eq!(fixture.space.counters().resolved - before.resolved, 3);
+        drop(tail);
+        let anchor = fixture.space.resolve(fixture.words[0], admission)?;
+        assert_eq!(anchor.successor()?, fixture.words[2].as_raw());
+        drop(anchor);
+        let before = fixture.space.counters();
+        drop(fixture.space.tail(fixture.words[0], admission)?);
+        assert_eq!(fixture.space.counters().resolved - before.resolved, 2);
+        let selected = fixture
+            .space
+            .select_version(fixture.words[0], 2, admission)?
+            .unwrap();
+        assert_eq!(selected.reference(), fixture.words[1]);
+        assert_eq!(
+            selected.read(ObjectRead::StructField(0))?,
+            DirectObjectReadResult::Value(DirectObjectValue::Value(ObjectValue::I32(2)))
+        );
+        drop(selected);
+        assert_eq!(
+            fixture.runtime.source_lease_usage()?.unwrap().live_leases,
+            0
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn native_shortcut_keeps_aborted_middle_for_backward_visibility() -> Result<()> {
+        let fixture = ChainFixture::new(3, Some(2))?;
+        let permit = fixture.runtime.begin_user_transaction_region()?;
+        let admission = DirectSourceAdmission::User(&permit);
+        let selected = fixture
+            .space
+            .select_version(fixture.words[0], 2, admission)?
+            .unwrap();
+        assert_eq!(selected.reference(), fixture.words[0]);
+        let tail = fixture.space.resolve(fixture.words[2], admission)?;
+        assert_eq!(
+            tail.version_metadata()?.predecessor,
+            fixture.words[1].as_raw()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn native_navigation_rejects_bad_first_and_later_hops_without_leaking_pins() -> Result<()> {
+        let fixture = ChainFixture::new(3, None)?;
+        let permit = fixture.runtime.begin_user_transaction_region()?;
+        let admission = DirectSourceAdmission::User(&permit);
+        fixture.set_successor(0, fixture.words[0].as_raw(), admission)?;
+        assert!(fixture.space.tail(fixture.words[0], admission).is_err());
+        assert_eq!(
+            fixture.runtime.source_lease_usage()?.unwrap().live_leases,
+            0
+        );
+        fixture.set_successor(0, fixture.words[1].as_raw(), admission)?;
+        fixture.set_successor(1, fixture.words[0].as_raw(), admission)?;
+        assert!(fixture.space.tail(fixture.words[0], admission).is_err());
+        assert_eq!(
+            fixture.runtime.source_lease_usage()?.unwrap().live_leases,
+            0
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn native_live_reads_reject_same_identity_detached_e_even_with_zero_links() -> Result<()> {
+        let fixture = ChainFixture::new(2, None)?;
+        let permit = fixture.runtime.begin_persistent_gc()?;
+        let admission = DirectSourceAdmission::Gc(&permit);
+        fixture.set_successor(0, 0, admission)?;
+        fixture.replace_predecessor(1, 0, admission)?;
+        fixture.install_test_topology(&[false, true], &permit)?;
+        let current = fixture.space.resolve(fixture.words[1], admission)?;
+        let historical = fixture.space.resolve(fixture.words[0], admission)?;
+        assert_eq!(current.identity(), historical.identity());
+        assert_eq!(historical.successor()?, 0);
+        assert_eq!(historical.version_metadata()?.predecessor, 0);
+        assert!(historical.navigation_position()?.ordinal().is_none());
+        // Exact retained-record reads remain available; live selection must not
+        // turn the historical member's committed outcome into current authority.
+        assert_eq!(
+            historical.read(ObjectRead::StructField(0))?,
+            DirectObjectReadResult::Value(DirectObjectValue::Value(ObjectValue::I32(1)))
+        );
+        drop((current, historical));
+        assert!(fixture.space.tail(fixture.words[0], admission).is_err());
+        assert!(
+            fixture
+                .space
+                .select_version(fixture.words[0], u64::MAX, admission)
+                .is_err()
+        );
+        assert_eq!(
+            fixture
+                .space
+                .select_version(fixture.words[1], u64::MAX, admission)?
+                .unwrap()
+                .reference(),
+            fixture.words[1]
+        );
+        fixture.set_successor(1, fixture.words[0].as_raw(), admission)?;
+        assert!(fixture.space.tail(fixture.words[1], admission).is_err());
+        assert_eq!(
+            fixture.runtime.source_lease_usage()?.unwrap().live_leases,
+            0
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn native_backscan_rejects_nondecreasing_authenticated_predecessor() -> Result<()> {
+        let fixture = ChainFixture::new(3, None)?;
+        let permit = fixture.runtime.begin_user_transaction_region()?;
+        let admission = DirectSourceAdmission::User(&permit);
+        fixture.replace_predecessor(2, fixture.words[2].as_raw(), admission)?;
+        assert!(
+            fixture
+                .space
+                .select_version(fixture.words[0], 1, admission)
+                .is_err()
+        );
+        assert_eq!(
+            fixture.runtime.source_lease_usage()?.unwrap().live_leases,
+            0
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn native_tail_authenticates_even_an_initial_zero_cell() -> Result<()> {
+        let fixture = Fixture::new(ObjectPayload::Struct(vec![ObjectValue::I32(9)]));
+        let permit = fixture.runtime.begin_user_transaction_region()?;
+        let admission = DirectSourceAdmission::User(&permit);
+        // This fixture deliberately publishes bytes without registry admission.
+        assert_eq!(
+            fixture
+                .space
+                .resolve(fixture.pointer, admission)?
+                .successor()?,
+            0
+        );
+        assert!(fixture.space.tail(fixture.pointer, admission).is_err());
+        assert!(
+            fixture
+                .space
+                .select_version(fixture.pointer, u64::MAX, admission)
+                .is_err()
+        );
+        assert_eq!(
+            fixture.runtime.source_lease_usage()?.unwrap().live_leases,
+            0
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn native_gc_admission_can_shorten_without_changing_immutable_history() -> Result<()> {
+        let fixture = ChainFixture::new(3, None)?;
+        let permit = fixture.runtime.begin_persistent_gc()?;
+        let admission = DirectSourceAdmission::Gc(&permit);
+        drop(fixture.space.tail(fixture.words[0], admission)?);
+        let anchor = fixture.space.resolve(fixture.words[0], admission)?;
+        assert_eq!(anchor.successor()?, fixture.words[2].as_raw());
+        Ok(())
+    }
+
+    #[test]
+    fn native_long_walk_uses_at_most_three_leases_and_backscan_releases_them() -> Result<()> {
+        let mut fixture = ChainFixture::new(96, None)?;
+        let peak = Arc::new(AtomicU64::new(0));
+        let source = Arc::new(LeaseObservingSource {
+            source: fixture.space.0.source.clone(),
+            runtime: fixture.runtime.clone(),
+            peak: peak.clone(),
+        });
+        Arc::get_mut(&mut fixture.space.0).unwrap().source = source;
+        let permit = fixture.runtime.begin_user_transaction_region()?;
+        let admission = DirectSourceAdmission::User(&permit);
+        let selected = fixture
+            .space
+            .select_version(fixture.words[0], 1, admission)?
+            .unwrap();
+        assert_eq!(selected.reference(), fixture.words[0]);
+        assert_eq!(peak.load(Ordering::Relaxed), 3);
+        assert_eq!(
+            fixture.runtime.source_lease_usage()?.unwrap().live_leases,
+            1
+        );
+        drop(selected);
+        assert_eq!(
+            fixture.runtime.source_lease_usage()?.unwrap().live_leases,
+            0
+        );
+        Ok(())
     }
 
     #[test]

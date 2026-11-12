@@ -1010,6 +1010,60 @@ impl FileBackedMapping {
 
 impl MappedRegionSource for FileBackedMapping {
     #[cfg(feature = "transaction-address-offset")]
+    fn try_replace_rebuildable_forward_cell_with_owner(
+        &self,
+        offset: usize,
+        expected: u64,
+        replacement: u64,
+        owner: &Arc<StorageExecutionOwner>,
+    ) -> Result<bool> {
+        owner.validate(&self.storage_coordination_key()?)?;
+        Ok(self
+            .inner
+            .native_exclusion
+            .try_with_mutation(&Some(owner.clone()), || {
+                let _bytes = self
+                    .inner
+                    .native_exclusion
+                    .mapping_bytes()
+                    .write()
+                    .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
+                let mut memory = self.inner.memory.write();
+                let end = offset
+                    .checked_add(8)
+                    .context("rebuildable forward cell range overflow")?;
+                ensure!(
+                    end <= memory.len(),
+                    "rebuildable forward cell range out of bounds"
+                );
+                // SAFETY: backing-wide byte exclusion covers independent opens;
+                // the local lock pins the pointer. Byte copies allow four-byte
+                // alignment without overlapping atomic and non-atomic accesses.
+                let slice = unsafe { memory.as_mut() };
+                let current = u64::from_le_bytes(slice[offset..end].try_into().unwrap());
+                if expected == 0
+                    || replacement == 0
+                    || expected == replacement
+                    || current != expected
+                {
+                    return Ok(false);
+                }
+                #[cfg(test)]
+                let measurement = io_measurement::attempt(
+                    &self.inner.measurement,
+                    io_measurement::Kind::Write,
+                    offset,
+                    8,
+                );
+                slice[offset..end].copy_from_slice(&replacement.to_le_bytes());
+                #[cfg(test)]
+                measurement.success(0);
+                Ok(true)
+            })?
+            .unwrap_or(false))
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
     fn store_rebuildable_forward_cell(&self, offset: usize, value: u64) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
         self.store_rebuildable_forward_cell_bytes(offset, value)
@@ -2480,6 +2534,24 @@ pub(crate) const LINE_FREE: u8 = 0;
 pub(crate) const LINE_MARKED: u8 = 1;
 
 pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
+    /// Optionally replace a nonzero rebuildable successor if it still equals
+    /// `expected`. Unsupported sources, active capture, a mismatch, or an
+    /// unchanged/null word return false without writing. Actual admission and
+    /// storage errors propagate. This has the same source-lease, exact-cell and
+    /// publication-admission obligations as the unconditional cell store.
+    /// Comparison and replacement share backing-wide byte exclusion; callers
+    /// must release mapped-slice callbacks first. No flush or fence is issued.
+    #[cfg(feature = "transaction-address-offset")]
+    fn try_replace_rebuildable_forward_cell_with_owner(
+        &self,
+        _offset: usize,
+        _expected: u64,
+        _replacement: u64,
+        _owner: &Arc<StorageExecutionOwner>,
+    ) -> Result<bool> {
+        Ok(false)
+    }
+
     /// Replace an eight-byte little-endian rebuildable forwarding cache cell.
     ///
     /// Internal storage primitive only: the caller must authenticate the actual

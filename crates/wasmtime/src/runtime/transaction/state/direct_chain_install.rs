@@ -2,7 +2,9 @@
 //! changes until the separate prepared recovered-runtime installation commits.
 use super::*;
 use crate::runtime::transaction::direct_address::DirectRef;
-use crate::runtime::transaction::direct_chain::{DirectChain, PreparedDirectChainState};
+use crate::runtime::transaction::direct_chain::{
+    DirectChain, DirectChainMember, PreparedDirectChainState,
+};
 use crate::runtime::transaction::persist::direct_chain_format;
 use crate::runtime::transaction::persist::direct_chain_recovery::{self, DirectChainForwardWrite};
 #[cfg(all(test, unix))]
@@ -45,8 +47,13 @@ impl TransactionState {
                 objects
                     .insert(
                         version.raw,
-                        ObjectId {
-                            object_index: version.object
+                        DirectChainMember {
+                            object: ObjectId {
+                                object_index: version.object
+                            },
+                            raw: version.raw,
+                            predecessor: version.metadata.predecessor,
+                            current_chain: version.current_chain,
                         }
                     )
                     .is_none(),
@@ -61,10 +68,10 @@ impl TransactionState {
                     .members
                     .into_iter()
                     .map(|raw| {
-                        let object = objects
+                        let member = objects
                             .remove(&raw)
                             .context("recovered publication member lacks an object version")?;
-                        Ok((object, raw))
+                        Ok(member)
                     })
                     .collect::<Result<Vec<_>>>()?;
                 Ok((publication.key, publication.outcome, members))

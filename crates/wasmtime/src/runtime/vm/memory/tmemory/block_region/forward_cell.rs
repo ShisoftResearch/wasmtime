@@ -14,12 +14,198 @@ fn unsupported_source_refuses_forward_cell_stores() {
     );
     let owner = Arc::new(StorageExecutionOwner::new());
     assert!(
+        !source
+            .try_replace_rebuildable_forward_cell_with_owner(0, 1, 2, &owner)
+            .unwrap()
+    );
+    assert!(
         source
             .store_rebuildable_forward_cell_with_owner(0, 1, &owner)
             .unwrap_err()
             .to_string()
             .contains("does not support owned rebuildable forward cell stores")
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn conditional_forward_cell_is_four_aligned_and_only_writes_on_change() -> Result<()> {
+    let mut mapping = FileBackedMapping::new_temp(4096)?;
+    mapping.write(0, &[0xa5; 16])?;
+    let source = mapping.metadata_clone();
+    let owner = Arc::new(StorageExecutionOwner::new());
+    owner.claim(vec![source.backing_lifetime_pin()?])?;
+    let before = 0x0123_4567_89ab_cdef;
+    let after = 0xfedc_ba98_7654_3210;
+    source.store_rebuildable_forward_cell_with_owner(4, before, &owner)?;
+    let _measurement = io_measurement::begin();
+    for (expected, replacement) in [(0, after), (before, 0), (before, before), (after, before)] {
+        assert!(!source.try_replace_rebuildable_forward_cell_with_owner(
+            4,
+            expected,
+            replacement,
+            &owner
+        )?);
+        assert_eq!(mapping.read(4, 8)?, before.to_le_bytes());
+    }
+    assert!(source.try_replace_rebuildable_forward_cell_with_owner(4, before, after, &owner)?);
+    assert!(!source.try_replace_rebuildable_forward_cell_with_owner(4, before, after, &owner)?);
+    assert_eq!(mapping.read(4, 8)?, after.to_le_bytes());
+    assert_eq!(mapping.read(0, 4)?, [0xa5; 4]);
+    assert_eq!(mapping.read(12, 4)?, [0xa5; 4]);
+    let counters = io_measurement::snapshot();
+    assert_eq!(counters.write_successful_calls, 1);
+    assert_eq!(counters.write_successful_bytes, 8);
+    assert_eq!(counters.flush_attempted_calls, 0);
+    assert_eq!(counters.fence_data_attempted_calls, 0);
+    assert_eq!(counters.fence_all_attempted_calls, 0);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn conditional_forward_cell_checks_owner_and_bounds_without_writing() -> Result<()> {
+    let mapping = FileBackedMapping::new_temp(4096)?;
+    let source = mapping.metadata_clone();
+    let owner = Arc::new(StorageExecutionOwner::new());
+    owner.claim(vec![source.backing_lifetime_pin()?])?;
+    source.store_rebuildable_forward_cell_with_owner(4088, 1, &owner)?;
+    let before = mapping.read(0, 4096)?;
+    let foreign = Arc::new(StorageExecutionOwner::new());
+    assert!(
+        source
+            .try_replace_rebuildable_forward_cell_with_owner(4088, 1, 2, &foreign)
+            .is_err()
+    );
+    for offset in [4089, 4092, 4096, usize::MAX - 7, usize::MAX] {
+        assert!(
+            source
+                .try_replace_rebuildable_forward_cell_with_owner(offset, 1, 2, &owner)
+                .is_err()
+        );
+    }
+    assert_eq!(mapping.read(0, 4096)?, before);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn conditional_hint_racing_append_cannot_replace_a_null_tail() -> Result<()> {
+    use std::sync::Barrier;
+    let mapping = FileBackedMapping::new_temp(4096)?;
+    let owner = Arc::new(StorageExecutionOwner::new());
+    owner.claim(vec![mapping.backing_lifetime_pin()?])?;
+    // A's observed successor is B; C is the tail observed by the shortener.
+    // Appending D changes C's cell, independently of shortening A to C.
+    mapping.store_rebuildable_forward_cell_with_owner(4, 2, &owner)?;
+    let barrier = Arc::new(Barrier::new(2));
+    let source = mapping.metadata_clone();
+    let append_owner = owner.clone();
+    let append_barrier = barrier.clone();
+    let append = std::thread::spawn(move || -> Result<()> {
+        append_barrier.wait();
+        source.store_rebuildable_forward_cell_with_owner(20, 4, &append_owner)
+    });
+    barrier.wait();
+    assert!(mapping.try_replace_rebuildable_forward_cell_with_owner(4, 2, 3, &owner)?);
+    // Neither before nor after the append may a hint claim a null cell.
+    assert!(!mapping.try_replace_rebuildable_forward_cell_with_owner(20, 0, 3, &owner)?);
+    append.join().unwrap()?;
+    assert!(!mapping.try_replace_rebuildable_forward_cell_with_owner(20, 0, 3, &owner)?);
+    assert_eq!(mapping.read(4, 8)?, 3u64.to_le_bytes());
+    assert_eq!(mapping.read(20, 8)?, 4u64.to_le_bytes());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn conditional_forward_cells_share_exclusion_across_independent_hard_link_opens() -> Result<()> {
+    use std::sync::Barrier;
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("cells");
+    let alias = directory.path().join("alias");
+    let mapping = FileBackedMapping::new_path(path.clone(), 4096)?;
+    std::fs::hard_link(&path, &alias)?;
+    let independent = FileBackedMapping::open_existing_path(alias)?;
+    let owner = Arc::new(StorageExecutionOwner::new());
+    owner.claim(vec![mapping.backing_lifetime_pin()?])?;
+    mapping.store_rebuildable_forward_cell_with_owner(4, 1, &owner)?;
+    let barrier = Arc::new(Barrier::new(3));
+    let mut workers = Vec::new();
+    for (source, replacement) in [(mapping.metadata_clone(), 2), (independent, 3)] {
+        let barrier = barrier.clone();
+        let owner = owner.clone();
+        workers.push(std::thread::spawn(move || {
+            barrier.wait();
+            source.try_replace_rebuildable_forward_cell_with_owner(4, 1, replacement, &owner)
+        }));
+    }
+    barrier.wait();
+    let mut winners = 0;
+    for worker in workers {
+        winners += usize::from(worker.join().unwrap()?);
+    }
+    assert_eq!(winners, 1);
+    let value = u64::from_le_bytes(mapping.read(4, 8)?.try_into().unwrap());
+    assert!(matches!(value, 2 | 3));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn conditional_forward_cell_waits_for_independent_mapped_borrow() -> Result<()> {
+    use std::sync::mpsc::{self, TryRecvError};
+    use std::time::Duration;
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("cell-borrow");
+    let mapping = FileBackedMapping::new_path(path.clone(), 4096)?;
+    let independent = FileBackedMapping::open_existing_path(path)?;
+    let owner = Arc::new(StorageExecutionOwner::new());
+    owner.claim(vec![mapping.backing_lifetime_pin()?])?;
+    mapping.store_rebuildable_forward_cell_with_owner(4, 1, &owner)?;
+    let (started_tx, started_rx) = mpsc::channel();
+    let (finished_tx, finished_rx) = mpsc::channel();
+    let mut worker = None;
+    independent.with_mapped_slice(4, 8, &mut |bytes| {
+        let source = mapping.metadata_clone();
+        let owner = owner.clone();
+        let started_tx = started_tx.clone();
+        let finished_tx = finished_tx.clone();
+        worker = Some(std::thread::spawn(move || -> Result<()> {
+            started_tx.send(())?;
+            let changed =
+                source.try_replace_rebuildable_forward_cell_with_owner(4, 1, 2, &owner)?;
+            finished_tx.send(changed)?;
+            Ok(())
+        }));
+        started_rx.recv_timeout(Duration::from_secs(5))?;
+        assert_eq!(finished_rx.try_recv(), Err(TryRecvError::Empty));
+        assert_eq!(bytes, &1u64.to_le_bytes());
+        Ok(())
+    })?;
+    assert!(finished_rx.recv_timeout(Duration::from_secs(5))?);
+    worker.unwrap().join().unwrap()?;
+    assert_eq!(mapping.read(4, 8)?, 2u64.to_le_bytes());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn conditional_forward_cell_propagates_byte_lock_poison() -> Result<()> {
+    let mapping = FileBackedMapping::new_temp(4096)?;
+    let owner = Arc::new(StorageExecutionOwner::new());
+    owner.claim(vec![mapping.backing_lifetime_pin()?])?;
+    let native = mapping.inner.native_exclusion.clone();
+    let _ = std::thread::spawn(move || {
+        let _guard = native.mapping_bytes().write().unwrap();
+        panic!("poison mapped byte access");
+    })
+    .join();
+    let error = mapping
+        .try_replace_rebuildable_forward_cell_with_owner(4, 1, 2, &owner)
+        .unwrap_err();
+    assert!(error.to_string().contains("byte-access lock poisoned"));
+    Ok(())
 }
 
 #[cfg(unix)]
