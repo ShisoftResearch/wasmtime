@@ -1,0 +1,47 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 7 and seed 6443282601665442884 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2716162] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-mutator-fastpath-2026-11-12/tests/transaction_gc_tla/offset_mutator_view/Poll.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Poll
+Starting... (2026-11-12 18:15:25)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 18:15:25.
+Progress(4) at 2026-11-12 18:15:25: 5 states generated, 4 distinct states found, 0 states left on queue.
+Checking temporal properties for the complete state space with 4 total distinct states at (2026-11-12 18:15:25)
+Error: Temporal properties were violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ phase = "running"
+/\ turn = FALSE
+/\ units = 0
+
+State 2: <Work line 7, col 9 to line 8, col 53 of module Poll>
+/\ phase = "running"
+/\ turn = FALSE
+/\ units = 1
+
+State 3: <Work line 7, col 9 to line 8, col 53 of module Poll>
+/\ phase = "running"
+/\ turn = FALSE
+/\ units = 2
+
+State 4: <Spin line 11, col 9 to line 12, col 49 of module Poll>
+/\ phase = "running"
+/\ turn = TRUE
+/\ units = 2
+
+Back to state 3: <Spin line 11, col 9 to line 12, col 49 of module Poll>
+
+Finished checking temporal properties in 00s at 2026-11-12 18:15:25
+5 states generated, 4 distinct states found, 0 states left on queue.
+Finished in 00s at (2026-11-12 18:15:25)

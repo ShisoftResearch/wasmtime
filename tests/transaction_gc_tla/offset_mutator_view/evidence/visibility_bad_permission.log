@@ -1,0 +1,161 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 123 and seed -2081972990437739289 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2714704] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-mutator-fastpath-2026-11-12/tests/transaction_gc_tla/offset_mutator_view/Visibility.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Visibility
+Starting... (2026-11-12 18:15:18)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 18:15:18.
+Error: Invariant PermissionSampleValid is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ phase |-> "admit",
+  decision |-> "pending",
+  forward |-> 0,
+  appended |-> FALSE,
+  decided |-> FALSE,
+  visibleVersion |-> 1,
+  capSelected |-> 0,
+  capVersion |-> 0,
+  capWorkspace |-> 0,
+  capSnapshot |-> 0,
+  capDecision |-> "pending",
+  capForward |-> 0,
+  snapshot |-> 1,
+  workspace |-> 0,
+  staged |-> FALSE,
+  stagedOnce |-> FALSE,
+  sampledDecision |-> "pending",
+  sampledForward |-> 0,
+  ccValid |-> TRUE,
+  revoked |-> FALSE,
+  expected |-> 0,
+  selected |-> 0,
+  reads |-> <<>>,
+  count |-> 0,
+  sampledCC |-> TRUE,
+  actualDecision |-> "pending",
+  actualForward |-> 0,
+  actualCC |-> TRUE,
+  usedSlow |-> FALSE,
+  transaction |-> 1,
+  capTransaction |-> 0,
+  contextBound |-> FALSE,
+  changedTransaction |-> FALSE ]
+
+State 2: <Admit line 23, col 10 to line 27, col 67 of module Visibility>
+s = [ phase |-> "sample",
+  decision |-> "pending",
+  forward |-> 0,
+  appended |-> FALSE,
+  decided |-> FALSE,
+  visibleVersion |-> 1,
+  capSelected |-> 1,
+  capVersion |-> 1,
+  capWorkspace |-> 0,
+  capSnapshot |-> 1,
+  capDecision |-> "pending",
+  capForward |-> 0,
+  snapshot |-> 1,
+  workspace |-> 0,
+  staged |-> FALSE,
+  stagedOnce |-> FALSE,
+  sampledDecision |-> "pending",
+  sampledForward |-> 0,
+  ccValid |-> TRUE,
+  revoked |-> FALSE,
+  expected |-> 0,
+  selected |-> 0,
+  reads |-> <<>>,
+  count |-> 0,
+  sampledCC |-> TRUE,
+  actualDecision |-> "pending",
+  actualForward |-> 0,
+  actualCC |-> TRUE,
+  usedSlow |-> FALSE,
+  transaction |-> 1,
+  capTransaction |-> 1,
+  contextBound |-> FALSE,
+  changedTransaction |-> FALSE ]
+
+State 3: <RevokePermission line 38, col 21 to line 39, col 58 of module Visibility>
+s = [ phase |-> "sample",
+  decision |-> "pending",
+  forward |-> 0,
+  appended |-> FALSE,
+  decided |-> FALSE,
+  visibleVersion |-> 1,
+  capSelected |-> 1,
+  capVersion |-> 1,
+  capWorkspace |-> 0,
+  capSnapshot |-> 1,
+  capDecision |-> "pending",
+  capForward |-> 0,
+  snapshot |-> 1,
+  workspace |-> 0,
+  staged |-> FALSE,
+  stagedOnce |-> FALSE,
+  sampledDecision |-> "pending",
+  sampledForward |-> 0,
+  ccValid |-> FALSE,
+  revoked |-> TRUE,
+  expected |-> 0,
+  selected |-> 0,
+  reads |-> <<>>,
+  count |-> 0,
+  sampledCC |-> TRUE,
+  actualDecision |-> "pending",
+  actualForward |-> 0,
+  actualCC |-> TRUE,
+  usedSlow |-> FALSE,
+  transaction |-> 1,
+  capTransaction |-> 1,
+  contextBound |-> FALSE,
+  changedTransaction |-> FALSE ]
+
+State 4: <Sample line 46, col 11 to line 66, col 84 of module Visibility>
+s = [ phase |-> "copy",
+  decision |-> "pending",
+  forward |-> 0,
+  appended |-> FALSE,
+  decided |-> FALSE,
+  visibleVersion |-> 1,
+  capSelected |-> 1,
+  capVersion |-> 1,
+  capWorkspace |-> 0,
+  capSnapshot |-> 1,
+  capDecision |-> "pending",
+  capForward |-> 0,
+  snapshot |-> 1,
+  workspace |-> 0,
+  staged |-> FALSE,
+  stagedOnce |-> FALSE,
+  sampledDecision |-> "pending",
+  sampledForward |-> 0,
+  ccValid |-> FALSE,
+  revoked |-> TRUE,
+  expected |-> 1,
+  selected |-> 1,
+  reads |-> <<>>,
+  count |-> 0,
+  sampledCC |-> TRUE,
+  actualDecision |-> "pending",
+  actualForward |-> 0,
+  actualCC |-> FALSE,
+  usedSlow |-> FALSE,
+  transaction |-> 1,
+  capTransaction |-> 1,
+  contextBound |-> TRUE,
+  changedTransaction |-> FALSE ]
+
+31 states generated, 24 distinct states found, 15 states left on queue.
+The depth of the complete state graph search is 4.
+The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 5 and the 95th percentile is 5).
+Finished in 00s at (2026-11-12 18:15:18)

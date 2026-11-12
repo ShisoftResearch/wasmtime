@@ -1,0 +1,41 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 47 and seed 8644806886516200178 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2715960] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-mutator-fastpath-2026-11-12/tests/transaction_gc_tla/offset_mutator_view/Poll.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Poll
+Starting... (2026-11-12 18:15:24)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 18:15:24.
+Error: Invariant BudgetBounded is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ phase = "running"
+/\ turn = FALSE
+/\ units = 0
+
+State 2: <Work line 7, col 9 to line 8, col 53 of module Poll>
+/\ phase = "running"
+/\ turn = FALSE
+/\ units = 1
+
+State 3: <Work line 7, col 9 to line 8, col 53 of module Poll>
+/\ phase = "running"
+/\ turn = FALSE
+/\ units = 2
+
+State 4: <Overrun line 13, col 12 to line 14, col 53 of module Poll>
+/\ phase = "running"
+/\ turn = FALSE
+/\ units = 3
+
+5 states generated, 5 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 4.
+The average outdegree of the complete state graph is 1 (minimum is 1, the maximum 1 and the 95th percentile is 1).
+Finished in 00s at (2026-11-12 18:15:24)

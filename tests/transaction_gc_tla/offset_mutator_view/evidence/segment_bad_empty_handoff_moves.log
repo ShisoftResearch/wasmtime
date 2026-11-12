@@ -1,0 +1,110 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 14 and seed -8440718053003599876 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2713438] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-mutator-fastpath-2026-11-12/tests/transaction_gc_tla/offset_mutator_view/Segment.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Segment
+Starting... (2026-11-12 18:15:07)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 18:15:07.
+Error: Invariant MoveHasRootAuthority is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ serial |-> 0,
+  epoch |-> 1,
+  generation |-> 1,
+  backend |-> 1,
+  owner |-> 1,
+  phase |-> "idle",
+  guard |-> FALSE,
+  units |-> 0,
+  rootGeneration |-> 1,
+  rootsPublished |-> FALSE,
+  rootsComplete |-> FALSE,
+  cap |->
+      [ valid |-> FALSE,
+        serial |-> 0,
+        epoch |-> 0,
+        generation |-> 0,
+        backend |-> 0,
+        owner |-> 0,
+        raw |-> 0 ],
+  map |-> 1,
+  usedMap |-> 0,
+  bytes |-> FALSE,
+  remapped |-> FALSE,
+  moved |-> FALSE,
+  rebound |-> FALSE,
+  requested |-> FALSE,
+  savedArgEpoch |-> 0,
+  argumentEpoch |-> 0,
+  pin |-> FALSE,
+  reused |-> FALSE,
+  moveWithSnapshot |-> FALSE,
+  traceWhileActive |-> FALSE,
+  reads |-> <<>>,
+  exits |-> <<>>,
+  requestedRaw |-> 1,
+  switchedRaw |-> FALSE,
+  publishedRoots |-> {},
+  otherGuard |-> FALSE,
+  movedWithOther |-> FALSE,
+  intent |-> FALSE,
+  admittedWithIntent |-> FALSE,
+  entryRejected |-> FALSE,
+  movedWithoutRoots |-> FALSE ]
+
+State 2: <Move line 90, col 9 to line 98, col 47 of module Segment>
+s = [ serial |-> 0,
+  epoch |-> 2,
+  generation |-> 2,
+  backend |-> 1,
+  owner |-> 1,
+  phase |-> "idle",
+  guard |-> FALSE,
+  units |-> 0,
+  rootGeneration |-> 2,
+  rootsPublished |-> FALSE,
+  rootsComplete |-> FALSE,
+  cap |->
+      [ valid |-> FALSE,
+        serial |-> 0,
+        epoch |-> 0,
+        generation |-> 0,
+        backend |-> 0,
+        owner |-> 0,
+        raw |-> 0 ],
+  map |-> 1,
+  usedMap |-> 0,
+  bytes |-> FALSE,
+  remapped |-> FALSE,
+  moved |-> TRUE,
+  rebound |-> FALSE,
+  requested |-> FALSE,
+  savedArgEpoch |-> 0,
+  argumentEpoch |-> 0,
+  pin |-> FALSE,
+  reused |-> FALSE,
+  moveWithSnapshot |-> FALSE,
+  traceWhileActive |-> FALSE,
+  reads |-> <<>>,
+  exits |-> <<>>,
+  requestedRaw |-> 1,
+  switchedRaw |-> FALSE,
+  publishedRoots |-> {},
+  otherGuard |-> FALSE,
+  movedWithOther |-> FALSE,
+  intent |-> FALSE,
+  admittedWithIntent |-> FALSE,
+  entryRejected |-> FALSE,
+  movedWithoutRoots |-> TRUE ]
+
+4 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+Finished in 00s at (2026-11-12 18:15:07)
