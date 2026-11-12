@@ -306,6 +306,13 @@ fn validate_current_objects(
                     current.is_some() && objects.is_persistent(*object)?,
                     "MVCC GC rebase expected a live persistent object slot: {object:?}"
                 );
+                #[cfg(feature = "transaction-address-offset")]
+                if objects.persistent_record_source(*object)?.is_some() {
+                    // Only the pre-promotion volatile history can remain here;
+                    // persistent versions use the physical chain. The barrier
+                    // has excluded every old snapshot before dropping it.
+                    continue;
+                }
                 ensure!(
                     current.as_ref() == Some(payload),
                     "MVCC GC rebase current object payload does not match the newest committed \

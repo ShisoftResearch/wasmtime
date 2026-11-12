@@ -149,7 +149,13 @@ fn offset_cohort_refusal_and_local_capture() -> Result<()> {
     {
         let _measurement = io_measurement::begin();
         let mut sink = cohort.bound_stream_sink(&binding)?;
-        let mut publisher = StreamPublisher::new(&mut sink, lease.stream_id(), 1);
+        let publisher = StreamPublisher::new(&mut sink, lease.stream_id(), 1);
+        #[cfg(feature = "transaction-address-offset")]
+        let publisher = publisher.with_direct_chain(persist::DirectPublicationPlan {
+            timestamp: 1,
+            ..Default::default()
+        });
+        let mut publisher = publisher;
         let error = publisher
             .publish_object_publications_before_commit_with_markers(&[
                 draft,

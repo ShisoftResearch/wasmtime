@@ -46,10 +46,13 @@ fn object(
         &inner,
     )
     .unwrap();
+    let allocation =
+        super::test_support::object_allocation_record(bytes, stream, txid, 0, u64::from(txid) + 1);
+    let bytes = super::test_support::immutable_object_record(&allocation).to_vec();
     // Native data chunks use the ObjectPublication namespace; the LP stays
     // in the untagged transaction stream. Physical capture validates this tag.
     let data = region.stream_cursor(stream | 0x4000_0000);
-    let at = region.append_data_record(data, &bytes).unwrap();
+    let at = region.append_data_record(data, &allocation).unwrap();
     let generation = region.view().block_meta(at.data_block).unwrap().generation;
     let mut entry = TxLogEntry::new(
         logical,
@@ -336,8 +339,10 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
     } else {
         GC_COPY_STREAM
     };
+    let allocation = super::test_support::object_allocation_record(bytes, 7, 1, 0, 3);
+    let bytes = super::test_support::immutable_object_record(&allocation).to_vec();
     let data = region.stream_cursor(0x4000_0000 | source_stream);
-    let at = region.append_data_record(data, &bytes).unwrap();
+    let at = region.append_data_record(data, &allocation).unwrap();
     let replacement = GcObjectRecordRef {
         incarnation_high: inc.high,
         incarnation_low: inc.low,
@@ -434,6 +439,13 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
             application_commits: 1,
             forgotten_application_commits: 0,
         }),
+        #[cfg(feature = "transaction-address-offset")]
+        ControlPayload::ChainMember(super::test_support::chain_member(
+            replacement,
+            &bytes,
+            true, // The selected checkpoint carries the retired committed LP.
+            true,
+        )),
         ControlPayload::Copy(certificate.encode().unwrap()),
     ];
     if let ControlPayload::CaptureContract(contract) = &mut values[0] {

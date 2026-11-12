@@ -150,6 +150,11 @@ fn seal_original(
             application_commits: 0,
             forgotten_application_commits: 0,
         }),
+        #[cfg(feature = "transaction-address-offset")]
+        ControlPayload::ChainMember(super::super::test_support::chain_member(
+            initial, bytes, true, // capture_copy_origins above validated its actual final LP.
+            true,
+        )),
         ControlPayload::Copy(encoded),
     ];
     let id = ControlBatchId {
@@ -208,7 +213,7 @@ pub(super) fn newer_ordinary_skips_obsolete_original() {
         let mut region =
             FileBackedMemoryBlockRegion::create_for_test(&directory.path().join(damage), 64)
                 .unwrap();
-        let older_bytes = body(1, 111);
+        let older_bytes = body(3, 1, 111);
         let older = append_object(&mut region, 3, &older_bytes, true);
         seal_original(&mut region, older, &older_bytes);
         // A real selected seal closes unsealed append admission. Install the
@@ -235,7 +240,7 @@ pub(super) fn newer_ordinary_skips_obsolete_original() {
                 .initial,
             older
         );
-        let newest_bytes = body(2, 222);
+        let newest_bytes = body(4, 2, 222);
         let newest = append_object(&mut region, 4, &newest_bytes, true);
         assert_ne!(older.chunk, newest.chunk);
         if damage == "missing" {
@@ -270,9 +275,9 @@ pub(super) fn missing_current_original_never_falls_back() {
         64,
     )
     .unwrap();
-    let older_bytes = body(1, 111);
+    let older_bytes = body(3, 1, 111);
     let older = append_object(&mut region, 3, &older_bytes, true);
-    let newest_bytes = body(2, 222);
+    let newest_bytes = body(4, 2, 222);
     let newest = append_object(&mut region, 4, &newest_bytes, true);
     seal_original(&mut region, newest, &newest_bytes);
     region

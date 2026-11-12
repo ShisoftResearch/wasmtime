@@ -140,6 +140,11 @@ fn assert_same(old: &ValidatedControlBundle, new: &ValidatedControlBundle) {
     assert_eq!(old.envelope, new.envelope);
     assert_eq!(old.contract, new.contract);
     assert_eq!(old.floors, new.floors);
+    #[cfg(feature = "transaction-address-offset")]
+    assert_eq!(
+        old.chain_members().collect::<Vec<_>>(),
+        new.chain_members().collect::<Vec<_>>(),
+    );
     assert_eq!(
         old.copies
             .iter()
@@ -232,6 +237,8 @@ fn selected_closed_payloads(region: &FileBackedMemoryBlockRegion) -> Vec<Control
     }
     let certificate = selected_certificate(region);
     certificate.validate().unwrap();
+    #[cfg(feature = "transaction-address-offset")]
+    values.push(carried_chain_member(certificate));
     values.push(ControlPayload::Copy(certificate.encode().unwrap()));
     values
 }

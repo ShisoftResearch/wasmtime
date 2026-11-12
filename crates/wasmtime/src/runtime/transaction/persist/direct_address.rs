@@ -43,6 +43,7 @@ pub(crate) const DIRECT_OBJECT_VALUE_ABI_TAG_REF: u32 = 9;
 const VALUE_BYTES: usize = 20;
 const OUTER_BYTES: usize = size_of::<TxDataRecordHeader>();
 
+#[derive(Clone, Copy)]
 pub(crate) enum DirectSourceAdmission<'a> {
     User(&'a UserTransactionRegionPermit),
     Gc(&'a PersistentGcRegionPermit),
@@ -97,6 +98,76 @@ impl super::TxDurableLog {
 }
 
 impl DirectAddressSpace {
+    /// Walk physical successors, including aborted versions. Source admission
+    /// stays live for the entire walk, and each successor is pinned before its
+    /// predecessor is released. This never consults an ObjectId address index.
+    pub(crate) fn tail(
+        &self,
+        reference: PersistentDirectRef,
+        admission: DirectSourceAdmission<'_>,
+    ) -> Result<PinnedPersistentRecord> {
+        let mut record = self.resolve(reference, admission)?;
+        let identity = record.identity();
+        let mut seen = alloc::collections::BTreeSet::new();
+        loop {
+            ensure!(
+                seen.insert(record.reference().as_raw()),
+                "cycle in direct version successors"
+            );
+            let raw = record.successor()?;
+            let DirectRef::Persistent(next) = DirectRef::decode_durable(raw)? else {
+                ensure!(raw == 0, "non-object direct successor");
+                return Ok(record);
+            };
+            let successor = self.resolve_with_cached_identity(next, identity, admission)?;
+            ensure!(
+                successor.version_metadata()?.predecessor == record.reference().as_raw(),
+                "direct successor has another predecessor"
+            );
+            record = successor;
+        }
+    }
+
+    pub(crate) fn select_version(
+        &self,
+        reference: PersistentDirectRef,
+        snapshot: u64,
+        admission: DirectSourceAdmission<'_>,
+    ) -> Result<Option<PinnedPersistentRecord>> {
+        use crate::runtime::transaction::commit_record::CommitState;
+        let mut record = self.tail(reference, admission)?;
+        let identity = record.identity();
+        let mut seen = alloc::collections::BTreeSet::new();
+        loop {
+            let raw = record.reference().as_raw();
+            ensure!(seen.insert(raw), "cycle in direct version predecessors");
+            let version = record.version_metadata()?;
+            match self
+                .0
+                .runtime
+                .direct_chain()
+                .outcome(version.publication, raw)?
+            {
+                CommitState::Committed(timestamp) => {
+                    ensure!(
+                        timestamp == version.timestamp,
+                        "direct version timestamp differs from shared decision"
+                    );
+                    if timestamp <= snapshot {
+                        return Ok(Some(record));
+                    }
+                }
+                CommitState::Pending | CommitState::Aborted => {}
+            }
+            let DirectRef::Persistent(previous) = DirectRef::decode_durable(version.predecessor)?
+            else {
+                ensure!(version.predecessor == 0, "non-object direct predecessor");
+                return Ok(None);
+            };
+            record = self.resolve_with_cached_identity(previous, identity, admission)?;
+        }
+    }
+
     /// Require an already execution-owned, single native region. This does not
     /// claim another runtime's storage, collapse a composite mapping, or remap
     /// a virtual offset. The expected incarnation comes from storage admission.
@@ -256,8 +327,9 @@ impl DirectAddressSpace {
             &record.read_absolute(start, size_of::<TxObjectHeader>())?,
         )?;
         ensure!(
-            header.flags & DIRECT_OBJECT_RECORD_FLAG != 0,
-            "persistent object uses the old non-direct record format"
+            header.flags & DIRECT_OBJECT_RECORD_FLAG != 0
+                && header.flags & super::direct_chain_format::CHAIN_RECORD_FLAG != 0,
+            "persistent object requires the direct-offset chain format"
         );
         ensure!(
             header.object_id == object
@@ -278,6 +350,7 @@ impl DirectAddressSpace {
         // tail without reading its body or scanning records to find this one.
         let total = OUTER_BYTES
             .checked_add(usize::try_from(header.record_len)?)
+            .and_then(|len| len.checked_add(super::direct_chain_format::AUX_ALLOCATION_BYTES))
             .context("direct record length overflow")?;
         record.validate_extent(absolute, total)?;
         if domain == PackedGranuleDomain::TArray {
@@ -329,6 +402,52 @@ impl DirectAddressSpace {
     }
 }
 
+/// One whole-chunk guard per exact extent in a single backing/runtime.
+/// Every incoming record is already resolved and validated normally; retaining
+/// a representative changes only guard ownership, never record authority.
+#[derive(Debug, Default)]
+pub(crate) struct DirectSourcePins {
+    binding: Option<DirectAddressSpace>,
+    records: alloc::collections::BTreeMap<(u64, u64, u32, u32, u32, u32), PinnedPersistentRecord>,
+}
+impl DirectSourcePins {
+    pub(crate) fn retain(&mut self, record: PinnedPersistentRecord) -> Result<()> {
+        if let Some(space) = &self.binding {
+            ensure!(
+                space.0.storage_key == record.space.0.storage_key
+                    && space.0.runtime.is_shared_with(&record.space.0.runtime),
+                "direct source pins cross a backing or runtime authority"
+            );
+        } else {
+            self.binding = Some(record.space.clone());
+        }
+        let key = record.lease.key();
+        self.records
+            .entry((
+                key.incarnation_high,
+                key.incarnation_low,
+                key.region,
+                key.chunk,
+                key.span_blocks,
+                key.generation,
+            ))
+            .or_insert(record);
+        Ok(())
+    }
+
+    pub(crate) fn extend(&mut self, other: Self) -> Result<()> {
+        for record in other.records.into_values() {
+            self.retain(record)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.records.clear();
+        self.binding = None;
+    }
+}
+
 /// The real registry guard prevents overlapping retirement/reuse after the
 /// admission permit is dropped. Mapping ownership alone would not do so.
 #[derive(Debug)]
@@ -341,6 +460,75 @@ pub(crate) struct PinnedPersistentRecord {
 }
 
 impl PinnedPersistentRecord {
+    pub(crate) fn version_metadata(&self) -> Result<super::direct_chain_format::VersionMetadata> {
+        use super::direct_chain_format::{
+            AUX_ALLOCATION_BYTES, AUX_IMMUTABLE_BYTES, CHAIN_RECORD_FLAG,
+        };
+        ensure!(
+            self.header().flags & CHAIN_RECORD_FLAG != 0,
+            "direct object lacks version-chain metadata"
+        );
+        let base = usize::try_from(self.reference.file_offset())?;
+        let object_end = base
+            .checked_add(OUTER_BYTES)
+            .and_then(|n| n.checked_add(self.header().record_len as usize))
+            .context("direct version metadata offset overflow")?;
+        self.validate_extent(
+            base,
+            OUTER_BYTES
+                .checked_add(self.header().record_len as usize)
+                .and_then(|n| n.checked_add(AUX_ALLOCATION_BYTES))
+                .context("direct version allocation overflow")?,
+        )?;
+        let outer = TxDataRecordHeader::from_bytes(&self.read_absolute(base, OUTER_BYTES)?)?;
+        super::direct_chain_format::metadata_from_aux(
+            outer,
+            &self.read_absolute(object_end, AUX_IMMUTABLE_BYTES)?,
+        )
+    }
+
+    pub(crate) fn forward_cell_offset(&self) -> Result<usize> {
+        self.version_metadata()?;
+        usize::try_from(self.reference.file_offset())?
+            .checked_add(OUTER_BYTES)
+            .and_then(|n| n.checked_add(self.header().record_len as usize))
+            .and_then(|n| n.checked_add(super::direct_chain_format::AUX_IMMUTABLE_BYTES))
+            .context("direct forward-cell offset overflow")
+    }
+
+    pub(crate) fn successor(&self) -> Result<u64> {
+        let bytes = self.read_absolute(self.forward_cell_offset()?, 8)?;
+        let raw = u64::from_le_bytes(bytes.try_into().unwrap());
+        ensure!(
+            matches!(
+                DirectRef::decode_durable(raw)?,
+                DirectRef::Null | DirectRef::Persistent(_)
+            ),
+            "invalid direct successor word"
+        );
+        Ok(raw)
+    }
+
+    pub(crate) fn install_successor(&self, raw: u64) -> Result<()> {
+        ensure!(
+            matches!(
+                DirectRef::decode_durable(raw)?,
+                DirectRef::Null | DirectRef::Persistent(_)
+            ),
+            "invalid direct successor target"
+        );
+        let previous = self.successor()?;
+        ensure!(
+            previous == 0 || previous == raw,
+            "direct version already has another successor"
+        );
+        let owner = self.space.0.runtime.storage_execution_owner()?;
+        self.space
+            .0
+            .source
+            .store_rebuildable_forward_cell_with_owner(self.forward_cell_offset()?, raw, &owner)
+    }
+
     pub(crate) fn reference(&self) -> PersistentDirectRef {
         self.reference
     }
@@ -655,7 +843,11 @@ mod tests {
         let segment = runtime.acquire_log_segment().unwrap();
         let binding = target.bind(runtime, segment, txid).unwrap().1;
         let mut sink = log.bound_stream_sink(&binding).unwrap();
-        let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), txid);
+        let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), txid)
+            .with_direct_chain(super::super::DirectPublicationPlan {
+                timestamp: u64::from(txid).max(1),
+                ..Default::default()
+            });
         let markers = publisher
             .publish_object_publications_before_commit_with_markers(publications)
             .unwrap();
@@ -719,6 +911,63 @@ mod tests {
         bytes.extend_from_slice(&low.to_le_bytes());
         bytes.extend_from_slice(&high.to_le_bytes());
         bytes
+    }
+
+    #[test]
+    fn retained_pins_share_exact_extent_without_weakening_validation_or_authority() -> Result<()> {
+        let fixture = Fixture::new(ObjectPayload::Struct(vec![ObjectValue::I32(9)]));
+        let user = fixture.runtime.begin_user_transaction_region()?;
+        let mut pins = DirectSourcePins::default();
+        // More aliases than the registry's total independent lease capacity.
+        for _ in 0..8200 {
+            pins.retain(fixture.space.resolve_with_cached_identity(
+                fixture.pointer,
+                ObjectId { object_index: 7 },
+                DirectSourceAdmission::User(&user),
+            )?)?;
+        }
+        assert_eq!(
+            fixture.runtime.source_lease_usage()?.unwrap().live_leases,
+            1
+        );
+        let key = pins.records.values().next().unwrap().lease.key();
+        assert!(
+            fixture
+                .space
+                .resolve_with_cached_identity(
+                    fixture.pointer,
+                    ObjectId { object_index: 8 },
+                    DirectSourceAdmission::User(&user),
+                )
+                .is_err(),
+            "a retained chunk does not authenticate another identity"
+        );
+        let foreign = Fixture::new(ObjectPayload::Struct(vec![ObjectValue::I32(9)]));
+        let other_user = foreign.runtime.begin_user_transaction_region()?;
+        assert!(
+            pins.retain(
+                foreign
+                    .space
+                    .resolve(foreign.pointer, DirectSourceAdmission::User(&other_user),)?
+            )
+            .is_err(),
+            "a pin set cannot merge another backing/runtime"
+        );
+        assert_eq!(
+            fixture.runtime.source_lease_usage()?.unwrap().live_leases,
+            1
+        );
+        drop(user);
+        fixture.runtime.set_durable_gc_pending(true)?;
+        let _maintenance = fixture.runtime.begin_durable_gc_with_policy()?;
+        assert!(fixture.runtime.source_span_is_pinned(key)?);
+        pins.clear();
+        assert!(!fixture.runtime.source_span_is_pinned(key)?);
+        assert_eq!(
+            fixture.runtime.source_lease_usage()?.unwrap().live_leases,
+            0
+        );
+        Ok(())
     }
 
     #[test]
@@ -799,7 +1048,11 @@ mod tests {
         let first_offset = offset(markers[0]);
         let second_offset = offset(markers[1]);
         let third_offset = offset(markers[2]);
-        let record_bytes = (OUTER_BYTES + size_of::<TxObjectHeader>() + VALUE_BYTES) as u64;
+        let record_bytes = (OUTER_BYTES
+            + size_of::<TxObjectHeader>()
+            + VALUE_BYTES
+            + super::super::direct_chain_format::AUX_ALLOCATION_BYTES)
+            as u64;
         assert_eq!(second_offset - first_offset, record_bytes);
         assert_eq!(third_offset - second_offset, record_bytes);
         assert_eq!(
@@ -990,7 +1243,11 @@ mod tests {
             .space
             .resolve(fixture.pointer, DirectSourceAdmission::User(&user))
             .unwrap_err();
-        assert!(error.to_string().contains("old non-direct record format"));
+        assert!(
+            error
+                .to_string()
+                .contains("persistent object requires the direct-offset chain format")
+        );
         assert_eq!(
             fixture.space.counters().record_bytes,
             (OUTER_BYTES + size_of::<TxObjectHeader>()) as u64

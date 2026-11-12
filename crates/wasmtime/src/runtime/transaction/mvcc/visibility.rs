@@ -11,6 +11,18 @@ use super::{MvccGcBarrierPermit, MvccPruneBudget, MvccRuntime, SnapshotRegistrat
 pub(crate) struct MvccVisibility(Arc<MvccRuntime>);
 
 impl MvccVisibility {
+    /// Fail existing and new publication waiters closed while leaving uncertain
+    /// commit owners registered. Reopen only through validated recovery.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn quarantine_publication_waiters(&self) -> Result<()> {
+        self.0.coordinator.quarantine_publication_waiters()
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn restore_timestamp_floor(&self, floor: CommitTimestamp) -> Result<()> {
+        self.0.coordinator.restore_timestamp_floor(floor)
+    }
+
     pub(crate) fn new(runtime: Arc<MvccRuntime>) -> Self {
         Self(runtime)
     }
@@ -60,6 +72,28 @@ impl MvccVisibility {
 impl Default for MvccVisibility {
     fn default() -> Self {
         Self(Arc::new(MvccRuntime::default()))
+    }
+}
+
+#[cfg(all(test, feature = "transaction-address-offset"))]
+mod quarantine_tests {
+    use super::*;
+
+    #[test]
+    fn visibility_clones_share_quarantine_until_quiescent_recovery_restores_floor() {
+        let visibility = MvccVisibility::default();
+        let clone = visibility.clone();
+        let snapshot = visibility.begin_snapshot().unwrap();
+        visibility.quarantine_publication_waiters().unwrap();
+        assert!(clone.begin_snapshot().is_err());
+        assert!(!clone.extern_bridge_history_is_quiescent().unwrap());
+        assert!(clone.restore_timestamp_floor(17).is_err());
+        visibility.finish_snapshot(snapshot).unwrap();
+        assert!(clone.begin_snapshot().is_err());
+        clone.restore_timestamp_floor(17).unwrap();
+        let recovered = visibility.begin_snapshot().unwrap();
+        assert_eq!(recovered.timestamp(), 17);
+        recovered.finish().unwrap();
     }
 }
 

@@ -24,6 +24,11 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 use sha2::{Digest, Sha256};
 
+#[cfg(feature = "transaction-address-offset")]
+mod direct_chain_members;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) use direct_chain_members::ChainMember;
+
 mod endpoints;
 pub(crate) use endpoints::{
     AbandonedStream, CapturedEndpoint, CommittedBoundary, MaintenancePrefix,
@@ -31,30 +36,30 @@ pub(crate) use endpoints::{
 };
 
 const SEAL_MAGIC: &[u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
-    b"GCSL0007"
+    b"GCSL0009"
 } else if cfg!(feature = "transaction-address-offset") {
-    b"GCSL0005"
+    b"GCSL0008"
 } else {
     b"GCSL0004"
 };
 const CARRIER_MAGIC: &[u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
-    b"GCCR0007"
+    b"GCCR0009"
 } else if cfg!(feature = "transaction-address-offset") {
-    b"GCCR0005"
+    b"GCCR0008"
 } else {
     b"GCCR0004"
 };
 const DIGEST_DOMAIN: &[u8] = if cfg!(feature = "transaction-gc-offset-moving") {
-    b"wasmtime-transaction-control-closure-v7-trace-rebind\0"
+    b"wasmtime-transaction-control-closure-v9-normalized-members\0"
 } else if cfg!(feature = "transaction-address-offset") {
-    b"wasmtime-transaction-control-closure-v5-in-place\0"
+    b"wasmtime-transaction-control-closure-v8-chain-members\0"
 } else {
     b"wasmtime-transaction-control-closure-v4\0"
 };
 const COMMON_BYTES: usize = 48;
 const CARRIER_BYTES: usize = COMMON_BYTES + 16;
-pub(crate) const CONTROL_CLASS_COUNT: usize = if cfg!(feature = "transaction-gc-offset-moving") {
-    11
+pub(crate) const CONTROL_CLASS_COUNT: usize = if cfg!(feature = "transaction-address-offset") {
+    12
 } else {
     7
 };
@@ -139,6 +144,8 @@ pub(crate) enum ControlClass {
     MovingEpoch = 9,
     #[cfg(feature = "transaction-gc-offset-moving")]
     TraceRebind = 10,
+    #[cfg(feature = "transaction-address-offset")]
+    ChainMember = 11,
 }
 impl ControlClass {
     fn decode(n: u32) -> Result<Self> {
@@ -158,6 +165,8 @@ impl ControlClass {
             9 => Self::MovingEpoch,
             #[cfg(feature = "transaction-gc-offset-moving")]
             10 => Self::TraceRebind,
+            #[cfg(feature = "transaction-address-offset")]
+            11 => Self::ChainMember,
             _ => bail!("unknown control carrier class"),
         })
     }
@@ -651,6 +660,8 @@ pub(crate) enum ControlPayload {
     /// Compile-selected survivor bytes: GCRL2 copy or GCIP1 in-place witness.
     /// Framing alone grants neither commitment nor physical body validation.
     Copy([u8; GcCopyCertificate::ENCODED_LEN]),
+    #[cfg(feature = "transaction-address-offset")]
+    ChainMember(ChainMember),
     #[cfg(feature = "transaction-gc-offset-moving")]
     Move(super::direct_move::DirectMoveRecord),
     #[cfg(feature = "transaction-gc-offset-moving")]
@@ -686,6 +697,8 @@ pub(crate) enum ControlPayload {
 #[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
 enum PayloadKey {
     CopySerial(ControlScope, u64),
+    #[cfg(feature = "transaction-address-offset")]
+    ChainMember(u32, u32, u32, u32),
     #[cfg(feature = "transaction-gc-offset-moving")]
     Move(u64, u32),
     #[cfg(feature = "transaction-gc-offset-moving")]
@@ -727,6 +740,8 @@ impl ControlPayload {
     pub(crate) fn class(&self) -> ControlClass {
         match self {
             Self::Copy(_) => ControlClass::Copy,
+            #[cfg(feature = "transaction-address-offset")]
+            Self::ChainMember(_) => ControlClass::ChainMember,
             #[cfg(feature = "transaction-gc-offset-moving")]
             Self::Move(_) => ControlClass::Move,
             #[cfg(feature = "transaction-gc-offset-moving")]
@@ -745,6 +760,12 @@ impl ControlPayload {
     }
     fn key(&self) -> Result<PayloadKey> {
         Ok(match self {
+            #[cfg(feature = "transaction-address-offset")]
+            Self::ChainMember(member) => {
+                member.validate()?;
+                let r = member.reference;
+                PayloadKey::ChainMember(r.region, r.block, r.offset, r.generation)
+            }
             #[cfg(feature = "transaction-gc-offset-moving")]
             Self::Move(record) => {
                 record.validate()?;
@@ -833,6 +854,8 @@ impl ControlPayload {
         self.validate()?;
         let n = match self {
             Self::Copy(_) => GcCopyCertificate::ENCODED_LEN,
+            #[cfg(feature = "transaction-address-offset")]
+            Self::ChainMember(_) => ChainMember::ENCODED_LEN,
             #[cfg(feature = "transaction-gc-offset-moving")]
             Self::Move(record) => record.encode()?.len(),
             #[cfg(feature = "transaction-gc-offset-moving")]
@@ -860,6 +883,8 @@ impl ControlPayload {
     fn encode_into(&self, out: &mut Vec<u8>) -> Result<()> {
         match self {
             Self::Copy(b) => out.extend_from_slice(b),
+            #[cfg(feature = "transaction-address-offset")]
+            Self::ChainMember(member) => out.extend_from_slice(&member.encode()?),
             #[cfg(feature = "transaction-gc-offset-moving")]
             Self::Move(record) => out.extend_from_slice(&record.encode()?),
             #[cfg(feature = "transaction-gc-offset-moving")]
@@ -914,6 +939,10 @@ impl ControlPayload {
     fn decode(class: ControlClass, bytes: &[u8]) -> Result<Self> {
         let mut r = Reader::new(bytes);
         let payload = match class {
+            #[cfg(feature = "transaction-address-offset")]
+            ControlClass::ChainMember => {
+                Self::ChainMember(ChainMember::decode(r.take(bytes.len())?)?)
+            }
             #[cfg(feature = "transaction-gc-offset-moving")]
             ControlClass::TraceRebind => Self::TraceRebind(
                 super::direct_trace_rebind::DirectTraceRebind::decode(r.take(bytes.len())?)?,

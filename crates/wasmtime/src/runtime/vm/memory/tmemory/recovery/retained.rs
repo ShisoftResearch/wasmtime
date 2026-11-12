@@ -613,6 +613,14 @@ impl RetainedObjectSource {
                 .checked_add(24)
                 .and_then(|n| n.checked_add(usize::try_from(winner.record_len).ok()?))
                 .context("retained descriptor end overflow")?;
+            // Winner length remains application-body bytes. Physical retained
+            // validation includes the adjacent immutable aux frame and cell.
+            #[cfg(feature = "transaction-address-offset")]
+            let end = end
+                .checked_add(
+                    crate::runtime::transaction::persist::direct_chain_format::AUX_ALLOCATION_BYTES,
+                )
+                .context("retained bundle descriptor end overflow")?;
             let last_block = u32::try_from((end - 1) / view.block_size())?;
             let generation = view.block_meta(first_block)?.generation;
             adjust_block_id(
@@ -682,12 +690,12 @@ pub(crate) fn inventory_at(
                 // inventory. Ordinary suffixes and arbitrary new baselines do
                 // not become E membership merely because their IDs match.
                 return inventory(recovered, |candidate| {
-                    Ok(candidate
-                        .carried_witness()
-                        .is_some_and(|w| w.batch() == selected.id())
-                        || candidate
-                            .moving_witness()
-                            .is_some_and(|w| w.batch() == selected.id()))
+                    Ok(candidate.moving_witness().is_some_and(|w| {
+                        w.batch() == selected.id()
+                            && w.record().roles
+                                & crate::runtime::transaction::persist::direct_move::MOVE_RETAINED_E
+                                != 0
+                    }))
                 });
             }
         }
@@ -715,7 +723,7 @@ pub(crate) fn current_inventory(recovered: &RecoveredRegion) -> Result<RetainedO
                 "current candidate has another carried baseline"
             );
         }
-        Ok(true)
+        Ok(candidate.is_current_role())
     })
 }
 fn inventory(

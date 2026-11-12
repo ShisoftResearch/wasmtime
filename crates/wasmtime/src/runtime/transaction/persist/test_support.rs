@@ -3,6 +3,71 @@
 use super::*;
 use crate::runtime::transaction::{ObjectId, TransactionRegionRuntime};
 
+/// Fixture-only timestamp allocation. It changes neither application versions
+/// nor production clocks. Each helper invocation publishes one transaction;
+/// all members receive the same nonzero stamp, in construction order.
+#[cfg(feature = "transaction-address-offset")]
+fn fixture_chain_timestamp() -> Result<u64> {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+        value.checked_add(1).filter(|next| *next < u64::MAX)
+    })
+    .map_err(|_| crate::format_err!("fixture chain timestamp exhausted"))
+}
+
+/// Select actual canonical physical sources from native recovery metadata.
+/// Do not hydrate old payloads: parser fixtures may intentionally corrupt or
+/// retire an old body before testing that its selected authority fails closed.
+#[cfg(feature = "transaction-address-offset")]
+fn fixture_chain_plan(
+    backend: &dyn TxDurableLogBackend,
+    drafts: &[PendingPublication],
+) -> Result<DirectPublicationPlan> {
+    use crate::runtime::transaction::direct_address::DirectRef;
+    let mut plan = DirectPublicationPlan {
+        timestamp: fixture_chain_timestamp()?,
+        ..Default::default()
+    };
+    if backend.publication_is_volatile() {
+        return Ok(plan);
+    }
+    if let Some(snapshot) = backend.recover_region_snapshot()? {
+        // direct_chain_sources is ordered by canonical (object, version).
+        for source in snapshot.object_metadata.direct_chain_sources()? {
+            let DirectRef::Persistent(reference) = DirectRef::decode(source.raw)? else {
+                unreachable!()
+            };
+            plan.existing.insert(
+                ObjectId {
+                    object_index: source.object,
+                },
+                reference,
+            );
+        }
+    }
+    for draft in drafts.iter().filter(|draft| direct_graph::is_object(draft)) {
+        let (_, object_index) = crate::runtime::vm::unpack_object_granule_id(draft.logical_id)?;
+        let id = ObjectId { object_index };
+        if let Some(previous) = plan.existing.get(&id) {
+            plan.predecessors.insert(id, *previous);
+        }
+    }
+    Ok(plan)
+}
+
+/// Explicit preparation for tests that must keep their publisher open across
+/// undo/object appends or deliberately omit the final LP. Call before borrowing
+/// a sink. Ordinary repeated identities retain their actual selected source;
+/// unused predecessors are inert and confer no publication authority.
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) fn prepare_direct_publication_plan_for_test(
+    log: &TxDurableLog,
+) -> Result<DirectPublicationPlan> {
+    let mut plan = fixture_chain_plan(log.storage.as_ref(), &[])?;
+    plan.predecessors = plan.existing.clone();
+    Ok(plan)
+}
+
 #[cfg(feature = "transaction-address-offset")]
 fn direct(
     pointer: DurableDataRecordPointer,
@@ -30,7 +95,20 @@ pub(crate) fn encode_persisted_publications_for_test(
 ) -> Result<Vec<PendingPublication>> {
     #[cfg(feature = "transaction-address-offset")]
     {
-        direct_graph::serialize_reserved_graph(drafts, assigned, |id| direct(resolve_existing(id)?))
+        let mut encoded = direct_graph::serialize_reserved_graph(drafts, assigned, |id| {
+            direct(resolve_existing(id)?)
+        })?;
+        for draft in encoded
+            .iter_mut()
+            .filter(|draft| direct_graph::is_object(draft))
+        {
+            let mut header =
+                crate::runtime::transaction::TxObjectHeader::read_from_prefix(&draft.payload)?;
+            header.flags |= direct_chain_format::CHAIN_RECORD_FLAG;
+            let prefix = header.as_bytes();
+            draft.payload[..prefix.len()].copy_from_slice(&prefix);
+        }
+        Ok(encoded)
     }
     #[cfg(not(feature = "transaction-address-offset"))]
     {
@@ -125,8 +203,13 @@ pub(crate) fn publish_bound_publications_for_test(
     drafts: &[PendingPublication],
 ) -> Result<Vec<PendingCommitLogEntry>> {
     let binding = fixture.bind(log, txid)?;
+    #[cfg(feature = "transaction-address-offset")]
+    let chain = fixture_chain_plan(log.storage.as_ref(), drafts)?;
     let mut sink = log.bound_stream_sink(&binding)?;
-    let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), txid);
+    let publisher = StreamPublisher::new(&mut sink, binding.stream_id(), txid);
+    #[cfg(feature = "transaction-address-offset")]
+    let publisher = publisher.with_direct_chain(chain);
+    let mut publisher = publisher;
     let markers = publisher.publish_object_publications_before_commit_with_markers(drafts)?;
     if let Some(marker) = markers.last() {
         publisher.publish_commit_lp(*marker)?;
@@ -200,6 +283,7 @@ fn stage_raw_backend_publications_for_test(
 ) -> Result<Vec<PendingCommitLogEntry>> {
     #[cfg(feature = "transaction-address-offset")]
     let (serialized, objects) = {
+        let chain = fixture_chain_plan(backend, drafts)?;
         let lengths = direct_graph::object_record_lengths(drafts)?;
         let batch = if lengths.is_empty() {
             None
@@ -213,7 +297,25 @@ fn stage_raw_backend_publications_for_test(
         let records = serialized
             .iter()
             .filter(|draft| direct_graph::is_object(draft))
-            .map(encode_data_record)
+            .map(|draft| {
+                let (_, object_index) =
+                    crate::runtime::vm::unpack_object_granule_id(draft.logical_id)?;
+                direct_chain_format::encode_version_record(
+                    encode_data_record(draft)?,
+                    direct_chain_format::VersionMetadata {
+                        predecessor: chain
+                            .predecessors
+                            .get(&ObjectId { object_index })
+                            .map_or(0, |p| p.as_raw()),
+                        timestamp: chain.timestamp,
+                        publication:
+                            crate::runtime::transaction::direct_chain::DirectPublicationKey {
+                                stream,
+                                transaction: txid,
+                            },
+                    },
+                )
+            })
             .collect::<Result<Vec<_>>>()?;
         let pointers = if let Some(batch) = batch {
             backend.write_direct_records(batch, &records)?

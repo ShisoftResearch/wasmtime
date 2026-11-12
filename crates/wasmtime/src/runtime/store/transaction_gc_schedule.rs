@@ -248,10 +248,7 @@ impl<T> Store<T> {
             self.inner.transaction_extern_scope_depth == 0
                 && !self.inner.transaction_gc_schedule.running
                 && unsafe { *self.inner.vm_store_context().stack_limit.get() == usize::MAX }
-                && self
-                    .inner
-                    .transaction_state()
-                    .can_collect_volatile_objects(),
+                && self.inner.transaction_state().can_service_persistent_gc(),
             "poll persistent GC outside active application execution"
         );
         self.inner.transaction_gc_schedule.since_probe = self
@@ -320,7 +317,7 @@ impl StoreOpaque {
         self.transaction_extern_scope_depth == 1
             && !self.transaction_gc_schedule.running
             && unsafe { *self.vm_store_context().stack_limit.get() == usize::MAX }
-            && self.transaction_state().can_collect_volatile_objects()
+            && self.transaction_state().can_service_persistent_gc()
     }
 
     fn transaction_gc_sampling_blocks_admission(&self) -> bool {
@@ -488,7 +485,7 @@ impl StoreOpaque {
         if self.transaction_extern_scope_depth != 0
             || self.transaction_gc_schedule.running
             || unsafe { *self.vm_store_context().stack_limit.get() != usize::MAX }
-            || !self.transaction_state().can_collect_volatile_objects()
+            || !self.transaction_state().can_service_persistent_gc()
         {
             return Ok(());
         }

@@ -13,7 +13,7 @@ use crate::runtime::vm::pack_object_granule_id;
 #[path = "selection_tests/offset.rs"]
 mod offset;
 
-fn body(version: u32, value: i32) -> Vec<u8> {
+fn body(stream: u32, version: u32, value: i32) -> Vec<u8> {
     let layout = TypeLayoutId::DEFAULT_STRUCT.get();
     let bytes = encode_object_record_for_test(
         41,
@@ -23,14 +23,24 @@ fn body(version: u32, value: i32) -> Vec<u8> {
     )
     .unwrap();
     let bytes = super::test_support::scalar_object_body(&bytes);
-    TMemory::encode_publication_data_record(
+    let record = TMemory::encode_publication_data_record(
         pack_object_granule_id(PackedGranuleDomain::TStruct, 41).unwrap(),
         version,
         PackedGranuleDomain::TStruct as u16,
         layout,
         &bytes,
     )
-    .unwrap()
+    .unwrap();
+    // These fixtures isolate winner/body selection, not complete chain replay.
+    // Each independently selected version has explicit native member metadata.
+    let allocation = super::test_support::object_allocation_record(
+        record,
+        stream,
+        version,
+        0,
+        u64::from(version),
+    );
+    super::test_support::immutable_object_record(&allocation).to_vec()
 }
 
 fn append_object(
@@ -43,7 +53,13 @@ fn append_object(
     // the physical ObjectData stream header, not just the publication LP.
     let data_stream_id = 0x4000_0000 | stream_id;
     let data_stream = region.stream_cursor(data_stream_id);
-    let location = region.append_data_record(data_stream, bytes).unwrap();
+    #[cfg(feature = "transaction-address-offset")]
+    let allocation =
+        crate::runtime::transaction::persist::direct_chain_format::allocation_from_immutable(bytes)
+            .unwrap();
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let allocation = bytes.to_vec();
+    let location = region.append_data_record(data_stream, &allocation).unwrap();
     assert_eq!(
         region
             .data_chunk_header(location.chunk_start_block)
@@ -184,7 +200,8 @@ fn assert_selected(
     );
     winner
         .with_view_record_bytes(&region.view(), &mut |bytes| {
-            assert_eq!(bytes, &expected_bytes[24..]);
+            let outer = TxDataRecordHeader::from_bytes(&expected_bytes[..24]).unwrap();
+            assert_eq!(bytes, &expected_bytes[24..24 + outer.payload_len as usize]);
             Ok(())
         })
         .unwrap();
@@ -239,8 +256,8 @@ fn selection_ordinary_latest_skips_corrupt_or_reused_older_body_with_retained_lp
         let mut region =
             FileBackedMemoryBlockRegion::create_for_test(&directory.path().join(damage), 64)
                 .unwrap();
-        let older = append_object(&mut region, 3, &body(1, 111), true);
-        let newest_bytes = body(2, 222);
+        let older = append_object(&mut region, 3, &body(3, 1, 111), true);
+        let newest_bytes = body(4, 2, 222);
         let newest = append_object(&mut region, 4, &newest_bytes, true);
         assert_ne!(older.chunk, newest.chunk);
         if damage == "corrupt" {
@@ -249,7 +266,7 @@ fn selection_ordinary_latest_skips_corrupt_or_reused_older_body_with_retained_lp
             region
                 .retire_chunk_for_gc(older.chunk, BlockKind::ObjectData)
                 .unwrap();
-            let orphan = append_object(&mut region, 16, &body(999, 999), false);
+            let orphan = append_object(&mut region, 16, &body(16, 999, 999), false);
             assert_eq!(
                 (orphan.chunk, orphan.block, orphan.offset),
                 (older.chunk, older.block, older.offset)
@@ -268,8 +285,8 @@ fn selection_dead_missing_latest_preserves_floors_and_reached_latest_never_falls
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("missing-latest"), 64)
             .unwrap();
-    let older = append_object(&mut region, 3, &body(1, 111), true);
-    let newest = append_object(&mut region, 4, &body(2, 222), true);
+    let older = append_object(&mut region, 3, &body(3, 1, 111), true);
+    let newest = append_object(&mut region, 4, &body(4, 2, 222), true);
     region
         .retire_chunk_for_gc(newest.chunk, BlockKind::ObjectData)
         .unwrap();
@@ -297,8 +314,8 @@ fn selection_dead_corrupt_latest_preserves_floors_and_reached_latest_never_falls
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("corrupt-latest"), 64)
             .unwrap();
-    let older = append_object(&mut region, 3, &body(1, 111), true);
-    let newest = append_object(&mut region, 4, &body(2, 222), true);
+    let older = append_object(&mut region, 3, &body(3, 1, 111), true);
+    let newest = append_object(&mut region, 4, &body(4, 2, 222), true);
     corrupt(&mut region, newest);
     assert!(
         read_gc_object_ref_in_view(
@@ -323,10 +340,10 @@ fn selection_newer_ordinary_skips_missing_obsolete_copy_destination() {
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("obsolete-copy"), 64)
             .unwrap();
-    let older_bytes = body(1, 111);
+    let older_bytes = body(3, 1, 111);
     let older = append_object(&mut region, 3, &older_bytes, true);
     let copied = append_copy(&mut region, older, &older_bytes);
-    let newest_bytes = body(2, 222);
+    let newest_bytes = body(4, 2, 222);
     let newest = append_object(&mut region, 4, &newest_bytes, true);
     corrupt(&mut region, older);
     region
@@ -348,8 +365,8 @@ fn selection_missing_latest_copy_destination_errors_without_ordinary_fallback() 
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("selected-copy"), 64)
             .unwrap();
-    append_object(&mut region, 3, &body(1, 111), true);
-    let newest_bytes = body(2, 222);
+    append_object(&mut region, 3, &body(3, 1, 111), true);
+    let newest_bytes = body(4, 2, 222);
     let newest = append_object(&mut region, 4, &newest_bytes, true);
     let copied = append_copy(&mut region, newest, &newest_bytes);
     region
@@ -369,8 +386,8 @@ fn selection_newer_version_does_not_hide_older_canonical_conflict_before_body_re
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("older-conflict"), 64)
             .unwrap();
-    let older = append_object(&mut region, 3, &body(1, 111), true);
-    let newest = append_object(&mut region, 4, &body(2, 222), true);
+    let older = append_object(&mut region, 3, &body(3, 1, 111), true);
+    let newest = append_object(&mut region, 4, &body(4, 2, 222), true);
     let streams = discover_streams(&region.view()).unwrap();
     let log = streams
         .iter()
@@ -399,9 +416,9 @@ fn selection_cross_region_newest_does_not_hide_older_origin_conflict() {
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("first"), 64).unwrap();
     let mut second =
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("second"), 64).unwrap();
-    let old_a = append_object(&mut first, 3, &body(1, 111), true);
-    let latest = append_object(&mut first, 4, &body(2, 222), true);
-    let old_b = append_object(&mut second, 5, &body(1, 111), true);
+    let old_a = append_object(&mut first, 3, &body(3, 1, 111), true);
+    let latest = append_object(&mut first, 4, &body(4, 2, 222), true);
+    let old_b = append_object(&mut second, 5, &body(5, 1, 111), true);
     corrupt(&mut first, old_a);
     corrupt(&mut first, latest);
     corrupt(&mut second, old_b);

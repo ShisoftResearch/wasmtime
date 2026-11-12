@@ -3941,9 +3941,14 @@ fn mvcc_commit_fault_post_lp_cut_points_force_complete_all_domains(transaction_t
         );
         assert_eq!(
             visibility.runtime().object_chain_count_for_test().unwrap(),
-            1,
-            "{point:?}"
+            if cfg!(feature = "transaction-address-offset") { 0 } else { 1 },
+            "persistent offset payloads must use only their physical version chain: {point:?}"
         );
+        #[cfg(feature = "transaction-address-offset")]
+        for object in runtime.persistent_root_ids_for_test().unwrap() {
+            assert!(runtime.direct_chain().latest_object_timestamp(object).unwrap().is_some_and(|ts| ts > 0),
+                "durably committed physical objects retain their shared outcome: {point:?}");
+        }
         assert_eq!(
             runtime.persistent_root_ids_for_test().unwrap().len(),
             1,
@@ -8731,6 +8736,29 @@ fn count_retire_committed_linear_undo_failures(
             )
         })
         .count()
+}
+
+fn post_commit_linear_undo_chunks_for_test(
+    state: &TransactionState,
+    stream: u32,
+) -> Result<Vec<persist::LinearUndoChunkId>> {
+    let mut chunks = state
+        .post_commit_linear_undo_chunks
+        .get(&stream)
+        .into_iter()
+        .flatten()
+        .copied()
+        .collect::<Vec<_>>();
+    if let Some(runtime) = state.shared_region_runtime_for_publication() {
+        if let Some(shared) = runtime
+            .deferred_linear_undo_cleanup_for_stream(stream, state.durable_log.cleanup_identity())?
+        {
+            chunks.extend(shared);
+        }
+    }
+    // Keep duplicates so exact-count assertions still detect double ownership.
+    chunks.sort_unstable();
+    Ok(chunks)
 }
 
 #[test]
@@ -17634,13 +17662,7 @@ fn transaction_state_publish_commit_lp_succeeds_when_post_lp_retirement_fails() 
     state.complete_commit().unwrap();
 
     assert_eq!(
-        state
-            .post_commit_linear_undo_chunks
-            .get(&publication_stream)
-            .unwrap()
-            .iter()
-            .copied()
-            .collect::<Vec<_>>(),
+        post_commit_linear_undo_chunks_for_test(&state, publication_stream).unwrap(),
         vec![persist::LinearUndoChunkId::from_marker(marker)]
     );
     assert!(events.lock().unwrap().contains(
@@ -18284,33 +18306,21 @@ fn post_commit_linear_undo_cleanup_retries_on_abort_and_drains_queue() {
     state.complete_commit().unwrap();
 
     assert_eq!(
-        state
-            .post_commit_linear_undo_chunks
-            .get(&publication_stream)
-            .unwrap()
-            .iter()
-            .copied()
-            .collect::<Vec<_>>(),
+        post_commit_linear_undo_chunks_for_test(&state, publication_stream).unwrap(),
         vec![persist::LinearUndoChunkId::from_marker(marker)]
     );
 
     state.begin().unwrap();
     assert_eq!(
-        state
-            .post_commit_linear_undo_chunks
-            .get(&publication_stream)
-            .unwrap()
-            .iter()
-            .copied()
-            .collect::<Vec<_>>(),
+        post_commit_linear_undo_chunks_for_test(&state, publication_stream).unwrap(),
         vec![persist::LinearUndoChunkId::from_marker(marker)]
     );
     state.abort().unwrap();
 
     assert!(
-        !state
-            .post_commit_linear_undo_chunks
-            .contains_key(&publication_stream)
+        post_commit_linear_undo_chunks_for_test(&state, publication_stream)
+            .unwrap()
+            .is_empty()
     );
     let events = events.lock().unwrap();
     let total_attempts =
@@ -18339,13 +18349,7 @@ fn post_commit_linear_undo_cleanup_retries_on_abort_allocated_objects_and_drains
     state.complete_commit().unwrap();
 
     assert_eq!(
-        state
-            .post_commit_linear_undo_chunks
-            .get(&publication_stream)
-            .unwrap()
-            .iter()
-            .copied()
-            .collect::<Vec<_>>(),
+        post_commit_linear_undo_chunks_for_test(&state, publication_stream).unwrap(),
         vec![persist::LinearUndoChunkId::from_marker(marker)]
     );
 
@@ -18354,21 +18358,15 @@ fn post_commit_linear_undo_cleanup_retries_on_abort_allocated_objects_and_drains
     let object = objects.allocate_struct(vec![ObjectValue::I32(1)]).unwrap();
     state.record_allocated_object(object).unwrap();
     assert_eq!(
-        state
-            .post_commit_linear_undo_chunks
-            .get(&publication_stream)
-            .unwrap()
-            .iter()
-            .copied()
-            .collect::<Vec<_>>(),
+        post_commit_linear_undo_chunks_for_test(&state, publication_stream).unwrap(),
         vec![persist::LinearUndoChunkId::from_marker(marker)]
     );
     state.abort_allocated_objects(&mut objects).unwrap();
 
     assert!(
-        !state
-            .post_commit_linear_undo_chunks
-            .contains_key(&publication_stream)
+        post_commit_linear_undo_chunks_for_test(&state, publication_stream)
+            .unwrap()
+            .is_empty()
     );
     let events = events.lock().unwrap();
     let total_attempts =
@@ -18401,21 +18399,15 @@ fn post_commit_linear_undo_cleanup_retries_on_suspended_abort_and_drains_queue()
     state.restore_transaction(None).unwrap();
     assert!(state.transaction_is_open(suspended));
     assert_eq!(
-        state
-            .post_commit_linear_undo_chunks
-            .get(&publication_stream)
-            .unwrap()
-            .iter()
-            .copied()
-            .collect::<Vec<_>>(),
+        post_commit_linear_undo_chunks_for_test(&state, publication_stream).unwrap(),
         vec![persist::LinearUndoChunkId::from_marker(marker)]
     );
     assert!(state.abort_transaction(suspended).unwrap());
 
     assert!(
-        !state
-            .post_commit_linear_undo_chunks
-            .contains_key(&publication_stream)
+        post_commit_linear_undo_chunks_for_test(&state, publication_stream)
+            .unwrap()
+            .is_empty()
     );
     let events = events.lock().unwrap();
     let total_attempts =
@@ -18451,13 +18443,7 @@ fn post_commit_linear_undo_cleanup_retries_on_suspended_abort_allocated_objects_
     state.restore_transaction(None).unwrap();
     assert!(state.transaction_is_open(suspended));
     assert_eq!(
-        state
-            .post_commit_linear_undo_chunks
-            .get(&publication_stream)
-            .unwrap()
-            .iter()
-            .copied()
-            .collect::<Vec<_>>(),
+        post_commit_linear_undo_chunks_for_test(&state, publication_stream).unwrap(),
         vec![persist::LinearUndoChunkId::from_marker(marker)]
     );
     assert!(
@@ -18467,9 +18453,9 @@ fn post_commit_linear_undo_cleanup_retries_on_suspended_abort_allocated_objects_
     );
 
     assert!(
-        !state
-            .post_commit_linear_undo_chunks
-            .contains_key(&publication_stream)
+        post_commit_linear_undo_chunks_for_test(&state, publication_stream)
+            .unwrap()
+            .is_empty()
     );
     let events = events.lock().unwrap();
     let total_attempts =
@@ -19799,12 +19785,13 @@ mod file_backed_object_layout_recovery {
     fn committed_persistent_object_record_is_backed_by_mapped_storage() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let tx_log_path = dir.path().join("persistent-object-records.bin");
-        let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64)?;
-        let mut state = TransactionState::new_for_test_with_durable_log(
-            TransactionId::from_raw(0xa81),
-            durable_log,
-        );
         let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        let mut state = file_backed_fixture_state_for_test(
+            &tx_log_path,
+            64,
+            TransactionId::from_raw(0xa81),
+            None,
+        )?;
         let mut objects = ObjectTable::default();
         let object = objects.allocate_persistent_struct_for_gc_ref_with_wasmtime_type_namespace(
             0xa810,
@@ -19833,12 +19820,13 @@ mod file_backed_object_layout_recovery {
     fn staged_persistent_object_publication_does_not_replace_live_mapped_record() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let tx_log_path = dir.path().join("persistent-object-stage.bin");
-        let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64)?;
-        let mut state = TransactionState::new_for_test_with_durable_log(
-            TransactionId::from_raw(0xa82),
-            durable_log,
-        );
         let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        let mut state = file_backed_fixture_state_for_test(
+            &tx_log_path,
+            64,
+            TransactionId::from_raw(0xa82),
+            None,
+        )?;
         let mut objects = ObjectTable::default();
         let object = objects.allocate_persistent_struct_for_gc_ref_with_wasmtime_type_namespace(
             0xa820,
@@ -19908,14 +19896,14 @@ mod file_backed_object_layout_recovery {
     fn committed_mapped_object_publication_updates_shared_directory() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let tx_log_path = dir.path().join("persistent-object-shared-directory.bin");
-        let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64)?;
         let runtime = TransactionRegionRuntime::new_for_test();
-        let mut state = TransactionState::new_for_test_with_durable_log(
-            TransactionId::from_raw(0xa83),
-            durable_log,
-        );
         let _cleanup = clear_current_thread_transaction_on_drop_for_test();
-        state.shared_region_runtime = Some(runtime.clone());
+        let mut state = file_backed_fixture_state_for_test(
+            &tx_log_path,
+            64,
+            TransactionId::from_raw(0xa83),
+            Some(runtime.clone()),
+        )?;
         let mut objects = ObjectTable::default();
         let object = objects.allocate_persistent_struct_for_gc_ref_with_wasmtime_type_namespace(
             0xa830,
@@ -19950,14 +19938,14 @@ mod file_backed_object_layout_recovery {
         let tx_log_path = dir
             .path()
             .join("persistent-object-global-record-versions.bin");
-        let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64)?;
         let runtime = TransactionRegionRuntime::new_for_test();
-        let mut seed_state = TransactionState::new_for_test_with_durable_log(
-            TransactionId::from_raw(0xa84),
-            durable_log,
-        );
         let _cleanup = clear_current_thread_transaction_on_drop_for_test();
-        seed_state.shared_region_runtime = Some(runtime.clone());
+        let mut seed_state = file_backed_fixture_state_for_test(
+            &tx_log_path,
+            64,
+            TransactionId::from_raw(0xa84),
+            Some(runtime.clone()),
+        )?;
         let mut seed_objects = ObjectTable::default();
         let object = seed_objects
             .allocate_persistent_struct_for_gc_ref(0xa840, vec![ObjectValue::I32(1)])?;
@@ -20401,16 +20389,28 @@ mod file_backed_object_layout_recovery {
         commit_active_file_backed_publications_for_test(0x900, &mut objects, &mut state).unwrap();
 
         let (before_recovered, before_winners) =
-            inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
+            inspect_file_backed_object_publications_with_runtime_for_test(
+                &tx_log_path,
+                state.shared_region_runtime_for_publication(),
+            )
+            .unwrap();
         let live_before = recovered_object_winner_by_id_for_test(&before_winners, live).clone();
         let dead_before = recovered_object_winner_by_id_for_test(&before_winners, dead).clone();
-        let (old_chunk, old_generation) =
-            file_backed_recovered_chunk_meta_for_test(&tx_log_path, &live_before).unwrap();
+        let (old_chunk, old_generation) = file_backed_recovered_chunk_meta_with_runtime_for_test(
+            &tx_log_path,
+            &live_before,
+            state.shared_region_runtime_for_publication(),
+        )
+        .unwrap();
         assert_eq!(
             old_chunk,
-            file_backed_recovered_chunk_meta_for_test(&tx_log_path, &dead_before)
-                .unwrap()
-                .0
+            file_backed_recovered_chunk_meta_with_runtime_for_test(
+                &tx_log_path,
+                &dead_before,
+                state.shared_region_runtime_for_publication()
+            )
+            .unwrap()
+            .0
         );
 
         let mut rebuilt = ObjectTable::default();
@@ -20436,7 +20436,8 @@ mod file_backed_object_layout_recovery {
         assert_eq!(report.mark.unreachable_persistent, object_set([dead]));
 
         let runtime = state
-            .fixture_publication_runtime_for_test()
+            .shared_region_runtime_for_publication()
+            .or_else(|| state.fixture_publication_runtime_for_test())
             .unwrap()
             .clone();
         runtime
@@ -20570,11 +20571,18 @@ mod file_backed_object_layout_recovery {
             .unwrap();
         commit_active_file_backed_publications_for_test(0x920, &mut objects, &mut state).unwrap();
 
-        let (_, before_winners) =
-            recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+        let (_, before_winners) = recover_file_backed_recovery_inputs_with_runtime_for_test(
+            &tx_log_path,
+            state.shared_region_runtime_for_publication(),
+        )
+        .unwrap();
         let live_before = recovered_object_winner_by_id_for_test(&before_winners, live).clone();
-        let (old_chunk, _) =
-            file_backed_recovered_chunk_meta_for_test(&tx_log_path, &live_before).unwrap();
+        let (old_chunk, _) = file_backed_recovered_chunk_meta_with_runtime_for_test(
+            &tx_log_path,
+            &live_before,
+            state.shared_region_runtime_for_publication(),
+        )
+        .unwrap();
 
         state.begin().unwrap();
         let publication = objects
@@ -20643,11 +20651,18 @@ mod file_backed_object_layout_recovery {
             .unwrap();
         commit_active_file_backed_publications_for_test(0x930, &mut objects, &mut state).unwrap();
 
-        let (_, before_winners) =
-            recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+        let (_, before_winners) = recover_file_backed_recovery_inputs_with_runtime_for_test(
+            &tx_log_path,
+            state.shared_region_runtime_for_publication(),
+        )
+        .unwrap();
         let live_before = recovered_object_winner_by_id_for_test(&before_winners, live).clone();
-        let (old_chunk, old_generation) =
-            file_backed_recovered_chunk_meta_for_test(&tx_log_path, &live_before).unwrap();
+        let (old_chunk, old_generation) = file_backed_recovered_chunk_meta_with_runtime_for_test(
+            &tx_log_path,
+            &live_before,
+            state.shared_region_runtime_for_publication(),
+        )
+        .unwrap();
 
         state.begin().unwrap();
         let publication = objects
@@ -20833,7 +20848,11 @@ mod file_backed_mixed_tmemory_object_recovery {
 
         let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64).unwrap();
         let mut state = TransactionState::new_for_test_with_durable_log(
-            TransactionId::from_raw(301),
+            TransactionId::from_raw(if cfg!(feature = "transaction-address-offset") {
+                300
+            } else {
+                301
+            }),
             durable_log,
         );
         let _cleanup = clear_current_thread_transaction_on_drop_for_test();
@@ -20843,10 +20862,37 @@ mod file_backed_mixed_tmemory_object_recovery {
                 0xA01,
                 301,
                 1,
-                vec![ObjectValue::I32(1)],
+                vec![ObjectValue::I32(
+                    if cfg!(feature = "transaction-address-offset") {
+                        0
+                    } else {
+                        1
+                    },
+                )],
             )
             .unwrap();
         let layout_id = objects.live_slot(object).unwrap().type_layout_id;
+
+        #[cfg(feature = "transaction-address-offset")]
+        let commit_txid = {
+            // The recovered version-2 assertion below needs an actual durable
+            // predecessor. A private allocation's local counter is not a
+            // reservation in the shared native record-version allocator.
+            state.prepare_publication_for_test().unwrap();
+            state.acquire_object_write(&mut objects, object).unwrap();
+            state
+                .stage_struct_field(&mut objects, object, 0, ObjectValue::I32(1))
+                .unwrap();
+            commit_active_file_backed_publications_for_test(300, &mut objects, &mut state).unwrap();
+            let runtime = state
+                .shared_region_runtime_for_publication()
+                .unwrap()
+                .clone();
+            let transaction = state.begin_with_region_runtime(&runtime).unwrap();
+            u32::try_from(transaction.as_raw()).unwrap()
+        };
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let commit_txid = 301;
 
         let undo = tmemory
             .prepare_tmemory_undo_record(Some(7), 0, 0, &new_granule)
@@ -20864,7 +20910,8 @@ mod file_backed_mixed_tmemory_object_recovery {
             .stage_struct_field(&mut objects, object, 0, ObjectValue::I32(9))
             .unwrap();
         state.stage_global(0, GlobalSnapshot::GcRef(0xA01)).unwrap();
-        commit_active_file_backed_publications_for_test(301, &mut objects, &mut state).unwrap();
+        commit_active_file_backed_publications_for_test(commit_txid, &mut objects, &mut state)
+            .unwrap();
         drop(state);
 
         let recovered = TxDurableLog::recover_file_backed_for_test(&tx_log_path).unwrap();
@@ -21221,11 +21268,12 @@ mod model_mixed_participants {
                 )?;
             }
 
-            let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64)?;
-            let mut state = TransactionState::new_for_test_with_durable_log(
+            let mut state = file_backed_fixture_state_for_test(
+                &tx_log_path,
+                64,
                 TransactionId::from_raw(71),
-                durable_log,
-            );
+                None,
+            )?;
             let mut objects = ObjectTable::default();
             let mut object_handles = Vec::new();
             for object_id in 0..2u64 {
@@ -26340,6 +26388,36 @@ struct FileBackedRecoveredObjectCase {
     rebuilt: ObjectTable,
 }
 
+/// Native execution fixtures use the same runtime for file creation, reader
+/// admission and publication. Parser-only fixtures keep their metadata APIs.
+fn file_backed_fixture_state_for_test(
+    path: &std::path::Path,
+    num_blocks: u32,
+    transaction: TransactionId,
+    runtime: Option<TransactionRegionRuntime>,
+) -> Result<TransactionState> {
+    #[cfg(feature = "transaction-address-offset")]
+    let runtime = Some(runtime.unwrap_or_default());
+    #[cfg(feature = "transaction-address-offset")]
+    let log = TxDurableLog::create_file_backed_for_execution(
+        path,
+        num_blocks,
+        None,
+        runtime.as_ref().unwrap().storage_execution_owner()?,
+    )?;
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let log = TxDurableLog::create_file_backed(path, num_blocks)?;
+    let mut state = TransactionState::new_for_test_with_durable_log(transaction, log);
+    #[cfg(feature = "transaction-address-offset")]
+    state.set_shared_region_runtime(runtime);
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        state.shared_region_runtime = runtime;
+    }
+    state.prepare_publication_for_test()?;
+    Ok(state)
+}
+
 fn inspect_file_backed_object_layout_case_for_test<T, F>(
     txid: u32,
     prepare: F,
@@ -26349,20 +26427,23 @@ where
 {
     let dir = tempfile::tempdir()?;
     let tx_log_path = dir.path().join("tx-log.bin");
-    let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64)?;
-    let mut state = TransactionState::new_for_test_with_durable_log(
-        TransactionId::from_raw(u64::from(txid)),
-        durable_log,
-    );
     let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+    let mut state = file_backed_fixture_state_for_test(
+        &tx_log_path,
+        64,
+        TransactionId::from_raw(u64::from(txid)),
+        None,
+    )?;
     let mut objects = ObjectTable::default();
+    // The callback may acquire permissions or inspect native sources. Give it
+    // the admitted runtime from the outset, before it prepares object state.
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test()?;
     let expected = prepare(&mut objects, &mut state)?;
     let mut publications = Vec::new();
     ensure!(
         state.commit_object_payloads_into(&mut objects, &mut publications)?,
         "expected staged persistent object publications"
     );
-    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let markers = state.publish_object_publications_before_commit_with_markers(
         publication_stream,
         publication_txid,
@@ -26419,8 +26500,31 @@ fn recover_file_backed_recovery_inputs_for_test(
     crate::runtime::vm::RecoveredRegion,
     Vec<crate::runtime::vm::RecoveredObjectWinner>,
 )> {
+    recover_file_backed_recovery_inputs_with_runtime_for_test(path, None)
+}
+
+fn open_file_backed_fixture_region_for_test(
+    path: &std::path::Path,
+    runtime: Option<&TransactionRegionRuntime>,
+) -> Result<crate::runtime::vm::block_region::FileBackedMemoryBlockRegion> {
+    let owner = runtime
+        .map(TransactionRegionRuntime::storage_execution_owner)
+        .transpose()?;
+    crate::runtime::vm::block_region::FileBackedMemoryBlockRegion::open_with_execution_owner(
+        path, owner,
+    )
+}
+
+fn recover_file_backed_recovery_inputs_with_runtime_for_test(
+    path: &std::path::Path,
+    runtime: Option<&TransactionRegionRuntime>,
+) -> Result<(
+    crate::runtime::vm::RecoveredRegion,
+    Vec<crate::runtime::vm::RecoveredObjectWinner>,
+)> {
+    let region = open_file_backed_fixture_region_for_test(path, runtime)?;
     let recovered_region =
-        crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_test(path)?;
+        crate::runtime::vm::block_region::recover_file_backed_region_snapshot(&region)?;
     let object_winners = recovered_region.committed_object_winners()?;
     Ok((recovered_region, object_winners))
 }
@@ -26433,10 +26537,18 @@ fn inspect_file_backed_object_publications_for_test(
     crate::runtime::vm::RecoveredRegion,
     Vec<crate::runtime::vm::RecoveredObjectWinner>,
 )> {
-    let region =
-        crate::runtime::vm::block_region::FileBackedMemoryBlockRegion::open_for_test(path)?;
-    let recovered =
-        crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_test(path)?;
+    inspect_file_backed_object_publications_with_runtime_for_test(path, None)
+}
+
+fn inspect_file_backed_object_publications_with_runtime_for_test(
+    path: &std::path::Path,
+    runtime: Option<&TransactionRegionRuntime>,
+) -> Result<(
+    crate::runtime::vm::RecoveredRegion,
+    Vec<crate::runtime::vm::RecoveredObjectWinner>,
+)> {
+    let region = open_file_backed_fixture_region_for_test(path, runtime)?;
+    let recovered = crate::runtime::vm::block_region::recover_file_backed_region_snapshot(&region)?;
     let winners = recovered.materialize_objects_for_diagnostics(&region.view())?;
     Ok((recovered, winners))
 }
@@ -26464,8 +26576,15 @@ fn file_backed_recovered_chunk_meta_for_test(
     path: &std::path::Path,
     winner: &crate::runtime::vm::RecoveredObjectWinner,
 ) -> Result<(u32, u32)> {
-    let region =
-        crate::runtime::vm::block_region::FileBackedMemoryBlockRegion::open_for_test(path)?;
+    file_backed_recovered_chunk_meta_with_runtime_for_test(path, winner, None)
+}
+
+fn file_backed_recovered_chunk_meta_with_runtime_for_test(
+    path: &std::path::Path,
+    winner: &crate::runtime::vm::RecoveredObjectWinner,
+    runtime: Option<&TransactionRegionRuntime>,
+) -> Result<(u32, u32)> {
+    let region = open_file_backed_fixture_region_for_test(path, runtime)?;
     let meta = region.block_meta(winner.data_block).with_context(|| {
         format!(
             "failed to read chunk metadata for recovered object {} at data block {}",
@@ -26488,15 +26607,19 @@ where
 {
     let dir = tempfile::tempdir()?;
     let tx_log_path = dir.path().join("tx-log.bin");
-    let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64)?;
-    let mut state = TransactionState::new_for_test_with_durable_log(
-        TransactionId::from_raw(u64::from(txid)),
-        durable_log,
-    );
     let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+    let mut state = file_backed_fixture_state_for_test(
+        &tx_log_path,
+        64,
+        TransactionId::from_raw(u64::from(txid)),
+        None,
+    )?;
     let mut objects = ObjectTable::default();
-    let expected = prepare(&mut objects, &mut state)?;
 
+    // Admit the execution owner before the callback can acquire permissions or
+    // capture mapped readers, not only before the final publication encoding.
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test()?;
+    let expected = prepare(&mut objects, &mut state)?;
     let mut publications = Vec::new();
     state.promote_persistent_references_before_commit(&mut objects)?;
     state.commit_object_payloads_into(&mut objects, &mut publications)?;
@@ -26504,7 +26627,6 @@ where
     let persistent_gc_delta = state.persistent_gc_commit_delta(&objects, &publications)?;
     publications.extend(state.persistent_root_publications(&root_delta)?);
 
-    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let markers = state.publish_object_publications_before_commit_with_markers(
         publication_stream,
         publication_txid,
@@ -26515,9 +26637,10 @@ where
         let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
         state.publish_commit_lp(publication_stream, publication_txid, marker)?;
     }
-    state.complete_commit()?;
-    state.apply_committed_persistent_root_delta(root_delta)?;
     state.install_committed_mapped_object_publications(&mut objects, &publications, &markers)?;
+    // Shared root versions belong to the active terminal workspace. Install
+    // its reserved delta before completing cleanup, as the production path does.
+    state.complete_commit_with_persistent_root_delta_for_test(root_delta)?;
     let _ = state
         .observe_persistent_gc_commit_delta_after_commit(&mut objects, &persistent_gc_delta)?;
     drop(state);
@@ -26532,20 +26655,20 @@ fn commit_active_file_backed_publications_for_test(
     objects: &mut ObjectTable,
     state: &mut TransactionState,
 ) -> Result<()> {
-    let mut publications = Vec::new();
-    state.promote_persistent_references_before_commit(objects)?;
-    state.commit_object_payloads_into(objects, &mut publications)?;
-    let mut root_delta = state.staged_persistent_root_delta(objects)?;
-    #[cfg(feature = "transaction-address-offset")]
-    state.close_direct_publication_graph(objects, &mut publications, &mut root_delta)?;
-    let persistent_gc_delta = state.persistent_gc_commit_delta(objects, &publications)?;
-    publications.extend(state.persistent_root_publications(&root_delta)?);
-
+    // Shared fixtures can already contain physical versions. Bind before graph
+    // closure or source capture, not merely before the eventual log write.
     let (publication_stream, publication_txid) = state.prepare_publication_for_test()?;
     ensure!(
         publication_txid == txid,
         "fixture publication transaction ID changed"
     );
+    let mut publications = Vec::new();
+    state.promote_persistent_references_before_commit(objects)?;
+    state.commit_object_payloads_into(objects, &mut publications)?;
+    let root_delta = state.staged_persistent_root_delta(objects)?;
+    let persistent_gc_delta = state.persistent_gc_commit_delta(objects, &publications)?;
+    publications.extend(state.persistent_root_publications(&root_delta)?);
+
     let markers = state.publish_object_publications_before_commit_with_markers(
         publication_stream,
         publication_txid,
@@ -26559,6 +26682,149 @@ fn commit_active_file_backed_publications_for_test(
     state.install_committed_mapped_object_publications(objects, &publications, &markers)?;
     state.complete_commit_with_persistent_root_delta_for_test(root_delta)?;
     let _ = state.observe_persistent_gc_commit_delta_after_commit(objects, &persistent_gc_delta)?;
+    Ok(())
+}
+
+#[cfg(feature = "transaction-address-offset")]
+#[test]
+fn fixture_publication_admits_fallback_owner_before_reader_capture() -> Result<()> {
+    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("fixture-owner.bin");
+    let log = TxDurableLog::create_file_backed(&path, 32)?;
+    let mut state =
+        TransactionState::new_for_test_with_durable_log(TransactionId::from_raw(701), log);
+    let before = state.active_visibility_read_context()?;
+    assert!(state.shared_region_runtime_for_publication().is_none());
+
+    let ids = state.prepare_publication_for_test()?;
+    let runtime = state
+        .shared_region_runtime_for_publication()
+        .unwrap()
+        .clone();
+    assert!(runtime.has_attached_stores()?);
+    // Construct the real native reader immediately, before any publication.
+    // Its execution-owner validation must already succeed on the first bind.
+    state.durable_log.direct_address_space(runtime.clone())?;
+    assert_eq!(state.prepare_publication_for_test()?, ids);
+    let after = state.active_visibility_read_context()?;
+    assert_eq!(before.snapshot, after.snapshot);
+    #[cfg(feature = "transaction-mvcc")]
+    assert!(Arc::ptr_eq(
+        before.visibility.runtime(),
+        after.visibility.runtime()
+    ));
+
+    let owner = runtime.storage_execution_owner()?;
+    state.abort()?;
+    state.begin()?;
+    state.prepare_publication_for_test()?;
+    let next_runtime = state.shared_region_runtime_for_publication().unwrap();
+    assert!(Arc::ptr_eq(
+        &owner,
+        &next_runtime.storage_execution_owner()?
+    ));
+    state
+        .durable_log
+        .direct_address_space(next_runtime.clone())?;
+    state.abort()?;
+    Ok(())
+}
+
+#[cfg(feature = "transaction-address-offset")]
+#[test]
+fn fixture_publication_attaches_explicit_shared_runtime_before_reader_capture() -> Result<()> {
+    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("shared-fixture-owner.bin");
+    let log = TxDurableLog::create_file_backed(&path, 32)?;
+    let runtime = TransactionRegionRuntime::new_for_test();
+    let mut state =
+        TransactionState::new_for_test_with_durable_log(TransactionId::from_raw(702), log);
+    // Existing shared-State fixtures assigned the runtime directly, leaving
+    // no Store attachment for allocator bootstrap to recognize as execution.
+    state.shared_region_runtime = Some(runtime.clone());
+    assert!(!runtime.has_attached_stores()?);
+    state.prepare_publication_for_test()?;
+    assert!(runtime.has_attached_stores()?);
+    assert!(state.fixture_publication_runtime_for_test().is_none());
+    state.durable_log.direct_address_space(runtime.clone())?;
+    state.abort()?;
+    Ok(())
+}
+
+#[cfg(feature = "transaction-address-offset")]
+#[test]
+fn fixture_native_constructor_preserves_supplied_owner_and_rejects_foreign_reader() -> Result<()> {
+    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("supplied-fixture-owner.bin");
+    let runtime = TransactionRegionRuntime::new_for_test();
+    let owner = runtime.storage_execution_owner()?;
+    let mut state = file_backed_fixture_state_for_test(
+        &path,
+        32,
+        TransactionId::from_raw(705),
+        Some(runtime.clone()),
+    )?;
+    let selected = state.shared_region_runtime_for_publication().unwrap();
+    assert!(Arc::ptr_eq(&owner, &selected.storage_execution_owner()?));
+    assert!(state.fixture_publication_runtime_for_test().is_none());
+    state.durable_log.direct_address_space(runtime.clone())?;
+
+    // Fixture migration must not relax the real reader's execution-owner gate.
+    let foreign = TransactionRegionRuntime::new_for_test();
+    let error = state.durable_log.direct_address_space(foreign).unwrap_err();
+    assert!(error.to_string().contains("storage execution ownership"));
+    state.durable_log.direct_address_space(runtime)?;
+    state.abort()?;
+    Ok(())
+}
+
+#[cfg(feature = "transaction-address-offset")]
+#[test]
+fn fixture_layout_harness_binds_owner_before_prepare_callback() -> Result<()> {
+    let (object, recovered) =
+        inspect_file_backed_object_layout_case_for_test(703, |objects, state| {
+            let runtime = state
+                .shared_region_runtime_for_publication()
+                .context("layout callback requires an admitted native runtime")?;
+            state.durable_log.direct_address_space(runtime.clone())?;
+            let object =
+                objects.allocate_persistent_struct_for_gc_ref(0x703, vec![ObjectValue::I32(1)])?;
+            state.acquire_object_write(objects, object)?;
+            state.stage_struct_field(objects, object, 0, ObjectValue::I32(42))?;
+            Ok(object)
+        })?;
+    assert_eq!(
+        recovered.rebuilt.payload(object)?,
+        ObjectPayload::Struct(vec![ObjectValue::I32(42)])
+    );
+    Ok(())
+}
+
+#[cfg(feature = "transaction-address-offset")]
+#[test]
+fn fixture_commit_harness_binds_owner_before_prepare_callback() -> Result<()> {
+    let (object, recovered, winners) =
+        commit_file_backed_publications_for_test(704, |objects, state| {
+            let runtime = state
+                .shared_region_runtime_for_publication()
+                .context("commit callback requires an admitted native runtime")?;
+            state.durable_log.direct_address_space(runtime.clone())?;
+            let object =
+                objects.allocate_persistent_struct_for_gc_ref(0x704, vec![ObjectValue::I32(1)])?;
+            state.acquire_object_write(objects, object)?;
+            state.stage_struct_field(objects, object, 0, ObjectValue::I32(43))?;
+            state.stage_global(0, GlobalSnapshot::GcRef(0x704))?;
+            Ok(object)
+        })?;
+    assert_eq!(recovered.root_object_ids, vec![object.object_index]);
+    assert!(
+        winners
+            .iter()
+            .any(|winner| winner.object_id == object.object_index)
+    );
     Ok(())
 }
 
@@ -26640,7 +26906,11 @@ fn persistent_root_only_commit_uses_selected_addressing_publication() {
     let (first_stream, first_txid) = state.prepare_publication_for_test().unwrap();
     assert_eq!(first_txid, 701);
     commit_active_file_backed_publications_for_test(first_txid, &mut objects, &mut state).unwrap();
-    let (_, before) = inspect_file_backed_object_publications_for_test(&path).unwrap();
+    let (_, before) = inspect_file_backed_object_publications_with_runtime_for_test(
+        &path,
+        state.shared_region_runtime_for_publication(),
+    )
+    .unwrap();
     assert_eq!(before.len(), 1);
 
     let tx = state.begin().unwrap();
@@ -26651,7 +26921,7 @@ fn persistent_root_only_commit_uses_selected_addressing_publication() {
         .unwrap();
     assert!(
         publications.is_empty(),
-        "root-only transaction has no changed body before physical graph closure"
+        "root-only transaction has no changed object body"
     );
     let (second_stream, second_txid) = state.prepare_publication_for_test().unwrap();
     assert_eq!(u64::from(second_txid), tx.as_raw());
@@ -26675,8 +26945,8 @@ fn persistent_root_only_commit_uses_selected_addressing_publication() {
         assert_eq!(winners.len(), before.len());
         let previous = recovered_object_winner_by_id_for_test(&before, root);
         let current = recovered_object_winner_by_id_for_test(&winners, root);
-        assert!(current.version > previous.version);
-        assert_ne!(
+        assert_eq!(current.version, previous.version);
+        assert_eq!(
             (current.data_block, current.data_offset),
             (previous.data_block, previous.data_offset)
         );

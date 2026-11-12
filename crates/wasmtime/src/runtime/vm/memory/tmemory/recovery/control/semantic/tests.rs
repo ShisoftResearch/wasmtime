@@ -316,6 +316,27 @@ fn carried_certificate(region: &FileBackedMemoryBlockRegion) -> GcCopyCertificat
     };
     certificate
 }
+
+#[cfg(feature = "transaction-address-offset")]
+fn carried_chain_member(certificate: GcCopyCertificate) -> ControlPayload {
+    // This parser-only fixture deliberately has no object body. Declare its
+    // committed outcome in the sealed control payload, without reading or
+    // fabricating a body to satisfy metadata-only semantic admission.
+    ControlPayload::ChainMember(
+        crate::runtime::transaction::persist::gc_control::ChainMember {
+            reference: certificate.replacement,
+            publication: crate::runtime::transaction::direct_chain::DirectPublicationKey {
+                stream: certificate.origin.stream,
+                transaction: certificate.origin.txid,
+            },
+            timestamp: 3,
+            predecessor: 0,
+            committed: true,
+            current_chain: true,
+        },
+    )
+}
+
 fn closed_payloads(region: &FileBackedMemoryBlockRegion) -> Vec<ControlPayload> {
     let mut values = payloads(region);
     if let ControlPayload::CaptureContract(c) = &mut values[0] {
@@ -340,9 +361,11 @@ fn closed_payloads(region: &FileBackedMemoryBlockRegion) -> Vec<ControlPayload> 
     if let ControlPayload::Floors(f) = &mut values[1] {
         f.application_commits = 1;
     }
-    values.push(ControlPayload::Copy(
-        carried_certificate(region).encode().unwrap(),
-    ));
+    let certificate = carried_certificate(region);
+    #[cfg(feature = "transaction-address-offset")]
+    values.push(carried_chain_member(certificate));
+    // Keep Copy last: fault cases below replace precisely this certificate.
+    values.push(ControlPayload::Copy(certificate.encode().unwrap()));
     values
 }
 #[test]
@@ -355,6 +378,16 @@ fn carried_witness_requires_selected_closure_and_preserves_exact_certificate() {
     let witness = bundle.copies().next().unwrap();
     assert_eq!(*witness.certificate(), certificate);
     assert_eq!(witness.batch(), bundle.id());
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let member = bundle.chain_members().next().unwrap();
+        assert_eq!(member.reference, certificate.replacement);
+        assert!(member.committed && member.current_chain);
+        assert_eq!(member.publication.stream, certificate.origin.stream);
+        assert_eq!(member.publication.transaction, certificate.origin.txid);
+        assert_eq!(member.timestamp, 3);
+        assert_eq!(member.predecessor, 0);
+    }
     let start = bundle.replay_start(scope(&region), 7).unwrap().unwrap();
     assert_eq!(
         start.resume(),
@@ -364,6 +397,52 @@ fn carried_witness_requires_selected_closure_and_preserves_exact_certificate() {
             next_undo_data_sequence: 5,
         }
     );
+}
+
+#[cfg(feature = "transaction-address-offset")]
+#[test]
+fn carried_certificate_requires_exact_member_and_explicit_committed_outcome() {
+    for fault in ["missing", "aborted", "publication", "reference", "detached"] {
+        let (_dir, mut region) = fixture();
+        let mut values = closed_payloads(&region);
+        if fault == "missing" {
+            values.retain(|p| !matches!(p, ControlPayload::ChainMember(_)));
+        } else {
+            let member = values
+                .iter_mut()
+                .find_map(|payload| match payload {
+                    ControlPayload::ChainMember(member) => Some(member),
+                    _ => None,
+                })
+                .unwrap();
+            match fault {
+                "aborted" => member.committed = false,
+                "publication" => member.publication.transaction += 1,
+                "reference" => member.reference.checksum ^= 1,
+                "detached" => member.current_chain = false,
+                _ => unreachable!(),
+            }
+        }
+        // Every input has a real CRC-valid carrier group and final main LP.
+        // Rejection must come from selected membership semantics, not absence
+        // of body bytes (which this metadata-only fixture deliberately omits).
+        publish(&mut region, values);
+        let before = region.view().read(0, region.view().bytes_len()).unwrap();
+        let error = read(&region).unwrap_err();
+        let needle = if fault == "missing" {
+            "selected object certificate lacks chain membership"
+        } else {
+            "selected object certificate differs from chain membership"
+        };
+        assert!(
+            format!("{error:#}").contains(needle),
+            "fault {fault}: {error:#}"
+        );
+        assert_eq!(
+            region.view().read(0, region.view().bytes_len()).unwrap(),
+            before
+        );
+    }
 }
 #[test]
 fn carried_witness_rejects_missing_origin_coverage_wrong_scope_and_conflicting_canonical() {

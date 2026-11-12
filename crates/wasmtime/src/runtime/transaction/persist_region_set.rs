@@ -2193,7 +2193,8 @@ mod tests {
             let mut bytes = expected_record;
             let mut header =
                 crate::runtime::transaction::TxObjectHeader::read_from_prefix(&bytes).unwrap();
-            header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG;
+            header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                | crate::runtime::transaction::persist::direct_chain_format::CHAIN_RECORD_FLAG;
             bytes[..core::mem::size_of_val(&header)].copy_from_slice(&header.as_bytes());
             bytes
         };

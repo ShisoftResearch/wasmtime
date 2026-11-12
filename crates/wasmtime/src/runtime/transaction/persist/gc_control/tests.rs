@@ -151,10 +151,9 @@ fn exact_certificate_and_all_typed_payloads_round_trip() {
     }
     let (e, records) = accumulate(carriers()).finish().unwrap();
     assert_eq!(e.total, 6);
-    #[cfg(not(feature = "transaction-gc-offset-moving"))]
-    assert_eq!(e.counts, [1, 1, 1, 1, 1, 1, 0]);
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    assert_eq!(e.counts, [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]);
+    let mut expected_counts = [0; CONTROL_CLASS_COUNT];
+    expected_counts[..6].fill(1);
+    assert_eq!(e.counts, expected_counts);
     assert_eq!(ControlEnvelope::decode(&e.encode().unwrap()).unwrap(), e);
     assert_eq!(accumulate(records.clone()).verify(&e).unwrap(), records);
 }
@@ -182,8 +181,8 @@ fn empty_batch_sha256_has_independent_known_answer() {
     // Independent Python hashlib answers, not hashes of the Rust encoder:
     // sha256(domain + struct.pack("<8sIQQIQQ", magic, length, 1,2,3,4,5)
     //        + bytes(8 + classes*8 + 32)).
-    // v4/v5: length=144, classes=7; v7: length=176, classes=11.
-    // Domains: closure-v4\0, closure-v5-in-place\0, closure-v7-trace-rebind\0,
+    // v4: length=144, classes=7; v8/v9: length=184, classes=12.
+    // Domains: closure-v4\0, closure-v8-chain-members\0, closure-v9-normalized-members\0,
     // each prefixed by "wasmtime-transaction-control-"; magic=GCSL000{v}.
     #[cfg(not(feature = "transaction-address-offset"))]
     assert_eq!(
@@ -201,18 +200,18 @@ fn empty_batch_sha256_has_independent_known_answer() {
     assert_eq!(
         e.digest,
         [
-            0x06, 0x30, 0x70, 0xc2, 0xee, 0xfa, 0xae, 0x74, 0x55, 0x8b, 0x80, 0x61, 0xec, 0x0c,
-            0x57, 0x08, 0xe6, 0xe8, 0xb3, 0x3f, 0xcb, 0x39, 0x46, 0x82, 0x16, 0x12, 0x97, 0xfc,
-            0x6e, 0xbe, 0xc7, 0xe1
+            0xd0, 0xd8, 0xae, 0xdf, 0x8f, 0x35, 0x6d, 0x45, 0xbb, 0x2c, 0x27, 0x70, 0x5d, 0xc6,
+            0x2b, 0xbb, 0x52, 0x1c, 0x2e, 0x25, 0x5e, 0x81, 0xc8, 0xa8, 0xae, 0x8e, 0xb5, 0x4e,
+            0x5d, 0x55, 0x00, 0x14
         ]
     );
     #[cfg(feature = "transaction-gc-offset-moving")]
     assert_eq!(
         e.digest,
         [
-            0x41, 0xc5, 0xa1, 0xc1, 0xe5, 0x8a, 0x1f, 0xce, 0xf3, 0x9c, 0x6c, 0xa5, 0xa0, 0xb7,
-            0x66, 0xaa, 0x52, 0xfe, 0xaf, 0x5f, 0x0d, 0x90, 0x9c, 0x5a, 0x15, 0xd0, 0x8a, 0x61,
-            0xca, 0xbd, 0x18, 0x7f
+            0x62, 0x71, 0x5a, 0xe0, 0xfd, 0x98, 0xa0, 0xc9, 0xbb, 0x55, 0x87, 0x08, 0x21, 0xc2,
+            0x56, 0x11, 0x60, 0xd0, 0xf2, 0x75, 0x5d, 0xf2, 0x4d, 0xf1, 0x78, 0x0f, 0xfd, 0xf6,
+            0xcc, 0xf9, 0x48, 0x31
         ]
     );
     assert!(accumulate(vec![]).verify(&e).is_ok());
@@ -274,6 +273,10 @@ fn normalized_keys_reject_duplicate_versions_cuts_and_floor_scopes() {
             ControlPayload::Cut(c) => c.application_commits += 1,
             ControlPayload::Floors(f) => f.next_object_id += 1,
             ControlPayload::CaptureContract(_) => unreachable!("fixture has no capture contract"),
+            #[cfg(feature = "transaction-address-offset")]
+            ControlPayload::ChainMember(_) => unreachable!("fixture has no chain member"),
+            #[cfg(feature = "transaction-address-offset")]
+            ControlPayload::ChainMember(_) => unreachable!("fixture has no chain member payloads"),
             _ => {}
         }
         let mut acc = accumulate(core::mem::take(&mut records));
@@ -325,6 +328,8 @@ fn digest_covers_semantic_payloads_counts_and_all_envelope_identity() {
             ControlPayload::Cut(c) => c.application_commits += 1,
             ControlPayload::Floors(f) => f.next_object_id += 1,
             ControlPayload::CaptureContract(_) => unreachable!("fixture has no capture contract"),
+            #[cfg(feature = "transaction-address-offset")]
+            ControlPayload::ChainMember(_) => unreachable!("fixture has no chain member payloads"),
             #[cfg(feature = "transaction-gc-offset-moving")]
             ControlPayload::Move(_)
             | ControlPayload::PhysicalRoot(_)
@@ -738,10 +743,9 @@ fn capture_contract_is_singleton_and_digest_binds_both_data_namespaces() {
     let mut acc = ControlBatchAccumulator::new(id()).unwrap();
     acc.push(carrier.clone()).unwrap();
     let (envelope, _) = acc.finish().unwrap();
-    #[cfg(not(feature = "transaction-gc-offset-moving"))]
-    assert_eq!(envelope.counts, [0, 0, 0, 0, 0, 0, 1]);
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    assert_eq!(envelope.counts, [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
+    let mut expected_counts = [0; CONTROL_CLASS_COUNT];
+    expected_counts[6] = 1;
+    assert_eq!(envelope.counts, expected_counts);
     for object in [true, false] {
         let mut c = capture_contract();
         if let CapturedStreamState::GenesisRetained {
@@ -900,9 +904,9 @@ fn every_closed_resume_binds_both_data_floors_in_wire_and_closure() {
 fn selected_format_rejects_v3_envelopes_and_carriers_without_fallback() {
     let mut c = carriers()[0].encode().unwrap();
     let expected_carrier = if cfg!(feature = "transaction-gc-offset-moving") {
-        b"GCCR0007"
+        b"GCCR0009"
     } else if cfg!(feature = "transaction-address-offset") {
-        b"GCCR0005"
+        b"GCCR0008"
     } else {
         b"GCCR0004"
     };
@@ -912,9 +916,9 @@ fn selected_format_rejects_v3_envelopes_and_carriers_without_fallback() {
     let (e, _) = accumulate(carriers()).finish().unwrap();
     let mut bytes = e.encode().unwrap();
     let expected_seal = if cfg!(feature = "transaction-gc-offset-moving") {
-        b"GCSL0007"
+        b"GCSL0009"
     } else if cfg!(feature = "transaction-address-offset") {
-        b"GCSL0005"
+        b"GCSL0008"
     } else {
         b"GCSL0004"
     };

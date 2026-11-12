@@ -190,7 +190,11 @@ fn gc_copy_backend_unpublished_tail_at_former_encoded_cap() {
     // 24 outer bytes + 32 object header + 3274 * 20 scalar bytes = 65536.
     let location = publish_object(&mut log, 1, 3274);
     let source = log.describe_gc_object_source(location).unwrap();
-    assert_eq!(source.len as usize, 65536);
+    #[cfg(feature = "transaction-address-offset")]
+    let immutable_len = 65536 + direct_chain_format::AUX_IMMUTABLE_BYTES;
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let immutable_len = 65536;
+    assert_eq!(source.len as usize, immutable_len);
     assert!(
         log.describe_gc_object_source(PersistentRecoveredRecordLocation {
             record_len: location.record_len + 1,
@@ -708,8 +712,14 @@ fn gc_copy_backend_late_source_crc_failure_never_allocates_destination() {
     let mut log = TxDurableLog::create_file_backed(&path, 64).unwrap();
     let location = publish_object(&mut log, 1, 6554);
     let source = log.describe_gc_object_source(location).unwrap();
-    let last =
-        source.block as usize * BLOCK_SIZE + source.offset as usize + source.len as usize - 1;
+    // Corrupt the last application byte. The native immutable suffix has its
+    // own envelope checks, which must stay valid to reach the full-body CRC
+    // failure asserted below after the final bounded read.
+    let last = source.block as usize * BLOCK_SIZE
+        + source.offset as usize
+        + core::mem::size_of::<crate::runtime::vm::TxDataRecordHeader>()
+        + location.record_len as usize
+        - 1;
     let mut image = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
     let byte = image.read(last, 1).unwrap()[0] ^ 0x80;
     image.write(last, &[byte]).unwrap();
@@ -911,10 +921,29 @@ fn gc_copy_backend_crossblock_fixed_prefix_requires_both_generations_before_proo
         )
         .unwrap();
     let bytes = crate::runtime::transaction::persist::encode_data_record(&persisted[0]).unwrap();
+    #[cfg(feature = "transaction-address-offset")]
+    let allocation = direct_chain_format::encode_version_record(
+        bytes,
+        direct_chain_format::VersionMetadata {
+            predecessor: 0,
+            timestamp: 1,
+            publication: crate::runtime::transaction::direct_chain::DirectPublicationKey {
+                stream: 7,
+                transaction: 1,
+            },
+        },
+    )
+    .unwrap();
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let allocation = bytes;
+    #[cfg(feature = "transaction-address-offset")]
+    let bytes = &allocation[..allocation.len() - 8];
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let bytes = allocation.as_slice();
     let offset = BLOCK_SIZE - 24; // Outer header ends at the block boundary.
     let absolute = chunk as usize * BLOCK_SIZE + offset;
-    image.write(absolute, &bytes).unwrap();
-    image.flush(absolute, bytes.len()).unwrap();
+    image.write(absolute, &allocation).unwrap();
+    image.flush(absolute, allocation.len()).unwrap();
     image.fence().unwrap();
     let incarnation = image.storage_incarnation().unwrap();
     let reference = GcObjectRecordRef {
@@ -945,7 +974,24 @@ fn gc_copy_backend_crossblock_fixed_prefix_requires_both_generations_before_proo
     let third = validation.step(&view, 56, 1).unwrap();
     assert_eq!(third.bytes, 24); // Range stops at the same physical boundary.
     assert!(!third.done);
-    assert!(validation.step(&view, 56, 1).unwrap().done);
+    let mut progress = validation.step(&view, 56, 1).unwrap();
+    #[cfg(not(feature = "transaction-address-offset"))]
+    assert!(progress.done);
+    #[cfg(feature = "transaction-address-offset")]
+    assert!(
+        !progress.done,
+        "the immutable chain auxiliary frame remains to be validated"
+    );
+    let mut increments = 0;
+    while !progress.done {
+        progress = validation.step(&view, 56, 1).unwrap();
+        assert!(progress.bytes <= 56 && progress.blocks <= 1);
+        increments += 1;
+        assert!(
+            increments <= 4,
+            "small immutable fixture must complete in bounded increments"
+        );
+    }
     assert_eq!(validation.finish().unwrap().kind(), 6);
     // Corrupt only the second span's generation. The prefix bytes and CRC are
     // unchanged, but the next validation must never yield a verified token.

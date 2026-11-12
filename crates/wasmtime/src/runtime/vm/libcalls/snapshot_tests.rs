@@ -174,20 +174,29 @@ fn mvcc_compiled_global_snapshot_alias_follows_persistent_object_point_updates()
             TGlobalIndex::from_u32(1),
             transaction_any_type(),
         )?;
-        assert_ne!(
+        assert_eq!(
             before, after,
-            "the live alias must be rewritten to the new record"
+            "an unchanged global alias retains its physical word across point updates"
         );
         assert_eq!(read.call(&mut store, ())?, value);
         let GlobalSnapshot::TxnRef(current) = after else {
             bail!("live global alias is not a transaction word")
         };
+        let materialized = materialize_transaction_table_snapshot(
+            store.as_context_mut().0.store_opaque_mut(),
+            table_history,
+        )?;
+        let TableElementSnapshot::TxnRef(materialized) = materialized else {
+            bail!("materialized table alias is not a transaction word")
+        };
         assert_eq!(
-            materialize_transaction_table_snapshot(
+            transaction_identity::transaction_ref_eq(
                 store.as_context_mut().0.store_opaque_mut(),
-                table_history
+                current,
+                materialized,
             )?,
-            TableElementSnapshot::TxnRef(current)
+            1,
+            "old global and freshly materialized table words retain one identity"
         );
     }
     Ok(())
@@ -216,7 +225,9 @@ fn mvcc_grown_table_slots_use_committed_destinations_before_mapping_install() ->
         (tglobal.set $root (tstruct.new $N (i32.const 10))))
       (tfunc (export "grow-update") (param $v i32)
         (tstruct.set $N 0 (tref.cast_write (tglobal.get $root)) (local.get $v))
-        (drop (ttable.grow $table (tglobal.get $root) (i32.const 1)))))"#,
+        (drop (ttable.grow $table (tglobal.get $root) (i32.const 1))))
+      (tfunc (export "read-slot") (param i32) (result i32)
+        (tstruct.get $N 0 (tref.cast_read (ttable.get $table (local.get 0))))))"#,
     )?;
     let directory = tempfile::tempdir()?;
     let mut store = Store::new(&engine, ());
@@ -241,6 +252,7 @@ fn mvcc_grown_table_slots_use_committed_destinations_before_mapping_install() ->
         .get_transactional_table(&mut store, "table")
         .unwrap();
     let update = instance.get_typed_func::<i32, ()>(&mut store, "grow-update")?;
+    let read_slot = instance.get_typed_func::<i32, i32>(&mut store, "read-slot")?;
     let mut previous = None;
     for (index, value) in [23, 31, 47].into_iter().enumerate() {
         update.call(&mut store, value)?;
@@ -248,17 +260,30 @@ fn mvcc_grown_table_slots_use_committed_destinations_before_mapping_install() ->
             panic!("transaction root required")
         };
         let expected = root.object_raw(store.as_context_mut().0).unwrap();
-        assert!(previous.is_none_or(|old| old != expected));
+        assert!(
+            previous.is_none_or(|old| old == expected),
+            "unchanged root word"
+        );
         previous = Some(expected);
         assert_eq!(table.size(&store), (index + 1) as u64);
         for slot in 0..=index {
             let Val::TransactionRef(element) = table.get(&mut store, slot as u64).unwrap() else {
                 panic!("transaction table element required")
             };
+            let raw = element.object_raw(store.as_context_mut().0).unwrap();
             assert_eq!(
-                element.object_raw(store.as_context_mut().0),
-                Some(expected),
-                "host reads must observe the committed destination, including newly grown slots"
+                transaction_identity::transaction_ref_eq(
+                    store.as_context_mut().0.store_opaque_mut(),
+                    raw,
+                    expected,
+                )?,
+                1,
+                "every table slot has the root identity"
+            );
+            assert_eq!(
+                read_slot.call(&mut store, slot as i32)?,
+                value,
+                "old and newly grown table slots must read the latest physical version"
             );
         }
     }

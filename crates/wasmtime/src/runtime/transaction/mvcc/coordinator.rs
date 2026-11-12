@@ -3,6 +3,8 @@ use super::{CommitRecord, CommitState};
 use crate::prelude::*;
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
+#[cfg(feature = "transaction-address-offset")]
+use std::sync::Condvar;
 use std::sync::{Mutex, MutexGuard};
 
 /// Shared lifecycle state for MVCC visibility and persistent GC.
@@ -20,6 +22,14 @@ struct CoordinatorState {
     #[cfg(test)]
     fail_finish_snapshot_once: bool,
     pending_commits: usize,
+    #[cfg(feature = "transaction-address-offset")]
+    reserved_timestamp: Option<CommitTimestamp>,
+    #[cfg(feature = "transaction-address-offset")]
+    recovery_required: bool,
+    #[cfg(all(test, feature = "transaction-address-offset"))]
+    reservation_waiting: Option<std::sync::mpsc::Sender<()>>,
+    #[cfg(all(test, feature = "transaction-address-offset"))]
+    fail_publish_once: bool,
     #[cfg(test)]
     pending_commits_registered: usize,
     #[cfg(test)]
@@ -28,6 +38,17 @@ struct CoordinatorState {
     pending_commits_aborted: usize,
     gc_active: bool,
     gc_barrier_generation: u64,
+}
+
+impl CoordinatorState {
+    fn check_admission(&self) -> Result<()> {
+        #[cfg(feature = "transaction-address-offset")]
+        ensure!(
+            !self.recovery_required,
+            "MVCC publication recovery required"
+        );
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -48,9 +69,65 @@ pub(super) struct MvccGcBarrierEpoch {
 #[derive(Debug, Default)]
 pub(crate) struct MvccCoordinator {
     state: Arc<Mutex<CoordinatorState>>,
+    #[cfg(feature = "transaction-address-offset")]
+    reservation_released: Arc<Condvar>,
+}
+
+/// Retains coordinator exclusion from quiescence validation through the final
+/// recovery swap. Dropping it before installation changes no clock or latch.
+#[cfg(feature = "transaction-address-offset")]
+#[derive(Debug)]
+pub(super) struct PreparedRecoveredCoordinatorInstall<'a> {
+    state: MutexGuard<'a, CoordinatorState>,
+    floor: CommitTimestamp,
+}
+
+#[cfg(feature = "transaction-address-offset")]
+impl PreparedRecoveredCoordinatorInstall<'_> {
+    pub(super) fn install(mut self) {
+        // The caller has detached every old RAM history under domain exclusion
+        // and installed recovered current values under outer recovery admission.
+        // Old application snapshots and reservations were excluded in prepare.
+        self.state.visible_timestamp = self.floor;
+        self.state.baseline_timestamp = self.floor;
+        self.state.recovery_required = false;
+    }
 }
 
 impl MvccCoordinator {
+    #[cfg(feature = "transaction-address-offset")]
+    pub(super) fn prepare_recovered_install(
+        &self,
+        floor: CommitTimestamp,
+    ) -> Result<PreparedRecoveredCoordinatorInstall<'_>> {
+        ensure!(floor != u64::MAX, "MVCC commit timestamp overflow");
+        let state = self.lock()?;
+        ensure!(!state.gc_active, "persistent GC is active");
+        ensure!(state.pending_commits == 0, "MVCC commits are pending");
+        ensure!(
+            state.active_snapshots.is_empty(),
+            "MVCC snapshots are active"
+        );
+        ensure!(
+            state.reserved_timestamp.is_none(),
+            "MVCC timestamp is reserved"
+        );
+        Ok(PreparedRecoveredCoordinatorInstall { state, floor })
+    }
+
+    /// Cancel publication admission without deciding or releasing any pending
+    /// owner. The caller must retain uncertain registrations and their permits.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn quarantine_publication_waiters(&self) -> Result<()> {
+        // Poison must not leave sleepers stranded. Keep the mutex poisoned so
+        // ordinary operations still fail, but latch cancellation and notify.
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        state.recovery_required = true;
+        drop(state);
+        self.reservation_released.notify_all();
+        Ok(())
+    }
+
     /// Returns the timestamp assigned to values without an allocated chain.
     pub(crate) fn baseline_timestamp(&self) -> Result<CommitTimestamp> {
         Ok(self.lock()?.baseline_timestamp)
@@ -61,9 +138,36 @@ impl MvccCoordinator {
         Ok(self.lock()?.visible_timestamp)
     }
 
+    /// Restores the durable timestamp floor before recovery reopens admission.
+    ///
+    /// The caller must reconstruct retained decisions/history and preserve any
+    /// retained E cuts separately. This only raises the admission and unchained
+    /// baseline timestamps; it neither resets an epoch nor translates history.
+    /// Only validated recovery may call this to reopen a quarantined runtime.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn restore_timestamp_floor(&self, durable_max: CommitTimestamp) -> Result<()> {
+        ensure!(durable_max != u64::MAX, "MVCC commit timestamp overflow");
+        let mut state = self.lock()?;
+        ensure!(!state.gc_active, "persistent GC is active");
+        ensure!(state.pending_commits == 0, "MVCC commits are pending");
+        ensure!(
+            state.active_snapshots.is_empty(),
+            "MVCC snapshots are active"
+        );
+        ensure!(
+            state.reserved_timestamp.is_none(),
+            "MVCC timestamp is reserved"
+        );
+        state.visible_timestamp = state.visible_timestamp.max(durable_max);
+        state.baseline_timestamp = state.baseline_timestamp.max(durable_max);
+        state.recovery_required = false;
+        Ok(())
+    }
+
     /// Registers a snapshot of the currently visible timestamp.
     pub(crate) fn begin_snapshot(&self) -> Result<SnapshotRegistration> {
         let mut state = self.lock()?;
+        state.check_admission()?;
         ensure!(!state.gc_active, "persistent GC is active");
 
         let timestamp = state.visible_timestamp;
@@ -84,6 +188,7 @@ impl MvccCoordinator {
         commit: Arc<CommitRecord>,
     ) -> Result<PendingCommitRegistration> {
         let mut state = self.lock()?;
+        state.check_admission()?;
         ensure!(!state.gc_active, "persistent GC is active");
         state.pending_commits += 1;
         #[cfg(test)]
@@ -93,12 +198,17 @@ impl MvccCoordinator {
         Ok(PendingCommitRegistration {
             commit,
             state: Some(self.state.clone()),
+            #[cfg(feature = "transaction-address-offset")]
+            reservation_released: self.reservation_released.clone(),
+            #[cfg(feature = "transaction-address-offset")]
+            reserved_timestamp: None,
         })
     }
 
     /// Begins a persistent-GC interval once no MVCC work remains active.
     pub(crate) fn begin_gc_barrier(&self) -> Result<MvccGcBarrierPermit> {
         let mut state = self.lock()?;
+        state.check_admission()?;
         ensure!(!state.gc_active, "persistent GC is already active");
         ensure!(
             state.active_snapshots.is_empty(),
@@ -258,7 +368,9 @@ fn gc_metadata(state: &CoordinatorState) -> MvccGcMetadata {
         oldest_active_snapshot: state.active_snapshots.keys().next().copied(),
         visible_timestamp: state.visible_timestamp,
         baseline_timestamp: state.baseline_timestamp,
-        quiescent: state.active_snapshots.is_empty() && state.pending_commits == 0,
+        quiescent: state.active_snapshots.is_empty()
+            && state.pending_commits == 0
+            && state.check_admission().is_ok(),
     }
 }
 
@@ -322,29 +434,72 @@ impl Drop for SnapshotRegistration {
 pub(crate) struct PendingCommitRegistration {
     commit: Arc<CommitRecord>,
     state: Option<Arc<Mutex<CoordinatorState>>>,
+    #[cfg(feature = "transaction-address-offset")]
+    reservation_released: Arc<Condvar>,
+    #[cfg(feature = "transaction-address-offset")]
+    reserved_timestamp: Option<CommitTimestamp>,
 }
 
 impl PendingCommitRegistration {
-    /// Makes the pending record visible at the next consecutive timestamp.
-    pub(crate) fn publish(&mut self) -> Result<CommitTimestamp> {
-        let state = self
-            .state
-            .as_ref()
-            .expect("pending commit registration must be active");
-        let mut state = state
-            .lock()
-            .map_err(|_| crate::format_err!("MVCC coordinator lock is poisoned"))?;
+    /// Reserves the timestamp to bind into the durable decision seal.
+    ///
+    /// This leaves both the record and snapshot watermark unchanged. Repeated
+    /// calls retain the same reservation, including after a publication error.
+    /// Other reservations and publications wait until this registration is
+    /// published, explicitly aborted, or dropped. Waiting releases the
+    /// coordinator mutex; no coordinator lock survives this call. Callers must
+    /// not hold storage/domain locks needed by the current reservation owner.
+    /// An uncertain durable seal must retain this registration for recovery,
+    /// rather than cancel its reservation by ordinary abort or drop.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn reserve_timestamp(&mut self) -> Result<CommitTimestamp> {
+        let mut state = self.lock_for_publication()?;
         ensure!(
             matches!(self.commit.state(), CommitState::Pending),
             "commit record is no longer pending"
         );
-        let timestamp = state
-            .visible_timestamp
-            .checked_add(1)
-            .filter(|timestamp| *timestamp != u64::MAX)
-            .ok_or_else(|| crate::format_err!("MVCC commit timestamp overflow"))?;
+        let timestamp = match self.reserved_timestamp {
+            Some(timestamp) => return Ok(timestamp),
+            None => next_timestamp(&state)?,
+        };
+        debug_assert!(state.reserved_timestamp.is_none());
+        state.reserved_timestamp = Some(timestamp);
+        drop(state);
+        self.reserved_timestamp = Some(timestamp);
+        Ok(timestamp)
+    }
+
+    /// Makes the pending record visible at its reserved timestamp, or assigns
+    /// the next consecutive timestamp if no reservation was made.
+    ///
+    /// In offset builds every publication, including nonobject-only commits,
+    /// waits for another registration's outstanding reservation. Callers must
+    /// not hold storage/domain locks needed by that reservation's owner.
+    pub(crate) fn publish(&mut self) -> Result<CommitTimestamp> {
+        let mut state = self.lock_for_publication()?;
+        ensure!(
+            matches!(self.commit.state(), CommitState::Pending),
+            "commit record is no longer pending"
+        );
+        #[cfg(feature = "transaction-address-offset")]
+        let timestamp = match self.reserved_timestamp {
+            Some(timestamp) => timestamp,
+            None => next_timestamp(&state)?,
+        };
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let timestamp = next_timestamp(&state)?;
+        #[cfg(all(test, feature = "transaction-address-offset"))]
+        if core::mem::take(&mut state.fail_publish_once) {
+            bail!("injected commit publication failure");
+        }
         self.commit.commit(timestamp)?;
         state.visible_timestamp = timestamp;
+        #[cfg(feature = "transaction-address-offset")]
+        if self.reserved_timestamp.is_some() {
+            debug_assert_eq!(state.reserved_timestamp, self.reserved_timestamp);
+            state.reserved_timestamp = None;
+            self.reservation_released.notify_all();
+        }
         state.pending_commits -= 1;
         #[cfg(test)]
         {
@@ -352,19 +507,62 @@ impl PendingCommitRegistration {
         }
         drop(state);
         self.state = None;
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            self.reserved_timestamp = None;
+        }
         Ok(timestamp)
     }
 
-    /// Aborts the pending record and unregisters this pending commit.
+    fn lock_for_publication(&self) -> Result<MutexGuard<'_, CoordinatorState>> {
+        let state = self
+            .state
+            .as_ref()
+            .context("pending commit registration is no longer active")?;
+        let state = state
+            .lock()
+            .map_err(|_| crate::format_err!("MVCC coordinator lock is poisoned"))?;
+        #[cfg(feature = "transaction-address-offset")]
+        let state = {
+            let mut state = state;
+            loop {
+                state.check_admission()?;
+                if state.reserved_timestamp.is_none()
+                    || state.reserved_timestamp == self.reserved_timestamp
+                {
+                    break;
+                }
+                #[cfg(test)]
+                if let Some(waiting) = state.reservation_waiting.take() {
+                    let _ = waiting.send(());
+                }
+                state = self
+                    .reservation_released
+                    .wait(state)
+                    .map_err(|_| crate::format_err!("MVCC coordinator lock is poisoned"))?;
+            }
+            state
+        };
+        Ok(state)
+    }
+
+    /// Aborts the pending record and unregisters this pending commit. An offset
+    /// timestamp reservation is cancelled only after the record is aborted.
     pub(crate) fn abort(&mut self) -> Result<()> {
         let state = self
             .state
             .as_ref()
-            .expect("pending commit registration must be active");
+            .context("pending commit registration is no longer active")?;
         let mut state = state
             .lock()
             .map_err(|_| crate::format_err!("MVCC coordinator lock is poisoned"))?;
         self.commit.abort()?;
+        #[cfg(feature = "transaction-address-offset")]
+        if self.reserved_timestamp.is_some() {
+            debug_assert_eq!(state.reserved_timestamp, self.reserved_timestamp);
+            state.reserved_timestamp = None;
+            self.reservation_released.notify_all();
+        }
         state.pending_commits -= 1;
         #[cfg(test)]
         {
@@ -372,6 +570,10 @@ impl PendingCommitRegistration {
         }
         drop(state);
         self.state = None;
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            self.reserved_timestamp = None;
+        }
         Ok(())
     }
 }
@@ -391,8 +593,21 @@ impl Drop for PendingCommitRegistration {
                 state.pending_commits_aborted += 1;
             }
         }
+        #[cfg(feature = "transaction-address-offset")]
+        if self.reserved_timestamp.take().is_some() {
+            state.reserved_timestamp = None;
+            self.reservation_released.notify_all();
+        }
         state.pending_commits -= 1;
     }
+}
+
+fn next_timestamp(state: &CoordinatorState) -> Result<CommitTimestamp> {
+    state
+        .visible_timestamp
+        .checked_add(1)
+        .filter(|timestamp| *timestamp != u64::MAX)
+        .ok_or_else(|| crate::format_err!("MVCC commit timestamp overflow"))
 }
 
 /// Keeps the persistent-GC begin barrier active for its lifetime.
@@ -552,6 +767,8 @@ mod tests {
         let coordinator = MvccCoordinator::default();
         let commit = Arc::new(CommitRecord::pending());
         let mut prepared = coordinator.register_pending_commit(commit.clone()).unwrap();
+        #[cfg(feature = "transaction-address-offset")]
+        prepared.reserve_timestamp().unwrap();
         commit.commit(1).unwrap();
 
         assert_eq!(
@@ -560,7 +777,14 @@ mod tests {
         );
         assert!(prepared.state.is_some());
         assert_eq!(commit.state(), CommitState::Committed(1));
+        #[cfg(feature = "transaction-address-offset")]
+        assert_eq!(
+            coordinator.state.lock().unwrap().reserved_timestamp,
+            Some(1)
+        );
         drop(prepared);
+        #[cfg(feature = "transaction-address-offset")]
+        assert_eq!(coordinator.state.lock().unwrap().reserved_timestamp, None);
         coordinator.begin_gc_barrier().unwrap();
         assert_eq!(
             coordinator.commit_lifecycle_counts_for_test().unwrap(),
@@ -583,5 +807,396 @@ mod tests {
 
         drop(pending);
         assert_eq!(commit.state(), CommitState::Pending);
+    }
+
+    #[test]
+    fn repeated_terminal_calls_do_not_unregister_twice() {
+        let coordinator = MvccCoordinator::default();
+        let mut published = coordinator
+            .register_pending_commit(Arc::new(CommitRecord::pending()))
+            .unwrap();
+        assert_eq!(published.publish().unwrap(), 1);
+        assert!(published.publish().is_err());
+        assert!(published.abort().is_err());
+        drop(published);
+
+        let mut aborted = coordinator
+            .register_pending_commit(Arc::new(CommitRecord::pending()))
+            .unwrap();
+        aborted.abort().unwrap();
+        assert!(aborted.abort().is_err());
+        assert!(aborted.publish().is_err());
+        drop(aborted);
+
+        assert_eq!(
+            coordinator.commit_lifecycle_counts_for_test().unwrap(),
+            (2, 1, 1)
+        );
+        assert!(coordinator.metadata().unwrap().quiescent);
+        coordinator.begin_gc_barrier().unwrap();
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    mod offset_reservations {
+        use super::*;
+        use std::sync::mpsc::{self, TryRecvError};
+        use std::time::Duration;
+
+        #[test]
+        fn quarantine_wakes_waiting_reservations_and_publications_with_owner_retained() {
+            for reserves in [false, true] {
+                let coordinator = MvccCoordinator::default();
+                let first_record = Arc::new(CommitRecord::pending());
+                let mut first = coordinator
+                    .register_pending_commit(first_record.clone())
+                    .unwrap();
+                assert_eq!(first.reserve_timestamp().unwrap(), 1);
+                let snapshot = coordinator.begin_snapshot().unwrap();
+                let second_record = Arc::new(CommitRecord::pending());
+                let mut second = coordinator
+                    .register_pending_commit(second_record.clone())
+                    .unwrap();
+                let (waiting_tx, waiting_rx) = mpsc::channel();
+                coordinator.state.lock().unwrap().reservation_waiting = Some(waiting_tx);
+                let (done_tx, done_rx) = mpsc::channel();
+                let worker = std::thread::spawn(move || {
+                    let error = if reserves {
+                        second.reserve_timestamp()
+                    } else {
+                        second.publish()
+                    }
+                    .unwrap_err();
+                    // The cancelled waiter owns no uncertain reservation and
+                    // must still be able to perform ordinary abort cleanup.
+                    second.abort().unwrap();
+                    done_tx.send(error.to_string()).unwrap();
+                });
+                waiting_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+                // The signal was sent under the coordinator mutex immediately
+                // before wait. Quarantine taking that mutex proves the second
+                // registration has actually entered the condition-variable wait.
+                coordinator.quarantine_publication_waiters().unwrap();
+                coordinator.quarantine_publication_waiters().unwrap();
+                let error = done_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+                worker.join().unwrap();
+                assert!(error.contains("recovery required"), "{error}");
+                assert_eq!(first_record.state(), CommitState::Pending);
+                assert_eq!(second_record.state(), CommitState::Aborted);
+                assert_eq!(coordinator.visible_timestamp().unwrap(), 0);
+                {
+                    let state = coordinator.state.lock().unwrap();
+                    assert_eq!(state.reserved_timestamp, Some(1));
+                    assert_eq!(state.pending_commits, 1);
+                }
+                assert!(first.reserve_timestamp().is_err());
+                assert!(first.publish().is_err());
+                assert!(coordinator.begin_snapshot().is_err());
+                assert!(coordinator.begin_gc_barrier().is_err());
+                assert!(
+                    coordinator
+                        .register_pending_commit(Arc::new(CommitRecord::pending()))
+                        .is_err()
+                );
+                assert!(coordinator.restore_timestamp_floor(9).is_err());
+
+                // Simulate validated recovery settling this retained decision.
+                // Ordinary owner cleanup alone must not clear quarantine.
+                first.abort().unwrap();
+                assert!(coordinator.begin_snapshot().is_err());
+                assert!(coordinator.restore_timestamp_floor(9).is_err());
+                snapshot.finish().unwrap();
+                assert!(coordinator.restore_timestamp_floor(u64::MAX).is_err());
+                assert!(coordinator.begin_snapshot().is_err());
+                coordinator.restore_timestamp_floor(9).unwrap();
+                let recovered = coordinator.begin_snapshot().unwrap();
+                assert_eq!(recovered.timestamp(), 9);
+                recovered.finish().unwrap();
+                let mut next = coordinator
+                    .register_pending_commit(Arc::new(CommitRecord::pending()))
+                    .unwrap();
+                assert_eq!(next.publish().unwrap(), 10);
+            }
+        }
+
+        #[test]
+        fn reservation_is_invisible_and_publication_retry_keeps_exact_timestamp() {
+            let coordinator = MvccCoordinator::default();
+            let commit = Arc::new(CommitRecord::pending());
+            let mut pending = coordinator.register_pending_commit(commit.clone()).unwrap();
+
+            assert_eq!(pending.reserve_timestamp().unwrap(), 1);
+            assert_eq!(pending.reserve_timestamp().unwrap(), 1);
+            assert_eq!(commit.state(), CommitState::Pending);
+            assert_eq!(coordinator.visible_timestamp().unwrap(), 0);
+            assert_eq!(coordinator.baseline_timestamp().unwrap(), 0);
+            let snapshot = coordinator.begin_snapshot().unwrap();
+            assert_eq!(snapshot.timestamp(), 0);
+
+            coordinator.state.lock().unwrap().fail_publish_once = true;
+            assert_eq!(
+                pending.publish().unwrap_err().to_string(),
+                "injected commit publication failure"
+            );
+            assert_eq!(pending.reserve_timestamp().unwrap(), 1);
+            assert_eq!(
+                coordinator.state.lock().unwrap().reserved_timestamp,
+                Some(1)
+            );
+            assert_eq!(coordinator.visible_timestamp().unwrap(), 0);
+            assert_eq!(commit.state(), CommitState::Pending);
+            assert_eq!(
+                coordinator.commit_lifecycle_counts_for_test().unwrap(),
+                (1, 0, 0)
+            );
+
+            assert_eq!(pending.publish().unwrap(), 1);
+            assert_eq!(commit.state(), CommitState::Committed(1));
+            assert_eq!(snapshot.timestamp(), 0);
+            assert_eq!(coordinator.visible_timestamp().unwrap(), 1);
+            assert!(pending.reserve_timestamp().is_err());
+            assert!(pending.publish().is_err());
+            assert!(pending.abort().is_err());
+            drop(pending);
+            snapshot.finish().unwrap();
+            assert_eq!(coordinator.state.lock().unwrap().reserved_timestamp, None);
+            assert_eq!(
+                coordinator.commit_lifecycle_counts_for_test().unwrap(),
+                (1, 1, 0)
+            );
+            coordinator.begin_gc_barrier().unwrap();
+        }
+
+        #[derive(Clone, Copy)]
+        enum Release {
+            Publish,
+            Abort,
+            Drop,
+        }
+
+        /// The notification is sent under the coordinator mutex immediately
+        /// before waiting. Taking a snapshot after receiving it also proves
+        /// that the waiter released that mutex, without a scheduling sleep.
+        fn competing_commit_waits(release: Release, second_reserves: bool) {
+            let coordinator = MvccCoordinator::default();
+            let first_record = Arc::new(CommitRecord::pending());
+            let mut first = coordinator
+                .register_pending_commit(first_record.clone())
+                .unwrap();
+            assert_eq!(first.reserve_timestamp().unwrap(), 1);
+            let second_record = Arc::new(CommitRecord::pending());
+            let mut second = coordinator
+                .register_pending_commit(second_record.clone())
+                .unwrap();
+
+            let (waiting_tx, waiting_rx) = mpsc::channel();
+            coordinator.state.lock().unwrap().reservation_waiting = Some(waiting_tx);
+            let (reserved_tx, reserved_rx) = mpsc::channel();
+            let (publish_tx, publish_rx) = mpsc::channel();
+            let (done_tx, done_rx) = mpsc::channel();
+            let worker = std::thread::spawn(move || {
+                if second_reserves {
+                    let timestamp = second.reserve_timestamp().unwrap();
+                    reserved_tx.send(timestamp).unwrap();
+                    publish_rx.recv().unwrap();
+                }
+                done_tx.send(second.publish().unwrap()).unwrap();
+            });
+
+            waiting_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            let old_snapshot = coordinator.begin_snapshot().unwrap();
+            assert_eq!(old_snapshot.timestamp(), 0);
+            assert_eq!(coordinator.visible_timestamp().unwrap(), 0);
+            assert_eq!(first_record.state(), CommitState::Pending);
+            assert_eq!(second_record.state(), CommitState::Pending);
+            assert_eq!(coordinator.state.lock().unwrap().pending_commits, 2);
+            assert!(matches!(done_rx.try_recv(), Err(TryRecvError::Empty)));
+            assert!(matches!(reserved_rx.try_recv(), Err(TryRecvError::Empty)));
+
+            let first_visible = match release {
+                Release::Publish => {
+                    assert_eq!(first.publish().unwrap(), 1);
+                    assert_eq!(first_record.state(), CommitState::Committed(1));
+                    1
+                }
+                Release::Abort => {
+                    first.abort().unwrap();
+                    assert_eq!(first_record.state(), CommitState::Aborted);
+                    assert!(first.abort().is_err());
+                    assert!(first.publish().is_err());
+                    assert!(first.reserve_timestamp().is_err());
+                    0
+                }
+                Release::Drop => 0,
+            };
+            drop(first);
+            if matches!(release, Release::Drop) {
+                assert_eq!(first_record.state(), CommitState::Aborted);
+            }
+
+            if second_reserves {
+                assert_eq!(
+                    reserved_rx.recv_timeout(Duration::from_secs(10)).unwrap(),
+                    first_visible + 1
+                );
+                // The second writer has a timestamp for its seal, but has not
+                // been allowed to publish its runtime outcome or watermark.
+                assert_eq!(second_record.state(), CommitState::Pending);
+                assert_eq!(coordinator.visible_timestamp().unwrap(), first_visible);
+                let snapshot = coordinator.begin_snapshot().unwrap();
+                assert_eq!(snapshot.timestamp(), first_visible);
+                snapshot.finish().unwrap();
+                assert!(matches!(done_rx.try_recv(), Err(TryRecvError::Empty)));
+                publish_tx.send(()).unwrap();
+            }
+
+            let timestamp = done_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            worker.join().unwrap();
+            assert_eq!(timestamp, first_visible + 1);
+            assert_eq!(second_record.state(), CommitState::Committed(timestamp));
+            assert_eq!(coordinator.visible_timestamp().unwrap(), timestamp);
+            assert_eq!(old_snapshot.timestamp(), 0);
+            old_snapshot.finish().unwrap();
+            assert_eq!(coordinator.state.lock().unwrap().reserved_timestamp, None);
+            let expected = if matches!(release, Release::Publish) {
+                (2, 2, 0)
+            } else {
+                (2, 1, 1)
+            };
+            assert_eq!(
+                coordinator.commit_lifecycle_counts_for_test().unwrap(),
+                expected
+            );
+            assert!(coordinator.metadata().unwrap().quiescent);
+            coordinator.begin_gc_barrier().unwrap();
+        }
+
+        #[test]
+        fn publication_without_reservation_waits_for_reserved_commit() {
+            competing_commit_waits(Release::Publish, false);
+        }
+
+        #[test]
+        fn publication_without_reservation_waits_for_reserved_abort() {
+            competing_commit_waits(Release::Abort, false);
+        }
+
+        #[test]
+        fn dropping_reservation_wakes_unreserved_publication() {
+            competing_commit_waits(Release::Drop, false);
+        }
+
+        #[test]
+        fn competing_reservations_wait_then_seal_before_publication() {
+            for release in [Release::Publish, Release::Abort, Release::Drop] {
+                competing_commit_waits(release, true);
+            }
+        }
+
+        #[test]
+        fn finishing_unreserved_commits_does_not_clear_another_reservation() {
+            let coordinator = MvccCoordinator::default();
+            let mut first = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            let mut second = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            first.reserve_timestamp().unwrap();
+            second.abort().unwrap();
+            drop(second);
+            assert_eq!(
+                coordinator.state.lock().unwrap().reserved_timestamp,
+                Some(1)
+            );
+            let third = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            drop(third);
+            assert_eq!(
+                coordinator.state.lock().unwrap().reserved_timestamp,
+                Some(1)
+            );
+            assert_eq!(first.publish().unwrap(), 1);
+            assert_eq!(
+                coordinator.commit_lifecycle_counts_for_test().unwrap(),
+                (3, 1, 2)
+            );
+            coordinator.begin_gc_barrier().unwrap();
+        }
+
+        #[test]
+        fn recovered_floor_is_monotone_and_future_reservations_are_above_it() {
+            let coordinator = MvccCoordinator::default();
+            coordinator.restore_timestamp_floor(41).unwrap();
+            assert_eq!(coordinator.visible_timestamp().unwrap(), 41);
+            assert_eq!(coordinator.baseline_timestamp().unwrap(), 41);
+            coordinator.restore_timestamp_floor(0).unwrap();
+            assert_eq!(coordinator.visible_timestamp().unwrap(), 41);
+            assert_eq!(coordinator.baseline_timestamp().unwrap(), 41);
+            let snapshot = coordinator.begin_snapshot().unwrap();
+            assert_eq!(snapshot.timestamp(), 41);
+            snapshot.finish().unwrap();
+
+            let mut pending = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            assert_eq!(pending.reserve_timestamp().unwrap(), 42);
+            assert_eq!(coordinator.visible_timestamp().unwrap(), 41);
+            assert_eq!(pending.publish().unwrap(), 42);
+            coordinator.restore_timestamp_floor(40).unwrap();
+            assert_eq!(coordinator.visible_timestamp().unwrap(), 42);
+            assert_eq!(coordinator.baseline_timestamp().unwrap(), 41);
+            let mut next = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            assert_eq!(next.publish().unwrap(), 43);
+        }
+
+        #[test]
+        fn recovery_floor_requires_quiescence_and_valid_timestamp() {
+            let coordinator = MvccCoordinator::default();
+            let snapshot = coordinator.begin_snapshot().unwrap();
+            assert!(coordinator.restore_timestamp_floor(9).is_err());
+            snapshot.finish().unwrap();
+            let mut pending = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            assert!(coordinator.restore_timestamp_floor(9).is_err());
+            pending.reserve_timestamp().unwrap();
+            assert!(coordinator.restore_timestamp_floor(9).is_err());
+            pending.abort().unwrap();
+            let barrier = coordinator.begin_gc_barrier().unwrap();
+            assert!(coordinator.restore_timestamp_floor(9).is_err());
+            drop(barrier);
+            assert!(coordinator.restore_timestamp_floor(u64::MAX).is_err());
+            assert_eq!(coordinator.visible_timestamp().unwrap(), 0);
+            assert_eq!(coordinator.baseline_timestamp().unwrap(), 0);
+            coordinator.restore_timestamp_floor(9).unwrap();
+            assert_eq!(coordinator.visible_timestamp().unwrap(), 9);
+            assert_eq!(coordinator.baseline_timestamp().unwrap(), 9);
+        }
+
+        #[test]
+        fn timestamp_exhaustion_does_not_leave_a_reservation_or_pending_leak() {
+            let coordinator = MvccCoordinator::default();
+            coordinator.restore_timestamp_floor(u64::MAX - 2).unwrap();
+            let mut last = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            assert_eq!(last.reserve_timestamp().unwrap(), u64::MAX - 1);
+            assert_eq!(last.publish().unwrap(), u64::MAX - 1);
+            let mut exhausted = coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap();
+            assert!(exhausted.reserve_timestamp().is_err());
+            assert_eq!(coordinator.state.lock().unwrap().reserved_timestamp, None);
+            assert!(exhausted.publish().is_err());
+            exhausted.abort().unwrap();
+            assert_eq!(
+                coordinator.commit_lifecycle_counts_for_test().unwrap(),
+                (2, 1, 1)
+            );
+            coordinator.begin_gc_barrier().unwrap();
+        }
     }
 }

@@ -900,14 +900,20 @@ impl ObjectHeap {
                         && outer.version == reference.version
                         && outer.kind == domain as u16
                         && outer.type_info == reference.layout
-                        && outer.role == TX_DATA_RECORD_ROLE_OBJECT_PUBLICATION
-                        && outer
-                            .payload_len
-                            .checked_add(size_of::<TxDataRecordHeader>() as u32)
-                            == Some(reference.len),
+                        && outer.role == TX_DATA_RECORD_ROLE_OBJECT_PUBLICATION,
                     "moving RAM source data header differs from verified identity"
                 );
-                let body = &bytes[size_of::<TxDataRecordHeader>()..];
+                let inner =
+                    TxObjectHeader::read_from_prefix(&bytes[size_of::<TxDataRecordHeader>()..])?;
+                ensure!(
+                    super::persist::gc_object_immutable_len(outer, inner)? == bytes.len(),
+                    "moving RAM source immutable bundle length mismatch"
+                );
+                super::persist::direct_chain_format::metadata(bytes)?;
+                let object_end = size_of::<TxDataRecordHeader>()
+                    .checked_add(outer.payload_len as usize)
+                    .context("moving RAM application frame overflow")?;
+                let body = &bytes[size_of::<TxDataRecordHeader>()..object_end];
                 let (header, array_length) = decode_record_metadata(body)?;
                 ensure!(
                     header.object_id == reference.object
@@ -1652,6 +1658,15 @@ impl RetainedRecordFrame {
             .context("retained record offset overflow")?;
         let (header, array_length) = mapped_value(source, record_start, header_len, |bytes| {
             let header = TxObjectHeader::read_from_prefix(bytes)?;
+            #[cfg(feature = "transaction-address-offset")]
+            ensure!(
+                header.flags
+                    & (super::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                        | super::persist::direct_chain_format::CHAIN_RECORD_FLAG)
+                    == (super::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                        | super::persist::direct_chain_format::CHAIN_RECORD_FLAG),
+                "retained native offset object lacks version-chain metadata"
+            );
             ensure!(
                 header.object_id == winner.object_id
                     && header.version == winner.version

@@ -37,7 +37,9 @@ use serde_derive::{Deserialize, Serialize};
 use wasmtime_environ::{FlagValue, ObjectKind, OperatorCostStrategy, Tunables, obj};
 
 pub(crate) const VERSION: u8 = if cfg!(feature = "transaction-address-offset") {
-    4
+    // The offset identity builtin changes the serialized builtin-call ABI.
+    // Reject older artifacts rather than dispatch their indices into this ABI.
+    5
 } else if cfg!(feature = "transaction") {
     2
 } else {

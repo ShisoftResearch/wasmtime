@@ -32,6 +32,13 @@ impl StoreOpaque {
         report: &mut TransactionPersistentGcReport,
         tracing: bool,
     ) -> Result<()> {
+        if self
+            .transaction_state()
+            .pending_direct_move_completion()
+            .is_some()
+        {
+            return self.resume_direct_move_retirement(report, true);
+        }
         let started = std::time::Instant::now();
         let config = self.transaction_config.clone();
         let admission = {
@@ -66,7 +73,12 @@ impl StoreOpaque {
             }
             return Ok(());
         };
-        let relocation = prepared.relocation().clone();
+        let current = prepared.current_targets().clone();
+        let space = self
+            .transaction_state()
+            .direct_gc_address_space(admission.runtime().clone())?;
+        let mut alias_pins =
+            crate::runtime::transaction::persist::direct_address::DirectSourcePins::default();
         let copied_objects = prepared.copied_objects;
         let copied_bytes = prepared.copied_bytes;
         let epoch = prepared.epoch();
@@ -75,10 +87,14 @@ impl StoreOpaque {
         moving_test_crash("before-seal");
         let displaced = self.publish_direct_reference_transform_admitted(
             |raw| match DirectRef::decode(raw)? {
-                DirectRef::Persistent(_) => relocation
-                    .get(&raw)
-                    .copied()
-                    .context("moving RAM root is outside the prepared physical closure"),
+                DirectRef::Persistent(reference) => {
+                    let pin = space.resolve(reference,
+                        crate::runtime::transaction::persist::direct_address::DirectSourceAdmission::Gc(admission.permit()))?;
+                    let target = current.get(&pin.identity().object_index).copied()
+                        .context("moving RAM alias has no authenticated current copy")?;
+                    alias_pins.retain(pin)?;
+                    Ok(target)
+                },
                 _ => Ok(raw),
             },
             move |state, objects| prepared.publish(state, objects, &runtime),
@@ -86,17 +102,21 @@ impl StoreOpaque {
         moving_test_crash("after-ram");
         // Backing Arcs and displaced heap cells drop outside runtime/install
         // locks, after every root has its replacement word.
-        drop(displaced);
-        {
+        let topology = displaced.into_retirement_topology();
+        drop(alias_pins);
+        let completion = topology.completion(next_epoch_floor, trace_epoch, tracing);
+        let done = {
             let (state, _) = self.transaction_state_and_object_table_mut();
-            state.retire_direct_moving_sources(&admission, report)?;
-            if tracing {
+            let done =
+                state.retire_direct_moving_sources(topology, completion, &admission, report)?;
+            if done && tracing {
                 state.finish_direct_trace_move(next_epoch_floor);
-            } else {
+            } else if done {
                 state.finish_direct_moving_epoch(next_epoch_floor);
             }
-        }
-        if !tracing {
+            done
+        };
+        if done && !tracing {
             admission.runtime().set_durable_gc_pending(false)?;
         }
         report.copied_objects += copied_objects;
@@ -105,8 +125,43 @@ impl StoreOpaque {
             u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
         // Public progress keeps the trace cycle; movement has separate authority.
         report.epoch = trace_epoch;
-        report.complete = !tracing;
-        report.transactions_allowed = !tracing;
+        report.complete = done && !tracing;
+        report.transactions_allowed = done && !tracing;
+        Ok(())
+    }
+
+    pub(super) fn resume_direct_move_retirement(
+        &mut self,
+        report: &mut TransactionPersistentGcReport,
+        allow_work: bool,
+    ) -> Result<()> {
+        let completion = self
+            .transaction_state()
+            .pending_direct_move_completion()
+            .context("moving retirement completion missing")?;
+        report.epoch = completion.trace_epoch;
+        report.complete = false;
+        report.transactions_allowed = false;
+        if !allow_work {
+            return Ok(());
+        }
+        let started = std::time::Instant::now();
+        let admission = self
+            .transaction_state()
+            .begin_direct_move_retirement_resume()?;
+        let (state, _) = self.transaction_state_and_object_table_mut();
+        if state.resume_direct_moving_sources(&admission, report)? {
+            if completion.tracing {
+                state.finish_direct_trace_move(completion.next_epoch_floor);
+            } else {
+                state.finish_direct_moving_epoch(completion.next_epoch_floor);
+                admission.runtime().set_durable_gc_pending(false)?;
+                report.complete = true;
+                report.transactions_allowed = true;
+            }
+        }
+        report.control_retire_nanos +=
+            u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
         Ok(())
     }
 }

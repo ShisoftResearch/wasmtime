@@ -3974,9 +3974,11 @@ pub fn translate_operator(
             )?;
         }
         Operator::RefEq | Operator::TRefEq => {
+            let [.., WasmValType::Ref(lhs_ty), WasmValType::Ref(rhs_ty)] = operand_types else {
+                unreachable!("validation")
+            };
             let (r1, r2) = environ.stacks.pop2();
-            let eq = builder.ins().icmp(ir::condcodes::IntCC::Equal, r1, r2);
-            let eq = builder.ins().uextend(ir::types::I32, eq);
+            let eq = environ.translate_ref_eq(builder, r1, r2, *lhs_ty, *rhs_ty)?;
             environ.stacks.push1(eq);
         }
         Operator::RefTestNonNull { hty } | Operator::TRefTestNonNull { hty } => {

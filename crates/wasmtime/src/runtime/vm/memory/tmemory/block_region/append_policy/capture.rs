@@ -38,6 +38,10 @@ pub(crate) struct NativeExclusion {
     key: StorageCoordinationKey,
     state: Mutex<NativeState>,
     operation: OnceLock<Arc<Mutex<()>>>,
+    // Shared by independently opened mappings of the same actual backing,
+    // including ownerless metadata readers and hard-link aliases.
+    #[cfg(feature = "transaction-address-offset")]
+    mapping_bytes: std::sync::RwLock<()>,
 }
 struct NativeRegistration {
     live: Weak<NativeExclusion>,
@@ -67,6 +71,8 @@ impl NativeExclusion {
             key: key.clone(),
             state: Mutex::new(NativeState::default()),
             operation: OnceLock::new(),
+            #[cfg(feature = "transaction-address-offset")]
+            mapping_bytes: std::sync::RwLock::new(()),
         });
         registry.insert(
             key,
@@ -76,6 +82,13 @@ impl NativeExclusion {
             },
         );
         Ok(state)
+    }
+    /// Byte-access exclusion is separate from admission and operation locks.
+    /// Acquire it before a mapping's pointer lock, and retain both for the
+    /// complete slice callback or copy. No admission mutex is held while waiting.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(in super::super) fn mapping_bytes(&self) -> &std::sync::RwLock<()> {
+        &self.mapping_bytes
     }
     /// Identity value only. This coordinator Arc is not a backing lifetime
     /// pin; the mapping caller must keep its actual private File alive.

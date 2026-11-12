@@ -36,6 +36,10 @@ mod direct_moving_gc;
 mod direct_refs;
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) use direct_refs::PreparedDirectCommit;
+#[cfg(feature = "transaction-address-offset")]
+mod direct_chain_install;
+#[cfg(feature = "transaction-address-offset")]
+mod direct_chain_read;
 #[cfg(feature = "transaction-gc-offset-moving")]
 mod direct_trace_rebind;
 #[cfg(feature = "transaction-gc-offset-moving")]
@@ -591,7 +595,13 @@ pub(crate) struct TransactionState {
     pub(super) shared_region_runtime: Option<TransactionRegionRuntime>,
     #[cfg(feature = "transaction-address-offset")]
     pub(super) direct_commit_quarantine_admission:
-        Option<region_runtime::DirectReferenceRelocationGuard>,
+        Option<region_runtime::DirectChainPublicationGuard>,
+    #[cfg(feature = "transaction-address-offset")]
+    pub(super) direct_chain_publication: Option<direct_refs::DirectChainPublication>,
+    #[cfg(feature = "transaction-address-offset")]
+    pub(super) direct_chain_bases: BTreeMap<ObjectId, super::direct_address::PersistentDirectRef>,
+    #[cfg(feature = "transaction-address-offset")]
+    pub(super) direct_chain_source_pins: persist::direct_address::DirectSourcePins,
     pub(super) region_store_attachment: Vec<region_runtime::RegionStoreAttachment>,
     pub(super) terminal_commit_active: bool,
     pub(super) active_conflict_aborted: bool,
@@ -839,6 +849,12 @@ impl Default for TransactionState {
             shared_region_runtime: None,
             #[cfg(feature = "transaction-address-offset")]
             direct_commit_quarantine_admission: None,
+            #[cfg(feature = "transaction-address-offset")]
+            direct_chain_publication: None,
+            #[cfg(feature = "transaction-address-offset")]
+            direct_chain_bases: BTreeMap::new(),
+            #[cfg(feature = "transaction-address-offset")]
+            direct_chain_source_pins: Default::default(),
             region_store_attachment: Vec::new(),
             terminal_commit_active: false,
             active_conflict_aborted: false,
@@ -915,7 +931,7 @@ pub(crate) struct MvccTerminalCommitState {
     pub(crate) direct_commit: direct_refs::PreparedDirectCommit,
     // Retain authority across uncertain LP/errors until all root fixups finish.
     #[cfg(feature = "transaction-address-offset")]
-    pub(crate) direct_commit_admission: Option<region_runtime::DirectReferenceRelocationGuard>,
+    pub(crate) direct_commit_admission: Option<region_runtime::DirectChainPublicationGuard>,
     pub(crate) instance: InstanceId,
     pub(crate) stream_id: u32,
     pub(crate) txid: u32,
@@ -1847,8 +1863,22 @@ impl TransactionState {
         // Retaining an uncertain terminal is bookkeeping, not permission to
         // mutate. `ensure_active` intentionally blocks such mutations, so check
         // ownership directly while preserving every permit and pending record.
+        let thread_transaction = current_thread_transaction();
+        // Quarantine clears TLS. Only this bound publication's explicit recovery
+        // phase proves ownership then; a runtime-wide recovery flag does not.
+        #[cfg(feature = "transaction-address-offset")]
+        let quarantined_owner = thread_transaction.is_none()
+            && self.publication_requires_recovery()
+            && self.active_publication.as_ref().is_some_and(|publication| {
+                publication.phase == PublicationPhase::RecoveryRequired
+                    && publication.transaction == self.active
+                    && publication.binding.stream_id() == terminal.stream_id
+                    && publication.binding.txid() == terminal.txid
+            });
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let quarantined_owner = false;
         ensure!(
-            self.active.is_some() && current_thread_transaction() == self.active,
+            self.active.is_some() && (thread_transaction == self.active || quarantined_owner),
             "terminal commit state requires its active transaction"
         );
         ensure!(
@@ -1999,8 +2029,9 @@ impl TransactionState {
     }
 
     /// Explicit fixture preparation through the production target and allocator
-    /// APIs. A publication-only runtime preserves local fixture visibility/root
-    /// semantics and survives successive transactions; no bare IDs are installed.
+    /// APIs. The fallback runtime survives successive transactions; no bare IDs
+    /// are installed. Offset fixtures attach it before target preparation so
+    /// bootstrap claims the execution owner before constructing mapped readers.
     #[cfg(test)]
     pub(super) fn prepare_publication_for_test(&mut self) -> Result<(u32, u32)> {
         let transaction = self.active_transaction_required()?;
@@ -2016,6 +2047,14 @@ impl TransactionState {
         };
         let txid = u32::try_from(transaction.as_raw())
             .context("transaction id does not fit durable transaction id")?;
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            // Also attach fixtures that assigned shared_region_runtime directly.
+            // Bootstrap uses Store attachment to claim and bind the physical
+            // backing before it captures a reader. Keep the selected fixture
+            // visibility/snapshot unchanged.
+            self.set_shared_region_runtime(Some(runtime.clone()));
+        }
         let target = self.durable_log.prepare_publication_target(&runtime)?;
         let segment = runtime.acquire_log_segment()?;
         let mut lease = DurableLogSegmentLease::new(runtime.clone(), segment);
@@ -2298,9 +2337,40 @@ impl TransactionState {
             self.durable_log.ensure_type_layout_for(&binding, layout)?;
         }
 
-        let mut sink = self.durable_log.bound_stream_sink(&binding)?;
-        let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
-        publisher.publish_object_publications_before_commit_with_markers(publications)
+        #[cfg(feature = "transaction-address-offset")]
+        let direct_plan = if self.durable_log.is_volatile() {
+            None
+        } else {
+            Some(self.prepare_direct_chain_plan(object_table, stream_id, txid, publications)?)
+        };
+        let result = {
+            let mut sink = self.durable_log.bound_stream_sink(&binding)?;
+            let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
+            #[cfg(feature = "transaction-address-offset")]
+            if let Some(plan) = direct_plan {
+                publisher = publisher.with_direct_chain(plan);
+            }
+            publisher.publish_object_publications_before_commit_with_markers(publications)
+        };
+        #[cfg(feature = "transaction-address-offset")]
+        if !self.durable_log.is_volatile() {
+            match &result {
+                Ok(markers) => {
+                    if let Err(error) = self.install_direct_chain_members(publications, markers) {
+                        let quarantine = self.quarantine_active_publication_for_recovery();
+                        return Self::combine_results(
+                            Err(error),
+                            quarantine,
+                            "failed to quarantine partial chain installation",
+                        );
+                    }
+                }
+                Err(_) => {
+                    self.quarantine_active_publication_for_recovery()?;
+                }
+            }
+        }
+        result
     }
 
     pub(crate) fn install_committed_mapped_object_publications(
@@ -2417,6 +2487,8 @@ impl TransactionState {
             lease.mark_commit_lp(has_pending_cleanup);
         }
         self.uncommitted_publication_streams.remove(&stream_id);
+        #[cfg(feature = "transaction-address-offset")]
+        self.commit_owned_direct_chain_after_lp()?;
         Ok(())
     }
 
@@ -2973,6 +3045,8 @@ impl TransactionState {
     }
 
     fn finish_active_conflict_aborted_without_object_cleanup(&mut self) -> Result<()> {
+        #[cfg(feature = "transaction-address-offset")]
+        self.abort_direct_chain_outcome()?;
         self.retry_post_commit_linear_undo_retirement();
         let result = self.bump_active_versioned_write_granules();
         Self::combine_results(
@@ -3332,6 +3406,8 @@ impl TransactionState {
 
     pub(crate) fn abort(&mut self) -> Result<()> {
         self.ensure_active()?;
+        #[cfg(feature = "transaction-address-offset")]
+        self.abort_direct_chain_outcome()?;
         self.ensure_no_pending_conflict_aborted_allocated_objects()?;
         self.ensure_no_active_allocated_objects_for_generic_abort()?;
         self.active_conflict_aborted = false;
@@ -3871,6 +3947,8 @@ impl TransactionState {
 
     pub(crate) fn abort_allocated_objects(&mut self, object_table: &mut ObjectTable) -> Result<()> {
         self.ensure_active()?;
+        #[cfg(feature = "transaction-address-offset")]
+        self.abort_direct_chain_outcome()?;
         self.active_conflict_aborted = false;
         let transaction = self.active_transaction_required()?;
         self.retry_post_commit_linear_undo_retirement();
@@ -5645,8 +5723,27 @@ impl TransactionState {
     }
 
     pub(crate) fn can_collect_volatile_objects(&self) -> bool {
-        !self.publication_requires_recovery()
-            && self.active.is_none()
+        !self.publication_requires_recovery() && self.application_is_quiescent()
+    }
+
+    /// Persistent maintenance can resume an already installed moving cursor
+    /// while its recovery latch keeps all application/volatile-GC paths closed.
+    pub(crate) fn can_service_persistent_gc(&self) -> bool {
+        if self.can_collect_volatile_objects() {
+            return true;
+        }
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        {
+            return self.can_resume_installed_direct_move();
+        }
+        #[cfg(not(feature = "transaction-gc-offset-moving"))]
+        {
+            false
+        }
+    }
+
+    fn application_is_quiescent(&self) -> bool {
+        self.active.is_none()
             && self.suspended.is_empty()
             && current_thread_transaction().is_none()
             && !self.terminal_commit_active
@@ -6074,6 +6171,10 @@ impl TransactionState {
     }
 
     pub(crate) fn durable_gc_phase(&self) -> &'static str {
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if self.direct_moving_retirement.is_some() && !self.gc_maintenance_replay {
+            return "reclaim";
+        }
         if self.gc_maintenance_replay {
             "recovery"
         } else if self.gc_capture.is_some() {
@@ -7000,23 +7101,34 @@ impl TransactionState {
         }
         match cycle.postmark {
             PagedPostmark::WholeDead => {
-                let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
-                let authority = runtime.source_retirement_authority(
-                    permit.context("whole-dead retirement requires GC permit")?,
-                )?;
-                let retired = self.durable_log.retire_dead_object_chunks_step(
-                    &mut cycle.retirement,
-                    work,
-                    &mut |id| {
-                        Ok(id >= cycle.collector.view().birth_frontier
-                            || marks.contains_live(id)?)
-                    },
-                    &authority,
-                )?;
-                blocked = retired.blocked;
-                report.reclaimed_chunks.extend(retired.retired_data_chunks);
-                if retired.done {
-                    cycle.postmark = PagedPostmark::Mixed;
+                #[cfg(feature = "transaction-address-offset")]
+                {
+                    // Native chain recovery still needs dead bodies to bind
+                    // the old LP/control inventory during capture. Reclaim
+                    // them only through ControlRetire after the replacement
+                    // ChainMember/topology seal has been selected and installed.
+                    cycle.postmark = PagedPostmark::Control;
+                }
+                #[cfg(not(feature = "transaction-address-offset"))]
+                {
+                    let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
+                    let authority = runtime.source_retirement_authority(
+                        permit.context("whole-dead retirement requires GC permit")?,
+                    )?;
+                    let retired = self.durable_log.retire_dead_object_chunks_step(
+                        &mut cycle.retirement,
+                        work,
+                        &mut |id| {
+                            Ok(id >= cycle.collector.view().birth_frontier
+                                || marks.contains_live(id)?)
+                        },
+                        &authority,
+                    )?;
+                    blocked = retired.blocked;
+                    report.reclaimed_chunks.extend(retired.retired_data_chunks);
+                    if retired.done {
+                        cycle.postmark = PagedPostmark::Mixed;
+                    }
                 }
             }
             PagedPostmark::Mixed => {
@@ -8610,6 +8722,8 @@ impl TransactionState {
             !self.publication_requires_recovery(),
             "cannot clear a transaction with an uncertain durable publication; recovery required"
         );
+        #[cfg(feature = "transaction-address-offset")]
+        self.finish_direct_chain_outcome()?;
         let visibility = self.selected_visibility.take();
         let snapshot = self.visibility_snapshot.take();
         let log_segment = self.active_publication.take();

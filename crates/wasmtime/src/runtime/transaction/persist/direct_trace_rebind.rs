@@ -1,7 +1,7 @@
 //! Exact retained-E rebinding carried only by a selected main control seal.
 //! Wire decoding is structural; producer and cold selected validation establish
 //! checkpoint commitment, complete inventory and immutable runtime context.
-use super::direct_move::DirectMoveRecord;
+use super::direct_move::{DirectMoveRecord, MOVE_RETAINED_E};
 use super::*;
 use crate::runtime::transaction::durable_gc::{
     GcView,
@@ -49,15 +49,20 @@ impl PreparedDirectTraceRebind {
             original_cut_digest: Sha256::digest(&request.original_cut).into(),
             context: request.context,
             manifest: request.manifest,
-            inventory_digest: inventory_digest(records.iter().map(|r| {
-                (
-                    r.expected.object,
-                    r.expected.version,
-                    r.kind,
-                    r.expected.layout,
-                    r.semantic_digest,
-                )
-            }))?,
+            inventory_digest: inventory_digest(
+                records
+                    .iter()
+                    .filter(|r| r.roles & MOVE_RETAINED_E != 0)
+                    .map(|r| {
+                        (
+                            r.expected.object,
+                            r.expected.version,
+                            r.kind,
+                            r.expected.layout,
+                            r.semantic_digest,
+                        )
+                    }),
+            )?,
         };
         payload.validate_shape()?;
         ensure!(
@@ -102,7 +107,7 @@ impl DirectTraceRebind {
         ensure!(
             self.context.len() == 340
                 && self.context.starts_with(b"RGC6")
-                && self.context[252..260] == [0; 8]
+                && u64::from_le_bytes(self.context[252..260].try_into().unwrap()) <= 1
                 && self.context[260..340] == [0; 80],
             "trace rebinding requires exact exclusive unfinished-E runtime context"
         );
@@ -113,7 +118,7 @@ impl DirectTraceRebind {
     }
     pub(crate) fn encode(&self) -> Result<Vec<u8>> {
         self.validate_shape()?;
-        let mut b = b"GCTR0001".to_vec();
+        let mut b = b"GCTR0002".to_vec();
         for n in [
             self.tracing_epoch,
             self.tracing_view.generation,
@@ -131,7 +136,7 @@ impl DirectTraceRebind {
     }
     pub(crate) fn decode(b: &[u8]) -> Result<Self> {
         ensure!(
-            b.len() >= 188 && &b[..8] == b"GCTR0001",
+            b.len() >= 188 && &b[..8] == b"GCTR0002",
             "invalid trace rebind framing"
         );
         let u64at = |at| u64::from_le_bytes(b[at..at + 8].try_into().unwrap());
@@ -224,7 +229,7 @@ pub(crate) fn inventory_digest(
         "trace inventory repeats an identity"
     );
     let mut hash = Sha256::new();
-    hash.update(b"wasmtime.direct-trace-inventory.v1\0");
+    hash.update(b"wasmtime.direct-trace-inventory.normalized.v2\0");
     hash.update((entries.len() as u64).to_le_bytes());
     for (id, version, kind, layout, digest) in entries {
         ensure!(
@@ -315,7 +320,7 @@ mod tests {
         foreign.manifest.epoch += 1;
         assert!(foreign.encode().is_err());
         let mut interleaved = value;
-        interleaved.context[252] = 1;
+        interleaved.context[252] = 2;
         assert!(interleaved.encode().is_err());
         Ok(())
     }

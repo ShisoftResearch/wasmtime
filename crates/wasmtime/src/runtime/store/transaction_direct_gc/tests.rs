@@ -70,6 +70,8 @@ const GRAPH: &str = r#"(module
       (tref.cast_write (tstruct.get $N $next (tref.cast_read (tglobal.get $root))))
       (local.get $v)))
   (tfunc (export "get") (result (tref null $N)) (tglobal.get $root))
+  (tfunc (export "get-child") (result (tref null $N))
+    (tstruct.get $N $next (tref.cast_read (tglobal.get $root))))
   (tfunc (export "read-host") (param (tref null $N)) (result i32)
     (tstruct.get $N $value (tref.cast_read (local.get 0))))
   (func (export "save-ordinary") (param (tref null $N))
@@ -258,10 +260,14 @@ fn assert_physical_only(before: &Facts, after: &Facts) {
     }
 }
 
-fn host_alias(store: &mut Store<()>, instance: &Instance) -> Result<OwnedTransactionAnyRef> {
+fn host_alias(
+    store: &mut Store<()>,
+    instance: &Instance,
+    name: &str,
+) -> Result<OwnedTransactionAnyRef> {
     let mut scope = RootScope::new(store);
     instance
-        .get_typed_func::<(), Option<TransactionAnyRef>>(&mut scope, "get")?
+        .get_typed_func::<(), Option<TransactionAnyRef>>(&mut scope, name)?
         .call(&mut scope, ())?
         .context("missing root")?
         .to_owned_rooted(&mut scope)
@@ -271,6 +277,7 @@ fn read_host(
     store: &mut Store<()>,
     instance: &Instance,
     alias: &OwnedTransactionAnyRef,
+    expected: i32,
 ) -> Result<()> {
     let mut scope = RootScope::new(store);
     let alias = alias.to_rooted(&mut scope)?;
@@ -278,7 +285,7 @@ fn read_host(
         instance
             .get_typed_func::<Option<TransactionAnyRef>, i32>(&mut scope, "read-host")?
             .call(&mut scope, Some(alias))?,
-        10
+        expected
     );
     Ok(())
 }
@@ -289,8 +296,11 @@ fn moving_offset_gc_preserves_graph_versions_and_owned_aliases_across_two_reopen
     {
         let (mut store, instance) = open_fixture(directory.path(), true)?;
         read(&mut store, &instance, 20)?;
-        let alias = host_alias(&mut store, &instance)?;
+        let alias = host_alias(&mut store, &instance, "get")?;
         let clone = alias.clone();
+        let child_alias = host_alias(&mut store, &instance, "get-child")?;
+        let child_raw = reference_raw(&mut store, &child_alias)?;
+        let child_id = object_id(&mut store, child_raw)?;
         {
             let mut scope = RootScope::new(&mut store);
             let reference = alias.to_rooted(&mut scope)?;
@@ -304,52 +314,73 @@ fn moving_offset_gc_preserves_graph_versions_and_owned_aliases_across_two_reopen
             if child != 20 {
                 let before_update_facts = facts(&mut store)?;
                 let before_updates = reference_raw(&mut store, &alias)?;
-                mutate(&mut store, &instance, 69)?;
-                let intermediate = reference_raw(&mut store, &alias)?;
-                mutate(&mut store, &instance, child)?;
-                let latest = reference_raw(&mut store, &alias)?;
-                assert_ne!(before_updates, intermediate, "first update did not COW");
-                assert_ne!(intermediate, latest, "second update did not COW");
+                let child_before_updates = reference_raw(&mut store, &child_alias)?;
+                for value in [69, child] {
+                    mutate(&mut store, &instance, value)?;
+                    assert_eq!(
+                        reference_raw(&mut store, &alias)?,
+                        before_updates,
+                        "ordinary child update rewrote the parent alias"
+                    );
+                    assert_eq!(reference_raw(&mut store, &clone)?, before_updates);
+                    assert_eq!(export_raw(&mut store, &instance, "get")?, before_updates);
+                    assert_eq!(
+                        reference_raw(&mut store, &child_alias)?,
+                        child_before_updates,
+                        "ordinary update rewrote an existing child alias"
+                    );
+                    assert_eq!(
+                        export_raw(&mut store, &instance, "get-child")?,
+                        child_before_updates,
+                        "ordinary update rewrote the parent's stored child edge"
+                    );
+                    let Val::TransactionRef(reference) = ordinary.get(&mut store) else {
+                        bail!("ordinary TRef global did not return its typed value")
+                    };
+                    assert_eq!(
+                        reference.object_raw(store.as_context_mut().0),
+                        Some(before_updates)
+                    );
+                    read_host(&mut store, &instance, &child_alias, value)?;
+                    read(&mut store, &instance, value)?;
+                }
                 let after_updates = facts(&mut store)?;
                 assert!(
                     before_update_facts
                         .objects
                         .keys()
                         .eq(after_updates.objects.keys()),
-                    "application COW changed object identities"
+                    "ordinary update changed object identities"
                 );
                 for (&id, &version) in &before_update_facts.objects {
-                    assert!(
-                        after_updates.objects[&id] > version,
-                        "application COW did not advance object {id}'s record version"
-                    );
-                }
-                assert!(
-                    before_update_facts
-                        .roots
-                        .keys()
-                        .eq(after_updates.roots.keys()),
-                    "application COW changed root publication identities"
-                );
-                for (&root, (version, ids)) in &before_update_facts.roots {
-                    let (new_version, new_ids) = &after_updates.roots[&root];
-                    assert_eq!(
-                        new_ids, ids,
-                        "application COW changed root object identities"
-                    );
-                    assert!(
-                        new_version >= version,
-                        "root publication version went backwards"
-                    );
-                    if !ids.is_empty() {
-                        assert!(
-                            new_version > version,
-                            "application COW did not advance root {root}'s publication version"
+                    if id == child_id {
+                        assert_eq!(
+                            after_updates.objects[&id],
+                            version + 2,
+                            "two child updates did not advance its record version twice"
+                        );
+                        assert_ne!(
+                            after_updates.locations[&id], before_update_facts.locations[&id],
+                            "child updates did not append a new physical version"
+                        );
+                    } else {
+                        assert_eq!(
+                            after_updates.objects[&id], version,
+                            "child updates changed unchanged object {id}'s version"
+                        );
+                        assert_eq!(
+                            after_updates.locations[&id], before_update_facts.locations[&id],
+                            "child updates moved unchanged object {id}"
                         );
                     }
                 }
+                assert_eq!(
+                    after_updates.roots, before_update_facts.roots,
+                    "child updates changed durable root identities or publication versions"
+                );
             }
             let old_raw = reference_raw(&mut store, &alias)?;
+            let old_child_raw = reference_raw(&mut store, &child_alias)?;
             let id = object_id(&mut store, old_raw)?;
             scalar.set(&mut store, Val::I64(old_raw as i64))?;
             let before = facts(&mut store)?;
@@ -361,6 +392,17 @@ fn moving_offset_gc_preserves_graph_versions_and_owned_aliases_across_two_reopen
             assert_eq!(object_id(&mut store, raw)?, id);
             assert_eq!(reference_raw(&mut store, &clone)?, raw);
             assert_eq!((raw & OFFSET_MASK) as usize, after.locations[&id]);
+            let child_raw = reference_raw(&mut store, &child_alias)?;
+            assert_ne!(
+                old_child_raw, child_raw,
+                "GC did not rewrite the child alias"
+            );
+            assert_eq!(object_id(&mut store, child_raw)?, child_id);
+            assert_eq!(
+                (child_raw & OFFSET_MASK) as usize,
+                after.locations[&child_id]
+            );
+            read_host(&mut store, &instance, &child_alias, child)?;
             assert_eq!(
                 scalar.get(&mut store).unwrap_i64() as u64,
                 old_raw,
@@ -370,7 +412,7 @@ fn moving_offset_gc_preserves_graph_versions_and_owned_aliases_across_two_reopen
                 bail!("ordinary TRef global did not return its typed value")
             };
             assert_eq!(reference.object_raw(store.as_context_mut().0), Some(raw));
-            read_host(&mut store, &instance, &alias)?;
+            read_host(&mut store, &instance, &alias, 10)?;
             read(&mut store, &instance, child)?;
         }
     }
@@ -522,7 +564,7 @@ fn moving_offset_gc_retires_and_reuses_old_object_chunks() -> Result<()> {
 fn moving_offset_gc_updates_selected_width_host_table_slots() -> Result<()> {
     let directory = tempfile::tempdir()?;
     let (mut store, instance) = open_fixture(directory.path(), true)?;
-    let alias = host_alias(&mut store, &instance)?;
+    let alias = host_alias(&mut store, &instance, "get")?;
     let old = reference_raw(&mut store, &alias)?;
     let table = Table::new(
         &mut store,
@@ -554,7 +596,7 @@ fn moving_offset_gc_updates_selected_width_host_table_slots() -> Result<()> {
         table.transaction_root_handles(store.as_context_mut().0),
         [fresh, fresh]
     );
-    read_host(&mut store, &instance, &alias)
+    read_host(&mut store, &instance, &alias, 10)
 }
 
 fn make_volatile_only_child(store: &mut Store<()>, instance: &Instance) -> Result<(u64, u64)> {
@@ -569,11 +611,13 @@ fn make_volatile_only_child(store: &mut Store<()>, instance: &Instance) -> Resul
         ),
         "owner was promoted; fixture does not isolate a volatile edge"
     );
-    // The application commit that clears the durable root may itself COW the
-    // child. Measure the edge after that commit, immediately before GC.
-    let child_raw = export_raw(store, instance, "get-only-volatile-child")?;
-    assert_eq!(object_id(store, child_raw)?, child);
-    Ok((child, child_raw))
+    let retained_child_raw = export_raw(store, instance, "get-only-volatile-child")?;
+    assert_eq!(
+        retained_child_raw, child_raw,
+        "clearing the durable root rewrote the volatile owner's child edge"
+    );
+    assert_eq!(object_id(store, retained_child_raw)?, child);
+    Ok((child, retained_child_raw))
 }
 
 #[test]

@@ -221,8 +221,14 @@ fn two_large_current_certificates_reuse_across_captures_and_copy_only_updated_ve
             let lease = runtime.acquire_log_segment()?;
             let (lease, binding) = target.bind(&runtime, lease, 1)?;
             {
+                #[cfg(feature = "transaction-address-offset")]
+                let chain_plan =
+                    persist::test_support::prepare_direct_publication_plan_for_test(&log)?;
                 let mut sink = log.bound_stream_sink(&binding)?;
-                let mut publisher = StreamPublisher::new(&mut sink, lease.stream_id(), 1);
+                let publisher = StreamPublisher::new(&mut sink, lease.stream_id(), 1);
+                #[cfg(feature = "transaction-address-offset")]
+                let publisher = publisher.with_direct_chain(chain_plan);
+                let mut publisher = publisher;
                 let mut drafts = vec![array_publication(1, 2, 31)?];
                 if cfg!(feature = "transaction-address-offset") {
                     drafts.push(PendingPublication::persistent_global_root(0, 2, [Some(1)])?);

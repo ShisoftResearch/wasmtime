@@ -27,16 +27,42 @@ fn selected_identity(f: &Fixture) {
     .unwrap();
     assert_eq!(bundle.id().serial, 2);
     assert_eq!(*bundle.copies().next().unwrap().certificate(), f.last);
+    let members = bundle.chain_members().copied().collect::<Vec<_>>();
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].reference, f.last.replacement);
+    assert_eq!(
+        members[0].publication.stream,
+        f.ordinary.publication.final_lp.stream
+    );
+    assert_eq!(
+        members[0].publication.transaction,
+        f.ordinary.publication.txid
+    );
+    assert_eq!(members[0].timestamp, 3);
+    assert_eq!(members[0].predecessor, 0);
+    assert!(members[0].committed && members[0].current_chain);
     let recovered = recover_region(&f.region.view(), TypeLayoutRegistry::default()).unwrap();
     let live = recovered.materialize_reachable_objects().unwrap();
     assert_eq!(live.len(), 1);
     assert_eq!((live[0].object_id, live[0].version), (41, 3));
+    let outer = TxDataRecordHeader::from_bytes(&f.bytes[..24]).unwrap();
     live[0]
         .with_view_record_bytes(&f.region.view(), &mut |body| {
-            assert_eq!(body, &f.bytes[24..]);
+            assert_eq!(body, &f.bytes[24..24 + outer.payload_len as usize]);
             Ok(())
         })
         .unwrap();
+    assert_eq!(
+        read_gc_object_ref_in_view(
+            &f.region.view(),
+            f.region.storage_incarnation().unwrap(),
+            f.last.replacement,
+            false,
+        )
+        .unwrap(),
+        f.bytes,
+        "the complete immutable certificate bundle must also match"
+    );
 }
 fn image(f: &Fixture) -> Vec<u8> {
     f.region
@@ -151,7 +177,7 @@ fn publish_large_selected(f: &mut Fixture) {
     let mut floor = prior.floors().next().unwrap().clone();
     let root_count = BLOCK_SIZE / size_of::<u64>() + 1;
     floor.next_object_id = root_count as u64 + 1;
-    let values = vec![
+    let mut values = vec![
         ControlPayload::CaptureContract(prior.contract().clone()),
         ControlPayload::Floors(floor),
         ControlPayload::Global {
@@ -160,6 +186,16 @@ fn publish_large_selected(f: &mut Fixture) {
             version: 1,
             roots: vec![41],
         },
+    ];
+    // Carry the selected member outcomes exactly into the larger replacement
+    // seal, just as the in-place certificate itself is carried unchanged.
+    values.extend(
+        prior
+            .chain_members()
+            .copied()
+            .map(ControlPayload::ChainMember),
+    );
+    values.extend([
         ControlPayload::Copy(f.last.encode().unwrap()),
         ControlPayload::Table {
             instance: None,
@@ -168,7 +204,7 @@ fn publish_large_selected(f: &mut Fixture) {
             version: 1,
             roots: (1..=root_count as u64).collect(),
         },
-    ];
+    ]);
     let mut batch = ControlBatchAccumulator::new(id).unwrap();
     for (i, payload) in values.into_iter().enumerate() {
         let carrier = ControlCarrier {
@@ -206,6 +242,10 @@ fn publish_large_selected(f: &mut Fixture) {
     .unwrap()
     .unwrap();
     assert_eq!(selected.id(), id);
+    assert_eq!(
+        selected.chain_members().collect::<Vec<_>>(),
+        prior.chain_members().collect::<Vec<_>>(),
+    );
     assert_eq!(
         selected
             .roots()

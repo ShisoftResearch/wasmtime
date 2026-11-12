@@ -57,7 +57,10 @@ fn no_move_plan_rejects_late_null_root_before_installation() -> Result<()> {
     assert!(plan.validate(&state, &[], &roots).is_err());
     let graph = state.prepare_direct_commit(&objects)?;
     assert_eq!(graph.mode, DirectCommitMode::NativeGraph);
-    assert!(graph.acquire(&state, &runtime).is_err());
+    assert!(!graph.rewrites_local_handles());
+    let admission = graph.acquire(&state, &runtime)?;
+    assert!(admission.is_some());
+    graph.validate(&state, &[], &roots)?;
     assert!(runtime.persistent_root_publication_snapshot()?.is_empty());
     Ok(())
 }
@@ -86,10 +89,10 @@ fn volatile_append_receipts_never_become_physical_relocation_targets() -> Result
     assert!(matches!(DirectRef::decode(handle)?, DirectRef::Volatile(_)));
     let publication = objects
         .persistent_object_pending_publication_from_payload(object, &objects.payload(object)?)?;
-    let mut publications = vec![publication];
-    let mut roots = PersistentRootDelta::default();
+    let publications = vec![publication];
+    let roots = PersistentRootDelta::default();
     let plan = state.prepare_direct_commit(&objects)?;
-    state.close_prepared_direct_commit(&plan, &mut objects, &mut publications, &mut roots)?;
+    plan.validate(&state, &publications, &roots)?;
     assert_eq!(publications.len(), 1);
     assert!(roots.roots.is_empty());
     let markers = {

@@ -601,7 +601,18 @@ fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> 
             status.completed_cycles, 0,
             "pinned source prematurely reclaimed"
         );
-        if status.phase == "reclaim" {
+        let pinned_reclaim = status.phase == "reclaim";
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        let pinned_reclaim = pinned_reclaim
+            && store
+                .transaction_state()
+                .pending_direct_move_completion()
+                .is_some();
+        if pinned_reclaim {
+            assert!(
+                !status.transactions_allowed,
+                "known pin backpressure reopened application admission"
+            );
             held_in_reclaim += 1;
         }
         let done = (held_in_reclaim == 3).then_some(());

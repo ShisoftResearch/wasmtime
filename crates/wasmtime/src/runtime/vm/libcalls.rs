@@ -65,6 +65,19 @@ type NonZeroTransactionRef = core::num::NonZeroU64;
 #[cfg(not(feature = "transaction-address-offset"))]
 type NonZeroTransactionRef = core::num::NonZeroU32;
 
+#[cfg(feature = "transaction-address-offset")]
+mod transaction_identity;
+
+#[cfg(feature = "transaction-address-offset")]
+fn transaction_ref_eq(
+    store: &mut dyn VMStore,
+    _instance: InstanceId,
+    lhs: TransactionRefBits,
+    rhs: TransactionRefBits,
+) -> Result<u32> {
+    transaction_identity::transaction_ref_eq(store.store_opaque_mut(), lhs, rhs)
+}
+
 /// Nullable transactional reference transported with an excluded unwind word.
 struct NullableTransactionRef(TransactionRefBits);
 unsafe impl super::HostResultHasUnwindSentinel for NullableTransactionRef {
@@ -1151,7 +1164,7 @@ fn publish_transaction_commit_authority(
             .store_opaque()
             .transaction_state()
             .direct_publication_targets(publications, markers)?;
-        if !targets.is_empty() {
+        if direct_commit.rewrites_local_handles() && !targets.is_empty() {
             store
                 .store_opaque_mut()
                 .publish_direct_reference_relocation_admitted(&targets, |state, _objects| {
@@ -1324,14 +1337,9 @@ fn transaction_commit_single_version_certified(
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         let mut object_publications = Vec::new();
         state.commit_object_payloads_into(object_table, &mut object_publications)?;
-        let mut root_delta = state.staged_persistent_root_delta(&*object_table)?;
+        let root_delta = state.staged_persistent_root_delta(&*object_table)?;
         #[cfg(feature = "transaction-address-offset")]
-        state.close_prepared_direct_commit(
-            &direct_commit,
-            object_table,
-            &mut object_publications,
-            &mut root_delta,
-        )?;
+        direct_commit.validate(state, &object_publications, &root_delta)?;
         let root_publications = state.persistent_root_publications(&root_delta)?;
         let tmemory_size_publications = state.tmemory_size_publications()?;
         let persistent_gc_delta =
@@ -1557,7 +1565,7 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         .acquire_active_mvcc_certification(&visibility, snapshot, transaction, &reads, &writes)?;
 
     validate_mvcc_unversioned_reads(store, instance, &reads)?;
-    let (commit, pending) = visibility.begin_pending_commit()?;
+    let (commit, mut pending) = visibility.begin_pending_commit()?;
     #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterCertification)?;
     let mut physical_values = PreparedDomainValues::default();
@@ -1834,14 +1842,9 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         let (mut object_publications, volatile_objects) =
             state.prepare_mvcc_object_payload_publications(object_table)?;
-        let mut root_delta = state.staged_persistent_root_delta(&*object_table)?;
+        let root_delta = state.staged_persistent_root_delta(&*object_table)?;
         #[cfg(feature = "transaction-address-offset")]
-        state.close_prepared_direct_commit(
-            &direct_commit,
-            object_table,
-            &mut object_publications,
-            &mut root_delta,
-        )?;
+        direct_commit.validate(state, &object_publications, &root_delta)?;
         let root_publications = state.persistent_root_publications(&root_delta)?;
         let tmemory_size_publications = state.tmemory_size_publications()?;
         let persistent_gc_delta =
@@ -1855,6 +1858,41 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
             volatile_objects,
         )
     };
+    #[cfg(feature = "transaction-address-offset")]
+    if store
+        .store_opaque()
+        .transaction_state()
+        .has_native_direct_storage()
+        && durable_publications
+            .iter()
+            .any(crate::runtime::transaction::persist::direct_graph::is_object)
+    {
+        let timestamp = pending.reserve_timestamp()?;
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .set_direct_chain_publication(stream_id, txid, timestamp, commit.clone())?;
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    if store
+        .store_opaque()
+        .transaction_state()
+        .has_native_direct_storage()
+    {
+        // Durable object versions live in the physical chain. Keep RAM history
+        // only for volatile objects and the other MVCC domains.
+        let persisted = durable_publications
+            .iter()
+            .filter_map(|publication| {
+                crate::runtime::vm::unpack_object_granule_id(publication.logical_id).ok()
+            })
+            .map(|(_, object_index)| crate::runtime::transaction::ObjectId { object_index })
+            .collect::<BTreeSet<_>>();
+        physical_values
+            .objects
+            .retain(|object, _| !persisted.contains(object));
+    }
     let mut prepare = visibility.begin_prepare(commit.clone())?;
     prepare.append_prepared_values(physical_values)?;
     let prepared_values = prepare.into_values();
@@ -2082,6 +2120,11 @@ fn finish_mvcc_pre_decision_failure(
     if abort_record.is_ok() {
         terminal.pending = None;
     }
+    #[cfg(feature = "transaction-address-offset")]
+    store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .finish_direct_chain_outcome()?;
     let rollback = rollback_mvcc_current_values(store, visibility, &mut terminal);
     let remove_versions = if abort_record.is_ok() && rollback.is_ok() {
         visibility.remove_aborted_commit_versions(&terminal.commit)
@@ -2566,6 +2609,11 @@ fn publish_mvcc_record_and_cleanup(
         }
         terminal.pending = None;
     }
+    #[cfg(feature = "transaction-address-offset")]
+    store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .finish_direct_chain_outcome()?;
     #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterRecordTransition)?;
     #[cfg(test)]
@@ -9335,9 +9383,7 @@ mod tests {
         child: ObjectId,
     ) -> (tempfile::TempDir, TransactionState, ObjectTable) {
         use crate::runtime::transaction::TransactionRegionRuntime;
-        use crate::runtime::transaction::persist::{
-            PendingPublication, StreamPublisher, TxDurableLog,
-        };
+        use crate::runtime::transaction::persist::{PendingPublication, TxDurableLog};
         use crate::runtime::transaction::type_layout::{
             PersistentTypeLayout, StructTraceField, TraceSlotKind, TypeLayoutId,
         };
@@ -9401,19 +9447,17 @@ mod tests {
         publications.push(
             PendingPublication::persistent_global_root(0, 1, [Some(root.object_index)]).unwrap(),
         );
-        {
-            let target = log.prepare_publication_target(&runtime).unwrap();
-            let segment = runtime.acquire_log_segment().unwrap();
-            let binding = target.bind(&runtime, segment, 1).unwrap().1;
-            let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 1);
-            let markers = publisher
-                .publish_object_publications_before_commit_with_markers(&publications)
-                .unwrap();
-            publisher
-                .publish_commit_lp(*markers.last().unwrap())
-                .unwrap();
-        }
+        let mut fixture =
+            crate::runtime::transaction::persist::test_support::PublicationFixture::with_runtime(
+                runtime.clone(),
+            );
+        crate::runtime::transaction::persist::test_support::publish_bound_publications_for_test(
+            &mut log,
+            &mut fixture,
+            1,
+            &publications,
+        )
+        .unwrap();
         let recovered = log.recover_region_snapshot().unwrap().unwrap();
         let winners = recovered.materialize_reachable_objects().unwrap();
         assert_eq!(winners.len(), 2);

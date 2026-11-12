@@ -80,6 +80,92 @@ const TRANSACTION_TREF_TEST_KIND_EQ: u32 = 1;
 const TRANSACTION_TREF_TEST_KIND_STRUCT: u32 = 3;
 const TRANSACTION_TREF_TEST_KIND_ARRAY: u32 = 4;
 
+#[cfg(all(test, feature = "transaction-address-offset"))]
+mod transaction_identity_tests {
+    use super::*;
+    use cranelift_frontend::FunctionBuilderContext;
+
+    #[test]
+    fn ref_eq_lowering_preserves_reference_width_and_identity_builtin() {
+        let isa = cranelift_native::builder()
+            .unwrap()
+            .finish(cranelift_codegen::settings::Flags::new(
+                cranelift_codegen::settings::builder(),
+            ))
+            .unwrap();
+        let compiler = Compiler::new(
+            Tunables::default_host(),
+            isa,
+            None,
+            false,
+            crate::builder::LinkOptions::default(),
+            None,
+            false,
+        );
+        let translation = ModuleTranslation::new(wasmtime_environ::StaticModuleIndex::from_u32(0));
+        let types = ModuleTypesBuilder::new(&wasmparser::Validator::new());
+        let wasm_type = WasmFuncType::new([], []).unwrap();
+        let builtin = BuiltinFunctionIndex::transaction_ref_eq();
+
+        for transactional in [false, true] {
+            let reference = WasmRefType {
+                nullable: true,
+                heap_type: WasmHeapType::Eq,
+                transactional,
+            };
+            let offset = wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(reference));
+            let mut env = FuncEnvironment::new(
+                &compiler,
+                &translation,
+                &types,
+                &wasm_type,
+                FuncKey::WasmToBuiltinTrampoline(builtin),
+                None,
+                0,
+            );
+            let mut signature = ir::Signature::new(compiler.isa().default_call_conv());
+            signature.params.push(ir::AbiParam::special(
+                env.pointer_type(),
+                ArgumentPurpose::VMContext,
+            ));
+            let operand_type = if offset { I64 } else { I32 };
+            signature.params.push(ir::AbiParam::new(operand_type));
+            signature.params.push(ir::AbiParam::new(operand_type));
+            signature.returns.push(ir::AbiParam::new(I32));
+            let mut function = Function::with_name_signature(
+                ir::UserFuncName::testcase("reference_identity"),
+                signature,
+            );
+            let mut frontend = FunctionBuilderContext::new();
+            let mut builder = FunctionBuilder::new(&mut function, &mut frontend);
+            let entry = builder.create_block();
+            builder.append_block_params_for_function_params(entry);
+            builder.switch_to_block(entry);
+            let lhs = builder.block_params(entry)[1];
+            let rhs = builder.block_params(entry)[2];
+            let result = env
+                .translate_ref_eq(&mut builder, lhs, rhs, reference, reference)
+                .unwrap();
+            assert_eq!(builder.func.dfg.value_type(result), I32);
+            builder.ins().return_(&[result]);
+            builder.seal_all_blocks();
+            builder.finalize(compiler.isa().frontend_config());
+
+            let callee = env.builtin_functions.builtins[builtin.index() as usize];
+            assert_eq!(callee.is_some(), offset);
+            if let Some(callee) = callee {
+                let signature = &function.dfg.signatures[function.dfg.ext_funcs[callee].signature];
+                assert_eq!(signature.params.len(), 3);
+                assert_eq!(signature.params[1].value_type, I64);
+                assert_eq!(signature.params[2].value_type, I64);
+                assert_eq!(signature.returns[0].value_type, I64);
+            } else {
+                assert!(function.dfg.ext_funcs.is_empty());
+            }
+        }
+    }
+}
+
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub(crate) enum TransactionControlKind {
     TBlock,
@@ -4806,6 +4892,44 @@ impl FuncEnvironment<'_> {
         ty: WasmStorageType,
     ) -> WasmResult<WasmStorageType> {
         self.ensure_transaction_struct_field_type_supported(ty)
+    }
+
+    pub fn translate_ref_eq(
+        &mut self,
+        builder: &mut FunctionBuilder<'_>,
+        lhs: ir::Value,
+        rhs: ir::Value,
+        lhs_ty: WasmRefType,
+        rhs_ty: WasmRefType,
+    ) -> WasmResult<ir::Value> {
+        // Inspect both operand types so ordinary ref.eq also uses stable
+        // identity if validation admits references in the transaction hierarchy.
+        #[cfg(feature = "transaction-address-offset")]
+        if wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(lhs_ty))
+            || wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(rhs_ty))
+        {
+            debug_assert!(wasmtime_environ::uses_transaction_offset_abi(
+                WasmValType::Ref(lhs_ty)
+            ));
+            debug_assert!(wasmtime_environ::uses_transaction_offset_abi(
+                WasmValType::Ref(rhs_ty)
+            ));
+            self.mark_transaction_object_reference(builder, lhs);
+            self.mark_transaction_object_reference(builder, rhs);
+            let callee = self
+                .builtin_functions
+                .load_builtin(builder.func, BuiltinFunctionIndex::transaction_ref_eq());
+            let vmctx = self.vmctx_val(&mut builder.cursor());
+            let call = builder.ins().call(callee, &[vmctx, lhs, rhs]);
+            // The normal builtin trampoline checks the u64 unwind sentinel
+            // before returning the successful 0/1 result to this caller.
+            let result = builder.func.dfg.inst_results(call)[0];
+            return Ok(builder.ins().ireduce(I32, result));
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let _ = (lhs_ty, rhs_ty);
+        let eq = builder.ins().icmp(IntCC::Equal, lhs, rhs);
+        Ok(builder.ins().uextend(I32, eq))
     }
 
     pub fn translate_ref_test(

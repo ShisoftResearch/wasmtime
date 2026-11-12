@@ -691,6 +691,8 @@ pub(crate) enum TxDataRecordRole {
     TObjectPub,
     TMemoryUndo,
     Gc,
+    #[cfg(feature = "transaction-address-offset")]
+    OffsetVersion,
 }
 
 impl TxDataRecordHeader {
@@ -736,6 +738,8 @@ impl TxDataRecordHeader {
             0 => TxDataRecordRole::TObjectPub,
             1 => TxDataRecordRole::TMemoryUndo,
             2 => TxDataRecordRole::Gc,
+            #[cfg(feature = "transaction-address-offset")]
+            3 => TxDataRecordRole::OffsetVersion,
             role => bail!("unknown transaction data record role {role}"),
         })
     }
@@ -745,6 +749,8 @@ impl TxDataRecordHeader {
             TxDataRecordRole::TObjectPub => 0,
             TxDataRecordRole::TMemoryUndo => 1,
             TxDataRecordRole::Gc => 2,
+            #[cfg(feature = "transaction-address-offset")]
+            TxDataRecordRole::OffsetVersion => 3,
         };
     }
 }

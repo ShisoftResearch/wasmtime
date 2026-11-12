@@ -54,7 +54,16 @@ fn append_copy(
     initial: GcObjectRecordRef,
 ) -> GcObjectRecordRef {
     let cursor = region.stream_cursor(0x4000_0000 | stream);
-    let at = region.append_data_record(cursor, bytes).unwrap();
+    // Certificates cover the immutable bundle. A native physical allocation
+    // additionally needs its own mutable cell, even for an intentionally
+    // conflicting equal-version ordinary publication below.
+    #[cfg(feature = "transaction-address-offset")]
+    let allocation =
+        crate::runtime::transaction::persist::direct_chain_format::allocation_from_immutable(bytes)
+            .unwrap();
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let allocation = bytes.to_vec();
+    let at = region.append_data_record(cursor, &allocation).unwrap();
     let reference = GcObjectRecordRef {
         chunk: at.chunk_start_block,
         block: at.data_block,
@@ -183,6 +192,19 @@ fn seal(
             version: 1,
             roots: vec![41],
         },
+        #[cfg(feature = "transaction-address-offset")]
+        ControlPayload::ChainMember(super::super::test_support::chain_member(
+            certificate.replacement,
+            &read_gc_object_ref_in_view(
+                &region.view(),
+                region.storage_incarnation().unwrap(),
+                certificate.replacement,
+                false,
+            )
+            .unwrap(),
+            true, // This survivor's ordinary final LP was committed.
+            true,
+        )),
         ControlPayload::Copy(certificate.encode().unwrap()),
     ];
     let id = ControlBatchId {
@@ -288,8 +310,10 @@ fn in_place_fixture(before_close: impl FnOnce(&mut FileBackedMemoryBlockRegion))
         &body,
     )
     .unwrap();
+    let allocation = super::super::test_support::object_allocation_record(bytes, 7, 1, 0, 3);
+    let bytes = super::super::test_support::immutable_object_record(&allocation).to_vec();
     let cursor = region.stream_cursor(0x4000_0007);
-    let at = region.append_data_record(cursor, &bytes).unwrap();
+    let at = region.append_data_record(cursor, &allocation).unwrap();
     let initial = GcObjectRecordRef {
         incarnation_high: inc.high,
         incarnation_low: inc.low,

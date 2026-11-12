@@ -1235,6 +1235,17 @@ impl StoreOpaque {
             None
         };
         #[cfg(feature = "transaction-gc-offset-moving")]
+        if self
+            .transaction_state()
+            .pending_direct_move_completion()
+            .is_some()
+        {
+            self.ensure_persistent_transaction_gc_ready()?;
+            let mut report = crate::TransactionPersistentGcReport::default();
+            self.resume_direct_move_retirement(&mut report, config.max_slices != Some(0))?;
+            return Ok(report);
+        }
+        #[cfg(feature = "transaction-gc-offset-moving")]
         if config.max_slices != Some(0)
             && self
                 .transaction_checked_module
@@ -1284,7 +1295,7 @@ impl StoreOpaque {
             !has_frames
                 && !suspended
                 && !concurrent
-                && self.transaction_state().can_collect_volatile_objects(),
+                && self.transaction_state().can_service_persistent_gc(),
             "persistent collection requires quiescent guest execution"
         );
         Ok(())

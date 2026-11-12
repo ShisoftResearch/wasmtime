@@ -2270,7 +2270,7 @@ impl StoreOpaque {
             tx_log_blocks,
             |shared| {
                 let recovery_runtime = TransactionRegionRuntime::default();
-                let ((recovered_object_table, recovered_tmemory_pages), prepared_state) = self
+                let (recovery_output, prepared_state) = self
                     .transaction_state
                     .open_shared_file_backed_durable_log_and_recover_during_storage_transition(
                         shared,
@@ -2281,6 +2281,9 @@ impl StoreOpaque {
                                 mapped_blocks == tx_log_blocks,
                                 "transaction log size changed while opening storage"
                             );
+                            #[cfg(feature = "transaction-address-offset")]
+                            let direct_chain =
+                                state.prepare_recovered_direct_chain_install(recovered)?;
                             let mut recovered_object_table = ObjectTable::default();
                             let (allocation_frontier, version_floors) =
                                 recovered.committed_object_floors()?;
@@ -2368,12 +2371,30 @@ impl StoreOpaque {
                                     &[log_key],
                                 )?;
                             }
-                            Ok((
+                            let recovered_output = (
                                 recovered_object_table,
                                 recovered.committed_file_backed_tmemory_pages()?,
-                            ))
+                            );
+                            #[cfg(feature = "transaction-address-offset")]
+                            {
+                                Ok((recovered_output, direct_chain))
+                            }
+                            #[cfg(not(feature = "transaction-address-offset"))]
+                            {
+                                Ok(recovered_output)
+                            }
                         },
                     )?;
+                #[cfg(feature = "transaction-address-offset")]
+                let ((recovered_object_table, recovered_tmemory_pages), direct_chain) =
+                    recovery_output;
+                #[cfg(not(feature = "transaction-address-offset"))]
+                let (recovered_object_table, recovered_tmemory_pages) = recovery_output;
+                // Leave scan callbacks/mapped read borrows before acquiring the
+                // mapping write lock. Complete all cells before live metadata
+                // or application admission can be installed.
+                #[cfg(feature = "transaction-address-offset")]
+                direct_chain.install_staging(&runtime, &recovery_runtime, &recovery_admission)?;
                 let prepared_runtime = runtime.prepare_recovered_runtime_install(
                     recovery_runtime,
                     prepared_state.pending_gc(),
@@ -3902,9 +3923,10 @@ mod tests {
         root: crate::runtime::transaction::ObjectId,
         garbage: crate::runtime::transaction::ObjectId,
     ) -> Result<()> {
-        use crate::runtime::transaction::persist::{
-            PendingPublication, StreamPublisher, TxDurableLog,
+        use crate::runtime::transaction::persist::test_support::{
+            PublicationFixture, publish_bound_publications_for_test,
         };
+        use crate::runtime::transaction::persist::{PendingPublication, TxDurableLog};
         use crate::runtime::transaction::type_layout::{
             PersistentTypeLayout, StructTraceField, TraceSlotKind, TypeLayoutId,
         };
@@ -3961,16 +3983,8 @@ mod tests {
             1,
             [Some(root.object_index)],
         )?);
-        {
-            let target = log.prepare_publication_target(&runtime)?;
-            let segment = runtime.acquire_log_segment()?;
-            let binding = target.bind(&runtime, segment, 1)?.1;
-            let mut sink = log.bound_stream_sink(&binding)?;
-            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 1);
-            let markers =
-                publisher.publish_object_publications_before_commit_with_markers(&publications)?;
-            publisher.publish_commit_lp(*markers.last().unwrap())?;
-        }
+        let mut fixture = PublicationFixture::with_runtime(runtime);
+        publish_bound_publications_for_test(&mut log, &mut fixture, 1, &publications)?;
         let recovered = log.recover_region_snapshot()?.unwrap();
         let winners = recovered.materialize_reachable_objects()?;
         assert_eq!(winners.len(), 1);

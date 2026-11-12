@@ -2,6 +2,7 @@ use super::*;
 use crate::runtime::transaction::persist::{GcObjectChunkRef, GcObjectRecordRef};
 use crate::runtime::vm::PackedGranuleDomain;
 use crate::runtime::vm::block_region::{FileBackedMemoryBlockRegion, PersistentGcRegion};
+use core::mem::size_of;
 
 fn mapped_entry(source: PersistentObjectRecordSource) -> PersistentObjectDirectoryEntry {
     PersistentObjectDirectoryEntry {
@@ -13,6 +14,27 @@ fn mapped_entry(source: PersistentObjectRecordSource) -> PersistentObjectDirecto
         runtime_type_index: None,
         record_source: Some(source),
     }
+}
+
+fn immutable_source_len(source: &PersistentObjectRecordSource) -> u32 {
+    let mut len = None;
+    source
+        .mapped_source
+        .with_mapped_slice(
+            source.location.data_record_offset as usize,
+            size_of::<crate::runtime::vm::TxDataRecordHeader>()
+                + size_of::<super::super::TxObjectHeader>(),
+            &mut |bytes| {
+                let outer = crate::runtime::vm::TxDataRecordHeader::from_bytes(&bytes[..24])?;
+                let inner = super::super::TxObjectHeader::read_from_prefix(&bytes[24..])?;
+                len = Some(u32::try_from(persist::gc_object_immutable_len(
+                    outer, inner,
+                )?)?);
+                Ok(())
+            },
+        )
+        .unwrap();
+    len.unwrap()
 }
 
 #[test]
@@ -229,6 +251,19 @@ fn source_in_file(
     )
     .unwrap();
     let raw = persist::encode_data_record(&publication).unwrap();
+    #[cfg(feature = "transaction-address-offset")]
+    let raw = persist::direct_chain_format::encode_version_record(
+        raw,
+        persist::direct_chain_format::VersionMetadata {
+            predecessor: 0,
+            timestamp: 1,
+            publication: super::super::direct_chain::DirectPublicationKey {
+                stream: 7,
+                transaction: 1,
+            },
+        },
+    )
+    .unwrap();
     let stream = region.stream_cursor(0x4000_0007);
     let location = region.append_data_record(stream, &raw).unwrap();
     assert_eq!(location.chunk_start_block, chunk);
@@ -316,7 +351,7 @@ fn chunk_cleanup_two_files_equal_addresses_and_cloned_incarnation_never_cross_di
             generation: chunk_a.generation,
             block: source_a.location.data_block,
             offset: source_a.location.data_offset,
-            len: (source_a.location.record_len + 24) as u32,
+            len: immutable_source_len(&source_a),
             object: 1,
             version: 1,
             layout: TypeLayoutId::DEFAULT_STRUCT.get(),
@@ -507,7 +542,7 @@ fn chunk_cleanup_record_matching_binds_scope_and_actual_record_address() {
         generation: chunk.generation,
         block: source.location.data_block,
         offset: source.location.data_offset,
-        len: (source.location.record_len + 24) as u32,
+        len: immutable_source_len(&source),
         object: 1,
         version: 1,
         layout: TypeLayoutId::DEFAULT_STRUCT.get(),
@@ -557,7 +592,7 @@ fn chunk_cleanup_same_file_alias_authenticates_identity_without_retiring_physica
         generation: chunk.generation,
         block: source.location.data_block,
         offset: source.location.data_offset,
-        len: (source.location.record_len + 24) as u32,
+        len: immutable_source_len(&source),
         object: 1,
         version: 1,
         layout: TypeLayoutId::DEFAULT_STRUCT.get(),

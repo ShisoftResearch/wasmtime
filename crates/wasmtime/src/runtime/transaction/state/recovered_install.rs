@@ -55,6 +55,32 @@ impl TransactionState {
             &mut self.recovered_global_bindings,
             &mut prepared.0.recovered_global_bindings,
         );
+        core::mem::swap(
+            &mut self.publication_recovery_required,
+            &mut prepared.0.publication_recovery_required,
+        );
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            // Staging starts empty. Displace old transaction-bound outcomes,
+            // source pins, and publication guards into the returned owner so
+            // none can survive recovery or drop under runtime install locks.
+            core::mem::swap(
+                &mut self.direct_commit_quarantine_admission,
+                &mut prepared.0.direct_commit_quarantine_admission,
+            );
+            core::mem::swap(
+                &mut self.direct_chain_publication,
+                &mut prepared.0.direct_chain_publication,
+            );
+            core::mem::swap(
+                &mut self.direct_chain_bases,
+                &mut prepared.0.direct_chain_bases,
+            );
+            core::mem::swap(
+                &mut self.direct_chain_source_pins,
+                &mut prepared.0.direct_chain_source_pins,
+            );
+        }
         prepared
     }
 }

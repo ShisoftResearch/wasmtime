@@ -23,9 +23,22 @@ pub(crate) struct ControlRetirementCursor {
     candidates: Vec<ControlRetirementExtent>,
     next: usize,
     pending: Option<SourceRetirementToken>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    moving_completion:
+        Option<crate::runtime::transaction::direct_move_install::DirectMoveCompletion>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    normalization:
+        Option<crate::runtime::transaction::direct_move_install::InstalledDirectMoveTopology>,
 }
 
 impl ControlRetirementCursor {
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(crate) fn moving_completion(
+        &self,
+    ) -> Option<crate::runtime::transaction::direct_move_install::DirectMoveCompletion> {
+        self.moving_completion
+    }
+
     /// Keep the same native/runtime exclusion while a completed retirement
     /// hands off to an optional forget-only seal. Failure retains preparation.
     pub(crate) fn into_capture(
@@ -75,6 +88,65 @@ fn covered_log(state: &CapturedStreamState, sequence: u32, entries: u32, eligibl
     }
 }
 
+/// Nonmoving retention applies to every retirement path, not just the
+/// whole-dead scanner. A current ID can still be addressed through any older
+/// physical member, including an aborted routing intermediate. This does not
+/// authenticate its payload or turn it into an ordinary copy source.
+#[cfg(feature = "transaction-address-offset")]
+fn chunk_has_live_direct_member(
+    view: &BlockRegionBackendView<'_>,
+    chunk: u32,
+    live: &BTreeSet<u64>,
+) -> Result<bool> {
+    use crate::runtime::transaction::object_heap::TxObjectHeader;
+    use crate::runtime::vm::{TxDataRecordHeader, unpack_object_granule_id};
+    let header = view.data_chunk_header(chunk)?;
+    let base = (chunk as usize)
+        .checked_mul(view.block_size())
+        .context("chain retention chunk overflow")?;
+    let tail = (header.tail_block_delta as usize)
+        .checked_mul(view.block_size())
+        .and_then(|n| n.checked_add(header.tail_in_block as usize))
+        .context("chain retention tail overflow")?;
+    let mut at = core::mem::size_of_val(&header);
+    ensure!(
+        tail <= header.chunk_blocks as usize * view.block_size(),
+        "chain retention tail exceeds chunk"
+    );
+    while at < tail {
+        ensure!(
+            at.checked_add(24).is_some_and(|end| end <= tail),
+            "truncated chain retention header"
+        );
+        let outer = TxDataRecordHeader::from_bytes(view.read(base + at, 24)?)?;
+        let mut len = 24usize
+            .checked_add(outer.payload_len as usize)
+            .context("chain retention frame overflow")?;
+        ensure!(
+            at.checked_add(len).is_some_and(|end| end <= tail),
+            "chain retention frame exceeds tail"
+        );
+        if outer.role == 0 {
+            if let Ok((_, object)) = unpack_object_granule_id(outer.logical_id) {
+                if live.contains(&object) {
+                    return Ok(true);
+                }
+                ensure!(outer.payload_len >= 32, "truncated direct retention object");
+                let inner = TxObjectHeader::read_from_prefix(&view.read(base + at + 24, 32)?)?;
+                len = super::gc_object_immutable_len(outer, inner)?
+                    .checked_add(8)
+                    .context("chain retention allocation overflow")?;
+                ensure!(
+                    at.checked_add(len).is_some_and(|end| end <= tail),
+                    "chain retention bundle exceeds tail"
+                );
+            }
+        }
+        at += len;
+    }
+    Ok(false)
+}
+
 impl TxDurableLog {
     /// Synchronous metadata inventory. No fixed RAM cap or heap-independent
     /// pause bound is claimed. All source bytes remain untouched here.
@@ -83,6 +155,42 @@ impl TxDurableLog {
         runtime: &TransactionRegionRuntime,
         permit: &PersistentGcRegionPermit,
     ) -> Result<ControlRetirementCursor> {
+        self.prepare_control_retirement_inner(
+            runtime,
+            permit,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            None,
+        )
+    }
+
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(crate) fn prepare_direct_moving_retirement(
+        &mut self,
+        runtime: &TransactionRegionRuntime,
+        permit: &PersistentGcRegionPermit,
+        topology: crate::runtime::transaction::direct_move_install::InstalledDirectMoveTopology,
+        completion: crate::runtime::transaction::direct_move_install::DirectMoveCompletion,
+    ) -> Result<ControlRetirementCursor> {
+        let mut cursor = self.prepare_control_retirement_inner(runtime, permit, Some(topology))?;
+        cursor.moving_completion = Some(completion);
+        Ok(cursor)
+    }
+
+    fn prepare_control_retirement_inner(
+        &mut self,
+        runtime: &TransactionRegionRuntime,
+        permit: &PersistentGcRegionPermit,
+        #[cfg(feature = "transaction-gc-offset-moving")] normalization: Option<
+            crate::runtime::transaction::direct_move_install::InstalledDirectMoveTopology,
+        >,
+    ) -> Result<ControlRetirementCursor> {
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        let session = if normalization.is_some() {
+            runtime.begin_direct_normalization_capture(permit)?
+        } else {
+            runtime.begin_capture_session(permit)?
+        };
+        #[cfg(not(feature = "transaction-gc-offset-moving"))]
         let session = runtime.begin_capture_session(permit)?;
         let preparation = self.begin_control_preparation(permit, session)?;
         let reader = self.gc_page_reader()?;
@@ -90,6 +198,10 @@ impl TxDurableLog {
             ValidatedControlBundle::read_selected(&reader, 0)?
                 .context("history retirement requires selected complete capture")?,
         );
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if let Some(topology) = &normalization {
+            topology.validate_selected(&selected)?;
+        }
         let uncovered =
             crate::runtime::vm::block_region::ProtectedUncoveredLps::read(&reader, &selected)?;
         ensure!(
@@ -97,6 +209,27 @@ impl TxDurableLog {
             "retirement dependency authority mismatch"
         );
         let mut protected = BTreeSet::new();
+        #[cfg(feature = "transaction-address-offset")]
+        let mut live_ids = BTreeSet::new();
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        let mut normalized_current = selected
+            .moves()
+            .filter(|w| w.record().roles & super::direct_move::MOVE_CURRENT != 0)
+            .map(|w| (w.record().replacement.object, w.record().replacement))
+            .collect::<BTreeMap<_, _>>();
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        let mut normalized_topology = selected.moving_epoch().is_some_and(|e| e.normalized)
+            && selected.copies().next().is_none();
+        #[cfg(all(
+            feature = "transaction-address-offset",
+            not(feature = "transaction-gc-offset-moving")
+        ))]
+        let normalized_topology = false;
+        #[cfg(feature = "transaction-address-offset")]
+        for member in selected.chain_members() {
+            let r = member.reference;
+            protected.insert((r.region, r.chunk, r.generation));
+        }
         for witness in selected.copies() {
             let copy = witness.certificate().replacement;
             protected.insert((copy.region, copy.chunk, copy.generation));
@@ -111,8 +244,16 @@ impl TxDurableLog {
         let mut after = None;
         while let Some((id, entry)) = runtime.next_persistent_directory_candidate(after)? {
             let entry = entry.context("resident retirement metadata disappeared")?;
+            #[cfg(feature = "transaction-address-offset")]
+            live_ids.insert(id.object_index);
             if let Some(source) = &entry.record_source {
                 let extent = self.describe_gc_resident_object_extent(&entry)?.address();
+                #[cfg(feature = "transaction-gc-offset-moving")]
+                {
+                    normalized_topology &= normalized_current
+                        .remove(&id.object_index)
+                        .is_some_and(|r| GcObjectRecordRef { checksum: 0, ..r } == extent);
+                }
                 ensure!(
                     extent.object == id.object_index && extent.version == entry.record_version,
                     "resident retirement source identity mismatch"
@@ -146,6 +287,10 @@ impl TxDurableLog {
                 protected.insert((extent.region, extent.chunk, extent.generation));
             }
             after = Some(id);
+        }
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        {
+            normalized_topology &= normalized_current.is_empty();
         }
         let mut logs = Vec::new();
         let mut data = Vec::new();
@@ -254,6 +399,13 @@ impl TxDurableLog {
                                     );
                                     continue;
                                 }
+                                #[cfg(feature = "transaction-address-offset")]
+                                if !normalized_topology
+                                    && kind == BlockKind::ObjectData
+                                    && chunk_has_live_direct_member(view, block, &live_ids)?
+                                {
+                                    protected.insert((scope.region, block, generation));
+                                }
                                 data.push(ControlRetirementExtent {
                                     key: SourceKey {
                                         incarnation_high: incarnation.high,
@@ -302,6 +454,10 @@ impl TxDurableLog {
             candidates: logs,
             next: 0,
             pending: None,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            moving_completion: None,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            normalization,
         })
     }
 
@@ -331,7 +487,6 @@ impl TxDurableLog {
         // that exact already-authorized attempt under its retained token and
         // uninterrupted preparation exclusion; never infer a new candidate
         // from a torn inventory.
-        let authority = runtime.source_retirement_authority(permit)?;
         let mut report = ControlRetirementReport::default();
         while report.work < work && cursor.next < cursor.candidates.len() {
             let candidate = cursor.candidates[cursor.next];
@@ -339,7 +494,23 @@ impl TxDurableLog {
                 .storage
                 .gc_global_block(candidate.key.region, candidate.key.chunk)?;
             if cursor.pending.is_none() {
-                cursor.pending = authority.try_begin(candidate.key)?;
+                #[cfg(feature = "transaction-gc-offset-moving")]
+                let token = if let Some(topology) = &cursor.normalization {
+                    runtime.try_begin_normalized_source_retirement(
+                        permit,
+                        topology,
+                        candidate.key,
+                    )?
+                } else {
+                    runtime
+                        .source_retirement_authority(permit)?
+                        .try_begin(candidate.key)?
+                };
+                #[cfg(not(feature = "transaction-gc-offset-moving"))]
+                let token = runtime
+                    .source_retirement_authority(permit)?
+                    .try_begin(candidate.key)?;
+                cursor.pending = token;
                 if cursor.pending.is_none() {
                     #[cfg(test)]
                     protection_measurement::record(

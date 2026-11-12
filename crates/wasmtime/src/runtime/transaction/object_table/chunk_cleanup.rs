@@ -78,9 +78,7 @@ impl MappedChunkScope {
         let capacity = (self.chunk.blocks as usize)
             .checked_mul(BLOCK_SIZE)
             .context("cleanup capacity overflow")?;
-        let len = usize::try_from(source.location.record_len)?
-            .checked_add(24)
-            .context("cleanup record length overflow")?;
+        let (_, len) = record_extents(source)?;
         let base_offset = (self.chunk.chunk as usize)
             .checked_mul(BLOCK_SIZE)
             .context("cleanup offset overflow")?;
@@ -125,7 +123,7 @@ impl MappedChunkScope {
             || reference.generation != self.chunk.generation
             || reference.block < self.chunk.chunk
             || reference.offset as usize >= BLOCK_SIZE
-            || source.location.record_len.checked_add(24) != Some(u64::from(reference.len))
+            || record_extents(source)?.0 != reference.len as usize
         {
             return Ok(false);
         }
@@ -193,6 +191,35 @@ impl MappedChunkScope {
                 blocks,
             },
         }
+    }
+}
+
+/// Resident payload locations exclude outer framing and offset version metadata.
+/// Certificates cover immutable metadata; containment also covers the cell.
+fn record_extents(source: &PersistentObjectRecordSource) -> Result<(usize, usize)> {
+    let object = usize::try_from(source.location.record_len)?
+        .checked_add(24)
+        .context("cleanup record length overflow")?;
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        use super::super::persist::direct_chain_format::{
+            AUX_ALLOCATION_BYTES, AUX_IMMUTABLE_BYTES,
+        };
+        // Native offset sources always use the chain format. This metadata-only
+        // geometry check adds no source reads to the bounded cleanup step;
+        // object validation authenticates the actual bundle separately.
+        Ok((
+            object
+                .checked_add(AUX_IMMUTABLE_BYTES)
+                .context("cleanup immutable extent overflow")?,
+            object
+                .checked_add(AUX_ALLOCATION_BYTES)
+                .context("cleanup allocation extent overflow")?,
+        ))
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        Ok((object, object))
     }
 }
 

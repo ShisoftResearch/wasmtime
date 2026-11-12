@@ -58,7 +58,11 @@ fn publication(
 ) -> GcObjectRecordRef {
     let bytes =
         TMemory::encode_publication_data_record(logical, version, kind, layout, body).unwrap();
-    let stream = region.stream_cursor(stream_id);
+    #[cfg(feature = "transaction-address-offset")]
+    let data_stream_id = 0x4000_0000 | stream_id;
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let data_stream_id = stream_id;
+    let stream = region.stream_cursor(data_stream_id);
     let at = region.append_data_record(stream, &bytes).unwrap();
     append_at(region, stream_id, logical, version, layout, at, &bytes)
 }
@@ -98,7 +102,13 @@ fn append_at(
         layout,
         checksum: crc32fast::hash(&bytes),
     };
-    if unpack_object_granule_id(logical).is_ok() {
+    if matches!(
+        unpack_object_granule_id(logical),
+        Ok((
+            PackedGranuleDomain::TStruct | PackedGranuleDomain::TArray,
+            _
+        ))
+    ) {
         region.committed.insert(reference.object, reference);
     }
     reference
@@ -141,9 +151,23 @@ fn object(
             bumps_object_granule_version: true,
         };
         let cursor = region.stream_cursor(0x4000_0000 | stream);
-        let batch = region
-            .prepare_direct_records(cursor, &[24 + draft.payload.len()])
-            .unwrap();
+        let predecessor = region
+            .committed
+            .get(&id)
+            .map(|old| {
+                crate::runtime::transaction::direct_address::PersistentDirectRef::new(
+                    u64::from(old.block) * BLOCK_SIZE as u64 + u64::from(old.offset),
+                    old.generation,
+                )
+                .unwrap()
+                .as_raw()
+            })
+            .unwrap_or(0);
+        let lengths = crate::runtime::transaction::persist::direct_graph::object_record_lengths(
+            core::slice::from_ref(&draft),
+        )
+        .unwrap();
+        let batch = region.prepare_direct_records(cursor, &lengths).unwrap();
         let assigned = batch
             .locations()
             .iter()
@@ -174,9 +198,15 @@ fn object(
             &value.payload,
         )
         .unwrap();
-        let locations = region
-            .write_direct_records(batch, &[bytes.clone()])
-            .unwrap();
+        let allocation = super::super::test_support::object_allocation_record(
+            bytes,
+            stream,
+            version,
+            predecessor,
+            u64::from(version),
+        );
+        let bytes = super::super::test_support::immutable_object_record(&allocation).to_vec();
+        let locations = region.write_direct_records(batch, &[allocation]).unwrap();
         append_at(
             region,
             stream,
@@ -454,10 +484,9 @@ fn metadata_root_trace_merges_regions_or_refuses_offset_cross_region_and_traces_
             })
             .collect::<Vec<_>>();
         let cursor = local.stream_cursor(0x4000_0003);
-        let lengths = drafts
-            .iter()
-            .map(|d| 24 + d.payload.len())
-            .collect::<Vec<_>>();
+        let lengths =
+            crate::runtime::transaction::persist::direct_graph::object_record_lengths(&drafts)
+                .unwrap();
         let batch = local.prepare_direct_records(cursor, &lengths).unwrap();
         let assigned = batch
             .locations()
@@ -478,14 +507,21 @@ fn metadata_root_trace_merges_regions_or_refuses_offset_cross_region_and_traces_
         let records = encoded
             .iter()
             .map(|d| {
-                TMemory::encode_publication_data_record(
+                let record = TMemory::encode_publication_data_record(
                     d.logical_id,
                     d.version,
                     d.kind,
                     d.type_layout_id,
                     &d.payload,
                 )
-                .unwrap()
+                .unwrap();
+                super::super::test_support::object_allocation_record(
+                    record,
+                    3,
+                    d.version,
+                    0,
+                    u64::from(d.version),
+                )
             })
             .collect::<Vec<_>>();
         let locations = local.write_direct_records(batch, &records).unwrap();
@@ -497,7 +533,7 @@ fn metadata_root_trace_merges_regions_or_refuses_offset_cross_region_and_traces_
                 d.version,
                 d.type_layout_id,
                 at,
-                bytes,
+                super::super::test_support::immutable_object_record(bytes),
             );
         }
         root(&mut local, 1, Some(1));

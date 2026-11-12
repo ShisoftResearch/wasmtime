@@ -1,13 +1,313 @@
 //! Physical reads and mutable workspace roots for the direct reference ABI.
 use super::*;
+use crate::runtime::transaction::commit_record::{CommitRecord, CommitState};
 use crate::runtime::transaction::direct_address::DirectRef;
-use crate::runtime::transaction::object_value::{
-    OBJECT_VALUE_ABI_LIVE_REF_KIND_I31, OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT,
-    OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED, OBJECT_VALUE_ABI_TAG_REF, ObjectValueAbi,
-};
-use crate::runtime::transaction::persist::direct_address::{
-    DirectObjectReadResult, DirectObjectValue, DirectSourceAdmission,
-};
+use crate::runtime::transaction::direct_chain::DirectPublicationKey;
+use crate::runtime::transaction::persist::direct_address::DirectSourceAdmission;
+use crate::runtime::transaction::persist::direct_address::DirectSourcePins;
+
+#[derive(Debug)]
+pub(super) struct DirectChainPublication {
+    key: DirectPublicationKey,
+    timestamp: u64,
+    outcome: Arc<CommitRecord>,
+    /// False when MVCC owns the shared multi-domain publication decision.
+    owns_decision: bool,
+    #[cfg(feature = "transaction-mvcc")]
+    owned_pending: Option<super::super::mvcc::PendingCommitRegistration>,
+    plan: Option<persist::DirectPublicationPlan>,
+    sources: DirectSourcePins,
+}
+
+impl TransactionState {
+    pub(crate) fn has_native_direct_storage(&self) -> bool {
+        !self.durable_log.is_volatile()
+    }
+
+    pub(crate) fn set_direct_chain_publication(
+        &mut self,
+        stream: u32,
+        transaction: u32,
+        timestamp: u64,
+        outcome: Arc<CommitRecord>,
+    ) -> Result<()> {
+        if self.durable_log.is_volatile() {
+            return Ok(());
+        }
+        let key = DirectPublicationKey {
+            stream,
+            transaction,
+        };
+        if let Some(current) = &self.direct_chain_publication {
+            if current.key == key {
+                ensure!(
+                    current.timestamp == timestamp && Arc::ptr_eq(&current.outcome, &outcome),
+                    "direct publication retry changed its decision"
+                );
+                return Ok(());
+            }
+            ensure!(
+                !matches!(current.outcome.state(), CommitState::Pending),
+                "another direct publication remains pending"
+            );
+        }
+        self.direct_chain_publication = Some(DirectChainPublication {
+            key,
+            timestamp,
+            outcome,
+            owns_decision: false,
+            #[cfg(feature = "transaction-mvcc")]
+            owned_pending: None,
+            plan: None,
+            sources: DirectSourcePins::default(),
+        });
+        Ok(())
+    }
+
+    pub(crate) fn prepare_direct_chain_plan(
+        &mut self,
+        objects: &ObjectTable,
+        stream: u32,
+        transaction: u32,
+        publications: &[persist::PendingPublication],
+    ) -> Result<persist::DirectPublicationPlan> {
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("direct publication requires shared runtime")?
+            .clone();
+        let key = DirectPublicationKey {
+            stream,
+            transaction,
+        };
+        let mut required = persist::direct_graph::referenced_objects(publications)?;
+        let mut written = BTreeSet::new();
+        for publication in publications
+            .iter()
+            .filter(|publication| persist::direct_graph::is_object(publication))
+        {
+            let (_, object_index) =
+                crate::runtime::vm::unpack_object_granule_id(publication.logical_id)?;
+            let object = ObjectId { object_index };
+            required.insert(object);
+            written.insert(object);
+        }
+        // Root-only drafts need physical targets but no object decision or
+        // early timestamp reservation. MVCC publishes those at its final gate.
+        if !written.is_empty()
+            && self
+                .direct_chain_publication
+                .as_ref()
+                .is_none_or(|p| p.key != key)
+        {
+            #[cfg(feature = "transaction-mvcc")]
+            let (outcome, mut pending) = runtime.visibility().runtime().begin_pending_commit()?;
+            #[cfg(feature = "transaction-mvcc")]
+            let timestamp = pending.reserve_timestamp()?;
+            #[cfg(not(feature = "transaction-mvcc"))]
+            let (outcome, timestamp) = (
+                Arc::new(CommitRecord::pending()),
+                runtime.direct_chain().next_timestamp()?,
+            );
+            self.set_direct_chain_publication(stream, transaction, timestamp, outcome)?;
+            let current = self.direct_chain_publication.as_mut().unwrap();
+            current.owns_decision = true;
+            #[cfg(feature = "transaction-mvcc")]
+            {
+                current.owned_pending = Some(pending);
+            }
+        }
+        if let Some(current) = &self.direct_chain_publication {
+            if let Some(plan) = &current.plan {
+                return Ok(plan.clone());
+            }
+        }
+        let space = self.durable_log.direct_address_space(runtime.clone())?;
+        let permit = runtime.begin_user_transaction_region()?;
+        let mut plan = persist::DirectPublicationPlan {
+            timestamp: self
+                .direct_chain_publication
+                .as_ref()
+                .map_or(0, |p| p.timestamp),
+            ..Default::default()
+        };
+        let mut sources = DirectSourcePins::default();
+        for object in required {
+            if let Some(&base) = self.direct_chain_bases.get(&object) {
+                let tail = space.tail(base, DirectSourceAdmission::User(&permit))?;
+                plan.existing.insert(object, tail.reference());
+                if written.contains(&object) {
+                    plan.predecessors.insert(object, tail.reference());
+                }
+                sources.retain(tail)?;
+                continue;
+            }
+            let source = runtime
+                .persistent_object_directory_entry(object)?
+                .and_then(|entry| entry.record_source);
+            let source = match source {
+                Some(source) => Some(source),
+                None if objects.live_slot(object).is_ok() => {
+                    objects.persistent_record_source(object)?
+                }
+                None => None,
+            };
+            let Some(source) = source else {
+                ensure!(
+                    written.contains(&object),
+                    "unpublished direct edge target is outside the new object set"
+                );
+                continue;
+            };
+            let record = space.reference_at_record_offset(
+                source.location.data_record_offset,
+                DirectSourceAdmission::User(&permit),
+            )?;
+            ensure!(
+                record.identity() == object,
+                "direct publication source identity mismatch"
+            );
+            let tail = space.tail(record.reference(), DirectSourceAdmission::User(&permit))?;
+            plan.existing.insert(object, tail.reference());
+            if written.contains(&object) {
+                plan.predecessors.insert(object, tail.reference());
+            }
+            sources.retain(tail)?;
+        }
+        if let Some(current) = self.direct_chain_publication.as_mut() {
+            current.plan = Some(plan.clone());
+            current.sources = sources;
+        } else {
+            // The owned commit admission prevents physical retirement through
+            // the root-only serialization and LP publication.
+            self.direct_chain_source_pins.extend(sources)?;
+        }
+        Ok(plan)
+    }
+
+    pub(crate) fn install_direct_chain_members(
+        &mut self,
+        publications: &[persist::PendingPublication],
+        markers: &[persist::PendingCommitLogEntry],
+    ) -> Result<()> {
+        let Some(publication) = &self.direct_chain_publication else {
+            return Ok(());
+        };
+        let targets = self.direct_publication_targets(publications, markers)?;
+        let runtime = self.shared_region_runtime.as_ref().unwrap().clone();
+        runtime.direct_chain().register_object_members(
+            publication.key,
+            publication.outcome.clone(),
+            targets.iter().map(|(&object, &raw)| (object, raw)),
+        )?;
+        let space = self.durable_log.direct_address_space(runtime.clone())?;
+        let permit = runtime.begin_user_transaction_region()?;
+        for (&object, &raw) in &targets {
+            let DirectRef::Persistent(reference) = DirectRef::decode_durable(raw)? else {
+                unreachable!()
+            };
+            let record = space.resolve_with_cached_identity(
+                reference,
+                object,
+                DirectSourceAdmission::User(&permit),
+            )?;
+            let metadata = record.version_metadata()?;
+            ensure!(
+                metadata.publication == publication.key
+                    && metadata.timestamp == publication.timestamp,
+                "direct member differs from prepared publication"
+            );
+            if let Some(predecessor) = publication.plan.as_ref().unwrap().predecessors.get(&object)
+            {
+                ensure!(
+                    metadata.predecessor == predecessor.as_raw(),
+                    "direct member predecessor mismatch"
+                );
+                space
+                    .resolve_with_cached_identity(
+                        *predecessor,
+                        object,
+                        DirectSourceAdmission::User(&permit),
+                    )?
+                    .install_successor(raw)?;
+            } else {
+                ensure!(
+                    metadata.predecessor == 0,
+                    "new direct object has an unexpected predecessor"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish_direct_chain_outcome(&mut self) -> Result<()> {
+        if let Some(publication) = self.direct_chain_publication.take() {
+            let runtime = self.shared_region_runtime.as_ref().unwrap();
+            match publication.outcome.state() {
+                CommitState::Committed(timestamp) => {
+                    ensure!(
+                        timestamp == publication.timestamp,
+                        "published direct timestamp changed"
+                    );
+                    runtime.direct_chain().observe_timestamp(timestamp)?;
+                }
+                CommitState::Aborted => {}
+                CommitState::Pending => {
+                    self.direct_chain_publication = Some(publication);
+                    bail!("direct publication outcome is still pending");
+                }
+            }
+        }
+        self.direct_chain_bases.clear();
+        self.direct_chain_source_pins.clear();
+        Ok(())
+    }
+
+    pub(crate) fn commit_owned_direct_chain_after_lp(&mut self) -> Result<()> {
+        if self
+            .direct_chain_publication
+            .as_ref()
+            .is_some_and(|p| !p.owns_decision)
+        {
+            return Ok(());
+        }
+        if let Some(publication) = &mut self.direct_chain_publication {
+            if matches!(publication.outcome.state(), CommitState::Pending) {
+                #[cfg(feature = "transaction-mvcc")]
+                if let Some(pending) = &mut publication.owned_pending {
+                    ensure!(
+                        pending.publish()? == publication.timestamp,
+                        "owned direct timestamp changed"
+                    );
+                } else {
+                    bail!("owned MVCC direct decision lacks coordinator registration");
+                }
+                #[cfg(not(feature = "transaction-mvcc"))]
+                publication.outcome.commit(publication.timestamp)?;
+            }
+        }
+        self.finish_direct_chain_outcome()
+    }
+
+    pub(crate) fn abort_direct_chain_outcome(&mut self) -> Result<()> {
+        ensure!(
+            !self.publication_requires_recovery(),
+            "uncertain direct publication requires recovery"
+        );
+        if let Some(publication) = &mut self.direct_chain_publication {
+            if matches!(publication.outcome.state(), CommitState::Pending) {
+                #[cfg(feature = "transaction-mvcc")]
+                if let Some(pending) = &mut publication.owned_pending {
+                    pending.abort()?;
+                }
+                if matches!(publication.outcome.state(), CommitState::Pending) {
+                    publication.outcome.abort()?;
+                }
+            }
+        }
+        self.finish_direct_chain_outcome()
+    }
+}
 
 /// Immutable classification after promotion/root discovery and before effects.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -22,9 +322,13 @@ pub(crate) struct PreparedDirectCommit {
     mode: DirectCommitMode,
     backend: u64,
     transaction: TransactionId,
+    rewrites_local_handles: bool,
 }
 
 impl PreparedDirectCommit {
+    pub(crate) fn rewrites_local_handles(&self) -> bool {
+        self.rewrites_local_handles
+    }
     pub(crate) fn publishes_native_graph(&self) -> bool {
         self.mode == DirectCommitMode::NativeGraph
     }
@@ -33,10 +337,12 @@ impl PreparedDirectCommit {
         &self,
         state: &TransactionState,
         runtime: &TransactionRegionRuntime,
-    ) -> Result<Option<region_runtime::DirectReferenceRelocationGuard>> {
+    ) -> Result<Option<region_runtime::DirectChainPublicationGuard>> {
         self.validate_backend(state)?;
         if self.mode == DirectCommitMode::NativeGraph {
-            Ok(Some(runtime.begin_direct_reference_relocation()?))
+            Ok(Some(runtime.begin_direct_chain_publication(
+                self.rewrites_local_handles,
+            )?))
         } else {
             Ok(None)
         }
@@ -70,6 +376,12 @@ impl PreparedDirectCommit {
                 "no-move commit gained pending graph work"
             );
         }
+        ensure!(
+            self.mode == DirectCommitMode::Volatile
+                || self.rewrites_local_handles
+                || !state.direct_commit_rewrites_local_handles(objects)?,
+            "direct commit gained promotion after admission was classified"
+        );
         Ok(())
     }
 
@@ -94,11 +406,14 @@ impl PreparedDirectCommit {
             );
         }
         if self.mode == DirectCommitMode::NativeGraph {
-            state
+            let runtime = state
                 .shared_region_runtime
                 .as_ref()
-                .context("native graph requires shared runtime")?
-                .ensure_direct_reference_relocation_admitted()?;
+                .context("native graph requires shared runtime")?;
+            runtime.ensure_direct_chain_publication_admitted()?;
+            if self.rewrites_local_handles {
+                runtime.ensure_direct_reference_relocation_admitted()?;
+            }
         }
         Ok(())
     }
@@ -134,7 +449,7 @@ impl TransactionState {
 
     pub(crate) fn retain_quarantined_direct_commit_admission(
         &mut self,
-        admission: Option<region_runtime::DirectReferenceRelocationGuard>,
+        admission: Option<region_runtime::DirectChainPublicationGuard>,
     ) {
         if self.publication_requires_recovery() && admission.is_some() {
             self.direct_commit_quarantine_admission = admission;
@@ -142,7 +457,7 @@ impl TransactionState {
     }
 
     pub(crate) fn prepare_direct_commit(
-        &self,
+        &mut self,
         objects: &ObjectTable,
     ) -> Result<PreparedDirectCommit> {
         let transaction = self.active_transaction_required()?;
@@ -153,158 +468,59 @@ impl TransactionState {
         } else {
             DirectCommitMode::NativeGraph
         };
+        if mode == DirectCommitMode::NativeGraph {
+            let runtime = self
+                .shared_region_runtime
+                .as_ref()
+                .context("direct publication requires shared runtime")?
+                .clone();
+            let space = self.durable_log.direct_address_space(runtime.clone())?;
+            let permit = runtime.begin_user_transaction_region()?;
+            let mut bases = BTreeMap::new();
+            let mut pins = DirectSourcePins::default();
+            for &object in self.staged_objects.keys() {
+                let source = runtime
+                    .persistent_object_directory_entry(object)?
+                    .and_then(|entry| entry.record_source);
+                let source = match source {
+                    Some(source) => Some(source),
+                    None if objects.live_slot(object).is_ok() => {
+                        objects.persistent_record_source(object)?
+                    }
+                    None => None,
+                };
+                if let Some(source) = source {
+                    let record = space.reference_at_record_offset(
+                        source.location.data_record_offset,
+                        DirectSourceAdmission::User(&permit),
+                    )?;
+                    ensure!(record.identity() == object, "direct base identity mismatch");
+                    bases.insert(object, record.reference());
+                    pins.retain(record)?;
+                }
+            }
+            self.direct_chain_bases = bases;
+            self.direct_chain_source_pins = pins;
+        }
         Ok(PreparedDirectCommit {
             mode,
             backend: self.durable_log.publication_plan_identity(),
             transaction,
+            rewrites_local_handles: mode == DirectCommitMode::NativeGraph
+                && self.direct_commit_rewrites_local_handles(objects)?,
         })
     }
 
-    pub(crate) fn close_prepared_direct_commit(
-        &mut self,
-        plan: &PreparedDirectCommit,
-        objects: &mut ObjectTable,
-        publications: &mut Vec<persist::PendingPublication>,
-        roots: &mut PersistentRootDelta,
-    ) -> Result<()> {
-        plan.validate(self, publications, roots)?;
-        if plan.mode == DirectCommitMode::NativeGraph {
-            self.close_direct_publication_graph(objects, publications, roots)?;
-        }
-        Ok(())
-    }
-}
-
-impl TransactionState {
-    /// A directly addressed current value still passes the selected visibility
-    /// policy. Historical MVCC values keep their ordinary semantic value path.
-    /// Object-table metadata may certify permissions; it never locates payloads.
-    pub(crate) fn read_direct_reference_value(
-        &mut self,
-        objects: &mut ObjectTable,
-        raw: u64,
-        request: ObjectRead,
-    ) -> Result<Option<(ObjectValue, Option<ObjectValueAbi>)>> {
-        let DirectRef::Persistent(reference) = DirectRef::decode(raw)? else {
-            return Ok(None);
-        };
-        let runtime = self
-            .shared_region_runtime
-            .as_ref()
-            .context("direct read requires an attached storage runtime")?
-            .clone();
-        let permit = runtime.begin_user_transaction_region()?;
-        let space = self.durable_log.direct_address_space(runtime)?;
-        let pinned = space.resolve(reference, DirectSourceAdmission::User(&permit))?;
-        let object = pinned.identity();
-        if self.staged_objects.contains_key(&object) {
-            return Ok(None);
-        }
-        let granule = GranuleId::Object { object_id: object };
-        ensure!(
-            self.owns_granule_read(granule),
-            "transactional object read permission was not acquired"
-        );
-        let version = self.current_object_version_for_granule(granule, objects)?;
-        self.validate_active_read(granule, version)?;
-        let mut current_abi = None;
-        let value = self
-            .active_visibility_read_context()?
-            .read_object_request(object, request, || {
-                let (value, abi) = match pinned.read(request)? {
-                    DirectObjectReadResult::Value(DirectObjectValue::Reference {
-                        reference,
-                        identity,
-                    }) => {
-                        let value = match reference {
-                            DirectRef::Persistent(child) => {
-                                let identity = identity.context("missing direct child identity")?;
-                                space.resolve_with_cached_identity(
-                                    child,
-                                    identity,
-                                    DirectSourceAdmission::User(&permit),
-                                )?;
-                                ObjectValue::Ref(Some(identity))
-                            }
-                            DirectRef::Null => ObjectValue::Ref(None),
-                            DirectRef::I31(value) => ObjectValue::I31(value),
-                            _ => bail!("volatile reference in persistent object"),
-                        };
-                        let kind = match reference {
-                            DirectRef::Persistent(_) => {
-                                OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT
-                            }
-                            DirectRef::I31(_) => OBJECT_VALUE_ABI_LIVE_REF_KIND_I31,
-                            DirectRef::Null => OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED,
-                            _ => unreachable!(),
-                        };
-                        let abi = ObjectValueAbi::from_live_parts(
-                            OBJECT_VALUE_ABI_TAG_REF,
-                            reference.as_raw()?,
-                            kind,
-                        )?;
-                        (value, Some(abi))
-                    }
-                    DirectObjectReadResult::Value(DirectObjectValue::Value(value)) => (value, None),
-                    _ => bail!("direct scalar projection requires a field or array element"),
-                };
-                current_abi = abi;
-                Ok(Some(ObjectReadResult::Value(value)))
-            })?
-            .context("direct object is not visible at transaction snapshot")?
-            .into_value()?;
-        Ok(Some((value, current_abi)))
-    }
-}
-
-impl TransactionState {
-    /// Direct immutable edges require a closed publication graph: an updated
-    /// child cannot leave an unchanged parent pointing at its previous record.
-    /// This first policy copies the complete persistent graph at commit. The
-    /// relocation map lives only for this publication, never for live lookups.
-    pub(crate) fn close_direct_publication_graph(
-        &mut self,
-        objects: &mut ObjectTable,
-        publications: &mut Vec<persist::PendingPublication>,
-        roots: &mut PersistentRootDelta,
-    ) -> Result<()> {
-        if publications.is_empty() && roots.roots.is_empty() {
-            return Ok(());
-        }
-        let published = publications
-            .iter()
-            .filter_map(|p| {
-                crate::runtime::vm::unpack_object_granule_id(p.logical_id)
-                    .ok()
-                    .map(|(_, object_index)| ObjectId { object_index })
-            })
-            .collect::<BTreeSet<_>>();
-        for object in objects.persistent_object_ids()? {
-            if published.contains(&object)
-                || !matches!(
-                    objects.kind(object)?,
-                    ObjectKind::Struct | ObjectKind::Array
-                )
+    fn direct_commit_rewrites_local_handles(&self, objects: &ObjectTable) -> Result<bool> {
+        let promotions = self.pending_in_place_promotions();
+        for &object in self.staged_objects.keys() {
+            if !self.direct_chain_bases.contains_key(&object)
+                && (promotions.contains(&object) || objects.is_persistent(object)?)
             {
-                continue;
+                return Ok(true);
             }
-            let payload = objects.payload(object)?;
-            let mut copy =
-                objects.persistent_object_pending_publication_from_payload(object, &payload)?;
-            copy.bumps_object_granule_version = false;
-            publications.push(copy);
         }
-        // Shared commits install root authority in the runtime, not this
-        // State's local fallback map. Close the object/root draft against one
-        // coherent committed snapshot, then let staged replacements (including
-        // empty tombstones) override it. Never resurrect a stale local alias.
-        let mut complete = match &self.shared_region_runtime {
-            Some(runtime) => runtime.persistent_root_publication_snapshot()?,
-            None => self.persistent_roots.clone(),
-        };
-        complete.extend(roots.roots.clone());
-        roots.roots = complete;
-        Ok(())
+        Ok(false)
     }
 }
 
@@ -482,8 +698,11 @@ impl TransactionState {
         targets: &BTreeMap<ObjectId, u64>,
     ) -> Result<u64> {
         match DirectRef::decode(raw)? {
-            DirectRef::Null | DirectRef::I31(_) | DirectRef::Extern(_) => Ok(raw),
-            DirectRef::Volatile(_) | DirectRef::Persistent(_) => {
+            DirectRef::Null
+            | DirectRef::I31(_)
+            | DirectRef::Extern(_)
+            | DirectRef::Persistent(_) => Ok(raw),
+            DirectRef::Volatile(_) => {
                 let object = self.object_id_for_transaction_ref_handle(objects, raw)?;
                 Ok(targets.get(&object).copied().unwrap_or(raw))
             }
@@ -552,258 +771,6 @@ impl PreparedDirectWorkspaceRoots {
             };
             *slot.unwrap() = replacement;
         }
-    }
-}
-
-impl TransactionState {
-    /// A mutation copies its source directly from the received physical word.
-    /// This transaction-owned payload is a write workspace, not an object
-    /// address table. Visibility can select a historical MVCC payload instead.
-    pub(crate) fn prepare_direct_write_source(
-        &mut self,
-        objects: &mut ObjectTable,
-        raw: u64,
-    ) -> Result<()> {
-        let DirectRef::Persistent(_) = DirectRef::decode(raw)? else {
-            return Ok(());
-        };
-        let object = self.object_id_for_transaction_ref_handle(objects, raw)?;
-        if self.staged_objects.contains_key(&object) {
-            return Ok(());
-        }
-        let payload = self.read_payload_from_direct_reference(objects, raw)?;
-        self.stage_object_payload(objects, object, payload)?;
-        Ok(())
-    }
-
-    pub(crate) fn read_payload_from_direct_reference(
-        &mut self,
-        objects: &mut ObjectTable,
-        raw: u64,
-    ) -> Result<ObjectPayload> {
-        let DirectRef::Persistent(reference) = DirectRef::decode(raw)? else {
-            let object = self.object_id_for_transaction_ref_handle(objects, raw)?;
-            return self.read_object_payload(objects, object);
-        };
-        let runtime = self
-            .shared_region_runtime
-            .as_ref()
-            .context("direct read requires attached storage")?
-            .clone();
-        let permit = runtime.begin_user_transaction_region()?;
-        let space = self.durable_log.direct_address_space(runtime)?;
-        let record = space.resolve(reference, DirectSourceAdmission::User(&permit))?;
-        let object = record.identity();
-        if let Some(staged) = self.staged_objects.get(&object) {
-            return Ok(staged.payload().clone());
-        }
-        let granule = GranuleId::Object { object_id: object };
-        ensure!(
-            self.owns_granule_read(granule),
-            "transactional object read permission was not acquired"
-        );
-        let version = self.current_object_version_for_granule(granule, objects)?;
-        self.validate_active_read(granule, version)?;
-        let kind = record.kind();
-        self.active_visibility_read_context()?
-            .read_object_request(object, ObjectRead::Payload, || {
-                let DirectObjectReadResult::Payload(values) = record.read(ObjectRead::Payload)?
-                else {
-                    unreachable!()
-                };
-                let mut payload = Vec::with_capacity(values.len());
-                for value in values {
-                    payload.push(match value {
-                        DirectObjectValue::Value(value) => value,
-                        DirectObjectValue::Reference {
-                            reference,
-                            identity,
-                        } => match reference {
-                            DirectRef::Null => ObjectValue::Ref(None),
-                            DirectRef::I31(value) => ObjectValue::I31(value),
-                            DirectRef::Persistent(reference) => {
-                                let identity = identity.context("direct child lacks identity")?;
-                                space.resolve_with_cached_identity(
-                                    reference,
-                                    identity,
-                                    DirectSourceAdmission::User(&permit),
-                                )?;
-                                ObjectValue::Ref(Some(identity))
-                            }
-                            _ => bail!("volatile reference in persistent graph"),
-                        },
-                    });
-                }
-                let payload = match kind {
-                    ObjectKind::Struct => ObjectPayload::Struct(payload),
-                    ObjectKind::Array => ObjectPayload::Array(payload),
-                    _ => bail!("direct payload is not an aggregate"),
-                };
-                Ok(Some(ObjectReadResult::Payload(payload)))
-            })?
-            .context("direct object is not visible at transaction snapshot")?
-            .into_payload()
-    }
-
-    pub(crate) fn read_direct_array_len(
-        &mut self,
-        objects: &mut ObjectTable,
-        raw: u64,
-    ) -> Result<Option<usize>> {
-        let DirectRef::Persistent(reference) = DirectRef::decode(raw)? else {
-            return Ok(None);
-        };
-        let runtime = self
-            .shared_region_runtime
-            .as_ref()
-            .context("direct length requires attached storage")?
-            .clone();
-        let permit = runtime.begin_user_transaction_region()?;
-        let space = self.durable_log.direct_address_space(runtime)?;
-        let record = space.resolve(reference, DirectSourceAdmission::User(&permit))?;
-        let object = record.identity();
-        if self.staged_objects.contains_key(&object) {
-            return Ok(Some(self.read_array_len(objects, object)?));
-        }
-        let granule = GranuleId::Object { object_id: object };
-        ensure!(
-            self.owns_granule_read(granule),
-            "transactional object read permission was not acquired"
-        );
-        let version = self.current_object_version_for_granule(granule, objects)?;
-        self.validate_active_read(granule, version)?;
-        let result = self
-            .active_visibility_read_context()?
-            .read_object_request(object, ObjectRead::ArrayLen, || {
-                let DirectObjectReadResult::Len(len) = record.read(ObjectRead::ArrayLen)? else {
-                    unreachable!()
-                };
-                Ok(Some(ObjectReadResult::Len(len)))
-            })?
-            .context("direct array is not visible at transaction snapshot")?;
-        Ok(Some(result.into_len()?))
-    }
-}
-
-#[cfg(test)]
-mod publication_root_tests {
-    use super::*;
-
-    fn key(index: u32) -> PersistentRootKey {
-        PersistentRootKey::Global {
-            instance: None,
-            global_index: index,
-        }
-    }
-    fn commit_roots(
-        runtime: &TransactionRegionRuntime,
-        roots: BTreeMap<PersistentRootKey, BTreeSet<ObjectId>>,
-    ) -> Result<()> {
-        let versions = runtime.reserve_persistent_root_versions(roots.keys().copied())?;
-        runtime.apply_committed_persistent_root_delta(PersistentRootDelta { roots }, versions)
-    }
-    fn object_draft() -> Result<(ObjectTable, Vec<persist::PendingPublication>, ObjectId)> {
-        let mut objects = ObjectTable::default();
-        let root =
-            objects.allocate_persistent_struct_for_gc_ref(0x710, vec![ObjectValue::I32(69)])?;
-        let payload = objects.payload(root)?;
-        let publication =
-            objects.persistent_object_pending_publication_from_payload(root, &payload)?;
-        Ok((objects, vec![publication], root))
-    }
-
-    #[test]
-    fn direct_publication_closes_shared_roots_after_field_only_cow() -> Result<()> {
-        let runtime = TransactionRegionRuntime::new_for_test();
-        let (mut objects, mut publications, root) = object_draft()?;
-        commit_roots(&runtime, BTreeMap::from([(key(0), BTreeSet::from([root]))]))?;
-        let mut state = TransactionState {
-            shared_region_runtime: Some(runtime.clone()),
-            ..Default::default()
-        };
-        assert!(state.persistent_roots.is_empty());
-        let mut delta = PersistentRootDelta::default();
-        state.close_direct_publication_graph(&mut objects, &mut publications, &mut delta)?;
-        assert_eq!(
-            delta.roots,
-            BTreeMap::from([(key(0), BTreeSet::from([root]))])
-        );
-        // A second physical publication must include the same shared root even
-        // though this State never staged a semantic global assignment.
-        let mut again = PersistentRootDelta::default();
-        state.close_direct_publication_graph(&mut objects, &mut publications, &mut again)?;
-        assert_eq!(again, delta);
-        Ok(())
-    }
-
-    #[test]
-    fn direct_publication_shared_authority_preserves_staged_tombstones_and_ignores_local_mirror()
-    -> Result<()> {
-        let runtime = TransactionRegionRuntime::new_for_test();
-        let (mut objects, mut publications, root) = object_draft()?;
-        commit_roots(
-            &runtime,
-            BTreeMap::from([
-                (key(0), BTreeSet::from([root])),
-                (key(1), BTreeSet::from([root])),
-            ]),
-        )?;
-        // A committed erase removes its GC root. A stale State mirror must not
-        // revive it; its prior durable tombstone remains authoritative.
-        commit_roots(&runtime, BTreeMap::from([(key(1), BTreeSet::new())]))?;
-        let mut state = TransactionState {
-            shared_region_runtime: Some(runtime.clone()),
-            ..Default::default()
-        };
-        state
-            .persistent_roots
-            .insert(key(1), BTreeSet::from([root]));
-        state
-            .persistent_roots
-            .insert(key(9), BTreeSet::from([root]));
-        let mut delta = PersistentRootDelta {
-            roots: BTreeMap::from([(key(0), BTreeSet::new()), (key(2), BTreeSet::from([root]))]),
-        };
-        state.close_direct_publication_graph(&mut objects, &mut publications, &mut delta)?;
-        assert_eq!(
-            delta.roots,
-            BTreeMap::from([(key(0), BTreeSet::new()), (key(2), BTreeSet::from([root]))])
-        );
-        assert_eq!(
-            runtime.persistent_root_set(key(0))?,
-            Some(BTreeSet::from([root])),
-            "draft changed committed root authority"
-        );
-        assert_eq!(runtime.persistent_root_set(key(1))?, None);
-        // A reserved, uncommitted name is not a null root publication.
-        runtime.reserve_persistent_root_versions([key(8)])?;
-        assert!(
-            !runtime
-                .persistent_root_publication_snapshot()?
-                .contains_key(&key(8))
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn direct_publication_local_root_fallback_and_staged_replacement_stay_intact() -> Result<()> {
-        let (mut objects, mut publications, root) = object_draft()?;
-        let mut state = TransactionState::default();
-        state
-            .persistent_roots
-            .insert(key(0), BTreeSet::from([root]));
-        state
-            .persistent_roots
-            .insert(key(1), BTreeSet::from([root]));
-        let mut delta = PersistentRootDelta {
-            roots: BTreeMap::from([(key(0), BTreeSet::new())]),
-        };
-        state.close_direct_publication_graph(&mut objects, &mut publications, &mut delta)?;
-        assert_eq!(
-            delta.roots,
-            BTreeMap::from([(key(0), BTreeSet::new()), (key(1), BTreeSet::from([root]))])
-        );
-        Ok(())
     }
 }
 

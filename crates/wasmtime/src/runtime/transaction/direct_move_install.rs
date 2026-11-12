@@ -17,7 +17,96 @@ use crate::prelude::*;
 use crate::runtime::vm::TxDataRecordHeader;
 use crate::runtime::vm::block_region::{BLOCK_SIZE, MappedRegionSource};
 use alloc::sync::Arc;
-use core::mem::size_of;
+
+/// Completion bookkeeping for an installed move whose old sources can still
+/// be pinned. The selected seal, rewritten roots and retirement cursor already
+/// exist; resuming reclamation must not copy or normalize the graph again.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DirectMoveCompletion {
+    pub(crate) next_epoch_floor: u64,
+    pub(crate) trace_epoch: u64,
+    pub(crate) tracing: bool,
+}
+
+/// Minted after selected normalization and RAM/E installation. The Store keeps
+/// it behind the complete root rewrite before passing it to retirement. This
+/// permits selective maintenance of an unfinished E, never generic collection
+/// through the retained-graph gate.
+#[derive(Debug)]
+pub(crate) struct InstalledDirectMoveTopology {
+    runtime: TransactionRegionRuntime,
+    envelope: super::persist::gc_control::ControlEnvelope,
+    protected: Vec<super::region_runtime::SourceKey>,
+}
+
+impl InstalledDirectMoveTopology {
+    pub(crate) fn completion(
+        &self,
+        next_epoch_floor: u64,
+        trace_epoch: u64,
+        tracing: bool,
+    ) -> DirectMoveCompletion {
+        DirectMoveCompletion {
+            next_epoch_floor,
+            trace_epoch,
+            tracing,
+        }
+    }
+
+    pub(super) fn new(
+        runtime: &TransactionRegionRuntime,
+        selected: &crate::runtime::vm::block_region::ValidatedControlBundle,
+    ) -> Result<Self> {
+        ensure!(
+            selected.moving_epoch().is_some_and(|e| e.normalized),
+            "moving retirement requires selected normalization"
+        );
+        let mut protected = Vec::new();
+        for member in selected.chain_members() {
+            let r = member.reference;
+            let last = u64::from(r.block)
+                + (u64::from(r.offset) + u64::from(r.len) + 7) / BLOCK_SIZE as u64;
+            protected.push(super::region_runtime::SourceKey {
+                incarnation_high: r.incarnation_high,
+                incarnation_low: r.incarnation_low,
+                region: r.region,
+                chunk: r.chunk,
+                span_blocks: u32::try_from(last - u64::from(r.chunk) + 1)?,
+                generation: r.generation,
+            });
+        }
+        Ok(Self {
+            runtime: runtime.clone(),
+            envelope: selected.envelope().clone(),
+            protected,
+        })
+    }
+
+    pub(crate) fn runtime(&self) -> &TransactionRegionRuntime {
+        &self.runtime
+    }
+
+    pub(crate) fn validate_selected(
+        &self,
+        selected: &crate::runtime::vm::block_region::ValidatedControlBundle,
+    ) -> Result<()> {
+        ensure!(
+            selected.envelope() == &self.envelope,
+            "moving retirement selected topology changed"
+        );
+        Ok(())
+    }
+
+    pub(crate) fn validate_retirement(&self, key: super::region_runtime::SourceKey) -> Result<()> {
+        for protected in &self.protected {
+            ensure!(
+                !key.overlaps(*protected)?,
+                "moving retirement overlaps selected current/E member"
+            );
+        }
+        Ok(())
+    }
+}
 
 #[derive(Clone, Debug)]
 pub(super) struct DirectMoveMapping {
@@ -59,9 +148,26 @@ pub(super) fn same_physical_source(
                     == Some(location.data_record_offset),
             "moving RAM source coordinate fields disagree"
         );
-        let len = usize::try_from(location.record_len)?
-            .checked_add(size_of::<TxDataRecordHeader>())
-            .context("moving RAM source range length overflow")?;
+        let mut len = None;
+        source.mapped_source.with_mapped_slice(
+            usize::try_from(location.data_record_offset)?,
+            56,
+            &mut |prefix| {
+                ensure!(
+                    prefix.len() == 56 && len.is_none(),
+                    "invalid moving RAM prefix callback"
+                );
+                let outer = TxDataRecordHeader::from_bytes(&prefix[..24])?;
+                let inner = super::object_heap::TxObjectHeader::read_from_prefix(&prefix[24..])?;
+                ensure!(
+                    u64::from(outer.payload_len) == location.record_len,
+                    "moving RAM object body length mismatch"
+                );
+                len = Some(super::persist::gc_object_immutable_len(outer, inner)?);
+                Ok(())
+            },
+        )?;
+        let len = len.context("moving RAM source omitted prefix")?;
         source
             .mapped_source
             .storage_coordination_key_for_range(usize::try_from(location.data_record_offset)?, len)
@@ -76,22 +182,39 @@ fn source(
     reference: GcObjectRecordRef,
     mapped_source: Arc<dyn MappedRegionSource>,
 ) -> Result<PersistentObjectRecordSource> {
+    reference.validate()?;
     ensure!(
         reference.region == 0 && reference.offset < BLOCK_SIZE as u32,
         "moving RAM install requires one region-local mapping"
     );
+    // A GC reference covers immutable aux bytes; a mapped object location
+    // still describes only its original application body.
+    let data_record_offset = u64::from(reference.block)
+        .checked_mul(BLOCK_SIZE as u64)
+        .and_then(|n| n.checked_add(u64::from(reference.offset)))
+        .context("moving RAM source offset overflow")?;
+    let mut record_len = None;
+    mapped_source.with_mapped_slice(usize::try_from(data_record_offset)?, 56, &mut |prefix| {
+        ensure!(
+            prefix.len() == 56 && record_len.is_none(),
+            "invalid moving RAM source prefix callback"
+        );
+        let outer = TxDataRecordHeader::from_bytes(&prefix[..24])?;
+        let inner = super::object_heap::TxObjectHeader::read_from_prefix(&prefix[24..])?;
+        ensure!(
+            super::persist::gc_object_immutable_len(outer, inner)? == reference.len as usize,
+            "moving RAM source immutable length mismatch"
+        );
+        record_len = Some(u64::from(outer.payload_len));
+        Ok(())
+    })?;
     Ok(PersistentObjectRecordSource {
         mapped_source,
         location: PersistentObjectRecordLocation {
             data_block: reference.block,
             data_offset: reference.offset,
-            data_record_offset: u64::from(reference.block)
-                .checked_mul(BLOCK_SIZE as u64)
-                .and_then(|n| n.checked_add(u64::from(reference.offset)))
-                .context("moving RAM source offset overflow")?,
-            record_len: u64::from(reference.len)
-                .checked_sub(size_of::<TxDataRecordHeader>() as u64)
-                .context("moving RAM source is shorter than its data header")?,
+            data_record_offset,
+            record_len: record_len.context("moving RAM source omitted object prefix")?,
         },
     })
 }
@@ -122,7 +245,11 @@ impl PreparedDirectMoveInstall {
         let mapped = moves.mapped_source();
         let mut mappings = Vec::new();
         mappings.try_reserve_exact(moves.records().len())?;
-        for record in moves.records() {
+        for record in moves
+            .records()
+            .iter()
+            .filter(|r| r.roles & super::persist::direct_move::MOVE_CURRENT != 0)
+        {
             record.validate()?;
             mappings.push(DirectMoveMapping {
                 expected: record.expected,
@@ -275,7 +402,13 @@ mod tests {
             let binding = target.bind(&runtime, segment, txid).unwrap().1;
             let marker = {
                 let mut sink = log.bound_stream_sink(&binding).unwrap();
-                let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), txid);
+                // Each input is a distinct physical copy for RAM-installation
+                // comparisons, with native framing but no relocation authority.
+                let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), txid)
+                    .with_direct_chain(super::super::persist::DirectPublicationPlan {
+                        timestamp: u64::from(txid),
+                        ..Default::default()
+                    });
                 let marker = publisher
                     .publish_object_publication_before_commit(&publication)
                     .unwrap();

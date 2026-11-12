@@ -40,6 +40,10 @@ pub(crate) mod direct_address;
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_append;
 #[cfg(feature = "transaction-address-offset")]
+pub(crate) mod direct_chain_format;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) mod direct_chain_recovery;
+#[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_graph;
 #[cfg(feature = "transaction-gc-offset-moving")]
 pub(crate) mod direct_move;
@@ -3436,10 +3440,20 @@ impl DurableSink for TxDurableLogSink<'_> {
     }
 }
 
+#[cfg(feature = "transaction-address-offset")]
+#[derive(Clone, Debug, Default)]
+pub(crate) struct DirectPublicationPlan {
+    pub(crate) timestamp: u64,
+    pub(crate) predecessors: BTreeMap<super::ObjectId, super::direct_address::PersistentDirectRef>,
+    pub(crate) existing: BTreeMap<super::ObjectId, super::direct_address::PersistentDirectRef>,
+}
+
 pub(crate) struct StreamPublisher<'a, S> {
     sink: &'a mut S,
     stream_id: u32,
     txid: u32,
+    #[cfg(feature = "transaction-address-offset")]
+    direct_chain: Option<DirectPublicationPlan>,
 }
 
 impl<'a, S> StreamPublisher<'a, S>
@@ -3451,7 +3465,15 @@ where
             sink,
             stream_id,
             txid,
+            #[cfg(feature = "transaction-address-offset")]
+            direct_chain: None,
         }
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn with_direct_chain(mut self, plan: DirectPublicationPlan) -> Self {
+        self.direct_chain = Some(plan);
+        self
     }
 
     pub(crate) fn publish_tmemory_undo_before_in_place_write(
@@ -3588,26 +3610,56 @@ where
             records
         } else {
             let lengths = direct_graph::object_record_lengths(publications)?;
+            ensure!(
+                lengths.is_empty()
+                    || self
+                        .direct_chain
+                        .as_ref()
+                        .is_some_and(|plan| plan.timestamp > 0),
+                "native offset objects require a prepared version-chain publication"
+            );
             let batch = if lengths.is_empty() {
                 None
             } else {
                 Some(self.sink.prepare_direct_records(&lengths)?)
             };
             let assigned = batch.as_ref().map_or(&[][..], |batch| batch.pointers());
-            let serialized = direct_graph::serialize_reserved_graph(
-                publications,
-                assigned,
-                |id| {
-                    bail!(
-                        "direct publication graph is missing object {}; full graph closure is required",
-                        id.object_index
-                    )
-                },
-            )?;
+            let serialized =
+                direct_graph::serialize_reserved_graph(publications, assigned, |id| {
+                    self.direct_chain
+                        .as_ref()
+                        .and_then(|plan| plan.existing.get(&id).copied())
+                        .with_context(|| {
+                            format!(
+                                "direct publication lacks a validated existing object {}",
+                                id.object_index
+                            )
+                        })
+                })?;
             let object_records = serialized
                 .iter()
                 .filter(|publication| direct_graph::is_object(publication))
-                .map(encode_data_record)
+                .map(|publication| {
+                    let (_, object_index) =
+                        crate::runtime::vm::unpack_object_granule_id(publication.logical_id)?;
+                    let object = super::ObjectId { object_index };
+                    let metadata = direct_chain_format::VersionMetadata {
+                        predecessor: self
+                            .direct_chain
+                            .as_ref()
+                            .and_then(|plan| plan.predecessors.get(&object))
+                            .map_or(0, |reference| reference.as_raw()),
+                        timestamp: self.direct_chain.as_ref().unwrap().timestamp,
+                        publication: super::direct_chain::DirectPublicationKey {
+                            stream: self.stream_id,
+                            transaction: self.txid,
+                        },
+                    };
+                    direct_chain_format::encode_version_record(
+                        encode_data_record(publication)?,
+                        metadata,
+                    )
+                })
                 .collect::<Result<Vec<_>>>()?;
             let expected = assigned.to_vec();
             let actual = if let Some(batch) = batch {
@@ -4249,8 +4301,13 @@ mod tests {
         );
         let marker = {
             let binding = publication_fixture.bind_stream(&log, 7, 1).unwrap();
+            #[cfg(feature = "transaction-address-offset")]
+            let chain_plan = test_support::prepare_direct_publication_plan_for_test(&log).unwrap();
             let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 1);
+            let publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 1);
+            #[cfg(feature = "transaction-address-offset")]
+            let publisher = publisher.with_direct_chain(chain_plan);
+            let mut publisher = publisher;
             let marker = publisher
                 .publish_object_publication_before_commit(&publication)
                 .unwrap();
@@ -4955,8 +5012,13 @@ mod tests {
 
         {
             let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            #[cfg(feature = "transaction-address-offset")]
+            let chain_plan = test_support::prepare_direct_publication_plan_for_test(&log).unwrap();
             let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+            let publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+            #[cfg(feature = "transaction-address-offset")]
+            let publisher = publisher.with_direct_chain(chain_plan);
+            let mut publisher = publisher;
             publisher
                 .publish_object_publication_before_commit(&publication)
                 .unwrap();
@@ -4974,8 +5036,13 @@ mod tests {
         let path = dir.path().join("generation-log.bin");
         let mut log = TxDurableLog::create_file_backed(&path, 64).unwrap();
         let binding = publication_fixture.bind_stream(&log, 7, 11).unwrap();
+        #[cfg(feature = "transaction-address-offset")]
+        let chain_plan = test_support::prepare_direct_publication_plan_for_test(&log).unwrap();
         let mut sink = log.bound_stream_sink(&binding).unwrap();
-        let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 11);
+        let publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 11);
+        #[cfg(feature = "transaction-address-offset")]
+        let publisher = publisher.with_direct_chain(chain_plan);
+        let mut publisher = publisher;
 
         let publication = PendingPublication::persistent_object_for_test(
             PackedGranuleDomain::TStruct,
@@ -5162,8 +5229,13 @@ mod tests {
 
         let object_marker = {
             let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            #[cfg(feature = "transaction-address-offset")]
+            let chain_plan = test_support::prepare_direct_publication_plan_for_test(&log).unwrap();
             let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+            let publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+            #[cfg(feature = "transaction-address-offset")]
+            let publisher = publisher.with_direct_chain(chain_plan);
+            let mut publisher = publisher;
             publisher
                 .publish_tmemory_undo_before_in_place_write(&undo)
                 .unwrap();
@@ -5217,8 +5289,13 @@ mod tests {
 
         let marker = {
             let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            #[cfg(feature = "transaction-address-offset")]
+            let chain_plan = test_support::prepare_direct_publication_plan_for_test(&log).unwrap();
             let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+            let publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+            #[cfg(feature = "transaction-address-offset")]
+            let publisher = publisher.with_direct_chain(chain_plan);
+            let mut publisher = publisher;
             publisher
                 .publish_object_publication_before_commit(&publication)
                 .unwrap()
@@ -5314,8 +5391,13 @@ mod tests {
 
         let marker = {
             let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            #[cfg(feature = "transaction-address-offset")]
+            let chain_plan = test_support::prepare_direct_publication_plan_for_test(&log).unwrap();
             let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+            let publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+            #[cfg(feature = "transaction-address-offset")]
+            let publisher = publisher.with_direct_chain(chain_plan);
+            let mut publisher = publisher;
             publisher
                 .publish_object_publication_before_commit(&publication)
                 .unwrap()
@@ -5384,8 +5466,13 @@ mod tests {
 
         let first_marker = {
             let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            #[cfg(feature = "transaction-address-offset")]
+            let chain_plan = test_support::prepare_direct_publication_plan_for_test(&log).unwrap();
             let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+            let publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+            #[cfg(feature = "transaction-address-offset")]
+            let publisher = publisher.with_direct_chain(chain_plan);
+            let mut publisher = publisher;
             let marker = publisher
                 .publish_object_publication_before_commit(&first_publication)
                 .unwrap();
@@ -5430,8 +5517,13 @@ mod tests {
         );
         let second_marker = {
             let binding = publication_fixture.bind_stream(&log, 13, 13).unwrap();
+            #[cfg(feature = "transaction-address-offset")]
+            let chain_plan = test_support::prepare_direct_publication_plan_for_test(&log).unwrap();
             let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 13);
+            let publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 13);
+            #[cfg(feature = "transaction-address-offset")]
+            let publisher = publisher.with_direct_chain(chain_plan);
+            let mut publisher = publisher;
             publisher
                 .publish_object_publication_before_commit(&second_publication)
                 .unwrap()
@@ -6410,7 +6502,8 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         #[cfg(feature = "transaction-address-offset")]
         {
             let mut header = TxObjectHeader::read_from_prefix(&record).unwrap();
-            header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG;
+            header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                | crate::runtime::transaction::persist::direct_chain_format::CHAIN_RECORD_FLAG;
             record[..size_of::<TxObjectHeader>()].copy_from_slice(&header.as_bytes());
         }
         validate_recovered_stress_array_record(seed, &sample, &record).unwrap();
@@ -6567,6 +6660,7 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                 #[cfg(feature = "transaction-address-offset")]
                 {
                     crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                        | crate::runtime::transaction::persist::direct_chain_format::CHAIN_RECORD_FLAG
                 }
                 #[cfg(not(feature = "transaction-address-offset"))]
                 {
@@ -6721,6 +6815,7 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                 #[cfg(feature = "transaction-address-offset")]
                 {
                     crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                        | crate::runtime::transaction::persist::direct_chain_format::CHAIN_RECORD_FLAG
                 }
                 #[cfg(not(feature = "transaction-address-offset"))]
                 {
@@ -7109,9 +7204,14 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             log.ensure_type_layout(&test_struct_type_layout()).unwrap();
             first_marker = {
                 let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+                #[cfg(feature = "transaction-address-offset")]
+                let chain_plan =
+                    test_support::prepare_direct_publication_plan_for_test(&log).unwrap();
                 let mut sink = log.bound_stream_sink(&binding).unwrap();
-                let mut publisher =
-                    StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+                let publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+                #[cfg(feature = "transaction-address-offset")]
+                let publisher = publisher.with_direct_chain(chain_plan);
+                let mut publisher = publisher;
                 let marker = publisher
                     .publish_object_publication_before_commit(&test_struct_publication(41, 7, 9))
                     .unwrap();
@@ -7145,9 +7245,14 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             let mut log = TxDurableLog::open_dax_pmem_fsdax_for_test(&path, 32).unwrap();
             let second_marker = {
                 let binding = publication_fixture.bind_stream(&log, 13, 13).unwrap();
+                #[cfg(feature = "transaction-address-offset")]
+                let chain_plan =
+                    test_support::prepare_direct_publication_plan_for_test(&log).unwrap();
                 let mut sink = log.bound_stream_sink(&binding).unwrap();
-                let mut publisher =
-                    StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 13);
+                let publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 13);
+                #[cfg(feature = "transaction-address-offset")]
+                let publisher = publisher.with_direct_chain(chain_plan);
+                let mut publisher = publisher;
                 let marker = publisher
                     .publish_object_publication_before_commit(&test_struct_publication(42, 1, 11))
                     .unwrap();
@@ -7570,6 +7675,19 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         source: &dyn crate::runtime::vm::block_region::MappedRegionSource,
         expected_record: &[u8],
     ) -> Result<()> {
+        #[cfg(feature = "transaction-address-offset")]
+        let expected_record = {
+            // Compare the selected application frame; the adjacent native
+            // auxiliary frame is certified separately by recovery.
+            let mut bytes = expected_record.to_vec();
+            let mut header = TxObjectHeader::read_from_prefix(&bytes)?;
+            header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                | crate::runtime::transaction::persist::direct_chain_format::CHAIN_RECORD_FLAG;
+            bytes[..core::mem::size_of_val(&header)].copy_from_slice(&header.as_bytes());
+            bytes
+        };
+        #[cfg(feature = "transaction-address-offset")]
+        let expected_record = expected_record.as_slice();
         let mut matched = false;
         winner.with_source_record_bytes(source, &mut |bytes| {
             if bytes != expected_record {
@@ -7614,8 +7732,13 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
 
         {
             let binding = publication_fixture.bind_stream(&log, 12, 12).unwrap();
+            #[cfg(feature = "transaction-address-offset")]
+            let chain_plan = test_support::prepare_direct_publication_plan_for_test(&log).unwrap();
             let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+            let publisher = StreamPublisher::new_for_test(&mut sink, binding.stream_id(), 12);
+            #[cfg(feature = "transaction-address-offset")]
+            let publisher = publisher.with_direct_chain(chain_plan);
+            let mut publisher = publisher;
             publisher
                 .publish_tmemory_undo_before_in_place_write(&undo)
                 .unwrap();
@@ -8529,9 +8652,14 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                 let mut final_marker = None;
                 {
                     let binding = publication_fixture.bind_stream(&log, stream_id, tx)?;
+                    #[cfg(feature = "transaction-address-offset")]
+                    let chain_plan = test_support::prepare_direct_publication_plan_for_test(&log)?;
                     let mut sink = log.bound_stream_sink(&binding)?;
-                    let mut publisher =
+                    let publisher =
                         StreamPublisher::new_for_test(&mut sink, binding.stream_id(), tx);
+                    #[cfg(feature = "transaction-address-offset")]
+                    let publisher = publisher.with_direct_chain(chain_plan);
+                    let mut publisher = publisher;
                     for record in tx_records {
                         let marker = match record.role {
                             ModelRole::TObjectPub => publisher
@@ -9448,9 +9576,15 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                 ensure!(!tx.records.is_empty(), "scenario transaction is empty");
                 let binding = fixture.bind_stream(&handle.log, tx.stream_id, tx.txid)?;
                 actual_streams.insert(tx.stream_id, binding.stream_id());
+                #[cfg(feature = "transaction-address-offset")]
+                let chain_plan =
+                    test_support::prepare_direct_publication_plan_for_test(&handle.log)?;
                 let mut sink = handle.log.bound_stream_sink(&binding)?;
-                let mut publisher =
+                let publisher =
                     StreamPublisher::new_for_test(&mut sink, binding.stream_id(), tx.txid);
+                #[cfg(feature = "transaction-address-offset")]
+                let publisher = publisher.with_direct_chain(chain_plan);
+                let mut publisher = publisher;
                 let mut final_marker = None;
                 let mut publications = Vec::new();
                 for record in &tx.records {

@@ -16,6 +16,10 @@ pub(crate) use super::recovery::nonobject_metadata::ValidatedNonobjectFacts;
 mod capture_test_support;
 #[cfg(all(test, unix))]
 mod file_key_tests;
+#[cfg(all(test, feature = "transaction-address-offset"))]
+mod forward_cell;
+#[cfg(all(test, unix, feature = "transaction-address-offset"))]
+mod mapping_lock_tests;
 pub(crate) use super::recovery::control::ObservedCaptureEndpoint;
 pub(crate) use super::recovery::control::semantic::StreamForgettingWitness;
 pub(crate) use super::recovery::control::semantic::is_prefix_eligible_stream;
@@ -632,6 +636,9 @@ impl FileBackedMapping {
             .store(unlink_on_drop, AtomicOrdering::Relaxed);
     }
 
+    /// Borrows mapped bytes under backing-wide read exclusion in offset mode.
+    /// Callbacks must finish before reentering mapped access to this backing;
+    /// in particular, they cannot wait for a writer that needs this borrow.
     pub(crate) fn with_mapped_slice(
         &self,
         offset: usize,
@@ -645,6 +652,16 @@ impl FileBackedMapping {
             offset,
             len,
         );
+        // Every byte-slice reader participates, including broad recovery scans
+        // through independently opened aliases. The local lock still pins this
+        // mapping's pointer against remaps for the complete callback.
+        #[cfg(feature = "transaction-address-offset")]
+        let _bytes = self
+            .inner
+            .native_exclusion
+            .mapping_bytes()
+            .read()
+            .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
         let memory = self.inner.memory.read();
         let end = offset
             .checked_add(len)
@@ -680,6 +697,13 @@ impl FileBackedMapping {
             offset,
             bytes.len(),
         );
+        #[cfg(feature = "transaction-address-offset")]
+        let _bytes = self
+            .inner
+            .native_exclusion
+            .mapping_bytes()
+            .write()
+            .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
         let mut memory = self.inner.memory.write();
         let end = offset
             .checked_add(bytes.len())
@@ -945,7 +969,70 @@ impl DurableMappedBytes for FileBackedMapping {
     }
 }
 
+impl FileBackedMapping {
+    #[cfg(feature = "transaction-address-offset")]
+    fn store_rebuildable_forward_cell_bytes(&self, offset: usize, value: u64) -> Result<()> {
+        let bytes = value.to_le_bytes();
+        #[cfg(test)]
+        let measurement = io_measurement::attempt(
+            &self.inner.measurement,
+            io_measurement::Kind::Write,
+            offset,
+            bytes.len(),
+        );
+        // Both trait entry points retain native mutation admission before
+        // acquiring the common backing-byte lock and this mapping's local lock.
+        let _bytes = self
+            .inner
+            .native_exclusion
+            .mapping_bytes()
+            .write()
+            .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
+        let mut memory = self.inner.memory.write();
+        let end = offset
+            .checked_add(bytes.len())
+            .context("rebuildable forward cell range overflow")?;
+        ensure!(
+            end <= memory.len(),
+            "rebuildable forward cell range out of bounds"
+        );
+        // SAFETY: all mapped slices of this backing borrow under the common
+        // byte-access lock, including independent opens. The local write lock
+        // also excludes this mapping's remaps until the copy ends.
+        // Byte copying needs no u64 alignment, including at four-aligned cells.
+        let slice = unsafe { memory.as_mut() };
+        slice[offset..end].copy_from_slice(&bytes);
+        #[cfg(test)]
+        measurement.success(0);
+        Ok(())
+    }
+}
+
 impl MappedRegionSource for FileBackedMapping {
+    #[cfg(feature = "transaction-address-offset")]
+    fn store_rebuildable_forward_cell(&self, offset: usize, value: u64) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
+        self.store_rebuildable_forward_cell_bytes(offset, value)
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    fn store_rebuildable_forward_cell_with_owner(
+        &self,
+        offset: usize,
+        value: u64,
+        owner: &Arc<StorageExecutionOwner>,
+    ) -> Result<()> {
+        owner.validate(&self.storage_coordination_key()?)?;
+        // Metadata-only sources carry no requested owner. Retain the caller's
+        // checked runtime capability under native exclusion; never infer an
+        // owner from the registry or acquire append/preparation admission.
+        let _mutation = self
+            .inner
+            .native_exclusion
+            .begin_mutation(&Some(owner.clone()))?;
+        self.store_rebuildable_forward_cell_bytes(offset, value)
+    }
+
     fn storage_coordination_key_for_range(
         &self,
         offset: usize,
@@ -2393,6 +2480,39 @@ pub(crate) const LINE_FREE: u8 = 0;
 pub(crate) const LINE_MARKED: u8 = 1;
 
 pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
+    /// Replace an eight-byte little-endian rebuildable forwarding cache cell.
+    ///
+    /// Internal storage primitive only: the caller must authenticate the actual
+    /// file backing, retain its source lease and direct publication admission,
+    /// and validate that this range is exactly a cell outside immutable checksums
+    /// and the captured application graph. This does not grant write authority
+    /// for arbitrary offsets or make the cell durable authority. There is no
+    /// flush/fence, append LP, version increment, or dirty persistence tracking.
+    ///
+    /// Runtime atomicity is provided by the mapping's shared read/write lock,
+    /// not a raw AtomicU64; four-byte-aligned cells are supported. Call only
+    /// after releasing mapped-slice callbacks: their immutable borrows hold the
+    /// read lock and cannot overlap the exclusive byte copy.
+    #[cfg(feature = "transaction-address-offset")]
+    fn store_rebuildable_forward_cell(&self, _offset: usize, _value: u64) -> Result<()> {
+        bail!("mapped source does not support rebuildable forward cell stores")
+    }
+
+    /// Store through a metadata-only source with the explicitly supplied,
+    /// already claimed execution owner from the checked runtime. Source lease,
+    /// cell-boundary validation and publication admission remain caller duties.
+    /// Native mutation exclusion precedes the mapping byte lock; this neither
+    /// discovers an owner nor grants append/preparation rights.
+    #[cfg(feature = "transaction-address-offset")]
+    fn store_rebuildable_forward_cell_with_owner(
+        &self,
+        _offset: usize,
+        _value: u64,
+        _owner: &Arc<StorageExecutionOwner>,
+    ) -> Result<()> {
+        bail!("mapped source does not support owned rebuildable forward cell stores")
+    }
+
     /// Authenticate the actual backing and its local offset for a source range.
     /// Composite virtual offsets must resolve to a single physical segment.
     fn storage_coordination_key_for_range(
@@ -3199,6 +3319,8 @@ fn block_kind_for_data_record(bytes: &[u8]) -> Result<BlockKind> {
     Ok(match header.role()? {
         TxDataRecordRole::TObjectPub | TxDataRecordRole::Gc => BlockKind::ObjectData,
         TxDataRecordRole::TMemoryUndo => BlockKind::LinearUndo,
+        #[cfg(feature = "transaction-address-offset")]
+        TxDataRecordRole::OffsetVersion => BlockKind::ObjectData,
     })
 }
 
@@ -8207,16 +8329,64 @@ pub fn publish_committed_struct_object(
         &ObjectPayload::Struct(fields),
     )?;
     #[cfg(feature = "transaction-address-offset")]
-    let object_record = {
-        // This diagnostic publisher has scalar fields only; the direct wire
-        // representation changes its flag, not any reference slots.
-        let mut bytes = object_record;
-        let mut header = crate::runtime::transaction::TxObjectHeader::read_from_prefix(&bytes)?;
-        header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG;
-        bytes[..size_of::<crate::runtime::transaction::TxObjectHeader>()]
-            .copy_from_slice(&header.as_bytes());
-        bytes
-    };
+    {
+        use crate::runtime::transaction::direct_address::DirectRef;
+        use crate::runtime::transaction::direct_chain::DirectPublicationKey;
+        use crate::runtime::transaction::persist::direct_chain_format;
+
+        // This diagnostic fixture has scalar fields only. Select the actual
+        // committed predecessor and a stamp above retained selected members;
+        // neither a synthetic address nor a legacy DIRECT-only frame suffices.
+        let recovered = recover_file_backed_region_snapshot(&region)?;
+        let mut predecessor = 0;
+        let mut timestamp = 1;
+        for source in recovered.object_metadata.direct_chain_sources()? {
+            let DirectRef::Persistent(reference) = DirectRef::decode(source.raw)? else {
+                unreachable!()
+            };
+            let at = usize::try_from(reference.file_offset())?;
+            let outer =
+                TxDataRecordHeader::from_bytes(&region.read(at, size_of::<TxDataRecordHeader>())?)?;
+            let aux_at = at
+                .checked_add(size_of::<TxDataRecordHeader>())
+                .and_then(|at| at.checked_add(outer.payload_len as usize))
+                .context("fixture chain auxiliary offset overflow")?;
+            let metadata = direct_chain_format::metadata_from_aux(
+                outer,
+                &region.read(aux_at, direct_chain_format::AUX_IMMUTABLE_BYTES)?,
+            )?;
+            timestamp = timestamp.max(
+                metadata
+                    .timestamp
+                    .checked_add(1)
+                    .context("fixture stamp overflow")?,
+            );
+            if source.object == object_id {
+                // Canonical sources are ordered by object/version.
+                predecessor = source.raw;
+            }
+        }
+        let record = TMemory::encode_publication_data_record(
+            pack_object_granule_id(PackedGranuleDomain::TStruct, object_id)?,
+            version,
+            PackedGranuleDomain::TStruct as u16,
+            type_info,
+            &object_record,
+        )?;
+        let allocation = direct_chain_format::encode_version_record(
+            record,
+            direct_chain_format::VersionMetadata {
+                predecessor,
+                timestamp,
+                publication: DirectPublicationKey {
+                    stream: stream_id,
+                    transaction: stream_id,
+                },
+            },
+        )?;
+        return publish_committed_encoded_record_into_region(&mut region, stream_id, &allocation);
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
     publish_committed_data_record_into_region(
         &mut region,
         stream_id,
@@ -8318,14 +8488,25 @@ fn publish_committed_data_record_into_region(
     type_info: u32,
     payload: &[u8],
 ) -> Result<()> {
-    let stream = region.alloc_stream(0x4000_0000 | stream_id)?;
     let record =
         TMemory::encode_publication_data_record(logical_id, version, kind, type_info, payload)?;
-    let location = region.append_data_record(stream, &record)?;
+    publish_committed_encoded_record_into_region(region, stream_id, &record)
+}
+
+// Preserve generic raw-frame injection: only the typed struct fixture above
+// supplies native auxiliary bytes. Corruption helpers must not repair inputs.
+fn publish_committed_encoded_record_into_region(
+    region: &mut FileBackedMemoryBlockRegion,
+    stream_id: u32,
+    record: &[u8],
+) -> Result<()> {
+    let header = TxDataRecordHeader::from_bytes(&record[..size_of::<TxDataRecordHeader>()])?;
+    let stream = region.alloc_stream(0x4000_0000 | stream_id)?;
+    let location = region.append_data_record(stream, record)?;
     let log_block = region.alloc_log_block(stream_id, 0)?;
     let entry = TMemory::publication_log_entry(
-        logical_id,
-        version,
+        header.logical_id,
+        header.version,
         stream_id << 1,
         location.data_block,
         location.data_offset,
@@ -10510,6 +10691,56 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[cfg(all(unix, feature = "transaction-address-offset"))]
+    #[test]
+    fn file_backed_struct_fixture_writes_chain_aux_and_actual_previous_source() -> Result<()> {
+        use crate::runtime::transaction::direct_address::DirectRef;
+        use crate::runtime::transaction::direct_chain::DirectPublicationKey;
+        use crate::runtime::transaction::persist::direct_chain_format;
+
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("helper-chain");
+        create_file_backed_region_image(&path, 64)?;
+        publish_committed_struct_object(&path, 7, 41, 1, 101, &[7, 9])?;
+        publish_committed_struct_object(&path, 8, 41, 2, 101, &[8, 9])?;
+        let region = FileBackedMemoryBlockRegion::open_for_test(&path)?;
+        let recovered = recover_file_backed_region_snapshot(&region)?;
+        let sources = recovered.object_metadata.direct_chain_sources()?;
+        assert_eq!(sources.len(), 2);
+        let mut previous = 0;
+        let mut previous_timestamp = 0;
+        for (source, stream) in sources.iter().zip([7, 8]) {
+            let DirectRef::Persistent(reference) = DirectRef::decode(source.raw)? else {
+                unreachable!()
+            };
+            let at = usize::try_from(reference.file_offset())?;
+            let outer =
+                TxDataRecordHeader::from_bytes(&region.read(at, size_of::<TxDataRecordHeader>())?)?;
+            let inner =
+                crate::runtime::transaction::TxObjectHeader::read_from_prefix(&region.read(
+                    at + size_of::<TxDataRecordHeader>(),
+                    size_of::<crate::runtime::transaction::TxObjectHeader>(),
+                )?)?;
+            assert_ne!(inner.flags & direct_chain_format::CHAIN_RECORD_FLAG, 0);
+            let immutable_len = direct_chain_format::immutable_record_len(outer, inner)?;
+            let allocation = region.read(at, immutable_len + 8)?;
+            let metadata = direct_chain_format::metadata(&allocation)?.unwrap();
+            assert_eq!(metadata.predecessor, previous);
+            assert!(metadata.timestamp > previous_timestamp);
+            assert_eq!(
+                metadata.publication,
+                DirectPublicationKey {
+                    stream,
+                    transaction: stream,
+                }
+            );
+            assert_eq!(&allocation[immutable_len..], &[0; 8]);
+            previous = source.raw;
+            previous_timestamp = metadata.timestamp;
+        }
+        Ok(())
     }
 
     #[cfg(unix)]

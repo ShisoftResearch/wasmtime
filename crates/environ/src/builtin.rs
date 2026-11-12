@@ -312,6 +312,9 @@ macro_rules! foreach_builtin_function {
             transaction_tarray_get(vmctx: vmctx, gc_ref: txref, index: u32) -> pointer;
             // Reads a transactional array length as an ObjectValueAbi scratch pointer.
             transaction_tarray_len(vmctx: vmctx, gc_ref: txref) -> pointer;
+            // Compares stable transaction identities, including distinct physical versions.
+            #[cfg(feature = "transaction-address-offset")]
+            transaction_ref_eq(vmctx: vmctx, lhs: txref, rhs: txref) -> u64;
         }
     };
 }
@@ -533,6 +536,7 @@ impl BuiltinFunctionIndex {
             (@get transaction_claim_tfunc_tail u64) => (TrapSentinel::NegativeOne);
             (@get transaction_textern_convert_tany u64) => (TrapSentinel::NegativeOne);
             (@get transaction_tany_convert_textern u64) => (TrapSentinel::NegativeOne);
+            (@get transaction_ref_eq u64) => (TrapSentinel::NegativeOne);
             (@get transaction_tglobal_get pointer) => (TrapSentinel::NegativeOne);
             (@get transaction_tmemory_load pointer) => (TrapSentinel::NegativeOne);
             (@get transaction_tmemory_store pointer) => (TrapSentinel::NegativeOne);

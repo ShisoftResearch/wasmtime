@@ -526,8 +526,10 @@ fn direct_native_region_policy() -> Result<()> {
         let segment = runtime.acquire_log_segment()?;
         let (_, binding) = target.bind(&runtime, segment, 1)?;
         let markers = {
+            let chain_plan = crate::runtime::transaction::persist::test_support::prepare_direct_publication_plan_for_test(&log)?;
             let mut sink = log.bound_stream_sink(&binding)?;
-            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 1);
+            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 1)
+                .with_direct_chain(chain_plan);
             let markers =
                 publisher.publish_object_publications_before_commit_with_markers(&drafts)?;
             publisher.publish_commit_lp(*markers.last().unwrap())?;

@@ -112,28 +112,52 @@ impl ValidatedControlBundle {
         // Validate current closure bytes and complete physical metadata before
         // admitting witnesses. Source/expected addresses may already be reused.
         let mut sources = Vec::new();
-        reader.with_region_view(0,|view| {
-            let incarnation=view.storage_incarnation()?;
-            for reference in self.copies().map(|w|w.certificate().replacement).chain(records.iter().map(|r|r.replacement)) {
-                sources.push(DirectMoveGraphSource{reference,record:read_gc_object_ref_in_view(view,incarnation,reference,false)?});
-            }
-            let scope=GcCopyScope{incarnation_high:incarnation.high,incarnation_low:incarnation.low,region:0};
-            validate_current_graph(scope,view.bytes_len() as u64,&sources)?;
-            let children=sources.iter().map(|s|s.reference).collect::<Vec<_>>();
-            let mut digests=SemanticDigestBatch::new(scope,view.bytes_len() as u64,&children);
+        reader.with_region_view(0, |view| {
+            let incarnation = view.storage_incarnation()?;
             for record in &records {
-                let source=sources.iter().find(|s|s.reference==record.replacement).context("moving replacement absent")?;
-                ensure!(crate::runtime::vm::TxDataRecordHeader::from_bytes(&source.record[..24])?.kind as u32==record.kind,"moving descriptor/native kind mismatch");
-                ensure!(digests.digest(&source.record)?==record.semantic_digest,"moving scalar/edge semantic digest mismatch");
+                sources.push(DirectMoveGraphSource {
+                    reference: record.replacement,
+                    record: read_gc_object_ref_in_view(view, incarnation, record.replacement, false)?,
+                });
             }
-            let catalog=children.iter().map(|r|Ok((direct_raw(*r)?,r.object))).collect::<Result<BTreeMap<_,_>>>()?;
+            let scope = GcCopyScope { incarnation_high: incarnation.high, incarnation_low: incarnation.low, region: 0 };
+            let roles = records.iter().map(|r| r.roles).collect::<Vec<_>>();
+            if epoch.normalized {
+                validate_normalized_graph(scope, view.bytes_len() as u64, &sources, &roles)?;
+            } else {
+                // A nonmoving successor carries exact immutable normalization
+                // facts, while the complete member inventory retains routing
+                // ancestry and later ordinary versions. It makes no new cuts.
+                for source in &sources {
+                    ensure!(self.chain_members().any(|m| m.reference == source.reference && m.committed),
+                        "carried normalization fact lacks exact retained member authority");
+                }
+            }
+            for (record, source) in records.iter().zip(&sources) {
+                ensure!(crate::runtime::vm::TxDataRecordHeader::from_bytes(&source.record[..24])?.kind as u32 == record.kind,
+                    "moving descriptor/native kind mismatch");
+                ensure!(normalization_digest(&source.record)? == record.semantic_digest,
+                    "moving identity-normalization v2 semantic digest mismatch");
+            }
+            let current = records.iter().filter(|r| r.roles & MOVE_CURRENT != 0)
+                .map(|r| Ok((r.replacement.object, direct_raw(r.replacement)?)))
+                .collect::<Result<BTreeMap<_,_>>>()?;
             for root in &self.physical_roots {
                 for slot in &root.slots {
-                    if let crate::runtime::transaction::persist::direct_address::DirectObjectValue::Reference{reference,identity:Some(id)}=crate::runtime::transaction::persist::direct_address::decode_direct_root_slot(slot)? {
-                        let raw=reference.as_raw()?;
-                        ensure!(catalog.get(&raw)==Some(&id.object_index),
-                            "physical root target is outside selected moving closure: key={:?} root_version={} raw={:#x} id={}",
-                            root.key,root.version,raw,id.object_index);
+                    if let crate::runtime::transaction::persist::direct_address::DirectObjectValue::Reference {
+                        reference, identity: Some(id),
+                    } = crate::runtime::transaction::persist::direct_address::decode_direct_root_slot(slot)? {
+                        let raw = reference.as_raw()?;
+                        if epoch.normalized {
+                            ensure!(current.get(&id.object_index) == Some(&raw),
+                                "physical root target is outside selected current normalization role");
+                        } else {
+                            let mut covered = false;
+                            for member in self.chain_members().filter(|m| m.reference.object == id.object_index && m.current_chain) {
+                                covered |= direct_raw(member.reference)? == raw;
+                            }
+                            ensure!(covered, "physical root lacks selected chain membership");
+                        }
                     }
                 }
             }
@@ -189,6 +213,11 @@ impl ValidatedControlBundle {
         >,
     ) -> Result<()> {
         let Some(payload) = payload else {
+            ensure!(
+                self.moves()
+                    .all(|w| w.record().roles & MOVE_RETAINED_E == 0),
+                "E-role normalization members lack explicit retained inventory authority"
+            );
             return Ok(());
         };
         ensure!(
@@ -200,9 +229,9 @@ impl ValidatedControlBundle {
         reader.with_region_view(0, |view| {
             let incarnation = view.storage_incarnation()?;
             for reference in self
-                .copies()
-                .map(|w| w.certificate().replacement)
-                .chain(self.moves().map(|w| w.record().replacement))
+                .moves()
+                .filter(|w| w.record().roles & MOVE_RETAINED_E != 0)
+                .map(|w| w.record().replacement)
             {
                 ensure!(
                     reference.object < payload.tracing_view.birth_frontier,
@@ -222,8 +251,8 @@ impl ValidatedControlBundle {
             incarnation_low: self.id().scope.incarnation_low,
             region: 0,
         };
-        validate_current_graph(scope, region_bytes, &sources)?;
-        let mut digests = SemanticDigestBatch::new(scope, region_bytes, &children);
+        let _ = (scope, region_bytes, children);
+
         let mut entries = Vec::new();
         for source in &sources {
             let r = source.reference;
@@ -234,7 +263,7 @@ impl ValidatedControlBundle {
                 r.version,
                 kind,
                 r.layout,
-                digests.digest(&source.record)?,
+                normalization_digest(&source.record)?,
             ));
         }
         ensure!(

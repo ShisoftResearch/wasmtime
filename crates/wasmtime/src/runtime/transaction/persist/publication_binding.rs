@@ -428,6 +428,14 @@ impl BoundPublication {
                 }
             }
         }
+        #[cfg(feature = "transaction-address-offset")]
+        if let Some(permit) = &self._permit {
+            if let Err(error) = permit.quarantine_publication_waiters() {
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
+        }
         match first_error {
             Some(error) => Err(error),
             None => Ok(()),

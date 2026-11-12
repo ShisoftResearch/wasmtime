@@ -37,7 +37,8 @@ pub(crate) const GC_RELOCATION_STREAM: u32 = 0x1fff_fffc;
 pub(crate) const GC_COPY_STREAM: u32 = 0x1fff_fffb;
 pub(crate) const MAX_GC_COPY_INCREMENT: usize = 4096;
 
-/// A physical raw TObject publication, including its 24-byte data header.
+/// Immutable TObject bundle, including its 24-byte data header and any
+/// immutable chain auxiliary frame. The mutable next cell is never included.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) struct GcObjectRecordRef {
     pub(crate) incarnation_high: u64,
@@ -115,6 +116,52 @@ impl GcObjectRecordRef {
     }
 }
 
+/// GC integrity covers the object frame plus immutable chain metadata. Object
+/// locations and both application headers retain their application-body length.
+pub(crate) fn gc_object_immutable_len(
+    outer: DataHeader,
+    inner: crate::runtime::transaction::object_heap::TxObjectHeader,
+) -> Result<usize> {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        ensure!(
+            inner.flags & super::direct_chain_format::CHAIN_RECORD_FLAG != 0,
+            "native offset GC object lacks version-chain metadata"
+        );
+        super::direct_chain_format::immutable_record_len(outer, inner)
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        ensure!(
+            inner.record_len == u64::from(outer.payload_len),
+            "GC object length mismatch"
+        );
+        24usize
+            .checked_add(outer.payload_len as usize)
+            .context("GC object length overflow")
+    }
+}
+
+fn gc_object_allocation_len(
+    outer: DataHeader,
+    inner: crate::runtime::transaction::object_heap::TxObjectHeader,
+) -> Result<usize> {
+    let immutable = gc_object_immutable_len(outer, inner)?;
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        immutable
+            .checked_add(
+                super::direct_chain_format::AUX_ALLOCATION_BYTES
+                    - super::direct_chain_format::AUX_IMMUTABLE_BYTES,
+            )
+            .context("GC object allocation length overflow")
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        Ok(immutable)
+    }
+}
+
 /// Header/extent description only. No checksum or backing validity is implied.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct GcObjectExtent {
@@ -135,6 +182,7 @@ impl GcObjectExtent {
 pub(crate) struct GcValidatedObject {
     reference: GcObjectRecordRef,
     kind: u32,
+    object_record_len: u64,
     chunk_blocks: u32,
     unpublished: bool,
 }
@@ -145,6 +193,9 @@ impl GcValidatedObject {
     pub(crate) fn kind(&self) -> u32 {
         self.kind
     }
+    pub(crate) fn object_record_len(&self) -> u64 {
+        self.object_record_len
+    }
     pub(crate) fn remap_region(&mut self, region: u32) {
         self.reference.region = region;
     }
@@ -154,9 +205,11 @@ impl GcValidatedObject {
             geometry.chunk_blocks == self.chunk_blocks,
             "GC verified extent changed"
         );
+        let (kind, _, inner) =
+            checked_object_prefix(view, self.reference, geometry.absolute, self.unpublished)?;
         ensure!(
-            checked_object_prefix(view, self.reference, geometry.absolute)? == self.kind,
-            "GC verified object kind changed"
+            kind == self.kind && inner.record_len == self.object_record_len,
+            "GC verified object kind or application length changed"
         );
         Ok(())
     }
@@ -186,10 +239,18 @@ pub(crate) struct GcObjectValidation {
     unpublished: bool,
     geometry: Option<ObjectGeometry>,
     kind: u32,
+    object_record_len: u64,
     next_block: u64,
     read: usize,
     crc: crc32fast::Hasher,
     poisoned: bool,
+    #[cfg(feature = "transaction-address-offset")]
+    prefix: Option<(
+        DataHeader,
+        crate::runtime::transaction::object_heap::TxObjectHeader,
+    )>,
+    #[cfg(feature = "transaction-address-offset")]
+    aux: [u8; super::direct_chain_format::AUX_IMMUTABLE_BYTES],
 }
 impl GcObjectValidation {
     pub(crate) fn from_reference(reference: GcObjectRecordRef, unpublished: bool) -> Result<Self> {
@@ -210,10 +271,15 @@ impl GcObjectValidation {
             unpublished,
             geometry: None,
             kind: 0,
+            object_record_len: 0,
             next_block: u64::from(reference.block),
             read: 0,
             crc: crc32fast::Hasher::new(),
             poisoned: false,
+            #[cfg(feature = "transaction-address-offset")]
+            prefix: None,
+            #[cfg(feature = "transaction-address-offset")]
+            aux: [0; super::direct_chain_format::AUX_IMMUTABLE_BYTES],
         })
     }
     pub(crate) fn reference(&self) -> GcObjectRecordRef {
@@ -243,15 +309,33 @@ impl GcObjectValidation {
             "GC validation needs fixed header and block budget"
         );
         let mut used = GcValidationProgress::default();
-        let geometry = checked_object_extent(view, self.reference, self.unpublished)?;
+        let mut geometry = checked_object_extent(view, self.reference, self.unpublished)?;
         if let Some(previous) = self.geometry {
             ensure!(
                 previous.absolute == geometry.absolute
                     && previous.chunk_blocks == geometry.chunk_blocks,
                 "GC validation extent changed"
             );
+            geometry.last_block = previous.last_block;
         } else {
-            self.kind = checked_object_prefix(view, self.reference, geometry.absolute)?;
+            let (kind, outer, inner) =
+                checked_object_prefix(view, self.reference, geometry.absolute, self.unpublished)?;
+            geometry.last_block = u32::try_from(
+                (geometry
+                    .absolute
+                    .checked_add(gc_object_allocation_len(outer, inner)?)
+                    .context("GC allocation span overflow")?
+                    - 1)
+                    / view.block_size(),
+            )?;
+            self.kind = kind;
+            self.object_record_len = inner.record_len;
+            #[cfg(feature = "transaction-address-offset")]
+            {
+                self.prefix = Some((outer, inner));
+            }
+            #[cfg(not(feature = "transaction-address-offset"))]
+            let _ = (outer, inner);
             used.bytes = 56;
             self.geometry = Some(geometry);
         }
@@ -284,6 +368,16 @@ impl GcObjectValidation {
                 .min(self.reference.len as usize - self.read)
                 .min(view.block_size() - at % view.block_size());
             let bytes = view.read(at, count)?;
+            #[cfg(feature = "transaction-address-offset")]
+            {
+                let aux_start = self.reference.len as usize - self.aux.len();
+                let start = self.read.max(aux_start);
+                let end = self.read + count;
+                if start < end {
+                    self.aux[start - aux_start..end - aux_start]
+                        .copy_from_slice(&bytes[start - self.read..]);
+                }
+            }
             self.crc.update(&bytes);
             self.read += count;
             used.bytes += count;
@@ -291,6 +385,11 @@ impl GcObjectValidation {
         }
         used.done = self.read == self.reference.len as usize;
         if used.done {
+            #[cfg(feature = "transaction-address-offset")]
+            {
+                let (outer, _) = self.prefix.unwrap();
+                super::direct_chain_format::metadata_from_aux(outer, &self.aux)?;
+            }
             let checksum = self.crc.clone().finalize();
             ensure!(
                 self.expected_checksum
@@ -312,6 +411,7 @@ impl GcObjectValidation {
         Ok(GcValidatedObject {
             reference,
             kind: self.kind,
+            object_record_len: self.object_record_len,
             chunk_blocks: self.geometry.unwrap().chunk_blocks,
             unpublished: self.unpublished,
         })
@@ -422,7 +522,12 @@ fn checked_object_prefix(
     view: &BlockRegionBackendView<'_>,
     reference: GcObjectRecordRef,
     absolute: usize,
-) -> Result<u32> {
+    unpublished: bool,
+) -> Result<(
+    u32,
+    DataHeader,
+    crate::runtime::transaction::object_heap::TxObjectHeader,
+)> {
     let bytes = view.read(absolute, 56)?;
     let header = DataHeader::from_bytes(&bytes[..24])?;
     let (domain, object) = crate::runtime::vm::unpack_object_granule_id(header.logical_id)?;
@@ -431,8 +536,7 @@ fn checked_object_prefix(
             && object == reference.object
             && header.version == reference.version
             && header.kind == domain as u16
-            && header.type_info == reference.layout
-            && header.payload_len.checked_add(24) == Some(reference.len),
+            && header.type_info == reference.layout,
         "GC raw object publication identity mismatch"
     );
     let inner =
@@ -450,10 +554,37 @@ fn checked_object_prefix(
             && inner.object_id == reference.object
             && inner.version == reference.version
             && inner.type_layout_id == reference.layout
-            && inner.record_len == u64::from(reference.len) - 24,
+            && gc_object_immutable_len(header, inner)? == reference.len as usize,
         "GC raw object header mismatch"
     );
-    Ok(domain as u32)
+    // The cell has no integrity role, but its full allocation must exist in
+    // the same admitted chunk, including a possible final span block.
+    let allocation_len = gc_object_allocation_len(header, inner)?;
+    let end = absolute
+        .checked_add(allocation_len)
+        .context("GC allocation end overflow")?;
+    let chunk = view.data_chunk_header(reference.chunk)?;
+    let tail = (reference.chunk as usize)
+        .checked_add(chunk.tail_block_delta as usize)
+        .and_then(|n| n.checked_mul(view.block_size()))
+        .and_then(|n| n.checked_add(chunk.tail_in_block as usize))
+        .context("GC allocation tail overflow")?;
+    let capacity_end = (reference.chunk as usize)
+        .checked_add(chunk.chunk_blocks as usize)
+        .and_then(|n| n.checked_mul(view.block_size()))
+        .context("GC allocation capacity overflow")?;
+    // Unpublished destinations are within reserved capacity, beyond the tail.
+    ensure!(
+        end <= capacity_end && end <= view.bytes_len(),
+        "GC allocation exceeds chunk"
+    );
+    if allocation_len != reference.len as usize {
+        ensure!(
+            unpublished || end <= tail,
+            "GC chain cell exceeds durable tail"
+        );
+    }
+    Ok((domain as u32, header, inner))
 }
 
 #[derive(Debug)]
@@ -465,6 +596,8 @@ pub(crate) struct GcObjectCopy {
     readback: Option<GcObjectValidation>,
     destination_proof: Option<GcValidatedObject>,
     reservation: Option<RawCopyReservation>,
+    allocation_len: u32,
+    cell_written: usize,
 }
 impl GcObjectCopy {
     pub(crate) fn source_proof(&self) -> &GcValidatedObject {
@@ -599,12 +732,25 @@ impl TxDurableLog {
                 && encoded_offset == location.data_record_offset,
             "resident source coordinate fields disagree"
         );
-        let len = usize::try_from(
-            location
-                .record_len
-                .checked_add(24)
-                .context("resident record length overflow")?,
+        let mut len = None;
+        source.mapped_source.with_mapped_slice(
+            usize::try_from(location.data_record_offset)?,
+            56,
+            &mut |prefix| {
+                let outer = DataHeader::from_bytes(&prefix[..24])?;
+                let inner =
+                    crate::runtime::transaction::object_heap::TxObjectHeader::read_from_prefix(
+                        &prefix[24..],
+                    )?;
+                ensure!(
+                    u64::from(outer.payload_len) == location.record_len,
+                    "resident object body length mismatch"
+                );
+                len = Some(gc_object_immutable_len(outer, inner)?);
+                Ok(())
+            },
         )?;
+        let len = len.context("resident source omitted object prefix")?;
         let (key, physical) = source
             .mapped_source
             .storage_coordination_key_for_range(usize::try_from(location.data_record_offset)?, len)?
@@ -734,7 +880,8 @@ impl TxDurableLog {
             "GC readback needs fixed header and block budget"
         );
         ensure!(
-            copy.written == copy.source.len as usize,
+            copy.written == copy.source.len as usize
+                && copy.cell_written == (copy.allocation_len - copy.source.len) as usize,
             "GC raw copy incomplete before readback"
         );
         if copy.destination_proof.is_some() {
@@ -798,17 +945,12 @@ pub(super) fn describe_in_region<R: DurableRegionStorage>(
     Ok(validation.finish()?.reference())
 }
 
-/// Read only fixed metadata and the outer data header. No payload CRC, span
+/// Read only fixed metadata and the 56-byte object prefix. No payload CRC, span
 /// scan, or durable-publication claim is hidden in this description.
 pub(super) fn describe_extent_in_region<R: DurableRegionStorage>(
     log: &DurableRegionLog<R>,
     location: PersistentRecoveredRecordLocation,
 ) -> Result<GcObjectExtent> {
-    let total = location
-        .record_len
-        .checked_add(24)
-        .context("GC object encoded length overflow")?;
-    let total = u32::try_from(total).context("GC object length exceeds encoded u32 format")?;
     let view = log.region.view();
     ensure!(
         (location.data_offset as usize) < view.block_size(),
@@ -819,7 +961,16 @@ pub(super) fn describe_extent_in_region<R: DurableRegionStorage>(
         .checked_mul(view.block_size())
         .and_then(|n| n.checked_add(location.data_offset as usize))
         .context("GC source address overflow")?;
-    let header = DataHeader::from_bytes(view.read(at, 24)?)?;
+    let prefix = view.read(at, 56)?;
+    let header = DataHeader::from_bytes(&prefix[..24])?;
+    let inner =
+        crate::runtime::transaction::object_heap::TxObjectHeader::read_from_prefix(&prefix[24..])?;
+    ensure!(
+        u64::from(header.payload_len) == location.record_len,
+        "GC descriptor object body length mismatch"
+    );
+    let total = u32::try_from(gc_object_immutable_len(header, inner)?)
+        .context("GC object length exceeds encoded u32 format")?;
     let r = GcObjectRecordRef {
         incarnation_high: log.storage_incarnation.high,
         incarnation_low: log.storage_incarnation.low,
@@ -841,6 +992,7 @@ pub(super) fn describe_extent_in_region<R: DurableRegionStorage>(
 fn ensure_copy_reservation(
     reservation: &RawCopyReservation,
     reference: GcObjectRecordRef,
+    allocation_len: u32,
 ) -> Result<()> {
     let extent = reservation.extent();
     ensure!(
@@ -855,7 +1007,7 @@ fn ensure_copy_reservation(
             reference.block,
             reference.offset,
             reference.generation,
-            reference.len
+            allocation_len
         ),
         "GC copy destination differs from its private reservation"
     );
@@ -871,9 +1023,16 @@ pub(super) fn begin_in_region<R: DurableRegionStorage>(
     let source = source_proof.reference();
     // This allocation may scan/update chunk metadata synchronously. All source
     // span generations and CRC have already passed BEFORE this call.
-    let reservation = log.region.gc_reserve_raw_copy(source.len)?;
+    let view = log.region.view();
+    let geometry = checked_object_extent(&view, source, false)?;
+    let (_, outer, inner) = checked_object_prefix(&view, source, geometry.absolute, false)?;
+    let allocation_len = u32::try_from(gc_object_allocation_len(outer, inner)?)?;
+    let reservation = log.region.gc_reserve_raw_copy(allocation_len)?;
     let extent = reservation.extent();
-    ensure!(extent.len == source.len, "GC reservation length mismatch");
+    ensure!(
+        extent.len == allocation_len,
+        "GC reservation length mismatch"
+    );
     let destination = GcObjectRecordRef {
         chunk: extent.chunk,
         block: extent.block,
@@ -889,6 +1048,8 @@ pub(super) fn begin_in_region<R: DurableRegionStorage>(
         readback: None,
         destination_proof: None,
         reservation: Some(reservation),
+        allocation_len,
+        cell_written: 0,
     })
 }
 
@@ -908,7 +1069,7 @@ pub(super) fn copy_in_region<R: DurableRegionStorage>(
         "GC raw copy identity or cursor changed"
     );
     if copy.written == copy.source.len as usize {
-        return Ok(true);
+        return copy_fresh_cell_in_region(log, copy, max_bytes);
     }
     let view = log.region.view();
     let geometry = checked_object_extent(&view, copy.source, false)?;
@@ -930,11 +1091,43 @@ pub(super) fn copy_in_region<R: DurableRegionStorage>(
         .reservation
         .as_mut()
         .context("GC copy reservation was consumed")?;
-    ensure_copy_reservation(reservation, copy.destination)?;
+    ensure_copy_reservation(reservation, copy.destination, copy.allocation_len)?;
     log.region
         .gc_write_raw_copy(reservation, copy.written, &bytes)?;
     copy.written += count;
-    Ok(copy.written == copy.source.len as usize)
+    if copy.written == copy.source.len as usize {
+        return copy_fresh_cell_in_region(log, copy, max_bytes - count);
+    }
+    Ok(false)
+}
+
+fn copy_fresh_cell_in_region<R: DurableRegionStorage>(
+    log: &mut DurableRegionLog<R>,
+    copy: &mut GcObjectCopy,
+    budget: usize,
+) -> Result<bool> {
+    let cell_len = (copy.allocation_len - copy.source.len) as usize;
+    ensure!(
+        cell_len <= 8 && copy.cell_written <= cell_len,
+        "invalid GC cell copy cursor"
+    );
+    let count = budget.min(cell_len - copy.cell_written);
+    if count != 0 {
+        let reservation = copy
+            .reservation
+            .as_mut()
+            .context("GC copy reservation was consumed")?;
+        ensure_copy_reservation(reservation, copy.destination, copy.allocation_len)?;
+        // Never clone a live successor cell into a new allocation. Cell writes
+        // share this step's byte budget with the immutable record bytes.
+        log.region.gc_write_raw_copy(
+            reservation,
+            copy.written + copy.cell_written,
+            &[0; 8][..count],
+        )?;
+        copy.cell_written += count;
+    }
+    Ok(copy.cell_written == cell_len)
 }
 
 pub(super) fn finish_in_region<R: DurableRegionStorage>(
@@ -942,7 +1135,8 @@ pub(super) fn finish_in_region<R: DurableRegionStorage>(
     copy: &mut GcObjectCopy,
 ) -> Result<(GcValidatedObject, PersistentObjectRecordSource)> {
     ensure!(
-        copy.written == copy.source.len as usize,
+        copy.written == copy.source.len as usize
+            && copy.cell_written == (copy.allocation_len - copy.source.len) as usize,
         "GC raw copy incomplete"
     );
     let mut proof = copy
@@ -959,6 +1153,7 @@ pub(super) fn finish_in_region<R: DurableRegionStorage>(
             .as_ref()
             .context("GC copy reservation was consumed")?,
         copy.destination,
+        copy.allocation_len,
     )?;
     // Completion consumes the unique reservation. A failed durable finish must
     // be recovered, never retried through an address-only destination handle.
@@ -967,6 +1162,8 @@ pub(super) fn finish_in_region<R: DurableRegionStorage>(
     proof.unpublished = false;
     let reference = proof.reference;
     let view = log.region.view();
+    let geometry = checked_object_extent(&view, reference, false)?;
+    let (_, outer, _) = checked_object_prefix(&view, reference, geometry.absolute, false)?;
     let source = PersistentObjectRecordSource {
         mapped_source: view
             .mapped_region_source()
@@ -978,7 +1175,7 @@ pub(super) fn finish_in_region<R: DurableRegionStorage>(
                 .checked_mul(view.block_size() as u64)
                 .and_then(|n| n.checked_add(u64::from(reference.offset)))
                 .context("GC mapped source offset overflow")?,
-            record_len: u64::from(reference.len) - 24,
+            record_len: u64::from(outer.payload_len),
         },
     };
     Ok((proof, source))
@@ -1102,6 +1299,18 @@ pub(super) fn chunk_record_in_region<R: DurableRegionStorage>(
     let Ok((_, object)) = crate::runtime::vm::unpack_object_granule_id(h.logical_id) else {
         return Ok(GcObjectChunkRead::RetainChunk { oversize: false });
     };
+    ensure!(h.payload_len >= 32, "truncated GC candidate object header");
+    let inner = crate::runtime::transaction::object_heap::TxObjectHeader::read_from_prefix(
+        &view.read(at + 24, 32)?,
+    )?;
+    let len = gc_object_immutable_len(h, inner)?;
+    let allocation_len = gc_object_allocation_len(h, inner)?;
+    ensure!(
+        offset
+            .checked_add(allocation_len)
+            .is_some_and(|end| end <= tail),
+        "GC candidate bundle exceeds tail"
+    );
     let reference = GcObjectRecordRef {
         incarnation_high: log.storage_incarnation.high,
         incarnation_low: log.storage_incarnation.low,
@@ -1122,7 +1331,7 @@ pub(super) fn chunk_record_in_region<R: DurableRegionStorage>(
     reference.validate()?;
     Ok(GcObjectChunkRead::Record {
         extent: GcObjectExtent { reference },
-        next_offset: (offset + len) as u64,
+        next_offset: (offset + allocation_len) as u64,
     })
 }
 
@@ -1169,3 +1378,173 @@ mod tests;
 
 #[cfg(all(test, target_os = "linux"))]
 mod multi_region_tests;
+
+#[cfg(all(test, feature = "transaction-address-offset", unix))]
+mod chain_bundle_tests {
+    use super::*;
+    use crate::runtime::transaction::direct_address::PersistentDirectRef;
+    use crate::runtime::transaction::direct_chain::DirectPublicationKey;
+    use crate::runtime::transaction::object_heap::encode_object_record_for_test;
+    use crate::runtime::transaction::persist::direct_chain_format::{
+        self, AUX_IMMUTABLE_BYTES, VersionMetadata,
+    };
+    use crate::runtime::transaction::{ObjectId, ObjectPayload, ObjectValue};
+    use crate::runtime::vm::block_region::BLOCK_SIZE;
+
+    fn fixture(
+        fields: usize,
+    ) -> Result<(
+        tempfile::TempDir,
+        DurableRegionLog<FileBackedMemoryBlockRegion>,
+        PersistentRecoveredRecordLocation,
+    )> {
+        let directory = tempfile::tempdir()?;
+        let mut region =
+            FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("bundle"), 64)?;
+        let body = encode_object_record_for_test(
+            7,
+            1,
+            101,
+            &ObjectPayload::Struct(vec![ObjectValue::I32(7); fields]),
+        )?;
+        let record_len = body.len() as u64;
+        let outer = DataHeader {
+            logical_id: pack_object_granule_id(PackedGranuleDomain::TStruct, 7)?,
+            version: 1,
+            kind: PackedGranuleDomain::TStruct as u16,
+            role: 0,
+            payload_len: body.len() as u32,
+            type_info: 101,
+        };
+        let object = [outer.as_bytes().as_slice(), body.as_slice()].concat();
+        let allocation = direct_chain_format::encode_version_record(
+            object,
+            VersionMetadata {
+                predecessor: 0,
+                timestamp: 9,
+                publication: DirectPublicationKey {
+                    stream: 7,
+                    transaction: 1,
+                },
+            },
+        )?;
+        let stream = region.stream_cursor(0x4000_0007);
+        let batch = region.prepare_direct_records(stream, &[allocation.len()])?;
+        let location = batch.locations()[0];
+        region.write_direct_records(batch, &[allocation])?;
+        Ok((
+            directory,
+            DurableRegionLog::new(region, None)?,
+            PersistentRecoveredRecordLocation {
+                object_id: ObjectId { object_index: 7 },
+                version: 1,
+                data_block: location.data_block,
+                data_offset: location.data_offset,
+                record_len,
+            },
+        ))
+    }
+
+    fn validate(
+        log: &DurableRegionLog<FileBackedMemoryBlockRegion>,
+        reference: GcObjectRecordRef,
+    ) -> Result<GcValidatedObject> {
+        let mut validation = GcObjectValidation::from_reference(reference, false)?;
+        while !validation.step(&log.region.view(), 56, 1)?.done {}
+        validation.finish()
+    }
+
+    #[test]
+    fn gc_bundle_reference_survives_mutable_cell_changes_during_ranged_validation() -> Result<()> {
+        // Aux metadata straddles a physical block as well as 56-byte increments.
+        let (_directory, log, location) = fixture(199)?;
+        let reference = describe_in_region(&log, location)?;
+        assert_eq!(
+            reference.len as u64,
+            24 + location.record_len + AUX_IMMUTABLE_BYTES as u64
+        );
+        let view = log.region.view();
+        let absolute = reference.block as usize * BLOCK_SIZE + reference.offset as usize;
+        let cell = absolute + reference.len as usize;
+        let mapped = view.mapped_region_source().unwrap();
+        let before = read_gc_object_ref_in_view(&view, log.storage_incarnation, reference, false)?;
+        let mut validation = GcObjectValidation::from_reference(reference, false)?;
+        assert!(!validation.step(&view, 56, 1)?.done);
+        for next in [
+            PersistentDirectRef::new(4096 + 28, 1)?.as_raw(),
+            u64::MAX,
+            0,
+        ] {
+            mapped.store_rebuildable_forward_cell(cell, next)?;
+            assert_eq!(validate(&log, reference)?.reference(), reference);
+            assert_eq!(describe_in_region(&log, location)?, reference);
+            assert_eq!(
+                read_gc_object_ref_in_view(&view, log.storage_incarnation, reference, false)?,
+                before
+            );
+        }
+        while !validation.step(&view, 56, 1)?.done {}
+        assert_eq!(validation.finish()?.reference(), reference);
+        assert_eq!(crc32fast::hash(&before), reference.checksum);
+        Ok(())
+    }
+
+    #[test]
+    fn gc_bundle_ranged_validation_checks_native_aux_crc_even_without_expected_gc_crc() -> Result<()>
+    {
+        let (_directory, mut log, location) = fixture(199)?;
+        let reference = describe_in_region(&log, location)?;
+        let absolute = reference.block as usize * BLOCK_SIZE + reference.offset as usize;
+        let aux = absolute + 24 + location.record_len as usize;
+        // Corrupt the immutable timestamp. From-extent validation has no
+        // expected full-record CRC and must still check the native envelope.
+        log.region.write(aux + 40, &10u64.to_le_bytes())?;
+        let mut validation =
+            GcObjectValidation::from_extent(describe_extent_in_region(&log, location)?)?;
+        let error = loop {
+            match validation.step(&log.region.view(), 56, 1) {
+                Ok(progress) => assert!(!progress.done, "corrupt native aux was accepted"),
+                Err(error) => break error,
+            }
+        };
+        assert!(error.to_string().contains("metadata checksum mismatch"));
+        assert!(validation.finish().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn gc_bundle_copy_allocates_a_fresh_cell_but_retains_immutable_reference_length() -> Result<()>
+    {
+        let (_directory, mut log, location) = fixture(2)?;
+        let reference = describe_in_region(&log, location)?;
+        let cell = reference.block as usize * BLOCK_SIZE
+            + reference.offset as usize
+            + reference.len as usize;
+        log.region
+            .view()
+            .mapped_region_source()
+            .unwrap()
+            .store_rebuildable_forward_cell(cell, u64::MAX)?;
+        // Exercise private byte-copy machinery only. This publishes no moving
+        // authority and does not grant the public copier Store root admission.
+        let source_proof = validate(&log, reference)?;
+        let mut copy = begin_in_region(&mut log, source_proof)?;
+        while !copy_in_region(&mut log, &mut copy, 56)? {}
+        let mut validation = GcObjectValidation::from_reference(copy.destination, true)?;
+        while !validation.step(&log.region.view(), 56, 1)?.done {}
+        copy.destination_proof = Some(validation.finish()?);
+        let (proof, source) = finish_in_region(&mut log, &mut copy)?;
+        assert_eq!(proof.reference().len, reference.len);
+        assert_eq!(proof.reference().checksum, reference.checksum);
+        assert_eq!(source.location.record_len, location.record_len);
+        let destination_cell = proof.reference().block as usize * BLOCK_SIZE
+            + proof.reference().offset as usize
+            + proof.reference().len as usize;
+        assert_eq!(log.region.view().read(destination_cell, 8)?, [0; 8]);
+        assert_eq!(
+            validate(&log, proof.reference())?.reference(),
+            proof.reference()
+        );
+        Ok(())
+    }
+}

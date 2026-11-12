@@ -278,7 +278,7 @@ impl PreparedControlCapture {
                     {
                         self.survivor_refs
                             .insert(source.reference().object, source.reference());
-                        if let Some(record) = self
+                        if let Some(mut record) = self
                             .moving_sources
                             .get(&(source.reference().object, source.reference().version))
                             .copied()
@@ -301,6 +301,13 @@ impl PreparedControlCapture {
                                 "moving survivor changed before reuse"
                             );
                             objects.install_persistent_object_directory_entry(current)?;
+                            ensure!(record.roles & crate::runtime::transaction::persist::direct_move::MOVE_CURRENT != 0,
+                                "online current source has only detached E authority");
+                            // This normal capture follows finalized tracing. E
+                            // membership is not silently propagated into a new
+                            // checkpoint without its exact rebind context.
+                            record.roles =
+                                crate::runtime::transaction::persist::direct_move::MOVE_CURRENT;
                             self.moving.push(record);
                             self.after = Some(expected.object_id);
                             progress.reused_certificates = 1;

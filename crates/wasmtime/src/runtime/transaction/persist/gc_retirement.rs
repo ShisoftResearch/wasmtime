@@ -515,6 +515,52 @@ pub(super) fn retire_objects_in_region<R: DurableRegionStorage>(
                 .and_then(|at| at.checked_add(record.payload_len as usize))
                 .context("object retirement record overflow")?;
             ensure!(end <= tail, "object retirement record exceeds tail");
+            #[cfg(feature = "transaction-address-offset")]
+            let end = if record.role()? == DataRole::TObjectPub
+                && crate::runtime::vm::unpack_object_granule_id(record.logical_id).is_ok()
+            {
+                use super::direct_chain_format::{
+                    AUX_ALLOCATION_BYTES, AUX_IMMUTABLE_BYTES, CHAIN_RECORD_FLAG,
+                };
+                use crate::runtime::transaction::object_heap::TxObjectHeader;
+                let object_at = cursor.block as usize * view.block_size() + cursor.offset + 24;
+                ensure!(
+                    record.payload_len as usize >= core::mem::size_of::<TxObjectHeader>(),
+                    "truncated offset retirement object header"
+                );
+                let inner = TxObjectHeader::read_from_prefix(
+                    &view.read(object_at, core::mem::size_of::<TxObjectHeader>())?,
+                )?;
+                ensure!(
+                    inner.flags & CHAIN_RECORD_FLAG != 0
+                        && inner.flags
+                            & crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                            != 0
+                        && inner.record_len == u64::from(record.payload_len)
+                        && inner.object_id == (record.logical_id & ((1u64 << 60) - 1))
+                        && inner.version == record.version
+                        && inner.type_layout_id == record.type_info,
+                    "offset retirement object lacks valid chain framing"
+                );
+                let allocation_end = end
+                    .checked_add(AUX_ALLOCATION_BYTES)
+                    .context("offset retirement bundle overflow")?;
+                ensure!(
+                    allocation_end <= tail,
+                    "offset retirement bundle exceeds tail"
+                );
+                let aux_at = cursor.block as usize * view.block_size() + end;
+                super::direct_chain_format::metadata_from_aux(
+                    record,
+                    &view.read(aux_at, AUX_IMMUTABLE_BYTES)?,
+                )?;
+                // The adjacent metadata and rebuildable cell belong to this
+                // identity. They are not independent unknown records that keep
+                // an otherwise wholly dead chunk alive.
+                allocation_end
+            } else {
+                end
+            };
             let refused = if record.role()? != DataRole::TObjectPub {
                 true
             } else if let Ok((_, id)) =

@@ -11,6 +11,9 @@ use super::*;
 use crate::runtime::transaction::ObjectTable;
 use crate::runtime::vm::block_region::MappedGcReadBackend;
 
+#[cfg(feature = "transaction-address-offset")]
+mod direct_chain;
+
 #[derive(Debug)]
 pub(super) struct ObjectRegion {
     pub(super) index: u32,
@@ -210,6 +213,9 @@ impl RecoveredObjectMetadata {
     fn selected(&self) -> Result<BTreeMap<u64, (usize, &ObjectCandidate)>> {
         let mut selected = BTreeMap::new();
         for ((object, _), candidate) in self.groups()? {
+            if !candidate.1.is_current_role() {
+                continue;
+            }
             // Highest committed version wins even if its backing is missing.
             selected.insert(object, candidate);
         }

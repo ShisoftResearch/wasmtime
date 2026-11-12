@@ -60,6 +60,10 @@ impl LatchState {
 #[derive(Debug, Default)]
 struct CertificationState {
     granules: BTreeMap<GranuleId, LatchState>,
+    #[cfg(feature = "transaction-address-offset")]
+    recovery_required: bool,
+    #[cfg(feature = "transaction-address-offset")]
+    waiting_acquisitions: usize,
     #[cfg(test)]
     blocked_transactions: BTreeSet<TransactionId>,
     #[cfg(test)]
@@ -77,6 +81,34 @@ pub(crate) struct OptimisticCertificationAuthority {
 }
 
 impl OptimisticCertificationAuthority {
+    /// Wake and reject waiters without releasing the uncertain owner's latches.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn quarantine_for_recovery(&self) -> Result<()> {
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        state.recovery_required = true;
+        drop(state);
+        self.changed.notify_all();
+        Ok(())
+    }
+
+    /// Caller must first validate native recovery and settle all retained
+    /// owners. This is never an ordinary abort/retry path. Old sleeping calls
+    /// must also unwind before reset, so none can escape into the new epoch.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn reset_after_validated_recovery(&self) -> Result<()> {
+        let mut state = self.lock()?;
+        ensure!(
+            state.granules.is_empty(),
+            "certification permits are active"
+        );
+        ensure!(
+            state.waiting_acquisitions == 0,
+            "certification waiters have not unwound"
+        );
+        state.recovery_required = false;
+        Ok(())
+    }
+
     pub(crate) fn acquire(
         self: &Arc<Self>,
         transaction: TransactionId,
@@ -85,22 +117,45 @@ impl OptimisticCertificationAuthority {
     ) -> Result<OptimisticCertificationPermit> {
         let reservations = sorted_reservations(reads, writes);
         let mut state = self.lock()?;
-        while !reservations.iter().all(|(granule, mode)| {
-            state
-                .granules
-                .get(granule)
-                .is_none_or(|latch| latch.is_compatible(*mode))
-        }) {
+        loop {
+            #[cfg(feature = "transaction-address-offset")]
+            ensure!(
+                !state.recovery_required,
+                "optimistic certification recovery required"
+            );
+            if reservations.iter().all(|(granule, mode)| {
+                state
+                    .granules
+                    .get(granule)
+                    .is_none_or(|latch| latch.is_compatible(*mode))
+            }) {
+                break;
+            }
+            #[cfg(feature = "transaction-address-offset")]
+            {
+                state.waiting_acquisitions = state
+                    .waiting_acquisitions
+                    .checked_add(1)
+                    .context("certification waiter count overflow")?;
+            }
             #[cfg(test)]
             {
                 state.blocked_transactions.insert(transaction);
                 self.changed.notify_all();
             }
-            state = self.changed.wait(state).map_err(|_| {
-                crate::format_err!("optimistic certification authority lock is poisoned")
-            })?;
+            let waited = self.changed.wait(state);
+            let poisoned = waited.is_err();
+            state = waited.unwrap_or_else(|error| error.into_inner());
+            #[cfg(feature = "transaction-address-offset")]
+            {
+                state.waiting_acquisitions -= 1;
+            }
             #[cfg(test)]
             state.blocked_transactions.remove(&transaction);
+            ensure!(
+                !poisoned,
+                "optimistic certification authority lock is poisoned"
+            );
         }
 
         for (granule, mode) in reservations.iter().copied() {
@@ -213,5 +268,115 @@ impl Drop for OptimisticCertificationPermit {
         }
         drop(state);
         self.authority.changed.notify_all();
+    }
+}
+
+#[cfg(all(test, feature = "transaction-address-offset"))]
+mod quarantine_tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    fn footprint(index: u64) -> BTreeSet<GranuleId> {
+        BTreeSet::from([GranuleId::TMemory {
+            instance: None,
+            memory_index: 0,
+            granule_index: index,
+        }])
+    }
+
+    #[test]
+    fn quarantine_wakes_certification_waiter_without_releasing_owner_permit() {
+        let authority = Arc::new(OptimisticCertificationAuthority::default());
+        let first_id = TransactionId::from_raw(1);
+        let second_id = TransactionId::from_raw(2);
+        let owner = authority
+            .acquire(first_id, &BTreeSet::new(), &footprint(0))
+            .unwrap();
+        let waiting = authority.clone();
+        let (done_tx, done_rx) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let error = waiting
+                .acquire(second_id, &footprint(0), &footprint(1))
+                .unwrap_err();
+            done_tx.send(error.to_string()).unwrap();
+        });
+        assert!(
+            authority
+                .wait_until_blocked_for_test(second_id, Duration::from_secs(10))
+                .unwrap()
+        );
+        authority.quarantine_for_recovery().unwrap();
+        authority.quarantine_for_recovery().unwrap();
+        let error = done_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        worker.join().unwrap();
+        assert!(error.contains("recovery required"), "{error}");
+        assert_eq!(authority.lifecycle_counts_for_test().unwrap(), (1, 1));
+        {
+            let state = authority.lock().unwrap();
+            assert_eq!(state.granules.len(), 1);
+            assert_eq!(
+                state.granules[footprint(0).first().unwrap()].writer,
+                Some(first_id)
+            );
+            assert!(state.blocked_transactions.is_empty());
+            assert_eq!(state.waiting_acquisitions, 0);
+        }
+        let next_id = TransactionId::from_raw(3);
+        assert!(
+            authority
+                .acquire(next_id, &BTreeSet::new(), &footprint(1))
+                .is_err()
+        );
+        assert!(
+            authority
+                .acquire(next_id, &BTreeSet::new(), &BTreeSet::new())
+                .is_err()
+        );
+        assert!(authority.reset_after_validated_recovery().is_err());
+        // Recovery may settle and release the retained owner; dropping its
+        // permit alone must never restore ordinary certification admission.
+        drop(owner);
+        assert!(
+            authority
+                .acquire(next_id, &BTreeSet::new(), &footprint(0))
+                .is_err()
+        );
+        authority.reset_after_validated_recovery().unwrap();
+        drop(
+            authority
+                .acquire(next_id, &BTreeSet::new(), &footprint(0))
+                .unwrap(),
+        );
+        assert_eq!(authority.lifecycle_counts_for_test().unwrap(), (2, 0));
+    }
+
+    #[test]
+    fn ordinary_owner_release_wakes_certification_waiter_without_quarantine() {
+        let authority = Arc::new(OptimisticCertificationAuthority::default());
+        let owner = authority
+            .acquire(TransactionId::from_raw(1), &BTreeSet::new(), &footprint(0))
+            .unwrap();
+        let second_id = TransactionId::from_raw(2);
+        let waiting = authority.clone();
+        let (done_tx, done_rx) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let permit = waiting.acquire(second_id, &footprint(0), &BTreeSet::new());
+            done_tx
+                .send(permit.map(drop).map_err(|error| error.to_string()))
+                .unwrap();
+        });
+        assert!(
+            authority
+                .wait_until_blocked_for_test(second_id, Duration::from_secs(10))
+                .unwrap()
+        );
+        drop(owner);
+        done_rx
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap()
+            .unwrap();
+        worker.join().unwrap();
+        assert_eq!(authority.lifecycle_counts_for_test().unwrap(), (2, 0));
     }
 }

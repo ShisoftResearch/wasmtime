@@ -113,13 +113,14 @@ fn materialize_fixture(
     assert_eq!(live.len(), 1);
     assert_eq!((live[0].object_id, live[0].version), (41, 7));
     let expected = test_publication_with(41, 7, test_layout().id().get(), 99);
-    // A scalar direct record has the same body and the native DIRECT header bit.
+    // A scalar native record keeps its body and sets both DIRECT and CHAIN bits.
     #[cfg(feature = "transaction-address-offset")]
     let expected = {
         let mut expected = expected;
         let mut header =
             crate::runtime::transaction::TxObjectHeader::read_from_prefix(&expected.payload)?;
-        header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG;
+        header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+            | crate::runtime::transaction::persist::direct_chain_format::CHAIN_RECORD_FLAG;
         expected.payload[..core::mem::size_of_val(&header)].copy_from_slice(&header.as_bytes());
         expected
     };

@@ -168,6 +168,16 @@ impl ObjectCandidate {
         }
     }
 
+    pub(crate) fn is_current_role(&self) -> bool {
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if let Some(w) = self.moving_witness() {
+            return w.record().roles
+                & crate::runtime::transaction::persist::direct_move::MOVE_CURRENT
+                != 0;
+        }
+        true
+    }
+
     pub(crate) fn key(&self) -> Result<(u64, u32)> {
         let entry = self.selected_entry()?;
         Ok((unpack_object_granule_id(entry.logical_id)?.1, entry.version))
@@ -418,11 +428,16 @@ impl ObjectCandidate {
             "retained selected source header mismatch"
         );
         TypeLayoutId::new(inner.type_layout_id).context("retained source has zero layout")?;
-        let encoded_len = u64::from(outer.payload_len)
-            .checked_add(24)
-            .context("retained source length overflow")?;
+        let encoded_len =
+            crate::runtime::transaction::persist::gc_object_immutable_len(outer, inner)?;
+        #[cfg(feature = "transaction-address-offset")]
+        let allocation_len = encoded_len
+            .checked_add(8)
+            .context("retained bundle allocation overflow")?;
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let allocation_len = encoded_len;
         let end = absolute
-            .checked_add(usize::try_from(encoded_len)?)
+            .checked_add(allocation_len)
             .context("retained source end overflow")?;
         let extent_end = (meta.chunk_start as usize)
             .checked_add(meta.chunk_blocks as usize)
@@ -432,6 +447,19 @@ impl ObjectCandidate {
             end <= view.bytes_len() && end <= extent_end,
             "retained body exceeds mapped extent"
         );
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            use crate::runtime::transaction::persist::direct_chain_format::{
+                AUX_IMMUTABLE_BYTES, metadata_from_aux,
+            };
+            metadata_from_aux(
+                outer,
+                &view.read(
+                    absolute + encoded_len - AUX_IMMUTABLE_BYTES,
+                    AUX_IMMUTABLE_BYTES,
+                )?,
+            )?;
+        }
         if let Some(reference) = self.validation_reference() {
             ensure!(
                 reference.region == self.region()
@@ -441,7 +469,7 @@ impl ObjectCandidate {
                     && reference.block == entry.data_block
                     && reference.offset == entry.data_offset
                     && reference.generation == meta.generation
-                    && reference.len as u64 == encoded_len
+                    && reference.len as usize == encoded_len
                     && reference.layout == inner.type_layout_id,
                 "retained certificate differs from selected source"
             );

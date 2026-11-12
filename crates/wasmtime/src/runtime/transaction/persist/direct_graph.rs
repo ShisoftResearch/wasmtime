@@ -32,6 +32,36 @@ pub(crate) fn is_object(publication: &PendingPublication) -> bool {
         || kind == PackedGranuleDomain::TArray as u16)
 }
 
+pub(crate) fn referenced_objects(drafts: &[PendingPublication]) -> Result<BTreeSet<ObjectId>> {
+    let mut objects = BTreeSet::new();
+    for draft in drafts {
+        if is_object(draft) {
+            let (_, start) = frame(draft)?;
+            for slot in draft.payload[start..].chunks_exact(SLOT_BYTES) {
+                let value = ObjectValueAbi::from_parts(
+                    u32::from_le_bytes(slot[..4].try_into().unwrap()),
+                    u64::from_le_bytes(slot[4..12].try_into().unwrap()),
+                    u64::from_le_bytes(slot[12..20].try_into().unwrap()),
+                )?
+                .to_object_value()?;
+                if let crate::runtime::transaction::ObjectValue::Ref(Some(object)) = value {
+                    objects.insert(object);
+                }
+            }
+        } else if draft.kind == PackedGranuleDomain::TGlobal as u16
+            || draft.kind == PackedGranuleDomain::TTable as u16
+        {
+            ensure!(draft.payload.len() % 8 == 0, "invalid root draft size");
+            for word in draft.payload.chunks_exact(8) {
+                if let Some(object) = identity(u64::from_le_bytes(word.try_into().unwrap()))? {
+                    objects.insert(object);
+                }
+            }
+        }
+    }
+    Ok(objects)
+}
+
 fn frame(publication: &PendingPublication) -> Result<(ObjectId, usize)> {
     let (domain, object_index) = unpack_object_granule_id(publication.logical_id)?;
     let header = TxObjectHeader::read_from_prefix(&publication.payload)?;
@@ -81,6 +111,7 @@ pub(crate) fn object_record_lengths(drafts: &[PendingPublication]) -> Result<Vec
         ensure!(ids.insert(id), "direct graph repeats an object identity");
         let length = size_of::<TxDataRecordHeader>()
             .checked_add(draft.payload.len())
+            .and_then(|length| length.checked_add(super::direct_chain_format::AUX_ALLOCATION_BYTES))
             .context("direct graph record length overflow")?;
         u32::try_from(length).context("direct graph record exceeds native length limit")?;
         lengths.push(length);
@@ -496,7 +527,11 @@ mod tests {
         ];
         let markers = {
             let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 1);
+            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 1)
+                .with_direct_chain(super::super::DirectPublicationPlan {
+                    timestamp: 1,
+                    ..Default::default()
+                });
             let markers = publisher
                 .publish_object_publications_before_commit_with_markers(&drafts)
                 .unwrap();
@@ -575,11 +610,15 @@ mod tests {
         let binding = target.bind(&runtime, segment, 1).unwrap().1;
         {
             let mut sink = log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 1);
+            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 1)
+                .with_direct_chain(super::super::DirectPublicationPlan {
+                    timestamp: 1,
+                    ..Default::default()
+                });
             let error = publisher
                 .publish_object_publication_before_commit(&draft(10, &[Some(99)], false))
                 .unwrap_err();
-            assert!(error.to_string().contains("missing object 99"));
+            assert!(error.to_string().contains("validated existing object 99"));
         }
         assert!(log.log_entries_for_test(binding.stream_id()).is_empty());
     }

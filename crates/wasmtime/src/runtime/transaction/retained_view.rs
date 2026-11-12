@@ -203,6 +203,38 @@ impl RetainedGraphView {
     /// exact physical sources to E, never to the live directory or ID alone.
     /// No preparation cache, cursor or retained-cut authority is changed here.
     #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(crate) fn direct_move_source_locations(
+        &self,
+    ) -> Result<Vec<super::PersistentRecoveredRecordLocation>> {
+        ensure!(
+            self.inventory.metadata_usage().region_slots == 1,
+            "retained E movement requires one native region"
+        );
+        self.inventory
+            .versions()
+            .iter()
+            .map(|(&object, &version)| {
+                let mut source = self.inventory.source(object)?;
+                let description = source.describe()?;
+                let winner = description.winner;
+                ensure!(
+                    winner.object_id == object && winner.version == version,
+                    "retained E source differs from selected inventory"
+                );
+                Ok(super::PersistentRecoveredRecordLocation {
+                    object_id: super::ObjectId {
+                        object_index: object,
+                    },
+                    version,
+                    data_block: winner.data_block,
+                    data_offset: winner.data_offset,
+                    record_len: winner.record_len,
+                })
+            })
+            .collect()
+    }
+
+    #[cfg(feature = "transaction-gc-offset-moving")]
     pub(crate) fn validate_direct_move_sources(
         &self,
         sources: &[super::persist::direct_move_graph::DirectMoveGraphSource],
@@ -255,6 +287,13 @@ impl RetainedGraphView {
             let header = TxObjectHeader::read_from_prefix(
                 &source.record[size_of::<TxDataRecordHeader>()..],
             )?;
+            let immutable_len = super::persist::gc_object_immutable_len(outer, header)?;
+            ensure!(
+                immutable_len == source.record.len(),
+                "retained moving immutable bundle length mismatch"
+            );
+            super::persist::direct_chain_format::metadata(&source.record)?
+                .context("retained moving native offset record lacks chain metadata")?;
             let domain = match winner.kind {
                 kind if kind == ObjectKind::Struct as u16 => PackedGranuleDomain::TStruct,
                 kind if kind == ObjectKind::Array as u16 => PackedGranuleDomain::TArray,
@@ -284,16 +323,14 @@ impl RetainedGraphView {
                 .context("retained E moving source offset overflow")?;
             let end = absolute
                 .checked_add(u64::from(reference.len))
+                .and_then(|n| n.checked_add(8))
                 .context("retained E moving source range overflow")?;
             ensure!(
                 reference.offset < BLOCK_SIZE as u32
                     && winner.data_block == reference.block
                     && winner.data_offset == reference.offset
                     && u64::try_from(winner.data_record_offset)? == absolute
-                    && winner
-                        .record_len
-                        .checked_add(size_of::<TxDataRecordHeader>() as u64)
-                        == Some(u64::from(reference.len))
+                    && u64::try_from(immutable_len)? == u64::from(reference.len)
                     && description.first_block == reference.block
                     && u64::from(description.last_block) == (end - 1) / BLOCK_SIZE as u64,
                 "moving source physical range differs from original E"
@@ -406,7 +443,7 @@ impl RetainedGraphView {
                         reference.object == object
                             && reference.version == description.winner.version
                             && reference.layout == description.winner.type_layout_id
-                            && u64::from(reference.len) == description.winner.record_len + 24
+                            && proof.object_record_len() == description.winner.record_len
                             && proof.kind() == expected_kind as u32,
                         "verified retained copy differs from E descriptor"
                     );
@@ -630,7 +667,15 @@ mod direct_move_source_tests {
         let binding = target.bind(runtime, segment, txid)?.1;
         let marker = {
             let mut sink = log.bound_stream_sink(&binding)?;
-            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), txid);
+            // Standalone physical comparison inputs still need the native
+            // immutable auxiliary frame and adjacent rebuildable cell.
+            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), txid)
+                .with_direct_chain(
+                    crate::runtime::transaction::persist::DirectPublicationPlan {
+                        timestamp: u64::from(txid),
+                        ..Default::default()
+                    },
+                );
             let marker = publisher.publish_object_publication_before_commit(&publication)?;
             publisher.publish_commit_lp(marker)?;
             marker
@@ -779,7 +824,26 @@ mod direct_move_source_tests {
         f.runtime.set_durable_gc_pending(true)?;
         assert_eq!(f.copy.reference.object, f.original[0].reference.object);
         assert_eq!(f.copy.reference.version, f.original[0].reference.version);
-        assert_eq!(f.copy.record, f.original[0].record);
+        let outer_bytes = core::mem::size_of::<crate::runtime::vm::TxDataRecordHeader>();
+        let original_outer = crate::runtime::vm::TxDataRecordHeader::from_bytes(
+            &f.original[0].record[..outer_bytes],
+        )?;
+        let application_len = outer_bytes + original_outer.payload_len as usize;
+        assert_eq!(
+            f.copy.record[..application_len],
+            f.original[0].record[..application_len]
+        );
+        let original_metadata =
+            crate::runtime::transaction::persist::direct_chain_format::metadata(
+                &f.original[0].record,
+            )?
+            .context("original native fixture has no chain metadata")?;
+        let copy_metadata =
+            crate::runtime::transaction::persist::direct_chain_format::metadata(&f.copy.record)?
+                .context("copy native fixture has no chain metadata")?;
+        assert_eq!(copy_metadata.predecessor, original_metadata.predecessor);
+        assert_ne!(copy_metadata.timestamp, original_metadata.timestamp);
+        assert_ne!(copy_metadata.publication, original_metadata.publication);
         let copies = [f.copy.clone(), f.original[1].clone()];
         assert!(
             f.view

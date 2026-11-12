@@ -153,7 +153,13 @@ macro_rules! direct_methods {
                     let domain = super::super::packed_granule_domain(header.logical_id)?;
                     ensure!(matches!(domain, PackedGranuleDomain::TStruct | PackedGranuleDomain::TArray)
                         && domain as u16 == header.kind, "direct records require object kinds");
-                    ensure!(header.payload_len as usize == len - size_of::<TxDataRecordHeader>(), "direct payload framing mismatch");
+                    let object_len = size_of::<TxDataRecordHeader>()
+                        .checked_add(header.payload_len as usize).context("direct object length overflow")?;
+                    if object_len != len {
+                        use crate::runtime::transaction::persist::direct_chain_format::{AUX_ALLOCATION_BYTES, metadata};
+                        ensure!(object_len.checked_add(AUX_ALLOCATION_BYTES) == Some(len)
+                            && metadata(record)?.is_some(), "direct version allocation framing mismatch");
+                    }
                 }
                 for claim in &batch.chunks {
                     ensure!(self.data_chunk_header(claim.block)? == claim.header, "stale direct chunk header");

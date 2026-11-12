@@ -16,7 +16,7 @@ use super::wasmtime_layout::{
 use super::{ObjectTable, PERSISTENT_OBJECT_ABI_SLOT_SIZE, WasmtimePersistentFieldLayout};
 
 #[cfg(feature = "transaction-address-offset")]
-const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v4-offset64\0";
+const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v5-offset-chain64\0";
 #[cfg(not(feature = "transaction-address-offset"))]
 const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v4-object-table\0";
 const MODULE_LAYOUT_ID_BASE: u32 = 0x4000_0000;

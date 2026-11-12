@@ -13,14 +13,20 @@ mod allocation_measurement;
 #[cfg(test)]
 mod benchmark;
 mod collector;
+#[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
+pub(crate) mod commit_record;
 #[cfg(feature = "transaction")]
 mod components;
 mod concurrency;
 pub use collector::TransactionPersistentCollector;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) mod chain_test_api;
 mod config;
 mod copy_batch;
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_address;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) mod direct_chain;
 #[cfg(feature = "transaction-address-offset")]
 mod direct_gc;
 pub(crate) mod durable_gc;

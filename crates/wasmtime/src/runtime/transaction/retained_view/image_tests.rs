@@ -360,12 +360,12 @@ fn retained_store_reopen_inventory_includes_unrooted_post_e_publication() -> Res
             .call(&mut store, ())?;
         let published = current_versions(&store)?;
         let added = e.changed_versions(&published)?;
-        // These are physical record versions. The direct policy republishes
-        // the closed graph even when an object's semantic contents are equal.
-        #[cfg(not(feature = "transaction-address-offset"))]
+        // A new incoming edge publishes the new object while existing
+        // identities retain their physical application versions.
         assert_eq!(added.len(), 1);
-        #[cfg(feature = "transaction-address-offset")]
-        assert_eq!(added, published.keys().copied().collect());
+        for (&object, &version) in &e_versions {
+            assert_eq!(published[&object], version);
+        }
         let fresh = added
             .iter()
             .copied()
@@ -393,14 +393,7 @@ fn retained_store_reopen_inventory_includes_unrooted_post_e_publication() -> Res
             published.keys().collect::<Vec<_>>(),
             "root removal does not remove committed object inventory"
         );
-        #[cfg(not(feature = "transaction-address-offset"))]
         assert_eq!(after_clear, published);
-        #[cfg(feature = "transaction-address-offset")]
-        assert!(
-            after_clear
-                .iter()
-                .all(|(id, version)| *version > published[id])
-        );
     }
     let mut store = Store::new(&engine, ());
     store.open_transaction_storage(&module, &memory, &log)?;
@@ -426,13 +419,7 @@ fn retained_store_reopen_inventory_includes_unrooted_post_e_publication() -> Res
     );
     let mut e = restore(&store, &encoded)?;
     assert_eq!(e.inventory.versions(), &e_versions);
-    #[cfg(not(feature = "transaction-address-offset"))]
     assert_eq!(e.changed_versions(&current)?, BTreeSet::from([extra]));
-    #[cfg(feature = "transaction-address-offset")]
-    assert_eq!(
-        e.changed_versions(&current)?,
-        current.keys().copied().collect()
-    );
     assert!(!e.contains(extra));
     assert_eq!(
         targets(&mut e, ids.array)?,

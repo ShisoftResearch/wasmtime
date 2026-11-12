@@ -12,10 +12,16 @@ use crate::runtime::transaction::{
 };
 use crate::runtime::vm::block_region::{BLOCK_SIZE, PreparationExclusion, ValidatedControlBundle};
 
+pub(crate) const MOVE_CURRENT: u32 = 1;
+pub(crate) const MOVE_RETAINED_E: u32 = 2;
+
+/// GCMV0002 certifies quiescent identity normalization, not an exact physical
+/// version-edge relocation. Roles distinguish live anchors from frozen E nodes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct DirectMoveRecord {
     pub(crate) epoch: u64,
     pub(crate) kind: u32,
+    pub(crate) roles: u32,
     pub(crate) origin: GcPublicationOrigin,
     pub(crate) expected: GcObjectRecordRef,
     pub(crate) replacement: GcObjectRecordRef,
@@ -25,7 +31,10 @@ impl DirectMoveRecord {
     pub(crate) const ENCODED_LEN: usize = 280;
     pub(crate) fn validate(&self) -> Result<()> {
         ensure!(
-            self.epoch > 0 && matches!(self.kind, 6 | 7),
+            self.epoch > 0
+                && matches!(self.kind, 6 | 7)
+                && self.roles != 0
+                && self.roles & !(MOVE_CURRENT | MOVE_RETAINED_E) == 0,
             "invalid moving record epoch/kind"
         );
         self.origin.initial.validate()?;
@@ -66,9 +75,9 @@ impl DirectMoveRecord {
     pub(crate) fn encode(&self) -> Result<Vec<u8>> {
         self.validate()?;
         let mut b = Vec::with_capacity(Self::ENCODED_LEN);
-        b.extend_from_slice(b"GCMV0001");
+        b.extend_from_slice(b"GCMV0002");
         put32(&mut b, self.kind);
-        put32(&mut b, 0);
+        put32(&mut b, self.roles);
         put64(&mut b, self.epoch);
         for n in [
             self.origin.stream,
@@ -94,9 +103,9 @@ impl DirectMoveRecord {
             "invalid moving record length"
         );
         let mut r = Wire::new(bytes);
-        ensure!(r.take(8)? == b"GCMV0001", "unknown moving record format");
+        ensure!(r.take(8)? == b"GCMV0002", "unknown moving record format");
         let kind = r.u32()?;
-        ensure!(r.u32()? == 0, "moving reserved bits");
+        let roles = r.u32()?;
         let epoch = r.u64()?;
         let origin = GcPublicationOrigin {
             stream: r.u32()?,
@@ -111,6 +120,7 @@ impl DirectMoveRecord {
         let value = Self {
             epoch,
             kind,
+            roles,
             origin,
             expected: GcObjectRecordRef::decode(r.take(64)?)?,
             replacement: GcObjectRecordRef::decode(r.take(64)?)?,
@@ -202,6 +212,9 @@ pub(crate) struct DirectMoveEpoch {
     pub(crate) predecessor: ControlBatchId,
     pub(crate) records: u64,
     pub(crate) roots: u64,
+    /// True only when this seal itself installs a new normalized topology;
+    /// false carries unchanged earlier normalized facts through nonmoving C.
+    pub(crate) normalized: bool,
 }
 impl DirectMoveEpoch {
     pub(crate) fn encode(&self) -> Result<Vec<u8>> {
@@ -213,7 +226,7 @@ impl DirectMoveEpoch {
             "invalid moving epoch identity"
         );
         let mut b = Vec::new();
-        b.extend_from_slice(b"GCME0001");
+        b.extend_from_slice(b"GCME0002");
         put64(&mut b, self.epoch);
         put64(&mut b, self.predecessor.scope.incarnation_high);
         put64(&mut b, self.predecessor.scope.incarnation_low);
@@ -222,11 +235,12 @@ impl DirectMoveEpoch {
         put64(&mut b, self.predecessor.nonce);
         put64(&mut b, self.records);
         put64(&mut b, self.roots);
+        put32(&mut b, u32::from(self.normalized));
         Ok(b)
     }
     pub(crate) fn decode(b: &[u8]) -> Result<Self> {
         let mut r = Wire::new(b);
-        ensure!(r.take(8)? == b"GCME0001", "unknown moving epoch format");
+        ensure!(r.take(8)? == b"GCME0002", "unknown moving epoch format");
         let epoch = r.u64()?;
         let scope = ControlScope {
             incarnation_high: r.u64()?,
@@ -242,6 +256,11 @@ impl DirectMoveEpoch {
             },
             records: r.u64()?,
             roots: r.u64()?,
+            normalized: match r.u32()? {
+                0 => false,
+                1 => true,
+                _ => bail!("invalid normalization epoch mode"),
+            },
         };
         r.end()?;
         value.encode()?;
@@ -326,7 +345,7 @@ impl TxDurableLog {
             self.storage.publication_bootstrap_regions()?.len() == 1,
             "moving GC requires one native region"
         );
-        let session = runtime.begin_capture_session(permit)?;
+        let session = runtime.begin_direct_normalization_capture(permit)?;
         let preparation = self.begin_control_preparation(permit, session)?;
         let native = self
             .storage
@@ -371,6 +390,7 @@ impl PreparedMovingEpoch {
     fn validate(
         reader: &GcPageReader,
         selected: &ValidatedControlBundle,
+        runtime: &TransactionRegionRuntime,
         records: Vec<DirectMoveRecord>,
         roots: Vec<DirectMoveRoot>,
         epoch: u64,
@@ -383,6 +403,22 @@ impl PreparedMovingEpoch {
         let mut new = Vec::new();
         let mut map = BTreeMap::new();
         let mut keys = BTreeSet::new();
+        let mut context = reader.capture_copy_context()?;
+        let mut current_sources = BTreeMap::new();
+        let mut after = None;
+        while let Some((id, entry)) = runtime.next_persistent_directory_candidate(after)? {
+            let entry = entry.context("normalization current directory entry disappeared")?;
+            current_sources.insert(id.object_index, entry);
+            after = Some(id);
+        }
+        let current_count = records
+            .iter()
+            .filter(|r| r.roles & MOVE_CURRENT != 0)
+            .count();
+        ensure!(
+            current_count == current_sources.len(),
+            "normalization omits current directory membership"
+        );
         for record in &records {
             record.validate()?;
             ensure!(
@@ -396,14 +432,50 @@ impl PreparedMovingEpoch {
             let moved = selected
                 .moves()
                 .find(|w| w.record().replacement == record.expected);
-            ensure!(
-                ordinary.is_some_and(|w| w.certificate().origin == record.origin
-                    && w.certificate().kind == record.kind)
-                    || moved
-                        .is_some_and(|w| w.record().origin == record.origin
-                            && w.record().kind == record.kind),
-                "moving source lacks exact selected authority"
-            );
+            if let Some(origin) = ordinary
+                .map(|w| (w.certificate().origin, w.certificate().kind))
+                .or_else(|| moved.map(|w| (w.record().origin, w.record().kind)))
+            {
+                ensure!(
+                    origin == (record.origin, record.kind),
+                    "moving source conflicts with selected authority"
+                );
+            } else {
+                ensure!(
+                    context.prepare_source(record.expected, record.kind)?.origin == record.origin,
+                    "moving source lacks authenticated ordinary authority"
+                );
+            }
+            if record.roles & MOVE_CURRENT != 0 {
+                let entry = current_sources
+                    .remove(&record.expected.object)
+                    .context("moving current role lacks directory membership")?;
+                let source = entry
+                    .record_source
+                    .context("moving current role lacks physical source")?;
+                ensure!(
+                    entry.record_version == record.expected.version
+                        && entry.type_layout_id == record.expected.layout,
+                    "moving current role selects another version or layout"
+                );
+                let current_offset = usize::try_from(source.location.data_record_offset)?;
+                let expected_offset =
+                    record.expected.block as usize * BLOCK_SIZE + record.expected.offset as usize;
+                let native = reader.with_region_view(0, |view| {
+                    view.mapped_region_source()
+                        .context("native moving source missing")
+                })?;
+                ensure!(
+                    source.mapped_source.storage_coordination_key_for_range(
+                        current_offset,
+                        record.expected.len as usize
+                    )? == native.storage_coordination_key_for_range(
+                        expected_offset,
+                        record.expected.len as usize
+                    )?,
+                    "moving current role selects another physical source"
+                );
+            }
             reader.with_region_view(0, |view| {
                 let incarnation = view.storage_incarnation()?;
                 old.push(direct_move_graph::DirectMoveGraphSource {
@@ -444,8 +516,9 @@ impl PreparedMovingEpoch {
             region: 0,
         };
         let bytes = reader.with_region_view(0, |v| Ok(v.bytes_len() as u64))?;
+        let roles = records.iter().map(|r| r.roles).collect::<Vec<_>>();
         let digests =
-            direct_move_graph::validate_transformation(scope, bytes, &old, &new, &map, &[])?;
+            direct_move_graph::validate_normalization(scope, bytes, &old, &new, &roles, &map)?;
         for (r, digest) in records.iter().zip(digests) {
             ensure!(
                 r.semantic_digest == digest,
@@ -472,11 +545,14 @@ impl PreparedMovingEpoch {
                     crate::runtime::transaction::direct_address::DirectRef::decode_durable(raw)?,
                     crate::runtime::transaction::direct_address::DirectRef::Persistent(_)
                 ) {
-                    expected[..8].copy_from_slice(
-                        &map.get(&raw)
-                            .context("moving root target omitted")?
-                            .to_le_bytes(),
-                    );
+                    let object = u64::from_le_bytes(before[8..].try_into().unwrap())
+                        .checked_sub(1)
+                        .context("moving root lacks cached identity")?;
+                    let target = records
+                        .iter()
+                        .find(|r| r.roles & MOVE_CURRENT != 0 && r.replacement.object == object)
+                        .context("moving root lacks selected current target")?;
+                    expected[..8].copy_from_slice(&direct_raw(target.replacement)?.to_le_bytes());
                 }
                 ensure!(
                     &expected == after,
@@ -532,7 +608,11 @@ impl MovingDataReady {
         let reader = log.gc_page_reader()?;
         let mut sources = Vec::new();
         reader.with_region_view(0, |view| {
-            for record in &proof.records {
+            for record in proof
+                .records
+                .iter()
+                .filter(|r| r.roles & MOVE_RETAINED_E != 0)
+            {
                 sources.push(direct_move_graph::DirectMoveGraphSource {
                     reference: record.expected,
                     record: read_gc_object_ref_in_view(
@@ -595,7 +675,14 @@ impl MovingDataReady {
         let reader = log.gc_page_reader()?;
         let selected = ValidatedControlBundle::read_selected(&reader, 0)?
             .context("moving epoch requires completed control capture")?;
-        let proof = PreparedMovingEpoch::validate(&reader, &selected, records, roots, epoch)?;
+        let proof = PreparedMovingEpoch::validate(
+            &reader,
+            &selected,
+            &self.runtime,
+            records,
+            roots,
+            epoch,
+        )?;
         ensure!(
             self.pointers.len() == proof.records.len(),
             "moving proof/reservation count mismatch"
@@ -637,6 +724,7 @@ mod tests {
         DirectMoveRecord {
             epoch: 2,
             kind: 6,
+            roles: MOVE_CURRENT,
             origin: GcPublicationOrigin {
                 stream: 0x2000_0000,
                 txid: 1,
@@ -668,7 +756,7 @@ mod tests {
             assert!(DirectMoveRecord::decode(&bytes[..len]).is_err());
         }
         let mut corrupt = bytes.clone();
-        corrupt[12] = 1;
+        corrupt[12] = 0;
         assert!(DirectMoveRecord::decode(&corrupt).is_err());
         let mut old = record;
         old.replacement = old.expected;
@@ -728,6 +816,7 @@ mod tests {
             },
             records: 2,
             roots: 1,
+            normalized: true,
         };
         let bytes = epoch.encode()?;
         assert_eq!(DirectMoveEpoch::decode(&bytes)?, epoch);

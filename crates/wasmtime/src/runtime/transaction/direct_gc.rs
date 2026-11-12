@@ -87,6 +87,8 @@ mod tests {
         (tstruct.set $N $next (tref.cast_write (local.get $a)) (local.get $b))
         (tglobal.set $root (local.get $a))
         (tglobal.set $junk (tarray.new $A (i32.const 99) (i32.const 30000))))
+      (tfunc (export "replace-junk")
+        (tglobal.set $junk (tarray.new $A (i32.const 88) (i32.const 30000))))
       (tfunc (export "clear") (tglobal.set $junk (tref.null $A)))
       (tfunc (export "set") (param i32)
         (tstruct.set $N $v (tref.cast_write (tglobal.get $root)) (local.get 0)))
@@ -278,7 +280,10 @@ mod tests {
         #[cfg(feature = "transaction-gc-offset-moving")]
         {
             let error = store.transaction_persistent_gc_relocate().unwrap_err();
-            assert!(error.to_string().contains("unfinished exclusive E trace"));
+            assert!(
+                format!("{error:#}").contains("unfinished exclusive E trace"),
+                "{error:#}"
+            );
         }
         instance
             .get_typed_func::<i32, ()>(&mut store, "set")?
@@ -303,39 +308,36 @@ mod tests {
                     .is_some()
             );
         }
-        // The F root reaches the two cyclic nodes. The conservative union
-        // also keeps the array because the commit republished its record.
+        // The F root reaches the two cyclic nodes. Updating their chain no
+        // longer republishes the unrooted array, so it can die in this cycle.
         check_value(&mut store, &instance, 25)?;
         assert!(
             runtime
                 .persistent_object_directory_entry(ObjectId {
                     object_index: old_array.object,
                 })?
-                .is_some()
+                .is_none()
         );
         reader.with_region_view(0, |view| {
             let meta = view.block_meta(old_array.chunk)?;
             assert!(!meta.is_active_or_sealed()? || meta.generation != old_array.generation);
             Ok(())
         })?;
-        let mut expected = 25;
-        let mut reused = false;
-        for value in 26..=41 {
-            if reader.with_region_view(0, |view| {
-                Ok(view.block_meta(old_array.chunk)?.generation > old_array.generation)
-            })? {
-                reused = true;
-                break;
-            }
-            instance
-                .get_typed_func::<i32, ()>(&mut store, "set")?
-                .call(&mut store, value)?;
-            expected = value;
-        }
+        // Changed-only writes are tiny and need not consume this large free
+        // extent. Request the same array size to exercise actual allocator reuse.
+        instance
+            .get_typed_func::<(), ()>(&mut store, "replace-junk")?
+            .call(&mut store, ())?;
         assert!(
-            reused,
-            "subsequent allocation did not reuse the old E chunk"
+            reader.with_region_view(0, |view| {
+                Ok(view.block_meta(old_array.chunk)?.generation > old_array.generation)
+            })?,
+            "same-sized allocation did not reuse the retired E extent"
         );
+        instance
+            .get_typed_func::<(), ()>(&mut store, "clear")?
+            .call(&mut store, ())?;
+        let expected = 25;
 
         collect(&mut store)?;
         assert!(

@@ -295,7 +295,10 @@ fn foreign_store_tls_is_restored_without_touching_foreign_workspace() -> Result<
 }
 
 #[cfg(feature = "transaction-mvcc")]
-fn terminal(state: &TransactionState, _objects: &ObjectTable) -> Result<MvccTerminalCommitState> {
+fn terminal(
+    state: &mut TransactionState,
+    _objects: &ObjectTable,
+) -> Result<MvccTerminalCommitState> {
     // Empty pending terminal state is sufficient for the retention gate; it is
     // not an acknowledged publication and does not fabricate a log marker.
     Ok(MvccTerminalCommitState {
@@ -342,7 +345,7 @@ fn retained_and_temporarily_taken_mvcc_terminals_keep_allocations_and_snapshots(
         let checkpoint = state.capture_unwind_checkpoint();
         let id = state.begin()?;
         let object = allocate(&mut state, &mut objects, 7)?;
-        let retained = terminal(&state, &objects)?;
+        let retained = terminal(&mut state, &objects)?;
         let commit = retained.commit.clone();
         state.install_mvcc_terminal_commit(retained)?;
         if suspended {
@@ -373,7 +376,8 @@ fn retained_and_temporarily_taken_mvcc_terminals_keep_allocations_and_snapshots(
     let id = state.begin()?;
     let object = allocate(&mut state, &mut objects, 9)?;
     state.begin_terminal_commit()?;
-    state.install_mvcc_terminal_commit(terminal(&state, &objects)?)?;
+    let prepared = terminal(&mut state, &objects)?;
+    state.install_mvcc_terminal_commit(prepared)?;
     let taken = state.take_mvcc_terminal_commit().unwrap();
     state.cleanup_new_workspaces_after_unwind(&checkpoint, &mut objects)?;
     assert!(state.terminal_commit_active && state.mvcc_terminal_commit.is_none());
@@ -382,5 +386,154 @@ fn retained_and_temporarily_taken_mvcc_terminals_keep_allocations_and_snapshots(
     assert!(state.visibility_snapshot.is_some());
     value(&mut objects, object, 9)?;
     assert_eq!(taken.commit.state(), mvcc::CommitState::Pending);
+    Ok(())
+}
+
+#[cfg(all(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
+#[test]
+fn quarantined_mvcc_terminal_retains_bound_owner_after_tls_clear() -> Result<()> {
+    let _tls = RestoreTls::cleared();
+    let directory = tempfile::tempdir()?;
+    let runtime = TransactionRegionRuntime::default();
+    let mut state = TransactionState::default();
+    state.durable_log =
+        TxDurableLog::create_file_backed(&directory.path().join("terminal-owner"), 32)?;
+    let checkpoint = state.capture_unwind_checkpoint();
+    let transaction = state.begin_with_region_runtime(&runtime)?;
+    let mut objects = ObjectTable::default();
+    let object = allocate(&mut state, &mut objects, 42)?;
+    let (stream_id, txid) = state.durable_publication_ids()?;
+    let binding = state.active_publication.as_ref().unwrap().binding.clone();
+    let (visibility, snapshot, _, reads, _) = state.active_mvcc_commit_context()?;
+    let writes = BTreeSet::from([GranuleId::TMemorySize {
+        instance: Some(0),
+        memory_index: 0,
+    }]);
+    let mut retained = terminal(&mut state, &objects)?;
+    retained.stream_id = stream_id;
+    retained.txid = txid;
+    let (commit, mut pending) = visibility.begin_pending_commit()?;
+    pending.reserve_timestamp()?;
+    retained.commit = commit.clone();
+    retained.pending = Some(pending);
+    retained.certification = Some(runtime.acquire_mvcc_certification(
+        transaction,
+        &reads,
+        &writes,
+        snapshot,
+        &visibility,
+    )?);
+    retained.user_region_permit = Some(runtime.begin_user_transaction_region()?);
+    assert_eq!(visibility.commit_lifecycle_counts_for_test()?, (1, 0, 0));
+    assert_eq!(runtime.mvcc_certification_counts_for_test()?, (1, 1));
+
+    // The production quarantine transition clears TLS; no durable LP or failed
+    // I/O is fabricated. This test covers the subsequent retention bookkeeping.
+    state.quarantine_active_publication_for_recovery()?;
+    assert_eq!(current_thread_transaction(), None);
+    state.install_mvcc_terminal_commit(retained)?;
+    state.cleanup_new_workspaces_after_unwind(&checkpoint, &mut objects)?;
+    assert_eq!(state.active, Some(transaction));
+    assert_eq!(state.allocated_objects, vec![object]);
+    assert!(state.visibility_snapshot.is_some());
+    assert!(Arc::ptr_eq(
+        &state.active_publication.as_ref().unwrap().binding,
+        &binding
+    ));
+    let kept = state.mvcc_terminal_commit.as_ref().unwrap();
+    assert!(Arc::ptr_eq(&kept.commit, &commit));
+    assert_eq!(kept.commit.state(), mvcc::CommitState::Pending);
+    assert!(kept.pending.is_some());
+    assert!(kept.certification.is_some());
+    assert!(kept.user_region_permit.is_some());
+    assert!(!kept.lp_published && kept.final_marker.is_none());
+    assert_eq!(visibility.commit_lifecycle_counts_for_test()?, (1, 0, 0));
+    assert_eq!(runtime.mvcc_certification_counts_for_test()?, (1, 1));
+    value(&mut objects, object, 42)?;
+    assert!(state.ensure_active().is_err());
+    assert!(state.durable_publication_ids().is_err());
+    assert!(state.abort().is_err());
+    assert!(state.clear_active().is_err());
+    assert!(runtime.begin_user_transaction_region().is_err());
+    assert_eq!(state.active, Some(transaction));
+    assert!(state.has_mvcc_terminal_commit());
+    assert_eq!(visibility.commit_lifecycle_counts_for_test()?, (1, 0, 0));
+    assert_eq!(runtime.mvcc_certification_counts_for_test()?, (1, 1));
+    assert_eq!(current_thread_transaction(), None);
+    Ok(())
+}
+
+#[cfg(all(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
+#[test]
+fn quarantined_mvcc_terminal_rejects_unproven_publication_ownership() -> Result<()> {
+    let _tls = RestoreTls::cleared();
+    for case in [
+        "global flag only",
+        "effects started",
+        "commit attempted",
+        "commit acknowledged",
+        "missing publication",
+        "foreign publication transaction",
+        "foreign stream",
+        "foreign durable txid",
+        "foreign TLS",
+        "missing active transaction",
+    ] {
+        let directory = tempfile::tempdir()?;
+        let runtime = TransactionRegionRuntime::default();
+        let mut state = TransactionState::default();
+        state.durable_log =
+            TxDurableLog::create_file_backed(&directory.path().join("terminal-reject"), 32)?;
+        let transaction = state.begin_with_region_runtime(&runtime)?;
+        let (stream_id, txid) = state.durable_publication_ids()?;
+        let mut retained = terminal(&mut state, &ObjectTable::default())?;
+        retained.stream_id = stream_id;
+        retained.txid = txid;
+        state.quarantine_active_publication_for_recovery()?;
+        let foreign = TransactionId::from_raw(transaction.as_raw() + 1);
+        // Explicit ownership-proof counterexamples, not alternative publication
+        // transitions or permission to resume an uncertain transaction.
+        match case {
+            "global flag only" => {
+                state.active_publication.as_mut().unwrap().phase = PublicationPhase::Prepared;
+            }
+            "effects started" => {
+                state.active_publication.as_mut().unwrap().phase = PublicationPhase::EffectsStarted;
+            }
+            "commit attempted" => {
+                state.active_publication.as_mut().unwrap().phase =
+                    PublicationPhase::CommitAttempted;
+            }
+            "commit acknowledged" => {
+                state.active_publication.as_mut().unwrap().phase =
+                    PublicationPhase::CommitAcknowledged;
+            }
+            "missing publication" => state.active_publication = None,
+            "foreign publication transaction" => {
+                state.active_publication.as_mut().unwrap().transaction = Some(foreign);
+            }
+            "foreign stream" => retained.stream_id ^= 1,
+            "foreign durable txid" => retained.txid ^= 1,
+            "foreign TLS" => {
+                replace_current_thread_transaction(Some(foreign));
+            }
+            "missing active transaction" => state.active = None,
+            _ => unreachable!(),
+        }
+        let error = state.install_mvcc_terminal_commit(retained).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("requires its active transaction"),
+            "{case}: {error:#}"
+        );
+        assert!(!state.has_mvcc_terminal_commit(), "{case}");
+        assert!(state.publication_requires_recovery(), "{case}");
+        assert!(state.visibility_snapshot.is_some(), "{case}");
+        if case != "missing active transaction" {
+            assert_eq!(state.active, Some(transaction), "{case}");
+        }
+        replace_current_thread_transaction(None);
+    }
     Ok(())
 }

@@ -72,6 +72,8 @@ pub(super) struct SelectionClosure {
     ordinary_cursor: Option<(StreamKey, CommittedStreamCursor)>,
     selected_copies: BTreeMap<ObjectKey, GcCopyCertificate>,
     copies: Vec<CarriedCopyWitness>,
+    #[cfg(feature = "transaction-address-offset")]
+    chain_members: Vec<crate::runtime::transaction::persist::gc_control::ChainMember>,
     root_slot: usize,
 }
 impl SelectionClosure {
@@ -112,6 +114,8 @@ impl SelectionClosure {
             ordinary_cursor: None,
             selected_copies: BTreeMap::new(),
             copies: Vec::new(),
+            #[cfg(feature = "transaction-address-offset")]
+            chain_members: Vec::new(),
             root_slot: 0,
         }
     }
@@ -547,6 +551,8 @@ impl SelectionClosure {
     fn route(&mut self, record: ControlCarrier) -> Result<()> {
         let key = record.payload.root_key()?;
         match record.payload {
+            #[cfg(feature = "transaction-address-offset")]
+            ControlPayload::ChainMember(member) => self.chain_members.push(member),
             ControlPayload::CaptureContract(c) => {
                 ensure!(
                     self.contract.replace(c).is_none(),
@@ -696,20 +702,22 @@ impl SelectionClosure {
             matches!(self.phase, Phase::Done),
             "selected semantic closure incomplete"
         );
-        Ok((
-            ValidatedControlBundle {
-                envelope: self.envelope.unwrap(),
-                contract: self.contract.unwrap(),
-                floors: self.floors,
-                inventories: self.inventories,
-                replay_streams: self.replay_streams,
-                copies: self.copies,
-                roots: self.roots,
-                sizes: self.sizes,
-                selected_seal: self.seal,
-                selected_carriers: self.selected_carriers,
-            },
-            self.region_inventories,
-        ))
+        let bundle = ValidatedControlBundle {
+            envelope: self.envelope.unwrap(),
+            contract: self.contract.unwrap(),
+            floors: self.floors,
+            inventories: self.inventories,
+            replay_streams: self.replay_streams,
+            copies: self.copies,
+            #[cfg(feature = "transaction-address-offset")]
+            chain_members: self.chain_members,
+            roots: self.roots,
+            sizes: self.sizes,
+            selected_seal: self.seal,
+            selected_carriers: self.selected_carriers,
+        };
+        #[cfg(feature = "transaction-address-offset")]
+        bundle.validate_chain_members()?;
+        Ok((bundle, self.region_inventories))
     }
 }

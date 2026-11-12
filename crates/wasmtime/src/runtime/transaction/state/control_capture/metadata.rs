@@ -46,6 +46,8 @@ pub(super) struct MetadataSnapshot {
     pub(super) previous: Option<Arc<ValidatedControlBundle>>,
     pub(super) allocator: region_runtime::DurableStreamAllocatorSnapshot,
     pub(super) regions: Vec<ObservedRegion>,
+    #[cfg(feature = "transaction-address-offset")]
+    type_layouts: crate::runtime::transaction::type_layout::TypeLayoutRegistry,
 }
 
 impl MetadataSnapshot {
@@ -401,6 +403,45 @@ impl MetadataSnapshot {
             previous.validate_transition(&contract, &floors)?;
         }
         let mut payloads = Vec::new();
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            let live = copies
+                .iter()
+                .map(|c| c.replacement.object)
+                .collect::<BTreeSet<_>>();
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            let live = live
+                .into_iter()
+                .chain(moving.iter().map(|r| r.replacement.object))
+                .collect::<BTreeSet<_>>();
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            let members = if physical_roots.is_some() {
+                ChainMember::normalized(reader, moving)?
+            } else {
+                let recovered = reader.with_region_view(0, |view| {
+                    crate::runtime::vm::block_region::recover_region_with_region_index(
+                        view,
+                        self.type_layouts.clone(),
+                        crate::runtime::vm::RecoveryOptions::default(),
+                        0,
+                    )
+                })?;
+                ChainMember::capture(&recovered, reader, &live)?
+            };
+            #[cfg(not(feature = "transaction-gc-offset-moving"))]
+            let members = {
+                let recovered = reader.with_region_view(0, |view| {
+                    crate::runtime::vm::block_region::recover_region_with_region_index(
+                        view,
+                        self.type_layouts.clone(),
+                        crate::runtime::vm::RecoveryOptions::default(),
+                        0,
+                    )
+                })?;
+                ChainMember::capture(&recovered, reader, &live)?
+            };
+            payloads.extend(members.into_iter().map(ControlPayload::ChainMember));
+        }
         for copy in copies {
             payloads.push(ControlPayload::Copy(copy.encode()?));
         }
@@ -450,6 +491,7 @@ impl MetadataSnapshot {
                             .context("moving control lacks predecessor")?,
                         records: moving.len() as u64,
                         roots: roots.len() as u64,
+                        normalized: physical_roots.is_some(),
                     },
                 ));
             }
@@ -623,6 +665,8 @@ impl MetadataSnapshot {
             previous,
             allocator,
             regions,
+            #[cfg(feature = "transaction-address-offset")]
+            type_layouts: runtime.recovered_type_layouts()?,
         })
     }
 

@@ -505,22 +505,19 @@ fn durable_gc_public_rejects_shared_region_until_other_store_detaches() -> Resul
     other.set_shared_region_runtime(Some(runtime));
     assert!(store.transaction_persistent_gc(small_slices(None)).is_err());
     let set = instance.get_typed_func::<i32, ()>(&mut store, "set")?;
-    if cfg!(feature = "transaction-address-offset") {
-        let error = set
-            .call(&mut store, 10)
-            .expect_err("direct writes need exclusive Store attachment");
-        assert!(format!("{error:#}").contains("exactly one attached Store"));
-        assert_eq!(
-            instance
-                .get_typed_func::<(), i32>(&mut store, "value")?
-                .call(&mut store, ())?,
-            9
-        );
-    } else {
-        set.call(&mut store, 10)?;
-    }
+    // Existing persistent members extend their physical chain under the shared
+    // publication gate. Extra Store attachments block GC/promotion, not this
+    // ordinary update; the collector must remain unavailable until detach.
+    set.call(&mut store, 10)?;
+    assert_eq!(
+        instance
+            .get_typed_func::<(), i32>(&mut store, "value")?
+            .call(&mut store, ())?,
+        10
+    );
+    assert!(store.transaction_persistent_gc(small_slices(None)).is_err());
     drop(other);
-    // Detaching restores the supported native publication path.
+    // Detaching restores exclusive collector admission.
     set.call(&mut store, 10)?;
     assert!(
         store

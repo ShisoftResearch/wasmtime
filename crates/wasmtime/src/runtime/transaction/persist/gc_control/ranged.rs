@@ -14,13 +14,15 @@ use crate::runtime::transaction::{SourcePreparation, durable_gc::ReadBudget};
 fn fixed_payload_limit(class: ControlClass) -> Result<usize> {
     Ok(match class {
         ControlClass::Copy => GcCopyCertificate::ENCODED_LEN,
+        #[cfg(feature = "transaction-address-offset")]
+        ControlClass::ChainMember => ChainMember::ENCODED_LEN,
         ControlClass::Size => 8 + 4 + 8,
         ControlClass::Cut => 20 + 4 + 16 + 4 + 8 + 8 + 4 + 16,
         ControlClass::Floors => 80,
         #[cfg(feature = "transaction-gc-offset-moving")]
         ControlClass::Move => super::super::direct_move::DirectMoveRecord::ENCODED_LEN,
         #[cfg(feature = "transaction-gc-offset-moving")]
-        ControlClass::MovingEpoch => 8 + 8 + 20 + 8 + 8 + 8 + 8,
+        ControlClass::MovingEpoch => 8 + 8 + 20 + 8 + 8 + 8 + 8 + 4,
         #[cfg(feature = "transaction-gc-offset-moving")]
         ControlClass::TraceRebind => 188 + 340,
         _ => bail!("variable control payload requires staged decoding"),

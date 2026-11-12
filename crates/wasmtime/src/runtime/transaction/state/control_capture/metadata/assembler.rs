@@ -149,6 +149,8 @@ impl MetadataSnapshotCursor {
                         assigned: Vec::new(),
                     },
                     regions: Vec::new(),
+                    #[cfg(feature = "transaction-address-offset")]
+                    type_layouts: runtime.recovered_type_layouts()?,
                 });
                 self.header = Some(header);
                 self.phase = Phase::Scopes;

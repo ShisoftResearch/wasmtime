@@ -558,6 +558,9 @@ pub mod _internal {
         use alloc::string::{String, ToString};
         use alloc::vec::Vec;
 
+        #[cfg(feature = "transaction-address-offset")]
+        pub use crate::runtime::transaction::chain_test_api::*;
+
         pub use crate::runtime::transaction::retire_unreachable_object_chunks_for_test;
         pub use crate::vm::block_region::{
             TransactionPersistenceRecoveredObjectWinner, TransactionPersistenceRecoveredRegion,

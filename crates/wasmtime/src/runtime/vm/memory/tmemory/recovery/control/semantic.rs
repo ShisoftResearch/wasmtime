@@ -306,6 +306,8 @@ pub(crate) struct ValidatedControlBundle {
     inventories: BTreeMap<ControlScope, Arc<PhysicalInventory>>,
     replay_streams: BTreeMap<(ControlScope, u32), SelectedStreamReplay>,
     copies: Vec<CarriedCopyWitness>,
+    #[cfg(feature = "transaction-address-offset")]
+    chain_members: Vec<crate::runtime::transaction::persist::gc_control::ChainMember>,
     #[cfg(feature = "transaction-gc-offset-moving")]
     moves: Vec<CarriedMovingWitness>,
     #[cfg(feature = "transaction-gc-offset-moving")]
@@ -320,6 +322,144 @@ pub(crate) struct ValidatedControlBundle {
     selected_carriers: Vec<super::attempts::AttemptEntry>,
 }
 impl ValidatedControlBundle {
+    /// Exact membership authority carried by this selected seal. Consumers
+    /// still validate physical generation, immutable hash and metadata before
+    /// admitting a node; an aborted member never gains payload visibility.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn chain_members(
+        &self,
+    ) -> impl Iterator<Item = &crate::runtime::transaction::persist::gc_control::ChainMember> {
+        self.chain_members.iter()
+    }
+    #[cfg(feature = "transaction-address-offset")]
+    fn validate_chain_members(&self) -> Result<()> {
+        use crate::runtime::transaction::direct_address::PersistentDirectRef;
+        use crate::runtime::vm::block_region::BLOCK_SIZE;
+        let mut physical = BTreeMap::new();
+        let mut publications = BTreeMap::new();
+        for member in &self.chain_members {
+            member.validate()?;
+            let r = member.reference;
+            let scope = ControlScope {
+                incarnation_high: r.incarnation_high,
+                incarnation_low: r.incarnation_low,
+                region: r.region,
+            };
+            let floor = self
+                .floors
+                .get(&scope)
+                .context("chain member has a foreign scope")?;
+            ensure!(
+                r.object < floor.next_object_id,
+                "chain member exceeds allocation frontier"
+            );
+            let raw = PersistentDirectRef::new(
+                u64::from(r.block) * BLOCK_SIZE as u64 + u64::from(r.offset),
+                r.generation,
+            )?
+            .as_raw();
+            ensure!(
+                physical.insert(raw, member).is_none(),
+                "duplicate selected chain member"
+            );
+            let decision = (member.committed, member.timestamp);
+            ensure!(
+                publications
+                    .insert(member.publication, decision)
+                    .is_none_or(|old| old == decision),
+                "selected chain members disagree on publication outcome or stamp"
+            );
+        }
+        let mut successors = BTreeMap::new();
+        let mut roots = BTreeMap::new();
+        let mut live_members = 0;
+        for (&raw, member) in &physical {
+            if !member.current_chain {
+                continue;
+            }
+            live_members += 1;
+            if member.predecessor == 0 {
+                ensure!(
+                    roots.insert(member.reference.object, raw).is_none(),
+                    "selected chain inventory has multiple live roots"
+                );
+            } else {
+                let previous = physical
+                    .get(&member.predecessor)
+                    .context("selected chain inventory omits a predecessor")?;
+                ensure!(
+                    previous.current_chain
+                        && previous.reference.object == member.reference.object
+                        && previous.reference.layout == member.reference.layout,
+                    "selected predecessor changes identity, shape, or role"
+                );
+                // Aborted reservations may reuse logical versions and stamps.
+                // Closure and acyclicity follow physical edges, not those scalars.
+                ensure!(
+                    successors.insert(member.predecessor, raw).is_none(),
+                    "selected chain inventory forks a predecessor"
+                );
+            }
+        }
+        let mut visited = BTreeSet::new();
+        for &root in roots.values() {
+            let mut raw = root;
+            loop {
+                ensure!(visited.insert(raw), "selected chain inventory has a cycle");
+                let Some(&next) = successors.get(&raw) else {
+                    break;
+                };
+                raw = next;
+            }
+        }
+        ensure!(
+            visited.len() == live_members,
+            "selected chain inventory has a disconnected cycle"
+        );
+        let require = |reference, stream, transaction, current_chain| -> Result<()> {
+            let r: crate::runtime::transaction::persist::GcObjectRecordRef = reference;
+            let raw = PersistentDirectRef::new(
+                u64::from(r.block) * BLOCK_SIZE as u64 + u64::from(r.offset),
+                r.generation,
+            )?
+            .as_raw();
+            let member = physical
+                .get(&raw)
+                .context("selected object certificate lacks chain membership")?;
+            ensure!(
+                member.reference == r
+                    && member.committed
+                    && member.publication.stream == stream
+                    && member.publication.transaction == transaction
+                    && member.current_chain == current_chain,
+                "selected object certificate differs from chain membership"
+            );
+            Ok(())
+        };
+        // An explicitly empty inventory is valid only for an empty object
+        // authority set. Envelope class counts/hash bind the empty list too.
+        for witness in &self.copies {
+            let certificate = witness.certificate();
+            require(
+                certificate.replacement,
+                certificate.origin.stream,
+                certificate.origin.txid,
+                true,
+            )?;
+        }
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        for witness in &self.moves {
+            let record = witness.record();
+            require(
+                record.replacement,
+                record.origin.stream,
+                record.origin.txid,
+                record.roles & crate::runtime::transaction::persist::direct_move::MOVE_CURRENT != 0,
+            )?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn selected_seal(&self) -> ControlSeal {
         self.selected_seal
     }
@@ -397,6 +537,8 @@ impl ValidatedControlBundle {
         let mut contract = None;
         let mut floors = BTreeMap::new();
         let mut certificates = Vec::new();
+        #[cfg(feature = "transaction-address-offset")]
+        let mut chain_members = Vec::new();
         #[cfg(feature = "transaction-gc-offset-moving")]
         let (mut moves, mut physical_roots, mut moving_epoch) = (Vec::new(), Vec::new(), None);
         #[cfg(feature = "transaction-gc-offset-moving")]
@@ -406,6 +548,8 @@ impl ValidatedControlBundle {
         for record in records {
             let root_key = record.payload.root_key()?;
             match record.payload {
+                #[cfg(feature = "transaction-address-offset")]
+                ControlPayload::ChainMember(member) => chain_members.push(member),
                 #[cfg(feature = "transaction-gc-offset-moving")]
                 ControlPayload::TraceRebind(trace) => {
                     ensure!(
@@ -512,6 +656,8 @@ impl ValidatedControlBundle {
             inventories,
             replay_streams: BTreeMap::new(),
             copies: Vec::new(),
+            #[cfg(feature = "transaction-address-offset")]
+            chain_members,
             #[cfg(feature = "transaction-gc-offset-moving")]
             moves: Vec::new(),
             #[cfg(feature = "transaction-gc-offset-moving")]
@@ -648,6 +794,8 @@ impl ValidatedControlBundle {
         bundle.validate_moving(reader, moves, &ordinary)?;
         #[cfg(feature = "transaction-gc-offset-moving")]
         bundle.validate_trace_rebind(reader, trace_rebind)?;
+        #[cfg(feature = "transaction-address-offset")]
+        bundle.validate_chain_members()?;
         Ok(Some(bundle))
     }
     /// Selected global birth fence. Its completeness over issued/unused leases

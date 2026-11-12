@@ -17,6 +17,10 @@ use std::sync::{Mutex, MutexGuard};
 #[cfg(test)]
 use std::time::Duration;
 
+#[cfg(feature = "transaction-address-offset")]
+#[path = "recovered_install.rs"]
+mod recovered_install;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PreparedValue<T> {
     pub(crate) predecessor: T,

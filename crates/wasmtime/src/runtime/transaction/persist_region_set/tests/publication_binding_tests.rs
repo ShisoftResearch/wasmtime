@@ -87,7 +87,15 @@ fn assert_direct_refused_without_writes(files: &mut Files, binding: &Arc<BoundPu
     let before = bytes(&files.paths);
     no_writes(|| {
         let mut sink = files.log.bound_stream_sink(binding).unwrap();
-        let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 11);
+        // Supply the valid format precondition so this still reaches the
+        // unsupported multi-region direct-placement check, before any writes.
+        let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), 11)
+            .with_direct_chain(
+                crate::runtime::transaction::persist::DirectPublicationPlan {
+                    timestamp: 1,
+                    ..Default::default()
+                },
+            );
         let error = publisher
             .publish_object_publications_before_commit_with_markers(&graph_publications())
             .unwrap_err();
@@ -389,7 +397,15 @@ fn publication_binding_wrong_publisher_stream_or_txid_rejects_before_data_append
     for (stream, txid) in [(binding.stream_id() + 1, 11), (binding.stream_id(), 12)] {
         no_writes(|| {
             let mut sink = files.log.bound_stream_sink(&binding).unwrap();
-            let mut publisher = StreamPublisher::new(&mut sink, stream, txid);
+            let publisher = StreamPublisher::new(&mut sink, stream, txid);
+            #[cfg(feature = "transaction-address-offset")]
+            let publisher = publisher.with_direct_chain(
+                crate::runtime::transaction::persist::DirectPublicationPlan {
+                    timestamp: 1,
+                    ..Default::default()
+                },
+            );
+            let mut publisher = publisher;
             assert!(
                 publisher
                     .publish_object_publication_before_commit(&value)

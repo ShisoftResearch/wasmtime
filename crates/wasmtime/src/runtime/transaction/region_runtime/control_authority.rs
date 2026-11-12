@@ -12,6 +12,8 @@ pub(crate) struct PreparedControlRuntimeAuthority {
     birth_floor: u32,
     object_frontier: u64,
     envelope: super::super::persist::gc_control::ControlEnvelope,
+    #[cfg(feature = "transaction-address-offset")]
+    direct_chain: crate::runtime::transaction::direct_chain::PreparedDirectChainState,
 }
 
 impl TransactionRegionRuntime {
@@ -77,6 +79,8 @@ impl TransactionRegionRuntime {
             .shared_issuer
             .clone()
             .context("control installation lacks shared stream issuer")?;
+        #[cfg(feature = "transaction-address-offset")]
+        let direct_chain = self.prepare_checkpoint_direct_chain(selected)?;
         Ok(PreparedControlRuntimeAuthority {
             runtime: self.clone(),
             issuer,
@@ -85,6 +89,8 @@ impl TransactionRegionRuntime {
             birth_floor,
             object_frontier,
             envelope: selected.envelope().clone(),
+            #[cfg(feature = "transaction-address-offset")]
+            direct_chain,
         })
     }
 }
@@ -150,6 +156,13 @@ impl PreparedControlRuntimeAuthority {
             "control stream floor exceeds namespace"
         );
         let mut metadata = self.runtime.lock_persistent_metadata()?;
+        #[cfg(feature = "transaction-address-offset")]
+        let mut chain = self.runtime.direct_chain().lock_recovered_install()?;
+        // Selected membership replaces covered RAM nodes; the prepared state
+        // also carries exact existing registrations outside this selected cut.
+        // Install both in the same swap as native authority and local roots.
+        #[cfg(feature = "transaction-address-offset")]
+        let old_chain = chain.install(self.direct_chain);
 
         // All participant/runtime guards stay held until every state is moved.
         // The native closure also installs the already prepared local GC state.
@@ -160,6 +173,14 @@ impl PreparedControlRuntimeAuthority {
         registry.selected_birth_floor = Some(self.birth_floor);
         registry.publication_authority = Some(self.replacement);
         metadata.next_object_index = metadata.next_object_index.max(self.object_frontier);
+        #[cfg(feature = "transaction-address-offset")]
+        drop(chain);
+        drop(metadata);
+        drop(issued);
+        drop(registry);
+        drop(admission);
+        #[cfg(feature = "transaction-address-offset")]
+        drop(old_chain);
         Ok(())
     }
 }

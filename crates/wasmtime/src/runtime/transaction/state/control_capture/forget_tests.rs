@@ -217,3 +217,7 @@ fn automatic_forget_after_actual_retirement_and_reuse_preserves_counts_and_cold_
     })?;
     Ok(())
 }
+
+#[cfg(feature = "transaction-address-offset")]
+#[path = "forget_suffix_tests.rs"]
+mod suffix;

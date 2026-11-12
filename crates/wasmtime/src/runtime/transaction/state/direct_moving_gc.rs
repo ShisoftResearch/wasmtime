@@ -21,6 +21,13 @@ impl DirectMovingAdmission {
 }
 
 impl TransactionState {
+    pub(crate) fn direct_gc_address_space(
+        &self,
+        runtime: TransactionRegionRuntime,
+    ) -> Result<persist::direct_address::DirectAddressSpace> {
+        self.durable_log.direct_address_space(runtime)
+    }
+
     pub(crate) fn begin_direct_moving_gc(
         &mut self,
         objects: &mut ObjectTable,
@@ -88,6 +95,51 @@ impl TransactionState {
         })
     }
 
+    pub(crate) fn pending_direct_move_completion(&self) -> Option<DirectMoveCompletion> {
+        self.direct_moving_retirement
+            .as_ref()
+            .and_then(|cursor| cursor.moving_completion())
+    }
+
+    /// Maintenance-only admission for the post-install cursor. This never
+    /// clears the publication-recovery latch or grants application/volatile-GC
+    /// admission; unknown publication outcomes cannot construct this cursor.
+    pub(crate) fn can_resume_installed_direct_move(&self) -> bool {
+        self.pending_direct_move_completion().is_some()
+            && self.publication_recovery_required
+            && self.direct_moving_publication.is_none()
+            && self.active_publication.is_none()
+            && self.direct_commit_quarantine_admission.is_none()
+            && !self.gc_maintenance_replay
+            && self.application_is_quiescent()
+    }
+
+    pub(crate) fn begin_direct_move_retirement_resume(&self) -> Result<DirectMovingAdmission> {
+        ensure!(
+            self.can_resume_installed_direct_move(),
+            "moving retirement resume requires installed topology and no active transactions"
+        );
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("moving retirement resume requires its shared runtime")?
+            .clone();
+        #[cfg(feature = "transaction-mvcc")]
+        let visibility = runtime.visibility();
+        #[cfg(feature = "transaction-mvcc")]
+        let mvcc = visibility.begin_gc_barrier()?;
+        runtime.ensure_direct_reference_relocation_admitted()?;
+        let shared = runtime.begin_durable_gc_with_policy()?;
+        // The original move already rebased history and installed all roots.
+        // Hold quiescence again, without preparing another physical move.
+        Ok(DirectMovingAdmission {
+            shared,
+            runtime,
+            #[cfg(feature = "transaction-mvcc")]
+            _mvcc: mvcc,
+        })
+    }
+
     pub(crate) fn direct_moving_epoch(&self) -> Result<u64> {
         fresh_gc_epoch(
             self.paged_gc.as_ref().map_or(0, |c| c.collector.epoch()),
@@ -106,8 +158,12 @@ impl TransactionState {
     }
 }
 
-use super::super::direct_move_install::{DisplacedDirectMoveMetadata, PreparedDirectMoveInstall};
-use super::super::persist::direct_move::DirectMoveRecord;
+use super::super::direct_move_install::{
+    DirectMoveCompletion, DisplacedDirectMoveMetadata, InstalledDirectMoveTopology,
+    PreparedDirectMoveInstall,
+};
+use super::super::persist::direct_address::{DirectSourceAdmission, DirectSourcePins};
+use super::super::persist::direct_move::{DirectMoveRecord, MOVE_CURRENT, MOVE_RETAINED_E};
 use super::super::persist::direct_move_graph::{self, DirectMoveGraphSource};
 use crate::runtime::vm::block_region::ValidatedControlBundle;
 
@@ -116,7 +172,8 @@ use crate::runtime::vm::block_region::ValidatedControlBundle;
 pub(crate) struct PreparedDirectMovingCollection {
     publication: Option<control_capture::moving::MovingControlPublication>,
     install: Option<PreparedDirectMoveInstall>,
-    relocation: BTreeMap<u64, u64>,
+    current: BTreeMap<u64, u64>,
+    _routing_pins: DirectSourcePins,
     epoch: u64,
     pub(crate) copied_objects: u64,
     pub(crate) copied_bytes: u64,
@@ -126,14 +183,27 @@ pub(crate) struct PreparedDirectMovingCollection {
 pub(crate) struct DisplacedDirectMoveSources {
     _metadata: DisplacedDirectMoveMetadata,
     _retained: Option<RetainedGraphView>,
+    topology: InstalledDirectMoveTopology,
+}
+impl DisplacedDirectMoveSources {
+    /// Called after every Store root has been rewritten, outside install locks.
+    pub(crate) fn into_retirement_topology(self) -> InstalledDirectMoveTopology {
+        let Self {
+            _metadata,
+            _retained,
+            topology,
+        } = self;
+        drop((_metadata, _retained));
+        topology
+    }
 }
 impl PreparedDirectMovingCollection {
     pub(crate) fn epoch(&self) -> u64 {
         self.epoch
     }
 
-    pub(crate) fn relocation(&self) -> &BTreeMap<u64, u64> {
-        &self.relocation
+    pub(crate) fn current_targets(&self) -> &BTreeMap<u64, u64> {
+        &self.current
     }
 
     /// The caller still owns sole-Store, GC, MVCC and the native publisher
@@ -185,6 +255,7 @@ impl PreparedDirectMovingCollection {
             } else {
                 None
             };
+            let topology = InstalledDirectMoveTopology::new(runtime, publication.selected()?)?;
             let mut displaced = None;
             let mut displaced_e = None;
             let cycle = &mut state.paged_gc;
@@ -200,6 +271,7 @@ impl PreparedDirectMovingCollection {
             Ok(DisplacedDirectMoveSources {
                 _metadata: displaced.unwrap(),
                 _retained: displaced_e,
+                topology,
             })
         })();
         if result.is_err() {
@@ -241,6 +313,8 @@ impl TransactionState {
         })?;
         let mut sources = Vec::new();
         let mut origins = Vec::new();
+        let mut roles = Vec::new();
+        let mut copy_context = reader.capture_copy_context()?;
         let mut after = None;
         while let Some((id, entry)) = runtime.next_persistent_directory_candidate(after)? {
             let entry = entry.context("moving survivor lacks resident metadata")?;
@@ -261,31 +335,114 @@ impl TransactionState {
             } else if let Some(c) = moving {
                 (c.replacement, c.origin, c.kind)
             } else {
-                bail!("moving survivor lacks selected physical provenance");
+                let proof = self.durable_log.describe_gc_object_source(
+                    super::super::PersistentRecoveredRecordLocation {
+                        object_id: id,
+                        version: entry.record_version,
+                        data_block: extent.block,
+                        data_offset: extent.offset,
+                        record_len: entry
+                            .record_source
+                            .as_ref()
+                            .context("moving current source missing")?
+                            .location
+                            .record_len,
+                    },
+                )?;
+                let kind = match entry.kind {
+                    ObjectKind::Struct => 6,
+                    ObjectKind::Array => 7,
+                    _ => bail!("moving current source is not an object"),
+                };
+                let origin = copy_context.prepare_source(proof, kind)?.origin;
+                (proof, origin, kind)
             };
             let record = reader.with_region_view(0, |view| {
                 read_gc_object_ref_in_view(view, view.storage_incarnation()?, reference, false)
             })?;
             sources.push(DirectMoveGraphSource { reference, record });
             origins.push((origin, kind));
+            roles.push(MOVE_CURRENT);
             after = Some(id);
+        }
+        if trace.is_some() {
+            let retained = self
+                .paged_gc
+                .as_ref()
+                .and_then(|c| c.retained_view.as_ref())
+                .context("moving E inventory is missing")?;
+            for location in retained.direct_move_source_locations()? {
+                let reference = self.durable_log.describe_gc_object_source(location)?;
+                if let Some(index) = sources.iter().position(|s| s.reference == reference) {
+                    roles[index] |= MOVE_RETAINED_E;
+                    continue;
+                }
+                let record = reader.with_region_view(0, |view| {
+                    read_gc_object_ref_in_view(view, view.storage_incarnation()?, reference, false)
+                })?;
+                let kind =
+                    crate::runtime::vm::TxDataRecordHeader::from_bytes(&record[..24])?.kind as u32;
+                let origin = if let Some(w) = selected
+                    .moves()
+                    .find(|w| w.record().replacement == reference)
+                {
+                    w.record().origin
+                } else {
+                    copy_context.prepare_source(reference, kind)?.origin
+                };
+                sources.push(DirectMoveGraphSource { reference, record });
+                origins.push((origin, kind));
+                roles.push(MOVE_RETAINED_E);
+            }
         }
         if sources.is_empty() {
             return Ok(None);
         }
+        // Authenticate routing words only as physical aliases. Their payloads
+        // never join the source set or acquire an ordinary copy origin.
+        let space = self.durable_log.direct_address_space(runtime.clone())?;
+        let mut routing_pins = DirectSourcePins::default();
+        for source in &sources {
+            for (raw, object) in direct_move_graph::physical_edges(&source.record)? {
+                let super::super::direct_address::DirectRef::Persistent(reference) =
+                    super::super::direct_address::DirectRef::decode_durable(raw)?
+                else {
+                    unreachable!()
+                };
+                routing_pins.retain(space.resolve_with_cached_identity(
+                    reference,
+                    ObjectId {
+                        object_index: object,
+                    },
+                    DirectSourceAdmission::Gc(permit),
+                )?)?;
+            }
+        }
         // Native preparation excludes raw backend aliases as well as the
         // Store/runtime guards. All destinations are reserved before any edge.
-        let lengths = sources.iter().map(|s| s.record.len()).collect::<Vec<_>>();
+        let lengths = sources
+            .iter()
+            .map(|source| {
+                persist::direct_chain_format::metadata(&source.record)?
+                    .context("moving native offset record lacks chain metadata")?;
+                let cell = 8;
+                source
+                    .record
+                    .len()
+                    .checked_add(cell)
+                    .context("moving allocation length overflow")
+            })
+            .collect::<Result<Vec<_>>>()?;
         let batch = self
             .durable_log
             .prepare_direct_move_records(runtime, permit, &lengths)
             .context("moving destination reservation")?;
-        let graph = direct_move_graph::transform_graph(
+        let graph = direct_move_graph::normalize_graph(
             scope,
             region_bytes,
             &sources,
+            &roles,
             batch.pointers(),
-            &[],
         )?;
         let mut roots = selected.read_physical_roots(&reader)?;
         for root in &mut roots {
@@ -295,31 +452,57 @@ impl TransactionState {
                     super::super::direct_address::DirectRef::decode_durable(raw)?,
                     super::super::direct_address::DirectRef::Persistent(_)
                 ) {
+                    let object = u64::from_le_bytes(slot[8..].try_into().unwrap())
+                        .checked_sub(1)
+                        .context("moving durable root lacks cached identity")?;
+                    let super::super::direct_address::DirectRef::Persistent(reference) =
+                        super::super::direct_address::DirectRef::decode_durable(raw)?
+                    else {
+                        unreachable!()
+                    };
+                    routing_pins.retain(space.resolve_with_cached_identity(
+                        reference,
+                        ObjectId {
+                            object_index: object,
+                        },
+                        DirectSourceAdmission::Gc(permit),
+                    )?)?;
                     let replacement = graph
-                        .relocation
-                        .get(&raw)
-                        .context("moving durable root is outside live closure")?;
+                        .current
+                        .get(&object)
+                        .context("moving durable root is outside current graph")?;
                     slot[..8].copy_from_slice(&replacement.to_le_bytes());
                 }
             }
         }
+        // Graph proofs and GC references name only immutable bytes. Native
+        // writers reserve/write the complete allocation with a fresh cell.
+        let allocations = graph
+            .records
+            .iter()
+            .map(|record| persist::direct_chain_format::allocation_from_immutable(record))
+            .collect::<Result<Vec<_>>>()?;
         let ready = self
             .durable_log
-            .write_direct_move_records(permit, batch, &graph.records)
+            .write_direct_move_records(permit, batch, &allocations)
             .context("moving sequential graph append")?;
         let records = sources
             .iter()
             .zip(&graph.replacements)
             .zip(&graph.semantic_digests)
             .zip(origins)
+            .zip(roles)
             .map(
-                |(((source, &replacement), &semantic_digest), (origin, kind))| DirectMoveRecord {
-                    epoch,
-                    kind,
-                    origin,
-                    expected: source.reference,
-                    replacement,
-                    semantic_digest,
+                |((((source, &replacement), &semantic_digest), (origin, kind)), roles)| {
+                    DirectMoveRecord {
+                        epoch,
+                        kind,
+                        roles,
+                        origin,
+                        expected: source.reference,
+                        replacement,
+                        semantic_digest,
+                    }
                 },
             )
             .collect::<Vec<_>>();
@@ -373,7 +556,8 @@ impl TransactionState {
         Ok(Some(PreparedDirectMovingCollection {
             publication: Some(publication),
             install: Some(install),
-            relocation: graph.relocation,
+            current: graph.current,
+            _routing_pins: routing_pins,
             epoch,
             copied_objects,
             copied_bytes,
@@ -383,37 +567,53 @@ impl TransactionState {
 
     pub(crate) fn retire_direct_moving_sources(
         &mut self,
+        topology: InstalledDirectMoveTopology,
+        completion: DirectMoveCompletion,
         admission: &DirectMovingAdmission,
         report: &mut TransactionPersistentGcReport,
-    ) -> Result<()> {
-        let runtime = admission.runtime();
-        let permit = admission.permit();
-        self.direct_moving_retirement = Some(
-            self.durable_log
-                .prepare_control_retirement(runtime, permit)?,
+    ) -> Result<bool> {
+        ensure!(
+            self.direct_moving_retirement.is_none(),
+            "moving retirement already exists"
         );
+        self.direct_moving_retirement = Some(self.durable_log.prepare_direct_moving_retirement(
+            admission.runtime(),
+            admission.permit(),
+            topology,
+            completion,
+        )?);
+        self.resume_direct_moving_sources(admission, report)
+    }
+
+    pub(crate) fn resume_direct_moving_sources(
+        &mut self,
+        admission: &DirectMovingAdmission,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<bool> {
         loop {
             let step = self.durable_log.retire_control_history_step(
-                self.direct_moving_retirement.as_mut().unwrap(),
-                runtime,
-                permit,
+                self.direct_moving_retirement
+                    .as_mut()
+                    .context("moving retirement cursor missing")?,
+                admission.runtime(),
+                admission.permit(),
                 1,
             )?;
             report.control_retired_bytes += step.retired_bytes;
             report.reclaimed_chunks.extend(step.retired_data_chunks);
             moving_test_crash("during-retire");
-            ensure!(
-                !step.blocked,
-                "moving retirement is pinned; reopen storage before resuming"
-            );
+            if step.blocked {
+                // A known source lease refusal is backpressure. Keep the exact
+                // selected authority, preparation exclusion and cursor for the
+                // next maintenance call; never republish or normalize again.
+                return Ok(false);
+            }
             if step.done {
                 break;
             }
         }
-        // Drop the source-intent/preparation session before reopening runtime
-        // admission. Failure above keeps this exact cursor for cold recovery.
         self.direct_moving_retirement = None;
-        Ok(())
+        Ok(true)
     }
 }
 

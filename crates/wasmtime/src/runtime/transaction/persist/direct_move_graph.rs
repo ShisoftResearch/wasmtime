@@ -1,17 +1,12 @@
-//! Physical graph rewriting for stopped direct-reference relocation.
+//! Native immutable-bundle validation and geometry for quiescent moving GC.
 //!
-//! All destinations have already been reserved. Nothing here accesses storage,
-//! claims a source lease, publishes authority, or authorizes retirement. Sources
-//! and optional unchanged children must remain authenticated and protected by
-//! the caller through publication. `pinned_children` is metadata describing
-//! those caller-held protections; the slice itself is NOT a pin.
-//! The caller must enumerate all incoming parents and root slots and publish
-//! their fixups together. Outgoing closure here cannot discover omitted parents,
-//! undisclosed roots, or E readers, and does not grant moving admission.
-//!
-//! Keys are scope + physical offset/generation, never ObjectId. Multiple
-//! versions (and multiple physical copies) of one identity remain distinct.
+//! The caller authenticates selected current/E sources, closes application
+//! admission, and protects all old aliases through the complete root rewrite.
+//! Normalization preserves own-node values and logical edges, selects current
+//! child targets, and detaches ancestry under the selected checkpoint authority.
+//! This module neither grants copy authority nor authorizes retirement.
 
+use super::direct_chain_format::{self, VersionMetadata};
 use super::{DurableDataRecordPointer, GcCopyScope, GcObjectRecordRef};
 use crate::prelude::*;
 use crate::runtime::transaction::ObjectKind;
@@ -31,6 +26,12 @@ use alloc::vec::Vec;
 use core::mem::size_of;
 use sha2::{Digest, Sha256};
 
+mod normalization;
+pub(crate) use normalization::{
+    NormalizedGraph, normalization_digest, normalize_graph, physical_edges, validate_normalization,
+    validate_normalized_graph,
+};
+
 const OUTER: usize = size_of::<TxDataRecordHeader>();
 const SLOT: usize = 20;
 // Durable DataChunkHeader framing; its private Rust type is not exposed by vm.
@@ -39,24 +40,16 @@ const CHUNK_HEADER_BYTES: u64 = 28;
 #[derive(Clone, Debug)]
 pub(crate) struct DirectMoveGraphSource {
     pub(crate) reference: GcObjectRecordRef,
-    /// Complete native record, including the outer 24-byte publication header.
+    /// Immutable native bundle, including the outer header and immutable aux
+    /// frame, but excluding the mutable successor cell.
     pub(crate) record: Vec<u8>,
-}
-
-#[derive(Debug)]
-pub(crate) struct DirectMoveGraph {
-    /// All vectors follow the input source order. No input bytes are mutated.
-    pub(crate) records: Vec<Vec<u8>>,
-    pub(crate) replacements: Vec<GcObjectRecordRef>,
-    /// Includes identity entries for explicitly pinned, unchanged children.
-    pub(crate) relocation: BTreeMap<u64, u64>,
-    /// SHA-256 of unchanged headers/scalars and child identity AND version.
-    pub(crate) semantic_digests: Vec<[u8; 32]>,
 }
 
 struct Frame {
     header: TxObjectHeader,
     slots: usize,
+    end: usize,
+    metadata: VersionMetadata,
 }
 
 fn frame(record: &[u8]) -> Result<Frame> {
@@ -66,12 +59,20 @@ fn frame(record: &[u8]) -> Result<Frame> {
     );
     let outer = TxDataRecordHeader::from_bytes(&record[..OUTER])?;
     ensure!(
-        outer.role()? == GcDataRecordRole::TObjectPub
-            && outer.payload_len as usize == record.len() - OUTER,
+        outer.role()? == GcDataRecordRole::TObjectPub,
         "moving record outer framing mismatch"
     );
     let (domain, object) = unpack_object_granule_id(outer.logical_id)?;
     let header = TxObjectHeader::read_from_prefix(&record[OUTER..])?;
+    ensure!(
+        super::gc_object_immutable_len(outer, header)? == record.len(),
+        "moving immutable bundle length mismatch"
+    );
+    let metadata = direct_chain_format::metadata(record)?
+        .context("moving native offset record lacks chain metadata")?;
+    let end = OUTER
+        .checked_add(outer.payload_len as usize)
+        .context("moving application frame overflow")?;
     ensure!(
         outer.kind == domain as u16
             && header.object_id == object
@@ -92,7 +93,7 @@ fn frame(record: &[u8]) -> Result<Frame> {
     );
     let length = if array {
         ensure!(
-            record.len() - OUTER >= size_of::<TxArrayHeader>(),
+            end - OUTER >= size_of::<TxArrayHeader>(),
             "moving array header is truncated"
         );
         let at = OUTER + size_of::<TxObjectHeader>();
@@ -109,10 +110,15 @@ fn frame(record: &[u8]) -> Result<Frame> {
         .checked_add(offset)
         .context("moving payload offset overflow")?;
     // Validate every slot, not just reference-bearing ones later rewritten.
-    for slot in record[slots..].chunks_exact(SLOT) {
+    for slot in record[slots..end].chunks_exact(SLOT) {
         edge(slot)?;
     }
-    Ok(Frame { header, slots })
+    Ok(Frame {
+        header,
+        slots,
+        end,
+        metadata,
+    })
 }
 
 /// Returns an actual persistent edge only. Scalars and durable leaf identities
@@ -224,46 +230,6 @@ fn insert_extent(extents: &mut BTreeMap<u64, u64>, start: u64, end: u64) -> Resu
     Ok(())
 }
 
-struct Catalog {
-    nodes: BTreeMap<u64, GcObjectRecordRef>,
-    extents: BTreeMap<u64, u64>,
-}
-
-impl Catalog {
-    fn new(
-        scope: GcCopyScope,
-        region_bytes: u64,
-        refs: impl IntoIterator<Item = GcObjectRecordRef>,
-    ) -> Result<Self> {
-        validate_scope(scope, region_bytes)?;
-        let mut catalog = Self {
-            nodes: BTreeMap::new(),
-            extents: BTreeMap::new(),
-        };
-        for reference in refs {
-            let (raw, start, end) = reference_location(scope, region_bytes, reference)?;
-            ensure!(
-                catalog.nodes.insert(raw, reference).is_none(),
-                "duplicate moving physical key"
-            );
-            insert_extent(&mut catalog.extents, start, end)?;
-        }
-        Ok(catalog)
-    }
-
-    fn child(&self, raw: u64, cached_id: u64) -> Result<GcObjectRecordRef> {
-        let child = *self
-            .nodes
-            .get(&raw)
-            .context("moving graph has an unclosed physical child")?;
-        ensure!(
-            child.object == cached_id,
-            "moving edge cached identity does not match physical child"
-        );
-        Ok(child)
-    }
-}
-
 fn validate_source(
     scope: GcCopyScope,
     region_bytes: u64,
@@ -285,328 +251,26 @@ fn validate_source(
     Ok(frame)
 }
 
-fn sources_catalog(
+fn source_allocation_location(
     scope: GcCopyScope,
     region_bytes: u64,
-    sources: &[DirectMoveGraphSource],
-    pins: &[GcObjectRecordRef],
-) -> Result<Catalog> {
-    let catalog = Catalog::new(
-        scope,
-        region_bytes,
-        sources
-            .iter()
-            .map(|source| source.reference)
-            .chain(pins.iter().copied()),
-    )?;
-    for source in sources {
-        let frame = validate_source(scope, region_bytes, source)?;
-        for slot in source.record[frame.slots..].chunks_exact(SLOT) {
-            if let Some((raw, id)) = edge(slot)? {
-                catalog.child(raw, id)?;
-            }
-        }
-    }
-    Ok(catalog)
-}
-
-pub(crate) fn validate_current_graph(
-    scope: GcCopyScope,
-    region_bytes: u64,
-    sources: &[DirectMoveGraphSource],
-) -> Result<()> {
-    validate_current_graph_with_pins(scope, region_bytes, sources, &[])
-}
-
-pub(crate) fn validate_current_graph_with_pins(
-    scope: GcCopyScope,
-    region_bytes: u64,
-    sources: &[DirectMoveGraphSource],
-    pinned_children: &[GcObjectRecordRef],
-) -> Result<()> {
-    sources_catalog(scope, region_bytes, sources, pinned_children)?;
-    Ok(())
-}
-
-/// Nonrecursive digest: a persistent edge contributes its cached identity and
-/// the EXACT physical child's identity/version from the supplied catalog. A
-/// record-only digest cannot preserve version selection for equal ObjectIds.
-/// Catalog metadata must already have been authenticated against current bytes.
-pub(crate) fn semantic_digest(
-    scope: GcCopyScope,
-    region_bytes: u64,
-    record: &[u8],
-    children: &[GcObjectRecordRef],
-) -> Result<[u8; 32]> {
-    digest_with_catalog(
-        record,
-        &Catalog::new(scope, region_bytes, children.iter().copied())?,
-    )
-}
-
-/// Digest multiple records against one immutable, batch-local child catalog.
-/// Construction performs no validation: the first digest preserves the
-/// one-shot catalog-before-record error order, including for empty batches.
-pub(crate) struct SemanticDigestBatch<'a> {
-    scope: GcCopyScope,
-    region_bytes: u64,
-    children: &'a [GcObjectRecordRef],
-    catalog: Option<Catalog>,
-}
-
-impl<'a> SemanticDigestBatch<'a> {
-    pub(crate) fn new(
-        scope: GcCopyScope,
-        region_bytes: u64,
-        children: &'a [GcObjectRecordRef],
-    ) -> Self {
-        Self {
-            scope,
-            region_bytes,
-            children,
-            catalog: None,
-        }
-    }
-
-    pub(crate) fn digest(&mut self, record: &[u8]) -> Result<[u8; 32]> {
-        if self.catalog.is_none() {
-            self.catalog = Some(Catalog::new(
-                self.scope,
-                self.region_bytes,
-                self.children.iter().copied(),
-            )?);
-        }
-        digest_with_catalog(record, self.catalog.as_ref().unwrap())
-    }
-}
-
-fn digest_with_catalog(record: &[u8], catalog: &Catalog) -> Result<[u8; 32]> {
-    let frame = frame(record)?;
-    let mut digest = Sha256::new();
-    digest.update(b"wasmtime.direct-move.semantic.v1\0");
-    digest.update((frame.slots as u64).to_le_bytes());
-    digest.update(&record[..frame.slots]);
-    for (index, slot) in record[frame.slots..].chunks_exact(SLOT).enumerate() {
-        digest.update((index as u64).to_le_bytes());
-        if let Some((raw, id)) = edge(slot)? {
-            let child = catalog.child(raw, id)?;
-            digest.update([1]);
-            digest.update(&slot[..4]);
-            digest.update(&slot[12..20]);
-            digest.update(child.object.to_le_bytes());
-            digest.update(child.version.to_le_bytes());
-        } else {
-            digest.update([0]);
-            digest.update(slot);
-        }
-    }
-    Ok(digest.finalize().into())
-}
-
-/// Exact local byte equivalence, apart from required tag-9 pointer fixups. This
-/// alone is not closure/provenance proof: validate_transformation checks the map
-/// and both physical catalogs, including each child's identity AND version.
-pub(crate) fn validate_record_rewrite(
-    old: &[u8],
-    new: &[u8],
-    relocation: &BTreeMap<u64, u64>,
-) -> Result<()> {
-    let old_frame = frame(old)?;
-    let new_frame = frame(new)?;
+    source: &DirectMoveGraphSource,
+) -> Result<(u64, u64, u64)> {
+    let (raw, start, end) = reference_location(scope, region_bytes, source.reference)?;
+    let cell = 8;
+    let end = end
+        .checked_add(cell)
+        .context("moving allocation end overflow")?;
     ensure!(
-        old.len() == new.len()
-            && old_frame.slots == new_frame.slots
-            && old[..old_frame.slots] == new[..new_frame.slots],
-        "moving rewrite changed native headers"
+        end <= region_bytes,
+        "moving allocation exceeds region bounds"
     );
-    for (old, new) in old[old_frame.slots..]
-        .chunks_exact(SLOT)
-        .zip(new[new_frame.slots..].chunks_exact(SLOT))
-    {
-        if let Some((raw, _)) = edge(old)? {
-            let expected = *relocation
-                .get(&raw)
-                .context("moving rewrite lacks an exact physical mapping")?;
-            ensure!(
-                matches!(DirectRef::decode(expected)?, DirectRef::Persistent(_)),
-                "moving map target is not persistent"
-            );
-            ensure!(
-                old[..4] == new[..4]
-                    && old[12..] == new[12..]
-                    && u64::from_le_bytes(new[4..12].try_into().unwrap()) == expected,
-                "moving rewrite changed cached identity or used the wrong physical target"
-            );
-        } else {
-            ensure!(
-                old == new,
-                "moving rewrite changed a scalar or durable leaf"
-            );
-        }
-    }
-    Ok(())
-}
-
-/// Check an existing proof-worker transformation. New records may be in a
-/// different order; mapping is by old/new physical word, never by ObjectId.
-/// Digests are returned in OLD source order, matching transform_graph output.
-pub(crate) fn validate_transformation(
-    scope: GcCopyScope,
-    region_bytes: u64,
-    old: &[DirectMoveGraphSource],
-    new: &[DirectMoveGraphSource],
-    relocation: &BTreeMap<u64, u64>,
-    pinned_children: &[GcObjectRecordRef],
-) -> Result<Vec<[u8; 32]>> {
-    ensure!(
-        old.len() == new.len(),
-        "moving transformation changed record count"
-    );
-    let old_catalog = sources_catalog(scope, region_bytes, old, pinned_children)?;
-    let new_catalog = sources_catalog(scope, region_bytes, new, pinned_children)?;
-    ensure!(
-        relocation.len() == old_catalog.nodes.len(),
-        "moving map is incomplete or has extra keys"
-    );
-    for pin in pinned_children {
-        let raw = reference_location(scope, region_bytes, *pin)?.0;
-        ensure!(
-            relocation.get(&raw) == Some(&raw),
-            "moving map changed an explicitly pinned child"
-        );
-    }
-    // Reserved destinations must not overwrite any still-authoritative source
-    // or caller-pinned child, even with a different allocation generation.
-    let mut all_extents = old_catalog.extents.clone();
-    let mut new_by_raw = BTreeMap::new();
-    for source in new {
-        let (raw, start, end) = reference_location(scope, region_bytes, source.reference)?;
-        insert_extent(&mut all_extents, start, end)?;
-        new_by_raw.insert(raw, source);
-    }
-    let mut used = BTreeSet::new();
-    let mut digests = Vec::with_capacity(old.len());
-    for source in old {
-        let raw = reference_location(scope, region_bytes, source.reference)?.0;
-        let target = *relocation.get(&raw).context("moving map omits a source")?;
-        ensure!(
-            used.insert(target),
-            "moving map aliases distinct physical sources"
-        );
-        let destination = new_by_raw
-            .get(&target)
-            .context("moving map does not name a supplied replacement")?;
-        let a = source.reference;
-        let b = destination.reference;
-        ensure!(
-            a.object == b.object
-                && a.version == b.version
-                && a.layout == b.layout
-                && a.len == b.len,
-            "moving replacement changes identity, version, layout or size"
-        );
-        validate_record_rewrite(&source.record, &destination.record, relocation)?;
-        let digest = digest_with_catalog(&source.record, &old_catalog)?;
-        ensure!(
-            digest == digest_with_catalog(&destination.record, &new_catalog)?,
-            "moving semantic digest changed"
-        );
-        digests.push(digest);
-    }
-    ensure!(used.len() == new.len(), "moving replacement has no source");
-    Ok(digests)
-}
-
-pub(crate) fn transform_graph(
-    scope: GcCopyScope,
-    region_bytes: u64,
-    sources: &[DirectMoveGraphSource],
-    destinations: &[DurableDataRecordPointer],
-    pinned_children: &[GcObjectRecordRef],
-) -> Result<DirectMoveGraph> {
-    ensure!(
-        sources.len() == destinations.len(),
-        "moving destination count mismatch"
-    );
-    let catalog = sources_catalog(scope, region_bytes, sources, pinned_children)?;
-    let mut relocation = BTreeMap::new();
-    for pin in pinned_children {
-        let raw = reference_location(scope, region_bytes, *pin)?.0;
-        relocation.insert(raw, raw);
-    }
-    let mut extents = catalog.extents.clone();
-    let mut replacements = Vec::with_capacity(sources.len());
-    // Complete all destination assignments BEFORE inspecting/replacing edges.
-    for (source, destination) in sources.iter().zip(destinations) {
-        ensure!(
-            destination.durable_region_index == scope.region,
-            "moving destination belongs to a foreign region"
-        );
-        let (raw, start, end) = location(
-            region_bytes,
-            destination.chunk_start_block,
-            destination.data_block,
-            destination.data_offset,
-            destination.data_block_generation,
-            source.reference.len,
-        )?;
-        insert_extent(&mut extents, start, end)?;
-        let old = reference_location(scope, region_bytes, source.reference)?.0;
-        ensure!(
-            relocation.insert(old, raw).is_none(),
-            "duplicate moving source mapping"
-        );
-        replacements.push(GcObjectRecordRef {
-            chunk: destination.chunk_start_block,
-            block: destination.data_block,
-            generation: destination.data_block_generation,
-            offset: destination.data_offset,
-            checksum: 0,
-            ..source.reference
-        });
-    }
-    let mut records = Vec::with_capacity(sources.len());
-    for (source, replacement) in sources.iter().zip(&mut replacements) {
-        let start = frame(&source.record)?.slots;
-        let mut record = source.record.clone();
-        for slot in record[start..].chunks_exact_mut(SLOT) {
-            if let Some((old, _)) = edge(slot)? {
-                let new = *relocation
-                    .get(&old)
-                    .context("moving graph is missing a physical child mapping")?;
-                slot[4..12].copy_from_slice(&new.to_le_bytes());
-            }
-        }
-        replacement.checksum = crc32fast::hash(&record);
-        records.push(record);
-    }
-    let new = records
-        .into_iter()
-        .zip(&replacements)
-        .map(|(record, reference)| DirectMoveGraphSource {
-            reference: *reference,
-            record,
-        })
-        .collect::<Vec<_>>();
-    let semantic_digests = validate_transformation(
-        scope,
-        region_bytes,
-        sources,
-        &new,
-        &relocation,
-        pinned_children,
-    )?;
-    let records = new.into_iter().map(|source| source.record).collect();
-    Ok(DirectMoveGraph {
-        records,
-        replacements,
-        relocation,
-        semantic_digests,
-    })
+    Ok((raw, start, end))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::direct_move::{MOVE_CURRENT, MOVE_RETAINED_E};
     use super::*;
     use crate::runtime::transaction::object_heap::encode_object_record;
     use crate::runtime::transaction::object_value::{
@@ -693,6 +357,19 @@ mod tests {
         };
         let mut record = outer.as_bytes().to_vec();
         record.extend_from_slice(&inner);
+        let mut record = direct_chain_format::encode_version_record(
+            record,
+            VersionMetadata {
+                predecessor: 0,
+                timestamp: u64::from(version) + 100,
+                publication: crate::runtime::transaction::direct_chain::DirectPublicationKey {
+                    stream: 7,
+                    transaction: version,
+                },
+            },
+        )
+        .unwrap();
+        record.truncate(record.len() - 8);
         let reference = GcObjectRecordRef {
             incarnation_high: scope().incarnation_high,
             incarnation_low: scope().incarnation_low,
@@ -710,7 +387,7 @@ mod tests {
         DirectMoveGraphSource { reference, record }
     }
 
-    fn sources_from(result: &DirectMoveGraph) -> Vec<DirectMoveGraphSource> {
+    fn sources_from(result: &NormalizedGraph) -> Vec<DirectMoveGraphSource> {
         result
             .records
             .iter()
@@ -723,7 +400,8 @@ mod tests {
     }
 
     fn slots(record: &[u8]) -> &[u8] {
-        &record[frame(record).unwrap().slots..]
+        let frame = frame(record).unwrap();
+        &record[frame.slots..frame.end]
     }
 
     fn low(record: &[u8], index: usize) -> u64 {
@@ -746,429 +424,206 @@ mod tests {
         source.reference.checksum = crc32fast::hash(&source.record);
     }
 
-    #[test]
-    fn semantic_digest_batch_matches_versions_aliases_and_pointer_like_scalars() {
-        let v1 = source(1, 1, 7, 1, &[slot(OBJECT_VALUE_ABI_TAG_I64, 11, 0)], false);
-        let v2 = source(2, 1, 7, 2, &[slot(OBJECT_VALUE_ABI_TAG_I64, 22, 0)], true);
-        let parent = source(
-            3,
-            1,
-            9,
-            3,
-            &[
-                edge_slot(1, 1, 7),
-                edge_slot(1, 1, 7),
-                edge_slot(2, 1, 7),
-                slot(OBJECT_VALUE_ABI_TAG_I64, raw(2, 1), 0),
-            ],
-            false,
-        );
-        let sources = [v1, v2, parent];
-        let children = sources.iter().map(|s| s.reference).collect::<Vec<_>>();
-        validate_current_graph(scope(), BYTES, &sources).unwrap();
-        let mut batch = SemanticDigestBatch::new(scope(), BYTES, &children);
-        for source in sources.iter().chain(sources.iter().rev()) {
-            assert_eq!(
-                batch.digest(&source.record).unwrap(),
-                semantic_digest(scope(), BYTES, &source.record, &children).unwrap()
-            );
-        }
-        // Changing only the physical child to another version of the SAME object
-        // must change the digest, even after earlier requests populated the batch.
-        let before = batch.digest(&sources[2].record).unwrap();
-        let mut changed = sources[2].record.clone();
-        let start = frame(&changed).unwrap().slots;
-        changed[start + 4..start + 12].copy_from_slice(&raw(2, 1).to_le_bytes());
-        let after = batch.digest(&changed).unwrap();
-        assert_ne!(before, after);
-        assert_eq!(
-            after,
-            semantic_digest(scope(), BYTES, &changed, &children).unwrap()
-        );
+    fn metadata(source: &mut DirectMoveGraphSource, change: impl FnOnce(&mut VersionMetadata)) {
+        let mut value = frame(&source.record).unwrap().metadata;
+        change(&mut value);
+        direct_chain_format::replace_metadata(&mut source.record, value).unwrap();
+        rechecksum(source);
     }
 
     #[test]
-    fn semantic_digest_batch_preserves_record_corruption_errors_after_success() {
-        let leaf = source(1, 1, 7, 1, &[slot(OBJECT_VALUE_ABI_TAG_I64, 11, 0)], false);
-        let parent = source(2, 1, 9, 2, &[edge_slot(1, 1, 7)], false);
-        let children = [leaf.reference, parent.reference];
-        let mut batch = SemanticDigestBatch::new(scope(), BYTES, &children);
-        assert_eq!(
-            batch.digest(&parent.record).unwrap(),
-            semantic_digest(scope(), BYTES, &parent.record, &children).unwrap()
-        );
-        let start = frame(&parent.record).unwrap().slots;
-        let mut missing = parent.record.clone();
-        missing[start + 4..start + 12].copy_from_slice(&raw(4, 1).to_le_bytes());
-        let mut wrong_identity = parent.record.clone();
-        wrong_identity[start + 12..start + 20].copy_from_slice(&100_u64.to_le_bytes());
-        let mut legacy_tag = parent.record.clone();
-        legacy_tag[start..start + 4].copy_from_slice(&OBJECT_VALUE_ABI_TAG_REF.to_le_bytes());
-        for (record, expected) in [
-            (Vec::new(), "moving record is truncated"),
-            (missing, "moving graph has an unclosed physical child"),
-            (
-                wrong_identity,
-                "moving edge cached identity does not match physical child",
-            ),
-            (legacy_tag, "legacy ID reference in moving record"),
-        ] {
-            let old = semantic_digest(scope(), BYTES, &record, &children).unwrap_err();
-            let new = batch.digest(&record).unwrap_err();
-            assert_eq!(format!("{old:#}"), format!("{new:#}"));
-            assert!(format!("{new:#}").contains(expected));
-        }
-        assert_eq!(
-            batch.digest(&leaf.record).unwrap(),
-            semantic_digest(scope(), BYTES, &leaf.record, &children).unwrap()
-        );
-    }
-
-    #[test]
-    fn semantic_digest_batch_is_lazy_and_preserves_catalog_before_frame_errors() {
-        let invalid_scope = GcCopyScope {
-            incarnation_high: 0,
-            incarnation_low: 0,
-            region: 0,
-        };
-        let mut empty = SemanticDigestBatch::new(invalid_scope, 0, &[]);
-        let requests: [&[u8]; 0] = [];
-        let digests = requests
-            .into_iter()
-            .map(|record| empty.digest(record))
-            .collect::<Result<Vec<_>>>()
-            .unwrap();
-        assert!(digests.is_empty());
-        let old = semantic_digest(invalid_scope, 0, &[], &[]).unwrap_err();
-        let new = empty.digest(&[]).unwrap_err();
-        assert_eq!(format!("{old:#}"), format!("{new:#}"));
-        assert!(format!("{new:#}").contains("moving scope has no incarnation"));
-
-        let scalar = source(1, 1, 7, 1, &[slot(OBJECT_VALUE_ABI_TAG_I64, 11, 0)], false);
-        let mut no_children = SemanticDigestBatch::new(scope(), BYTES, &[]);
-        assert_eq!(
-            no_children.digest(&scalar.record).unwrap(),
-            semantic_digest(scope(), BYTES, &scalar.record, &[]).unwrap()
-        );
-        let reference = scalar.reference;
-        let mut foreign = reference;
-        foreign.incarnation_high += 1;
-        let mut outside = reference;
-        outside.chunk = 32;
-        outside.block = 32;
-        let mut overlapping = reference;
-        overlapping.offset += 8;
-        overlapping.object += 1;
-        for (scope, bytes, children, expected) in [
-            (
-                invalid_scope,
-                BYTES,
-                vec![reference],
-                "moving scope has no incarnation",
-            ),
-            (
-                scope(),
-                BYTES - 1,
-                vec![reference],
-                "invalid moving region bounds",
-            ),
-            (
-                scope(),
-                BYTES,
-                vec![foreign],
-                "moving reference has foreign incarnation or region",
-            ),
-            (
-                scope(),
-                BYTES,
-                vec![outside],
-                "moving extent exceeds region bounds",
-            ),
-            (
-                scope(),
-                BYTES,
-                vec![reference, reference],
-                "duplicate moving physical key",
-            ),
-            (
-                scope(),
-                BYTES,
-                vec![reference, overlapping],
-                "moving physical extents overlap",
-            ),
-        ] {
-            let mut batch = SemanticDigestBatch::new(scope, bytes, &children);
-            // A malformed record must not mask the catalog's earlier failure.
-            let old = semantic_digest(scope, bytes, &[], &children).unwrap_err();
-            let new = batch.digest(&[]).unwrap_err();
-            assert_eq!(format!("{old:#}"), format!("{new:#}"));
-            assert!(format!("{new:#}").contains(expected));
-            assert_eq!(
-                format!("{new:#}"),
-                format!("{:#}", batch.digest(&[]).unwrap_err())
-            );
-        }
-    }
-
-    #[test]
-    fn cycles_aliases_and_pointer_like_scalars_rewrite_only_physical_words() {
-        let a = source(
-            1,
-            1,
-            10,
-            3,
-            &[
-                edge_slot(2, 1, 20),
-                edge_slot(2, 1, 20),
-                slot(OBJECT_VALUE_ABI_TAG_I64, raw(2, 1), 0),
-            ],
-            false,
-        );
-        let b = source(
-            2,
-            1,
-            20,
-            4,
-            &[edge_slot(1, 1, 10), edge_slot(2, 1, 20)],
-            true,
-        );
-        let original = [a, b];
-        let result =
-            transform_graph(scope(), BYTES, &original, &[pointer(16), pointer(17)], &[]).unwrap();
-        assert_eq!(low(&result.records[0], 0), raw(17, 1));
-        assert_eq!(low(&result.records[0], 1), raw(17, 1));
-        assert_eq!(low(&result.records[0], 2), raw(2, 1));
-        assert_eq!(low(&result.records[1], 0), raw(16, 1));
-        assert_eq!(low(&result.records[1], 1), raw(17, 1));
-        for (index, old) in original.iter().enumerate() {
-            let start = frame(&old.record).unwrap().slots;
-            assert_eq!(old.record[..start], result.records[index][..start]);
-            assert_eq!(
-                result.replacements[index].checksum,
-                crc32fast::hash(&result.records[index])
-            );
-            assert_ne!(result.replacements[index].checksum, old.reference.checksum);
-            validate_record_rewrite(&old.record, &result.records[index], &result.relocation)
-                .unwrap();
-        }
-        validate_current_graph(scope(), BYTES, &sources_from(&result)).unwrap();
-    }
-
-    #[test]
-    fn distinct_versions_of_one_identity_are_never_merged_or_resolved_by_id() {
-        let v1 = source(1, 1, 7, 1, &[slot(OBJECT_VALUE_ABI_TAG_I64, 11, 0)], false);
-        let v2 = source(2, 1, 7, 2, &[slot(OBJECT_VALUE_ABI_TAG_I64, 22, 0)], false);
-        let parent = source(3, 1, 9, 3, &[edge_slot(1, 1, 7), edge_slot(2, 1, 7)], false);
-        let old = [v1, v2, parent];
-        let result = transform_graph(
+    fn selected_current_and_e_versions_preserve_values_and_normalize_old_aliases() {
+        let e = source(1, 1, 7, 1, &[slot(OBJECT_VALUE_ABI_TAG_I64, 10, 0)], false);
+        let mut current = source(3, 1, 7, 3, &[slot(OBJECT_VALUE_ABI_TAG_I64, 30, 0)], false);
+        // V2 is routing ancestry with no copy authority; it is not an input.
+        metadata(&mut current, |m| m.predecessor = raw(2, 1));
+        let parent = source(4, 1, 9, 1, &[edge_slot(1, 1, 7)], false);
+        let old = [e, current, parent];
+        let roles = [
+            MOVE_RETAINED_E,
+            MOVE_CURRENT,
+            MOVE_CURRENT | MOVE_RETAINED_E,
+        ];
+        let graph = normalize_graph(
             scope(),
             BYTES,
             &old,
+            &roles,
             &[pointer(16), pointer(17), pointer(18)],
-            &[],
         )
         .unwrap();
-        assert_eq!(result.replacements[0].object, result.replacements[1].object);
-        assert_eq!(
-            (
-                result.replacements[0].version,
-                result.replacements[1].version
-            ),
-            (1, 2)
-        );
-        assert_eq!(
-            (low(&result.records[2], 0), low(&result.records[2], 1)),
-            (raw(16, 1), raw(17, 1))
-        );
-        let old_refs = old
-            .iter()
-            .map(|source| source.reference)
-            .collect::<Vec<_>>();
-        let mut wrong = old[2].record.clone();
-        let start = frame(&wrong).unwrap().slots;
-        wrong[start + 4..start + 12].copy_from_slice(&raw(2, 1).to_le_bytes());
-        assert_ne!(
-            semantic_digest(scope(), BYTES, &old[2].record, &old_refs).unwrap(),
-            semantic_digest(scope(), BYTES, &wrong, &old_refs).unwrap()
-        );
-        let mut reordered = sources_from(&result);
-        reordered.reverse();
-        assert_eq!(
-            validate_transformation(scope(), BYTES, &old, &reordered, &result.relocation, &[])
-                .unwrap(),
-            result.semantic_digests
-        );
-    }
-
-    #[test]
-    fn unchanged_parent_identity_version_and_scalars_still_require_child_fixup() {
-        let parent = source(
-            1,
-            1,
-            5,
-            44,
-            &[edge_slot(2, 1, 6), slot(OBJECT_VALUE_ABI_TAG_I64, 77, 0)],
-            false,
-        );
-        let child = source(2, 1, 6, 45, &[], false);
-        let old = [parent, child];
-        let result =
-            transform_graph(scope(), BYTES, &old, &[pointer(16), pointer(17)], &[]).unwrap();
-        assert_eq!(result.replacements[0].version, 44);
-        assert_eq!(low(&result.records[0], 1), 77);
-        assert!(
-            validate_record_rewrite(&old[0].record, &old[0].record, &result.relocation).is_err()
-        );
-        assert_eq!(low(&result.records[0], 0), raw(17, 1));
-    }
-
-    #[test]
-    fn incomplete_closure_has_no_implicit_identity_or_table_fallback() {
-        let parent = source(1, 1, 5, 1, &[edge_slot(2, 1, 6)], false);
-        assert!(transform_graph(scope(), BYTES, &[parent.clone()], &[pointer(16)], &[]).is_err());
-        let child = source(2, 1, 6, 8, &[], false);
-        let mismatched = source(1, 1, 5, 1, &[edge_slot(2, 1, 99)], false);
-        assert!(
-            transform_graph(
-                scope(),
-                BYTES,
-                &[mismatched, child.clone()],
-                &[pointer(16), pointer(17)],
-                &[]
-            )
-            .is_err()
-        );
-        let result = transform_graph(
-            scope(),
-            BYTES,
-            &[parent.clone()],
-            &[pointer(16)],
-            &[child.reference],
-        )
-        .unwrap();
-        assert_eq!(result.relocation.get(&raw(2, 1)), Some(&raw(2, 1)));
-        assert_eq!(low(&result.records[0], 0), raw(2, 1));
-        assert_eq!(result.records[0], parent.record);
-        assert_eq!(result.replacements[0].checksum, parent.reference.checksum);
-        assert!(validate_current_graph(scope(), BYTES, &sources_from(&result)).is_err());
-        validate_current_graph_with_pins(
-            scope(),
-            BYTES,
-            &sources_from(&result),
-            &[child.reference],
-        )
-        .unwrap();
-        let mut map = result.relocation.clone();
-        map.remove(&raw(2, 1));
-        assert!(
-            validate_transformation(
-                scope(),
-                BYTES,
-                &[parent],
-                &sources_from(&result),
-                &map,
-                &[child.reference]
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn null_i31_and_durable_leaves_are_byte_exact_and_bridge_extern_is_rejected() {
-        let values = [
-            slot(OBJECT_VALUE_ABI_TAG_DIRECT_REF, 0, 0),
-            slot(
-                OBJECT_VALUE_ABI_TAG_DIRECT_REF,
-                DirectRef::I31(-1).as_raw().unwrap(),
-                0,
-            ),
-            slot(OBJECT_VALUE_ABI_TAG_I31, 0x7fff_ffff, 0),
-            slot(OBJECT_VALUE_ABI_TAG_FUNCREF, 0, 101u64 << 32),
-            slot(OBJECT_VALUE_ABI_TAG_EXTERNREF, 0, 101u64 << 32),
-        ];
-        let source = source(1, 1, 1, 2, &values, true);
-        let result =
-            transform_graph(scope(), BYTES, &[source.clone()], &[pointer(16)], &[]).unwrap();
-        assert_eq!(result.records[0], source.record);
-        for bad in [
-            slot(OBJECT_VALUE_ABI_TAG_DIRECT_REF, 0, 1),
-            slot(OBJECT_VALUE_ABI_TAG_DIRECT_REF, 1, 1),
-            slot(
-                OBJECT_VALUE_ABI_TAG_DIRECT_REF,
-                DirectRef::Extern(2).as_raw().unwrap(),
-                0,
-            ),
-            slot(
-                OBJECT_VALUE_ABI_TAG_DIRECT_REF,
-                DirectRef::Volatile(2).as_raw().unwrap(),
-                0,
-            ),
-            slot(OBJECT_VALUE_ABI_TAG_EXTERNREF, 0, 0),
-            slot(OBJECT_VALUE_ABI_TAG_REF, 0, 0),
-        ] {
-            let invalid = self::source(1, 1, 1, 1, &[bad], false);
-            assert!(transform_graph(scope(), BYTES, &[invalid], &[pointer(16)], &[]).is_err());
+        assert_eq!(graph.current.get(&7), Some(&raw(17, 1)));
+        assert!(!graph.copies.contains_key(&raw(2, 1)));
+        assert_eq!(low(&graph.records[2], 0), raw(17, 1));
+        assert_eq!(low(&graph.records[0], 0), 10);
+        assert_eq!(low(&graph.records[1], 0), 30);
+        assert_eq!(graph.replacements[0].version, 1);
+        assert_eq!(graph.replacements[1].version, 3);
+        for (index, original) in old.iter().enumerate() {
+            let before = frame(&original.record).unwrap();
+            let after = frame(&graph.records[index]).unwrap();
+            assert_eq!(
+                after.metadata,
+                VersionMetadata {
+                    predecessor: 0,
+                    ..before.metadata
+                }
+            );
+            assert_eq!(before.end, after.end);
+            assert_eq!(before.header.record_len, after.header.record_len);
+            assert_eq!(
+                after.end + direct_chain_format::AUX_IMMUTABLE_BYTES,
+                graph.records[index].len()
+            );
+            assert_eq!(
+                normalization_digest(&original.record).unwrap(),
+                graph.semantic_digests[index]
+            );
+            let mut allocation =
+                direct_chain_format::allocation_from_immutable(&graph.records[index]).unwrap();
+            let len = graph.records[index].len();
+            assert_eq!(&allocation[len..], &[0; 8]);
+            allocation[len..].copy_from_slice(&raw(20, 1).to_le_bytes());
+            assert_eq!(
+                crc32fast::hash(&allocation[..len]),
+                graph.replacements[index].checksum
+            );
         }
+        validate_normalized_graph(scope(), BYTES, &sources_from(&graph), &roles).unwrap();
     }
 
     #[test]
-    fn scalar_or_cached_identity_tampering_fails_even_with_recomputed_crc() {
+    fn e_only_edges_use_retained_targets_but_current_edges_require_current_authority() {
+        let old = [
+            source(1, 1, 7, 1, &[], false),
+            source(2, 1, 9, 2, &[edge_slot(1, 1, 7)], false),
+        ];
+        let graph = normalize_graph(
+            scope(),
+            BYTES,
+            &old,
+            &[MOVE_RETAINED_E; 2],
+            &[pointer(16), pointer(17)],
+        )
+        .unwrap();
+        assert!(graph.current.is_empty());
+        assert_eq!(low(&graph.records[1], 0), raw(16, 1));
+        assert!(
+            normalize_graph(
+                scope(),
+                BYTES,
+                &old,
+                &[MOVE_RETAINED_E, MOVE_CURRENT],
+                &[pointer(16), pointer(17)]
+            )
+            .is_err()
+        );
+        assert!(
+            normalize_graph(
+                scope(),
+                BYTES,
+                &old,
+                &[MOVE_CURRENT, MOVE_RETAINED_E],
+                &[pointer(16), pointer(17)]
+            )
+            .is_err()
+        );
+        let parent = source(2, 1, 9, 2, &[edge_slot(3, 1, 99)], false);
+        assert!(
+            normalize_graph(
+                scope(),
+                BYTES,
+                &[old[0].clone(), parent],
+                &[MOVE_CURRENT; 2],
+                &[pointer(16), pointer(17)]
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn cycles_self_edges_aliases_and_pointer_like_scalars_survive_normalization() {
         let old = [
             source(
                 1,
                 1,
                 1,
                 1,
-                &[edge_slot(2, 1, 2), slot(OBJECT_VALUE_ABI_TAG_I64, 7, 0)],
+                &[
+                    edge_slot(1, 1, 1),
+                    edge_slot(2, 1, 2),
+                    edge_slot(2, 1, 2),
+                    slot(OBJECT_VALUE_ABI_TAG_I64, raw(2, 1), 0),
+                ],
                 false,
             ),
-            source(2, 1, 2, 1, &[], false),
+            source(2, 1, 2, 2, &[edge_slot(1, 1, 1)], true),
         ];
-        let result =
-            transform_graph(scope(), BYTES, &old, &[pointer(16), pointer(17)], &[]).unwrap();
-        for cached in [false, true] {
-            let mut new = sources_from(&result);
-            let start = frame(&new[0].record).unwrap().slots;
-            let at = if cached { start + 12 } else { start + SLOT + 4 };
-            new[0].record[at..at + 8].copy_from_slice(&999u64.to_le_bytes());
-            rechecksum(&mut new[0]);
-            assert!(
-                validate_transformation(scope(), BYTES, &old, &new, &result.relocation, &[])
-                    .is_err()
-            );
-        }
-    }
-
-    #[test]
-    fn wrong_version_rewrite_and_malicious_map_are_rejected() {
-        let old = [
-            source(1, 1, 7, 1, &[], false),
-            source(2, 1, 7, 2, &[], false),
-            source(3, 1, 9, 3, &[edge_slot(1, 1, 7)], false),
-        ];
-        let result = transform_graph(
+        let graph = normalize_graph(
             scope(),
             BYTES,
             &old,
-            &[pointer(16), pointer(17), pointer(18)],
-            &[],
+            &[MOVE_CURRENT; 2],
+            &[pointer(16), pointer(17)],
         )
         .unwrap();
-        let mut wrong = sources_from(&result);
-        let at = frame(&wrong[2].record).unwrap().slots + 4;
-        wrong[2].record[at..at + 8].copy_from_slice(&raw(17, 1).to_le_bytes());
-        rechecksum(&mut wrong[2]);
-        assert!(
-            validate_transformation(scope(), BYTES, &old, &wrong, &result.relocation, &[]).is_err()
-        );
-        let mut wrong_map = result.relocation.clone();
-        wrong_map.insert(raw(1, 1), raw(17, 1));
-        wrong_map.insert(raw(2, 1), raw(16, 1));
-        assert!(validate_transformation(scope(), BYTES, &old, &wrong, &wrong_map, &[]).is_err());
+        assert_eq!(low(&graph.records[0], 0), raw(16, 1));
+        assert_eq!(low(&graph.records[0], 1), raw(17, 1));
+        assert_eq!(low(&graph.records[0], 2), raw(17, 1));
+        assert_eq!(low(&graph.records[0], 3), raw(2, 1));
+        assert_eq!(low(&graph.records[1], 0), raw(16, 1));
     }
 
     #[test]
-    fn foreign_scope_duplicate_keys_and_source_metadata_mismatch_are_rejected() {
+    fn mutations_fail_even_with_fresh_bundle_crc() {
+        let old = [
+            source(
+                1,
+                1,
+                1,
+                1,
+                &[edge_slot(2, 1, 2), slot(OBJECT_VALUE_ABI_TAG_I64, 77, 0)],
+                false,
+            ),
+            source(2, 1, 2, 2, &[], false),
+        ];
+        let roles = [MOVE_CURRENT; 2];
+        let graph =
+            normalize_graph(scope(), BYTES, &old, &roles, &[pointer(16), pointer(17)]).unwrap();
+        for fault in 0..7 {
+            let mut new = sources_from(&graph);
+            let at = frame(&new[0].record).unwrap().slots;
+            match fault {
+                0 => new[0].record[at + SLOT + 4] ^= 1,
+                1 => new[0].record[at + 12..at + 20].copy_from_slice(&100u64.to_le_bytes()),
+                2 => new[0].record[at + 4..at + 12].copy_from_slice(&raw(16, 1).to_le_bytes()),
+                3 => metadata(&mut new[0], |m| m.predecessor = raw(17, 1)),
+                4 => metadata(&mut new[0], |m| m.timestamp += 1),
+                5 => metadata(&mut new[0], |m| m.publication.transaction += 1),
+                _ => new[0].record[OUTER + 24] ^= 1,
+            }
+            rechecksum(&mut new[0]);
+            assert!(
+                validate_normalization(scope(), BYTES, &old, &new, &roles, &graph.copies).is_err()
+            );
+        }
+        let mut wrong_map = graph.copies.clone();
+        wrong_map.insert(raw(1, 1), raw(17, 1));
+        assert!(
+            validate_normalization(
+                scope(),
+                BYTES,
+                &old,
+                &sources_from(&graph),
+                &roles,
+                &wrong_map
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn source_scope_metadata_and_duplicate_roles_are_rejected() {
         let original = source(1, 1, 5, 3, &[], false);
         for fault in 0..7 {
             let mut source = original.clone();
@@ -1181,38 +636,61 @@ mod tests {
                 5 => source.reference.checksum ^= 1,
                 _ => source.reference.len += 4,
             }
-            assert!(transform_graph(scope(), BYTES, &[source], &[pointer(16)], &[]).is_err());
+            assert!(
+                normalize_graph(scope(), BYTES, &[source], &[MOVE_CURRENT], &[pointer(16)])
+                    .is_err()
+            );
+        }
+        let other = source(2, 1, 5, 1, &[], false);
+        for role in [MOVE_CURRENT, MOVE_RETAINED_E] {
+            assert!(
+                normalize_graph(
+                    scope(),
+                    BYTES,
+                    &[original.clone(), other.clone()],
+                    &[role; 2],
+                    &[pointer(16), pointer(17)]
+                )
+                .is_err()
+            );
         }
         assert!(
-            transform_graph(
+            normalize_graph(
                 scope(),
                 BYTES,
                 &[original.clone(), original.clone()],
-                &[pointer(16), pointer(17)],
-                &[]
+                &[MOVE_CURRENT, MOVE_RETAINED_E],
+                &[pointer(16), pointer(17)]
             )
             .is_err()
         );
-        let mut different_generation = original.clone();
-        different_generation.reference.generation += 1;
-        assert!(
-            transform_graph(
-                scope(),
-                BYTES,
-                &[original, different_generation],
-                &[pointer(16), pointer(17)],
-                &[]
-            )
-            .is_err()
-        );
+        for role in [0, 4] {
+            assert!(
+                normalize_graph(scope(), BYTES, &[original.clone()], &[role], &[pointer(16)])
+                    .is_err()
+            );
+        }
     }
 
     #[test]
-    fn destination_bounds_generation_and_all_overlap_classes_are_rejected() {
+    fn generation_bounds_and_allocation_overlap_include_mutable_cells() {
         let old = [
-            source(1, 1, 1, 1, &[], false),
-            source(2, 1, 2, 2, &[], false),
+            source(1, 4096, 1, 1, &[edge_slot(2, 8191, 2)], false),
+            source(2, 8191, 2, 2, &[], false),
         ];
+        let destinations = [
+            DurableDataRecordPointer {
+                data_block_generation: 4096,
+                ..pointer(16)
+            },
+            DurableDataRecordPointer {
+                data_block_generation: 8191,
+                ..pointer(17)
+            },
+        ];
+        let graph =
+            normalize_graph(scope(), BYTES, &old, &[MOVE_CURRENT; 2], &destinations).unwrap();
+        assert_eq!(low(&graph.records[0], 0), raw(17, 8191));
         let bad = [
             DurableDataRecordPointer {
                 durable_region_index: 1,
@@ -1244,81 +722,116 @@ mod tests {
                 ..pointer(31)
             },
             pointer(1),
+            DurableDataRecordPointer {
+                data_offset: 28 + old[0].reference.len,
+                ..pointer(1)
+            },
         ];
         for destination in bad {
-            assert!(transform_graph(scope(), BYTES, &old[..1], &[destination], &[]).is_err());
+            assert!(
+                normalize_graph(scope(), BYTES, &old[..1], &[MOVE_CURRENT], &[destination])
+                    .is_err()
+            );
         }
-        assert!(transform_graph(scope(), BYTES, &old, &[pointer(16), pointer(16)], &[]).is_err());
-        assert!(
-            transform_graph(
-                scope(),
-                BYTES,
-                &old,
-                &[
-                    pointer(16),
-                    DurableDataRecordPointer {
-                        data_offset: 32,
-                        ..pointer(16)
-                    }
-                ],
-                &[]
-            )
-            .is_err()
-        );
+        for offset in [28, 32, 28 + old[0].reference.len] {
+            assert!(
+                normalize_graph(
+                    scope(),
+                    BYTES,
+                    &old,
+                    &[MOVE_CURRENT; 2],
+                    &[
+                        pointer(16),
+                        DurableDataRecordPointer {
+                            data_offset: offset,
+                            ..pointer(16)
+                        }
+                    ]
+                )
+                .is_err()
+            );
+        }
         let adjacent = DurableDataRecordPointer {
-            data_offset: 28 + old[0].reference.len,
+            data_offset: 28 + old[0].reference.len + 8,
             ..pointer(16)
         };
-        transform_graph(scope(), BYTES, &old, &[pointer(16), adjacent], &[]).unwrap();
+        normalize_graph(
+            scope(),
+            BYTES,
+            &old,
+            &[MOVE_CURRENT; 2],
+            &[pointer(16), adjacent],
+        )
+        .unwrap();
     }
 
     #[test]
-    fn high_generation_words_still_classify_as_persistent() {
-        let old = [
-            source(1, 4096, 1, 1, &[edge_slot(2, 8191, 2)], false),
-            source(2, 8191, 2, 2, &[], false),
+    fn durable_leaves_are_exact_and_invalid_tags_array_shapes_and_no_chain_fail() {
+        let values = [
+            slot(OBJECT_VALUE_ABI_TAG_DIRECT_REF, 0, 0),
+            slot(
+                OBJECT_VALUE_ABI_TAG_DIRECT_REF,
+                DirectRef::I31(-1).as_raw().unwrap(),
+                0,
+            ),
+            slot(OBJECT_VALUE_ABI_TAG_I31, 0x7fff_ffff, 0),
+            slot(OBJECT_VALUE_ABI_TAG_FUNCREF, 0, 101u64 << 32),
+            slot(OBJECT_VALUE_ABI_TAG_EXTERNREF, 0, 101u64 << 32),
         ];
-        let destinations = [
-            DurableDataRecordPointer {
-                data_block_generation: 4096,
-                ..pointer(16)
-            },
-            DurableDataRecordPointer {
-                data_block_generation: 8191,
-                ..pointer(17)
-            },
-        ];
-        let result = transform_graph(scope(), BYTES, &old, &destinations, &[]).unwrap();
-        assert_eq!(low(&result.records[0], 0), raw(17, 8191));
-        assert_eq!(result.relocation.get(&raw(1, 4096)), Some(&raw(16, 4096)));
-    }
-
-    #[test]
-    fn header_crc_and_array_shape_tampering_are_not_semantic_moves() {
-        let old = [source(
-            1,
-            1,
-            1,
-            1,
-            &[slot(OBJECT_VALUE_ABI_TAG_I64, 22, 0)],
-            true,
-        )];
-        let result = transform_graph(scope(), BYTES, &old, &[pointer(16)], &[]).unwrap();
-        let mut new = sources_from(&result);
-        new[0].record[OUTER + 24] ^= 1; // inner layout; keep CRC fresh to exercise framing
-        rechecksum(&mut new[0]);
-        assert!(
-            validate_transformation(scope(), BYTES, &old, &new, &result.relocation, &[]).is_err()
-        );
-        let mut invalid = old[0].clone();
+        let original = source(1, 1, 1, 1, &values, true);
+        let graph = normalize_graph(
+            scope(),
+            BYTES,
+            &[original.clone()],
+            &[MOVE_CURRENT],
+            &[pointer(16)],
+        )
+        .unwrap();
+        assert_eq!(graph.records[0], original.record);
+        for bad in [
+            slot(OBJECT_VALUE_ABI_TAG_DIRECT_REF, 0, 1),
+            slot(OBJECT_VALUE_ABI_TAG_DIRECT_REF, 1, 1),
+            slot(
+                OBJECT_VALUE_ABI_TAG_DIRECT_REF,
+                DirectRef::Extern(2).as_raw().unwrap(),
+                0,
+            ),
+            slot(
+                OBJECT_VALUE_ABI_TAG_DIRECT_REF,
+                DirectRef::Volatile(2).as_raw().unwrap(),
+                0,
+            ),
+            slot(OBJECT_VALUE_ABI_TAG_EXTERNREF, 0, 0),
+            slot(OBJECT_VALUE_ABI_TAG_REF, 0, 0),
+        ] {
+            assert!(
+                normalize_graph(
+                    scope(),
+                    BYTES,
+                    &[source(1, 1, 1, 1, &[bad], false)],
+                    &[MOVE_CURRENT],
+                    &[pointer(16)]
+                )
+                .is_err()
+            );
+        }
+        let mut invalid = original.clone();
         invalid.record
             [OUTER + size_of::<TxObjectHeader>()..OUTER + size_of::<TxObjectHeader>() + 4]
-            .copy_from_slice(&2u32.to_le_bytes());
+            .copy_from_slice(&99u32.to_le_bytes());
         rechecksum(&mut invalid);
-        assert!(transform_graph(scope(), BYTES, &[invalid], &[pointer(16)], &[]).is_err());
-        let mut invalid = old[0].clone();
-        invalid.record[OUTER + 22..OUTER + 24].fill(0);
+        assert!(
+            normalize_graph(scope(), BYTES, &[invalid], &[MOVE_CURRENT], &[pointer(16)]).is_err()
+        );
+        let mut invalid = original;
+        let end = frame(&invalid.record).unwrap().end;
+        invalid.record.truncate(end);
+        invalid.record[OUTER + 22..OUTER + 24]
+            .copy_from_slice(&DIRECT_OBJECT_RECORD_FLAG.to_le_bytes());
+        invalid.reference.len = invalid.record.len() as u32;
         rechecksum(&mut invalid);
-        assert!(transform_graph(scope(), BYTES, &[invalid], &[pointer(16)], &[]).is_err());
+        assert!(
+            normalize_graph(scope(), BYTES, &[invalid], &[MOVE_CURRENT], &[pointer(16)]).is_err()
+        );
     }
 }

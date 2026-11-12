@@ -69,9 +69,51 @@ fn source(
         data_record_offset: BLOCK_SIZE,
         record_len: body.len() as u64,
     };
+    #[cfg(feature = "transaction-address-offset")]
+    let record = {
+        use crate::runtime::transaction::direct_address::PersistentDirectRef;
+        use crate::runtime::transaction::direct_chain::DirectPublicationKey;
+        use crate::runtime::transaction::persist::direct_chain_format::{
+            VersionMetadata, encode_version_record,
+        };
+        use crate::runtime::transaction::persist::{
+            DurableDataRecordPointer, PendingPublication, direct_graph,
+        };
+
+        let draft =
+            PendingPublication::persistent_object(domain, object, version, layout, body).unwrap();
+        let pointer = DurableDataRecordPointer {
+            chunk_start_block: 1,
+            data_block: 1,
+            data_offset: 0,
+            data_block_generation: 1,
+            durable_region_index: 0,
+        };
+        // This bounded-reader fixture traces cached child identities only.
+        // Give every child a distinct physical reference without claiming
+        // that this synthetic byte source authenticates or pins child records.
+        let serialized = direct_graph::serialize_reserved_graph(&[draft], &[pointer], |id| {
+            PersistentDirectRef::new((id.object_index + 2) * BLOCK_SIZE as u64, 1)
+        })
+        .unwrap();
+        let object = [data.as_bytes().as_slice(), serialized[0].payload.as_slice()].concat();
+        encode_version_record(
+            object,
+            VersionMetadata {
+                predecessor: 0,
+                timestamp: u64::from(version).max(1),
+                publication: DirectPublicationKey {
+                    stream: 7,
+                    transaction: version,
+                },
+            },
+        )
+        .unwrap()
+    };
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let record = [data.as_bytes().as_slice(), body.as_slice()].concat();
     let mut bytes = vec![0; BLOCK_SIZE];
-    bytes.extend_from_slice(&data.as_bytes());
-    bytes.extend_from_slice(&body);
+    bytes.extend_from_slice(&record);
     (
         winner,
         Arc::new(BoundedSource {

@@ -9,6 +9,8 @@ mod control_authority;
 pub(crate) use allocator_capture::DurableStreamAllocatorHeader;
 mod source_leases;
 pub(crate) use control_authority::PreparedControlRuntimeAuthority;
+#[cfg(feature = "transaction-address-offset")]
+mod direct_chain_install;
 mod recovered_install;
 pub(crate) use recovered_install::PreparedRecoveredRuntimeInstall;
 use source_leases::SourceLeaseRegistry;
@@ -191,6 +193,14 @@ pub(crate) struct PersistentGcRegionPermit {
 #[must_use]
 pub(crate) struct DirectReferenceRelocationGuard {
     runtime: TransactionRegionRuntime,
+}
+
+#[cfg(feature = "transaction-address-offset")]
+#[derive(Debug)]
+pub(crate) struct DirectChainPublicationGuard {
+    runtime: TransactionRegionRuntime,
+    _relocation: Option<DirectReferenceRelocationGuard>,
+    _user: UserTransactionRegionPermit,
 }
 
 /// Owned identity for a resumable exclusive capture. This is not a GC permit:
@@ -467,6 +477,8 @@ struct TransactionRegionRuntimeInner {
     #[cfg(test)]
     fail_allocate_transaction_id_once_for_test: std::sync::atomic::AtomicBool,
     visibility: SelectedTransactionVisibility,
+    #[cfg(feature = "transaction-address-offset")]
+    direct_chain: super::direct_chain::DirectChain,
     log_segments: Mutex<DurableLogSegmentRegistry>,
     deferred_linear_undo_cleanup: Mutex<BTreeMap<u32, DeferredLinearUndoCleanup>>,
     lock_authority: Mutex<LockAuthorityState>,
@@ -477,6 +489,8 @@ struct TransactionRegionRuntimeInner {
     gc_state: Mutex<GcCoordinationState>,
     #[cfg(feature = "transaction-address-offset")]
     direct_reference_relocation_changed: std::sync::Condvar,
+    #[cfg(feature = "transaction-address-offset")]
+    direct_chain_publication_changed: std::sync::Condvar,
     persistent_gc_policy: Mutex<Arc<dyn TransactionPersistentGc>>,
     #[cfg(all(
         test,
@@ -659,6 +673,12 @@ struct GcCoordinationState {
     attached_stores: u64,
     #[cfg(feature = "transaction-address-offset")]
     direct_reference_relocation_active: bool,
+    #[cfg(feature = "transaction-address-offset")]
+    direct_chain_publication_active: bool,
+    #[cfg(feature = "transaction-address-offset")]
+    direct_chain_recovery_required: bool,
+    #[cfg(all(test, feature = "transaction-address-offset"))]
+    direct_chain_waiting: Option<std::sync::mpsc::Sender<()>>,
     gc_active: bool,
     durable_gc_pending: bool,
     retained_phase: Option<RetainedGcAdmission>,
@@ -681,6 +701,10 @@ pub(crate) enum RetainedGcAdmission {
 
 impl GcCoordinationState {
     fn user_admission_open(&self) -> bool {
+        #[cfg(feature = "transaction-address-offset")]
+        if self.direct_chain_recovery_required {
+            return false;
+        }
         !self.durable_gc_pending || self.retained_phase == Some(RetainedGcAdmission::OpenTrace)
     }
 
@@ -787,6 +811,8 @@ impl Default for TransactionRegionRuntimeInner {
             #[cfg(test)]
             fail_allocate_transaction_id_once_for_test: std::sync::atomic::AtomicBool::new(false),
             visibility: SelectedTransactionVisibility::default(),
+            #[cfg(feature = "transaction-address-offset")]
+            direct_chain: super::direct_chain::DirectChain::default(),
             log_segments: Mutex::new(DurableLogSegmentRegistry::default()),
             deferred_linear_undo_cleanup: Mutex::new(BTreeMap::new()),
             lock_authority: Mutex::new(LockAuthorityState::default()),
@@ -797,6 +823,8 @@ impl Default for TransactionRegionRuntimeInner {
             gc_state: Mutex::new(GcCoordinationState::default()),
             #[cfg(feature = "transaction-address-offset")]
             direct_reference_relocation_changed: std::sync::Condvar::new(),
+            #[cfg(feature = "transaction-address-offset")]
+            direct_chain_publication_changed: std::sync::Condvar::new(),
             persistent_gc_policy: Mutex::new(Arc::new(CurrentStatePersistentGc)),
             #[cfg(all(
                 test,
@@ -832,6 +860,11 @@ fn ensure_matching_persistent_object_metadata(
 }
 
 impl TransactionRegionRuntime {
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn direct_chain(&self) -> &super::direct_chain::DirectChain {
+        &self.0.direct_chain
+    }
+
     /// Clone the runtime's stable execution identity without I/O. Possessing
     /// this token alone is not a claim on any physical backing or permission to
     /// capture, materialize, mutate or reclaim that storage.
@@ -1849,6 +1882,86 @@ impl TransactionRegionRuntime {
         Ok(DirectReferenceRelocationGuard {
             runtime: self.clone(),
         })
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn begin_direct_chain_publication(
+        &self,
+        rewrites_local_handles: bool,
+    ) -> Result<DirectChainPublicationGuard> {
+        let user = self.begin_user_transaction_region()?;
+        let mut state = self.lock_gc_state()?;
+        while state.direct_chain_publication_active {
+            ensure!(
+                !state.direct_chain_recovery_required,
+                "direct publication requires storage recovery"
+            );
+            #[cfg(test)]
+            if let Some(waiting) = state.direct_chain_waiting.take() {
+                let _ = waiting.send(());
+            }
+            state = self
+                .0
+                .direct_chain_publication_changed
+                .wait(state)
+                .map_err(|_| crate::format_err!("direct publication gate is poisoned"))?;
+        }
+        ensure!(
+            !state.direct_chain_recovery_required,
+            "direct publication requires storage recovery"
+        );
+        state.direct_chain_publication_active = true;
+        drop(state);
+        let mut guard = DirectChainPublicationGuard {
+            runtime: self.clone(),
+            _relocation: None,
+            _user: user,
+        };
+        if rewrites_local_handles {
+            guard._relocation = Some(self.begin_direct_reference_relocation()?);
+        }
+        Ok(guard)
+    }
+
+    /// Close the cohort before waking waiters. Keep the uncertain owner's
+    /// permits and pending outcome; only validated recovery may reopen it.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn quarantine_direct_chain_publications(&self) -> Result<()> {
+        {
+            let mut state = self.lock_gc_state()?;
+            state.direct_chain_recovery_required = true;
+            self.0.direct_chain_publication_changed.notify_all();
+        }
+        #[cfg(feature = "transaction-mvcc")]
+        let clock = self.0.visibility.quarantine_publication_waiters();
+        #[cfg(feature = "transaction-mvcc")]
+        let mvcc = self
+            .mvcc_certification_authority()?
+            .quarantine_for_recovery();
+        #[cfg(not(feature = "transaction-cc-strict-2pl"))]
+        let certification = self
+            .optimistic_certification_authority()?
+            .quarantine_for_recovery();
+        #[cfg(feature = "transaction-mvcc")]
+        {
+            clock?;
+            mvcc?;
+        }
+        #[cfg(not(feature = "transaction-cc-strict-2pl"))]
+        certification?;
+        Ok(())
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn ensure_direct_chain_publication_admitted(&self) -> Result<()> {
+        ensure!(
+            {
+                let state = self.lock_gc_state()?;
+                state.direct_chain_publication_active && !state.direct_chain_recovery_required
+            },
+            "direct publication requires its preparation gate and healthy storage"
+        );
+        Ok(())
     }
 
     /// Recheck caller-owned relocation admission without nesting its permit.
@@ -2871,8 +2984,18 @@ impl TransactionRegionRuntime {
             gate.wait()?;
         }
         for granule in reads.union(writes).copied() {
+            let timestamp = visibility.latest_committed_timestamp(granule)?;
+            #[cfg(feature = "transaction-address-offset")]
+            let timestamp = match granule {
+                GranuleId::Object { object_id } => timestamp.max(
+                    self.direct_chain()
+                        .latest_object_timestamp(object_id)?
+                        .unwrap_or(0),
+                ),
+                _ => timestamp,
+            };
             ensure!(
-                visibility.latest_committed_timestamp(granule)? <= snapshot,
+                timestamp <= snapshot,
                 "transaction MVCC certification conflict on {granule:?}"
             );
         }
@@ -3756,6 +3879,13 @@ impl TransactionRegionRuntime {
     }
 }
 
+#[cfg(feature = "transaction-address-offset")]
+impl UserTransactionRegionPermit {
+    pub(crate) fn quarantine_publication_waiters(&self) -> Result<()> {
+        self.runtime.quarantine_direct_chain_publications()
+    }
+}
+
 impl Drop for UserTransactionRegionPermit {
     fn drop(&mut self) {
         let Ok(mut inner) = self.runtime.0.gc_state.lock() else {
@@ -3763,6 +3893,16 @@ impl Drop for UserTransactionRegionPermit {
         };
         if inner.active_user_commits > 0 {
             inner.active_user_commits -= 1;
+        }
+    }
+}
+
+#[cfg(feature = "transaction-address-offset")]
+impl Drop for DirectChainPublicationGuard {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.runtime.0.gc_state.lock() {
+            state.direct_chain_publication_active = false;
+            self.runtime.0.direct_chain_publication_changed.notify_all();
         }
     }
 }
@@ -4768,3 +4908,6 @@ impl TransactionRegionRuntime {
         result
     }
 }
+
+#[cfg(all(test, feature = "transaction-address-offset"))]
+mod direct_chain_admission_tests;

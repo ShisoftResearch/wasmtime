@@ -179,6 +179,65 @@ fn initialization_rejects_conflicting_dead_old_origin_before_copy_or_retirement(
     seed(&mut log)?;
     // Object 9 is absent from both durable roots and the resident table.
     // Distinct committed LPs intentionally conflict at v1 even below v2.
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        use crate::runtime::transaction::direct_chain::DirectPublicationKey;
+        use crate::runtime::transaction::persist::direct_chain_format::{self, VersionMetadata};
+        use crate::runtime::vm::{TxDataRecordHeader, TxLogEntry, pack_object_granule_id};
+        // This intentionally corrupt image must be assembled without calling a
+        // recovery-backed publication planner between conflicting LPs. Every
+        // record still uses the exact native chain framing and real allocator.
+        let mut writer = FileBackedMemoryBlockRegion::open_with_execution_owner(
+            &path,
+            Some(runtime.storage_execution_owner()?),
+        )?;
+        for (version, txid) in [(1, 4), (1, 5), (2, 6)] {
+            let payload = encode_object_record_for_test(
+                9,
+                version,
+                101,
+                &ObjectPayload::Struct(vec![ObjectValue::I32(txid as i32)]),
+            )?;
+            let outer = TxDataRecordHeader {
+                logical_id: pack_object_granule_id(PackedGranuleDomain::TStruct, 9)?,
+                version,
+                kind: PackedGranuleDomain::TStruct as u16,
+                role: 0,
+                payload_len: u32::try_from(payload.len())?,
+                type_info: 101,
+            };
+            let mut object = outer.as_bytes().to_vec();
+            object.extend_from_slice(&payload);
+            let allocation = direct_chain_format::encode_version_record(
+                object,
+                VersionMetadata {
+                    predecessor: 0,
+                    timestamp: u64::from(txid),
+                    publication: DirectPublicationKey {
+                        stream: 7,
+                        transaction: txid,
+                    },
+                },
+            )?;
+            let stream = writer.stream_cursor(0x4000_0007);
+            let at = writer.append_data_record(stream, &allocation)?;
+            writer.flush_data_chunk(at.chunk_start_block)?;
+            let mut entry = TxLogEntry::new(
+                outer.logical_id,
+                version,
+                (txid << 1) | 1,
+                at.data_block,
+                at.data_offset,
+            );
+            entry.set_data_block_generation(writer.block_generation(at.data_block)?)?;
+            entry.seal_crc32();
+            let stream = writer.stream_cursor(7);
+            let block = writer.append_log_entry(stream, entry)?;
+            writer.flush_log_block(block)?;
+        }
+        writer.fence()?;
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
     for (version, txid) in [(1, 4), (1, 5), (2, 6)] {
         let bytes = encode_object_record_for_test(
             9,
