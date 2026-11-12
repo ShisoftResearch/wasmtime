@@ -3,6 +3,8 @@ use super::*;
 use crate::runtime::transaction::durable_gc::paged::{PagedDurableGc, PagedGcConfig};
 use crate::runtime::transaction::durable_gc::{GcPhase, GcView};
 
+mod member_source;
+
 const EXTRA_NODES: usize = 16;
 const OVERLAP_CHILD: &str =
     "runtime::store::transaction_direct_gc::tests::overlap::moving_offset_gc_overlap_crash_child";

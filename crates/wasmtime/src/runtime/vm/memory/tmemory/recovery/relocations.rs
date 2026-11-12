@@ -14,6 +14,8 @@ use crate::runtime::vm::pack_object_granule_id;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 mod canonical;
+#[cfg(feature = "transaction-gc-offset-moving")]
+mod member_moving;
 pub(crate) use canonical::CanonicalCandidateCursor;
 
 /// Publication authority is either a retained ordinary LP or a genuine witness
@@ -195,24 +197,33 @@ impl ObjectCandidate {
             "object candidate key mismatch"
         );
         #[cfg(feature = "transaction-gc-offset-moving")]
+        if [self, other].into_iter().any(|candidate| candidate.moving_witness().is_some_and(|w|
+            matches!(w.record().authority, crate::runtime::transaction::persist::direct_move::DirectMoveSourceAuthority::SelectedCommittedMember { .. }))) {
+            return self.join_member_moving(other);
+        }
+        #[cfg(feature = "transaction-gc-offset-moving")]
         if let Some(witness) = self.moving_witness().or_else(|| other.moving_witness()) {
             let record = witness.record();
+            let origin = record
+                .authority
+                .ordinary()
+                .context("ordinary moving reducer has member authority")?;
             for candidate in [self, other] {
                 if let Some(raw) = candidate.ordinary_origin() {
                     ensure!(
-                        raw.bind(record.origin.initial, record.kind)? == record.origin,
+                        raw.bind(origin.initial, record.kind)? == origin,
                         "moving candidate conflicts with ordinary origin"
                     );
                 }
                 if let Some(copy) = candidate.certificate() {
                     ensure!(
-                        copy.origin == record.origin && copy.kind == record.kind,
+                        copy.origin == origin && copy.kind == record.kind,
                         "moving candidate conflicts with carried origin"
                     );
                 }
                 if let Some(moving) = candidate.moving_witness() {
                     ensure!(
-                        moving.record().origin == record.origin
+                        moving.record().authority.ordinary() == Some(origin)
                             && moving.record().kind == record.kind,
                         "moving candidate canonical origin conflict"
                     );

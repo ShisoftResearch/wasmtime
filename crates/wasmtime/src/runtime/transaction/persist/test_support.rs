@@ -260,7 +260,9 @@ pub(crate) fn stage_raw_publications_for_test(
 
 /// A region-local raw source image, with actual native reservation coordinates.
 /// It deliberately does not imply that multi-region direct frontdoor is supported.
-pub(crate) fn publish_raw_region_publications_for_test<R: DurableRegionStorage>(
+pub(in crate::runtime::transaction) fn publish_raw_region_publications_for_test<
+    R: DurableRegionStorage,
+>(
     region: &mut DurableRegionLog<R>,
     stream: u32,
     txid: u32,

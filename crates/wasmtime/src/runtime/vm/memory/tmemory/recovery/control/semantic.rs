@@ -452,8 +452,8 @@ impl ValidatedControlBundle {
             let record = witness.record();
             require(
                 record.replacement,
-                record.origin.stream,
-                record.origin.txid,
+                record.authority.publication().stream,
+                record.authority.publication().transaction,
                 record.roles & crate::runtime::transaction::persist::direct_move::MOVE_CURRENT != 0,
             )?;
         }

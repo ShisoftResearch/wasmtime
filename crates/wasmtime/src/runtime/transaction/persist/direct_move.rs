@@ -12,37 +12,52 @@ use crate::runtime::transaction::{
 };
 use crate::runtime::vm::block_region::{BLOCK_SIZE, PreparationExclusion, ValidatedControlBundle};
 
+mod source_authority;
+pub(crate) use source_authority::DirectMoveSourceAuthority;
+#[cfg(test)]
+mod source_authority_tests;
+
 pub(crate) const MOVE_CURRENT: u32 = 1;
 pub(crate) const MOVE_RETAINED_E: u32 = 2;
 
-/// GCMV0002 certifies quiescent identity normalization, not an exact physical
+/// GCMV0003 certifies quiescent identity normalization, not an exact physical
 /// version-edge relocation. Roles distinguish live anchors from frozen E nodes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct DirectMoveRecord {
     pub(crate) epoch: u64,
     pub(crate) kind: u32,
     pub(crate) roles: u32,
-    pub(crate) origin: GcPublicationOrigin,
+    pub(crate) authority: DirectMoveSourceAuthority,
     pub(crate) expected: GcObjectRecordRef,
     pub(crate) replacement: GcObjectRecordRef,
     pub(crate) semantic_digest: [u8; 32],
 }
 impl DirectMoveRecord {
-    pub(crate) const ENCODED_LEN: usize = 280;
+    pub(crate) const ORDINARY_ENCODED_LEN: usize = 288;
+    pub(crate) const SELECTED_MEMBER_ENCODED_LEN: usize = 332;
+    /// Maximum for bounded decoding; the authority tag selects an exact size.
+    pub(crate) const ENCODED_LEN: usize = Self::SELECTED_MEMBER_ENCODED_LEN;
+
+    pub(crate) fn encoded_len(&self) -> usize {
+        match self.authority {
+            DirectMoveSourceAuthority::Ordinary(_) => Self::ORDINARY_ENCODED_LEN,
+            DirectMoveSourceAuthority::SelectedCommittedMember { .. } => {
+                Self::SELECTED_MEMBER_ENCODED_LEN
+            }
+        }
+    }
     pub(crate) fn validate(&self) -> Result<()> {
         ensure!(
             self.epoch > 0
                 && matches!(self.kind, 6 | 7)
                 && self.roles != 0
                 && self.roles & !(MOVE_CURRENT | MOVE_RETAINED_E) == 0,
-            "invalid moving record epoch/kind"
+            "invalid moving record epoch/kind/roles"
         );
-        self.origin.initial.validate()?;
         self.expected.validate()?;
         self.replacement.validate()?;
         let a = self.expected;
         let b = self.replacement;
-        let o = self.origin.initial;
         ensure!(
             a != b
                 && a.region == 0
@@ -52,20 +67,10 @@ impl DirectMoveRecord {
                 && a.object == b.object
                 && a.version == b.version
                 && a.layout == b.layout
-                && a.len == b.len
-                && o.incarnation_high == a.incarnation_high
-                && o.incarnation_low == a.incarnation_low
-                && o.region == a.region
-                && o.object == a.object
-                && o.version == a.version
-                && o.layout == a.layout
-                && o.len == a.len,
+                && a.len == b.len,
             "moving record changes logical identity or shape"
         );
-        ensure!(
-            self.origin.txid <= u32::MAX >> 1,
-            "invalid moving ordinary txid"
-        );
+        self.authority.validate(a, self.roles)?;
         ensure!(
             direct_raw(a)? != direct_raw(b)?,
             "moving record does not change physical reference"
@@ -74,54 +79,37 @@ impl DirectMoveRecord {
     }
     pub(crate) fn encode(&self) -> Result<Vec<u8>> {
         self.validate()?;
-        let mut b = Vec::with_capacity(Self::ENCODED_LEN);
-        b.extend_from_slice(b"GCMV0002");
+        let mut b = Vec::with_capacity(self.encoded_len());
+        b.extend_from_slice(b"GCMV0003");
         put32(&mut b, self.kind);
         put32(&mut b, self.roles);
         put64(&mut b, self.epoch);
-        for n in [
-            self.origin.stream,
-            self.origin.txid,
-            self.origin.final_log_block,
-            self.origin.final_log_generation,
-            self.origin.final_log_sequence,
-            self.origin.final_log_entry,
-        ] {
-            put32(&mut b, n);
-        }
-        put64(&mut b, self.origin.publication_ordinal);
-        b.extend_from_slice(&self.origin.initial.encode());
+        self.authority.encode(&mut b)?;
         b.extend_from_slice(&self.expected.encode());
         b.extend_from_slice(&self.replacement.encode());
         b.extend_from_slice(&self.semantic_digest);
-        debug_assert_eq!(b.len(), Self::ENCODED_LEN);
+        debug_assert_eq!(b.len(), self.encoded_len());
         Ok(b)
     }
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self> {
         ensure!(
-            bytes.len() == Self::ENCODED_LEN,
+            matches!(
+                bytes.len(),
+                Self::ORDINARY_ENCODED_LEN | Self::SELECTED_MEMBER_ENCODED_LEN
+            ),
             "invalid moving record length"
         );
         let mut r = Wire::new(bytes);
-        ensure!(r.take(8)? == b"GCMV0002", "unknown moving record format");
+        ensure!(r.take(8)? == b"GCMV0003", "unknown moving record format");
         let kind = r.u32()?;
         let roles = r.u32()?;
         let epoch = r.u64()?;
-        let origin = GcPublicationOrigin {
-            stream: r.u32()?,
-            txid: r.u32()?,
-            final_log_block: r.u32()?,
-            final_log_generation: r.u32()?,
-            final_log_sequence: r.u32()?,
-            final_log_entry: r.u32()?,
-            publication_ordinal: r.u64()?,
-            initial: GcObjectRecordRef::decode(r.take(64)?)?,
-        };
+        let authority = DirectMoveSourceAuthority::decode(&mut r, bytes.len())?;
         let value = Self {
             epoch,
             kind,
             roles,
-            origin,
+            authority,
             expected: GcObjectRecordRef::decode(r.take(64)?)?,
             replacement: GcObjectRecordRef::decode(r.take(64)?)?,
             semantic_digest: r.take(32)?.try_into().unwrap(),
@@ -426,25 +414,40 @@ impl PreparedMovingEpoch {
                     && keys.insert((record.expected.object, record.expected.version)),
                 "duplicate or wrong-epoch moving record"
             );
-            let ordinary = selected
-                .copies()
-                .find(|w| w.certificate().replacement == record.expected);
-            let moved = selected
-                .moves()
-                .find(|w| w.record().replacement == record.expected);
-            if let Some(origin) = ordinary
-                .map(|w| (w.certificate().origin, w.certificate().kind))
-                .or_else(|| moved.map(|w| (w.record().origin, w.record().kind)))
-            {
-                ensure!(
-                    origin == (record.origin, record.kind),
-                    "moving source conflicts with selected authority"
-                );
-            } else {
-                ensure!(
-                    context.prepare_source(record.expected, record.kind)?.origin == record.origin,
-                    "moving source lacks authenticated ordinary authority"
-                );
+            match record.authority {
+                DirectMoveSourceAuthority::Ordinary(origin) => {
+                    let ordinary = selected
+                        .copies()
+                        .find(|w| w.certificate().replacement == record.expected);
+                    let moved = selected
+                        .moves()
+                        .find(|w| w.record().replacement == record.expected);
+                    let existing = ordinary
+                        .map(|w| (w.certificate().origin, w.certificate().kind))
+                        .or_else(|| {
+                            moved.and_then(|w| {
+                                w.record()
+                                    .authority
+                                    .ordinary()
+                                    .map(|o| (o, w.record().kind))
+                            })
+                        });
+                    if let Some(existing) = existing {
+                        ensure!(
+                            existing == (origin, record.kind),
+                            "moving source conflicts with selected authority"
+                        );
+                    } else {
+                        ensure!(
+                            context.prepare_source(record.expected, record.kind)?.origin == origin,
+                            "moving source lacks authenticated ordinary authority"
+                        );
+                    }
+                }
+                DirectMoveSourceAuthority::SelectedCommittedMember { .. } => {
+                    // The source bytes are read and rebound below under the
+                    // same selected predecessor and continuously held pins.
+                }
             }
             if record.roles & MOVE_CURRENT != 0 {
                 let entry = current_sources
@@ -482,6 +485,17 @@ impl PreparedMovingEpoch {
                     reference: record.expected,
                     record: read_gc_object_ref_in_view(view, incarnation, record.expected, false)?,
                 });
+                if matches!(
+                    record.authority,
+                    DirectMoveSourceAuthority::SelectedCommittedMember { .. }
+                ) {
+                    record.authority.validate_fresh(
+                        selected,
+                        record.expected,
+                        record.kind,
+                        &old.last().unwrap().record,
+                    )?;
+                }
                 ensure!(
                     crate::runtime::vm::TxDataRecordHeader::from_bytes(
                         &old.last().unwrap().record[..24]
@@ -725,7 +739,7 @@ mod tests {
             epoch: 2,
             kind: 6,
             roles: MOVE_CURRENT,
-            origin: GcPublicationOrigin {
+            authority: DirectMoveSourceAuthority::Ordinary(GcPublicationOrigin {
                 stream: 0x2000_0000,
                 txid: 1,
                 final_log_block: 3,
@@ -734,7 +748,7 @@ mod tests {
                 final_log_entry: 0,
                 publication_ordinal: 1,
                 initial: a,
-            },
+            }),
             expected: a,
             replacement: GcObjectRecordRef {
                 chunk: 8,

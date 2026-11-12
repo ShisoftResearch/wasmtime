@@ -91,22 +91,53 @@ impl ValidatedControlBundle {
                 ) != (record.replacement.object, record.replacement.version)),
                 "moving and in-place authorities conflict"
             );
-            ensure!(
-                closed_cuts::is_application_log_stream(record.origin.stream),
-                "moving origin is not ordinary application publication"
-            );
-            if let Some(raw) =
-                ordinary.get(&(record.origin.initial.object, record.origin.initial.version))
-            {
-                ensure!(
-                    raw.bind(record.origin.initial, record.kind)? == record.origin,
-                    "moving record conflicts with retained ordinary origin"
-                );
-            } else {
-                ensure!(
-                    self.covers_publication(record.origin)?,
-                    "moving origin is neither retained nor covered"
-                );
+            match record.authority {
+                DirectMoveSourceAuthority::Ordinary(origin) => {
+                    ensure!(
+                        closed_cuts::is_application_log_stream(origin.stream),
+                        "moving origin is not ordinary application publication"
+                    );
+                    if let Some(raw) =
+                        ordinary.get(&(origin.initial.object, origin.initial.version))
+                    {
+                        ensure!(
+                            raw.bind(origin.initial, record.kind)? == origin,
+                            "moving record conflicts with retained ordinary origin"
+                        );
+                    } else {
+                        ensure!(
+                            self.covers_publication(origin)?,
+                            "moving origin is neither retained nor covered"
+                        );
+                    }
+                }
+                DirectMoveSourceAuthority::SelectedCommittedMember { batch, member } => {
+                    ensure!(
+                        batch.scope == self.id().scope
+                            && batch.serial < self.id().serial
+                            && batch.nonce < self.id().nonce
+                            && closed_cuts::is_application_log_stream(member.publication.stream),
+                        "selected moving source has invalid provenance batch/publication"
+                    );
+                    if epoch.normalized {
+                        ensure!(
+                            batch == epoch.predecessor && record.epoch == epoch.epoch,
+                            "fresh selected moving source does not name the immediate predecessor"
+                        );
+                    }
+                    // Source inputs may be retired. This selected complete seal
+                    // owns the output; no old control/body/LP is reopened here.
+                    ensure!(
+                        self.chain_members()
+                            .any(|output| output.reference == record.replacement
+                                && output.committed
+                                && !output.current_chain
+                                && output.predecessor == 0
+                                && output.publication == member.publication
+                                && output.timestamp == member.timestamp),
+                        "selected E moving output lacks exact committed destination membership"
+                    );
+                }
             }
         }
         // Validate current closure bytes and complete physical metadata before
@@ -138,6 +169,14 @@ impl ValidatedControlBundle {
                     "moving descriptor/native kind mismatch");
                 ensure!(normalization_digest(&source.record)? == record.semantic_digest,
                     "moving identity-normalization v2 semantic digest mismatch");
+                let metadata = crate::runtime::transaction::persist::direct_chain_format::metadata(&source.record)?
+                    .context("moving output lacks native chain metadata")?;
+                ensure!(metadata.publication == record.authority.publication(),
+                    "moving output publication differs from source authority");
+                if let DirectMoveSourceAuthority::SelectedCommittedMember { member, .. } = record.authority {
+                    ensure!(metadata.timestamp == member.timestamp && metadata.predecessor == 0,
+                        "selected E output changes source stamp or retains ancestry");
+                }
             }
             let current = records.iter().filter(|r| r.roles & MOVE_CURRENT != 0)
                 .map(|r| Ok((r.replacement.object, direct_raw(r.replacement)?)))

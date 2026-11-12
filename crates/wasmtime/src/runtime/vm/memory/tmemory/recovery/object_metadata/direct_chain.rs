@@ -62,8 +62,11 @@ impl RecoveredObjectMetadata {
             #[cfg(feature = "transaction-gc-offset-moving")]
             if let Some(witness) = observed.moving_witness() {
                 let record = witness.record();
-                for reference in [record.origin.initial, record.expected, record.replacement] {
+                for reference in [record.expected, record.replacement] {
                     sources.insert(reference_raw(reference)?);
+                }
+                if let Some(origin) = record.authority.ordinary() {
+                    sources.insert(reference_raw(origin.initial)?);
                 }
             }
         }
@@ -82,24 +85,28 @@ impl RecoveredObjectMetadata {
                         origin.publication.final_lp.incarnation,
                     )
                 } else {
+                    let reference =
+                        validation.context("selected GC chain source lacks body reference")?;
                     #[cfg(feature = "transaction-gc-offset-moving")]
-                    let moving = candidate.moving_witness().map(|w| w.record().origin);
+                    let publication = candidate
+                        .moving_witness()
+                        .map(|w| w.record().authority.publication());
                     #[cfg(not(feature = "transaction-gc-offset-moving"))]
-                    let moving = None;
-                    let origin = moving
-                        .or_else(|| candidate.certificate().map(|c| c.origin))
+                    let publication = None;
+                    let publication = publication
+                        .or_else(|| {
+                            candidate.certificate().map(|c| DirectPublicationKey {
+                                stream: c.origin.stream,
+                                transaction: c.origin.txid,
+                            })
+                        })
                         .context("selected chain source lacks committed member authority")?;
                     (
-                        DirectPublicationKey {
-                            stream: origin.stream,
-                            transaction: origin.txid,
-                        },
-                        validation
-                            .context("selected GC chain source lacks body reference")?
-                            .generation,
+                        publication,
+                        reference.generation,
                         crate::runtime::vm::StorageIncarnation {
-                            high: origin.initial.incarnation_high,
-                            low: origin.initial.incarnation_low,
+                            high: reference.incarnation_high,
+                            low: reference.incarnation_low,
                         },
                     )
                 };

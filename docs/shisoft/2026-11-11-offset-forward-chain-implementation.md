@@ -1,6 +1,6 @@
 # Offset forwarding-chain implementation log
 
-Status: implementation in progress; end-to-end qualification is not green yet.
+Status: native implementation complete; final source qualification is being recorded.
 Worktree: `.worktrees/offset-forward-chain-2026-11-11`.
 The frozen Optane comparison remains on `19e61eb2c9`; this work does not change
 its binaries, storage, or results.
@@ -12,7 +12,9 @@ five bounded safety configurations, thirteen rejected mutants, fourteen
 reachability witnesses. Further recovery/GC representation decisions need their
 own checked refinements before implementation.
 
-| Step | Change or finding | Validation / remaining work |
+The initial step table below is historical; later entries record completed checks.
+
+| Step | Change or finding | Initial validation / remaining work |
 | --- | --- | --- |
 | 1 | Separate immutable application record, adjacent immutable version metadata and rebuildable cell. GC certificates cover the object plus aux64; allocation includes an additional eight-byte cell. | Source-binding review accepted this as a refinement of the model. Mapping RW-lock sections provide atomic live-cell operations; no cell flush is required. |
 | 2 | Share `CommitRecord` across physical object versions and the existing MVCC domains. Reserve timestamps before durable publication; keep snapshot admission at the previous watermark until publication completes. | Coordinator tests added; native validation pending. Object-table builds exclude the new reservation/forwarding machinery. |
@@ -241,3 +243,69 @@ whose original LP has retired and whose only remaining authority is an exact
 selected committed ChainMember. It fails closed instead of inventing an ordinary
 origin. A dedicated selected-member-copy model/refinement is being checked before
 that producer/consumer path is changed. This checkpoint is not final acceptance.
+
+
+## Selected-member E-copy refinement
+
+Checkpoint `35c02cdb68` records 17 expected bounded model outcomes: an exhausted
+970-state safe search, ten rejected mutants and six witnesses. The witnesses
+include LP retirement, copying twice, unchanged control carry, source reuse and
+two recoveries. Model and raw-log hashes were independently verified before
+native integration.
+
+Moving source authority is now explicitly tagged: a real ordinary origin, or an
+exact selected committed member for an E-only source. A fresh member-backed move
+names the current selected batch and exact physical source; a second move renews
+that proof from the newly selected member. Cold admission checks the closed
+output, detached E role, original key/stamp and native bytes, without reopening
+retired source/control/LP data. No ordinary origin is manufactured. The source
+review is retained in `selected-member-copy/NATIVE_AUTHORITY_REVIEW.md`; native
+end-to-end acceptance remains separate.
+
+GCMV0003 uses strict tag-dependent lengths: 288 bytes ordinary authority, 332
+bytes selected-member authority. There is no union padding or old-format reader.
+`selected-member-codec-v1` passed 12 tests, including both encodings and malformed
+framing, aborted routing, wrong-role, scope and exact-source rejection.
+
+The full offset/MVCC suite `lib-offset-mvcc-v5` passed 2,677 tests with zero
+failures and 25 existing ignores. Object-table regressions also passed:
+`lib-table-single-v2` (2,332; 24 existing ignores) and `lib-table-mvcc-v2`
+(2,476; 25 existing ignores). `compiler-identity-v3` passed the reference-width
+and identity-builtin lowering test after moving the new builtin to the end of
+the list, preserving existing unrelated builtin indices.
+
+These are recorded development/checkpoint results. The actual member-only E
+producer/repeated-move/cold-recovery test and final single-version/moving native
+profiles are still being completed; codec success is not labeled as that proof.
+
+
+## Public native historical-E acceptance
+
+The missing flow is now exercised through the public Store API, with no forced
+State fields or manufactured opaque authority. The fixture creates an object,
+clears its durable root, starts an unfinished exclusive E trace, and performs
+an ordinary CURRENT|E move. It verifies that the original LP and source body
+were retired. Cold reopen omits the unrooted object from the current directory
+while preserving its frozen E source. The next move must use exact
+SelectedCommittedMember authority from the preceding selected checkpoint.
+
+After another cold reopen, a third move must renew that member authority from
+the latest selected checkpoint and exact destination; reusing its prior input
+provenance would name retired storage. The test checks original scalar 909,
+publication key, visibility stamp, detached E output, predecessor zero, old
+source retirement, unchanged trace progress, repeated recovery, tracing
+completion, and normal application reads afterward.
+
+`native-member-e-v2` and `native-member-e-single-v1` both passed this strengthened
+actual file-backed test. `native-member-e-v1` had already passed the initial
+ordinary-plus-member two-move version. These are separate from the synthetic
+codec tests. The unchanged nonmoving/forget-only carry composition is checked by
+the finite model and source review; this particular public fixture does not
+claim to execute that carry between its member-backed moves.
+
+`lib-offset-single-v2` passed 2,509 tests (24 existing ignores); the MVCC run
+above passed 2,677 (25 existing ignores). Both were before registering this one
+additional native regression. Native integration targets with moving enabled
+also passed: `native-moving-single-v1` (9) and `native-moving-mvcc-v1` (10).
+Nonmoving variants remain `native-offset-v8` (10) and `native-mvcc-v4` (11).
+No new ignored tests or backward-format fallbacks were introduced.

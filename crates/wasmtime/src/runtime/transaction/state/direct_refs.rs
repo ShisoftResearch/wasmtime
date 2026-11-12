@@ -7,7 +7,7 @@ use crate::runtime::transaction::persist::direct_address::DirectSourceAdmission;
 use crate::runtime::transaction::persist::direct_address::DirectSourcePins;
 
 #[derive(Debug)]
-pub(super) struct DirectChainPublication {
+pub(in crate::runtime::transaction) struct DirectChainPublication {
     key: DirectPublicationKey,
     timestamp: u64,
     outcome: Arc<CommitRecord>,

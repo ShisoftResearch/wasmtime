@@ -163,7 +163,9 @@ use super::super::direct_move_install::{
     PreparedDirectMoveInstall,
 };
 use super::super::persist::direct_address::{DirectSourceAdmission, DirectSourcePins};
-use super::super::persist::direct_move::{DirectMoveRecord, MOVE_CURRENT, MOVE_RETAINED_E};
+use super::super::persist::direct_move::{
+    DirectMoveRecord, DirectMoveSourceAuthority, MOVE_CURRENT, MOVE_RETAINED_E,
+};
 use super::super::persist::direct_move_graph::{self, DirectMoveGraphSource};
 use crate::runtime::vm::block_region::ValidatedControlBundle;
 
@@ -312,7 +314,7 @@ impl TransactionState {
             ))
         })?;
         let mut sources = Vec::new();
-        let mut origins = Vec::new();
+        let mut authorities = Vec::new();
         let mut roles = Vec::new();
         let mut copy_context = reader.capture_copy_context()?;
         let mut after = None;
@@ -330,10 +332,22 @@ impl TransactionState {
                 .moves()
                 .map(|w| w.record())
                 .find(|c| same_physical_record(extent, c.replacement));
-            let (reference, origin, kind) = if let Some(c) = ordinary {
-                (c.replacement, c.origin, c.kind)
+            let (reference, authority, kind) = if let Some(c) = ordinary {
+                (
+                    c.replacement,
+                    DirectMoveSourceAuthority::Ordinary(c.origin),
+                    c.kind,
+                )
             } else if let Some(c) = moving {
-                (c.replacement, c.origin, c.kind)
+                (
+                    c.replacement,
+                    DirectMoveSourceAuthority::Ordinary(
+                        c.authority
+                            .ordinary()
+                            .context("current moving source lacks ordinary authority")?,
+                    ),
+                    c.kind,
+                )
             } else {
                 let proof = self.durable_log.describe_gc_object_source(
                     super::super::PersistentRecoveredRecordLocation {
@@ -355,13 +369,13 @@ impl TransactionState {
                     _ => bail!("moving current source is not an object"),
                 };
                 let origin = copy_context.prepare_source(proof, kind)?.origin;
-                (proof, origin, kind)
+                (proof, DirectMoveSourceAuthority::Ordinary(origin), kind)
             };
             let record = reader.with_region_view(0, |view| {
                 read_gc_object_ref_in_view(view, view.storage_incarnation()?, reference, false)
             })?;
             sources.push(DirectMoveGraphSource { reference, record });
-            origins.push((origin, kind));
+            authorities.push((authority, kind));
             roles.push(MOVE_CURRENT);
             after = Some(id);
         }
@@ -382,16 +396,28 @@ impl TransactionState {
                 })?;
                 let kind =
                     crate::runtime::vm::TxDataRecordHeader::from_bytes(&record[..24])?.kind as u32;
-                let origin = if let Some(w) = selected
-                    .moves()
-                    .find(|w| w.record().replacement == reference)
-                {
-                    w.record().origin
+                let selected_source = selected
+                    .chain_members()
+                    .any(|m| same_physical_record(m.reference, reference))
+                    || selected
+                        .moves()
+                        .any(|w| same_physical_record(w.record().replacement, reference))
+                    || selected
+                        .copies()
+                        .any(|w| same_physical_record(w.certificate().replacement, reference));
+                let authority = if selected_source {
+                    // Fresh authority always comes from THIS selected exact
+                    // destination member, never the prior move's source field.
+                    DirectMoveSourceAuthority::selected_committed_member(
+                        &selected, reference, kind, &record,
+                    )?
                 } else {
-                    copy_context.prepare_source(reference, kind)?.origin
+                    DirectMoveSourceAuthority::Ordinary(
+                        copy_context.prepare_source(reference, kind)?.origin,
+                    )
                 };
                 sources.push(DirectMoveGraphSource { reference, record });
-                origins.push((origin, kind));
+                authorities.push((authority, kind));
                 roles.push(MOVE_RETAINED_E);
             }
         }
@@ -490,15 +516,15 @@ impl TransactionState {
             .iter()
             .zip(&graph.replacements)
             .zip(&graph.semantic_digests)
-            .zip(origins)
+            .zip(authorities)
             .zip(roles)
             .map(
-                |((((source, &replacement), &semantic_digest), (origin, kind)), roles)| {
+                |((((source, &replacement), &semantic_digest), (authority, kind)), roles)| {
                     DirectMoveRecord {
                         epoch,
                         kind,
                         roles,
-                        origin,
+                        authority,
                         expected: source.reference,
                         replacement,
                         semantic_digest,
