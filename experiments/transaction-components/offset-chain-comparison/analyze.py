@@ -3,6 +3,7 @@
 import argparse
 import csv
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import statistics
@@ -44,10 +45,22 @@ def analyze(campaign, output):
     require(not output.exists(), 'use a fresh report directory')
     completion = json.loads((campaign / 'completion.json').read_text())
     plan = json.loads((campaign / 'plan.json').read_text())
+    host = json.loads((campaign / 'host.json').read_text())
+    build_path = Path(host['build_path'])
+    require(sha(build_path) == host['build_sha256'] == completion['build_sha256'], 'build manifest changed')
+    build = json.loads(build_path.read_text())
+    artifacts = {(a['label'], a['visibility']): a for a in build['artifacts']}
+    for artifact in artifacts.values():
+        require(sha(Path(artifact['binary'])) == artifact['binary_sha256'], 'binary changed')
+    validator = Path(__file__).with_name('compare.py')
+    require(sha(validator) == host['runner_sha256'], 'native validator differs from campaign runner')
+    spec = importlib.util.spec_from_file_location('offset_compare_validator', validator)
+    contracts = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(contracts)
     require(completion['status'] == 'all-native-processes-passed', 'campaign is incomplete')
     require(completion['plan_sha256'] == sha(campaign / 'plan.json'), 'plan hash changed')
     require(len(plan['cases']) == completion['cases'], 'case count changed')
-    grouped, sources = {}, {}
+    grouped, sources, wasm_identities = {}, {}, set()
     for case in plan['cases']:
         folder = campaign / 'cases' / case['id']
         receipt = json.loads((folder / 'receipt.json').read_text())
@@ -56,11 +69,23 @@ def analyze(campaign, output):
         require(sha(raw) == receipt['stdout_sha256'], 'stdout hash changed')
         require(sha(folder / 'stderr.log') == receipt['stderr_sha256'], 'stderr hash changed')
         sources[case['id']] = dict(receipt_sha256=sha(folder / 'receipt.json'), stdout_sha256=sha(raw))
-        metrics = numeric(json.loads(raw.read_text()))
+        value = json.loads(raw.read_text())
+        components = value['build']['compiled_components']
+        require('concurrency_control: LockBased' in components and 'addressing: PersistentOffset' in components,
+                'wrong runtime components')
+        visibility = 'Mvcc' if case['visibility'] == 'mvcc' else 'SingleVersion'
+        require('visibility: ' + visibility in components, 'wrong runtime visibility')
+        wasm_identities.add((value['fixture']['wat_fnv1a64'], value['fixture']['wat_bytes']))
+        contracts.validate_native(value, case, campaign / 'stores' / case['id'],
+                                  plan['reads'], plan['repeat_reads'], plan['log_blocks'])
+        expected_artifact = artifacts[(case['label'], case['visibility'])]
+        require(receipt['binary_sha256'] == expected_artifact['binary_sha256'], 'wrong case binary binding')
+        metrics = numeric(value)
         key = (case['visibility'], case['parents'], case['updates'])
         trial = grouped.setdefault(key, {}).setdefault(case['repetition'], {})
         require(case['label'] not in trial, 'duplicate trial')
         trial[case['label']] = metrics
+    require(len(wasm_identities) == 1, 'guest program differs between cases')
     rows, pairs = [], []
     for key, trials in sorted(grouped.items()):
         require(len(trials) == plan['repetitions'], 'missing repetitions')

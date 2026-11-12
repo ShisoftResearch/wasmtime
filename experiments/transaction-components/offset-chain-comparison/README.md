@@ -171,3 +171,36 @@ identity, exact commit count and latency counts before increasing matrix size.
 Keep repetitions, order, CPU pinning and noise recording in parent orchestration.
 Do not interpret this harness's finite history parameter or its local file
 backend as an analytical performance claim.
+## Recorded local comparison
+
+The parent built and ran the common harness against both pinned runtime revisions.
+The [completed report](../../../docs/shisoft/offset-chain-performance-2026-11-12/REPORT.md)
+contains all 144 selected observations and their interpretation. The measured
+recipe uses six paired repetitions of each visibility/workload combination,
+512 log blocks, 100 separate read transactions per path, and 2,000 repeated reads
+per path inside a transaction. Automatic GC is disabled; explicit RetainedGraph
+collection and warm-cache reopening are measured separately.
+
+The workload pairs are `1:1,1:64,128:1,128:64,1024:1,1024:8`, meaning
+`parents:committed-updates`. A first 64-block attempt exhausted capacity; its raw
+failure is retained separately and contributes no selected samples.
+
+From a checkout containing this package, use a fresh baseline worktree and fresh
+evidence paths for a new build. Both trees need the matching sibling
+`wasm-tools-transaction` checkout named by the build receipt.
+
+```sh
+python3 compare.py build --old-root /path/to/fresh/eager-worktree \
+  --new-root /path/to/this/candidate-worktree \
+  --output /path/to/new/build --target-dir /path/to/cargo-target
+python3 compare.py run --build /path/to/new/build/build.json \
+  --output /path/to/new/campaign --cpu 14 --log-blocks 512 \
+  --workloads 1:1,1:64,128:1,128:64,1024:1,1024:8 \
+  --reads 100 --repeat-reads 2000 --repetitions 6
+python3 report.py --campaign /path/to/new/campaign --output /path/to/new/report
+```
+
+Run the build command from this package's candidate checkout so the source driver
+and `--new-root` agree. Choose an available CPU consistently for both variants.
+The report generator requires Matplotlib; numerical verification and CSV
+generation in `analyze.py` use the Python standard library.

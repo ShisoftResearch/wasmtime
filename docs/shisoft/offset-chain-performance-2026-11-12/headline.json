@@ -1,0 +1,230 @@
+[
+  {
+    "visibility": "single",
+    "parents": 1,
+    "commits": 1,
+    "old_ms_per_update": 17.041464,
+    "chain_ms_per_update": 13.1379985,
+    "write_speedup": {
+      "median": 1.2948764594338789,
+      "min": 1.0042977154258714,
+      "max": 1.3152158842601258
+    },
+    "old_us_per_alias_read": 19.712377,
+    "chain_us_per_alias_read": 35.26526575,
+    "read_slowdown": {
+      "median": 1.9413211091594316,
+      "min": 1.527594990428176,
+      "max": 1.9816922938878254
+    }
+  },
+  {
+    "visibility": "single",
+    "parents": 1,
+    "commits": 64,
+    "old_ms_per_update": 17.7981451796875,
+    "chain_ms_per_update": 13.7784480546875,
+    "write_speedup": {
+      "median": 1.2774411142866868,
+      "min": 1.2611490288665,
+      "max": 1.3294622685232704
+    },
+    "old_us_per_alias_read": 19.338047,
+    "chain_us_per_alias_read": 227.43711175,
+    "read_slowdown": {
+      "median": 12.021546441902998,
+      "min": 11.283501650767251,
+      "max": 13.566407679340786
+    }
+  },
+  {
+    "visibility": "single",
+    "parents": 128,
+    "commits": 1,
+    "old_ms_per_update": 130.8760515,
+    "chain_ms_per_update": 13.165998,
+    "write_speedup": {
+      "median": 9.73281871717931,
+      "min": 7.122472895998514,
+      "max": 10.725260606354448
+    },
+    "old_us_per_alias_read": 18.20321425,
+    "chain_us_per_alias_read": 34.402466,
+    "read_slowdown": {
+      "median": 1.957646593526034,
+      "min": 1.7341763223781472,
+      "max": 2.1062774369001325
+    }
+  },
+  {
+    "visibility": "single",
+    "parents": 128,
+    "commits": 64,
+    "old_ms_per_update": 135.2394203203125,
+    "chain_ms_per_update": 14.046559828125,
+    "write_speedup": {
+      "median": 9.727592697092451,
+      "min": 9.084673680534541,
+      "max": 9.858577313615113
+    },
+    "old_us_per_alias_read": 18.45690675,
+    "chain_us_per_alias_read": 206.107417,
+    "read_slowdown": {
+      "median": 11.259486091441898,
+      "min": 11.033722282497248,
+      "max": 11.713910765043423
+    }
+  },
+  {
+    "visibility": "single",
+    "parents": 1024,
+    "commits": 1,
+    "old_ms_per_update": 1519.380707,
+    "chain_ms_per_update": 14.354514,
+    "write_speedup": {
+      "median": 105.84808565116222,
+      "min": 92.2150002567696,
+      "max": 123.1291124485238
+    },
+    "old_us_per_alias_read": 19.411062,
+    "chain_us_per_alias_read": 39.168847,
+    "read_slowdown": {
+      "median": 1.9019135413016035,
+      "min": 1.6975226923133295,
+      "max": 2.2789228584470607
+    }
+  },
+  {
+    "visibility": "single",
+    "parents": 1024,
+    "commits": 8,
+    "old_ms_per_update": 1524.9428669375,
+    "chain_ms_per_update": 13.84754325,
+    "write_speedup": {
+      "median": 111.28010391189272,
+      "min": 98.82464159690191,
+      "max": 113.05383376723077
+    },
+    "old_us_per_alias_read": 19.484777,
+    "chain_us_per_alias_read": 52.8484575,
+    "read_slowdown": {
+      "median": 2.9011438771236016,
+      "min": 2.4042859276118524,
+      "max": 3.071619911762836
+    }
+  },
+  {
+    "visibility": "mvcc",
+    "parents": 1,
+    "commits": 1,
+    "old_ms_per_update": 17.065744,
+    "chain_ms_per_update": 14.139368,
+    "write_speedup": {
+      "median": 1.197362819289415,
+      "min": 1.0968711855168152,
+      "max": 1.3088801240058026
+    },
+    "old_us_per_alias_read": 22.4140555,
+    "chain_us_per_alias_read": 41.2122095,
+    "read_slowdown": {
+      "median": 1.849672582204103,
+      "min": 1.7500882806826965,
+      "max": 1.884597030205586
+    }
+  },
+  {
+    "visibility": "mvcc",
+    "parents": 1,
+    "commits": 64,
+    "old_ms_per_update": 17.5671208359375,
+    "chain_ms_per_update": 13.5879754296875,
+    "write_speedup": {
+      "median": 1.2844680964561648,
+      "min": 1.2422899786129598,
+      "max": 1.3289457881741773
+    },
+    "old_us_per_alias_read": 21.09687225,
+    "chain_us_per_alias_read": 215.566024,
+    "read_slowdown": {
+      "median": 10.23306341552856,
+      "min": 9.665174166958689,
+      "max": 10.549613232881974
+    }
+  },
+  {
+    "visibility": "mvcc",
+    "parents": 128,
+    "commits": 1,
+    "old_ms_per_update": 132.5674065,
+    "chain_ms_per_update": 13.525063,
+    "write_speedup": {
+      "median": 9.600194992927115,
+      "min": 7.6224450287935595,
+      "max": 10.397508761438496
+    },
+    "old_us_per_alias_read": 23.144553,
+    "chain_us_per_alias_read": 39.11627925,
+    "read_slowdown": {
+      "median": 1.812555996196009,
+      "min": 1.5306208122727862,
+      "max": 1.8777273354348052
+    }
+  },
+  {
+    "visibility": "mvcc",
+    "parents": 128,
+    "commits": 64,
+    "old_ms_per_update": 135.24329546875,
+    "chain_ms_per_update": 13.68859740625,
+    "write_speedup": {
+      "median": 9.8545782856216,
+      "min": 9.407232037834662,
+      "max": 10.01160224652152
+    },
+    "old_us_per_alias_read": 22.4418605,
+    "chain_us_per_alias_read": 224.975781,
+    "read_slowdown": {
+      "median": 10.424627788492366,
+      "min": 8.594345323580512,
+      "max": 11.050059611466482
+    }
+  },
+  {
+    "visibility": "mvcc",
+    "parents": 1024,
+    "commits": 1,
+    "old_ms_per_update": 1515.0648965,
+    "chain_ms_per_update": 14.0166035,
+    "write_speedup": {
+      "median": 108.95039077640396,
+      "min": 106.51938093996343,
+      "max": 115.71702724077653
+    },
+    "old_us_per_alias_read": 22.18912775,
+    "chain_us_per_alias_read": 39.9106045,
+    "read_slowdown": {
+      "median": 1.7986487660794361,
+      "min": 1.7329202626759326,
+      "max": 1.8620636627076383
+    }
+  },
+  {
+    "visibility": "mvcc",
+    "parents": 1024,
+    "commits": 8,
+    "old_ms_per_update": 1534.6855274375,
+    "chain_ms_per_update": 13.3612456875,
+    "write_speedup": {
+      "median": 114.86060148613723,
+      "min": 108.61472793760649,
+      "max": 118.81093367472484
+    },
+    "old_us_per_alias_read": 21.39909525,
+    "chain_us_per_alias_read": 55.86947325,
+    "read_slowdown": {
+      "median": 2.728103361516588,
+      "min": 2.3594288329880833,
+      "max": 2.873057440465125
+    }
+  }
+]

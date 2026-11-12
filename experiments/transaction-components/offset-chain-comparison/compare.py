@@ -134,9 +134,12 @@ def run(args):
     for a in artifacts.values():
         require(sha(a['binary']) == a['binary_sha256'], 'benchmark binary changed')
     require(args.cpu in os.sched_getaffinity(0), 'requested CPU is unavailable')
+    workloads = ([tuple(map(int, pair.split(':'))) for pair in args.workloads.split(',')]
+                 if args.workloads else [(p, u) for p in map(int, args.parents.split(','))
+                                        for u in map(int, args.updates.split(','))])
+    require(all(len(pair) == 2 and pair[0] > 0 and pair[1] > 0 for pair in workloads), 'invalid workloads')
     groups = [(visibility, parents, updates) for visibility in ('single', 'mvcc')
-              for parents in map(int, args.parents.split(','))
-              for updates in map(int, args.updates.split(','))]
+              for parents, updates in workloads]
     random.Random(20261112).shuffle(groups)
     plan = []
     for repetition in range(1, args.repetitions + 1):
@@ -147,11 +150,12 @@ def run(args):
                 plan.append(dict(id=case, visibility=visibility, parents=parents,
                                  updates=updates, repetition=repetition, label=label))
     save(output / 'plan.json', dict(schema_version=1, cases=plan, reads=args.reads,
+          repeat_reads=args.repeat_reads, log_blocks=args.log_blocks, padding_fields=1,
           cpu=args.cpu, repetitions=args.repetitions, seed=20261112,
           scope=args.scope, order='alternating AB/BA pairs within shuffled configuration rounds'))
     save(output / 'host.json', dict(platform=platform.platform(), cpuinfo=Path('/proc/cpuinfo').read_text(),
          affinity=sorted(os.sched_getaffinity(0)), load_before=Path('/proc/loadavg').read_text(),
-         cpu_stat_before=Path('/proc/stat').read_text(), build_sha256=sha(build_path),
+         cpu_stat_before=Path('/proc/stat').read_text(), build_sha256=sha(build_path), build_path=str(build_path),
          runner_sha256=sha(Path(__file__)), rustc=built['rustc'],
          filesystem=capture(['findmnt', '-J', '-T', str(output)])))
     for case in plan:
@@ -164,6 +168,7 @@ def run(args):
                    '--data-dir', str(data), '--parents', str(case['parents']),
                    '--updates', str(case['updates']), '--reads', str(args.reads),
                    '--repeat-reads', str(args.repeat_reads), '--padding-fields', '1',
+                   '--log-blocks', str(args.log_blocks),
                    '--phase', 'all', '--label', case['label'],
                    '--trial', str(case['repetition'])]
         save(folder / 'started.json', dict(case=case, command=command,
@@ -179,7 +184,7 @@ def run(args):
         require(result.returncode == 0, 'native case failed: ' + str(folder))
         raw = json.loads((folder / 'stdout.json').read_text())
         require(isinstance(raw, dict), 'invalid native output')
-        validate_native(raw, case, data, args.reads, args.repeat_reads)
+        validate_native(raw, case, data, args.reads, args.repeat_reads, args.log_blocks)
         save(folder / 'validated.json', dict(status='native-contract-passed', case=case,
              stdout_sha256=receipt['stdout_sha256'], validator_sha256=sha(Path(__file__))))
         print(case['id'] + ' passed', flush=True)
@@ -188,14 +193,14 @@ def run(args):
          load_after=Path('/proc/loadavg').read_text()))
 
 
-def validate_native(raw, case, data, reads, repeats):
+def validate_native(raw, case, data, reads, repeats, log_blocks=64):
     require(raw.get('schema') == 'offset-chain-comparison-v1' and raw.get('ok') is True,
             'native result schema or correctness failure')
     require(raw['build']['mvcc'] == (case['visibility'] == 'mvcc'), 'wrong visibility binary')
     require(raw['build']['debug_assertions'] is False, 'benchmark is not a release build')
     expected_args = dict(parents=case['parents'], updates=case['updates'], reads=reads,
                          repeat_reads=repeats, trial=case['repetition'], phase='all',
-                         data_dir=str(data), padding_fields=1, label=case['label'])
+                         data_dir=str(data), padding_fields=1, label=case['label'], log_blocks=log_blocks)
     require(all(raw['args'].get(k) == v for k, v in expected_args.items()), 'native workload changed')
     expected_value = 7 + case['updates']
     require(raw['fixture']['expected_final_value'] == expected_value, 'wrong fixture oracle')
@@ -228,8 +233,10 @@ def main():
     parser.add_argument('--cpu', type=int, default=14)
     parser.add_argument('--parents', default='1,128,1024')
     parser.add_argument('--updates', default='1,64')
+    parser.add_argument('--workloads', help='explicit parent:updates pairs, replacing the product')
     parser.add_argument('--reads', type=int, default=100)
     parser.add_argument('--repeat-reads', type=int, default=10000)
+    parser.add_argument('--log-blocks', type=int, default=512)
     parser.add_argument('--repetitions', type=int, default=6)
     parser.add_argument('--scope', default='measured-local-nvme')
     parser.add_argument('--jobs', type=int, default=4)

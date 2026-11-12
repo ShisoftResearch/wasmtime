@@ -1,0 +1,20 @@
+{
+  "status": "all-144-native-observations-and-contracts-verified",
+  "baseline_runtime": "19e61eb2c9e9755090fd7dffa9d116f437dd069f",
+  "candidate_runtime": "75394fa3c1d69b50834d0f3b9425f2e1c538652a",
+  "build_sha256": "1b0d2399d02080be0ce69b28ba5e667a48dfc38db842096366a145ed9a3b109e",
+  "runner_v2_sha256": "c77f0d84b93d48f1be27d87548db8a32861feaeb15f2950818220391b9a88b5d",
+  "predecessor_runner_reconstructed_and_verified": true,
+  "production_diff_after_build": "",
+  "validator_negative_controls": [
+    "wrong visibility rejected",
+    "false graph oracle rejected",
+    "incomplete GC rejected",
+    "wrong update count rejected",
+    "changed capacity rejected"
+  ],
+  "selected_cases": 144,
+  "excluded_v1_passes": 6,
+  "excluded_v1_failures": 1,
+  "scope": "local ext4 NVMe; quiescent nonmoving RetainedGraph; current-snapshot reads, single writer; no Optane claim"
+}
