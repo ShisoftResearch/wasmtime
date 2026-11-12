@@ -1,0 +1,114 @@
+{
+  "inputs": {
+    "CutBoundary.tla": "91faa230c3c2474d086353816502cca45afa1042dd6ecf5988caebf8cef30c25",
+    "run.py": "713a7a31e0c48d9d6e079f4683c0e748ff8294a9420c8a16b55793a49d72dead",
+    "cfg/mutant-covered-is-aborted.cfg": "cbd96c7a5c736db31205e872b195c2a4ab4f10b99afb95103d1beef25165bdfa",
+    "cfg/mutant-id-only-root.cfg": "1d7c65aa11f36cd65a38490491c8ed75f71d4fc7e656f2256bc77d34fbdb7b56",
+    "cfg/mutant-strict-greater.cfg": "cd4ce91630b1b128c2acd34c5d84b0ea7217286dadea75d05caafcabf60fd373",
+    "cfg/safe.cfg": "d8ee01d5d3a66debda45bf5a4f6c8739bcb0f70cddaa449fd0c01f629193adf1",
+    "cfg/witness-boundary-committed.cfg": "83a8af5e703b9862366f80aa84ae17bc23537093ca13b901d40745e8a8873eda",
+    "cfg/witness-boundary-orphan-admitted.cfg": "dda4809538e0a906c2b918e5d908ed6f35d0566377111b26157a78913ef19826",
+    "cfg/witness-covered-body-omitted.cfg": "325f858f601951eda425e35b7f1a6acbe7d967cafb0e84b75b7ef7fa0329f59f",
+    "cfg/witness-covered-root-rejected.cfg": "80996204ae6b226771fbcb858cc3afd4568b7fcc48bdb43951e9da6666bcf187"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "runs": [
+    {
+      "case": "mutant-covered-is-aborted",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/mutant-covered-is-aborted.cfg -metadir mutant-covered-is-aborted.states CutBoundary.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/chain-member-cut-boundary",
+      "exit": 12,
+      "expected_invariant": "BoundaryCorrect",
+      "matched": true,
+      "generated": 181,
+      "distinct": 181,
+      "queue": 179,
+      "log_sha256": "972f1096c747d2ca3e79d61122df820f42fc83c3fd555772b2f4e256ce4a8d5f"
+    },
+    {
+      "case": "mutant-id-only-root",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/mutant-id-only-root.cfg -metadir mutant-id-only-root.states CutBoundary.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/chain-member-cut-boundary",
+      "exit": 12,
+      "expected_invariant": "RootClosure",
+      "matched": true,
+      "generated": 361,
+      "distinct": 361,
+      "queue": 179,
+      "log_sha256": "e21afbb7ee8a2dd50b21aba0b2b80bfeca731422f93d98f123f4cd08474aace3"
+    },
+    {
+      "case": "mutant-strict-greater",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/mutant-strict-greater.cfg -metadir mutant-strict-greater.states CutBoundary.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/chain-member-cut-boundary",
+      "exit": 12,
+      "expected_invariant": "BoundaryCorrect",
+      "matched": true,
+      "generated": 193,
+      "distinct": 193,
+      "queue": 179,
+      "log_sha256": "3f3cfd09a5674edd8362e5c8b6d5f38711db1d0a18f4b05966a11a9624061e99"
+    },
+    {
+      "case": "safe",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/safe.cfg -metadir safe.states CutBoundary.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/chain-member-cut-boundary",
+      "exit": 0,
+      "expected_invariant": null,
+      "matched": true,
+      "generated": 540,
+      "distinct": 540,
+      "queue": 0,
+      "log_sha256": "1f92592f7fdf02a014bd9e3ae57283ccd2ecfd35313fc079fd549be829ba01de"
+    },
+    {
+      "case": "witness-boundary-committed",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/witness-boundary-committed.cfg -metadir witness-boundary-committed.states CutBoundary.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/chain-member-cut-boundary",
+      "exit": 12,
+      "expected_invariant": "WitnessAbsent",
+      "matched": true,
+      "generated": 382,
+      "distinct": 382,
+      "queue": 179,
+      "log_sha256": "c7458a529cd1bde7b943bceb5c3173820e260914a0ed4c7467ae16016e7d163b"
+    },
+    {
+      "case": "witness-boundary-orphan-admitted",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/witness-boundary-orphan-admitted.cfg -metadir witness-boundary-orphan-admitted.states CutBoundary.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/chain-member-cut-boundary",
+      "exit": 12,
+      "expected_invariant": "WitnessAbsent",
+      "matched": true,
+      "generated": 376,
+      "distinct": 376,
+      "queue": 179,
+      "log_sha256": "05201c9efd042c1c9b183bf55ce56136ac34cbc2af62b4a8ef7b26f711af8c4a"
+    },
+    {
+      "case": "witness-covered-body-omitted",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/witness-covered-body-omitted.cfg -metadir witness-covered-body-omitted.states CutBoundary.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/chain-member-cut-boundary",
+      "exit": 12,
+      "expected_invariant": "WitnessAbsent",
+      "matched": true,
+      "generated": 364,
+      "distinct": 364,
+      "queue": 179,
+      "log_sha256": "d9df8ae0ebc803b8bb00cd666ad8a8b6c0f6c5eef264ed82c062f6d29a8dea59"
+    },
+    {
+      "case": "witness-covered-root-rejected",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/witness-covered-root-rejected.cfg -metadir witness-covered-root-rejected.states CutBoundary.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/chain-member-cut-boundary",
+      "exit": 12,
+      "expected_invariant": "WitnessAbsent",
+      "matched": true,
+      "generated": 361,
+      "distinct": 361,
+      "queue": 179,
+      "log_sha256": "359ff2635eafa3ec26a044716d07521ff118d563a381e06d7837c3d8f25a0469"
+    }
+  ],
+  "all_matched": true
+}

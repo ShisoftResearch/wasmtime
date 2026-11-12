@@ -1,0 +1,8 @@
+{
+  "purpose": "Read-only native WIP snapshot, not TLC inputs",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/persist/direct_chain_recovery.rs": "f42a8d547bd5ae808cc7254a804a3a8126b32c7b4122e7f468e893b777c142bc",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "69e5ba1022ad1a8f001fb71c06db6f64db4223a98ce071f57d9db9556358d78a",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control/endpoints.rs": "3d1642e3a746e3fc6d8214bc1e21f43ee2616e64aeca4db7be190c304fc1711f"
+  }
+}
