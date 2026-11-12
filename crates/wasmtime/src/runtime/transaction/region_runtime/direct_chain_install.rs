@@ -75,6 +75,7 @@ impl TransactionRegionRuntime {
                 .into_iter()
                 .map(|(key, (outcome, _, _, members))| (key, outcome, members)),
         )?;
+        #[cfg(feature = "transaction-gc-offset-moving")]
         if selected
             .moving_epoch()
             .is_some_and(|epoch| epoch.normalized)
@@ -82,16 +83,16 @@ impl TransactionRegionRuntime {
             // Normalization already certified replacement physical bodies and
             // allocated fresh zero hint cells. A suffix cannot be rebound to
             // those copies merely because its logical identity matches.
-            self.direct_chain()
+            return self
+                .direct_chain()
                 .prepare_normalized_checkpoint(prepared, |key| {
                     checkpoint_covers_publication(selected, key)
-                })
-        } else {
-            self.direct_chain()
-                .preserve_uncovered_checkpoint_members(prepared, |key| {
-                    checkpoint_covers_publication(selected, key)
-                })
+                });
         }
+        self.direct_chain()
+            .preserve_uncovered_checkpoint_members(prepared, |key| {
+                checkpoint_covers_publication(selected, key)
+            })
     }
 
     pub(crate) fn install_recovered_direct_chain_staging(
