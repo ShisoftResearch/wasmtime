@@ -141,3 +141,38 @@ blocks rather than assuming that 2,048 value slots span a block.
 Changing this fixture invalidates the first benchmark-build freeze even though
 no production code changed. Keep that attempt and rerun the guarded builder and
 all native qualification against the corrected committed source.
+
+## Qualified outcome
+
+Corrected frozen source `cda1f346c3` passed all eight native profiles: **10,150
+passed, zero failed**, with the same 98 existing ignored cases. The guarded
+second benchmark build produced six common-harness binaries. All **324** matched
+benchmark processes passed their graph, identity, checksum, completed-GC and
+reopen contracts. No production edits followed qualification.
+
+Repeated-alias duration group medians improved 76.6–77.9% against the already
+shortened offset baseline, across both visibility modes and all nine workloads.
+Zero-update current-child controls improved 74.1–76.0%; object-table addressing
+remains faster. At 128 parents/64 updates, MVCC repeated alias iterations went
+from 41.086 to 9.280 µs; table mode measured 1.580 µs. These are complete native
+guest-loop costs, not isolated loads or claims about Optane.
+
+Matched update-duration medians stayed within roughly -2.4% to +2.2% of baseline,
+with wide spreads. Separate common-harness self profiles had no lost samples.
+Mapped-GC read/metadata routines fell from 23.65% to 0.21% of self samples;
+malloc/free fell from 9.46% to 1.54%. Source-lease acquisition is now 15.42% of a
+much smaller run; its higher share does not establish a higher absolute cost.
+The strict GC source path remains unchanged.
+
+The [performance summary](offset-read-fastpath-performance-2026-11-12/SUMMARY.md)
+links full tables, plots, exact source/binary bindings and the self-contained
+small-evidence archive. Large binary, Store and perf artifacts stay in the cache;
+binary/perf hashes are retained with the report. The archive also retains early
+fixture failures and the discarded build freeze, separating them from the final
+passing qualification.
+
+Astra's final read-only review independently recomputed the duration comparisons,
+verified all 324 case evidence hashes and qualification totals, and approved the
+report's mapped-payload explanation and self-profile caveats without blockers.
+The final compressed archive is verified independently against each member's
+length and SHA-256; the report bundle binds the remaining generated outputs.

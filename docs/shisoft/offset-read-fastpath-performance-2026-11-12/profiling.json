@@ -1,0 +1,824 @@
+{
+  "baseline-offset": {
+    "groups": {
+      "Mapped GC read/block-metadata routines": 23.65,
+      "Mapped-slice callback": 16.5,
+      "malloc/free": 9.46,
+      "Source-lease acquisition": 3.94
+    },
+    "receipt": {
+      "command": [
+        "perf",
+        "record",
+        "-q",
+        "-F",
+        "199",
+        "--call-graph",
+        "dwarf,8192",
+        "-o",
+        "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/profile-common-baseline-offset-v2/perf.data",
+        "--",
+        "taskset",
+        "-c",
+        "14",
+        "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/build-v2/bin/baseline-offset-mvcc",
+        "--data-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/profile-common-baseline-offset-v2/store",
+        "--parents",
+        "128",
+        "--updates",
+        "1",
+        "--reads",
+        "100",
+        "--repeat-reads",
+        "100000",
+        "--trial",
+        "1",
+        "--phase",
+        "all",
+        "--log-blocks",
+        "512",
+        "--padding-fields",
+        "1",
+        "--label",
+        "baseline-offset"
+      ],
+      "report_command": [
+        "perf",
+        "report",
+        "--stdio",
+        "--no-children",
+        "-g",
+        "none",
+        "--percent-limit",
+        "0.1",
+        "--sort",
+        "symbol",
+        "-i",
+        "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/profile-common-baseline-offset-v2/perf.data"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 13.849736962467432,
+      "binary_sha256": "f7c2164bdb2f76d90451b086af82acb84f7ee8199e9427373b9a009c07d5583f",
+      "build_sha256": "ee21a41f28f707a588efabf8bbd4e7cdd5b76c0d6e3358a7f07b027715048fc2",
+      "perf_data_sha256": "e99986297c9e615d1cb8bcf7c283fc24f96574d3f2c3a58a1808ea6e9f59ee5b",
+      "stdout_sha256": "9f6a5854710cb4e41a764d01884ede8033c0797aafbf1e87fc030b3a3f25a19f",
+      "report_sha256": "6f7552635ce84adea854fd9e84df2ff4da39f841737656282bcb0bfffc345db7",
+      "perf_version": "perf version 7.0.14",
+      "correctness": "native-contract-passed",
+      "lost_samples": 0,
+      "symbols": [
+        {
+          "self_percent": 16.5,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMapping>::with_mapped_slice"
+        },
+        {
+          "self_percent": 9.05,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::MappedGcReadBackend as wasmtime::runtime::vm::memory::tmemory::block_region::BlockRegionBackend>::read::{closure#0}"
+        },
+        {
+          "self_percent": 7.54,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::MappedGcReadBackend as wasmtime::runtime::vm::memory::tmemory::block_region::BlockRegionBackend>::block_meta"
+        },
+        {
+          "self_percent": 7.06,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::MappedGcReadBackend as wasmtime::runtime::vm::memory::tmemory::block_region::BlockRegionBackend>::read"
+        },
+        {
+          "self_percent": 6.85,
+          "symbol": "cfree@GLIBC_2.2.5"
+        },
+        {
+          "self_percent": 3.94,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::source_leases::SourceLeaseRegistry>::acquire"
+        },
+        {
+          "self_percent": 3.63,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::PinnedPersistentRecord>::validate_extent"
+        },
+        {
+          "self_percent": 3.5,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::PinnedPersistentRecord>::read_absolute"
+        },
+        {
+          "self_percent": 3.08,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::BlockRegionBackendView>::storage_incarnation"
+        },
+        {
+          "self_percent": 2.78,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::durable_log::BlockMeta>::from_bytes::<alloc::vec::Vec<u8>>"
+        },
+        {
+          "self_percent": 2.61,
+          "symbol": "malloc"
+        },
+        {
+          "self_percent": 2.05,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::BlockRegionBackendView>::data_chunk_header"
+        },
+        {
+          "self_percent": 1.93,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::DirectAddressSpace>::resolve"
+        },
+        {
+          "self_percent": 1.71,
+          "symbol": "__memmove_avx512_unaligned_erms"
+        },
+        {
+          "self_percent": 1.67,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::execution_owner::StorageExecutionOwner>::validate"
+        },
+        {
+          "self_percent": 1.59,
+          "symbol": "<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Immut, wasmtime::runtime::vm::memory::tmemory::block_region::StorageCoordinationKey, alloc::sync::Weak<wasmtime::runtime::vm::memory::tmemory::block_region::execution_owner::StorageExecutionOwner>, alloc::collections::btree::node::marker::LeafOrInternal>>::search_tree::<wasmtime::runtime::vm::memory::tmemory::block_region::StorageCoordinationKey>"
+        },
+        {
+          "self_percent": 1.58,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::DirectAddressSpace>::validate_binding"
+        },
+        {
+          "self_percent": 1.32,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::BlockRegionBackendView>::valid_data_chunk_header"
+        },
+        {
+          "self_percent": 1.07,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::PinnedPersistentRecord>::read_absolute::{closure#0}"
+        },
+        {
+          "self_percent": 1.06,
+          "symbol": "wasmtime::runtime::vm::memory::tmemory::block_region::execution_owner::owners"
+        },
+        {
+          "self_percent": 0.76,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::DirectAddressSpace>::from_mapped_regions"
+        },
+        {
+          "self_percent": 0.73,
+          "symbol": "__rustc::__rdl_alloc"
+        },
+        {
+          "self_percent": 0.73,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMapping>::len"
+        },
+        {
+          "self_percent": 0.72,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::durable_log::BlockMeta>::validate"
+        },
+        {
+          "self_percent": 0.68,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMapping as wasmtime::runtime::vm::memory::tmemory::block_region::MappedRegionSource>::storage_coordination_key_for_range"
+        },
+        {
+          "self_percent": 0.64,
+          "symbol": "<wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion>>::with_shared_storage_lock_ref::<alloc::vec::Vec<wasmtime::runtime::vm::memory::tmemory::block_region::MappedGcReadBackend>, <wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::gc_reader_regions::{closure#0}>"
+        },
+        {
+          "self_percent": 0.55,
+          "symbol": "__rustc::__rdl_dealloc"
+        },
+        {
+          "self_percent": 0.51,
+          "symbol": "wasmtime::runtime::transaction::state::direct_chain_read::read_selected_direct_request"
+        },
+        {
+          "self_percent": 0.47,
+          "symbol": "wasmtime::runtime::transaction::object_heap::project_object_record"
+        },
+        {
+          "self_percent": 0.43,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion as wasmtime::runtime::transaction::persist::DurableRegionStorage>::storage_incarnation"
+        },
+        {
+          "self_percent": 0.43,
+          "symbol": "<core::option::Option<wasmtime::runtime::vm::memory::tmemory::durable_log::DataChunkHeader> as wasmtime_internal_core::error::context::Context<wasmtime::runtime::vm::memory::tmemory::durable_log::DataChunkHeader, !>>::context::<&str>"
+        },
+        {
+          "self_percent": 0.43,
+          "symbol": "__rustc::__rust_dealloc"
+        },
+        {
+          "self_percent": 0.42,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::persistent_object_directory_entry"
+        },
+        {
+          "self_percent": 0.39,
+          "symbol": "wasmtime::runtime::transaction::persist::direct_chain_format::metadata_from_aux"
+        },
+        {
+          "self_percent": 0.38,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::PinnedPersistentRecord>::version_metadata"
+        },
+        {
+          "self_percent": 0.35,
+          "symbol": "<wasmtime::runtime::transaction::durable_gc::paged::Index>::decode"
+        },
+        {
+          "self_percent": 0.34,
+          "symbol": "crc32fast::specialized::pclmulqdq::calculate"
+        },
+        {
+          "self_percent": 0.34,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::lock_gc_state"
+        },
+        {
+          "self_percent": 0.3,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::StorageCoordinationKey as core::cmp::PartialEq>::eq"
+        },
+        {
+          "self_percent": 0.3,
+          "symbol": "<wasmtime::runtime::transaction::direct_chain::DirectChain>::outcome"
+        },
+        {
+          "self_percent": 0.3,
+          "symbol": "<wasmtime::runtime::transaction::object_heap::ObjectHeap>::record_matches_mapped_source"
+        },
+        {
+          "self_percent": 0.3,
+          "symbol": "wasmtime::runtime::vm::libcalls::transaction_tstruct_get"
+        },
+        {
+          "self_percent": 0.26,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMapping>::read"
+        },
+        {
+          "self_percent": 0.26,
+          "symbol": "<wasmtime::runtime::transaction::state::TransactionState>::object_id_for_transaction_ref_handle"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMapping>::read::{closure#0}"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::state::TransactionState>::current_object_version_for_granule"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::persist::DurableRegionLog<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMemoryBlockRegion> as wasmtime::runtime::transaction::persist::TxDurableLogBackend>::gc_storage_incarnation"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::source_leases::SourceLease as core::ops::drop::Drop>::drop"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<alloc::collections::btree::map::BTreeMap<wasmtime::runtime::transaction::granule::GranuleId, alloc::collections::btree::set_val::SetValZST>>::get::<wasmtime::runtime::transaction::granule::GranuleId>"
+        },
+        {
+          "self_percent": 0.21,
+          "symbol": "<alloc::sync::Arc<wasmtime::runtime::transaction::persist::direct_address::AddressSpace>>::drop_slow"
+        },
+        {
+          "self_percent": 0.21,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::acquire_source_lease"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<core::option::Option<alloc::vec::Vec<(wasmtime::runtime::transaction::persist::gc_control::ControlScope, wasmtime::runtime::vm::memory::tmemory::block_region::append_policy::AppendPolicyRevision)>> as wasmtime_internal_core::error::context::Context<alloc::vec::Vec<(wasmtime::runtime::transaction::persist::gc_control::ControlScope, wasmtime::runtime::vm::memory::tmemory::block_region::append_policy::AppendPolicyRevision)>, !>>::context::<&str>"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::begin_user_transaction_region"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "__rustc::__rust_no_alloc_shim_is_unstable_v2"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::PinnedPersistentRecord>::successor"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<wasmtime::runtime::transaction::direct_chain::DirectChain>::navigation_position"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::persistent_object_directory_version"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "alloc::boxed::box_new_uninit"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<wasmtime::runtime::transaction::state::TransactionState>::acquire_object_read"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<wasmtime::runtime::transaction::granule::GranuleId as core::cmp::Ord>::cmp"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<wasmtime::runtime::transaction::persist::TxDurableLog>::direct_address_space"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<core::option::Option<wasmtime::runtime::transaction::object_heap::TxRecordHandle> as wasmtime_internal_core::error::context::Context<wasmtime::runtime::transaction::object_heap::TxRecordHandle, !>>::context::<&str>"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<wasmtime::runtime::transaction::object_table::ObjectTable>::refresh_persistent_object_from_shared_directory"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::DirectAddressSpace>::resolve_with_cached_identity"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "core::ptr::drop_glue::<wasmtime::runtime::transaction::persist::direct_address::PinnedPersistentRecord>"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::MappedGcReadBackend>::from_view"
+        },
+        {
+          "self_percent": 0.17,
+          "symbol": "<alloc::collections::btree::map::BTreeMap<wasmtime::runtime::transaction::granule::GranuleId, alloc::collections::btree::set_val::SetValZST>>::insert"
+        },
+        {
+          "self_percent": 0.13,
+          "symbol": "wasmtime::runtime::transaction::state::direct_chain_read::project_direct_chain_value"
+        },
+        {
+          "self_percent": 0.13,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::DirectAddressSpace>::tail"
+        },
+        {
+          "self_percent": 0.13,
+          "symbol": "<wasmtime::runtime::transaction::direct_address::DirectRef>::decode"
+        },
+        {
+          "self_percent": 0.13,
+          "symbol": "<wasmtime::runtime::transaction::state::TransactionState>::read_direct_array_len"
+        },
+        {
+          "self_percent": 0.13,
+          "symbol": "__rustc::__rust_alloc"
+        },
+        {
+          "self_percent": 0.13,
+          "symbol": "core::ptr::drop_glue::<wasmtime::runtime::transaction::region_runtime::UserTransactionRegionPermit>"
+        }
+      ],
+      "scope": "one read-heavy whole-process self profile, not isolated field-load attribution"
+    }
+  },
+  "optimized-offset": {
+    "groups": {
+      "Mapped GC read/block-metadata routines": 0.21,
+      "Mapped-slice callback": 12.71,
+      "malloc/free": 1.54,
+      "Source-lease acquisition": 15.42
+    },
+    "receipt": {
+      "command": [
+        "perf",
+        "record",
+        "-q",
+        "-F",
+        "199",
+        "--call-graph",
+        "dwarf,8192",
+        "-o",
+        "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/profile-common-optimized-offset-v2/perf.data",
+        "--",
+        "taskset",
+        "-c",
+        "14",
+        "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/build-v2/bin/optimized-offset-mvcc",
+        "--data-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/profile-common-optimized-offset-v2/store",
+        "--parents",
+        "128",
+        "--updates",
+        "1",
+        "--reads",
+        "100",
+        "--repeat-reads",
+        "100000",
+        "--trial",
+        "1",
+        "--phase",
+        "all",
+        "--log-blocks",
+        "512",
+        "--padding-fields",
+        "1",
+        "--label",
+        "optimized-offset"
+      ],
+      "report_command": [
+        "perf",
+        "report",
+        "--stdio",
+        "--no-children",
+        "-g",
+        "none",
+        "--percent-limit",
+        "0.1",
+        "--sort",
+        "symbol",
+        "-i",
+        "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/profile-common-optimized-offset-v2/perf.data"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 3.5744947409257293,
+      "binary_sha256": "c379096d031e00e58c66005b338ccfdb095ec93362102e23e9489a8bccde28dd",
+      "build_sha256": "ee21a41f28f707a588efabf8bbd4e7cdd5b76c0d6e3358a7f07b027715048fc2",
+      "perf_data_sha256": "3e5a417d34ace733a5db2055175292accae63f8945ede161aff5a508ee352e43",
+      "stdout_sha256": "905d2225f02db93f293b082a4d74f847c06964b1f3745f772c43ce14a8a14337",
+      "report_sha256": "c98c46dec4097592cc45d87b6bb50e3edbb7777315f28a28194d0932bc69a74a",
+      "perf_version": "perf version 7.0.14",
+      "correctness": "native-contract-passed",
+      "lost_samples": 0,
+      "symbols": [
+        {
+          "self_percent": 15.42,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::source_leases::SourceLeaseRegistry>::acquire"
+        },
+        {
+          "self_percent": 12.71,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMapping>::with_mapped_slice"
+        },
+        {
+          "self_percent": 7.31,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserReadScope>::resolve"
+        },
+        {
+          "self_percent": 5.05,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::user_read::ReadSession>::block_meta"
+        },
+        {
+          "self_percent": 4.41,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::user_read::Geometry>::read"
+        },
+        {
+          "self_percent": 3.75,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::user_read::ReadSession>::geometry_for"
+        },
+        {
+          "self_percent": 2.19,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserRecord>::validate_range"
+        },
+        {
+          "self_percent": 2.06,
+          "symbol": "<wasmtime::runtime::transaction::durable_gc::paged::Index>::decode"
+        },
+        {
+          "self_percent": 1.98,
+          "symbol": "<wasmtime::runtime::transaction::state::TransactionState>::acquire_object_read"
+        },
+        {
+          "self_percent": 1.76,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserAddressSpace>::scope"
+        },
+        {
+          "self_percent": 1.32,
+          "symbol": "<wasmtime::runtime::transaction::object_table::ObjectTable>::refresh_persistent_object_from_shared_directory"
+        },
+        {
+          "self_percent": 1.32,
+          "symbol": "<wasmtime::runtime::transaction::state::TransactionState>::read_direct_array_len"
+        },
+        {
+          "self_percent": 1.32,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserRecord>::read_exact::<24>"
+        },
+        {
+          "self_percent": 1.32,
+          "symbol": "wasmtime::runtime::transaction::persist::direct_address::read_bytes::copy_into::{closure#0}"
+        },
+        {
+          "self_percent": 1.31,
+          "symbol": "wasmtime::runtime::vm::memory::tmemory::block_region::validate_direct_region_geometry"
+        },
+        {
+          "self_percent": 1.1,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::durable_log::BlockMeta>::validate"
+        },
+        {
+          "self_percent": 1.09,
+          "symbol": "wasmtime::runtime::transaction::persist::direct_address::read_bytes::copy_exact::<28, <wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserReadScope>::resolve::{closure#0}>"
+        },
+        {
+          "self_percent": 1.07,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::persistent_object_directory_version"
+        },
+        {
+          "self_percent": 0.9,
+          "symbol": "__memmove_avx512_unaligned_erms"
+        },
+        {
+          "self_percent": 0.89,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::source_leases::SourceLeaseRegistry>::lock"
+        },
+        {
+          "self_percent": 0.88,
+          "symbol": "cfree@GLIBC_2.2.5"
+        },
+        {
+          "self_percent": 0.88,
+          "symbol": "wasmtime::runtime::transaction::object_heap::project_object_record"
+        },
+        {
+          "self_percent": 0.88,
+          "symbol": "<wasmtime::runtime::transaction::state::TransactionState>::object_id_for_transaction_ref_handle"
+        },
+        {
+          "self_percent": 0.88,
+          "symbol": "wasmtime::runtime::vm::libcalls::transaction_tglobal_get"
+        },
+        {
+          "self_percent": 0.88,
+          "symbol": "wasmtime::runtime::vm::libcalls::transaction_tarray_get"
+        },
+        {
+          "self_percent": 0.88,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::execution_owner::StorageExecutionOwner>::validate"
+        },
+        {
+          "self_percent": 0.87,
+          "symbol": "<wasmtime::runtime::transaction::object_table::ObjectTable>::granule_id"
+        },
+        {
+          "self_percent": 0.87,
+          "symbol": "wasmtime::runtime::transaction::state::direct_chain_read::read_selected_direct_request"
+        },
+        {
+          "self_percent": 0.86,
+          "symbol": "<alloc::collections::btree::map::BTreeMap<wasmtime::runtime::transaction::granule::GranuleId, alloc::collections::btree::set_val::SetValZST>>::insert"
+        },
+        {
+          "self_percent": 0.66,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::acquire_source_lease"
+        },
+        {
+          "self_percent": 0.66,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserRecord>::read_range_exact::<4>"
+        },
+        {
+          "self_percent": 0.66,
+          "symbol": "<wasmtime::runtime::transaction::object_heap::ObjectHeap>::record_matches_mapped_source"
+        },
+        {
+          "self_percent": 0.66,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserRecord>::read_exact::<32>"
+        },
+        {
+          "self_percent": 0.66,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMapping as wasmtime::runtime::vm::memory::tmemory::block_region::MappedRegionSource>::storage_coordination_key_for_range"
+        },
+        {
+          "self_percent": 0.66,
+          "symbol": "wasmtime::runtime::transaction::state::direct_chain_read::project_direct_chain_value"
+        },
+        {
+          "self_percent": 0.66,
+          "symbol": "wasmtime::runtime::vm::memory::tmemory::block_region::execution_owner::owners"
+        },
+        {
+          "self_percent": 0.66,
+          "symbol": "<wasmtime::runtime::transaction::state::TransactionState>::transaction_ref_handle_for_object_id_avoiding::<wasmtime::runtime::vm::libcalls::transaction_snapshot_raw_from_object_value::{closure#0}>"
+        },
+        {
+          "self_percent": 0.66,
+          "symbol": "malloc"
+        },
+        {
+          "self_percent": 0.66,
+          "symbol": "wasmtime::runtime::transaction::persist::direct_address::decode_direct_value"
+        },
+        {
+          "self_percent": 0.66,
+          "symbol": "<wasmtime::runtime::transaction::persist::TxDurableLog>::direct_user_address_space"
+        },
+        {
+          "self_percent": 0.66,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMapping>::len"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "wasmtime::runtime::vm::libcalls::transaction_tstruct_get"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "<wasmtime::runtime::transaction::state::TransactionState>::read_direct_reference_value"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "wasmtime::runtime::vm::libcalls::transaction_tref_cast_read"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::lock_object_directory"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "wasmtime::runtime::transaction::persist::direct_chain_format::metadata_from_aux"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "core::ptr::drop_glue::<wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserRecord>"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "<wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserRecord>::read_certificate"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "<wasmtime::runtime::transaction::state::TransactionState>::current_object_version_for_granule"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "crc32fast::specialized::pclmulqdq::calculate"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "__rustc::__rdl_alloc_zeroed"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "<wasmtime::runtime::transaction::direct_address::DirectRef>::decode"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "<alloc::collections::btree::map::BTreeMap<wasmtime::runtime::transaction::granule::GranuleId, alloc::collections::btree::set_val::SetValZST>>::get::<wasmtime::runtime::transaction::granule::GranuleId>"
+        },
+        {
+          "self_percent": 0.44,
+          "symbol": "<core::option::Option<wasmtime::runtime::transaction::object_heap::TxRecordHandle> as wasmtime_internal_core::error::context::Context<wasmtime::runtime::transaction::object_heap::TxRecordHandle, !>>::context::<&str>"
+        },
+        {
+          "self_percent": 0.43,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::persistent_object_directory_entry"
+        },
+        {
+          "self_percent": 0.43,
+          "symbol": "wasmtime::runtime::vm::libcalls::flush_pending_tmemory_store"
+        },
+        {
+          "self_percent": 0.42,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::begin_user_transaction_region"
+        },
+        {
+          "self_percent": 0.41,
+          "symbol": "<core::option::Option<wasmtime::runtime::transaction::type_layout::TypeLayoutId> as wasmtime_internal_core::error::context::Context<wasmtime::runtime::transaction::type_layout::TypeLayoutId, !>>::context::<&str>"
+        },
+        {
+          "self_percent": 0.23,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::append_policy::capture::NativeExclusion>::check_unclaimed"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::durable_gc::paged::Reader>::link"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "wasmtime::runtime::vm::libcalls::transaction_tarray_len"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "0x00007c555289e84d"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "wasmtime::runtime::vm::traphandlers::catch_unwind_and_record_trap::<core::result::Result<*mut u8, wasmtime_internal_core::error::error::Error>, <wasmtime::runtime::vm::instance::Instance>::enter_host_from_wasm<core::result::Result<*mut u8, wasmtime_internal_core::error::error::Error>, wasmtime::runtime::vm::libcalls::raw::transaction_tstruct_get::{closure#0}>::{closure#0}>"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "0x00007c555289e57f"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<alloc::collections::btree::map::BTreeMap<wasmtime::runtime::transaction::granule::GranuleId, alloc::collections::btree::set_val::SetValZST>>::remove::<wasmtime::runtime::transaction::granule::GranuleId>"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "0x00007c555289cd74"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "wasmtime::runtime::vm::libcalls::transaction_global"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::StorageCoordinationKey as core::cmp::PartialEq>::eq"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "wasmtime::runtime::vm::traphandlers::catch_unwind_and_record_trap::<core::result::Result<*mut u8, wasmtime_internal_core::error::error::Error>, <wasmtime::runtime::vm::instance::Instance>::enter_host_from_wasm<core::result::Result<*mut u8, wasmtime_internal_core::error::error::Error>, wasmtime::runtime::vm::libcalls::raw::transaction_tglobal_get::{closure#0}>::{closure#0}>"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "wasmtime::runtime::vm::libcalls::transaction_snapshot_value"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::object_value::ObjectValueAbi>::from_parts"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "core::ptr::drop_glue::<std::sync::poison::PoisonError<std::sync::poison::mutex::MutexGuard<alloc::collections::btree::map::BTreeMap<u32, wasmtime::runtime::transaction::region_runtime::DeferredLinearUndoCleanup>>>>"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "0x00007c555289e835"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "wasmtime::runtime::vm::libcalls::ensure_active_transaction"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<core::option::Option<&wasmtime::runtime::transaction::object_heap::ObjectRecord> as wasmtime_internal_core::error::context::Context<&wasmtime::runtime::transaction::object_heap::ObjectRecord, !>>::with_context::<alloc::string::String, <wasmtime::runtime::transaction::object_heap::ObjectHeap>::record::{closure#0}>"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::validate_user_admission"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::TransactionRegionRuntime>::lock_gc_state"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "0x00007c555289e57b"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "wasmtime::runtime::transaction::persist::direct_address::read_bytes::copy_exact::<20, <wasmtime::runtime::transaction::persist::direct_address::user_read::DirectUserRecord>::read_exact<20>::{closure#0}>"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<alloc::sync::Arc<wasmtime::runtime::transaction::persist::direct_address::user_read::ReadSession>>::drop_slow"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "wasmtime::runtime::vm::libcalls::live_transaction_global_snapshot_for_read"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::direct_chain::DirectChain>::lock_recovered_install"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::direct_chain::DirectChain>::read_certificate"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "wasmtime::runtime::vm::libcalls::raw::transaction_tref_cast_read"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "0x00007c555289cef7"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "wasmtime::runtime::transaction::persist::direct_address::decode_direct_reference_words"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "native_irq_return_iret"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::source_leases::SourceLeaseRegistry>::try_begin_retirement"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Immut, wasmtime::runtime::vm::memory::tmemory::block_region::StorageCoordinationKey, alloc::sync::Weak<wasmtime::runtime::vm::memory::tmemory::block_region::execution_owner::StorageExecutionOwner>, alloc::collections::btree::node::marker::LeafOrInternal>>::search_tree::<wasmtime::runtime::vm::memory::tmemory::block_region::StorageCoordinationKey>"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "folio_add_file_rmap_ptes"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::region_runtime::source_leases::SourceLease as core::ops::drop::Drop>::drop"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::FileBackedMapping as wasmtime::runtime::vm::memory::tmemory::block_region::DurableMappedBytes>::with_mapped_slice"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::object_table::ObjectTable>::persistent_record_source"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "wasmtime::runtime::vm::libcalls::finish_transaction_constructor_boundary::<alloc::vec::Vec<u8>>"
+        },
+        {
+          "self_percent": 0.22,
+          "symbol": "<wasmtime::runtime::transaction::state::TransactionState>::acquire_tref_read_for_transaction_ref_handle"
+        },
+        {
+          "self_percent": 0.21,
+          "symbol": "<wasmtime::runtime::vm::memory::tmemory::block_region::MappedGcReadBackend as wasmtime::runtime::vm::memory::tmemory::block_region::BlockRegionBackend>::read"
+        }
+      ],
+      "scope": "one read-heavy whole-process self profile, not isolated field-load attribution"
+    }
+  }
+}

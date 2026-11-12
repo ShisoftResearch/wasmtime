@@ -1,0 +1,69 @@
+{
+  "archive": "native-evidence.tar.gz",
+  "sha256": "47d670801d3230c7cfa4108fdaf56cdcb2ed9cac59d6a77e0973788ac8ce3362",
+  "bytes": 1702598,
+  "members": 1847,
+  "runtime_sources": {
+    "candidate": {
+      "revision": "cda1f346c368e7737be2b3fe2d5324cf800f0232",
+      "root": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-fastpath-2026-11-12"
+    },
+    "reference": {
+      "revision": "025987b94eb02aeccfe15a88aff9ccd4fc9756cc",
+      "root": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-fastpath-control-2026-11-12"
+    }
+  },
+  "qualification_source": "cda1f346c368e7737be2b3fe2d5324cf800f0232",
+  "native_test_passes": 10150,
+  "native_test_failures": 0,
+  "existing_ignored": 98,
+  "benchmark_processes": 324,
+  "model_checks": 66,
+  "external_artifacts": [
+    {
+      "path": "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/profile-baseline-v1/perf.data",
+      "bytes": 17093432,
+      "sha256": "bfa6ad12ee785cd069aa097c3f48de8eb6b7ac32ccbb1f4ae24cb429be2845f0"
+    },
+    {
+      "path": "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/profile-common-baseline-offset-v2/perf.data",
+      "bytes": 19815008,
+      "sha256": "e99986297c9e615d1cb8bcf7c283fc24f96574d3f2c3a58a1808ea6e9f59ee5b"
+    },
+    {
+      "path": "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/profile-common-optimized-offset-v2/perf.data",
+      "bytes": 3917808,
+      "sha256": "3e5a417d34ace733a5db2055175292accae63f8945ede161aff5a508ee352e43"
+    },
+    {
+      "path": "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/build-v2/bin/baseline-offset-single",
+      "bytes": 26522552,
+      "sha256": "11fd4ce10c9826a3edacc976b1316d2a895ddbc9af6b7fcec34fc0a1823bed10"
+    },
+    {
+      "path": "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/build-v2/bin/baseline-offset-mvcc",
+      "bytes": 27076360,
+      "sha256": "f7c2164bdb2f76d90451b086af82acb84f7ee8199e9427373b9a009c07d5583f"
+    },
+    {
+      "path": "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/build-v2/bin/optimized-offset-single",
+      "bytes": 26500344,
+      "sha256": "4056854ca84ed946a6a9a88b100f15187a8d4c8063cf5c8af6d2824df5be0d0b"
+    },
+    {
+      "path": "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/build-v2/bin/optimized-offset-mvcc",
+      "bytes": 27082376,
+      "sha256": "c379096d031e00e58c66005b338ccfdb095ec93362102e23e9489a8bccde28dd"
+    },
+    {
+      "path": "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/build-v2/bin/object-table-single",
+      "bytes": 25846584,
+      "sha256": "584571e8774091d9d3834727d6951fe7063c869642796a83d2f978a1d4fa7bb4"
+    },
+    {
+      "path": "/home/shisoft/.cache/wasmtime-offset-read-fastpath-20261112/build-v2/bin/object-table-mvcc",
+      "bytes": 26322848,
+      "sha256": "d8a4e958745cb881d18219743e31eec6e32b371bdea0f3cda874a380aefe9f27"
+    }
+  ]
+}
