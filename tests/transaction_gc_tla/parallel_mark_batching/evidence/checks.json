@@ -1,0 +1,180 @@
+{
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "ParallelMarkBatching.tla": "a32d333b3cf7834c6b3bf7518245423e7e66be57600197fd5f33c4e05cbb09c8",
+    "check.py": "3f1312d9b9a183123222c2600f014ebadcf1a34a1150154a4dcab06bc7c9533f",
+    "README.md": "8339e071e0984721f0faaa36724afccf231299366496289d00cf16d8294a5c49",
+    "drop_buffer.cfg": "aa6f25f957fd04ba415289633e36252b5cdc4a75100a3cadd41adb9cb9fa5b0b",
+    "finish_before_flush.cfg": "3ae1c9c1967c7c5ba1eb78dcf32a4d435b57d97b7c04ba3da1abba6e4264fc41",
+    "ignore_active.cfg": "a189a31acc2e4e164cfad1381a5f3dbbd60be956af84092d31093fe9bb6c9821",
+    "safe.cfg": "b218892921b6579f4ae80582e92686e02f323ffb1d7e33e68d30aeaa9121499e",
+    "safe_capacity_one.cfg": "05ebd029435d52524a5e75c71849f4d7d65865863e1c10026830f343c75bbd05",
+    "safe_edge_limit.cfg": "622c9dde574adff2761a5653325c7374b828152e5f007d07472f7222032752b0",
+    "safe_underfilled.cfg": "94d11c446084d208caf36b2af88edc62ab1ba74444c85c932b8a476c20e26122",
+    "witness_cancel_join.cfg": "030b0cc835bc01e560b121598c29fbcfc42cd3c45e851bad277b951c693aa777",
+    "witness_duplicate.cfg": "647fe437b61389c5377a3df7d5b5c183a9641103820dec9c4a1df455f6f83bda",
+    "witness_error_join.cfg": "da6fa7d497f47c3382d059cc9cf232478a16a8d2afa8d1d240e969fcdf717630",
+    "witness_finish.cfg": "4da8c8c40ad37a3908637a737acdc1b2f8d0219e6b38e5620598597f1505b46a",
+    "witness_full_flush.cfg": "013a9e4fd09f8fa9cb812998bcbf53a91176e941d516ef03f38ddad386338aa5",
+    "witness_parallel.cfg": "614e4b2b88ed4bda9d6e7fb007657231690d065e7c0d013aa5971d9be39d00d9",
+    "witness_partial_import.cfg": "87fed7787fb885817e467ccd4089e6f6444461c94cf779d6572ebab9e833d001"
+  },
+  "results": [
+    {
+      "case": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 956,
+        "distinct": 620,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_edge_limit",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 1276,
+        "distinct": 774,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_underfilled",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 1276,
+        "distinct": 774,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_capacity_one",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 1276,
+        "distinct": 774,
+        "queued": 0
+      }
+    },
+    {
+      "case": "finish_before_flush",
+      "expected_invariant": "NoFinishedHidden",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 110,
+        "distinct": 87,
+        "queued": 19
+      }
+    },
+    {
+      "case": "drop_buffer",
+      "expected_invariant": "ReadObligationsOwned",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 58,
+        "distinct": 48,
+        "queued": 15
+      }
+    },
+    {
+      "case": "ignore_active",
+      "expected_invariant": "NoFalseCompletion",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 7,
+        "distinct": 7,
+        "queued": 4
+      }
+    },
+    {
+      "case": "witness_parallel",
+      "expected_invariant": "NoParallelWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 80,
+        "distinct": 66,
+        "queued": 17
+      }
+    },
+    {
+      "case": "witness_partial_import",
+      "expected_invariant": "NoPartialImportWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 944,
+        "distinct": 613,
+        "queued": 2
+      }
+    },
+    {
+      "case": "witness_finish",
+      "expected_invariant": "NoFinishWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 956,
+        "distinct": 620,
+        "queued": 0
+      }
+    },
+    {
+      "case": "witness_full_flush",
+      "expected_invariant": "NoFullFlushWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 58,
+        "distinct": 48,
+        "queued": 15
+      }
+    },
+    {
+      "case": "witness_duplicate",
+      "expected_invariant": "NoDuplicateWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 58,
+        "distinct": 48,
+        "queued": 15
+      }
+    },
+    {
+      "case": "witness_cancel_join",
+      "expected_invariant": "NoCancelJoinWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 30,
+        "distinct": 30,
+        "queued": 17
+      }
+    },
+    {
+      "case": "witness_error_join",
+      "expected_invariant": "NoErrorJoinWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 32,
+        "distinct": 31,
+        "queued": 16
+      }
+    }
+  ]
+}
