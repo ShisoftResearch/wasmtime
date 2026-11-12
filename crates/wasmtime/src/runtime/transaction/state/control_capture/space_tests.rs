@@ -50,7 +50,12 @@ fn actual_state_capacity_refusal_is_zero_io_retains_cycle_and_cold_roots() -> Re
             PendingPublication::persistent_global_root(1, 1, [Some(2)])?,
             4,
         )?;
-        let mut objects = install(&mut log, &runtime)?;
+        let mut objects = {
+            // Bootstrap before State acquires its own sole attachment, then
+            // release this temporary attachment before handing it the runtime.
+            let _bootstrap = runtime.attach_store();
+            install(&mut log, &runtime)?
+        };
         let aliases = [1, 2].map(|id| {
             objects
                 .transaction_ref_handle_for_object_id(ObjectId { object_index: id })
