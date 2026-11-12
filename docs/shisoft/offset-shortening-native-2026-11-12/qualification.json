@@ -1,0 +1,277 @@
+{
+  "passed": true,
+  "source_commit": "462f8af2e9c268e5bf9f61db43cd100d826c2f6f",
+  "guarded_files": 6772,
+  "source_inventory": "source-sha256.json.gz",
+  "source_inventory_sha256": "aacbc98a52e4d004c085a4d9d0e6648f8c34caf47f62ffd6dd60a58286ccdb2e",
+  "runner_sha256": "7b12bfea7d85d97dcf1afadc90b0297c0cb1ffcfb26c34505e673a24aa9ca05d",
+  "passed_tests": 10112,
+  "failed_tests": 0,
+  "ignored_tests": 98,
+  "cases": [
+    {
+      "case": "library-offset-mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-shortening-native-20261112/target",
+        "--features",
+        "transaction-gc-reference,transaction-gc-parallel,transaction-address-offset,transaction-gc-offset-moving,transaction-mvcc",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 164.9333103466779,
+      "source_stable": true,
+      "results": [
+        {
+          "status": "ok",
+          "passed": 2715,
+          "failed": 0,
+          "ignored": 25
+        }
+      ],
+      "log_sha256": "c3c95a09b0c85ef587e1862d81173a3dd96a1bcdd0a51c8565f220061d2d2cf5",
+      "archived_log": "library-offset-mvcc.log.gz",
+      "gzip_sha256": "2d4ba9ec92a82ef12de9c543d14ec3b3cad185f8b2224ef49e12142e7f36effd"
+    },
+    {
+      "case": "library-offset-single",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-shortening-native-20261112/target",
+        "--features",
+        "transaction-gc-reference,transaction-gc-parallel,transaction-address-offset,transaction-gc-offset-moving",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 100.7968413066119,
+      "source_stable": true,
+      "results": [
+        {
+          "status": "ok",
+          "passed": 2547,
+          "failed": 0,
+          "ignored": 24
+        }
+      ],
+      "log_sha256": "3d450b1b72fc294062fdc9047286c6be8b02f7fb40acfabe44232ce4d09506d3",
+      "archived_log": "library-offset-single.log.gz",
+      "gzip_sha256": "7639cfeba8a499a178e1f914ad9b081ae805186e90123150e86347405a019ec9"
+    },
+    {
+      "case": "library-table-mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-shortening-native-20261112/target",
+        "--features",
+        "transaction-gc-reference,transaction-gc-parallel,transaction-mvcc",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 78.18630027305335,
+      "source_stable": true,
+      "results": [
+        {
+          "status": "ok",
+          "passed": 2476,
+          "failed": 0,
+          "ignored": 25
+        }
+      ],
+      "log_sha256": "46fb6305a15fe576765cd35a1cbe775ba9e61aa2eddf563b109c2ade956e73af",
+      "archived_log": "library-table-mvcc.log.gz",
+      "gzip_sha256": "83f953fb8f66699b4e749d60ec23cb32b54ce8845e366815abf06ecc69f89ee2"
+    },
+    {
+      "case": "library-table-single",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-shortening-native-20261112/target",
+        "--features",
+        "transaction-gc-reference,transaction-gc-parallel",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 75.67004216462374,
+      "source_stable": true,
+      "results": [
+        {
+          "status": "ok",
+          "passed": 2332,
+          "failed": 0,
+          "ignored": 24
+        }
+      ],
+      "log_sha256": "2e568991b49c9847eb694995330c07662f85c2bb8ae7f331314e4273b4c436f5",
+      "archived_log": "library-table-single.log.gz",
+      "gzip_sha256": "93fee005b6bf501a76d73665242e21c94c66f8ee546bf3a4c1aa1f331ee132df"
+    },
+    {
+      "case": "native-nonmoving-single",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-shortening-native-20261112/target",
+        "--features",
+        "transaction-address-offset,transaction-gc-reference,transaction-gc-parallel",
+        "--test",
+        "transaction_offset_forward_chain",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "seconds": 17.373848035000265,
+      "source_stable": true,
+      "results": [
+        {
+          "status": "ok",
+          "passed": 10,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "log_sha256": "0aaf8e0eafd7701ac99d85f7322dd0fdec772b7cd4bb0eac8cf8de77f8c45792",
+      "archived_log": "native-nonmoving-single.log.gz",
+      "gzip_sha256": "5f61a83b32f9f708364a24491aee6e4e2acc5fed4528ce3f9689ba46f8eddaa4"
+    },
+    {
+      "case": "native-nonmoving-mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-shortening-native-20261112/target",
+        "--features",
+        "transaction-address-offset,transaction-gc-reference,transaction-gc-parallel,transaction-mvcc",
+        "--test",
+        "transaction_offset_forward_chain",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "seconds": 20.578358634375036,
+      "source_stable": true,
+      "results": [
+        {
+          "status": "ok",
+          "passed": 12,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "log_sha256": "d9f1a606e01e01ed7af1a2dfc3d6baf1d2bbd2acf73e1776ae09ce444394f43c",
+      "archived_log": "native-nonmoving-mvcc.log.gz",
+      "gzip_sha256": "1a3c16b7a873e68a82c2432efad5c00218bebbd77e66700daed8051636812747"
+    },
+    {
+      "case": "native-moving-single",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-shortening-native-20261112/target",
+        "--features",
+        "transaction-address-offset,transaction-gc-reference,transaction-gc-parallel,transaction-gc-offset-moving",
+        "--test",
+        "transaction_offset_forward_chain",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "seconds": 98.08109801169485,
+      "source_stable": true,
+      "results": [
+        {
+          "status": "ok",
+          "passed": 9,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "log_sha256": "3e2d68c17da438798b9f024d13fe3342d7cc85948d0c62ab73c27cd7b74367f3",
+      "archived_log": "native-moving-single.log.gz",
+      "gzip_sha256": "c3f71dc8c0365c332272bb3f3bc45a6be9e300d3c0da26e8ef298d1ddf3dc996"
+    },
+    {
+      "case": "native-moving-mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-shortening-native-20261112/target",
+        "--features",
+        "transaction-address-offset,transaction-gc-reference,transaction-gc-parallel,transaction-gc-offset-moving,transaction-mvcc",
+        "--test",
+        "transaction_offset_forward_chain",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "seconds": 100.56946001015604,
+      "source_stable": true,
+      "results": [
+        {
+          "status": "ok",
+          "passed": 11,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "log_sha256": "9f969090fca3086445f9bf128c7193ff5453f5139e0a1e7f7f0ae5e19c0699db",
+      "archived_log": "native-moving-mvcc.log.gz",
+      "gzip_sha256": "153ef36967088f497850ea2366333d356fb893e0c591716ce99db2dd308da8ef"
+    }
+  ]
+}

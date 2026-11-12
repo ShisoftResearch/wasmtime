@@ -74,15 +74,15 @@ does not replace the existing pending-publication/snapshot protocol proof.
 ## Native qualification and measurement checklist
 
 - [x] Complete and review the model gate before editing runtime behavior.
-- [ ] Add physical member/ordinal proof issuance and reconstruction.
-- [ ] Add owner-checked conditional cell updates and pin-safe shortening.
-- [ ] Apply shortcut reconstruction during the approved GC/recovery boundaries.
-- [ ] Verify actual mapped-cell shortening and reduced repeated-read hops.
-- [ ] Verify old/current snapshots, pending/aborted versions, aliases and cycles.
-- [ ] Reject foreign same-identity E targets, stale epochs and backward shortcuts.
-- [ ] Exercise competing compression/append, mutation admission and source reuse.
-- [ ] Verify recovery from stale saved cells and failure during repair.
-- [ ] Regress object-table mode and preserve its independent MVCC implementation.
+- [x] Add physical member/ordinal proof issuance and reconstruction.
+- [x] Add owner-checked conditional cell updates and pin-safe shortening.
+- [x] Apply shortcut reconstruction during the approved GC/recovery boundaries.
+- [x] Verify actual mapped-cell shortening and reduced repeated-read hops.
+- [x] Verify old/current snapshots, pending/aborted versions, aliases and cycles.
+- [x] Reject foreign same-identity E targets, stale epochs and backward shortcuts.
+- [x] Exercise competing compression/append, mutation admission and source reuse.
+- [x] Verify recovery from stale saved cells and failure during repair.
+- [x] Regress object-table mode and preserve its independent MVCC implementation.
 - [ ] Freeze identical release benchmark inputs and verify both addressing modes.
 - [ ] Compare shortened offsets, unshortened offsets and object tables with both
       visibility profiles, including read-induced cache writes and memory context.
@@ -140,3 +140,11 @@ anchor even when its predecessor and successor are zero. Exact retained-view
 reads remain separate; a new same-ID current/E native regression checks this.
 The old outcome-only registration helper was removed; typed physical authority
 is now the only registration path.
+
+## Final native qualification
+
+Frozen source `462f8af2e9` passed all eight profiles: 10,112 tests, zero failures,
+98 existing ignores. Exact commands, source hashes, logs and the development
+failure ledger are in [the qualification bundle](offset-shortening-native-2026-11-12/README.md).
+Release comparison artifacts are built from that same source; measurements follow
+only after building and verification finish.
