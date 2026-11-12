@@ -45,3 +45,35 @@ already contains the collector integration binaries.
 
 This correction does not benchmark the newer offset-forward-chain source.
 Successor launch and completion evidence will be recorded separately.
+
+## Successor preparation
+
+Independently reran the 34 supervisor, signal-handling and import tests from the
+version-three operator bundle; all passed. Its native preflight verified the
+3,170 reusable passes. An earlier supersession signal stopped that supervisor
+after preflight and before starting the runner (`runner_started=false`), so it
+produced no new measurements or imported attempts. Its terminal archive and
+unchanged-input/idle receipts are under
+`/home/shisoft/.cache/wasmtime-moving-timing-successor-terminal-v3-20261112/`.
+
+The version-four successor uses fresh operator, output and supervision paths,
+the exact four-row removal above, and a new campaign identity. The 3,170 verified
+passes leave 5,662 executable cases to run. The earlier stop is retained as
+operator evidence; it is not counted as a runtime test failure or a benchmark
+sample.
+
+Version-four independent parent review passed all 36 operator tests, including
+exact committed-planner AST equivalence, preservation of runtime validators,
+and rejection of changed recipes or invalid import evidence. Its standalone
+remote preflight exited zero at 14:14:24 UTC on November 12. The fresh supervisor
+launched at 14:14:33 UTC (outer PID 406768); its own final checks precede runner
+startup. This is launch evidence, not campaign completion.
+
+Local operator and live status:
+`/home/shisoft/.cache/wasmtime-moving-timing-successor-operator-v4/`.
+Remote successor output:
+`/home/shisoft/.cache/wasmtime-all-components-20261111-moving-timing-v1/campaign-corrected8832-v4`.
+The observer records progress and invokes terminal evidence archiving. A final
+report must use the exact pinned successor runner with the unchanged frozen
+build helper when validating identity; the ordinary report loader intentionally
+rejects a mismatched runner/helper pair.
