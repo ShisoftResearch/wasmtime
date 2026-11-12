@@ -53,7 +53,10 @@ fn snapshot_survives_updates(values: &[i32]) -> wasmtime::Result<()> {
     let runtime = create_shared_file_backed_runtime_for_test(
         directory.path().join("memory"),
         directory.path().join("log"),
-        64,
+        // The long-reader case retains 64 separately published struct/array
+        // versions without GC. Give it the same 256 MiB capacity as the native
+        // comparison harness; capacity exhaustion is a different test.
+        512,
     )?;
     let engine = engine()?;
     let bytes = wat::parse_str(WAT)?;
