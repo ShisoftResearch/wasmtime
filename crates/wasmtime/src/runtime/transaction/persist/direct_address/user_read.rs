@@ -548,8 +548,9 @@ impl<'a> DirectUserReadScope<'a> {
                 ensure!(raw == 0, "non-object direct successor");
                 let target = record.reference().as_raw();
                 if target != observed {
-                    // Admission freezes the certificate epoch. Retain both
-                    // source and tail leases through the optional native CAS.
+                    // Admission freezes the certificate epoch. Keep source
+                    // and tail protection through the optional native CAS:
+                    // independent leases or this scope's collective guard.
                     let source_now = self
                         .session
                         .descriptor

@@ -847,7 +847,7 @@ pub struct HashedEngineCompileEnv<'a>(pub &'a Engine);
 
 impl std::hash::Hash for HashedEngineCompileEnv<'_> {
     fn hash<H: std::hash::Hasher>(&self, hasher: &mut H) {
-        #[cfg(feature = "transaction")]
+        // Native Store layout changes must separate caches in every mode.
         crate::engine::SERIALIZATION_VERSION.hash(hasher);
 
         // Hash the compiler's state based on its target and configuration.

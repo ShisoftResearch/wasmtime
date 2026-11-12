@@ -71,6 +71,15 @@ version walk. It is not a realtime collector guarantee.
    stream allocator. The fixture now initializes durable authority first,
    matching production ordering; no admission check was weakened.
 
+6. Final ABI review found that the new builtin and shared Store layout also
+   require a serialized-artifact fence. Before any measurements, the initial
+   release build was stopped. Offset, table/transaction and plain builds now
+   use distinct new tags (6/7/8); every mode includes the tag in its cache key.
+   A real-ELF regression accepts the current layout and rejects old/foreign
+   layouts even with `ModuleVersionStrategy::None`. Astra reviewed this
+   mechanical fence; it adds no GC or transaction semantics. The pre-fence
+   qualification remains retained, and the final revision is requalified.
+
 ## Qualification and comparison
 
 The campaign compares the previous scoped reader, this candidate and object

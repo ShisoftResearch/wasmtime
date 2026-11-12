@@ -36,14 +36,15 @@ use object::{
 use serde_derive::{Deserialize, Serialize};
 use wasmtime_environ::{FlagValue, ObjectKind, OperatorCostStrategy, Tunables, obj};
 
+// The mutator poll changes builtin indices in transaction builds; its shared
+// VMStoreContext budget changes native field offsets in every build. Keep the
+// three compilation modes distinct and reject every earlier layout.
 pub(crate) const VERSION: u8 = if cfg!(feature = "transaction-address-offset") {
-    // The offset identity builtin changes the serialized builtin-call ABI.
-    // Reject older artifacts rather than dispatch their indices into this ABI.
-    5
+    6
 } else if cfg!(feature = "transaction") {
-    2
+    7
 } else {
-    3
+    8
 };
 
 /// Verifies that the serialized engine in `mmap` is compatible with the
@@ -564,6 +565,46 @@ mod test {
                 .contains("mismatched version in engine section"),
             "{error:#}"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn old_store_and_builtin_abi_artifacts_are_rejected() -> Result<()> {
+        use object::{Object, ObjectSection};
+
+        for strategy in [
+            ModuleVersionStrategy::WasmtimeVersion,
+            ModuleVersionStrategy::None,
+        ] {
+            let mut config = Config::new();
+            config.module_version(strategy)?;
+            let engine = Engine::new(&config)?;
+            let bytes = engine.precompile_module(b"(module)")?;
+            let offset = {
+                let file = object::File::parse(bytes.as_slice())?;
+                let section = file.section_by_name(obj::ELF_WASM_ENGINE).unwrap();
+                section.file_range().unwrap().0 as usize
+            };
+            assert_eq!(bytes[offset], VERSION);
+            // SAFETY: this artifact was produced by this engine immediately above.
+            unsafe { Module::deserialize(&engine, &bytes)? };
+            for tag in 0..=8 {
+                if tag == VERSION {
+                    continue;
+                }
+                let mut incompatible = bytes.clone();
+                incompatible[offset] = tag;
+                // SAFETY: only the version byte of our own artifact changed;
+                // the loader must reject it before executing any native code.
+                let error = unsafe { Module::deserialize(&engine, &incompatible) }.unwrap_err();
+                assert!(
+                    error
+                        .to_string()
+                        .contains("mismatched version in engine section"),
+                    "artifact tag {tag}: {error:#}"
+                );
+            }
+        }
         Ok(())
     }
 
