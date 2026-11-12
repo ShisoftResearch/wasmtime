@@ -1,0 +1,278 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 18 and seed 1 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2490555] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/ForwardChain.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module ForwardChain
+Starting... (2026-11-11 19:10:50)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-11 19:10:50.
+Error: Invariant WitnessAbsent is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ phase = <<"unused", "unused">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 0)>>
+/\ bodies = {}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 0)>>
+/\ crashes = 0
+/\ gate = 0
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 2: <Stage line 44, col 13 to line 49, col 86 of module ForwardChain>
+/\ phase = <<"staged", "unused">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 0)>>
+/\ bodies = {}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 0)>>
+/\ crashes = 0
+/\ gate = 0
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 3: <Prepare line 50, col 15 to line 56, col 100 of module ForwardChain>
+/\ phase = <<"prepared", "unused">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 0)>>
+/\ bodies = {}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 0)>>
+/\ crashes = 0
+/\ gate = 1
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 4: <PersistBody line 63, col 5 to line 66, col 85 of module ForwardChain>
+/\ phase = <<"prepared", "unused">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 0)>>
+/\ bodies = {<<1, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 0)>>
+/\ crashes = 0
+/\ gate = 1
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 5: <Install line 68, col 5 to line 73, col 85 of module ForwardChain>
+/\ phase = <<"prepared", "unused">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 0)>>
+/\ bodies = {<<1, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> 1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 0)>>
+/\ crashes = 0
+/\ gate = 1
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {<<1, a>>}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 6: <Seal line 80, col 5 to line 87, col 78 of module ForwardChain>
+/\ phase = <<"sealed", "unused">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 0)>>
+/\ bodies = {<<1, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> 1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 0)>>
+/\ crashes = 0
+/\ gate = 1
+/\ stamp = (0 :> 0 @@ 1 :> 1 @@ 2 :> 0)
+/\ installed = {<<1, a>>}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 7: <Crash line 101, col 5 to line 106, col 61 of module ForwardChain>
+/\ phase = <<"sealed", "unused">>
+/\ watermark = 0
+/\ running = FALSE
+/\ prev = <<(a :> 0), (a :> 0)>>
+/\ bodies = {<<1, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 0)>>
+/\ crashes = 1
+/\ gate = 0
+/\ stamp = (0 :> 0 @@ 1 :> 1 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 8: <Recover line 108, col 5 to line 117, col 86 of module ForwardChain>
+/\ phase = <<"done", "unused">>
+/\ watermark = 1
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 0)>>
+/\ bodies = {<<1, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> 1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 0)>>
+/\ crashes = 1
+/\ gate = 0
+/\ stamp = (0 :> 0 @@ 1 :> 1 @@ 2 :> 0)
+/\ installed = {<<1, a>>}
+/\ recoveredAt = {1}
+/\ recovered = TRUE
+
+State 9: <Stage line 44, col 13 to line 49, col 86 of module ForwardChain>
+/\ phase = <<"done", "staged">>
+/\ watermark = 1
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 0)>>
+/\ bodies = {<<1, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 1>>
+/\ next = (a :> (0 :> 1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 1)>>
+/\ crashes = 1
+/\ gate = 0
+/\ stamp = (0 :> 0 @@ 1 :> 1 @@ 2 :> 0)
+/\ installed = {<<1, a>>}
+/\ recoveredAt = {1}
+/\ recovered = TRUE
+
+State 10: <Prepare line 50, col 15 to line 56, col 100 of module ForwardChain>
+/\ phase = <<"done", "prepared">>
+/\ watermark = 1
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 1)>>
+/\ bodies = {<<1, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 1>>
+/\ next = (a :> (0 :> 1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 1)>>
+/\ crashes = 1
+/\ gate = 2
+/\ stamp = (0 :> 0 @@ 1 :> 1 @@ 2 :> 0)
+/\ installed = {<<1, a>>}
+/\ recoveredAt = {1}
+/\ recovered = TRUE
+
+State 11: <PersistBody line 63, col 5 to line 66, col 85 of module ForwardChain>
+/\ phase = <<"done", "prepared">>
+/\ watermark = 1
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 1)>>
+/\ bodies = {<<1, a>>, <<2, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 1>>
+/\ next = (a :> (0 :> 1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 1)>>
+/\ crashes = 1
+/\ gate = 2
+/\ stamp = (0 :> 0 @@ 1 :> 1 @@ 2 :> 0)
+/\ installed = {<<1, a>>}
+/\ recoveredAt = {1}
+/\ recovered = TRUE
+
+State 12: <Install line 68, col 5 to line 73, col 85 of module ForwardChain>
+/\ phase = <<"done", "prepared">>
+/\ watermark = 1
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 1)>>
+/\ bodies = {<<1, a>>, <<2, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 1>>
+/\ next = (a :> (0 :> 1 @@ 1 :> 2 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 1)>>
+/\ crashes = 1
+/\ gate = 2
+/\ stamp = (0 :> 0 @@ 1 :> 1 @@ 2 :> 0)
+/\ installed = {<<1, a>>, <<2, a>>}
+/\ recoveredAt = {1}
+/\ recovered = TRUE
+
+State 13: <Seal line 80, col 5 to line 87, col 78 of module ForwardChain>
+/\ phase = <<"done", "sealed">>
+/\ watermark = 1
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 1)>>
+/\ bodies = {<<1, a>>, <<2, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 1>>
+/\ next = (a :> (0 :> 1 @@ 1 :> 2 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 1)>>
+/\ crashes = 1
+/\ gate = 2
+/\ stamp = (0 :> 0 @@ 1 :> 1 @@ 2 :> 2)
+/\ installed = {<<1, a>>, <<2, a>>}
+/\ recoveredAt = {1}
+/\ recovered = TRUE
+
+State 14: <Crash line 101, col 5 to line 106, col 61 of module ForwardChain>
+/\ phase = <<"done", "sealed">>
+/\ watermark = 1
+/\ running = FALSE
+/\ prev = <<(a :> 0), (a :> 1)>>
+/\ bodies = {<<1, a>>, <<2, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 1>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 1)>>
+/\ crashes = 2
+/\ gate = 0
+/\ stamp = (0 :> 0 @@ 1 :> 1 @@ 2 :> 2)
+/\ installed = {}
+/\ recoveredAt = {1}
+/\ recovered = TRUE
+
+State 15: <Recover line 108, col 5 to line 117, col 86 of module ForwardChain>
+/\ phase = <<"done", "done">>
+/\ watermark = 2
+/\ running = TRUE
+/\ prev = <<(a :> 0), (a :> 1)>>
+/\ bodies = {<<1, a>>, <<2, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 1>>
+/\ next = (a :> (0 :> 1 @@ 1 :> 2 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0), (a :> 1)>>
+/\ crashes = 2
+/\ gate = 0
+/\ stamp = (0 :> 0 @@ 1 :> 1 @@ 2 :> 2)
+/\ installed = {<<1, a>>, <<2, a>>}
+/\ recoveredAt = {1, 2}
+/\ recovered = TRUE
+
+2704 states generated, 1102 distinct states found, 142 states left on queue.
+The depth of the complete state graph search is 15.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 4 and the 95th percentile is 3).
+Finished in 00s at (2026-11-11 19:10:50)

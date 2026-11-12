@@ -1,0 +1,34 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 91 and seed 1 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2504762] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/ForwardChain.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module ForwardChain
+Starting... (2026-11-11 19:13:18)
+Computing initial states...
+Error: Invariant WitnessAbsent is violated by the initial state:
+/\ phase = <<"unused", "unused">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ bodies = {}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ crashes = 0
+/\ gate = 0
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+Finished in 00s at (2026-11-11 19:13:18)

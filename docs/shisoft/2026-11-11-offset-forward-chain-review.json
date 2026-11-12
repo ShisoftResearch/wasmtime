@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "reviewed_at_utc": "2026-11-12T00:16:11.838162+00:00",
+  "runtime_baseline": "19e61eb2c9e9755090fd7dffa9d116f437dd069f",
+  "canonical_receipt": "offset-forward-chain-model/evidence/final/receipt.json",
+  "canonical_receipt_sha256": "687b47477062a33a00743a7fff51b30d312f050a9b6551be0e72da0ed059badb",
+  "input_and_log_hashes_match": true,
+  "jar_hash_matches": true,
+  "all_outcomes_match": true,
+  "runtime_code_changed": false,
+  "run_kinds": {
+    "safe": 5,
+    "negative": 13,
+    "witness": 14
+  },
+  "safety_runs": [
+    {
+      "case": "core-small",
+      "exit_code": 0,
+      "distinct_states": 4829,
+      "queue_left": 0
+    },
+    {
+      "case": "core-table",
+      "exit_code": 0,
+      "distinct_states": 1,
+      "queue_left": 0
+    },
+    {
+      "case": "core-three",
+      "exit_code": 0,
+      "distinct_states": 19699,
+      "queue_left": 0
+    },
+    {
+      "case": "core-two-crashes",
+      "exit_code": 0,
+      "distinct_states": 1393,
+      "queue_left": 0
+    },
+    {
+      "case": "gc-safe",
+      "exit_code": 0,
+      "distinct_states": 388,
+      "queue_left": 0
+    }
+  ],
+  "expected_negative_invariants": {
+    "gc-mutant-active-hop": "PinnedAlive",
+    "gc-mutant-alias": "AliasAlive",
+    "gc-mutant-e-live": "EView",
+    "gc-mutant-e-retire": "EView",
+    "gc-mutant-generation": "RejectStale",
+    "gc-mutant-no-checkpoint": "PathAlive",
+    "mutant-early-abort": "NoFork",
+    "mutant-early-seal": "DurableClosure",
+    "mutant-fork": "NoFork",
+    "mutant-mixed-pair": "AtomicPair",
+    "mutant-no-backward": "ReadAgreement",
+    "mutant-stop-aborted": "ReadAgreement",
+    "mutant-trust-cells": "ReadAgreement"
+  },
+  "witnesses_reached": [
+    "witness-abort-middle",
+    "witness-conflict",
+    "witness-gc-e-frozen",
+    "witness-gc-hop-append",
+    "witness-gc-old-alias",
+    "witness-gc-reuse-recover",
+    "witness-read-new",
+    "witness-read-old",
+    "witness-recovery-alias",
+    "witness-recovery-no-flush",
+    "witness-table-empty",
+    "witness-three-versions",
+    "witness-two-commits",
+    "witness-two-recoveries"
+  ],
+  "scope": [
+    "Finite publication/abort/recovery core; separate finite retention/hop model.",
+    "Table configuration checks structural exclusion only; it does not model existing table-mode MVCC.",
+    "Shared durable transaction outcome and aligned atomic live-cell publication require a native encoding and memory-order binding.",
+    "Conservative GC admission, certified alias drain and retained E protection are explicit requirements.",
+    "No production implementation, weak-memory proof, hardware power-cut proof, fairness/liveness proof or performance qualification."
+  ]
+}

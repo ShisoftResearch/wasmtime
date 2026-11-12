@@ -1,0 +1,189 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 42 and seed 1 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2502548] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/Retention.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module Retention
+Starting... (2026-11-11 19:13:03)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-11 19:13:03.
+Error: Invariant PinnedAlive is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ done = FALSE
+/\ added = FALSE
+/\ running = TRUE
+/\ snap = 1
+/\ appendDuringRead = FALSE
+/\ eHeld = TRUE
+/\ alias1 = TRUE
+/\ next = (0 :> 1 @@ 1 :> -1 @@ 2 :> -1)
+/\ cursor = -1
+/\ crashed = FALSE
+/\ shortened = FALSE
+/\ reused = FALSE
+/\ checkpoint = FALSE
+/\ result = -1
+/\ best = -1
+/\ live = {0, 1}
+/\ gen = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ busy = FALSE
+/\ recovered = FALSE
+
+State 2: <Append line 27, col 11 to line 31, col 85 of module Retention>
+/\ done = FALSE
+/\ added = TRUE
+/\ running = TRUE
+/\ snap = 1
+/\ appendDuringRead = FALSE
+/\ eHeld = TRUE
+/\ alias1 = TRUE
+/\ next = (0 :> 1 @@ 1 :> 2 @@ 2 :> -1)
+/\ cursor = -1
+/\ crashed = FALSE
+/\ shortened = FALSE
+/\ reused = FALSE
+/\ checkpoint = FALSE
+/\ result = -1
+/\ best = -1
+/\ live = {0, 1, 2}
+/\ gen = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ busy = FALSE
+/\ recovered = FALSE
+
+State 3: <ReleaseE line 32, col 13 to line 34, col 119 of module Retention>
+/\ done = FALSE
+/\ added = TRUE
+/\ running = TRUE
+/\ snap = 1
+/\ appendDuringRead = FALSE
+/\ eHeld = FALSE
+/\ alias1 = TRUE
+/\ next = (0 :> 1 @@ 1 :> 2 @@ 2 :> -1)
+/\ cursor = -1
+/\ crashed = FALSE
+/\ shortened = FALSE
+/\ reused = FALSE
+/\ checkpoint = FALSE
+/\ result = -1
+/\ best = -1
+/\ live = {0, 1, 2}
+/\ gen = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ busy = FALSE
+/\ recovered = FALSE
+
+State 4: <ReleaseAlias line 35, col 17 to line 37, col 123 of module Retention>
+/\ done = FALSE
+/\ added = TRUE
+/\ running = TRUE
+/\ snap = 1
+/\ appendDuringRead = FALSE
+/\ eHeld = FALSE
+/\ alias1 = FALSE
+/\ next = (0 :> 1 @@ 1 :> 2 @@ 2 :> -1)
+/\ cursor = -1
+/\ crashed = FALSE
+/\ shortened = FALSE
+/\ reused = FALSE
+/\ checkpoint = FALSE
+/\ result = -1
+/\ best = -1
+/\ live = {0, 1, 2}
+/\ gen = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ busy = FALSE
+/\ recovered = FALSE
+
+State 5: <Begin line 38, col 10 to line 42, col 102 of module Retention>
+/\ done = FALSE
+/\ added = TRUE
+/\ running = TRUE
+/\ snap = 2
+/\ appendDuringRead = FALSE
+/\ eHeld = FALSE
+/\ alias1 = FALSE
+/\ next = (0 :> 1 @@ 1 :> 2 @@ 2 :> -1)
+/\ cursor = 0
+/\ crashed = FALSE
+/\ shortened = FALSE
+/\ reused = FALSE
+/\ checkpoint = FALSE
+/\ result = -1
+/\ best = -1
+/\ live = {0, 1, 2}
+/\ gen = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ busy = TRUE
+/\ recovered = FALSE
+
+State 6: <Hop line 43, col 8 to line 47, col 100 of module Retention>
+/\ done = FALSE
+/\ added = TRUE
+/\ running = TRUE
+/\ snap = 2
+/\ appendDuringRead = FALSE
+/\ eHeld = FALSE
+/\ alias1 = FALSE
+/\ next = (0 :> 1 @@ 1 :> 2 @@ 2 :> -1)
+/\ cursor = 1
+/\ crashed = FALSE
+/\ shortened = FALSE
+/\ reused = FALSE
+/\ checkpoint = FALSE
+/\ result = -1
+/\ best = 0
+/\ live = {0, 1, 2}
+/\ gen = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ busy = TRUE
+/\ recovered = FALSE
+
+State 7: <Checkpoint line 53, col 5 to line 57, col 99 of module Retention>
+/\ done = FALSE
+/\ added = TRUE
+/\ running = TRUE
+/\ snap = 2
+/\ appendDuringRead = FALSE
+/\ eHeld = FALSE
+/\ alias1 = FALSE
+/\ next = (0 :> 1 @@ 1 :> 2 @@ 2 :> -1)
+/\ cursor = 1
+/\ crashed = FALSE
+/\ shortened = FALSE
+/\ reused = FALSE
+/\ checkpoint = TRUE
+/\ result = -1
+/\ best = 0
+/\ live = {0, 1, 2}
+/\ gen = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ busy = TRUE
+/\ recovered = FALSE
+
+State 8: <Shorten line 59, col 5 to line 63, col 86 of module Retention>
+/\ done = FALSE
+/\ added = TRUE
+/\ running = TRUE
+/\ snap = 2
+/\ appendDuringRead = FALSE
+/\ eHeld = FALSE
+/\ alias1 = FALSE
+/\ next = (0 :> 2 @@ 1 :> 2 @@ 2 :> -1)
+/\ cursor = 1
+/\ crashed = FALSE
+/\ shortened = TRUE
+/\ reused = FALSE
+/\ checkpoint = TRUE
+/\ result = -1
+/\ best = 0
+/\ live = {0, 2}
+/\ gen = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ busy = TRUE
+/\ recovered = FALSE
+
+467 states generated, 193 distinct states found, 64 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 5 and the 95th percentile is 3).
+Finished in 00s at (2026-11-11 19:13:03)

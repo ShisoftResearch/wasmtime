@@ -1,0 +1,159 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 72 and seed 1 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2503145] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/ForwardChain.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module ForwardChain
+Starting... (2026-11-11 19:13:07)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-11 19:13:07.
+Error: Invariant NoFork is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ phase = <<"unused", "unused">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ bodies = {}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ crashes = 0
+/\ gate = 0
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 2: <Stage line 44, col 13 to line 49, col 86 of module ForwardChain>
+/\ phase = <<"staged", "unused">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ bodies = {}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ crashes = 0
+/\ gate = 0
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 3: <Prepare line 50, col 15 to line 56, col 100 of module ForwardChain>
+/\ phase = <<"prepared", "unused">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ bodies = {}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ crashes = 0
+/\ gate = 1
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 4: <Stage line 44, col 13 to line 49, col 86 of module ForwardChain>
+/\ phase = <<"prepared", "staged">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ bodies = {}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ crashes = 0
+/\ gate = 1
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 5: <PersistBody line 63, col 5 to line 66, col 85 of module ForwardChain>
+/\ phase = <<"prepared", "staged">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ bodies = {<<1, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ crashes = 0
+/\ gate = 1
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 6: <Abort line 95, col 5 to line 99, col 79 of module ForwardChain>
+/\ phase = <<"aborted", "staged">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ bodies = {<<1, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ crashes = 0
+/\ gate = 0
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 7: <Prepare line 50, col 15 to line 56, col 100 of module ForwardChain>
+/\ phase = <<"aborted", "prepared">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ bodies = {<<1, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ crashes = 0
+/\ gate = 2
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+State 8: <PersistBody line 63, col 5 to line 66, col 85 of module ForwardChain>
+/\ phase = <<"aborted", "prepared">>
+/\ watermark = 0
+/\ running = TRUE
+/\ prev = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ bodies = {<<1, a>>, <<2, a>>}
+/\ diskNext = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ observed = <<0, 0>>
+/\ next = (a :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1) @@ b :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1))
+/\ stageTail = <<(a :> 0 @@ b :> 0), (a :> 0 @@ b :> 0)>>
+/\ crashes = 0
+/\ gate = 2
+/\ stamp = (0 :> 0 @@ 1 :> 0 @@ 2 :> 0)
+/\ installed = {}
+/\ recoveredAt = {}
+/\ recovered = FALSE
+
+428 states generated, 218 distinct states found, 103 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 5 and the 95th percentile is 4).
+Finished in 00s at (2026-11-11 19:13:07)

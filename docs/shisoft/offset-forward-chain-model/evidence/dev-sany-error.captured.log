@@ -1,0 +1,18 @@
+Captured diagnostic from the first tool read of dev-small.log. The original
+raw file was overwritten by the retry. This is a preserved transcript, not a
+new TLC execution and not an unchanged copy of the original file.
+Observed invocation exit code: 150.
+
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Semantic processing of module ForwardChain
+Semantic errors:
+
+*** Errors: 1
+
+line 131, col 57 to line 131, col 57 of module ForwardChain
+
+Unknown operator: `o'.
+
+Starting... (2026-11-11 19:06:07)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-11 19:06:07)

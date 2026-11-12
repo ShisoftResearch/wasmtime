@@ -1,0 +1,7 @@
+# Regenerable TLC state databases and generated trace source; keep logs/receipts.
+*.states/
+dev-states/
+dev-small-states/
+*_TTrace_*
+*_TTrace.java
+__pycache__/
