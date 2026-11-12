@@ -69,6 +69,21 @@
         (br $read)))
     (local.get $sum))
 
+  ;; The cast and pglobal lookup happen once. The loop retains only a read
+  ;; capability, a fixed scalar field load, checksum arithmetic and control.
+  (tfunc (export "repeat_child_precast") (param $iters i32) (result i64)
+    (local $child (tref null read $Child)) (local $i i32) (local $sum i64)
+    (local.set $child (tref.cast_read (tglobal.get $child)))
+    (block $done
+      (loop $read
+        (br_if $done (i32.ge_u (local.get $i) (local.get $iters)))
+        (local.set $sum (i64.add (local.get $sum) (i64.add
+          (tstruct.get $Child 0 (local.get $child))
+          (i64.extend_i32_u (local.get $i)))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $read)))
+    (local.get $sum))
+
   ;; Outside every timed read/write window. Check every scalar, array slot,
   ;; alias and padding field. Unique padding proves distinct parent identities;
   ;; with no padding use exhaustive pairwise identity checks instead.

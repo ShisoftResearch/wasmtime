@@ -51,7 +51,12 @@ def main():
                 features += ['transaction-mvcc']
             cases.append(('native-' + ('moving' if moving else 'nonmoving') + '-' +
                           ('mvcc' if mvcc else 'single'), features,
-                          ['--test', 'transaction_offset_forward_chain', '--', '--nocapture', '--test-threads=1']))
+                          ['--test', 'transaction_offset_forward_chain',
+                           '--test', 'transaction_offset_mutator', '--', '--nocapture', '--test-threads=1']))
+    cases.append(('library-offset-mvcc-call-hook',
+                  ['transaction-address-offset', 'transaction-gc-offset-moving',
+                   'transaction-gc-reference', 'transaction-gc-parallel', 'transaction-mvcc', 'call-hook'],
+                  ['-p', 'wasmtime', '--lib', 'mutator', '--', '--test-threads=4']))
     if args.case:
         unknown = set(args.case) - {case[0] for case in cases}
         if unknown:
@@ -69,9 +74,16 @@ def main():
             run = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT)
         text = log.read_text(errors='replace')
         results = re.findall(r'test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored;', text)
+        test_targets = [tail[i + 1] for i, option in enumerate(tail) if option == '--test']
+        expected_summaries = len(test_targets) or 1
+        complete = len(results) >= expected_summaries
+        exercised = ((not test_targets and name != 'library-offset-mvcc-call-hook')
+                     or all(int(p) > 0 for _, p, _, _ in results))
         stable = inventory() == before
         receipt = dict(case=name, command=command, exit_code=run.returncode,
                        seconds=time.monotonic()-start, source_stable=stable,
+                       test_targets=test_targets, expected_summaries=expected_summaries,
+                       summaries_complete=complete, native_tests_exercised=exercised,
                        results=[dict(status=s, passed=int(p), failed=int(f), ignored=int(i))
                                 for s, p, f, i in results], log_sha256=digest(log))
         compressed = log.with_suffix('.log.gz')
@@ -80,7 +92,8 @@ def main():
         report['cases'].append(receipt)
         (args.output / 'qualification.json').write_text(json.dumps(report, indent=2) + '\n')
         print(json.dumps(receipt), flush=True)
-        if run.returncode or not stable or not results or any(s != 'ok' or int(f) for s, _, f, _ in results):
+        if (run.returncode or not stable or not complete or not exercised
+                or any(s != 'ok' or int(f) for s, _, f, _ in results)):
             print(text[-16000:], flush=True)
             return 1
     report['passed'] = True

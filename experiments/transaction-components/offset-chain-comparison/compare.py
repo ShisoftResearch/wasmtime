@@ -13,11 +13,13 @@ import time
 import tomllib
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_REFERENCE = HERE.parents[2].parent / 'offset-read-fastpath-control-2026-11-12'
+DEFAULT_REFERENCE = HERE.parents[2].parent / 'offset-mutator-fastpath-control-2026-11-12'
 DEFAULT_CANDIDATE = HERE.parents[2]
 VARIANTS = ('baseline-offset', 'optimized-offset', 'object-table')
 RELATIVE = Path('experiments/transaction-components/offset-chain-comparison')
-GUARDED = ['crates', 'cranelift', 'winch', 'src', 'Cargo.toml', 'Cargo.lock', 'build.rs']
+GUARDED = ['crates', 'cranelift', 'winch', 'pulley', 'src', 'sys', 'sysroot', 'proto', 'prototype', 'prototypes',
+           'tests/transaction_gc_tla', '.cargo', 'rust-toolchain', 'rust-toolchain.toml',
+           'Cargo.toml', 'Cargo.lock', 'build.rs']
 
 
 def require(ok, message):
@@ -49,6 +51,12 @@ def source_identity(root):
     status = capture(['git', 'status', '--porcelain', '--', *GUARDED], root)
     require(not status, 'runtime source is dirty: ' + str(root) + '\n' + status)
     return dict(root=str(root), revision=capture(['git', 'rev-parse', 'HEAD'], root))
+
+
+def compiler_identity(root):
+    rustc = os.environ.get('RUSTC', 'rustc')
+    return dict(rustc=capture([rustc, '-Vv'], root), sysroot=capture([rustc, '--print', 'sysroot'], root),
+                cargo=capture(['cargo', '-V'], root))
 
 
 def wasm_tools_identity(root):
@@ -123,6 +131,8 @@ def build(args):
     roots = dict(reference=args.reference_root.resolve(), candidate=args.candidate_root.resolve())
     require(roots['candidate'] == HERE.parents[2], 'run the builder from the candidate driver checkout')
     sources = {label: source_identity(root) for label, root in roots.items()}
+    compilers = {label: compiler_identity(root) for label, root in roots.items()}
+    require(compilers['reference'] == compilers['candidate'], 'reference/candidate compilers differ')
     tools = (roots['candidate'].parent / 'wasm-tools-transaction').resolve()
     tools_before = wasm_tools_identity(tools)
     old_driver = roots['reference'] / RELATIVE
@@ -145,6 +155,7 @@ def build(args):
         root = roots['reference'] if label == 'baseline-offset' else roots['candidate']
         addressing = 'table' if label == 'object-table' else 'offset'
         for visibility in ('single', 'mvcc'):
+            require(compiler_identity(root) == compilers['candidate'], 'compiler changed before build')
             require(driver_hashes(HERE) == driver_hashes(old_driver) == common,
                     'common benchmark inputs changed before build')
             case = label + '-' + visibility
@@ -155,6 +166,7 @@ def build(args):
             command += ['--features', ','.join(features)]
             print('building ' + case, flush=True)
             receipt = execute(command, root, output / (case + '.log'), env)
+            require(compiler_identity(root) == compilers['candidate'], 'compiler changed during build')
             require(driver_hashes(HERE) == driver_hashes(old_driver) == common,
                     'common benchmark inputs changed during build')
             binary = bins / case
@@ -166,9 +178,14 @@ def build(args):
     require(wasm_tools_identity(tools) == tools_before, 'wasm-tools changed during build')
     save(output / 'build.json', dict(schema_version=1, sources=sources, wasm_tools=tools_before,
          builder_sha256=sha(Path(__file__)),
-         common_driver_sha256=common, rustc=capture(['rustc', '-Vv']), cargo=capture(['cargo', '-V']),
-         environment={k: env.get(k) for k in ['RUSTFLAGS', 'CARGO_BUILD_JOBS', 'CARGO_INCREMENTAL',
-                                             'CARGO_PROFILE_RELEASE_DEBUG']}, artifacts=results))
+         common_driver_sha256=common, rustc=compilers['candidate']['rustc'],
+         cargo=compilers['candidate']['cargo'], compilers=compilers,
+         environment={k: env.get(k) for k in sorted(set([
+             'RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS', 'RUSTC', 'RUSTC_WRAPPER',
+             'RUSTC_WORKSPACE_WRAPPER', 'RUSTUP_TOOLCHAIN', 'CARGO_BUILD_TARGET',
+             'CARGO_BUILD_JOBS', 'CARGO_INCREMENTAL', 'CARGO_PROFILE_RELEASE_DEBUG',
+         ] + [k for k in env if k.startswith('CARGO_PROFILE_RELEASE_')
+              or (k.startswith('CARGO_TARGET_') and k.endswith('_RUSTFLAGS'))]))}, artifacts=results))
 
 
 def parse_workloads(args):
@@ -285,6 +302,13 @@ def validate_native(raw, case, data, reads, repeats, log_blocks=64):
         expected_control = raw[stage]['repeat_in_one_transaction']['child'] if case['updates'] == 0 else None
         require(raw[stage]['zero_history_repeat_child'] == expected_control,
                 'zero-history direct-read metric differs from its actual timed call')
+        repeat = raw[stage]['repeat_in_one_transaction']
+        expected_sum = repeats * expected_value + repeats * (repeats - 1) // 2
+        if repeats:
+            require(repeat['child_precast']['checksum'] == expected_sum,
+                    'precast scalar-repeat checksum failed')
+        else:
+            require(repeat['child_precast'] is None, 'unexpected precast repeat call')
     require(raw['reads']['alias_per_transaction']['count'] == reads, 'missing alias read samples')
     require(raw['reads']['child_per_transaction']['count'] == reads, 'missing direct read samples')
     require(raw['reads']['first_alias']['checksum'] == expected_value, 'first alias read failed')

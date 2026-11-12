@@ -2,8 +2,9 @@
 
 This standalone crate uses the same guest program and protocol for object-table
 and physical-offset addressing. This comparison uses the already-shortened
-baseline at `025987b94eb02aeccfe15a88aff9ccd4fc9756cc`, an optimized offset read
-runtime, and object-table addressing. Earlier shortening/eager-cascade evidence
+baseline at `104234e8f31634fb77f21b2c3ad43b0d33e0115d` (the previous scoped reader),
+an optimized direct-offset GC-native mutator runtime, and object-table addressing.
+Earlier scoped-reader/shortening/eager-cascade evidence
 is retained in its original snapshots and output directories. It uses public embedding APIs
 only, with no runtime patches, test hooks, or chain-specific counters in the
 harness. Revision comparisons apply to the complete revisions; changing the
@@ -29,7 +30,7 @@ wasmtime-offset-chain-comparison --phase all --data-dir /dedicated/empty/trial \
 | `--parents` | 1 | Distinct parents sharing one child; zero is supported |
 | `--updates` | 64 | Exactly this many committed increments in fresh/all; expected persisted history length in reopen/gc |
 | `--reads` | 100 | Separate native read transactions **per path**, excluding the extra first-alias call |
-| `--repeat-reads` | 10000 | Iterations inside each of two additional single-transaction guest calls |
+| `--repeat-reads` | 10000 | Iterations inside each of three additional single-transaction guest calls |
 | `--trial` | 1 | Positive trial label; does not seed random behavior |
 | `--log-blocks` | 512 | Initial capacity in 512 KiB blocks; ignored by Open |
 | `--padding-fields` | 1 | Immutable i64 fields per parent, in addition to its child edge |
@@ -60,6 +61,19 @@ call. They are null for nonzero histories, or when repeat reads are disabled.
 post-update read through the child pglobal can still carry an old physical word;
 the existing direct-child metric must not be relabelled as a newest-pointer read.
 The WAT, loop, field, padding and seed protocol remain identical across variants.
+
+The additional `repeat_child_precast` export casts the child once into a
+`(tref null read $Child)` local before entering its loop. The loop then performs
+only the fixed scalar field read, checksum arithmetic and control flow; it does
+not perform `tglobal.get`, `tref.cast_read`, array lookup or modulo per iteration.
+The entire batch still includes its one cast and transaction boundary. Its
+duration/checksum appears at `reads.repeat_in_one_transaction.child_precast`
+and the corresponding `reopened_reads` path. The checksum uses the same exact
+formula as the original repeat calls. A one-iteration initial warmup is outside
+timed reads, and each measured precast batch runs after the original alias/child
+batches so the first historical-alias timing stays first. The new batch is
+covered by the read-phase `/proc/self/io` delta. This is a hot fixed-field control,
+not an instruction-only load measurement or a forced newest-offset read.
 
 `all` and `fresh` require an empty directory (created if absent). Neither
 overwrites or deletes storage. `all` performs creation, seed/read warmup,
@@ -96,9 +110,10 @@ into an offset build. No payload history or address index is added to offset
 mode by this selection.
 
 For `baseline-offset`, use `offset` or `offset,mvcc` against pinned runtime
-`025987b94eb02aeccfe15a88aff9ccd4fc9756cc`. This baseline already includes
-shortening. The default reference root is the fresh sibling worktree
-`.worktrees/offset-read-fastpath-control-2026-11-12`; the parent creates it, and
+`104234e8f31634fb77f21b2c3ad43b0d33e0115d`. This baseline already includes
+the previous scoped-reader fast path and shortening. The default reference root
+is the fresh sibling worktree `.worktrees/offset-mutator-fastpath-control-2026-11-12`;
+the parent creates it, and
 the builder overlays only this common harness. For `optimized-offset` use the
 same flags against the modeled and native-validated optimized runtime. The
 parent records both runtime revisions and any implementation feature flags.
@@ -116,6 +131,18 @@ Other package files are retained. Runtime files outside this package are never
 overlaid. The existing `source_identity` runtime guards remain in force, and the
 complete common input inventory/hash mapping is checked in both packages before
 and after every variant build.
+
+Source guards recursively cover runtime `crates` (including runtime sys code),
+Cranelift, Winch, Pulley, root source/manifests, model inputs under
+`tests/transaction_gc_tla`, `.cargo` and Rust toolchain configuration, and any
+root sys/sysroot/proto/prototype trees. Uncommitted changes in those paths block
+the builder. These guards bind committed sources; the parent still owns and
+verifies the model/native qualification evidence. Before building, the controller
+requires identical rustc version details, selected sysroot and Cargo version
+from both worktree directories. It rechecks that identity before and after each
+profile build and records it in `build.json`, together with shared compiler
+flags, wrapper/toolchain settings and target/profile environment overrides.
+No guard runs a model checker or substitutes for the parent's gate.
 
 Collector,
 Cranelift Speed optimization, retained bytecode, GC budgets and store paths
@@ -156,7 +183,7 @@ After writes, the first native read follows the unchanged program-level
 can prime that path. The next check reads via the old host Parent alias. These
 two observations are ordered, not independently cold measurements. Subsequent
 separate transactions cycle through parent indices and read the direct child.
-The repeated alias export varies its array index inside its loop. Both repeat
+The repeated alias export varies its array index inside its loop. All three repeat
 exports accumulate every loaded value plus the iteration index and return a
 checksum checked against `iters * value + iters * (iters - 1) / 2`.
 
@@ -255,6 +282,34 @@ Do not interpret this harness's finite history parameter or its local file
 backend as an analytical performance claim.
 ## Three-way analysis and reports
 
+### Native qualification profiles
+
+The parent runs `qualify.py` after the model gate, with fresh `--output` and the
+allocated `--target-dir`. There are nine profiles: the original four library profiles
+(offset/table × single/MVCC) and four offset native profiles
+(moving/nonmoving × single/MVCC). Library commands remain unchanged. Every native
+command selects both `--test transaction_offset_forward_chain` and
+`--test transaction_offset_mutator` in one Cargo invocation, followed by
+`-- --nocapture --test-threads=1`. Repeated `--case` options can select profiles.
+
+The ninth profile, `library-offset-mvcc-call-hook`, enables offset addressing,
+moving GC, reference/parallel collectors, MVCC and `call-hook`. It uses
+`-p wasmtime --lib mutator -- --test-threads=4` to exercise the mutator mechanism
+tests with optional call-hook support enabled. The original eight profiles
+retain their flags and commands, including the feature-off coverage. This extra
+profile addresses host-boundary capability invalidation and distinguishes it
+from ordinary per-getter libcall handling. A zero-test filtered run cannot pass.
+
+The mutator target is gated on offset addressing and Unix. Its current suite
+has four tests for single-version builds and one additional MVCC-only test.
+The qualifier does not hardcode those counts: it requires successful, nonempty
+native test summaries for both selected targets, retaining every summary, exact
+command, source inventory, log hash and compressed-log hash in the receipts.
+Missing summaries, a failed suite or a zero-test native suite prevents a pass.
+No additional benchmark workload or graph oracle is introduced by qualification.
+This worker verifies command construction using mocks; actual native qualification
+and all Cargo execution belong to the parent.
+
 After the parent has completed the model/native gates, built all six variant/
 visibility binaries and run a complete campaign, analyze the resulting receipts:
 
@@ -278,7 +333,9 @@ python3 -B test_contracts.py
 
 It checks existing-control overlays, removal of stale build inputs, preservation
 of runtime/unrelated package files, exact common input hashes, and the six-artifact
-builder path using mocked process/tool operations. It also checks 48 synthetic
+builder path using mocked process/tool operations, rejection of differing
+compilers, coverage of model/sys/config source guards, and the cast-once scalar
+loop shape. It also checks 48 synthetic
 native records covering both visibility modes, all three variants and histories
 0/1/8/64; empty write samples; paired ratios; input/output bindings; zero-history
 sample identity; report N/A handling; and tamper/missing-variant rejection.
@@ -318,7 +375,9 @@ zero updates while retaining positive parent counts. Balanced three-variant
 order and both visibility profiles are unchanged. All six binaries share the
 same manifest, source, WAT and lockfile. The analyzer binds the zero-history
 repeat metric to its original child-read sample and requires no fabricated
-write samples or write quantiles in zero-update cases. Figures omit per-update
+write samples or write quantiles in zero-update cases. The additional precast
+scalar checksum is checked in both Store sessions and gets its own report table.
+Figures omit per-update
 bars for these rows and mark them N/A. The report separates the zero-history
 fixed-field direct-read control from the existing parent-alias measurements.
 

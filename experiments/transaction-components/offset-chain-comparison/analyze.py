@@ -74,7 +74,7 @@ def verify_read_contract(raw, case, plan):
         repeat = reads['repeat_in_one_transaction']
         require(repeat['iterations_per_transaction'] == repeats
                 and repeat['expected_checksum'] == checksum, stage + ': repeat geometry')
-        for path in ('alias', 'child'):
+        for path in ('alias', 'child', 'child_precast'):
             if repeats:
                 require(repeat[path]['checksum'] == checksum, stage + ': repeat checksum')
             else:

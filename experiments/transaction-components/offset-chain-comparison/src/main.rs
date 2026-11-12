@@ -252,6 +252,9 @@ fn warmup(s: &mut Session, args: &Args) -> Result<u64> {
     let repeat = s
         .instance
         .get_typed_func::<i32, i64>(&mut s.store, "repeat_child")?;
+    let repeat_precast = s
+        .instance
+        .get_typed_func::<i32, i64>(&mut s.store, "repeat_child_precast")?;
     let alias = s
         .instance
         .get_typed_func::<i32, i64>(&mut s.store, "read_alias")?;
@@ -261,6 +264,10 @@ fn warmup(s: &mut Session, args: &Args) -> Result<u64> {
     let start = Instant::now();
     ensure!(child.call(&mut s.store, ())? == INITIAL, "warmup child");
     ensure!(repeat.call(&mut s.store, 1)? == INITIAL, "warmup repeat");
+    ensure!(
+        repeat_precast.call(&mut s.store, 1)? == INITIAL,
+        "warmup precast repeat"
+    );
     if args.parents > 0 {
         ensure!(alias.call(&mut s.store, 0)? == INITIAL, "warmup alias");
         ensure!(
@@ -320,6 +327,9 @@ fn reads(s: &mut Session, args: &Args, host: Option<&OwnedTransactionAnyRef>) ->
     let repeat_child = s
         .instance
         .get_typed_func::<i32, i64>(&mut s.store, "repeat_child")?;
+    let repeat_precast = s
+        .instance
+        .get_typed_func::<i32, i64>(&mut s.store, "repeat_child_precast")?;
     let repeat_alias = s
         .instance
         .get_typed_func::<i32, i64>(&mut s.store, "repeat_alias")?;
@@ -386,7 +396,7 @@ fn reads(s: &mut Session, args: &Args, host: Option<&OwnedTransactionAnyRef>) ->
     let n = i64::from(args.repeat_reads);
     let expected = n * args.value() + n * (n - 1) / 2;
     let mut repeat = json!({"iterations_per_transaction": args.repeat_reads,
-        "expected_checksum": expected, "alias": null, "child": null});
+        "expected_checksum": expected, "alias": null, "child": null, "child_precast": null});
     if args.repeat_reads > 0 {
         if args.parents > 0 {
             let start = Instant::now();
@@ -400,6 +410,11 @@ fn reads(s: &mut Session, args: &Args, host: Option<&OwnedTransactionAnyRef>) ->
         let elapsed = ns(start);
         ensure!(checksum == expected, "repeat child checksum");
         repeat["child"] = json!({"duration_ns": elapsed, "checksum": checksum});
+        let start = Instant::now();
+        let checksum = repeat_precast.call(&mut s.store, args.repeat_reads)?;
+        let elapsed = ns(start);
+        ensure!(checksum == expected, "repeat precast child checksum");
+        repeat["child_precast"] = json!({"duration_ns": elapsed, "checksum": checksum});
     }
     let io_after = proc_io();
     // A seeded object with no updates has one published version. Reuse the
@@ -713,7 +728,7 @@ fn run() -> Result<Value> {
         "measurement": {"clock": "std::time::Instant", "duration_unit": "ns",
             "native_call_timing": "typed guest call through transaction commit/return; excludes vector push and checksum validation",
             "wall_loop_timing": "includes native calls, clock reads, sample recording and checksum guards",
-            "read_order": "first persistent alias, old host alias if present, separate alias transactions, separate direct transactions, repeat alias, repeat direct, full oracle",
+            "read_order": "first persistent alias, old host alias if present, separate alias transactions, separate direct transactions, repeat alias, repeat direct, repeat precast scalar, full oracle",
             "proc_io_semantics": "Linux process counters around writes, each reads() invocation and GC, outside call clocks; read scope includes host-alias identity checks and loop guards; unflushed mmap cache stores may yield zero deltas; writeback and delayed I/O attribution do not establish device or PMEM traffic",
             "reopen_semantics": "fresh Store with reused compiled Engine/Module and warm OS caches; no cache eviction or full-process startup timing",
             "runtime_write_byte_counter": null, "runtime_hooks": false},

@@ -97,6 +97,18 @@ def generate(campaign, output, plots=True):
             'work and one transaction boundary. Warmup and the initial oracle have already '
             'touched the graph. This is a warm seeded-version control, not a cold read or '
             'an assertion that post-update roots contain the newest physical offset.']
+    lines += table('Scalar repeats after one capability cast',
+                   'reads.repeat_in_one_transaction.child_precast.duration_ns',
+                   'microseconds per fixed-field loop iteration',
+                   lambda g: plan['repeat_reads'] * 1e3, True)
+    lines += ['', 'The repeat_child_precast export obtains a read-capability local with one '
+        'pglobal lookup and tref.cast_read before the loop. Each iteration reads the same '
+        'scalar field and contributes to the checked checksum. The single cast, transaction '
+        'boundary and loop arithmetic remain in the batch duration; casts and root lookup '
+        'are absent from the per-iteration body. This sample runs after the original alias '
+        'and child repeats, so it describes a hot scalar path. Only zero-update rows are '
+        'seeded single-version controls; nonzero histories can still start from an old '
+        'physical word. The existing alias metrics retain their original ordering.']
     lines += table('Committed updates', 'writes.native_calls.total_ns', 'ms per committed update',
                    lambda g: g[2] * 1e6, True)
     lines += ['', 'Each update is one native guest transaction through commit/return. '
@@ -163,6 +175,8 @@ def generate(campaign, output, plots=True):
         f'- Per read phase: {plan["reads"]} separate alias transactions and '
         f'{plan["reads"]} separate direct-child transactions, plus first-alias/host checks '
         f'where applicable and {plan["repeat_reads"]} repeat iterations per path.',
+        '- An additional fixed-field repeat batch casts once before its loop. Its checksum '
+        'is verified in the initial Store and after reopening; the full graph oracle is unchanged.',
         f'- Distinct parents share one child; padding fields per parent: {plan["padding_fields"]}. '
         'The child starts at 7 and ends at 7 plus the exact committed-update count, including zero. '
         'The complete graph and aliases are checked after writes, reopening, GC, and reopening GC results.',

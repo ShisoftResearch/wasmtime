@@ -16,6 +16,7 @@ sys.path.insert(0, str(PACKAGE))
 import analyze
 import compare
 import report
+import qualify
 
 
 def put(path, value):
@@ -45,6 +46,92 @@ for bad in ('1:-1', '0:0', '1:0,1:0'):
     rejects(lambda: compare.parse_workloads(args), 'duplicate' if bad.count(',') else 'positive parents')
 analyze.verify_samples(dict(count=0, latency_ns=[], total_ns=0, wall_loop_ns=1), 0, 'empty writes')
 print('PASS explicit/product histories 0/1/8/64; reject negative/duplicate workloads; empty samples')
+
+assert compare.DEFAULT_REFERENCE.name == 'offset-mutator-fastpath-control-2026-11-12'
+assert {'crates', 'cranelift', 'winch', 'pulley', 'sys', 'sysroot', 'proto',
+        'tests/transaction_gc_tla', '.cargo', 'rust-toolchain.toml'} <= set(compare.GUARDED)
+calls = []
+def source_capture(command, cwd=None):
+    calls.append((command, cwd))
+    return '' if command[1] == 'status' else 'SYNTHETIC REVISION'
+with patch.object(compare, 'capture', source_capture):
+    compare.source_identity(Path('/synthetic-root'))
+assert calls[0][0][4:] == compare.GUARDED
+with patch.object(compare, 'capture', lambda command, cwd=None: ' M tests/transaction_gc_tla/new_model.tla'):
+    rejects(lambda: compare.source_identity(Path('/synthetic-root')), 'runtime source is dirty')
+
+wat = (PACKAGE / 'fixtures/graph.wat').read_text()
+precast = wat.split('(tfunc (export "repeat_child_precast")', 1)[1].split(';; Outside every timed', 1)[0]
+before_loop, inside_loop = precast.split('(loop $read', 1)
+assert '(local $child (tref null read $Child))' in before_loop
+assert before_loop.count('tref.cast_read') == 1
+assert 'tref.cast_read' not in inside_loop and 'tglobal.get' not in inside_loop
+assert '(tstruct.get $Child 0 (local.get $child))' in inside_loop
+print('PASS mutator baseline path; recursive model/sys/compiler guards; precast scalar loop shape')
+
+with tempfile.TemporaryDirectory(prefix='SYNTHETIC-mutator-qualification-') as temporary:
+    base = Path(temporary)
+    commands = []
+    def qualify_run(command, cwd, stdout, stderr):
+        commands.append(command)
+        count = 2 if '--test' in command else 1
+        stdout.write(b'test result: ok. 4 passed; 0 failed; 0 ignored;\n' * count)
+        return types.SimpleNamespace(returncode=0)
+    def qualification(output, runner, cases=()):
+        argv = ['qualify.py', '--output', str(output), '--target-dir', str(base / 'NEVER-USED-TARGET')]
+        for case in cases:
+            argv.extend(['--case', case])
+        with patch.object(sys, 'argv', argv), patch.object(qualify, 'inventory', lambda: {}), \
+             patch.object(qualify.subprocess, 'check_output', lambda *a, **kw: 'SYNTHETIC-REVISION'), \
+             patch.object(qualify.subprocess, 'run', runner), contextlib.redirect_stdout(io.StringIO()):
+            return qualify.main()
+    assert qualification(base / 'all-nine', qualify_run) == 0
+    qualified = get(base / 'all-nine/qualification.json')
+    hook_name = 'library-offset-mvcc-call-hook'
+    hooks = [x for x in qualified['cases'] if x['case'] == hook_name]
+    libraries = [x for x in qualified['cases'] if x['case'].startswith('library-') and x['case'] != hook_name]
+    natives = [x for x in qualified['cases'] if x['case'].startswith('native-')]
+    assert qualified['passed'] and len(qualified['cases']) == len(commands) == len(libraries) + len(natives) + len(hooks)
+    assert len(libraries) == len(natives) == 4
+    assert len(hooks) == 1
+    hook = hooks[0]
+    assert hook['command'][hook['command'].index('-p'):] == [
+        '-p', 'wasmtime', '--lib', 'mutator', '--', '--test-threads=4']
+    required_features = {'transaction-address-offset', 'transaction-gc-offset-moving',
+        'transaction-gc-reference', 'transaction-gc-parallel', 'transaction-mvcc', 'call-hook'}
+    assert set(hook['command'][hook['command'].index('--features') + 1].split(',')) == required_features
+    assert all('--lib' in x['command'] and '--test' not in x['command'] for x in libraries)
+    assert all('call-hook' not in x['command'][x['command'].index('--features') + 1].split(',')
+               for x in libraries + natives)
+    assert {x['case'] for x in natives} == {
+        'native-' + moving + '-' + visibility for moving in ('moving', 'nonmoving')
+        for visibility in ('single', 'mvcc')}
+    for receipt in natives:
+        assert receipt['test_targets'] == ['transaction_offset_forward_chain', 'transaction_offset_mutator']
+        assert receipt['command'].count('--test') == receipt['expected_summaries'] == 2
+        assert receipt['summaries_complete'] and receipt['native_tests_exercised']
+        assert len(receipt['results']) == 2
+        assert receipt['command'][-3:] == ['--', '--nocapture', '--test-threads=1']
+    def incomplete(command, cwd, stdout, stderr):
+        stdout.write(b'test result: ok. 4 passed; 0 failed; 0 ignored;\n')
+        return types.SimpleNamespace(returncode=0)
+    assert qualification(base / 'missing-summary', incomplete, ['native-nonmoving-single']) == 1
+    assert not get(base / 'missing-summary/qualification.json')['passed']
+    def failed(command, cwd, stdout, stderr):
+        stdout.write(b'test result: ok. 4 passed; 0 failed; 0 ignored;\n'
+                     b'test result: FAILED. 3 passed; 1 failed; 0 ignored;\n')
+        return types.SimpleNamespace(returncode=1)
+    assert qualification(base / 'failed-mutator', failed, ['native-moving-mvcc']) == 1
+    def empty(command, cwd, stdout, stderr):
+        stdout.write(b'test result: ok. 4 passed; 0 failed; 0 ignored;\n'
+                     b'test result: ok. 0 passed; 0 failed; 0 ignored;\n')
+        return types.SimpleNamespace(returncode=0)
+    assert qualification(base / 'empty-mutator', empty, ['native-nonmoving-mvcc']) == 1
+    def empty_hook(command, cwd, stdout, stderr):
+        stdout.write(b'test result: ok. 0 passed; 0 failed; 0 ignored;\n')
+        return types.SimpleNamespace(returncode=0)
+    assert qualification(base / 'empty-call-hook', empty_hook, [hook_name]) == 1
+    print('PASS nine mocked qualification profiles: original eight preserved, filtered offset/moving/MVCC call-hook profile added; missing/failed/empty suites rejected')
 
 with tempfile.TemporaryDirectory(prefix='SYNTHETIC-offset-driver-overlay-') as temporary:
     base = Path(temporary)
@@ -110,16 +197,23 @@ with tempfile.TemporaryDirectory(prefix='SYNTHETIC-offset-driver-overlay-') as t
         candidate_root=candidate, target_dir=target_dir, jobs=4)
     with patch.object(compare, 'HERE', source), patch.object(compare, 'source_identity', identity), \
          patch.object(compare, 'wasm_tools_identity', lambda root: dict(revision='SYNTHETIC-TOOLS')), \
-         patch.object(compare, 'execute', execute), patch.object(compare, 'capture', lambda command: 'SYNTHETIC TOOL'):
+         patch.object(compare, 'execute', execute), patch.object(compare, 'capture', lambda command, cwd=None: 'SYNTHETIC TOOL'):
         with contextlib.redirect_stdout(io.StringIO()):
             compare.build(build_args)
     built = get(base / 'build/build.json')
     assert len(built['artifacts']) == 6 and len(commands) == 7 and len(guards) == 4
+    assert built['compilers']['reference'] == built['compilers']['candidate']
     assert built['common_driver_sha256'] == compare.driver_hashes(source) == compare.driver_hashes(target)
     assert all(compare.sha(path) == digest for path, digest in runtime.items())
     assert {(a['label'], a['visibility']) for a in built['artifacts']} == {
         (v, p) for v in compare.VARIANTS for p in ('single', 'mvcc')}
     print('PASS mock builder: existing control package overlaid, six artifact receipts, runtime guards before/after, common input equality')
+    mismatch_args = copy.copy(build_args)
+    mismatch_args.output = base / 'compiler-mismatch'
+    with patch.object(compare, 'HERE', source), patch.object(compare, 'source_identity', identity), \
+         patch.object(compare, 'compiler_identity', lambda root: dict(rustc=root.name, cargo='same', sysroot='same')):
+        rejects(lambda: compare.build(mismatch_args), 'reference/candidate compilers differ')
+    print('PASS builder rejects reference/candidate compiler mismatch before any build')
 
 with tempfile.TemporaryDirectory(prefix='SYNTHETIC-offset-read-fastpath-contract-') as temporary:
     base = Path(temporary)
@@ -136,7 +230,7 @@ with tempfile.TemporaryDirectory(prefix='SYNTHETIC-offset-read-fastpath-contract
                 binary=str(binary), binary_sha256=analyze.sha(binary)))
     build_path = base / 'build.json'
     put(build_path, dict(artifacts=artifacts,
-        sources=dict(reference=dict(revision='025987b94eb02aeccfe15a88aff9ccd4fc9756cc'),
+        sources=dict(reference=dict(revision='104234e8f31634fb77f21b2c3ad43b0d33e0115d'),
                      candidate=dict(revision='SYNTHETIC-CANDIDATE')),
         common_driver_sha256={'synthetic': 'TEST-ONLY'}))
     put(campaign / 'host.json', dict(build_path=str(build_path), build_sha256=analyze.sha(build_path),
@@ -173,7 +267,8 @@ with tempfile.TemporaryDirectory(prefix='SYNTHETIC-offset-read-fastpath-contract
                         old_host_alias=dict(checksum=value, identity_and_child_alias_ok=True),
                         alias_per_transaction=samples(2, factor), child_per_transaction=samples(2, factor),
                         repeat_in_one_transaction=dict(iterations_per_transaction=3, expected_checksum=checksum,
-                            alias=dict(checksum=checksum, duration_ns=3 * factor), child=child_sample),
+                            alias=dict(checksum=checksum, duration_ns=3 * factor), child=child_sample,
+                            child_precast=dict(checksum=checksum, duration_ns=2 * factor)),
                         zero_history_repeat_child=copy.deepcopy(child_sample) if updates == 0 else None,
                         automatic_gc=status, proc_self_io_delta=None if variant == 'object-table' else
                         dict(write_bytes=0, wchar=0))
@@ -230,6 +325,7 @@ with tempfile.TemporaryDirectory(prefix='SYNTHETIC-offset-read-fastpath-contract
     assert 'Optimized offset' in text and 'Unshortened offset' not in text and 'Shortened offset' not in text
     assert '| Single version | 3 | 0 | N/A | N/A | N/A | N/A | N/A |' in text
     assert 'CPU pin: 7' in text and '2 matched repetitions' in text
+    assert 'Scalar repeats after one capability cast' in text
     for filename, digest in get(base / 'report' / 'inputs.json')['generated_sha256'].items():
         assert analyze.sha(base / 'report' / filename) == digest
     print('PASS 48 synthetic records: both visibilities, histories 0/1/8/64, three labels, paired ratios, hashes, N/A zero-update tables')
@@ -275,12 +371,23 @@ with tempfile.TemporaryDirectory(prefix='SYNTHETIC-offset-read-fastpath-contract
     folder = campaign / 'cases' / first['id']
     original = get(folder / 'stdout.json')
     def native(value): return compare.validate_native(value, first, campaign / 'stores' / first['id'], 2, 3, 512)
+    disabled = copy.deepcopy(original)
+    disabled['args']['repeat_reads'] = 0
+    for stage in ('reads', 'reopened_reads'):
+        disabled[stage]['repeat_in_one_transaction'] = dict(iterations_per_transaction=0,
+            expected_checksum=0, alias=None, child=None, child_precast=None)
+        disabled[stage]['zero_history_repeat_child'] = None
+    compare.validate_native(disabled, first, campaign / 'stores' / first['id'], 2, 0, 512)
+    analyze.verify_read_contract(disabled, first, dict(reads=2, repeat_reads=0))
     bad = copy.deepcopy(original)
     bad['writes']['native_calls']['p50_ns'] = 1
     rejects(lambda: native(bad), 'fabricated latency')
     bad = copy.deepcopy(original)
     bad['reads']['zero_history_repeat_child']['duration_ns'] += 1
     rejects(lambda: native(bad), 'actual timed call')
+    bad = copy.deepcopy(original)
+    bad['reads']['repeat_in_one_transaction']['child_precast']['checksum'] += 1
+    rejects(lambda: native(bad), 'precast scalar-repeat checksum')
     bad = copy.deepcopy(original)
     bad['fixture']['read_case'] = 'post-update-alias'
     rejects(lambda: native(bad), 'classification')
@@ -294,6 +401,6 @@ with tempfile.TemporaryDirectory(prefix='SYNTHETIC-offset-read-fastpath-contract
     save_plan(plan)
     (folder / 'stdout.json').write_text(json.dumps(original) + ' ')
     rejects(lambda: analyze.analyze(campaign, base / 'tampered'), 'stdout hash')
-    print('PASS rejection of fabricated zero-write quantile, mismatched control sample, wrong classification, zero-update growth, missing variant, tampered stdout')
+    print('PASS disabled repeat batches and rejection of fabricated zero-write quantile, mismatched control/precast samples, wrong classification, zero-update growth, missing variant, tampered stdout')
 
 print('ALL SYNTHETIC CHECKS PASSED; no native binaries, Cargo, benchmarks, profilers or actual figure renderer executed')
