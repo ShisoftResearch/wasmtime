@@ -1049,10 +1049,39 @@ mod tests {
         let committed = plan.publications.iter().find(|p| p.key == key(3)).unwrap();
         assert_eq!(committed.outcome.state(), CommitState::Committed(3));
         assert_eq!(committed.members.len(), 2);
-        let registry = crate::runtime::transaction::direct_chain::DirectChain::default();
-        for publication in plan.publications {
-            registry.register(publication.key, publication.outcome, publication.members)?;
-        }
+        use crate::runtime::transaction::direct_chain::{DirectChain, DirectChainMember};
+        let publications = plan
+            .publications
+            .into_iter()
+            .map(|publication| {
+                let members = publication
+                    .members
+                    .into_iter()
+                    .map(|raw| {
+                        let version = plan
+                            .versions
+                            .iter()
+                            .find(|v| v.raw == raw)
+                            .context("test publication lacks its recovered version")?;
+                        Ok(DirectChainMember {
+                            object: ObjectId {
+                                object_index: version.object,
+                            },
+                            raw,
+                            predecessor: version.metadata.predecessor,
+                            current_chain: version.current_chain,
+                        })
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                Ok((publication.key, publication.outcome, members))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let prepared = DirectChain::prepare_recovered_state(plan.timestamp_floor, publications)?;
+        let registry = DirectChain::default();
+        let displaced = registry
+            .lock_recovered_install()?
+            .install_recovered(prepared);
+        drop(displaced);
         assert_eq!(registry.outcome(key(3), peer)?, CommitState::Committed(3));
         assert_eq!(registry.outcome(key(3), b)?, CommitState::Committed(3));
         assert_eq!(registry.outcome(key(2), aborted)?, CommitState::Aborted);
