@@ -80,6 +80,16 @@ version walk. It is not a realtime collector guarantee.
    mechanical fence; it adds no GC or transaction semantics. The pre-fence
    qualification remains retained, and the final revision is requalified.
 
+7. The plain-runtime embedding probe caught two feature-gate gaps: the version
+   re-export was still transaction-only, and an existing extern helper called
+   a transaction/GC-only function outside that configuration. Both guards now
+   match their actual use. The plain probe executes four native memory reads
+   before/after growth and rejects 16 stale/foreign artifacts under the two
+   version strategies. Its observed ABI tag is 8. An attempted minimal-feature
+   library-unit build failed on feature-dependent test imports; those logs are
+   retained separately, and are not counted as passing qualification. The
+   standalone probe tests plain embedding without those unit-only assumptions.
+
 ## Qualification and comparison
 
 The campaign compares the previous scoped reader, this candidate and object

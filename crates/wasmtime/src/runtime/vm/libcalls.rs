@@ -3719,7 +3719,11 @@ fn validate_extern_root_capability(store: &mut dyn VMStore, value: GlobalSnapsho
     }
     // An externalized immediate is not an object root either. Ordinary
     // externs must additionally retain their existing durable identity.
-    if transaction_externalized_ref_raw(store.store_opaque(), raw)?.is_none() {
+    #[cfg(all(feature = "gc", feature = "transaction"))]
+    let ordinary = transaction_externalized_ref_raw(store.store_opaque(), raw)?.is_none();
+    #[cfg(not(all(feature = "gc", feature = "transaction")))]
+    let ordinary = true;
+    if ordinary {
         let abi = ObjectValueAbi::from_live_parts(
             OBJECT_VALUE_ABI_TAG_REF,
             u64::from(raw),
