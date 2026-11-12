@@ -1,190 +1,226 @@
 #!/usr/bin/env python3
-"""Generate a readable comparison after independent raw-contract verification."""
+"""Generate a three-way report and figures only from a verified native campaign."""
 import argparse
 import json
 from pathlib import Path
-import statistics
 
 import analyze
 
-WORKLOADS = [(1, 1), (1, 64), (128, 1), (128, 64), (1024, 1), (1024, 8)]
-PROFILES = [('single', 'Single version'), ('mvcc', 'MVCC enabled')]
+TITLES = {'unshortened-offset': 'Unshortened offset', 'shortened-offset': 'Shortened offset',
+          'object-table': 'Object table'}
+COLORS = {'unshortened-offset': '#657786', 'shortened-offset': '#007f86', 'object-table': '#b76524'}
+VISIBILITY = {'single': 'Single version', 'mvcc': 'MVCC'}
 
 
-def generate(campaign, output):
+def generate(campaign, output, plots=True):
     analyze.analyze(campaign, output)
     summaries = json.loads((output / 'summary.json').read_text())
-    rows = {(r['visibility'], r['parents'], r['updates'], r['metric']): r for r in summaries}
-    pairs = []
-    import csv
-    with (output / 'pairs.csv').open() as stream:
-        pairs = list(csv.DictReader(stream))
-
-    def metric(profile, parents, updates, name, scale=1):
-        r = rows[(profile, parents, updates, name)]
-        return r['old_median'] / scale, r['new_median'] / scale
-
-    def ratios(profile, parents, updates, name, reverse=False):
-        result = []
-        for r in pairs:
-            if (r['visibility'], int(r['parents']), int(r['updates']), r['metric']) == (profile, parents, updates, name):
-                a, b = float(r['old']), float(r['new'])
-                if reverse:
-                    a, b = b, a
-                if a > 0 and b > 0:
-                    result.append(a / b)
-        analyze.require(len(result) == 6, 'six paired positive observations required')
-        return statistics.median(result), min(result), max(result)
-
-    lines = ['# Direct offset performance comparison', '',
-        'These are measured release-build results on local NVMe with checked file storage. '
-        'They compare the complete runtime revisions: eager cascading copies at `19e61eb2c9` '
-        'and the forwarding chain at `75394fa3c1`. They are not Optane or native PMem measurements.', '',
-        '## Update latency and read cost', '',
-        'Each row contains six matched old/new trials. Update latency is the mean native '
-        'transaction call time within a trial, followed by the median across trials. The read '
-        'column uses repeated parent-alias reads inside one current-snapshot transaction. '
-        'It includes the guest loop and transaction boundary. Ratios are medians of paired '
-        'ratios, rather than ratios of the displayed rounded medians.', '',
-        '| Visibility | Parents | Commits | Old ms/update | Chain ms/update | Update speedup | Old us/alias read | Chain us/alias read | Read slowdown |',
-        '|---|---:|---:|---:|---:|---:|---:|---:|---:|']
-    result = []
+    comparisons = json.loads((output / 'pairwise_summary.json').read_text())
     plan = json.loads((campaign / 'plan.json').read_text())
-    for profile, title in PROFILES:
-        for parents, updates in WORKLOADS:
-            old, new = metric(profile, parents, updates, 'writes.native_calls.total_ns', updates * 1e6)
-            rold, rnew = metric(profile, parents, updates,
-                                'reads.repeat_in_one_transaction.alias.duration_ns', plan['repeat_reads'] * 1e3)
-            write_ratio = ratios(profile, parents, updates, 'writes.native_calls.total_ns')
-            read_ratio = ratios(profile, parents, updates, 'reads.repeat_in_one_transaction.alias.duration_ns', True)
-            lines.append(f'| {title} | {parents} | {updates} | {old:.3f} | {new:.3f} | {write_ratio[0]:.2f}x | {rold:.2f} | {rnew:.2f} | {read_ratio[0]:.2f}x |')
-            result.append(dict(visibility=profile, parents=parents, commits=updates,
-                 old_ms_per_update=old, chain_ms_per_update=new,
-                 write_speedup=dict(median=write_ratio[0], min=write_ratio[1], max=write_ratio[2]),
-                 old_us_per_alias_read=rold, chain_us_per_alias_read=rnew,
-                 read_slowdown=dict(median=read_ratio[0], min=read_ratio[1], max=read_ratio[2])))
-    large_writes = [r['write_speedup']['median'] for r in result if r['parents'] == 1024 and r['commits'] == 8]
-    long_reads = [r['read_slowdown']['median'] for r in result if r['commits'] == 64]
-    lines[4:4] = [f'The forward chain makes updates to the shared child '
-        f'{min(large_writes):.1f}-{max(large_writes):.1f}x faster in the 1,024-parent/eight-commit '
-        f'cases. The cost shifts toward readers: after 64 committed updates, repeated reads '
-        f'through unchanged parent references are {min(long_reads):.1f}-{max(long_reads):.1f}x '
-        'slower. This is a strong write optimization for these shared graphs, not an '
-        'across-the-board speedup.', '']
-    lines += ['', 'A greater update speedup favors the chain. A greater read slowdown favors '
-              'the old implementation. The scalar read result and every parent/child identity '
-              'were checked; a faster incorrect result is rejected.', '',
-        '![Update speedup and read slowdown](comparison.png)', '',
-        '## Why the costs move between writes and reads', '',
-        'The eager implementation republishes persistent objects and roots to rewrite their '
-        'stored offsets. The chain publishes changed objects while leaving incoming references '
-        'unchanged. This removes cascading publication work from updates.', '',
-        'The current chain reader selects a version on each unstaged persistent scalar request. '
-        'Selection first follows successors from the supplied offset to the tail, resolving '
-        'and validating each successor, and allocates fresh cycle-detection sets. It then '
-        'checks visibility and walks backward if necessary. There is no read-resolution '
-        'memoization or path compression in this implementation. Even repeated reads inside '
-        'one transaction repeat resolution; that transaction amortizes the host boundary, '
-        'not the successor walk.', '',
-        'These source facts make repeated navigation a concrete optimization target. They '
-        'do not apportion the measured cost between traversal, authentication, allocation '
-        'and other runtime work: no per-link profiler was collected, and committed-update '
-        'count is not a measurement of physical chain length. The comparison covers the '
-        'whole revision difference, including its durability and identity machinery.', '',
-        'Relevant source: new `transaction/state/direct_chain_read.rs` and '
-        '`transaction/persist/direct_address.rs`; old `transaction/state/direct_refs.rs` '
-        'and `transaction/persist/direct_graph.rs`, under `crates/wasmtime/src/runtime`.', '',
-        '## Reopening and completed GC', '',
-        'Reopening uses a fresh Store with an already compiled Engine/Module and warm OS '
-        'caches. GC is quiescent, nonmoving RetainedGraph, run to completion after reopening. '
-        'Host aliases are released before GC. These columns are separate from update/read timings.', '',
-        '| Visibility | Parents | Commits | Old reopen ms | Chain reopen ms | Old completed GC ms | Chain completed GC ms |',
-        '|---|---:|---:|---:|---:|---:|---:|']
-    for profile, title in PROFILES:
-        for parents, updates in WORKLOADS:
-            a, b = metric(profile, parents, updates, 'setup.pre_gc_reopen.store_open_total_ns', 1e6)
-            c, d = metric(profile, parents, updates, 'gc.native_calls.wall_loop_ns', 1e6)
-            lines.append(f'| {title} | {parents} | {updates} | {a:.3f} | {b:.3f} | {c:.3f} | {d:.3f} |')
-    lines += ['', '## Storage accounting', '',
-        'Both variants use the same 512 chunks of 512 KiB (256 MiB region capacity), with '
-        'automatic GC explicitly disabled on every Store. Logical file-length growth is '
-        'not write traffic: preallocated capacity hides record activity. Linux process '
-        '`write_bytes` deltas below are writeback accounting during the update loop; they '
-        'are not application-record bytes, NVMe device traffic, or PMem flush counts.', '',
-        '| Visibility | Parents | Commits | Old accounted KiB/update | Chain accounted KiB/update |',
-        '|---|---:|---:|---:|---:|']
-    for profile, title in PROFILES:
-        for parents, updates in WORKLOADS:
-            a, b = metric(profile, parents, updates, 'writes.proc_self_io_delta.write_bytes', 1024 * updates)
-            lines.append(f'| {title} | {parents} | {updates} | {a:.2f} | {b:.2f} |')
-    lines += ['', '## Verification and scope', '',
-        '- All 144 measured processes passed their native correctness checks and independent '
-        'report validation. Each verified the initialized graph, updates and reads, pre-GC '
-        'reopening, completed GC, and post-GC reopening.',
-        '- The workload has distinct unchanged parents sharing one child; each update is a '
-        'separate committed transaction. One scalar tag per parent proves distinctness. '
-        'The initial scalar is 7 and the final scalar is 7 plus the committed-update count.',
-        '- Reads include the first persistent-parent path after writes, the pre-update host '
-        'alias, 100 separate alias transactions, 100 separate direct transactions, and 2,000 '
-        'repeated reads of each path inside a transaction. The first persistent-parent path '
-        'runs before other validation; the later host-alias read is not independently cold.',
-        '- Both visibility profiles read the latest committed value. They do not benchmark '
-        'a pinned old MVCC snapshot, concurrent writers, moving GC, or process/power failure.',
-        '- Compilation, instantiation, seeding, warmup, host-handle lookup and graph oracles '
-        'are excluded from native call timing. Commit completion and mandatory commit '
-        'maintenance remain inside update timing.',
-        '- Trials alternate AB/BA order within shuffled configuration rounds. Measurements '
-        'are pinned to CPU 14; the machine has unrelated workloads and no exclusive core '
-        'reservation. Raw paired spreads are retained; six trials do not establish tails '
-        'or production service-level bounds.',
-        '- The first attempt used 64 chunks and stopped on an actual contiguous-capacity '
-        'error in `mvcc-p1-u64-r1-new`. Its failure and six passing observations are retained '
-        'in `measured-v1`; none contributes to this report. Both variants were then given '
-        '512 chunks and every measured trial restarted in `measured-v2`.',
-        '- No runtime patch, private measurement hook or legacy-format adapter was added. '
-        'The same driver, guest fixture and lockfile were compiled against both runtime '
-        'trees with the same optimized settings. The source and binary bindings are in '
-        'the build receipt; the currently running Optane matrix is a separate experiment.', '',
-        '## Reproduction and evidence', '',
-        f'Campaign: `{campaign}`. [Verified metric summaries](summary.csv), '
-        '[individual paired observations](pairs.csv), and [input bindings](inputs.json). '
-        'The source package provides `compare.py build`, `compare.py run`, and this '
-        '`report.py` generator. The raw campaign preserves every command, stdout, stderr, '
-        'correctness receipt and storage directory.', '']
+    host = json.loads((campaign / 'host.json').read_text())
+    build = json.loads(Path(host['build_path']).read_text())
+    rows = {(r['visibility'], r['parents'], r['updates'], r['variant'], r['metric']): r for r in summaries}
+    ratios = {(r['visibility'], r['parents'], r['updates'], r['numerator'], r['denominator'], r['metric']): r
+              for r in comparisons}
+    groups = sorted({(c['visibility'], c['parents'], c['updates']) for c in plan['cases']})
+    headlines = []
+
+    def cell(group, variant, metric, scale):
+        row = rows.get((*group, variant, metric))
+        if row is None or row['observations'] != plan['repetitions']:
+            return 'N/A'
+        return f'{row["median"] / scale:.3f} [{row["min"] / scale:.3f}, {row["max"] / scale:.3f}]'
+
+    def ratio_cell(group, denominator, metric):
+        row = ratios.get((*group, 'shortened-offset', denominator, metric))
+        if row is None or not row['complete']:
+            return 'N/A'
+        return f'{row["paired_ratio_median"]:.3f} [{row["ratio_min"]:.3f}, {row["ratio_max"]:.3f}]'
+
+    def table(title, metric, unit, scale, paired=False):
+        lines = ['', '## ' + title, '',
+            f'Values are medians [minimum, maximum] across {plan["repetitions"]} matched '
+            f'trials, in {unit}. N/A means unavailable or incomplete accounting.']
+        if paired:
+            lines += ['', 'Ratios are medians [minimum, maximum] of matched within-trial '
+                'shortened/comparator ratios. Below 1 favors shortened offsets for these '
+                'duration metrics. Ratios are not ratios of rounded table medians.']
+        headers = ['Visibility', 'Parents', 'Commits'] + [TITLES[v] for v in analyze.VARIANTS]
+        if paired:
+            headers += ['Shortened / unshortened', 'Shortened / table']
+        lines += ['', '| ' + ' | '.join(headers) + ' |',
+                  '|' + '|'.join(['---'] + ['---:'] * (len(headers) - 1)) + '|']
+        for group in groups:
+            divisor = scale(group)
+            values = [cell(group, v, metric, divisor) if divisor > 0 else 'N/A' for v in analyze.VARIANTS]
+            columns = [VISIBILITY[group[0]], str(group[1]), str(group[2]), *values]
+            if paired:
+                columns += [ratio_cell(group, v, metric) for v in ('unshortened-offset', 'object-table')]
+            lines.append('| ' + ' | '.join(columns) + ' |')
+            headlines.append(dict(visibility=group[0], parents=group[1], updates=group[2], metric=metric,
+                unit=unit, divisor=divisor,
+                variants={v: rows.get((*group, v, metric)) for v in analyze.VARIANTS},
+                paired_comparisons=[ratios.get((*group, a, b, metric)) for a, b in analyze.COMPARISONS]))
+        return lines
+
+    capacity_mib = plan['log_blocks'] / 2
+    lines = ['# Table and offset transaction comparison', '',
+        'Measured whole-runtime profiles using the same native harness, guest program and '
+        'correctness protocol. This report compares unshortened offsets, shortened offsets, '
+        'and object-table addressing. Timing ratios describe these complete runtime '
+        'profiles; profiling is needed to apportion their costs.', '',
+        f'Campaign scope label: `{plan["scope"]}`. Host: `{host["platform"]}`. '
+        'File-backed storage results do not establish Optane/PMEM behavior or physical device traffic.', '',
+        '| Variant | Runtime source | Addressing |', '|---|---|---|']
+    for variant in analyze.VARIANTS:
+        source = build['sources']['reference' if variant == 'unshortened-offset' else 'candidate']
+        lines.append(f'| {TITLES[variant]} | `{source["revision"]}` | '
+                     f'{"ObjectTable" if variant == "object-table" else "PersistentOffset"} |')
+    lines += ['', f'Verified {len(plan["cases"])} native processes, with {plan["repetitions"]} '
+        f'matched repetitions per visibility/workload and all three variants. Initial log '
+        f'capacity is {plan["log_blocks"]} blocks of 512 KiB ({capacity_mib:g} MiB) for every '
+        'variant. Automatic GC is disabled on every Store. Full graph validation, host-alias '
+        'checks, repeated-read checksums and completed-GC checks must pass before inclusion.', '',
+        'The tables retain across-trial min/max spreads. These are observed ranges, not '
+        'confidence intervals or latency-tail estimates. All pairwise comparisons, including '
+        'unshortened/table, are available in the machine-readable summaries.']
+    lines += table('Committed updates', 'writes.native_calls.total_ns', 'ms per committed update',
+                   lambda g: g[2] * 1e6, True)
+    lines += ['', 'Each update is one native guest transaction through commit/return. '
+        'The displayed value divides summed native-call time by the exact commit count; '
+        'sample recording and checksum guards are outside those call clocks.']
+    lines += table('Repeated alias reads after updates',
+                   'reads.repeat_in_one_transaction.alias.duration_ns',
+                   'microseconds per loop iteration', lambda g: plan['repeat_reads'] * 1e3, True)
+    lines += ['', f'Each batch has {plan["repeat_reads"]} iterations in one current-snapshot '
+        'transaction. This amortizes host entry/commit overhead, while retaining the guest '
+        'loop, indexing, casts, resolution and checksum work. It is not isolated scalar-load '
+        'latency. Read-triggered forwarding-cache work remains inside native call timing. '
+        'Committed-update count is not measured physical chain length.']
+    lines += table('First persistent alias read after updates', 'reads.first_alias.duration_ns',
+                   'microseconds per native transaction', lambda g: 1e3, True)
+    lines += ['', 'This persistent array → parent → child read precedes the old host-alias '
+        'read, separate-transaction loops, repeat batches and the post-update full oracle. '
+        'The later host-alias observation is ordered after it and is not independently cold.']
+    if plots:
+        lines += ['', '![Absolute update and repeated-alias costs by variant](comparison.png)', '',
+                  'Bars show trial medians; error bars show across-trial min/max.']
+    lines += table('Warm OS cache Store reopening before GC',
+                   'setup.pre_gc_reopen.store_open_total_ns', 'ms per reopen', lambda g: 1e6, True)
+    lines += table('Quiescent RetainedGraph collection to completion',
+                   'gc.native_calls.wall_loop_ns', 'ms per completed collection', lambda g: 1e6, True)
+    lines += ['', 'Reopening reuses the compiled Engine/Module and creates a fresh Store, '
+        'reapplies configuration and instantiates the same module. It is not process startup '
+        'or an OS/device-cache eviction. GC follows reopening, reads and validation, with '
+        'host aliases released. Its wall loop includes API calls and driver counter recording; '
+        'neither GC nor reopening contributes to write/read call clocks.']
+    lines += table('Linux write accounting during updates', 'writes.proc_self_io_delta.write_bytes',
+                   'KiB per committed update', lambda g: g[2] * 1024)
+    lines += table('Linux write accounting during post-update reads', 'reads.proc_self_io_delta.write_bytes',
+                   'KiB per complete read phase', lambda g: 1024)
+    lines += table('Linux write accounting during reopened reads', 'reopened_reads.proc_self_io_delta.write_bytes',
+                   'KiB per complete reopened read phase', lambda g: 1024)
+    lines += ['', 'These are optional `/proc/self/io` process counters sampled outside '
+        'call clocks. Read phases include first/host-alias checks, separate transactions, '
+        'repeat batches, rooting conversions and checksum guards. Unflushed mapped cache '
+        'stores can produce zero deltas. Zero accounting does not mean no cache writes or '
+        'no PMEM traffic. Delayed writeback and process attribution prevent interpreting '
+        'these values as physical traffic, flush counts or object-record bytes. `wchar`, '
+        '`syscw` and cancelled-write deltas are also retained in the CSVs. Logical file '
+        'length includes capacity and is reported separately from accounting.']
+    for stage, title in [('before_updates', 'Resident memory before updates'),
+                         ('after_updates', 'Resident memory after updates'),
+                         ('after_pre_gc_reopen', 'Resident memory immediately after reopening')]:
+        for field in ('VmRSS', 'RssAnon', 'RssFile'):
+            lines += table(title + ': ' + field, f'memory.snapshots.{stage}.{field}',
+                           'MiB of process-wide resident accounting', lambda g: 1024 * 1024)
+    lines += ['', 'RSS snapshots are optional, approximate `/proc/self/status` accounting '
+        'converted to bytes, outside timed windows and before reopened guest reads/oracles. '
+        'They include engine/code, mappings, allocator state and harness allocations; they '
+        'do not isolate object payload RAM or exact heap size.', '', '## Verification and scope', '',
+        f'- Plan order: `{plan["order"]}`. CPU pin: {plan["cpu"]}. The controller does not '
+        'reserve an exclusive core or stop unrelated jobs. Host and per-case load snapshots '
+        'remain in the raw evidence; paired ranges do not remove all machine noise.',
+        f'- Per read phase: {plan["reads"]} separate alias transactions and '
+        f'{plan["reads"]} separate direct-child transactions, plus first-alias/host checks '
+        f'where applicable and {plan["repeat_reads"]} repeat iterations per path.',
+        f'- Distinct parents share one child; padding fields per parent: {plan["padding_fields"]}. '
+        'The child starts at 7 and ends at 7 plus the exact committed-update count. '
+        'The complete graph and aliases are checked after writes, reopening, GC, and reopening GC results.',
+        '- Both visibility profiles read current committed state. There is no pinned old '
+        'MVCC snapshot across updates, concurrent writer, moving-GC experiment or power-failure test.',
+        '- Compilation, instantiation, seeding, initial read warmup and full graph oracles '
+        'are outside native call timing. Commit and any read-triggered maintenance within '
+        'the guest/runtime call remain timed.',
+        '- Source facts or a source diagram do not by themselves apportion measured costs. '
+        'No traversal counts or profile-based causal attribution are inferred from timing ratios.',
+        '- Analysis rechecks the exact campaign validator, archived runner, build manifest, '
+        'binaries, plan, every stdout/stderr and validation receipt, then reruns native contracts. '
+        'Missing variants, duplicate trials, altered checksums or incomplete campaigns are rejected.', '',
+        '## Reproduction and evidence', '', f'Campaign: `{campaign}`.', '',
+        '- [Variant summaries](summary.csv) and [pairwise summaries](pairwise_summary.csv).',
+        '- [Individual numeric observations](observations.csv) and [matched ratios](pairs.csv).',
+        '- [Source, binary, raw-input and analyzer bindings](inputs.json).',
+        '- `compare.py build` / `compare.py run` own source preparation and native execution; '
+        '`analyze.py` owns independent revalidation and tabulation. This generator adds presentation only.', '']
     (output / 'REPORT.md').write_text('\n'.join(lines))
-    (output / 'headline.json').write_text(json.dumps(result, indent=2) + '\n')
-    plot(output, result)
+    (output / 'headline.json').write_text(json.dumps(headlines, indent=2, allow_nan=False) + '\n')
+    if plots:
+        plot(output, rows, groups, plan)
+    (output / 'report-inputs.json').write_text(json.dumps(dict(
+        report_generator_sha256=analyze.sha(Path(__file__)), plots=plots,
+        analysis_inputs_sha256=analyze.sha(output / 'inputs.json'),
+        generated_sha256={p.name: analyze.sha(p) for p in sorted(output.iterdir())
+                          if p.name in ('REPORT.md', 'headline.json', 'comparison.png', 'comparison.svg')}),
+        indent=2) + '\n')
     print('Report: ' + str(output / 'REPORT.md'))
 
 
-def plot(output, results):
+def plot(output, rows, groups, plan):
     import matplotlib
     matplotlib.use('Agg')
-    matplotlib.rcParams['svg.hashsalt'] = 'offset-chain-comparison-v1'
+    matplotlib.rcParams['svg.hashsalt'] = 'offset-chain-three-way-v1'
     import matplotlib.pyplot as plt
-    from matplotlib.ticker import ScalarFormatter
-    fig, axes = plt.subplots(2, 2, figsize=(12, 7), constrained_layout=True)
-    labels = [f'{p}\n{u}' for p, u in WORKLOADS]
-    for row, (profile, title) in enumerate(PROFILES):
-        values = [r for r in results if r['visibility'] == profile]
-        for col, key, color, caption in [(0, 'write_speedup', '#1f77b4', 'Update speedup (old / chain)'),
-                                         (1, 'read_slowdown', '#c46c1c', 'Read slowdown (chain / old)')]:
-            ax = axes[row, col]
-            med = [v[key]['median'] for v in values]
-            ax.bar(range(6), med, color=color, width=.65)
-            ax.errorbar(range(6), med,
-                yerr=[[v[key]['median'] - v[key]['min'] for v in values],
-                      [v[key]['max'] - v[key]['median'] for v in values]],
-                fmt='none', ecolor='#333333', capsize=3, linewidth=1)
-            ax.axhline(1, color='#444444', linestyle='--', linewidth=1)
-            ax.set_yscale('log')
-            ax.yaxis.set_major_formatter(ScalarFormatter())
-            ax.set_xticks(range(6), labels)
+    profiles = sorted({g[0] for g in groups})
+    fig, axes = plt.subplots(len(profiles), 2, figsize=(13, 3.8 * len(profiles)),
+                             squeeze=False, constrained_layout=True)
+    metrics = [('writes.native_calls.total_ns', 'Committed update', 'ms per update'),
+               ('reads.repeat_in_one_transaction.alias.duration_ns', 'Repeated alias read', 'µs per iteration')]
+    for row_index, profile in enumerate(profiles):
+        workloads = [g for g in groups if g[0] == profile]
+        for col, (metric, caption, unit) in enumerate(metrics):
+            ax = axes[row_index, col]
+            positive = True
+            plotted = False
+            for index, variant in enumerate(analyze.VARIANTS):
+                xs, medians, low, high = [], [], [], []
+                for i, group in enumerate(workloads):
+                    r = rows.get((*group, variant, metric))
+                    scale = group[2] * 1e6 if col == 0 else plan['repeat_reads'] * 1e3
+                    if r is None or r['observations'] != plan['repetitions'] or scale <= 0:
+                        continue
+                    xs.append(i + (index - 1) * .25)
+                    medians.append(r['median'] / scale)
+                    low.append((r['median'] - r['min']) / scale)
+                    high.append((r['max'] - r['median']) / scale)
+                    positive = positive and r['min'] > 0
+                if xs:
+                    plotted = True
+                    ax.bar(xs, medians, width=.23, label=TITLES[variant], color=COLORS[variant])
+                    ax.errorbar(xs, medians, yerr=[low, high], fmt='none', ecolor='#333333', capsize=2)
+            if plotted and positive:
+                ax.set_yscale('log')
+            if not plotted:
+                ax.text(.5, .5, 'No complete eligible samples', transform=ax.transAxes, ha='center')
+            ax.set_xticks(range(len(workloads)), [f'{g[1]}\n{g[2]}' for g in workloads])
             ax.set_xlabel('Parents / committed updates')
-            ax.set_title(title + ': ' + caption)
-            ax.set_ylabel('Ratio; error bars show paired min/max')
+            ax.set_title(VISIBILITY[profile] + ': ' + caption)
+            ax.set_ylabel(unit + '; median and min/max')
             ax.grid(axis='y', alpha=.2)
-    fig.suptitle('Direct offsets: write savings and read overhead\nLocal NVMe, six paired trials per workload', fontsize=14)
+            if plotted:
+                ax.legend(fontsize=8)
+    fig.suptitle(f'Three-way native transaction comparison — {plan["repetitions"]} matched trials\n'
+                 f'Campaign scope: {plan["scope"]}', fontsize=13)
     fig.savefig(output / 'comparison.png', dpi=180)
     svg = output / 'comparison.svg'
     fig.savefig(svg, metadata={'Date': None})
@@ -196,5 +232,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--campaign', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--no-plots', action='store_true', help='generate verified tables without Matplotlib')
     args = parser.parse_args()
-    generate(args.campaign.resolve(), args.output.resolve())
+    generate(args.campaign.resolve(), args.output.resolve(), plots=not args.no_plots)

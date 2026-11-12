@@ -4,10 +4,17 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, path::Path, path::PathBuf, time::Instant};
 use wasmtime::{
     Config, Engine, Instance, Module, OptLevel, OwnedTransactionAnyRef, RootScope, Store,
-    TransactionAnyRef, TransactionBuildComponents, TransactionComponentConfig,
-    TransactionPersistentCollector, TransactionPersistentGcConfig, TransactionStorageConfig,
-    TransactionStorageMode,
+    TransactionAddressingMode, TransactionAnyRef, TransactionBuildComponents,
+    TransactionComponentConfig, TransactionPersistentCollector, TransactionPersistentGcConfig,
+    TransactionStorageConfig, TransactionStorageMode,
 };
+
+#[cfg(all(feature = "offset", feature = "table"))]
+compile_error!(
+    "select exactly one addressing feature: offset or table (use --no-default-features for table)"
+);
+#[cfg(not(any(feature = "offset", feature = "table")))]
+compile_error!("select one addressing feature: offset or table");
 
 const SCHEMA: &str = "offset-chain-comparison-v1";
 const INITIAL: i64 = 7;
@@ -68,7 +75,7 @@ impl Args {
             repeat_reads: get("--repeat-reads", "10000").parse()?,
             trial: get("--trial", "1").parse()?,
             phase: get("--phase", "all"),
-            log_blocks: get("--log-blocks", "64").parse()?,
+            log_blocks: get("--log-blocks", "512").parse()?,
             padding_fields: get("--padding-fields", "1").parse()?,
             label: get("--label", "unlabelled"),
         };
@@ -316,6 +323,9 @@ fn reads(s: &mut Session, args: &Args, host: Option<&OwnedTransactionAnyRef>) ->
     let repeat_alias = s
         .instance
         .get_typed_func::<i32, i64>(&mut s.store, "repeat_alias")?;
+    // Include all read-phase effects, including mutable forwarding-cache work.
+    // Process accounting is sampled outside every native-call/loop clock.
+    let io_before = proc_io();
     // The first persistent parent path is touched BEFORE host-alias reads,
     // steady-state loops, repeat calls, or the post-write/reopen graph oracle.
     let first_alias = if args.parents > 0 {
@@ -391,12 +401,15 @@ fn reads(s: &mut Session, args: &Args, host: Option<&OwnedTransactionAnyRef>) ->
         ensure!(checksum == expected, "repeat child checksum");
         repeat["child"] = json!({"duration_ns": elapsed, "checksum": checksum});
     }
+    let io_after = proc_io();
     Ok(
         json!({"snapshot": "current snapshot in a fresh transaction per native call",
         "first_alias": first_alias, "old_host_alias": host_alias,
         "alias_per_transaction": latency(alias_samples, alias_wall),
         "child_per_transaction": latency(child_samples, child_wall),
-        "repeat_in_one_transaction": repeat, "automatic_gc": no_automatic_gc(&s.store)?}),
+        "repeat_in_one_transaction": repeat,
+        "proc_self_io_delta": io_delta(&io_before, &io_after),
+        "automatic_gc": no_automatic_gc(&s.store)?}),
     )
 }
 
@@ -410,6 +423,25 @@ fn proc_io() -> Option<BTreeMap<String, u64>> {
         }
     }
     Some(counters)
+}
+
+fn proc_memory() -> Option<BTreeMap<String, u64>> {
+    let text = fs::read_to_string("/proc/self/status").ok()?;
+    let mut bytes = BTreeMap::new();
+    for line in text.lines() {
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        if ["VmRSS", "RssAnon", "RssFile"].contains(&key) {
+            let mut parts = value.split_whitespace();
+            let kib: u64 = parts.next()?.parse().ok()?;
+            if parts.next()? != "kB" {
+                return None;
+            }
+            bytes.insert(key.into(), kib.checked_mul(1024)?);
+        }
+    }
+    (bytes.len() == 3).then_some(bytes)
 }
 
 fn io_delta(
@@ -518,6 +550,21 @@ fn gc(s: &mut Session, args: &Args) -> Result<Value> {
 
 fn run() -> Result<Value> {
     let args = Args::parse()?;
+    let build = TransactionBuildComponents::compiled();
+    let expected_addressing = if cfg!(feature = "offset") {
+        TransactionAddressingMode::PersistentOffset
+    } else {
+        TransactionAddressingMode::ObjectTable
+    };
+    ensure!(
+        build.addressing == expected_addressing,
+        "harness addressing feature expects {expected_addressing:?}, linked runtime provides {:?}",
+        build.addressing
+    );
+    let addressing = match build.addressing {
+        TransactionAddressingMode::PersistentOffset => "offset",
+        TransactionAddressingMode::ObjectTable => "table",
+    };
     let host_before = fs::read_to_string("/proc/loadavg").ok();
     let cpu_affinity = fs::read_to_string("/proc/self/status")
         .ok()
@@ -558,6 +605,7 @@ fn run() -> Result<Value> {
         "close_before_reopen_ns": null, "pre_gc_reopen": null, "post_gc_reopen": null});
     let mut validation = Vec::new();
     let mut files = BTreeMap::new();
+    let mut memory = BTreeMap::new();
     let mut write_metrics = Value::Null;
     let first_reads;
     if create {
@@ -571,7 +619,9 @@ fn run() -> Result<Value> {
         // edge is not dereferenced again until the post-history first reads.
         let old_host_alias = capture(&mut s, &args)?;
         files.insert("before_updates", storage(&args.data_dir)?);
+        memory.insert("before_updates", proc_memory());
         write_metrics = writes(&mut s, &args)?;
+        memory.insert("after_updates", proc_memory());
         files.insert("after_updates", storage(&args.data_dir)?);
         first_reads = reads(&mut s, &args, old_host_alias.as_ref())?;
         drop(old_host_alias); // No host aliases/snapshots retained across GC.
@@ -582,6 +632,7 @@ fn run() -> Result<Value> {
             "after_updates_and_reads",
         )?);
     } else {
+        memory.insert("after_initial_reopen", proc_memory());
         files.insert("after_initial_reopen", storage(&args.data_dir)?);
         first_reads = reads(&mut s, &args, None)?;
         validation.push(verify(&mut s, &args, args.value(), "reopened_before_gc")?);
@@ -595,6 +646,7 @@ fn run() -> Result<Value> {
         let (reopened, timing) = open(&engine, &module, &args, false)?;
         s = reopened;
         setup["pre_gc_reopen"] = timing;
+        memory.insert("after_pre_gc_reopen", proc_memory());
         files.insert("after_pre_gc_reopen", storage(&args.data_dir)?);
         reopened_reads = reads(&mut s, &args, None)?;
         validation.push(verify(&mut s, &args, args.value(), "reopened_before_gc")?);
@@ -629,7 +681,8 @@ fn run() -> Result<Value> {
         None
     };
     let output = json!({"schema": SCHEMA, "ok": true, "args": args,
-        "build": {"compiled_components": format!("{:?}", TransactionBuildComponents::compiled()),
+        "build": {"compiled_components": format!("{build:?}"),
+            "addressing": addressing, "addressing_mode": format!("{:?}", build.addressing),
             "mvcc": cfg!(feature = "mvcc"), "concurrency_control": "transaction-cc-lockbased",
             "wasmtime_default_features": false, "persistent_collector": "RetainedGraph",
             "volatile_gc_collector": "Copying", "cranelift_opt_level": "Speed",
@@ -646,11 +699,13 @@ fn run() -> Result<Value> {
         "automatic_gc_final": final_status,
         "storage": {"snapshots": files, "update_logical_growth_bytes": logical_growth,
             "size_semantics": "regular-file metadata.len: logical lengths including capacity; not allocated bytes or bytes written"},
+        "memory": {"snapshots": memory, "source": "/proc/self/status", "unit": "bytes",
+            "semantics": "process-wide VmRSS/RssAnon/RssFile converted from Linux kB; approximate resident accounting, not exact heap or object-payload usage; sampled outside timing windows"},
         "measurement": {"clock": "std::time::Instant", "duration_unit": "ns",
             "native_call_timing": "typed guest call through transaction commit/return; excludes vector push and checksum validation",
             "wall_loop_timing": "includes native calls, clock reads, sample recording and checksum guards",
             "read_order": "first persistent alias, old host alias if present, separate alias transactions, separate direct transactions, repeat alias, repeat direct, full oracle",
-            "proc_io_semantics": "Linux process counters around writes/GC, outside call clocks; mmap writeback and delayed I/O attribution do not establish device traffic",
+            "proc_io_semantics": "Linux process counters around writes, each reads() invocation and GC, outside call clocks; read scope includes host-alias identity checks and loop guards; unflushed mmap cache stores may yield zero deltas; writeback and delayed I/O attribution do not establish device or PMEM traffic",
             "reopen_semantics": "fresh Store with reused compiled Engine/Module and warm OS caches; no cache eviction or full-process startup timing",
             "runtime_write_byte_counter": null, "runtime_hooks": false},
         "host": {"cpus_allowed_list": cpu_affinity, "loadavg_before": host_before,

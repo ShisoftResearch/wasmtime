@@ -8,14 +8,14 @@ from pathlib import Path
 import platform
 import random
 import shutil
-import statistics
 import subprocess
 import time
 import tomllib
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_OLD = HERE.parents[2].parent / 'offset-perf-old-2026-11-12'
-DEFAULT_NEW = HERE.parents[2]
+DEFAULT_REFERENCE = HERE.parents[2].parent / 'offset-shortening-control-2026-11-12'
+DEFAULT_CANDIDATE = HERE.parents[2]
+VARIANTS = ('unshortened-offset', 'shortened-offset', 'object-table')
 RELATIVE = Path('experiments/transaction-components/offset-chain-comparison')
 GUARDED = ['crates', 'cranelift', 'winch', 'src', 'Cargo.toml', 'Cargo.lock', 'build.rs']
 
@@ -75,11 +75,13 @@ def build(args):
     output = args.output.resolve()
     require(not output.exists(), 'use a fresh build evidence directory')
     output.mkdir(parents=True)
-    roots = dict(old=args.old_root.resolve(), new=args.new_root.resolve())
+    shutil.copyfile(Path(__file__), output / 'builder.py')
+    roots = dict(reference=args.reference_root.resolve(), candidate=args.candidate_root.resolve())
+    require(roots['candidate'] == HERE.parents[2], 'run the builder from the candidate driver checkout')
     sources = {label: source_identity(root) for label, root in roots.items()}
-    tools = (roots['new'].parent / 'wasm-tools-transaction').resolve()
+    tools = (roots['candidate'].parent / 'wasm-tools-transaction').resolve()
     tools_before = wasm_tools_identity(tools)
-    old_driver = roots['old'] / RELATIVE
+    old_driver = roots['reference'] / RELATIVE
     require(not old_driver.exists(), 'baseline driver overlay already exists')
     old_driver.mkdir(parents=True)
     # Only the common driver is overlaid. Neither runtime is edited.
@@ -92,7 +94,7 @@ def build(args):
     env = dict(os.environ, CARGO_BUILD_JOBS=str(args.jobs), CARGO_INCREMENTAL='0',
                CARGO_PROFILE_RELEASE_DEBUG='0')
     lock_command = ['cargo', 'generate-lockfile', '--offline', '--manifest-path', str(HERE / 'Cargo.toml')]
-    execute(lock_command, roots['new'], output / 'lock.log', env)
+    execute(lock_command, roots['candidate'], output / 'lock.log', env)
     shutil.copyfile(HERE / 'Cargo.lock', old_driver / 'Cargo.lock')
     common = {name: sha(HERE / name) for name in [*names, 'Cargo.lock']}
     require(all(sha(old_driver / name) == digest for name, digest in common.items()), 'driver differs')
@@ -100,20 +102,22 @@ def build(args):
     bins = output / 'bin'
     bins.mkdir()
     results = []
-    for label, root in roots.items():
+    for label in VARIANTS:
+        root = roots['reference'] if label == 'unshortened-offset' else roots['candidate']
+        addressing = 'table' if label == 'object-table' else 'offset'
         for visibility in ('single', 'mvcc'):
             case = label + '-' + visibility
             command = ['cargo', 'build', '--release', '--offline', '--locked', '--no-default-features',
                        '--manifest-path', str(root / RELATIVE / 'Cargo.toml'),
                        '--target-dir', str(target)]
-            if visibility == 'mvcc':
-                command += ['--features', 'mvcc']
+            features = [addressing] + (['mvcc'] if visibility == 'mvcc' else [])
+            command += ['--features', ','.join(features)]
             print('building ' + case, flush=True)
             receipt = execute(command, root, output / (case + '.log'), env)
             binary = bins / case
             package = tomllib.loads((HERE / 'Cargo.toml').read_text())['package']['name']
             shutil.copy2(target / 'release' / package, binary)
-            results.append(dict(label=label, visibility=visibility, binary=str(binary),
+            results.append(dict(label=label, visibility=visibility, addressing=addressing, binary=str(binary),
                                 binary_sha256=sha(binary), build=receipt))
     require({label: source_identity(root) for label, root in roots.items()} == sources, 'source changed during build')
     require(wasm_tools_identity(tools) == tools_before, 'wasm-tools changed during build')
@@ -128,6 +132,7 @@ def run(args):
     output = args.output.resolve()
     require(not output.exists(), 'use a fresh campaign evidence directory')
     output.mkdir(parents=True)
+    shutil.copyfile(Path(__file__), output / 'runner.py')
     build_path = args.build.resolve()
     built = json.loads(build_path.read_text())
     artifacts = {(a['label'], a['visibility']): a for a in built['artifacts']}
@@ -144,7 +149,10 @@ def run(args):
     plan = []
     for repetition in range(1, args.repetitions + 1):
         for group_index, (visibility, parents, updates) in enumerate(groups):
-            order = ('old', 'new') if (repetition + group_index) % 2 else ('new', 'old')
+            shift = (repetition + group_index) % len(VARIANTS)
+            order = VARIANTS[shift:] + VARIANTS[:shift]
+            if repetition > 3:
+                order = tuple(reversed(order))
             for label in order:
                 case = f'{visibility}-p{parents}-u{updates}-r{repetition}-{label}'
                 plan.append(dict(id=case, visibility=visibility, parents=parents,
@@ -152,7 +160,7 @@ def run(args):
     save(output / 'plan.json', dict(schema_version=1, cases=plan, reads=args.reads,
           repeat_reads=args.repeat_reads, log_blocks=args.log_blocks, padding_fields=1,
           cpu=args.cpu, repetitions=args.repetitions, seed=20261112,
-          scope=args.scope, order='alternating AB/BA pairs within shuffled configuration rounds'))
+          scope=args.scope, order='rotating three-variant order, reversed in second three rounds'))
     save(output / 'host.json', dict(platform=platform.platform(), cpuinfo=Path('/proc/cpuinfo').read_text(),
          affinity=sorted(os.sched_getaffinity(0)), load_before=Path('/proc/loadavg').read_text(),
          cpu_stat_before=Path('/proc/stat').read_text(), build_sha256=sha(build_path), build_path=str(build_path),
@@ -198,6 +206,13 @@ def validate_native(raw, case, data, reads, repeats, log_blocks=64):
             'native result schema or correctness failure')
     require(raw['build']['mvcc'] == (case['visibility'] == 'mvcc'), 'wrong visibility binary')
     require(raw['build']['debug_assertions'] is False, 'benchmark is not a release build')
+    addressing = 'table' if case['label'] == 'object-table' else 'offset'
+    require(raw['build']['addressing'] == addressing, 'wrong addressing binary')
+    compiled = raw['build']['compiled_components']
+    visibility = 'Mvcc' if case['visibility'] == 'mvcc' else 'SingleVersion'
+    mode = 'ObjectTable' if addressing == 'table' else 'PersistentOffset'
+    require('visibility: ' + visibility in compiled and 'addressing: ' + mode in compiled
+            and 'concurrency_control: LockBased' in compiled, 'wrong runtime components')
     expected_args = dict(parents=case['parents'], updates=case['updates'], reads=reads,
                          repeat_reads=repeats, trial=case['repetition'], phase='all',
                          data_dir=str(data), padding_fields=1, label=case['label'], log_blocks=log_blocks)
@@ -225,8 +240,8 @@ def validate_native(raw, case, data, reads, repeats, log_blocks=64):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['build', 'run'])
-    parser.add_argument('--old-root', type=Path, default=DEFAULT_OLD)
-    parser.add_argument('--new-root', type=Path, default=DEFAULT_NEW)
+    parser.add_argument('--reference-root', type=Path, default=DEFAULT_REFERENCE)
+    parser.add_argument('--candidate-root', type=Path, default=DEFAULT_CANDIDATE)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--target-dir', type=Path)
     parser.add_argument('--build', type=Path)

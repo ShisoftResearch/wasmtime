@@ -1,9 +1,12 @@
-# Common native offset-chain harness
+# Common native table/offset transaction harness
 
-This standalone crate is intended to be copied unchanged to baseline
-`19e61eb2c9` and forward-chain `75394fa3c1`. It uses public embedding APIs only;
-it has no runtime patches, test hooks, or chain-specific counters. Differences
-are attributable to the complete revisions, not an isolated algorithm switch.
+This standalone crate uses the same guest program and protocol for object-table
+and physical-offset addressing. The next comparison is shortened offsets,
+unshortened offsets, and object-table addressing; the historical eager-cascade
+comparison below is retained as earlier evidence. It uses public embedding APIs
+only, with no runtime patches, test hooks, or chain-specific counters in the
+harness. Revision comparisons apply to the complete revisions; changing the
+harness addressing feature selects the runtime's existing representation.
 The parent owns compilation, orchestration, source/binary hashes, results and
 analysis. This harness has been formatted but has not been built or run by its
 implementing worker.
@@ -15,7 +18,7 @@ Every option takes a separate value. A representative invocation of the binary:
 ```text
 wasmtime-offset-chain-comparison --phase all --data-dir /dedicated/empty/trial \
   --parents 1024 --updates 64 --reads 100 --repeat-reads 10000 \
-  --trial 1 --log-blocks 64 --padding-fields 1 --label new-mvcc
+  --trial 1 --log-blocks 512 --padding-fields 1 --label offset-mvcc
 ```
 
 | Option | Default | Meaning |
@@ -27,7 +30,7 @@ wasmtime-offset-chain-comparison --phase all --data-dir /dedicated/empty/trial \
 | `--reads` | 100 | Separate native read transactions **per path**, excluding the extra first-alias call |
 | `--repeat-reads` | 10000 | Iterations inside each of two additional single-transaction guest calls |
 | `--trial` | 1 | Positive trial label; does not seed random behavior |
-| `--log-blocks` | 64 | Initial capacity in 512 KiB blocks; ignored by Open |
+| `--log-blocks` | 512 | Initial capacity in 512 KiB blocks; ignored by Open |
 | `--padding-fields` | 1 | Immutable i64 fields per parent, in addition to its child edge |
 | `--label` | `unlabelled` | Parent-supplied revision/profile label, not independently verified provenance |
 
@@ -46,23 +49,50 @@ following writes/reads. `reopen` performs Open, reads and oracle without GC.
 `gc` performs Open, reads and oracle, GC and oracle, and reopen/oracle.
 
 For separate-process reopen/gc, supply the same parents, padding, updates and
-visibility as creation. Open uses the same compiled module; this is a storage
-compatibility check within one revision, not a cross-revision file-format test.
+visibility and addressing profile as creation. Each addressing/profile trial
+needs its own fresh data directory. Open uses the same compiled module; this is
+a storage compatibility check within one revision and profile, not a
+cross-representation or cross-revision file-format test.
 
 ## Build contract
 
 The dependency has defaults disabled. Fixed Wasmtime features are `anyhow`,
-`std`, `runtime`, `cranelift`, `wat`, `gc-copying`,
-`transaction-address-offset`, `transaction-gc-retained`, and
-`transaction-cc-lockbased`. The harness has no default features. Its only
-optional feature, `mvcc`, enables `wasmtime/transaction-mvcc`. Collector,
+`std`, `runtime`, `cranelift`, `wat`, `gc-copying`, `transaction-gc-retained`, and
+`transaction-cc-lockbased`. Select exactly one harness addressing feature:
+
+| Harness feature | Runtime addressing | Parent build feature flags |
+| --- | --- | --- |
+| `offset` (default) | `PersistentOffset`; enables `wasmtime/transaction-address-offset` | `--no-default-features --features offset` |
+| `table` | `ObjectTable`; leaves the runtime offset feature disabled | `--no-default-features --features table` |
+
+Add `mvcc` to either feature list for `wasmtime/transaction-mvcc`, for example
+`--no-default-features --features table,mvcc`. Both addressing tags together,
+or neither tag, fail at compile time. Table builds must disable the default
+offset feature. Before engine creation or storage access, the executable checks
+the actual `TransactionBuildComponents::compiled().addressing` against the
+harness tag; dependency feature unification must not silently turn a table build
+into an offset build. No payload history or address index is added to offset
+mode by this selection.
+
+For the unshortened offset control, use the same `offset` or `offset,mvcc` flags
+against pinned runtime `75394fa3c1`; for shortened offsets use those flags against
+the modeled, implemented and native-validated shortening revision. The harness
+does not enable or disable runtime shortening: the parent records the actual
+runtime revision and any runtime feature flags chosen by its implementation.
+For the object-table control use `table` or `table,mvcc`, preferably against the
+same runtime revision as the shortened offset build. This control is the
+object-table implementation, not the historical eager-cascade offset revision.
+Do not start performance work before the parent confirms the modeling and
+native validation gates have passed.
+
+Collector,
 Cranelift Speed optimization, retained bytecode, GC budgets and store paths
-are explicit and identical across revisions. No moving GC feature is enabled.
+are explicit and identical across profiles. No moving GC feature is enabled.
 File-backed persistence behavior otherwise follows the public adapter defaults
 in the linked revision; this is not a PMEM/Optane durability experiment.
 
 The manifest repeats the repository's wasm-tools patches because the crate is
-a separate workspace. Both worktrees must use the same sibling
+a separate workspace. All compared worktrees must use the same sibling
 `wasm-tools-transaction` checkout. Use identical Cargo.lock, toolchain, release
 flags and target CPU flags. Parent overlays only Cargo.toml, src, fixtures and
 lock into the old worktree, and records all source/binary identities externally.
@@ -78,9 +108,9 @@ Each update tfunc reads/increments only the child; it does not explicitly
 rewrite a root, array or parent. The expected final value is `7 + updates`.
 The graph has exactly `parents + 2` live object identities.
 
-The WAT depends only on padding, not revision, MVCC, fan-in, trial, or history
-length. Fan-in is a seed parameter. A template and deterministic substitutions
-generate identical program text in both revisions. `fixture.wat_fnv1a64` is a
+The WAT depends only on padding, not addressing, revision, MVCC, fan-in, trial, or
+history length. Fan-in is a seed parameter. A template and deterministic substitutions
+generate identical program text across all profiles. `fixture.wat_fnv1a64` is a
 noncryptographic check on generated text; the parent records SHA-256 provenance.
 
 The initial full oracle and read-export warmup precede capture of an independently
@@ -119,17 +149,18 @@ leave storage for diagnosis. There is no text/help output mode.
 | Field | Content |
 | --- | --- |
 | `args` | All effective arguments, including defaults |
-| `build` | Compiled public component description, MVCC flag, fixed settings, optional compile-time RUSTFLAGS and caller label |
+| `build` | Compiled public component description, actual `addressing` (`table`/`offset`), actual `addressing_mode` (`ObjectTable`/`PersistentOffset`), MVCC flag, fixed settings, optional compile-time RUSTFLAGS and caller label |
 | `fixture` | Generated-WAT identity, exact graph geometry and expected values |
 | `setup` | Engine/module compilation, seed/read warmup, initial Store setup, close, pre-GC reopen and post-GC reopen timing |
 | `writes` | `native_calls` latency group, commits, expected value, optional process-I/O delta and scheduler status; null for Open-only phases |
-| `reads` | First Store's `first_alias`, `old_host_alias`, `alias_per_transaction`, `child_per_transaction`, `repeat_in_one_transaction`, scheduler status |
+| `reads` | First Store's `first_alias`, `old_host_alias`, `alias_per_transaction`, `child_per_transaction`, `repeat_in_one_transaction`, optional `proc_self_io_delta`, scheduler status |
 | `reopened_reads` | Same read schema after pre-GC reopen in `all`; null otherwise |
 | `gc` | Call latency group, completion/admission/epoch, exact marked count, common public counters, fixed budgets and optional I/O delta; null without GC |
 | `validation` | All oracle stages with exact expected/observed checksums, geometry and checked semantics |
 | `automatic_gc_final` | Final disabled scheduler status |
 | `storage.snapshots` | Labelled snapshots with total `storage_file_bytes_logical` and `files_logical_bytes` mapping |
 | `storage.update_logical_growth_bytes` | Signed after-update minus before-update logical length; null without writes |
+| `memory` | Optional process-wide RSS snapshots from `/proc/self/status`, with explicit source, units and limits |
 | `measurement` | Clock, units, ordering, scope and counter limitations |
 | `host` | Optional Linux CPU affinity and load-average snapshots |
 
@@ -159,19 +190,99 @@ host noise; this executable does not manage unrelated workloads.
 Storage sizes are regular-file logical lengths (`metadata.len`), including
 reserved capacity. They are neither allocated blocks nor bytes written.
 Optional `/proc/self/io` deltas report Linux `write_bytes`, `wchar`, `syscw`,
-and `cancelled_write_bytes` around the write and GC windows only. They do not
-establish physical device traffic: mapped writes, delayed writeback, filesystem
-behavior and process attribution limit that interpretation. Common public GC
+and `cancelled_write_bytes` around writes, each `reads()` invocation, and GC.
+`reads.proc_self_io_delta` and `reopened_reads.proc_self_io_delta` bracket all
+first-alias, host-alias, separate-transaction and repeat reads in their respective
+invocation. This read-phase accounting includes the host-alias identity check,
+root conversions and checksum guards; it is not a per-export or pure load-byte
+counter. Both samples occur outside all native-call and loop clocks. Forwarding
+cache writes performed by a read remain inside that read's call timing.
+No extra flush or fence is added for measurement. Unflushed mapped cache stores
+can produce zero Linux counter deltas, which does not imply no cache writes or
+no PMEM traffic. Mapped writes, delayed writeback, filesystem behavior and
+process attribution prevent treating these counters as physical device or PMEM
+traffic measurements. Common public GC
 counters are labelled by their runtime semantics, including metadata payload,
 encoded/copy bytes and retired bytes. There is no common public runtime
 write-byte counter in use; `measurement.runtime_write_byte_counter` is null.
+
+`memory.snapshots` records `before_updates` and `after_updates` for fresh/all,
+`after_initial_reopen` for reopen/gc, and `after_pre_gc_reopen` for all. Reopen
+snapshots precede guest reads and the reopened oracle. Sampling occurs outside
+timed windows and does not read guest objects. Each available snapshot contains
+`VmRSS`, `RssAnon` and `RssFile`, converted from Linux kB to integer bytes;
+unavailable/incomplete snapshots are null. These are approximate process-wide
+resident-memory counts, including engine/code, allocator state, mappings and
+harness allocations. They are useful context for table-versus-offset memory
+behavior, not exact heap sizes or isolated object-payload RAM accounting.
 
 For calibration, inspect successful oracle stages, scheduler status, source
 identity, exact commit count and latency counts before increasing matrix size.
 Keep repetitions, order, CPU pinning and noise recording in parent orchestration.
 Do not interpret this harness's finite history parameter or its local file
 backend as an analytical performance claim.
-## Recorded local comparison
+## Three-way analysis and reports
+
+After the parent has completed the model/native gates, built all six variant/
+visibility binaries and run a complete campaign, analyze the resulting receipts:
+
+```sh
+python3 analyze.py --campaign /path/to/completed/campaign --output /path/to/fresh/analysis
+python3 report.py --campaign /path/to/completed/campaign --output /path/to/fresh/report
+```
+
+Each command requires a fresh output directory; the report command runs analysis
+itself. `report.py --no-plots` produces verified tables without Matplotlib.
+The default report also produces PNG/SVG plots from the verified campaign.
+No synthetic measurements or hardcoded historical results are used in reports.
+
+The three labels are `unshortened-offset`, `shortened-offset`, and `object-table`.
+The analyzer checks the controller's variant contract and reuses its exact
+`validate_native` implementation. The current controller and archived `runner.py`
+must match the campaign runner hash. Build manifest, all six binaries, plan,
+case stdout/stderr, native validation receipts and binary bindings are checked.
+Native duration sums, reopened read checksums and marked-object counts receive
+additional independent checks. Missing variants/repetitions, duplicate cases,
+nonfinite metrics, changed inputs and failed native contracts are rejected
+before creating output. Optional unavailable counters remain unavailable.
+
+The analysis output schema is `offset-chain-three-way-analysis-v1`:
+
+| File | Contract |
+| --- | --- |
+| `observations.csv` | Flattened numeric metrics with case ID, visibility, geometry, repetition and explicit variant |
+| `summary.csv` / `summary.json` | One row per visibility/geometry/metric/variant, with expected repetitions, actual observations and median/min/max |
+| `pairs.csv` | Each matched numerator/denominator observation and its ratio, for all three pairwise comparisons |
+| `pairwise_summary.csv` / `.json` | Median/min/max of paired ratios, plus positive-pair count and completeness |
+| `inputs.json` | Raw-input, runner, analyzer, build, runtime-source, common-driver and binary bindings; hashes of generated analysis files |
+
+Comparisons are shortened/unshortened, shortened/table, and unshortened/table.
+Ratios retain explicit numerator and denominator labels. A ratio summary is
+available only when every expected matched pair has strictly positive values;
+zero, negative or missing counters do not become infinite or fabricated ratios.
+Absolute zero counters are preserved. Partial optional-counter coverage is
+counted rather than silently removed through a global metric intersection.
+
+`REPORT.md` derives workload rows, repetitions, CPU pin, capacity and read counts
+from the verified plan. It includes write/read/reopen/GC durations and optional
+read-side Linux I/O and process RSS accounting, with their interpretation limits.
+Duration ratios below one favor the named numerator. `headline.json` retains
+machine-readable table inputs. `comparison.png` and `.svg`, when requested,
+show absolute costs for all three variants, with medians and observed min/max
+spreads. These spreads are neither confidence intervals nor tail estimates.
+`report-inputs.json` binds the generator, analysis bindings and generated report
+artifacts. Figures and source explanations should be reviewed against actual
+data and the final runtime revision; no source diagram is generated before that.
+
+## Historical eager-cascade comparison
+
+The earlier two-revision campaign and its controller/report reproduction live
+in historical snapshot `c0fc`. Use that snapshot for historical reproduction;
+the current controller and analysis require three explicit variants.
+The JSON schema remains `offset-chain-comparison-v1` with additive addressing
+metadata. Call counts, oracle logic, WAT, timing boundaries and GC budgets are
+unchanged; the default log capacity is now 512 blocks to match the successful
+local NVMe campaign.
 
 The parent built and ran the common harness against both pinned runtime revisions.
 The [completed report](../../../docs/shisoft/offset-chain-performance-2026-11-12/REPORT.md)
@@ -185,22 +296,9 @@ The workload pairs are `1:1,1:64,128:1,128:64,1024:1,1024:8`, meaning
 `parents:committed-updates`. A first 64-block attempt exhausted capacity; its raw
 failure is retained separately and contributes no selected samples.
 
-From a checkout containing this package, use a fresh baseline worktree and fresh
-evidence paths for a new build. Both trees need the matching sibling
-`wasm-tools-transaction` checkout named by the build receipt.
-
-```sh
-python3 compare.py build --old-root /path/to/fresh/eager-worktree \
-  --new-root /path/to/this/candidate-worktree \
-  --output /path/to/new/build --target-dir /path/to/cargo-target
-python3 compare.py run --build /path/to/new/build/build.json \
-  --output /path/to/new/campaign --cpu 14 --log-blocks 512 \
-  --workloads 1:1,1:64,128:1,128:64,1024:1,1024:8 \
-  --reads 100 --repeat-reads 2000 --repetitions 6
-python3 report.py --campaign /path/to/new/campaign --output /path/to/new/report
-```
-
-Run the build command from this package's candidate checkout so the source driver
-and `--new-root` agree. Choose an available CPU consistently for both variants.
-The report generator requires Matplotlib; numerical verification and CSV
-generation in `analyze.py` use the Python standard library.
+The new builder uses `--reference-root` and `--candidate-root`, and must run from
+the candidate package checkout. Both trees need the same sibling
+`wasm-tools-transaction` checkout named by the build receipt. Choose one available
+CPU consistently for all variants. The report generator requires Matplotlib
+unless `--no-plots` is supplied; numerical verification and CSV generation use
+the Python standard library.
