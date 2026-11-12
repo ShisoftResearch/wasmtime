@@ -100,6 +100,26 @@ class Contracts(unittest.TestCase):
         self.assertTrue(any('native-pmem' in c['id'] for c in gaps))
         self.assertTrue(all(c['status'] == 'unsupported' for c in gaps))
 
+    def test_offset_qualification_selects_nonempty_integration_harness(self):
+        cases = self.campaign['cases']
+        self.assertEqual(len(cases), 9484)
+        self.assertEqual(sum('contract' in c for c in cases), 8832)
+        self.assertEqual(sum(c.get('status') == 'unsupported' for c in cases), 644)
+        offset_cases = [c for c in cases if c['suite'] == 'offset']
+        self.assertEqual(len(offset_cases), 8)
+        qualifications = [c for c in offset_cases if c['contract'] == 'tests']
+        self.assertEqual(len(qualifications), 4)
+        self.assertEqual({c['target'] for c in qualifications}, {'collector'})
+        self.assertEqual({(c['job'], c['media']) for c in qualifications}, {
+            (f'offset-tests-{addressing}', media)
+            for addressing in ('table', 'offset') for media in ('file-nvme', 'file-optane')})
+        jobs = [j for j in builder.jobs() if j['id'].startswith('offset-tests-')]
+        self.assertEqual(len(jobs), 2)
+        for job in jobs:
+            command = job['command']
+            self.assertNotIn('--tests', command)
+            self.assertEqual(command[command.index('--test') + 1], 'collector')
+
     def test_every_cc_worker_count_uses_the_same_sixteen_cpu_placement(self):
         cc = [c for c in self.campaign['cases'] if c['suite'] == 'cc']
         self.assertEqual({c['workers'] for c in cc}, {1, 2, 4, 8, 16})
