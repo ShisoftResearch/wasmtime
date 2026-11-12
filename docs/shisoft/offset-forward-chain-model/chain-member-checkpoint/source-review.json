@@ -1,0 +1,11 @@
+{
+  "purpose": "Read-only source binding snapshot; native WIP is concurrent and not part of TLC inputs.",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control/direct_chain_members.rs": "2ff184cab14170926776d513d813098cbd4a97d96946f81434e9e8847b3f5357",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_chain_recovery.rs": "7e57b1c5644ee4fb07414139f1360ef85b4597f6e4f1a8900bcb462e3f7aca2b",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs": "412ef86c3c9667791a69f84046b2baf16d975b03e1fb73f8173f08d700171394",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/direct_chain_install.rs": "09f610b8fcf61c6f945bb24e397908ca748808f13c5809486807132652bbc4be",
+    "crates/wasmtime/src/runtime/transaction/persist/control_retirement.rs": "2cc69e4b0d03447b2f654598b08327430e1fc5aac37aac54c7d0ea352e762d30",
+    "crates/wasmtime/src/runtime/transaction/persist/control_forget.rs": "44da777109b81b528ee80816da88394a7d9a44c26c37d815569c2586e2af3f06"
+  }
+}
