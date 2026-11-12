@@ -1,0 +1,147 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 29 and seed 1 with 1 worker on 32 cores with 1024MB heap and 64MB offheap memory [pid: 2843866] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/recovery-floor/RecoveryFloor.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module RecoveryFloor
+Starting... (2026-11-11 20:06:39)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-11 20:06:39.
+Error: Invariant SnapshotAgreement is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ eCut = 0
+/\ crashed = FALSE
+/\ recoveryFloor = 0
+/\ expectedN = 0
+/\ expectedO = 0
+/\ objects = {[ts |-> 0, committed |-> TRUE, id |-> 0]}
+/\ lastStamp = 0
+/\ currentN = 0
+/\ currentO = 0
+/\ oldWatermark = 0
+/\ pre = 0
+/\ lastKind = "none"
+/\ watermark = 0
+/\ running = TRUE
+/\ readerStamp = 0
+/\ retainedMax = 0
+/\ post = 0
+/\ reader = FALSE
+/\ eAnchor = -1
+/\ recovered = FALSE
+/\ readerEpoch = 0
+/\ nonobjects = {[ts |-> 0, id |-> 0]}
+
+State 2: <Publish line 34, col 8 to line 50, col 93 of module RecoveryFloor>
+/\ eCut = 0
+/\ crashed = FALSE
+/\ recoveryFloor = 0
+/\ expectedN = 0
+/\ expectedO = 0
+/\ objects = { [ts |-> 0, committed |-> TRUE, id |-> 0],
+  [ts |-> 1, committed |-> FALSE, id |-> 1] }
+/\ lastStamp = 1
+/\ currentN = 0
+/\ currentO = 0
+/\ oldWatermark = 0
+/\ pre = 1
+/\ lastKind = "orphan"
+/\ watermark = 0
+/\ running = TRUE
+/\ readerStamp = 0
+/\ retainedMax = 0
+/\ post = 0
+/\ reader = FALSE
+/\ eAnchor = -1
+/\ recovered = FALSE
+/\ readerEpoch = 0
+/\ nonobjects = {[ts |-> 0, id |-> 0]}
+
+State 3: <Begin line 51, col 10 to line 57, col 60 of module RecoveryFloor>
+/\ eCut = 0
+/\ crashed = FALSE
+/\ recoveryFloor = 0
+/\ expectedN = 0
+/\ expectedO = 0
+/\ objects = { [ts |-> 0, committed |-> TRUE, id |-> 0],
+  [ts |-> 1, committed |-> FALSE, id |-> 1] }
+/\ lastStamp = 1
+/\ currentN = 0
+/\ currentO = 0
+/\ oldWatermark = 0
+/\ pre = 1
+/\ lastKind = "orphan"
+/\ watermark = 0
+/\ running = TRUE
+/\ readerStamp = 0
+/\ retainedMax = 0
+/\ post = 0
+/\ reader = TRUE
+/\ eAnchor = -1
+/\ recovered = FALSE
+/\ readerEpoch = 0
+/\ nonobjects = {[ts |-> 0, id |-> 0]}
+
+State 4: <Crash line 68, col 10 to line 73, col 73 of module RecoveryFloor>
+/\ eCut = 0
+/\ crashed = TRUE
+/\ recoveryFloor = 0
+/\ expectedN = 0
+/\ expectedO = 0
+/\ objects = { [ts |-> 0, committed |-> TRUE, id |-> 0],
+  [ts |-> 1, committed |-> FALSE, id |-> 1] }
+/\ lastStamp = 1
+/\ currentN = 0
+/\ currentO = 0
+/\ oldWatermark = 0
+/\ pre = 1
+/\ lastKind = "orphan"
+/\ watermark = 0
+/\ running = FALSE
+/\ readerStamp = 0
+/\ retainedMax = 0
+/\ post = 0
+/\ reader = TRUE
+/\ eAnchor = -1
+/\ recovered = FALSE
+/\ readerEpoch = 0
+/\ nonobjects = {[ts |-> 0, id |-> 0]}
+
+State 5: <Recover line 76, col 8 to line 83, col 58 of module RecoveryFloor>
+/\ eCut = 0
+/\ crashed = TRUE
+/\ recoveryFloor = 1
+/\ expectedN = 0
+/\ expectedO = 0
+/\ objects = { [ts |-> 0, committed |-> TRUE, id |-> 0],
+  [ts |-> 1, committed |-> FALSE, id |-> 1] }
+/\ lastStamp = 1
+/\ currentN = 0
+/\ currentO = 0
+/\ oldWatermark = 0
+/\ pre = 1
+/\ lastKind = "orphan"
+/\ watermark = 1
+/\ running = TRUE
+/\ readerStamp = 0
+/\ retainedMax = 1
+/\ post = 0
+/\ reader = TRUE
+/\ eAnchor = -1
+/\ recovered = TRUE
+/\ readerEpoch = 0
+/\ nonobjects = {[ts |-> 1, id |-> 0]}
+
+538 states generated, 344 distinct states found, 215 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 7 and the 95th percentile is 6).
+Finished in 00s at (2026-11-11 20:06:39)

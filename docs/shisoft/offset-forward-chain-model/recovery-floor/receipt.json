@@ -1,0 +1,140 @@
+{
+  "inputs": {
+    "RecoveryFloor.tla": "413fb5dba5510d62b3cb5cf17e274eebea978ca9cc4ea0e0ab745f758c67f9c0",
+    "run.py": "5332c809e1c61925f47a3f1753bf68cb733dd2173faa33b0fae861df45c6337a",
+    "cfg/mutant-e-timestamp.cfg": "c2821a564c109e44d4d0b3e2e80cec16fd9d433a8a30f7b416160febfdd00779",
+    "cfg/mutant-keep-nonobject-stamps.cfg": "51aaa3897d89daca2fb1e23600e705939656b1e8dbca046e21911f1e4abd4941",
+    "cfg/mutant-keep-snapshots.cfg": "a390f53787e094df8f9f603e471b26b3d39d0642484a1cbb2edfd80aeb458a6e",
+    "cfg/mutant-zero-floor.cfg": "55ae034f0ecf75fa09cb3799aa592d4b4ea3a77b4ccc25bb21cf8d87c7775aff",
+    "cfg/negative-numeric-monotonicity.cfg": "e6dbc8dc9952bc2b2d854a73c3c105fe6eb3e302a548fc74132dce4173a9e56b",
+    "cfg/safe.cfg": "e3ba419f413d14027a83d0b61de2db97f255e9dbb3cedd3794f136c42936deb1",
+    "cfg/witness-floor-drop.cfg": "f77bd1229fb457b3bcbf4f0b248c7dc4dac4b25d50905a0aa20043965ba2a76a",
+    "cfg/witness-nonobject-only-restart.cfg": "efdbea1a1be2a5864658b811ac8d00ec69bc7713c21ac68ae18c3808a31cbfe9",
+    "cfg/witness-orphan-floor.cfg": "f651f653e6d3be4f58843c5b47156ac9fde07260e43b78c5757aed5e0ed75efd",
+    "cfg/witness-pulse-restart-mixed.cfg": "e3a15fa3ecb45f2b9996df05291a8edb9a6a597083e2f472f9e9c44996ff85ba"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "runs": [
+    {
+      "case": "mutant-e-timestamp",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/mutant-e-timestamp.cfg -metadir mutant-e-timestamp.states RecoveryFloor.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/recovery-floor",
+      "exit": 12,
+      "expected_invariant": "EExact",
+      "matched": true,
+      "generated": 1170,
+      "distinct": 656,
+      "queue": 353,
+      "log_sha256": "76980dc9018ca2e8529fc3c20bb59f634acc7296f0c6d02bf2e0a47bbec0fcbe"
+    },
+    {
+      "case": "mutant-keep-nonobject-stamps",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/mutant-keep-nonobject-stamps.cfg -metadir mutant-keep-nonobject-stamps.states RecoveryFloor.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/recovery-floor",
+      "exit": 12,
+      "expected_invariant": "CurrentAgreement",
+      "matched": true,
+      "generated": 151,
+      "distinct": 111,
+      "queue": 82,
+      "log_sha256": "382aedd8a6d778416a920382fb7dc853feecc84239bd0b5ebc3a5c434d8917ff"
+    },
+    {
+      "case": "mutant-keep-snapshots",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/mutant-keep-snapshots.cfg -metadir mutant-keep-snapshots.states RecoveryFloor.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/recovery-floor",
+      "exit": 12,
+      "expected_invariant": "SnapshotAgreement",
+      "matched": true,
+      "generated": 538,
+      "distinct": 344,
+      "queue": 215,
+      "log_sha256": "efe08129b9192043cf74a8867d1f9404bc9167f6ad022722887a1674d9e21757"
+    },
+    {
+      "case": "mutant-zero-floor",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/mutant-zero-floor.cfg -metadir mutant-zero-floor.states RecoveryFloor.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/recovery-floor",
+      "exit": 12,
+      "expected_invariant": "CurrentAgreement",
+      "matched": true,
+      "generated": 85,
+      "distinct": 65,
+      "queue": 50,
+      "log_sha256": "74c6846a8ee7901f4ff733a4867bcc0ab106199d208794c8e2599e28fd8e618a"
+    },
+    {
+      "case": "negative-numeric-monotonicity",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/negative-numeric-monotonicity.cfg -metadir negative-numeric-monotonicity.states RecoveryFloor.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/recovery-floor",
+      "exit": 12,
+      "expected_invariant": "DurableNumericMonotonicity",
+      "matched": true,
+      "generated": 151,
+      "distinct": 111,
+      "queue": 82,
+      "log_sha256": "ff28bd7cc45595d176ac9b046f54492e16faa063547a3999fdc5a8023b70b5c5"
+    },
+    {
+      "case": "safe",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/safe.cfg -metadir safe.states RecoveryFloor.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/recovery-floor",
+      "exit": 0,
+      "expected_invariant": null,
+      "matched": true,
+      "generated": 26013,
+      "distinct": 9316,
+      "queue": 0,
+      "log_sha256": "6dc3e84763899adafb0849e3f04633d6ffa8a02080cfd02039aa15438ec50303"
+    },
+    {
+      "case": "witness-floor-drop",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/witness-floor-drop.cfg -metadir witness-floor-drop.states RecoveryFloor.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/recovery-floor",
+      "exit": 12,
+      "expected_invariant": "WitnessAbsent",
+      "matched": true,
+      "generated": 151,
+      "distinct": 111,
+      "queue": 82,
+      "log_sha256": "895e6eec52a46f4d6861b9fb23f478eb37c09738fcd35e431a2881685d814297"
+    },
+    {
+      "case": "witness-nonobject-only-restart",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/witness-nonobject-only-restart.cfg -metadir witness-nonobject-only-restart.states RecoveryFloor.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/recovery-floor",
+      "exit": 12,
+      "expected_invariant": "WitnessAbsent",
+      "matched": true,
+      "generated": 477,
+      "distinct": 303,
+      "queue": 191,
+      "log_sha256": "21821d1bd5e39f5467e89e1b8dfdeac8f96a1cd3b05b54dfd5e7cac8352b320c"
+    },
+    {
+      "case": "witness-orphan-floor",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/witness-orphan-floor.cfg -metadir witness-orphan-floor.states RecoveryFloor.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/recovery-floor",
+      "exit": 12,
+      "expected_invariant": "WitnessAbsent",
+      "matched": true,
+      "generated": 550,
+      "distinct": 340,
+      "queue": 207,
+      "log_sha256": "47ad2db3a73bd0fd265a79f5b42a186f0b6b0b0332b313c5a6bf2e3e42ec9fd5"
+    },
+    {
+      "case": "witness-pulse-restart-mixed",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/witness-pulse-restart-mixed.cfg -metadir witness-pulse-restart-mixed.states RecoveryFloor.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/recovery-floor",
+      "exit": 12,
+      "expected_invariant": "WitnessAbsent",
+      "matched": true,
+      "generated": 3627,
+      "distinct": 2131,
+      "queue": 1227,
+      "log_sha256": "ce4563d25915e211e0f3b2b42d0b63cde84ea93b1085bc901f045324fc154089"
+    }
+  ],
+  "all_matched": true
+}

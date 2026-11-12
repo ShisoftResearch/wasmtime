@@ -1,5 +1,12 @@
 # Offset-only version forward chain: bounded design evidence
 
+> Later modeled recovery variant: [reconstructed timestamp floor](recovery-floor/README.md)
+> permits a lower post-restart watermark when all old application snapshots die,
+> nonobject state is coherently rebased, and retained E uses exact physical views.
+> This conditionally supersedes the explicit monotonic timestamp-floor requirement
+> below; it does not weaken publication identity or ancestry retention.
+
+
 Design and model checking only, based on source
 `19e61eb2c9e9755090fd7dffa9d116f437dd069f`, in worktree
 `.worktrees/offset-forward-chain-2026-11-11`, branch

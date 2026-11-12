@@ -1,0 +1,88 @@
+{
+  "inputs": {
+    "PublicationOverlap.tla": "cd3e8be35efcdcf84d1cba70dd7f6cc745fb11b346a78d66f7d8ffcbf621e887",
+    "run.py": "e624857c19fdda18ae527850ced6f5911ea39019222d1ac3476b815e269f5c67",
+    "cfg/mutant-bypass-reservation.cfg": "e03b02b408c50c3f55d052265451b3543ecf86e85683e29cb7d72a62b19d1bce",
+    "cfg/old-no-overlap.cfg": "fd7c004b3863936e6c7f1a060a7ccaabfb923d4189b4720d682318fb0ca7b8c6",
+    "cfg/safe.cfg": "128e5a89624cfe4c1ddb6341e7c3b93e06b5218ee77846455f2f1c648b2d16c8",
+    "cfg/witness-later-nonobject.cfg": "def628141f544ee4816d05bfa12fe9ef43101da50083cc9a606e01013f0bdc92",
+    "cfg/witness-overlap.cfg": "52356a208af0da9893e5392ff56cfb4e8bbf18e873d9810bc7c208a793e13ddd",
+    "cfg/witness-wait-object.cfg": "c0d988214d27fc10d0f012c9bfa10cc8d49d64c7616f653e9ab14531a99cc5ba"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "runs": [
+    {
+      "case": "mutant-bypass-reservation",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/mutant-bypass-reservation.cfg -metadir mutant-bypass-reservation.states PublicationOverlap.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/nonobject-overlap",
+      "exit": 12,
+      "expected_invariant": "UniqueStamp",
+      "matched": true,
+      "generated": 1216,
+      "distinct": 339,
+      "queue": 83,
+      "log_sha256": "feb73c9816e0b71667a75274f50c5975f56feecfd575060871f4a898f3237ea7"
+    },
+    {
+      "case": "old-no-overlap",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/old-no-overlap.cfg -metadir old-no-overlap.states PublicationOverlap.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/nonobject-overlap",
+      "exit": 0,
+      "expected_invariant": null,
+      "matched": true,
+      "generated": 2813,
+      "distinct": 728,
+      "queue": 0,
+      "log_sha256": "ae0b5cc51ec4306150e65390cd07929a7187bbaa478227bc22eeb790e228edf9"
+    },
+    {
+      "case": "safe",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/safe.cfg -metadir safe.states PublicationOverlap.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/nonobject-overlap",
+      "exit": 0,
+      "expected_invariant": null,
+      "matched": true,
+      "generated": 2793,
+      "distinct": 712,
+      "queue": 0,
+      "log_sha256": "36a143d184ba2f63b8ac3d390fd9a876d7d000380147040b84d8743323aa817f"
+    },
+    {
+      "case": "witness-later-nonobject",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/witness-later-nonobject.cfg -metadir witness-later-nonobject.states PublicationOverlap.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/nonobject-overlap",
+      "exit": 12,
+      "expected_invariant": "WitnessAbsent",
+      "matched": true,
+      "generated": 1138,
+      "distinct": 326,
+      "queue": 78,
+      "log_sha256": "581990192b7d48c48a4fa5fb1c6dd9e14d82ad24bd30668fcecc5d3d4e13f27d"
+    },
+    {
+      "case": "witness-overlap",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/witness-overlap.cfg -metadir witness-overlap.states PublicationOverlap.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/nonobject-overlap",
+      "exit": 12,
+      "expected_invariant": "WitnessAbsent",
+      "matched": true,
+      "generated": 136,
+      "distinct": 57,
+      "queue": 29,
+      "log_sha256": "ed0acfd69d421c2f60cfe243acf677a1d32ccb33e66b17f205761478a1354a5c"
+    },
+    {
+      "case": "witness-wait-object",
+      "command": "java -Xmx1g -cp /home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar tlc2.TLC -workers 1 -seed 1 -config cfg/witness-wait-object.cfg -metadir witness-wait-object.states PublicationOverlap.tla",
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/nonobject-overlap",
+      "exit": 12,
+      "expected_invariant": "WitnessAbsent",
+      "matched": true,
+      "generated": 207,
+      "distinct": 77,
+      "queue": 35,
+      "log_sha256": "a16e8e34077ceee10712a23e4135e59d074d74d33c999527b641e34d515452c7"
+    }
+  ],
+  "all_matched": true
+}

@@ -1,0 +1,57 @@
+{
+  "inputs": {
+    "MappingCell.tla": "61dcd8adcdc32a1148e4dd600fa36d712c0348be462d462bfead5d6fdabb3191",
+    "shared.cfg": "6e5d6c9fac01af0ef293a802699f00523b6a567c08f6ebb06c45488e792be343",
+    "separate.cfg": "a7f02279a62f7217075584d27e5e9ad3a23aa437b0c334a7cc60b11ad91515b4",
+    "run.py": "8aa383000ef894f211c4374da96276ea13a160a269611d36239510583ecae820"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "runs": [
+    {
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-config",
+        "shared.cfg",
+        "-metadir",
+        "shared.states",
+        "MappingCell.tla"
+      ],
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/mapping-lock",
+      "exit": 0,
+      "expected_exit": 0,
+      "matched": true,
+      "log_sha256": "d13cc961cf82d1cd737a52c05ac53fb0d1d85f0e4eab3d934ef4afd28ecc57ad"
+    },
+    {
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-stream-final-2026-11-04/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-config",
+        "separate.cfg",
+        "-metadir",
+        "separate.states",
+        "MappingCell.tla"
+      ],
+      "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/mapping-lock",
+      "exit": 12,
+      "expected_exit": 12,
+      "matched": true,
+      "log_sha256": "0719ea1ca6c81ff6062c5d4e5952b423f021caa197c2f83ae8b98369ed3a6f3d"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 8 and seed 1 with 1 worker on 32 cores with 512MB heap and 64MB offheap memory [pid: 2774357] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/mapping-lock/MappingCell.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module MappingCell
+Starting... (2026-11-11 19:57:05)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-11 19:57:05.
+Error: Invariant CoherentCell is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ low = 0
+/\ writerLock = FALSE
+/\ observed = <<-1, -1>>
+/\ phase = 0
+/\ high = 0
+
+State 2: <Acquire line 8, col 12 to line 9, col 47 of module MappingCell>
+/\ low = 0
+/\ writerLock = TRUE
+/\ observed = <<-1, -1>>
+/\ phase = 1
+/\ high = 0
+
+State 3: <WriteLow line 10, col 13 to line 11, col 55 of module MappingCell>
+/\ low = 1
+/\ writerLock = TRUE
+/\ observed = <<-1, -1>>
+/\ phase = 2
+/\ high = 0
+
+State 4: <Read line 16, col 9 to line 18, col 53 of module MappingCell>
+/\ low = 1
+/\ writerLock = TRUE
+/\ observed = <<1, 0>>
+/\ phase = 2
+/\ high = 0
+
+14 states generated, 7 distinct states found, 2 states left on queue.
+The depth of the complete state graph search is 4.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 2 and the 95th percentile is 2).
+Finished in 00s at (2026-11-11 19:57:05)
