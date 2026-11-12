@@ -1,0 +1,106 @@
+{
+  "verification": "Stored parent-run command/exit/raw log artifacts inspected and hashed; reviewer did not rerun Cargo. Source hashes are review-time snapshots, not a source manifest emitted by the original test commands.",
+  "test": "runtime::store::transaction_direct_gc::tests::overlap::member_source::moving_offset_gc_overlap_member_only_e_after_lp_retirement_moves_and_cold_recovers",
+  "runs": [
+    {
+      "name": "native-member-e-v2",
+      "profile": "MVCC",
+      "original_directory": "/tmp/wasmtime-offset-chain-dev/native-member-e-v2",
+      "archived_directory": "native-evidence/native-member-e-v2",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+        "-p",
+        "wasmtime",
+        "--features",
+        "transaction-address-offset,transaction-gc-offset-moving,transaction-gc-reference,transaction-gc-parallel,transaction-mvcc",
+        "--lib",
+        "moving_offset_gc_overlap_member_only_e_after_lp_retirement",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit": {
+        "exit_code": 0,
+        "seconds": 19.206706769764423
+      },
+      "test_passed": true,
+      "artifacts": {
+        "command.json": "f7c164c2d2bd15c8723f5c162159e02f7e51429f237c5c8e7494a307d4d06828",
+        "exit.json": "70f081798c684dd445899f02a4a11143258e4eb763847de2c55eda66bdb6259a",
+        "raw.log": "b4f04b06ee473bc463cb9c9189fe732bd86b272565c21f704d8a7c80498fa1ec"
+      }
+    },
+    {
+      "name": "native-member-e-single-v1",
+      "profile": "single-version (without transaction-mvcc)",
+      "original_directory": "/tmp/wasmtime-offset-chain-dev/native-member-e-single-v1",
+      "archived_directory": "native-evidence/native-member-e-single-v1",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+        "-p",
+        "wasmtime",
+        "--features",
+        "transaction-address-offset,transaction-gc-offset-moving,transaction-gc-reference,transaction-gc-parallel",
+        "--lib",
+        "moving_offset_gc_overlap_member_only_e_after_lp_retirement",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit": {
+        "exit_code": 0,
+        "seconds": 25.336869032122195
+      },
+      "test_passed": true,
+      "artifacts": {
+        "command.json": "dbc2fea3718b3888b9f7d5d348dbc056f0814f1c37ed8a8ad92a233e1105e800",
+        "exit.json": "a02189febbdca54848b05eaf8d50b1d48d740a2c1f604fa22afa7a0962776496",
+        "raw.log": "88db4116371733844dff48ea6810e6879c70840b54a78d90324e0333d710a145"
+      }
+    }
+  ],
+  "reviewed_sources": {
+    "crates/wasmtime/src/runtime/transaction/persist/direct_move/source_authority.rs": "5ae93b87d60bea868de16e1abe03100f4a4f8063d594c7cfa12c8e7019cf82af",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_move.rs": "ba5a22a2e5ef60e76f0f5a058458f5bea251af4d5fa8dc9876aee1206d8baf5a",
+    "crates/wasmtime/src/runtime/transaction/state/direct_moving_gc.rs": "4e09bf4671cecde82f42c3542b6e1daae23140632569c45b6632afd22633524f",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/relocations.rs": "bc846eab35ca42c5195ac5e600db63901ac0b37554b08fad52d895f296131875",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/relocations/member_moving.rs": "93a0a31f06d32495ad5983460af79fb21f51953a1339a61208a9e2ea7b13d6f2",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/direct_move.rs": "9270a1abbd9649fd44b001b04bc97beff49b8f3fe082d034a31c88ef172067c8",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs": "4ee350618158043cfe2e286b6bfdb7f292677d3a42ed7b629548ae5e3578ea60",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/object_metadata/direct_chain.rs": "6b8b3ab066e4542a7ad253e98f743d099fd12600ff02622fd2f311654a80d6dd",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control/ranged.rs": "b83dc5f58a6b069cff7b22ba461dea2221a0ef9562655510b0dc4d50066d5da1",
+    "crates/wasmtime/src/runtime/store/transaction_direct_gc/tests/overlap/member_source.rs": "367135a9aab5011fe8b83c0406adfcde5d237abc7d343c0918d017f45f4ac71a",
+    "crates/wasmtime/src/runtime/store/transaction_direct_gc/tests/overlap.rs": "1420efaad0cc5e7f8ac98e022cc51648300dc04969728df241b31988cb2bd5d0"
+  },
+  "final_review": {
+    "head": "d81419710e718a827b0bb3d31be05eebf63bc2e7",
+    "production_tree_clean": true,
+    "reviewed_sources": {
+      "crates/wasmtime/src/runtime/transaction/persist/direct_move/source_authority.rs": "5ae93b87d60bea868de16e1abe03100f4a4f8063d594c7cfa12c8e7019cf82af",
+      "crates/wasmtime/src/runtime/transaction/persist/direct_move.rs": "ba5a22a2e5ef60e76f0f5a058458f5bea251af4d5fa8dc9876aee1206d8baf5a",
+      "crates/wasmtime/src/runtime/transaction/state/direct_moving_gc.rs": "4e09bf4671cecde82f42c3542b6e1daae23140632569c45b6632afd22633524f",
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/relocations.rs": "bc846eab35ca42c5195ac5e600db63901ac0b37554b08fad52d895f296131875",
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/relocations/member_moving.rs": "93a0a31f06d32495ad5983460af79fb21f51953a1339a61208a9e2ea7b13d6f2",
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/direct_move.rs": "9270a1abbd9649fd44b001b04bc97beff49b8f3fe082d034a31c88ef172067c8",
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs": "4ee350618158043cfe2e286b6bfdb7f292677d3a42ed7b629548ae5e3578ea60",
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/object_metadata/direct_chain.rs": "6b8b3ab066e4542a7ad253e98f743d099fd12600ff02622fd2f311654a80d6dd",
+      "crates/wasmtime/src/runtime/transaction/persist/gc_control/ranged.rs": "b83dc5f58a6b069cff7b22ba461dea2221a0ef9562655510b0dc4d50066d5da1",
+      "crates/wasmtime/src/runtime/store/transaction_direct_gc/tests/overlap/member_source.rs": "367135a9aab5011fe8b83c0406adfcde5d237abc7d343c0918d017f45f4ac71a",
+      "crates/wasmtime/src/runtime/store/transaction_direct_gc/tests/overlap.rs": "1420efaad0cc5e7f8ac98e022cc51648300dc04969728df241b31988cb2bd5d0",
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/forget.rs": "6602e7bad3ea953d697e9f3bd406deebb4614f9864a6649e2fc7bddd6f2a004f"
+    },
+    "scope": "Post-format source review and stored parent-run evidence verification only. Frozen nine-run qualification remains with parent; no final qualification result claimed. No commit or production edits by reviewer."
+  }
+}

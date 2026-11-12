@@ -1,9 +1,19 @@
 # Offset forwarding-chain implementation log
 
-Status: native implementation complete; final source qualification is being recorded.
+Status: native implementation and recorded correctness qualification complete.
 Worktree: `.worktrees/offset-forward-chain-2026-11-11`.
 The frozen Optane comparison remains on `19e61eb2c9`; this work does not change
 its binaries, storage, or results.
+
+Final tested code: `d81419710e`. All nine frozen runs passed: **10,037 test
+executions, zero failures**, with 98 existing ignored instances across profiles.
+The [verification report](offset-forward-chain-native/README.md) contains counts,
+exact commands, source/compiler metadata, elapsed times and compressed raw logs with hashes.
+The physical chain is offset-only; object-table mode retains its ordinary MVCC.
+There is no old cascading publication strategy or backward-format fallback.
+
+The entries below preserve the research history. Earlier pending/failure statements
+refer to those earlier checkpoints; the final qualification supersedes them.
 
 The initial model-first checkpoint is `ae4cd0b884`. Its
 [design](offset-forward-chain-model/README.md) and
@@ -309,3 +319,30 @@ additional native regression. Native integration targets with moving enabled
 also passed: `native-moving-single-v1` (9) and `native-moving-mvcc-v1` (10).
 Nonmoving variants remain `native-offset-v8` (10) and `native-mvcc-v4` (11).
 No new ignored tests or backward-format fallbacks were introduced.
+
+
+## Final frozen qualification
+
+All nine runs used committed source `d81419710e`, with HEAD and task-source
+cleanliness checked before and after each run. Full library profiles passed:
+offset/MVCC 2,678; offset/single-version 2,510; table/MVCC 2,476;
+table/single-version 2,332. The four native integration configurations passed
+10/11 tests without movement and 9/10 with movement, respectively single-version
+and MVCC. The compiler identity/reference-width test also passed.
+
+Total: 10,037 executed test instances, zero failures, 98 existing ignored
+instances across configurations. No new ignores were added. Counts repeat tests
+across profiles; they are not a claim of 10,037 distinct cases. The frozen run
+receipts and raw logs are archived in `offset-forward-chain-native`.
+
+Astra's final read-only review binds its production-source hashes to the same
+code commit and independently checks the stored public historical-E receipts.
+It found no additional source-binding blocker. The finite models remain scoped
+models, with expected negatives and witnesses separated from exhausted safe runs.
+
+Local file/process recovery tests do not establish Optane power-loss behavior
+or throughput for this new chain. The independently running Optane component
+campaign remains on its earlier frozen source. Existing quiescent movement
+admission and collector feature availability remain the same. The specific
+unchanged nonmoving carry between member-backed E copies is model/source
+coverage; the native E fixture tests successive moving checkpoints and recovery.

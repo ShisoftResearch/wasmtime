@@ -1,0 +1,326 @@
+{
+  "source": {
+    "source_commit": "d81419710e718a827b0bb3d31be05eebf63bc2e7",
+    "branch": "research/offset-forward-chain-2026-11-11",
+    "worktree": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11",
+    "rustc": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)\nbinary: rustc\ncommit-hash: 5db7f4be8a36c1b8ae19299469e2be2b0f052c21\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.0\n",
+    "cargo": "cargo 1.100.0-nightly (e8cb624d5 2026-08-22)\n",
+    "note": "Exact committed native inputs; documentation-only review edits are permitted during execution. Existing ignores remain explicit. No Optane or hardware power-loss qualification is claimed.",
+    "guarded_paths": [
+      "crates",
+      "tests",
+      "src",
+      "Cargo.toml",
+      "Cargo.lock",
+      "build.rs"
+    ]
+  },
+  "cases": [
+    {
+      "case": "library-offset-mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+        "-p",
+        "wasmtime",
+        "--features",
+        "transaction-address-offset,transaction-gc-offset-moving,transaction-gc-reference,transaction-gc-parallel,transaction-mvcc",
+        "--lib",
+        "--",
+        "--test-threads=4"
+      ],
+      "source_commit": "d81419710e718a827b0bb3d31be05eebf63bc2e7",
+      "source_stable": true,
+      "exit_code": 0,
+      "seconds": 78.27746746037155,
+      "log_sha256": "fcd99104a1f1ca4141487ac1fda430881ee0376d5c88268d1d374b3f225ed120",
+      "counts": {
+        "status": "ok",
+        "passed": 2678,
+        "failed": 0,
+        "ignored": 25
+      },
+      "archived_log": "library-offset-mvcc.log.gz",
+      "gzip_sha256": "779fc3ce32e57f3d98c1ff31b1cab2575b6ffc526ee7a20f9ce487fa20588d25"
+    },
+    {
+      "case": "library-offset-single",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+        "-p",
+        "wasmtime",
+        "--features",
+        "transaction-address-offset,transaction-gc-offset-moving,transaction-gc-reference,transaction-gc-parallel",
+        "--lib",
+        "--",
+        "--test-threads=4"
+      ],
+      "source_commit": "d81419710e718a827b0bb3d31be05eebf63bc2e7",
+      "source_stable": true,
+      "exit_code": 0,
+      "seconds": 78.08029987569898,
+      "log_sha256": "ca43735c564b06c2830edcdc99af1d57acecc12520b1afabd4a6b23edb3079dc",
+      "counts": {
+        "status": "ok",
+        "passed": 2510,
+        "failed": 0,
+        "ignored": 24
+      },
+      "archived_log": "library-offset-single.log.gz",
+      "gzip_sha256": "da3bbe615a29af780d61b65099ee5059b523b93b76b9dc512043632640241548"
+    },
+    {
+      "case": "library-table-mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+        "-p",
+        "wasmtime",
+        "--features",
+        "transaction-gc-reference,transaction-gc-parallel,transaction-mvcc",
+        "--lib",
+        "--",
+        "--test-threads=4"
+      ],
+      "source_commit": "d81419710e718a827b0bb3d31be05eebf63bc2e7",
+      "source_stable": true,
+      "exit_code": 0,
+      "seconds": 66.47214885056019,
+      "log_sha256": "a12275420322ba9f65e45bbe29eec84d17937ca115900d2c6dab4bb4c6f5c664",
+      "counts": {
+        "status": "ok",
+        "passed": 2476,
+        "failed": 0,
+        "ignored": 25
+      },
+      "archived_log": "library-table-mvcc.log.gz",
+      "gzip_sha256": "f96e6213d2225eccd1d049783da775a828f6a8eb241fb59ca3be4c6df18d0333"
+    },
+    {
+      "case": "library-table-single",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+        "-p",
+        "wasmtime",
+        "--features",
+        "transaction-gc-reference,transaction-gc-parallel",
+        "--lib",
+        "--",
+        "--test-threads=4"
+      ],
+      "source_commit": "d81419710e718a827b0bb3d31be05eebf63bc2e7",
+      "source_stable": true,
+      "exit_code": 0,
+      "seconds": 51.76685020048171,
+      "log_sha256": "970f2bf1dff593ac9fde9f93820924a84b6cdc86ba6ea1d88093685d22a6c60f",
+      "counts": {
+        "status": "ok",
+        "passed": 2332,
+        "failed": 0,
+        "ignored": 24
+      },
+      "archived_log": "library-table-single.log.gz",
+      "gzip_sha256": "93f5ed6b1773a485f7accf0d31b3fea39090302b5a2dce1679edc4c4c0113f87"
+    },
+    {
+      "case": "native-nonmoving-single",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+        "--features",
+        "transaction-address-offset,transaction-gc-reference,transaction-gc-parallel",
+        "--test",
+        "transaction_offset_forward_chain",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "source_commit": "d81419710e718a827b0bb3d31be05eebf63bc2e7",
+      "source_stable": true,
+      "exit_code": 0,
+      "seconds": 48.6029018368572,
+      "log_sha256": "bc513971817d60ace829de382d423cf43eb6b359540e60e9a6adfd3f2c25339a",
+      "counts": {
+        "status": "ok",
+        "passed": 10,
+        "failed": 0,
+        "ignored": 0
+      },
+      "archived_log": "native-nonmoving-single.log.gz",
+      "gzip_sha256": "bcceac0425ae6005ca1008b3f11800e45732337b3e246f02d5b09c36b78c1e6a"
+    },
+    {
+      "case": "native-nonmoving-mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+        "--features",
+        "transaction-address-offset,transaction-gc-reference,transaction-gc-parallel,transaction-mvcc",
+        "--test",
+        "transaction_offset_forward_chain",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "source_commit": "d81419710e718a827b0bb3d31be05eebf63bc2e7",
+      "source_stable": true,
+      "exit_code": 0,
+      "seconds": 50.23022796213627,
+      "log_sha256": "e0b36c24099a4993d607f17d6044cfcd063eb02a4d00e07d09000e543083990e",
+      "counts": {
+        "status": "ok",
+        "passed": 11,
+        "failed": 0,
+        "ignored": 0
+      },
+      "archived_log": "native-nonmoving-mvcc.log.gz",
+      "gzip_sha256": "95f91fafba379992be3cda978475ec3cef196bf5516c426501e14ab82ef21718"
+    },
+    {
+      "case": "native-moving-single",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+        "--features",
+        "transaction-address-offset,transaction-gc-reference,transaction-gc-parallel,transaction-gc-offset-moving",
+        "--test",
+        "transaction_offset_forward_chain",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "source_commit": "d81419710e718a827b0bb3d31be05eebf63bc2e7",
+      "source_stable": true,
+      "exit_code": 0,
+      "seconds": 40.55053320620209,
+      "log_sha256": "44be42263774226899670eb77050a3c2bf12b729d82d3d2536563759ea573c39",
+      "counts": {
+        "status": "ok",
+        "passed": 9,
+        "failed": 0,
+        "ignored": 0
+      },
+      "archived_log": "native-moving-single.log.gz",
+      "gzip_sha256": "0575c82a35183b5b51c16c14dbd98433cfb05821b4f642ab63bf497d2929dae3"
+    },
+    {
+      "case": "native-moving-mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+        "--features",
+        "transaction-address-offset,transaction-gc-reference,transaction-gc-parallel,transaction-gc-offset-moving,transaction-mvcc",
+        "--test",
+        "transaction_offset_forward_chain",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "source_commit": "d81419710e718a827b0bb3d31be05eebf63bc2e7",
+      "source_stable": true,
+      "exit_code": 0,
+      "seconds": 13.35343679599464,
+      "log_sha256": "83ff3ebda7ef16ecaed3063ab0aef89dff5fd8e05897e8ad775147ff9831855d",
+      "counts": {
+        "status": "ok",
+        "passed": 10,
+        "failed": 0,
+        "ignored": 0
+      },
+      "archived_log": "native-moving-mvcc.log.gz",
+      "gzip_sha256": "06bb6323dfca24f506dadce2f1bd668ebc850c1d88fe4cb2a2235c45ae42878a"
+    },
+    {
+      "case": "compiler-identity",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j4",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+        "-p",
+        "wasmtime-internal-cranelift",
+        "--features",
+        "transaction-address-offset",
+        "--lib",
+        "ref_eq_lowering_preserves_reference_width_and_identity_builtin",
+        "--",
+        "--nocapture"
+      ],
+      "source_commit": "d81419710e718a827b0bb3d31be05eebf63bc2e7",
+      "source_stable": true,
+      "exit_code": 0,
+      "seconds": 0.1166299469769001,
+      "log_sha256": "d0b9177d000cca65166b78c6af5e6d06fba752d08624cc059032b639fed8933f",
+      "counts": {
+        "status": "ok",
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0
+      },
+      "archived_log": "compiler-identity.log.gz",
+      "gzip_sha256": "2f385498bd4683b04e042cf45859fe020701d86c35b3b3d4b429ca41da0abd8e"
+    }
+  ],
+  "complete": true,
+  "totals": {
+    "passed": 10037,
+    "failed": 0,
+    "ignored": 98
+  },
+  "scope": {
+    "native": "Real file-backed storage; ordinary updates, root/parent stability, identity, permissions, aborts, snapshots, GC, source reclamation/reuse and repeated recovery. The library suites include subprocess crash regressions.",
+    "collectors": "Reference, retained and parallel in nonmoving integration; existing supported moving configurations in separate integration.",
+    "models": "Bounded model evidence and source-binding reviews are preserved separately under ../offset-forward-chain-model.",
+    "limits": [
+      "Existing ignored tests remain explicit; no new ignores were added.",
+      "The specific unchanged nonmoving carry between member-backed E copies has model/source coverage; this public native fixture executes consecutive moving checkpoints.",
+      "Optane/power-loss/performance qualification for the new chain is outside these local correctness runs. The separately running frozen Optane campaign uses its earlier source snapshot.",
+      "Moving retains existing quiescent admission; no pause bound or movement during active application snapshots is claimed."
+    ]
+  }
+}

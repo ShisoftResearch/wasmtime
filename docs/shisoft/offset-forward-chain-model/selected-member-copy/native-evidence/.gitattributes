@@ -1,0 +1,2 @@
+# Preserve original test output byte-for-byte, including its final blank line.
+*/raw.log -whitespace
