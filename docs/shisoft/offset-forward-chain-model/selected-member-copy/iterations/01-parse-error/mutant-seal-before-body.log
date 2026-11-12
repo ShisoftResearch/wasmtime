@@ -1,0 +1,30 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 50 and seed 1 with 1 worker on 32 cores with 1024MB heap and 64MB offheap memory [pid: 4123534] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/selected-member-copy/MemberCopy.tla
+***Parse Error***
+
+  Precedence conflict between ops \land in block line 46, col 24 to line 46, col 25 of module MemberCopy and \lor.
+
+Residual stack trace follows:
+ExtendableExpr starting at line 46, column 47.
+ExtendableExpr starting at line 46, column 38.
+ExtendableExpr starting at line 46, column 27.
+ExtendableExpr starting at line 46, column 22.
+ExtendableExpr starting at line 46, column 9.
+
+
+Fatal errors while parsing TLA+ spec in file MemberCopy
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module MemberCopy
+
+Could not parse module MemberCopy from file MemberCopy.tla
+
+
+Starting... (2026-11-11 22:17:58)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-11 22:17:58)

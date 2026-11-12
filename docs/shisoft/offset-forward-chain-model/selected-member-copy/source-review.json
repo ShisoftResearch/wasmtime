@@ -1,0 +1,12 @@
+{
+  "purpose": "Read-only source snapshot, not model inputs",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/persist/direct_move.rs": "f55b3c7bd757973b9b6b040cf853e533efdbd8d41e1b83178b0b6e0db55dbdcd",
+    "crates/wasmtime/src/runtime/transaction/state/direct_moving_gc.rs": "a0f6da6b97801a25549ec14bd60f5f7c88bf4fa6c8929a596cef713677086ad7",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/direct_move.rs": "8d82adffba180dbe4376d76cb0229584245ff61305f603cbd219245d1a9a487a",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/relocations.rs": "0ad58cfde5099a9cca209392bb3e6ece3c65871cda5da2e886fc6153cc68c1ab",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control_activation.rs": "ad416b8b81d8e1fa4ee70612f54ee48a05f3cded07fe8358e80f961b4d885e12",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/retained/snapshot.rs": "b4a317e18f7081b0f2638ed793339c458b9eb20a1964019c748c7334c25a3944",
+    "crates/wasmtime/src/runtime/transaction/persist/control_retirement.rs": "c59efa8574aad96adb87c49dff9062022610e66e59dfdcfcc0637bca7700107b"
+  }
+}

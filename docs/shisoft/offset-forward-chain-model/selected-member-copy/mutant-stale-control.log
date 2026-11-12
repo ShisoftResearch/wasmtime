@@ -1,0 +1,386 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 65 and seed 1 with 1 worker on 32 cores with 1024MB heap and 64MB offheap memory [pid: 4172616] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-forward-chain-2026-11-11/docs/shisoft/offset-forward-chain-model/selected-member-copy/MemberCopy.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module MemberCopy
+Starting... (2026-11-11 22:22:52)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-11 22:22:52.
+Error: Invariant ExactSource is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = [ gen |-> <<0, 0, 0, 0, 0, 0, 0, 0>>,
+  selected |-> 1,
+  control |-> 1,
+  carried |-> FALSE,
+  controls |-> {1},
+  live |-> {1, 2, 3, 8},
+  data |->
+      << <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<99, 22, 2>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<77, 11, 1>> >>,
+  certs |->
+      { [raw |-> 1, gen |-> 0, semantic |-> <<10, 11, 1>>, committed |-> TRUE],
+        [raw |-> 2, gen |-> 0, semantic |-> <<30, 33, 3>>, committed |-> TRUE],
+        [ raw |-> 3,
+          gen |-> 0,
+          semantic |-> <<99, 22, 2>>,
+          committed |-> FALSE ] },
+  plans |-> {},
+  copied |-> {},
+  lp |-> TRUE,
+  retired |-> {},
+  running |-> TRUE,
+  crashes |-> 0,
+  recoveredAt |-> {},
+  reused |-> FALSE ]
+
+State 2: <DropLP line 21, col 11 to line 21, col 62 of module MemberCopy>
+x = [ gen |-> <<0, 0, 0, 0, 0, 0, 0, 0>>,
+  selected |-> 1,
+  control |-> 1,
+  carried |-> FALSE,
+  controls |-> {1},
+  live |-> {1, 2, 3, 8},
+  data |->
+      << <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<99, 22, 2>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<77, 11, 1>> >>,
+  certs |->
+      { [raw |-> 1, gen |-> 0, semantic |-> <<10, 11, 1>>, committed |-> TRUE],
+        [raw |-> 2, gen |-> 0, semantic |-> <<30, 33, 3>>, committed |-> TRUE],
+        [ raw |-> 3,
+          gen |-> 0,
+          semantic |-> <<99, 22, 2>>,
+          committed |-> FALSE ] },
+  plans |-> {},
+  copied |-> {},
+  lp |-> FALSE,
+  retired |-> {},
+  running |-> TRUE,
+  crashes |-> 0,
+  recoveredAt |-> {},
+  reused |-> FALSE ]
+
+State 3: <Plan line 30, col 12 to line 36, col 98 of module MemberCopy>
+x = [ gen |-> <<0, 0, 0, 0, 0, 0, 0, 0>>,
+  selected |-> 1,
+  control |-> 1,
+  carried |-> FALSE,
+  controls |-> {1},
+  live |-> {1, 2, 3, 8},
+  data |->
+      << <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<99, 22, 2>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<77, 11, 1>> >>,
+  certs |->
+      { [raw |-> 1, gen |-> 0, semantic |-> <<10, 11, 1>>, committed |-> TRUE],
+        [raw |-> 2, gen |-> 0, semantic |-> <<30, 33, 3>>, committed |-> TRUE],
+        [ raw |-> 3,
+          gen |-> 0,
+          semantic |-> <<99, 22, 2>>,
+          committed |-> FALSE ] },
+  plans |->
+      { [ role |-> "F",
+          source |-> 2,
+          destination |-> 5,
+          parent |-> 1,
+          member |->
+              [ raw |-> 2,
+                gen |-> 0,
+                semantic |-> <<30, 33, 3>>,
+                committed |-> TRUE ],
+          kind |-> "member" ] },
+  copied |-> {},
+  lp |-> FALSE,
+  retired |-> {},
+  running |-> TRUE,
+  crashes |-> 0,
+  recoveredAt |-> {},
+  reused |-> FALSE ]
+
+State 4: <Plan line 30, col 12 to line 36, col 98 of module MemberCopy>
+x = [ gen |-> <<0, 0, 0, 0, 0, 0, 0, 0>>,
+  selected |-> 1,
+  control |-> 1,
+  carried |-> FALSE,
+  controls |-> {1},
+  live |-> {1, 2, 3, 8},
+  data |->
+      << <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<99, 22, 2>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<77, 11, 1>> >>,
+  certs |->
+      { [raw |-> 1, gen |-> 0, semantic |-> <<10, 11, 1>>, committed |-> TRUE],
+        [raw |-> 2, gen |-> 0, semantic |-> <<30, 33, 3>>, committed |-> TRUE],
+        [ raw |-> 3,
+          gen |-> 0,
+          semantic |-> <<99, 22, 2>>,
+          committed |-> FALSE ] },
+  plans |->
+      { [ role |-> "F",
+          source |-> 2,
+          destination |-> 5,
+          parent |-> 1,
+          member |->
+              [ raw |-> 2,
+                gen |-> 0,
+                semantic |-> <<30, 33, 3>>,
+                committed |-> TRUE ],
+          kind |-> "member" ],
+        [ role |-> "E",
+          source |-> 1,
+          destination |-> 4,
+          parent |-> 1,
+          member |->
+              [ raw |-> 1,
+                gen |-> 0,
+                semantic |-> <<10, 11, 1>>,
+                committed |-> TRUE ],
+          kind |-> "member" ] },
+  copied |-> {},
+  lp |-> FALSE,
+  retired |-> {},
+  running |-> TRUE,
+  crashes |-> 0,
+  recoveredAt |-> {},
+  reused |-> FALSE ]
+
+State 5: <Next line 60, col 50 to line 60, col 78 of module MemberCopy>
+x = [ gen |-> <<0, 0, 0, 0, 0, 0, 0, 0>>,
+  selected |-> 1,
+  control |-> 1,
+  carried |-> FALSE,
+  controls |-> {1},
+  live |-> {1, 2, 3, 5, 8},
+  data |->
+      << <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<99, 22, 2>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<77, 11, 1>> >>,
+  certs |->
+      { [raw |-> 1, gen |-> 0, semantic |-> <<10, 11, 1>>, committed |-> TRUE],
+        [raw |-> 2, gen |-> 0, semantic |-> <<30, 33, 3>>, committed |-> TRUE],
+        [ raw |-> 3,
+          gen |-> 0,
+          semantic |-> <<99, 22, 2>>,
+          committed |-> FALSE ] },
+  plans |->
+      { [ role |-> "F",
+          source |-> 2,
+          destination |-> 5,
+          parent |-> 1,
+          member |->
+              [ raw |-> 2,
+                gen |-> 0,
+                semantic |-> <<30, 33, 3>>,
+                committed |-> TRUE ],
+          kind |-> "member" ],
+        [ role |-> "E",
+          source |-> 1,
+          destination |-> 4,
+          parent |-> 1,
+          member |->
+              [ raw |-> 1,
+                gen |-> 0,
+                semantic |-> <<10, 11, 1>>,
+                committed |-> TRUE ],
+          kind |-> "member" ] },
+  copied |-> {5},
+  lp |-> FALSE,
+  retired |-> {},
+  running |-> TRUE,
+  crashes |-> 0,
+  recoveredAt |-> {},
+  reused |-> FALSE ]
+
+State 6: <Next line 60, col 50 to line 60, col 78 of module MemberCopy>
+x = [ gen |-> <<0, 0, 0, 0, 0, 0, 0, 0>>,
+  selected |-> 1,
+  control |-> 1,
+  carried |-> FALSE,
+  controls |-> {1},
+  live |-> {1, 2, 3, 4, 5, 8},
+  data |->
+      << <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<99, 22, 2>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<77, 11, 1>> >>,
+  certs |->
+      { [raw |-> 1, gen |-> 0, semantic |-> <<10, 11, 1>>, committed |-> TRUE],
+        [raw |-> 2, gen |-> 0, semantic |-> <<30, 33, 3>>, committed |-> TRUE],
+        [ raw |-> 3,
+          gen |-> 0,
+          semantic |-> <<99, 22, 2>>,
+          committed |-> FALSE ] },
+  plans |->
+      { [ role |-> "F",
+          source |-> 2,
+          destination |-> 5,
+          parent |-> 1,
+          member |->
+              [ raw |-> 2,
+                gen |-> 0,
+                semantic |-> <<30, 33, 3>>,
+                committed |-> TRUE ],
+          kind |-> "member" ],
+        [ role |-> "E",
+          source |-> 1,
+          destination |-> 4,
+          parent |-> 1,
+          member |->
+              [ raw |-> 1,
+                gen |-> 0,
+                semantic |-> <<10, 11, 1>>,
+                committed |-> TRUE ],
+          kind |-> "member" ] },
+  copied |-> {4, 5},
+  lp |-> FALSE,
+  retired |-> {},
+  running |-> TRUE,
+  crashes |-> 0,
+  recoveredAt |-> {},
+  reused |-> FALSE ]
+
+State 7: <Seal line 40, col 9 to line 44, col 88 of module MemberCopy>
+x = [ gen |-> <<0, 0, 0, 0, 0, 0, 0, 0>>,
+  selected |-> 2,
+  control |-> 2,
+  carried |-> FALSE,
+  controls |-> {1, 2},
+  live |-> {1, 2, 3, 4, 5, 8},
+  data |->
+      << <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<99, 22, 2>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<77, 11, 1>> >>,
+  certs |->
+      { [raw |-> 4, gen |-> 0, semantic |-> <<10, 11, 1>>, committed |-> TRUE],
+        [ raw |-> 5,
+          gen |-> 0,
+          semantic |-> <<30, 33, 3>>,
+          committed |-> TRUE ] },
+  plans |-> {},
+  copied |-> {},
+  lp |-> FALSE,
+  retired |-> {},
+  running |-> TRUE,
+  crashes |-> 0,
+  recoveredAt |-> {},
+  reused |-> FALSE ]
+
+State 8: <Retire line 45, col 11 to line 48, col 128 of module MemberCopy>
+x = [ gen |-> <<0, 0, 0, 0, 0, 0, 0, 0>>,
+  selected |-> 2,
+  control |-> 2,
+  carried |-> FALSE,
+  controls |-> {2},
+  live |-> {3, 4, 5, 8},
+  data |->
+      << <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<99, 22, 2>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<77, 11, 1>> >>,
+  certs |->
+      { [raw |-> 4, gen |-> 0, semantic |-> <<10, 11, 1>>, committed |-> TRUE],
+        [ raw |-> 5,
+          gen |-> 0,
+          semantic |-> <<30, 33, 3>>,
+          committed |-> TRUE ] },
+  plans |-> {},
+  copied |-> {},
+  lp |-> FALSE,
+  retired |-> {1},
+  running |-> TRUE,
+  crashes |-> 0,
+  recoveredAt |-> {},
+  reused |-> FALSE ]
+
+State 9: <Plan line 30, col 12 to line 36, col 98 of module MemberCopy>
+x = [ gen |-> <<0, 0, 0, 0, 0, 0, 0, 0>>,
+  selected |-> 2,
+  control |-> 2,
+  carried |-> FALSE,
+  controls |-> {2},
+  live |-> {3, 4, 5, 8},
+  data |->
+      << <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<99, 22, 2>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<10, 11, 1>>,
+         <<30, 33, 3>>,
+         <<77, 11, 1>> >>,
+  certs |->
+      { [raw |-> 4, gen |-> 0, semantic |-> <<10, 11, 1>>, committed |-> TRUE],
+        [ raw |-> 5,
+          gen |-> 0,
+          semantic |-> <<30, 33, 3>>,
+          committed |-> TRUE ] },
+  plans |->
+      { [ role |-> "F",
+          source |-> 5,
+          destination |-> 7,
+          parent |-> 1,
+          member |->
+              [ raw |-> 5,
+                gen |-> 0,
+                semantic |-> <<30, 33, 3>>,
+                committed |-> TRUE ],
+          kind |-> "member" ] },
+  copied |-> {},
+  lp |-> FALSE,
+  retired |-> {1},
+  running |-> TRUE,
+  crashes |-> 0,
+  recoveredAt |-> {},
+  reused |-> FALSE ]
+
+85 states generated, 54 distinct states found, 13 states left on queue.
+The depth of the complete state graph search is 9.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 3 and the 95th percentile is 3).
+Finished in 00s at (2026-11-11 22:22:52)
