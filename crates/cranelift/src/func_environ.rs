@@ -341,6 +341,9 @@ pub struct FuncEnvironment<'module_environment> {
 
     fuel_consumed: i64,
 
+    #[cfg(feature = "transaction-address-offset")]
+    transaction_mutator_ops: u16,
+
     /// A stack limit for when signals-based traps are disabled.
     ///
     /// Typically this resides in the `stack_limit` value of `ir::Function` but
@@ -455,6 +458,9 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
             // Start with at least one fuel being consumed because even empty
             // functions should consume at least some fuel.
             fuel_consumed: 1,
+
+            #[cfg(feature = "transaction-address-offset")]
+            transaction_mutator_ops: 0,
 
             translation,
 
@@ -8829,7 +8835,59 @@ impl FuncEnvironment<'_> {
         Ok(())
     }
 
+    /// A check covers at most 256 source operators on any guest control-flow
+    /// path. Entry, loop headers, and joins restart the static operator count;
+    /// the shared runtime budget bounds a segment to 64 such checks. This is
+    /// an abstract guest-work bound, not a bound on time spent inside libcalls.
+    #[cfg(feature = "transaction-address-offset")]
+    fn transaction_mutator_poll(&mut self, builder: &mut FunctionBuilder) {
+        if !matches!(self.key, FuncKey::DefinedWasmFunction(..)) {
+            return;
+        }
+        self.transaction_mutator_ops = 0;
+        let store = self.get_vmstore_context_ptr(builder);
+        let budget = self
+            .alias_regions
+            .vm_store_context()
+            .transaction_mutator_budget()
+            .load(&mut builder.cursor(), store);
+        // Treat zero as exhausted too, without wrapping an exhausted budget.
+        let exhausted = builder
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThanOrEqual, budget, 1);
+        let decremented = builder.ins().iadd_imm(budget, -1);
+        let zero = builder.ins().iconst(I64, 0);
+        let remaining = builder.ins().select(exhausted, zero, decremented);
+        self.alias_regions
+            .vm_store_context()
+            .transaction_mutator_budget()
+            .store(&mut builder.cursor(), store, remaining);
+        let slow = builder.create_block();
+        let next = builder.create_block();
+        builder.set_cold_block(slow);
+        builder.ins().brif(exhausted, slow, &[], next, &[]);
+        builder.seal_block(slow);
+
+        builder.switch_to_block(slow);
+        let callee = self.builtin_functions.load_builtin(
+            builder.func,
+            BuiltinFunctionIndex::transaction_mutator_poll(),
+        );
+        let vmctx = self.vmctx_val(&mut builder.cursor());
+        // No raw reference arguments: live transaction references are spilled
+        // and reloaded by the existing independent 64-bit stack-map machinery.
+        // The builtin trampoline handles false as a trap; the runtime resets
+        // the budget only after the stopped handoff and protected resume.
+        builder.ins().call(callee, &[vmctx]);
+        builder.ins().jump(next, &[]);
+        builder.seal_block(next);
+        builder.switch_to_block(next);
+    }
+
     pub fn translate_loop_header(&mut self, builder: &mut FunctionBuilder) {
+        #[cfg(feature = "transaction-address-offset")]
+        self.transaction_mutator_poll(builder);
+
         // Additionally if enabled check how much fuel we have remaining to see
         // if we've run out by this point.
         if self.tunables.consume_fuel {
@@ -8849,6 +8907,13 @@ impl FuncEnvironment<'_> {
         _operand_types: Option<&[WasmValType]>,
         builder: &mut FunctionBuilder,
     ) -> WasmResult<()> {
+        #[cfg(feature = "transaction-address-offset")]
+        if self.is_reachable() && matches!(self.key, FuncKey::DefinedWasmFunction(..)) {
+            self.transaction_mutator_ops += 1;
+            if self.transaction_mutator_ops >= 256 {
+                self.transaction_mutator_poll(builder);
+            }
+        }
         if self.tunables.consume_fuel {
             self.fuel_before_op(op, builder, self.is_reachable());
         }
@@ -8871,6 +8936,14 @@ impl FuncEnvironment<'_> {
     ) -> WasmResult<()> {
         if self.tunables.consume_fuel && self.is_reachable() {
             self.fuel_after_op(op, builder);
+        }
+        // A forward branch can skip static periodic checks. Check at every
+        // structured join (including joins reached from unreachable source),
+        // and at both if arms, so skipped operators cannot extend the bound.
+        #[cfg(feature = "transaction-address-offset")]
+        if self.is_reachable() && matches!(op, Operator::End | Operator::Else | Operator::If { .. })
+        {
+            self.transaction_mutator_poll(builder);
         }
         if self.is_reachable() {
             self.update_state_slot_stack(validator, builder)?;
@@ -8903,6 +8976,10 @@ impl FuncEnvironment<'_> {
             let began_var = self.ensure_transaction_began_in_function_var(builder);
             builder.def_var(began_var, began);
         }
+
+        // Claim/enter setup must complete before the independent stopped poll.
+        #[cfg(feature = "transaction-address-offset")]
+        self.transaction_mutator_poll(builder);
 
         // If an explicit stack limit is requested, emit one here at the start
         // of the function.

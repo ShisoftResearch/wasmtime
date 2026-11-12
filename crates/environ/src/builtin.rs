@@ -193,6 +193,8 @@ macro_rules! foreach_builtin_function {
             transaction_start_tfunc_tail(vmctx: vmctx) -> bool;
             // Claims a pending tfunc tail transition in a host trampoline.
             transaction_claim_tfunc_tail(vmctx: vmctx) -> u64;
+            // Stops the offset mutator without copying physical reference arguments.
+            transaction_mutator_poll(vmctx: vmctx) -> bool;
             // Begins a transactional WebAssembly transaction.
             transaction_begin(vmctx: vmctx) -> bool;
             // Ends a structured transactional `ttry` body.

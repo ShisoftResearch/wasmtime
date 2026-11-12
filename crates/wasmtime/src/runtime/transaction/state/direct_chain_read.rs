@@ -8,8 +8,18 @@ use crate::runtime::transaction::object_value::{
     OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED, OBJECT_VALUE_ABI_TAG_REF, ObjectValueAbi,
 };
 use crate::runtime::transaction::persist::direct_address::user_read::{
-    DirectUserReadScope, DirectUserRecord,
+    DirectSelectionOutcome, DirectUserReadScope, DirectUserRecord,
 };
+
+// Bound only the managed mechanism. Longer histories retain the normal leased
+// selection path; this is not a wall-clock bound or a new GC protocol.
+const DIRECT_MUTATOR_NAVIGATION_HOPS: usize = 32;
+
+enum ManagedDirectRead {
+    Unavailable,
+    Staged(ObjectId),
+    Value(ObjectReadResult, Option<ObjectValueAbi>),
+}
 use crate::runtime::transaction::persist::direct_address::{
     DirectObjectReadResult, DirectObjectValue,
 };
@@ -26,6 +36,20 @@ impl TransactionState {
         let DirectRef::Persistent(reference) = DirectRef::decode(raw)? else {
             return Ok(None);
         };
+        if matches!(
+            request,
+            ObjectRead::StructField(_) | ObjectRead::ArrayElement(_)
+        ) {
+            match self.try_managed_direct_read(objects, raw, reference, request)? {
+                ManagedDirectRead::Value(value, abi) => {
+                    return Ok(Some((value.into_value()?, abi)));
+                }
+                ManagedDirectRead::Staged(_) => return Ok(None),
+                ManagedDirectRead::Unavailable => {}
+            }
+        }
+        // The leased slow path may navigate an arbitrarily long history.
+        self.suspend_direct_mutator_segment()?;
         let runtime = self
             .shared_region_runtime
             .as_ref()
@@ -75,6 +99,9 @@ impl TransactionState {
         objects: &mut ObjectTable,
         raw: u64,
     ) -> Result<ObjectPayload> {
+        // Bulk reads never carry the managed segment's retained admission into
+        // their normal leased traversal or payload allocation.
+        self.suspend_direct_mutator_segment()?;
         let DirectRef::Persistent(reference) = DirectRef::decode(raw)? else {
             let object = self.object_id_for_transaction_ref_handle(objects, raw)?;
             return self.read_object_payload(objects, object);
@@ -113,6 +140,14 @@ impl TransactionState {
         let DirectRef::Persistent(reference) = DirectRef::decode(raw)? else {
             return Ok(None);
         };
+        match self.try_managed_direct_read(objects, raw, reference, ObjectRead::ArrayLen)? {
+            ManagedDirectRead::Value(value, _) => return Ok(Some(value.into_len()?)),
+            ManagedDirectRead::Staged(object) => {
+                return Ok(Some(self.read_array_len(objects, object)?));
+            }
+            ManagedDirectRead::Unavailable => {}
+        }
+        self.suspend_direct_mutator_segment()?;
         let runtime = self
             .shared_region_runtime
             .as_ref()
@@ -137,6 +172,105 @@ impl TransactionState {
         let (result, _) =
             read_selected_direct_request(&scope, record, &context, object, ObjectRead::ArrayLen)?;
         Ok(Some(result.into_len()?))
+    }
+
+    fn try_managed_direct_read(
+        &mut self,
+        objects: &mut ObjectTable,
+        raw: u64,
+        reference: crate::runtime::transaction::direct_address::PersistentDirectRef,
+        request: ObjectRead,
+    ) -> Result<ManagedDirectRead> {
+        let Some(grant) = self.direct_mutator_grant()? else {
+            return Ok(ManagedDirectRead::Unavailable);
+        };
+        let scope = grant
+            .space
+            .collective_scope(&grant.guard, &grant.collective, grant.nonce)?;
+        let initial = match self.cached_frame(raw) {
+            Some(facts) => scope.attach_frame(&facts)?,
+            None => scope.resolve(reference)?,
+        };
+        ensure!(
+            initial.reference() == reference,
+            "direct receiver cache changes physical reference"
+        );
+        let object = initial.identity();
+        // Persistent facts never shadow the transaction's own staged payload.
+        if self.staged_objects.contains_key(&object) {
+            return Ok(ManagedDirectRead::Staged(object));
+        }
+        let granule = GranuleId::Object { object_id: object };
+        ensure!(
+            self.owns_granule_read(granule),
+            "transactional object read permission was not acquired"
+        );
+        let version = self.current_object_version_for_granule(granule, objects)?;
+        self.validate_active_read(granule, version)?;
+        let key = self.direct_selection_key(version)?;
+        // The anchor stays distinct from the snapshot-selected physical frame.
+        let anchor_facts = initial.frame_facts()?;
+        let selected = if let Some(facts) = self.cached_selected(raw, key) {
+            Some(scope.attach_selected(&facts, reference, &key)?)
+        } else {
+            match scope.select_version_from_keyed_bounded(
+                initial,
+                &key,
+                DIRECT_MUTATOR_NAVIGATION_HOPS,
+            )? {
+                DirectSelectionOutcome::Selected(selected) => selected,
+                DirectSelectionOutcome::StrictFallback => {
+                    self.suspend_direct_mutator_segment()?;
+                    return Ok(ManagedDirectRead::Unavailable);
+                }
+            }
+        };
+        if let Some(record) = selected {
+            ensure!(
+                record.identity() == object,
+                "direct version identity mismatch"
+            );
+            let result = match record.read(request)? {
+                DirectObjectReadResult::Value(value) => {
+                    let (value, abi) =
+                        project_direct_chain_value_with_cache(&scope, value, Some(self))?;
+                    (ObjectReadResult::Value(value), abi)
+                }
+                DirectObjectReadResult::Len(length) => (ObjectReadResult::Len(length), None),
+                DirectObjectReadResult::Payload(_) => {
+                    bail!("managed direct path requires a scalar or length request")
+                }
+            };
+            // Bind this body to the same CC version sampled before selection,
+            // rather than labeling an older body with a later read version.
+            // MVCC keeps its fixed snapshot, but permission/CC checks still run.
+            let after = self.current_object_version_for_granule(granule, objects)?;
+            self.validate_active_read(granule, after)?;
+            if after != version {
+                self.suspend_direct_mutator_segment()?;
+                return Ok(ManagedDirectRead::Unavailable);
+            }
+            self.cache_frame(raw, anchor_facts);
+            self.cache_selected(raw, key, record.selected_facts()?);
+            return Ok(ManagedDirectRead::Value(result.0, result.1));
+        }
+        let after = self.current_object_version_for_granule(granule, objects)?;
+        self.validate_active_read(granule, after)?;
+        if after != version {
+            self.suspend_direct_mutator_segment()?;
+            return Ok(ManagedDirectRead::Unavailable);
+        }
+        self.cache_frame(raw, anchor_facts);
+        // An older MVCC snapshot can precede the first physical promotion.
+        // Consult the same volatile-period history as the normal leased path.
+        #[cfg(feature = "transaction-mvcc")]
+        {
+            let context = self.active_visibility_read_context()?;
+            if let Some(value) = context.read_object_request(object, request, || Ok(None))? {
+                return Ok(ManagedDirectRead::Value(value, None));
+            }
+        }
+        bail!("direct object is not visible at transaction snapshot")
     }
 }
 
@@ -203,6 +337,14 @@ fn project_direct_chain_value(
     scope: &DirectUserReadScope<'_>,
     value: DirectObjectValue,
 ) -> Result<(ObjectValue, Option<ObjectValueAbi>)> {
+    project_direct_chain_value_with_cache(scope, value, None)
+}
+
+fn project_direct_chain_value_with_cache(
+    scope: &DirectUserReadScope<'_>,
+    value: DirectObjectValue,
+    state: Option<&TransactionState>,
+) -> Result<(ObjectValue, Option<ObjectValueAbi>)> {
     let (reference, identity) = match value {
         DirectObjectValue::Reference {
             reference,
@@ -216,7 +358,25 @@ fn project_direct_chain_value(
             // Validate and pin the stored physical child word. Its cached
             // logical identity certifies the header; it never locates a body
             // or replaces the raw ABI with a newer object-table address.
-            scope.resolve_with_cached_identity(child, identity)?;
+            if let Some(state) = state {
+                let staged = state.staged_objects.contains_key(&identity);
+                let record = match (!staged)
+                    .then(|| state.cached_frame(child.as_raw()))
+                    .flatten()
+                {
+                    Some(facts) => scope.attach_frame(&facts)?,
+                    None => scope.resolve_with_cached_identity(child, identity)?,
+                };
+                ensure!(
+                    record.reference() == child && record.identity() == identity,
+                    "direct child cache changes physical reference or cached identity"
+                );
+                if !staged {
+                    state.cache_frame(child.as_raw(), record.frame_facts()?);
+                }
+            } else {
+                scope.resolve_with_cached_identity(child, identity)?;
+            }
             (
                 ObjectValue::Ref(Some(identity)),
                 OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT,

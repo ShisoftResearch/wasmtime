@@ -44,6 +44,39 @@ impl Drop for HostGcLifoScopeGuard {
     }
 }
 
+// This guard belongs only to real host callbacks, not the shared libcall
+// result wrapper. It also clears on a panic caught inside that wrapper.
+#[cfg(feature = "transaction-address-offset")]
+struct HostDirectMutatorGuard {
+    store: NonNull<StoreOpaque>,
+    succeeded: bool,
+}
+
+#[cfg(feature = "transaction-address-offset")]
+impl HostDirectMutatorGuard {
+    fn new(store: &mut StoreOpaque) -> Self {
+        store.transaction_state().set_direct_mutator_enabled(false);
+        Self {
+            store: NonNull::from(store),
+            succeeded: false,
+        }
+    }
+}
+
+#[cfg(feature = "transaction-address-offset")]
+impl Drop for HostDirectMutatorGuard {
+    fn drop(&mut self) {
+        // SAFETY: the Store is stable and outlives its host trampoline. All
+        // callback borrows have ended and successful raw results are registered.
+        unsafe {
+            self.store
+                .as_ref()
+                .transaction_state()
+                .set_direct_mutator_enabled(self.succeeded && !std::thread::panicking());
+        }
+    }
+}
+
 // Internal callbacks receive an unborrowed token. A safe host callback must
 // finish decoding/rooting its inputs before reentry and borrow the raw slice
 // again only when storing its results.
@@ -1680,6 +1713,11 @@ struct WasmCallUnwindGuard<'a, 'store, T: 'static, F: FnOnce(&mut StoreOpaque)> 
 impl<T: 'static, F: FnOnce(&mut StoreOpaque)> Drop for WasmCallUnwindGuard<'_, '_, T, F> {
     fn drop(&mut self) {
         if std::thread::panicking() {
+            #[cfg(feature = "transaction-address-offset")]
+            self.store
+                .0
+                .transaction_state()
+                .set_direct_mutator_enabled(false);
             if let Some(cleanup) = self.cleanup.take() {
                 cleanup(self.store.0);
             }
@@ -1736,6 +1774,14 @@ fn invoke_wasm_and_catch_traps_impl<T>(
         return Err(trap);
     }
     let mut result = crate::runtime::vm::catch_traps(store, &mut previous_runtime_state, closure);
+    // No guest operation can still consume a copied builtin argument here.
+    // Drop collective admission before root-buffer and transaction-abort work,
+    // rather than waiting for the later ReturningFromWasm hook.
+    #[cfg(feature = "transaction-address-offset")]
+    store
+        .0
+        .transaction_state()
+        .set_direct_mutator_enabled(false);
     let uncaught_transaction_failure =
         result.is_ok() && store.0.transaction_state().structured_failure_pending();
     if uncaught_transaction_failure {
@@ -1793,6 +1839,8 @@ pub(crate) struct EntryStoreContext {
     /// We need a pointer to the runtime limits, so we can update them from
     /// `drop`/`exit_wasm`.
     vm_store_context: *const VMStoreContext,
+    #[cfg(feature = "transaction-address-offset")]
+    transaction_state: NonNull<crate::runtime::transaction::TransactionState>,
 }
 
 impl EntryStoreContext {
@@ -1895,6 +1943,8 @@ impl EntryStoreContext {
                     .get(),
                 stack_chain,
                 vm_store_context,
+                #[cfg(feature = "transaction-address-offset")]
+                transaction_state: NonNull::from(store.0.transaction_state()),
             }
         }
     }
@@ -1905,6 +1955,15 @@ impl EntryStoreContext {
     /// panicking out of a Wasm execution).
     #[inline]
     fn exit_wasm(&mut self) {
+        #[cfg(feature = "transaction-address-offset")]
+        // SAFETY: like vm_store_context, this points into the exclusively
+        // borrowed Store, which remains stable until this entry guard drops.
+        // Clear before restoring metadata used to inventory the exiting stack.
+        unsafe {
+            self.transaction_state
+                .as_ref()
+                .set_direct_mutator_enabled(false);
+        }
         unsafe {
             if let Some(limit) = self.stack_limit {
                 *(&*self.vm_store_context).stack_limit.get() = limit;
@@ -2704,6 +2763,8 @@ impl HostFunc {
             // ascription of `T`, so it's the caller's responsibility to line
             // this up.
             let mut store = unsafe { store.unchecked_context_mut() };
+            #[cfg(feature = "transaction-address-offset")]
+            let mut direct_mutator = HostDirectMutatorGuard::new(store.0);
 
             // SAFETY: this function itself requires that the `vmctx` is
             // valid to use here.
@@ -2790,6 +2851,12 @@ impl HostFunc {
                     // preservation failure before or after the callback.
                     unsafe { roots.set_types(&[]) };
                 }
+            }
+            // Re-enable only after result layout and escaping roots have been
+            // published. Error and panic exits keep admission disabled.
+            #[cfg(feature = "transaction-address-offset")]
+            {
+                direct_mutator.succeeded = ret.is_ok();
             }
             ret
         };

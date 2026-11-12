@@ -135,6 +135,13 @@ where
     // unwind operation that's about to happen from Cranelift-generated code.
     let (ret, unwind) = R::maybe_catch_unwind(store, |store| f(store));
     if let Some(unwind) = unwind {
+        // A successful ReturningFromHost user hook can precede an error from
+        // the wrapped operation. No guest execution follows this result.
+        #[cfg(feature = "transaction-address-offset")]
+        store
+            .store_opaque()
+            .transaction_state()
+            .set_direct_mutator_enabled(false);
         tls::with(|info| info.unwrap().record_unwind(unwind));
     }
     ret

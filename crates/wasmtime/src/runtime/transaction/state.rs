@@ -40,6 +40,8 @@ pub(crate) use direct_refs::PreparedDirectCommit;
 mod direct_chain_install;
 #[cfg(feature = "transaction-address-offset")]
 mod direct_chain_read;
+#[cfg(feature = "transaction-address-offset")]
+mod direct_mutator;
 #[cfg(feature = "transaction-gc-offset-moving")]
 mod direct_trace_rebind;
 #[cfg(feature = "transaction-gc-offset-moving")]
@@ -568,6 +570,8 @@ pub(super) enum PendingTfuncTailEntry {
 
 #[derive(Debug)]
 pub(crate) struct TransactionState {
+    #[cfg(feature = "transaction-address-offset")]
+    pub(super) direct_mutator: std::sync::Mutex<direct_mutator::DirectMutatorState>,
     pub(super) active: Option<TransactionId>,
     /// A tfunc tail target must either start or own the transaction.
     pub(super) pending_tfunc_tail_entry: Option<PendingTfuncTailEntry>,
@@ -827,6 +831,8 @@ impl Drop for DurableLogSegmentLease {
 impl Default for TransactionState {
     fn default() -> Self {
         Self {
+            #[cfg(feature = "transaction-address-offset")]
+            direct_mutator: Default::default(),
             active: None,
             pending_tfunc_tail_entry: None,
             failed: false,
@@ -1474,6 +1480,8 @@ impl TransactionState {
     }
 
     fn activate_transaction(&mut self, id: TransactionId) {
+        #[cfg(feature = "transaction-address-offset")]
+        self.reset_direct_mutator_workspace();
         self.active = Some(id);
         self.pending_tfunc_tail_entry = None;
         replace_current_thread_transaction(Some(id));
@@ -2092,6 +2100,8 @@ impl TransactionState {
     }
 
     pub(crate) fn set_shared_region_runtime(&mut self, runtime: Option<TransactionRegionRuntime>) {
+        #[cfg(feature = "transaction-address-offset")]
+        self.invalidate_direct_mutator();
         if let Some(runtime) = &runtime {
             if !self
                 .region_store_attachment
@@ -2254,6 +2264,8 @@ impl TransactionState {
     }
 
     pub(crate) fn install_durable_log(&mut self, durable_log: TxDurableLog) -> Result<()> {
+        #[cfg(feature = "transaction-address-offset")]
+        self.invalidate_direct_mutator();
         if let Some(runtime) = self.shared_region_runtime.as_ref() {
             runtime.ensure_deferred_cleanup_matches_durable_log(durable_log.cleanup_identity())?;
         }
@@ -3001,6 +3013,8 @@ impl TransactionState {
     }
 
     fn try_begin_terminal_commit(&mut self) -> Result<()> {
+        #[cfg(feature = "transaction-address-offset")]
+        self.suppress_direct_mutator();
         let transaction = self.active_transaction_required()?;
         if self.active_conflict_aborted {
             bail!("transaction was conflict-aborted by another transaction");
@@ -3549,6 +3563,21 @@ impl TransactionState {
                     self.object_id_for_volatile_handle(object_table, handle)
                 }
                 DirectRef::Persistent(reference) => {
+                    if let Some(grant) = self.direct_mutator_grant()? {
+                        let scope = grant.space.collective_scope(
+                            &grant.guard,
+                            &grant.collective,
+                            grant.nonce,
+                        )?;
+                        let record = if let Some(facts) = self.cached_frame(handle) {
+                            scope.attach_frame(&facts)?
+                        } else {
+                            scope.resolve(reference)?
+                        };
+                        let object = record.identity();
+                        self.cache_frame(handle, record.frame_facts()?);
+                        return Ok(object);
+                    }
                     let runtime = self.shared_region_runtime.as_ref().context(
                         "direct persistent reference requires an attached storage runtime",
                     )?;
@@ -4881,6 +4910,8 @@ impl TransactionState {
         object_id: ObjectId,
         payload: ObjectPayload,
     ) -> Result<bool> {
+        #[cfg(feature = "transaction-address-offset")]
+        self.bump_direct_mutator_workspace();
         if self.local_object_table.contains(object_id) {
             ensure!(
                 self.local_object_table.kind(object_id)? == payload.kind(),
@@ -8649,6 +8680,8 @@ impl TransactionState {
     }
 
     pub(super) fn take_workspace(&mut self) -> TransactionWorkspace {
+        #[cfg(feature = "transaction-address-offset")]
+        self.bump_direct_mutator_workspace();
         TransactionWorkspace {
             visibility: self.selected_visibility.take(),
             visibility_snapshot: self.visibility_snapshot.take(),
@@ -8682,6 +8715,8 @@ impl TransactionState {
     }
 
     pub(super) fn install_workspace(&mut self, workspace: TransactionWorkspace) {
+        #[cfg(feature = "transaction-address-offset")]
+        self.bump_direct_mutator_workspace();
         self.selected_visibility = workspace.visibility;
         self.visibility_snapshot = workspace.visibility_snapshot;
         self.staged_globals = workspace.staged_globals;
@@ -8717,6 +8752,8 @@ impl TransactionState {
     }
 
     pub(super) fn clear_active(&mut self) -> Result<()> {
+        #[cfg(feature = "transaction-address-offset")]
+        self.invalidate_direct_mutator();
         ensure!(
             !self.publication_requires_recovery(),
             "cannot clear a transaction with an uncertain durable publication; recovery required"

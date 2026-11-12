@@ -884,6 +884,31 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
+    /// Establish the collective source proof once while actual user admission
+    /// prevents any new source retirement intent from being installed.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn ensure_collective_source_admission(
+        &self,
+        permit: &UserTransactionRegionPermit,
+    ) -> Result<bool> {
+        ensure!(
+            self.same_instance(&permit.runtime),
+            "source admission belongs to another runtime"
+        );
+        let state = self.lock_gc_state()?;
+        ensure!(
+            !state.gc_active && state.user_admission_open() && state.active_user_commits > 0,
+            "collective source access requires active user admission"
+        );
+        match &state.source_leases {
+            Some(registry) => {
+                let usage = registry.usage()?;
+                Ok(usage.live_intents == 0 && usage.quarantined_intents == 0)
+            }
+            None => Ok(true),
+        }
+    }
+
     #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn direct_chain(&self) -> &super::direct_chain::DirectChain {
         &self.0.direct_chain

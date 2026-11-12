@@ -1,0 +1,229 @@
+//! Mechanism checks for real compiled offset mutator polls and host boundaries.
+#![cfg(all(
+    feature = "transaction-address-offset",
+    feature = "cranelift",
+    feature = "wat",
+    unix
+))]
+
+use crate::prelude::*;
+use crate::{
+    AsContext, AsContextMut, Caller, Collector, Config, Engine, Func, Instance, Module, Store,
+    TransactionComponentConfig, TransactionPersistentCollector, TransactionPersistentGcConfig,
+    TransactionStorageConfig, TransactionStorageMode, Trap,
+};
+use std::path::Path;
+
+const GRAPH: &str = r#"
+(module
+  (import "host" "probe" (func $probe (param i32)))
+  (type $N (tstruct (field $value (mut i32))))
+  (pglobal $root (mut (tref null $N)) (tref.null $N))
+  (tfunc (export "seed") (tglobal.set $root (tstruct.new $N (i32.const 17))))
+  (tfunc (export "read") (result i32)
+    (tstruct.get $N $value (tref.cast_read (tglobal.get $root))))
+  (tfunc (export "integers") (param $count i32) (result i32 i32 i32 i32)
+    (local $raw (tref null $N)) (local $node (tref null read $N))
+    (local $before i32) (local $i i32) (local $sum i32)
+    (local.set $raw (tglobal.get $root))
+    (local.set $node (tref.cast_read (local.get $raw)))
+    (local.set $before (tstruct.get $N $value (local.get $node)))
+    (block $done
+      (br_if $done (i32.eqz (local.get $count)))
+      (loop $again
+        (local.set $sum (i32.add (local.get $sum) (local.get $i)))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $again (i32.lt_u (local.get $i) (local.get $count)))))
+    (local.get $before)
+    (tstruct.get $N $value (local.get $node))
+    (tref.eq (local.get $raw) (tglobal.get $root))
+    (local.get $sum))
+  (tfunc (export "host") (result i32 i32 i32)
+    (local $node (tref null read $N)) (local $before i32) (local $middle i32)
+    (local.set $node (tref.cast_read (tglobal.get $root)))
+    (local.set $before (tstruct.get $N $value (local.get $node)))
+    (call $probe (i32.const 1))
+    (local.set $middle (tstruct.get $N $value (local.get $node)))
+    (call $probe (i32.const 2))
+    (local.get $before) (local.get $middle)
+    (tstruct.get $N $value (local.get $node)))
+  (tfunc (export "trap")
+    (drop (tstruct.get $N $value (tref.cast_read (tglobal.get $root))))
+    unreachable)
+  (func (export "abort") (result i32)
+    (tblock (result i32)
+      ((drop (tstruct.get $N $value (tref.cast_read (tglobal.get $root))))
+       (tfail (i32.const 7)))
+      (else)))
+)
+"#;
+
+#[derive(Default)]
+struct Observations {
+    host_entries: Vec<i32>,
+}
+
+fn probe(mut caller: Caller<'_, Observations>, tag: i32) -> Result<()> {
+    {
+        let context = caller.as_context_mut();
+        let state = context.0.transaction_state();
+        assert!(
+            state.active_transaction().is_some(),
+            "probe must run inside the outer transaction"
+        );
+        assert!(
+            !state.direct_mutator_segment_active_for_test(),
+            "HostCall retained a mutator segment"
+        );
+    }
+    let nested = caller
+        .get_export("read")
+        .and_then(|export| export.into_func())
+        .context("missing nested reader")?
+        .typed::<(), i32>(&caller)?;
+    assert_eq!(nested.call(&mut caller, ())?, 17);
+    {
+        let context = caller.as_context_mut();
+        let state = context.0.transaction_state();
+        assert!(
+            state.active_transaction().is_some(),
+            "nested return lost the outer transaction"
+        );
+        assert!(
+            !state.direct_mutator_segment_active_for_test(),
+            "nested ReturningFromWasm retained a segment"
+        );
+    }
+    caller.data_mut().host_entries.push(tag);
+    Ok(())
+}
+
+fn open(path: &Path, create: bool) -> Result<(Store<Observations>, Instance)> {
+    let mut config = Config::new();
+    config
+        .wasm_gc(true)
+        .retain_wasm_bytecode(true)
+        .collector(Collector::Copying);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, GRAPH)?;
+    let mut store = Store::new(&engine, Observations::default());
+    let mut components = TransactionComponentConfig::new(TransactionStorageConfig::FileBacked {
+        memory_path: path.join("memory"),
+        log_path: path.join("log"),
+        mode: if create {
+            TransactionStorageMode::Create { log_blocks: 32 }
+        } else {
+            TransactionStorageMode::Open
+        },
+    });
+    components.persistent_collector = [
+        TransactionPersistentCollector::RetainedGraph,
+        TransactionPersistentCollector::Reference,
+        TransactionPersistentCollector::ParallelSnapshot,
+    ]
+    .into_iter()
+    .find(|collector| collector.is_available())
+    .context("enable a transaction-gc-* collector")?;
+    store.configure_transaction_components(&module, &components)?;
+    let callback = Func::wrap(&mut store, probe);
+    let instance = Instance::new(&mut store, &module, &[callback.into()])?;
+    Ok((store, instance))
+}
+
+fn primed() -> Result<(tempfile::TempDir, Store<Observations>, Instance)> {
+    let directory = tempfile::tempdir()?;
+    {
+        let (mut store, instance) = open(directory.path(), true)?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "seed")?
+            .call(&mut store, ())?;
+    }
+    // Reopen to ensure the getter's receiver is genuinely persistent, not just
+    // an allocation still available from the seed transaction's RAM workspace.
+    let (store, instance) = open(directory.path(), false)?;
+    Ok((directory, store, instance))
+}
+
+fn assert_outside(store: &Store<Observations>) -> Result<()> {
+    let state = store.transaction_state();
+    assert!(state.active_transaction().is_none());
+    assert!(
+        !state.direct_mutator_segment_active_for_test(),
+        "return/unwind retained a mutator segment"
+    );
+    let live = store
+        .as_context()
+        .0
+        .transaction_region_runtime()
+        .source_lease_usage()?
+        .map_or(0, |usage| usage.live_leases);
+    assert_eq!(live, 0);
+    Ok(())
+}
+
+#[test]
+fn native_integer_backedges_produce_repeated_real_segment_handoffs() -> Result<()> {
+    let (_directory, mut store, instance) = primed()?;
+    assert_outside(&store)?;
+    let integers = instance.get_typed_func::<i32, (i32, i32, i32, i32)>(&mut store, "integers")?;
+    let before = store.transaction_state().direct_mutator_handoffs_for_test();
+    assert_eq!(integers.call(&mut store, 0)?, (17, 17, 1, 0));
+    assert_outside(&store)?;
+    let short = store.transaction_state().direct_mutator_handoffs_for_test();
+    let short_delta = short - before;
+    for _ in 0..2 {
+        let start = store.transaction_state().direct_mutator_handoffs_for_test();
+        assert_eq!(
+            integers.call(&mut store, 4097)?,
+            (17, 17, 1, 4097 * 4096 / 2)
+        );
+        let end = store.transaction_state().direct_mutator_handoffs_for_test();
+        // Stronger than >0: entry/exit or one lazy suspension cannot satisfy
+        // this. The integer-only body must repeatedly poll and regrant a live
+        // segment. Do not couple the test to the exact budget constant (64).
+        assert!(
+            end - start >= short_delta + 2,
+            "no repeated backedge handoffs: short={short_delta}, long={}",
+            end - start
+        );
+        assert_outside(&store)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn host_entry_nested_return_trap_and_abort_clear_native_mutator_segments() -> Result<()> {
+    let (_directory, mut store, instance) = primed()?;
+    let host = instance.get_typed_func::<(), (i32, i32, i32)>(&mut store, "host")?;
+    assert_eq!(host.call(&mut store, ())?, (17, 17, 17));
+    assert_eq!(store.data().host_entries, vec![1, 2]);
+    assert_outside(&store)?;
+    let trap = instance
+        .get_typed_func::<(), ()>(&mut store, "trap")?
+        .call(&mut store, ())
+        .unwrap_err();
+    assert_eq!(
+        trap.downcast_ref::<Trap>(),
+        Some(&Trap::UnreachableCodeReached)
+    );
+    assert_outside(&store)?;
+    let report = store.transaction_persistent_gc(TransactionPersistentGcConfig::default())?;
+    assert!(report.complete);
+    assert_eq!(
+        instance
+            .get_typed_func::<(), i32>(&mut store, "abort")?
+            .call(&mut store, ())?,
+        7
+    );
+    assert_outside(&store)?;
+    let report = store.transaction_persistent_gc(TransactionPersistentGcConfig::default())?;
+    assert!(report.complete);
+    assert_eq!(
+        instance
+            .get_typed_func::<(), i32>(&mut store, "read")?
+            .call(&mut store, ())?,
+        17
+    );
+    assert_outside(&store)?;
+    Ok(())
+}

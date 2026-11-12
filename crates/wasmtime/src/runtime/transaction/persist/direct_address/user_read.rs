@@ -1,7 +1,8 @@
 //! User-admitted immutable facts, bounded post-pin block proofs, fresh cells.
 //!
 //! No cached mapped pointer or strict backend snapshot is retained. Records
-//! retain both the actual admission borrow and their independent source lease.
+//! retain actual admission and either an independent source lease or a private
+//! collective binding. Escaping collective facts never retain admission.
 use super::read_bytes::{copy_exact, copy_range};
 use super::*;
 use crate::runtime::transaction::commit_record::CommitState;
@@ -14,6 +15,13 @@ use crate::runtime::vm::block_region::{
 };
 use core::cell::{Cell, OnceCell, RefCell};
 use std::sync::Mutex;
+
+mod collective;
+use collective::{CollectiveBinding, SelectionProof};
+pub(crate) use collective::{
+    DirectCollectiveFacts, DirectFrameFacts, DirectSelectedFacts, DirectSelectionKey,
+    DirectSelectionOutcome,
+};
 
 #[derive(Clone, Debug)]
 pub(crate) struct DirectUserAddressSpace(Arc<UserDescriptor>);
@@ -39,7 +47,23 @@ struct Geometry {
 struct ReadSession<'a> {
     descriptor: DirectUserAddressSpace,
     permit: &'a UserTransactionRegionPermit,
-    geometry: Mutex<Geometry>,
+    geometry: SessionGeometry,
+    collective: Option<Arc<CollectiveBinding>>,
+}
+
+#[derive(Debug)]
+enum SessionGeometry {
+    Leased(Mutex<Geometry>),
+    Collective(Arc<Mutex<Geometry>>),
+}
+
+impl SessionGeometry {
+    fn lock(&self) -> std::sync::LockResult<std::sync::MutexGuard<'_, Geometry>> {
+        match self {
+            Self::Leased(geometry) => geometry.lock(),
+            Self::Collective(geometry) => geometry.lock(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -51,7 +75,7 @@ pub(crate) struct DirectUserReadScope<'a> {
 pub(crate) struct DirectUserRecord<'a> {
     session: Arc<ReadSession<'a>>,
     reference: PersistentDirectRef,
-    lease: SourceLease,
+    protection: RecordSourceProtection,
     start: usize,
     end: usize,
     chunk_tail: usize,
@@ -62,6 +86,22 @@ pub(crate) struct DirectUserRecord<'a> {
     certificate: OnceCell<DirectChainReadCertificate>,
     blocks: RefCell<[Option<u32>; 4]>,
     next_block: Cell<usize>,
+    selection: Option<SelectionProof>,
+}
+
+#[derive(Debug)]
+enum RecordSourceProtection {
+    Leased(SourceLease),
+    Collective(SourceKey),
+}
+
+impl RecordSourceProtection {
+    fn key(&self) -> SourceKey {
+        match self {
+            Self::Leased(lease) => lease.key(),
+            Self::Collective(key) => *key,
+        }
+    }
 }
 
 impl DirectUserAddressSpace {
@@ -94,7 +134,8 @@ impl DirectUserAddressSpace {
             session: Arc::new(ReadSession {
                 descriptor: self.clone(),
                 permit,
-                geometry: Mutex::new(geometry),
+                geometry: SessionGeometry::Leased(Mutex::new(geometry)),
+                collective: None,
             }),
         })
     }
@@ -250,11 +291,18 @@ impl<'a> DirectUserReadScope<'a> {
             generation: reference.generation(),
         };
         key.validate()?;
-        let lease = descriptor
-            .runtime
-            .acquire_source_lease(key, self.session.permit)?;
+        let protection = if self.session.collective.is_some() {
+            RecordSourceProtection::Collective(key)
+        } else {
+            RecordSourceProtection::Leased(
+                descriptor
+                    .runtime
+                    .acquire_source_lease(key, self.session.permit)?,
+            )
+        };
         // All provisional allocation facts are checked again AFTER acquiring
-        // the lease; only these post-pin facts may seed the four-block cache.
+        // the lease, or under clean collective admission. Only these protected
+        // facts may seed the four-block cache.
         let pinned_head = self.session.block_meta(key.chunk)?;
         validate_block(pinned_head, key)?;
         let base = (key.chunk as usize)
@@ -296,7 +344,7 @@ impl<'a> DirectUserReadScope<'a> {
         let mut record = DirectUserRecord {
             session: self.session.clone(),
             reference,
-            lease,
+            protection,
             start,
             end: chunk_tail,
             chunk_tail,
@@ -321,6 +369,7 @@ impl<'a> DirectUserReadScope<'a> {
             certificate: OnceCell::new(),
             blocks: RefCell::new([Some(key.chunk), None, None, None]),
             next_block: Cell::new(1),
+            selection: None,
         };
         let outer = TxDataRecordHeader::from_bytes(&record.read_exact::<24>(start)?)?;
         let (domain, object) = unpack_object_granule_id(outer.logical_id)?;
@@ -395,11 +444,29 @@ impl<'a> DirectUserReadScope<'a> {
         record: DirectUserRecord<'a>,
         snapshot: u64,
     ) -> Result<Option<DirectUserRecord<'a>>> {
+        match self.select_version_with_budget(record, snapshot, None)? {
+            DirectSelectionOutcome::Selected(record) => Ok(record),
+            DirectSelectionOutcome::StrictFallback => {
+                unreachable!("unbounded direct navigation exhausted a budget")
+            }
+        }
+    }
+
+    fn select_version_with_budget(
+        &self,
+        mut record: DirectUserRecord<'a>,
+        snapshot: u64,
+        budget: Option<&Cell<usize>>,
+    ) -> Result<DirectSelectionOutcome<'a>> {
         ensure!(
             Arc::ptr_eq(&self.session, &record.session),
             "direct record belongs to another read session"
         );
-        let mut record = self.tail_from(record)?;
+        // A new selection cannot inherit an older context's selected proof.
+        record.selection = None;
+        let Some(mut record) = self.tail_with_budget(record, budget)? else {
+            return Ok(DirectSelectionOutcome::StrictFallback);
+        };
         let identity = record.identity();
         loop {
             let metadata = record.version_metadata()?;
@@ -415,7 +482,7 @@ impl<'a> DirectUserReadScope<'a> {
                         "direct version timestamp differs from shared decision"
                     );
                     if timestamp <= snapshot {
-                        return Ok(Some(record));
+                        return Ok(DirectSelectionOutcome::Selected(Some(record)));
                     }
                 }
                 CommitState::Pending | CommitState::Aborted => {}
@@ -423,8 +490,11 @@ impl<'a> DirectUserReadScope<'a> {
             let DirectRef::Persistent(previous) = DirectRef::decode_durable(metadata.predecessor)?
             else {
                 ensure!(metadata.predecessor == 0, "non-object direct predecessor");
-                return Ok(None);
+                return Ok(DirectSelectionOutcome::Selected(None));
             };
+            if !take_navigation_step(budget) {
+                return Ok(DirectSelectionOutcome::StrictFallback);
+            }
             let predecessor = self.resolve_with_cached_identity(previous, identity)?;
             ensure!(
                 certificate
@@ -437,6 +507,15 @@ impl<'a> DirectUserReadScope<'a> {
     }
 
     pub(crate) fn tail_from(&self, anchor: DirectUserRecord<'a>) -> Result<DirectUserRecord<'a>> {
+        self.tail_with_budget(anchor, None)?
+            .context("unbounded direct navigation exhausted a budget")
+    }
+
+    fn tail_with_budget(
+        &self,
+        anchor: DirectUserRecord<'a>,
+        budget: Option<&Cell<usize>>,
+    ) -> Result<Option<DirectUserRecord<'a>>> {
         ensure!(
             Arc::ptr_eq(&self.session, &anchor.session),
             "direct record belongs to another read session"
@@ -449,8 +528,11 @@ impl<'a> DirectUserReadScope<'a> {
         let observed = anchor.successor()?;
         let DirectRef::Persistent(first) = DirectRef::decode_durable(observed)? else {
             ensure!(observed == 0, "non-object direct successor");
-            return Ok(anchor);
+            return Ok(Some(anchor));
         };
+        if !take_navigation_step(budget) {
+            return Ok(None);
+        }
         let identity = anchor.identity();
         let mut record = self.resolve_with_cached_identity(first, identity)?;
         ensure!(
@@ -498,8 +580,11 @@ impl<'a> DirectUserReadScope<'a> {
                             )?;
                     }
                 }
-                return Ok(record);
+                return Ok(Some(record));
             };
+            if !take_navigation_step(budget) {
+                return Ok(None);
+            }
             let successor = self.resolve_with_cached_identity(next, identity)?;
             ensure!(
                 successor
@@ -510,6 +595,17 @@ impl<'a> DirectUserReadScope<'a> {
             );
             record = successor;
         }
+    }
+}
+
+fn take_navigation_step(budget: Option<&Cell<usize>>) -> bool {
+    match budget {
+        Some(budget) if budget.get() == 0 => false,
+        Some(budget) => {
+            budget.set(budget.get() - 1);
+            true
+        }
+        None => true,
     }
 }
 
@@ -617,7 +713,7 @@ impl DirectUserRecord<'_> {
             if self.blocks.borrow().contains(&Some(block)) {
                 continue;
             }
-            validate_block(self.session.block_meta(block)?, self.lease.key())?;
+            validate_block(self.session.block_meta(block)?, self.protection.key())?;
             let slot = self.next_block.get();
             self.blocks.borrow_mut()[slot] = Some(block);
             self.next_block.set((slot + 1) % 4);

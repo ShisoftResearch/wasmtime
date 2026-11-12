@@ -352,6 +352,11 @@ macro_rules! for_each_vm_type {
                 /// This field is in use only if guest debugging is enabled.
                 pub execution_version: u64,
 
+                /// Remaining offset-mutator poll checks before a stopped handoff.
+                /// Kept unconditional for the generated VM layout and alias accessors.
+                /// The poll runtime resets this to 64 after reacquiring admission.
+                pub transaction_mutator_budget: UnsafeCell<u64>,
+
                 /// Current stack limit of the wasm module.
                 ///
                 /// For more information see `crates/cranelift/src/lib.rs`.
