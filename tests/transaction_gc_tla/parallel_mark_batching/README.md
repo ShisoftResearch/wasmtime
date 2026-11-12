@@ -7,8 +7,12 @@ each negative control and reachability witness. Other failures fail the runner.
 Logs and generated/distinct/queued counts, Java version, jar hash, and source
 SHA-256 hashes are recorded in evidence/. TLC state files use temporary storage.
 
-Scope: two workers; three logical nodes; roots {1}; immutable E edges
-1 -> [2,2,3], 2 -> [1], 3 -> [2]. This exercises duplicate references, fanout,
+Scope: two workers; four logical nodes; roots {1}; immutable E edges
+1 -> [2,2,3], 2 -> [1], 3 -> [2], 4 -> [2]. Node 4 is an E
+inventory member unreachable from root 1; the oracle is {1,2,3}, not the
+universe {1,2,3,4}. Exact mark equality checks both missing reachable nodes
+and inclusion of unreachable node 4. This is one fixed graph, not exhaustive
+enumeration of graph shapes. This exercises duplicate references, fanout,
 a cycle, and concurrent ownership. Roots are globally seen/queued before any
 worker action. Buffer capacity is 2, abstracting production capacity 64. The
 edge-item threshold abstracts 256. Exhaustive (capacity, threshold) checks are
@@ -50,11 +54,14 @@ without completion, and joined cancellation/error. They guard against vacuous
 safe results; they do not prove eventual progress. Safe runs are finite safety
 explorations with no state constraint or symmetry reduction. Deadlock checking
 is disabled because completed and aborted terminal states are intentional.
-There is no fairness or temporal termination proof.
+Sleeping, condition-variable notifications, and scheduling fairness are not
+modeled. These checks validate neither wakeups nor termination; witness
+reachability is not a fairness or temporal progress proof.
 
 Not modeled: changing current application graphs or commit overlap, recovery
 retrace, E capture/semantic identity, physical membership, durability/flush
 acknowledgments, reclamation, source leases, machine memory ordering, lock
 implementation, sparse-ID memory behavior, performance, or full Toggle Tree publication. The imported set
-is a logical protocol abstraction, not a durable page format. No runtime or
+and diskComplete flag are logical protocol abstractions, not durable
+publication, acknowledgment, or crash proofs. No durable page format is modeled. No runtime or
 external design documentation is changed by this experiment.

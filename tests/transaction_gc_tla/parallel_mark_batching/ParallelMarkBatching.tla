@@ -1,7 +1,7 @@
 ------------------------ MODULE ParallelMarkBatching ------------------------
 EXTENDS Naturals, FiniteSets, Sequences, TLC
 CONSTANTS Workers, Cap, EdgeLimit, Fault
-Nodes == 1..3
+Nodes == 1..4
 Roots == {1}
 (* Duplicate edge, fanout, and cycle. E never changes in this model. *)
 Edges == [n \in Nodes |-> CASE n = 1 -> <<2,2,3>> [] n = 2 -> <<1>>
@@ -83,7 +83,7 @@ Next == (\E w \in Workers, n \in Nodes : Claim(w,n))
     \/ Stop("cancelled") \/ Stop("error")
 Spec == Init /\ [][Next]_vars
 TypeOK == /\ s.queue \subseteq Nodes /\ s.seen \subseteq Nodes
-    /\ s.active \in [Workers -> 0..3]
+    /\ s.active \in [Workers -> 0..4]
     /\ \A w \in Workers : Len(s.buffer[w]) <= Cap
 ReadObligationsOwned == s.status = "running" => s.read \subseteq s.seen \cup Buffered
 NoFinishedHidden == s.status = "running" =>

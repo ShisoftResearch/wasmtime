@@ -1,5 +1,5 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 59 and seed -6177193492419895686 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 3991598] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Running breadth-first search Model-Checking with fp 88 and seed -5387385925601678818 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 3995673] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
 Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/toggle-tree-frontier-2026-11-12/tests/transaction_gc_tla/parallel_mark_batching/ParallelMarkBatching.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/FiniteSets.tla
@@ -10,9 +10,9 @@ Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module TLC
 Semantic processing of module ParallelMarkBatching
-Starting... (2026-11-12 09:20:21)
+Starting... (2026-11-12 09:21:08)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-12 09:20:21.
+Finished computing initial states: 1 distinct state generated at 2026-11-12 09:21:08.
 Error: Invariant NoCancelJoinWitness is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -102,4 +102,4 @@ s = [ queue |-> {1},
 30 states generated, 30 distinct states found, 17 states left on queue.
 The depth of the complete state graph search is 4.
 The average outdegree of the complete state graph is 3 (minimum is 2, the maximum 4 and the 95th percentile is 4).
-Finished in 00s at (2026-11-12 09:20:21)
+Finished in 00s at (2026-11-12 09:21:08)

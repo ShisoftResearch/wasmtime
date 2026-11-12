@@ -1,5 +1,5 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 121 and seed -8330047334100752274 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 3990861] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Running breadth-first search Model-Checking with fp 27 and seed -6011552147662972317 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 3994928] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
 Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/toggle-tree-frontier-2026-11-12/tests/transaction_gc_tla/parallel_mark_batching/ParallelMarkBatching.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/FiniteSets.tla
@@ -10,9 +10,9 @@ Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module TLC
 Semantic processing of module ParallelMarkBatching
-Starting... (2026-11-12 09:20:15)
+Starting... (2026-11-12 09:21:02)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-12 09:20:15.
+Finished computing initial states: 1 distinct state generated at 2026-11-12 09:21:02.
 Model checking completed. No error has been found.
   Estimates of the probability that TLC did not check all reachable states
   because two distinct states had the same fingerprint:
@@ -20,4 +20,4 @@ Model checking completed. No error has been found.
 1276 states generated, 774 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 27.
 The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 5 and the 95th percentile is 3).
-Finished in 00s at (2026-11-12 09:20:15)
+Finished in 00s at (2026-11-12 09:21:02)

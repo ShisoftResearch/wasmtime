@@ -3,9 +3,9 @@
   "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
   "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "source_sha256": {
-    "ParallelMarkBatching.tla": "a32d333b3cf7834c6b3bf7518245423e7e66be57600197fd5f33c4e05cbb09c8",
+    "ParallelMarkBatching.tla": "2e15570175f930d9a0fdb7b10224ba5718c07d6ab6be30b91cbe501b5b8cb079",
     "check.py": "3f1312d9b9a183123222c2600f014ebadcf1a34a1150154a4dcab06bc7c9533f",
-    "README.md": "8339e071e0984721f0faaa36724afccf231299366496289d00cf16d8294a5c49",
+    "README.md": "e78cef3c13ec2d208886a5277b03d86fdb341d7606640807ef39105d1dcfd88d",
     "drop_buffer.cfg": "aa6f25f957fd04ba415289633e36252b5cdc4a75100a3cadd41adb9cb9fa5b0b",
     "finish_before_flush.cfg": "3ae1c9c1967c7c5ba1eb78dcf32a4d435b57d97b7c04ba3da1abba6e4264fc41",
     "ignore_active.cfg": "a189a31acc2e4e164cfad1381a5f3dbbd60be956af84092d31093fe9bb6c9821",
