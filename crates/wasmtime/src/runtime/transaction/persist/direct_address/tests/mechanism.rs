@@ -107,6 +107,9 @@ fn native_growth_keeps_admitted_prefix_reads_and_refreshes_published_geometry() 
     let record = scope.resolve(fixture.words[0])?;
     // Supported native growth remaps first and publishes the new header last.
     // A source adapter and old prefix proof survive; raw mapped pointers do not.
+    fixture
+        .region
+        .bind_execution_owner(Some(fixture.runtime.storage_execution_owner()?))?;
     fixture.region.grow_to_blocks(160)?;
     assert_eq!(
         record.read(ObjectRead::StructField(0))?,

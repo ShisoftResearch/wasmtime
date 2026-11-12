@@ -128,3 +128,16 @@ record exactly once; even a shared permit cannot mix sessions; cached immutable
 auxiliary metadata does not freeze a forward cell; and a 24-member walk with an
 old snapshot retains at most three leases while traversing immutable history.
 Final frozen qualification will rerun these alongside the existing suites.
+
+The next broad MVCC run exposed one remaining fixture error after 2,733 passes:
+the growth test used the original mapping after claiming its backing but had not
+bound that write handle to the execution owner. Binding that handle preserves
+the same mapping identity for growth; its targeted regression then passed.
+An earlier draft had instead grown an independently opened mapping, which cannot
+extend the cached mapping's virtual capacity; the test now grows the actual
+source mapping. A cross-block fixture was also corrected to use native 512 KiB
+blocks rather than assuming that 2,048 value slots span a block.
+
+Changing this fixture invalidates the first benchmark-build freeze even though
+no production code changed. Keep that attempt and rerun the guarded builder and
+all native qualification against the corrected committed source.
