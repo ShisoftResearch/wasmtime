@@ -176,3 +176,16 @@ verified all 324 case evidence hashes and qualification totals, and approved the
 report's mapped-payload explanation and self-profile caveats without blockers.
 The final compressed archive is verified independently against each member's
 length and SHA-256; the report bundle binds the remaining generated outputs.
+
+## Follow-up: correcting the architectural interpretation
+
+The performance numbers above describe this implementation, not an inherent
+cost of direct-offset references. A subsequent primary-source GC comparison and
+Astra review found that per-record leases and repeated storage authentication
+are choices of our current per-operation read boundary. Mature collectors use
+managed-reference invariants, mutator coordination and conditional barriers to
+amortize that work. The [direct-reference GC review](2026-11-12-direct-reference-gc-review.md)
+records the evidence and a bounded execution-segment/receiver-capability
+candidate, including its unresolved MVCC, root, mapping and progress obligations.
+That replacement is not model-checked or implemented. Existing measured results
+and their frozen evidence bundle are preserved unchanged.
