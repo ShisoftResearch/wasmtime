@@ -1,0 +1,72 @@
+{
+  "schema": "offset-shortening-report-bundle-v1",
+  "runtime_source": "462f8af2e9c268e5bf9f61db43cd100d826c2f6f",
+  "unshortened_source": "75394fa3c1d69b50834d0f3b9425f2e1c538652a",
+  "measured_processes": 216,
+  "smoke_processes": 6,
+  "matched_repetitions": 6,
+  "native_passed_tests": 10112,
+  "native_qualification_sha256": "6de1982c0efa725b81e17bbc62b77ff0b3d8e64676644df113eb416887473dbd",
+  "files": {
+    "REPORT.md": {
+      "bytes": 38061,
+      "sha256": "9655cfa4e6c124bef3d1fca7952e900e4d873b6848522134d0ea152ca4a788cb"
+    },
+    "SUMMARY.md": {
+      "bytes": 5149,
+      "sha256": "1c6f03c2c616c1b005dfd71e47cd38d1dd37b2051c281405248d35bb991805fc"
+    },
+    "comparison.png": {
+      "bytes": 199504,
+      "sha256": "0f7668d189acc88aed4214c272d11eef6e4446cc2fdebc6c11eff20a8421e484"
+    },
+    "comparison.svg": {
+      "bytes": 141828,
+      "sha256": "970949f43242fadcd25117c6f2084def282708bc710014b6a430670f24e162da"
+    },
+    "headline.json": {
+      "bytes": 565392,
+      "sha256": "8018f2db84409c485eace12217e27d66ab5f8d34b3ee11c20e9fd6cb3e3f637a"
+    },
+    "inputs.json": {
+      "bytes": 93012,
+      "sha256": "b2fc14341bcfc47c5149f700aa2237129f2ca9cc38bcc8385b23e303dd09e52e"
+    },
+    "native-evidence-index.json": {
+      "bytes": 223930,
+      "sha256": "2aa064bdcf96dd7be70c8669ac6298e8a6ca01f354908777cbe68f504d69b0c2"
+    },
+    "native-evidence.tar.gz": {
+      "bytes": 440289,
+      "sha256": "edfe43051d4115f00bdea45d718e420b0df8f53308711172e7261d03c5b7dbdc"
+    },
+    "observations.csv": {
+      "bytes": 4745767,
+      "sha256": "e1353277298cea6f51d232cceb0f83a3ee77aa7b10d419d9aed0d940310c273d"
+    },
+    "pairs.csv": {
+      "bytes": 4743721,
+      "sha256": "6bf374b01512de068b66bb9982539d1aa892c1b662b18d5d2ed2a24b4c6fcc17"
+    },
+    "pairwise_summary.csv": {
+      "bytes": 919412,
+      "sha256": "af19afe448ad4d09b9c84b2deab046d4e1fc342c2a48d9e36be4f7f2a64ed6a0"
+    },
+    "pairwise_summary.json": {
+      "bytes": 2710931,
+      "sha256": "de85a64b8a8ad9ce51171df9617cb1ab8b620ff33418913dd83d22c4836bd85a"
+    },
+    "report-inputs.json": {
+      "bytes": 595,
+      "sha256": "060813271854402578f60e83aa9a2b50252c7b1d636d10401e8d8ee891f12ed4"
+    },
+    "summary.csv": {
+      "bytes": 662918,
+      "sha256": "ec18ed00439e59264def125ef91216c03654fbd48e3632a387fde43be198db90"
+    },
+    "summary.json": {
+      "bytes": 1942711,
+      "sha256": "c0465813b89f6f53b87100472eca5f565f4bdea29018ac6eb1ce9f9759c0a796"
+    }
+  }
+}

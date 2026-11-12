@@ -83,10 +83,10 @@ does not replace the existing pending-publication/snapshot protocol proof.
 - [x] Exercise competing compression/append, mutation admission and source reuse.
 - [x] Verify recovery from stale saved cells and failure during repair.
 - [x] Regress object-table mode and preserve its independent MVCC implementation.
-- [ ] Freeze identical release benchmark inputs and verify both addressing modes.
-- [ ] Compare shortened offsets, unshortened offsets and object tables with both
+- [x] Freeze identical release benchmark inputs and verify both addressing modes.
+- [x] Compare shortened offsets, unshortened offsets and object tables with both
       visibility profiles, including read-induced cache writes and memory context.
-- [ ] Commit code, model/native evidence, measurements and the remaining limits.
+- [x] Commit code, model/native evidence, measurements and the remaining limits.
 
 The original Wasmtime collectors and the frozen Optane component campaign remain
 outside this change. No old durable-format fallback is planned.
@@ -148,3 +148,13 @@ Frozen source `462f8af2e9` passed all eight profiles: 10,112 tests, zero failure
 failure ledger are in [the qualification bundle](offset-shortening-native-2026-11-12/README.md).
 Release comparison artifacts are built from that same source; measurements follow
 only after building and verification finish.
+
+## Completed three-way comparison
+
+All 216 measured processes and six smoke processes passed. The
+[results and tradeoffs](offset-shortening-performance-2026-11-12/SUMMARY.md)
+include the object-table comparison. Shortening lowers repeated-read duration
+79–82% after 64 updates, but adds 8–17% after one update and leaves a substantial
+gap against table addressing. Mapped-page write accounting also increases.
+The report keeps first-read regressions, update/GC/reopening results and write
+footprint visible rather than treating shortening as a universal performance win.

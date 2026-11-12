@@ -104,9 +104,13 @@ def generate(campaign, output, plots=True):
         'The later host-alias observation is ordered after it and is not independently cold.']
     if plots:
         lines += ['', '![Absolute update and repeated-alias costs by variant](comparison.png)', '',
-                  'Bars show trial medians; error bars show across-trial min/max.']
+                  'Bars show trial medians; error bars show across-trial min/max. '
+                  'Update panels start at zero; read panels use a logarithmic scale.']
     lines += table('Warm OS cache Store reopening before GC',
                    'setup.pre_gc_reopen.store_open_total_ns', 'ms per reopen', lambda g: 1e6, True)
+    lines += table('Repeated alias reads after reopening',
+                   'reopened_reads.repeat_in_one_transaction.alias.duration_ns',
+                   'microseconds per loop iteration', lambda g: plan['repeat_reads'] * 1e3, True)
     lines += table('Quiescent RetainedGraph collection to completion',
                    'gc.native_calls.wall_loop_ns', 'ms per completed collection', lambda g: 1e6, True)
     lines += ['', 'Reopening reuses the compiled Engine/Module and creates a fresh Store, '
@@ -208,8 +212,10 @@ def plot(output, rows, groups, plan):
                     plotted = True
                     ax.bar(xs, medians, width=.23, label=TITLES[variant], color=COLORS[variant])
                     ax.errorbar(xs, medians, yerr=[low, high], fmt='none', ecolor='#333333', capsize=2)
-            if plotted and positive:
+            if plotted and positive and col == 1:
                 ax.set_yscale('log')
+            if col == 0:
+                ax.set_ylim(bottom=0)
             if not plotted:
                 ax.text(.5, .5, 'No complete eligible samples', transform=ax.transAxes, ha='center')
             ax.set_xticks(range(len(workloads)), [f'{g[1]}\n{g[2]}' for g in workloads])
@@ -217,8 +223,10 @@ def plot(output, rows, groups, plan):
             ax.set_title(VISIBILITY[profile] + ': ' + caption)
             ax.set_ylabel(unit + '; median and min/max')
             ax.grid(axis='y', alpha=.2)
-            if plotted:
-                ax.legend(fontsize=8)
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    if handles:
+        fig.legend(handles, labels, loc='outside lower center', ncols=3,
+                   frameon=False, fontsize=10)
     fig.suptitle(f'Three-way native transaction comparison — {plan["repetitions"]} matched trials\n'
                  f'Campaign scope: {plan["scope"]}', fontsize=13)
     fig.savefig(output / 'comparison.png', dpi=180)
