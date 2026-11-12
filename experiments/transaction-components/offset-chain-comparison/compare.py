@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Build identical native drivers against two frozen runtimes, then compare them."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import random
+import shutil
+import statistics
+import subprocess
+import time
+import tomllib
+
+HERE = Path(__file__).resolve().parent
+DEFAULT_OLD = HERE.parents[2].parent / 'offset-perf-old-2026-11-12'
+DEFAULT_NEW = HERE.parents[2]
+RELATIVE = Path('experiments/transaction-components/offset-chain-comparison')
+GUARDED = ['crates', 'cranelift', 'winch', 'src', 'Cargo.toml', 'Cargo.lock', 'build.rs']
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def save(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + '.tmp')
+    temporary.write_text(json.dumps(value, indent=2, sort_keys=True) + '\n')
+    temporary.replace(path)
+
+
+def capture(command, cwd=None):
+    return subprocess.check_output(command, cwd=cwd, text=True).strip()
+
+
+def source_identity(root):
+    status = capture(['git', 'status', '--porcelain', '--', *GUARDED], root)
+    require(not status, 'runtime source is dirty: ' + str(root) + '\n' + status)
+    return dict(root=str(root), revision=capture(['git', 'rev-parse', 'HEAD'], root))
+
+
+def wasm_tools_identity(root):
+    files = capture(['git', 'ls-files'], root).splitlines()
+    inventory = {name: sha(root / name) for name in files if (root / name).is_file()}
+    encoded = json.dumps(inventory, sort_keys=True, separators=(',', ':')).encode()
+    return dict(root=str(root), revision=capture(['git', 'rev-parse', 'HEAD'], root),
+                tracked_files=len(inventory), tree_sha256=hashlib.sha256(encoded).hexdigest())
+
+
+def execute(command, cwd, log, env=None, timeout=1800):
+    started = time.time()
+    with log.open('xb') as stream:
+        result = subprocess.run(command, cwd=cwd, env=env, stdout=stream,
+                                stderr=subprocess.STDOUT, timeout=timeout)
+    receipt = dict(command=command, cwd=str(cwd), exit_code=result.returncode,
+                   elapsed_seconds=time.time() - started, log_sha256=sha(log))
+    save(log.with_suffix('.json'), receipt)
+    require(result.returncode == 0, 'command failed; see ' + str(log))
+    return receipt
+
+
+def build(args):
+    output = args.output.resolve()
+    require(not output.exists(), 'use a fresh build evidence directory')
+    output.mkdir(parents=True)
+    roots = dict(old=args.old_root.resolve(), new=args.new_root.resolve())
+    sources = {label: source_identity(root) for label, root in roots.items()}
+    tools = (roots['new'].parent / 'wasm-tools-transaction').resolve()
+    tools_before = wasm_tools_identity(tools)
+    old_driver = roots['old'] / RELATIVE
+    require(not old_driver.exists(), 'baseline driver overlay already exists')
+    old_driver.mkdir(parents=True)
+    # Only the common driver is overlaid. Neither runtime is edited.
+    names = ['Cargo.toml', *[str(p.relative_to(HERE)) for directory in ('src', 'fixtures')
+                            for p in sorted((HERE / directory).rglob('*')) if p.is_file()]]
+    for name in names:
+        target = old_driver / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(HERE / name, target)
+    env = dict(os.environ, CARGO_BUILD_JOBS=str(args.jobs), CARGO_INCREMENTAL='0',
+               CARGO_PROFILE_RELEASE_DEBUG='0')
+    lock_command = ['cargo', 'generate-lockfile', '--offline', '--manifest-path', str(HERE / 'Cargo.toml')]
+    execute(lock_command, roots['new'], output / 'lock.log', env)
+    shutil.copyfile(HERE / 'Cargo.lock', old_driver / 'Cargo.lock')
+    common = {name: sha(HERE / name) for name in [*names, 'Cargo.lock']}
+    require(all(sha(old_driver / name) == digest for name, digest in common.items()), 'driver differs')
+    target = args.target_dir.resolve()
+    bins = output / 'bin'
+    bins.mkdir()
+    results = []
+    for label, root in roots.items():
+        for visibility in ('single', 'mvcc'):
+            case = label + '-' + visibility
+            command = ['cargo', 'build', '--release', '--offline', '--locked', '--no-default-features',
+                       '--manifest-path', str(root / RELATIVE / 'Cargo.toml'),
+                       '--target-dir', str(target)]
+            if visibility == 'mvcc':
+                command += ['--features', 'mvcc']
+            print('building ' + case, flush=True)
+            receipt = execute(command, root, output / (case + '.log'), env)
+            binary = bins / case
+            package = tomllib.loads((HERE / 'Cargo.toml').read_text())['package']['name']
+            shutil.copy2(target / 'release' / package, binary)
+            results.append(dict(label=label, visibility=visibility, binary=str(binary),
+                                binary_sha256=sha(binary), build=receipt))
+    require({label: source_identity(root) for label, root in roots.items()} == sources, 'source changed during build')
+    require(wasm_tools_identity(tools) == tools_before, 'wasm-tools changed during build')
+    save(output / 'build.json', dict(schema_version=1, sources=sources, wasm_tools=tools_before,
+         builder_sha256=sha(Path(__file__)),
+         common_driver_sha256=common, rustc=capture(['rustc', '-Vv']), cargo=capture(['cargo', '-V']),
+         environment={k: env.get(k) for k in ['RUSTFLAGS', 'CARGO_BUILD_JOBS', 'CARGO_INCREMENTAL',
+                                             'CARGO_PROFILE_RELEASE_DEBUG']}, artifacts=results))
+
+
+def run(args):
+    output = args.output.resolve()
+    require(not output.exists(), 'use a fresh campaign evidence directory')
+    output.mkdir(parents=True)
+    build_path = args.build.resolve()
+    built = json.loads(build_path.read_text())
+    artifacts = {(a['label'], a['visibility']): a for a in built['artifacts']}
+    for a in artifacts.values():
+        require(sha(a['binary']) == a['binary_sha256'], 'benchmark binary changed')
+    require(args.cpu in os.sched_getaffinity(0), 'requested CPU is unavailable')
+    groups = [(visibility, parents, updates) for visibility in ('single', 'mvcc')
+              for parents in map(int, args.parents.split(','))
+              for updates in map(int, args.updates.split(','))]
+    random.Random(20261112).shuffle(groups)
+    plan = []
+    for repetition in range(1, args.repetitions + 1):
+        for group_index, (visibility, parents, updates) in enumerate(groups):
+            order = ('old', 'new') if (repetition + group_index) % 2 else ('new', 'old')
+            for label in order:
+                case = f'{visibility}-p{parents}-u{updates}-r{repetition}-{label}'
+                plan.append(dict(id=case, visibility=visibility, parents=parents,
+                                 updates=updates, repetition=repetition, label=label))
+    save(output / 'plan.json', dict(schema_version=1, cases=plan, reads=args.reads,
+          cpu=args.cpu, repetitions=args.repetitions, seed=20261112,
+          scope=args.scope, order='alternating AB/BA pairs within shuffled configuration rounds'))
+    save(output / 'host.json', dict(platform=platform.platform(), cpuinfo=Path('/proc/cpuinfo').read_text(),
+         affinity=sorted(os.sched_getaffinity(0)), load_before=Path('/proc/loadavg').read_text(),
+         cpu_stat_before=Path('/proc/stat').read_text(), build_sha256=sha(build_path),
+         runner_sha256=sha(Path(__file__)), rustc=built['rustc'],
+         filesystem=capture(['findmnt', '-J', '-T', str(output)])))
+    for case in plan:
+        folder = output / 'cases' / case['id']
+        folder.mkdir(parents=True)
+        data = output / 'stores' / case['id']
+        data.parent.mkdir(exist_ok=True)
+        artifact = artifacts[(case['label'], case['visibility'])]
+        command = ['taskset', '-c', str(args.cpu), artifact['binary'],
+                   '--data-dir', str(data), '--parents', str(case['parents']),
+                   '--updates', str(case['updates']), '--reads', str(args.reads),
+                   '--repeat-reads', str(args.repeat_reads), '--padding-fields', '1',
+                   '--phase', 'all', '--label', case['label'],
+                   '--trial', str(case['repetition'])]
+        save(folder / 'started.json', dict(case=case, command=command,
+             load_before=Path('/proc/loadavg').read_text(), status='running'))
+        started = time.monotonic()
+        with (folder / 'stdout.json').open('xb') as out, (folder / 'stderr.log').open('xb') as err:
+            result = subprocess.run(command, stdout=out, stderr=err, timeout=600)
+        receipt = dict(case=case, command=command, exit_code=result.returncode,
+                       process_wall_seconds=time.monotonic() - started,
+                       stdout_sha256=sha(folder / 'stdout.json'), stderr_sha256=sha(folder / 'stderr.log'),
+                       binary_sha256=artifact['binary_sha256'], load_after=Path('/proc/loadavg').read_text())
+        save(folder / 'receipt.json', receipt)
+        require(result.returncode == 0, 'native case failed: ' + str(folder))
+        raw = json.loads((folder / 'stdout.json').read_text())
+        require(isinstance(raw, dict), 'invalid native output')
+        validate_native(raw, case, data, args.reads, args.repeat_reads)
+        save(folder / 'validated.json', dict(status='native-contract-passed', case=case,
+             stdout_sha256=receipt['stdout_sha256'], validator_sha256=sha(Path(__file__))))
+        print(case['id'] + ' passed', flush=True)
+    save(output / 'completion.json', dict(status='all-native-processes-passed', cases=len(plan),
+         build_sha256=sha(build_path), plan_sha256=sha(output / 'plan.json'),
+         load_after=Path('/proc/loadavg').read_text()))
+
+
+def validate_native(raw, case, data, reads, repeats):
+    require(raw.get('schema') == 'offset-chain-comparison-v1' and raw.get('ok') is True,
+            'native result schema or correctness failure')
+    require(raw['build']['mvcc'] == (case['visibility'] == 'mvcc'), 'wrong visibility binary')
+    require(raw['build']['debug_assertions'] is False, 'benchmark is not a release build')
+    expected_args = dict(parents=case['parents'], updates=case['updates'], reads=reads,
+                         repeat_reads=repeats, trial=case['repetition'], phase='all',
+                         data_dir=str(data), padding_fields=1, label=case['label'])
+    require(all(raw['args'].get(k) == v for k, v in expected_args.items()), 'native workload changed')
+    expected_value = 7 + case['updates']
+    require(raw['fixture']['expected_final_value'] == expected_value, 'wrong fixture oracle')
+    require(raw['writes']['commits'] == raw['writes']['native_calls']['count'] == case['updates'],
+            'missing committed updates')
+    require(len(raw['writes']['native_calls']['latency_ns']) == case['updates'], 'missing write samples')
+    require(raw['reads']['alias_per_transaction']['count'] == reads, 'missing alias read samples')
+    require(raw['reads']['child_per_transaction']['count'] == reads, 'missing direct read samples')
+    require(raw['reads']['first_alias']['checksum'] == expected_value, 'first alias read failed')
+    require(raw['reads']['old_host_alias']['identity_and_child_alias_ok'] is True, 'host alias identity failed')
+    stages = {'initialized', 'after_updates_and_reads', 'reopened_before_gc', 'after_gc', 'reopened_after_gc'}
+    require({v['stage'] for v in raw['validation']} == stages, 'missing native validation stage')
+    require(all(v['ok'] and v['distinct_parents'] and v['all_fields_checked']
+                and v['live_objects'] == case['parents'] + 2 for v in raw['validation']),
+            'graph oracle failed')
+    require(raw['gc']['complete'] is True and raw['gc']['transactions_allowed'] is True,
+            'GC did not finish successfully')
+    require(raw['automatic_gc_final']['enabled'] is False
+            and raw['automatic_gc_final']['completed_cycles'] == 0, 'automatic GC contaminated timings')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=['build', 'run'])
+    parser.add_argument('--old-root', type=Path, default=DEFAULT_OLD)
+    parser.add_argument('--new-root', type=Path, default=DEFAULT_NEW)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--target-dir', type=Path)
+    parser.add_argument('--build', type=Path)
+    parser.add_argument('--cpu', type=int, default=14)
+    parser.add_argument('--parents', default='1,128,1024')
+    parser.add_argument('--updates', default='1,64')
+    parser.add_argument('--reads', type=int, default=100)
+    parser.add_argument('--repeat-reads', type=int, default=10000)
+    parser.add_argument('--repetitions', type=int, default=6)
+    parser.add_argument('--scope', default='measured-local-nvme')
+    parser.add_argument('--jobs', type=int, default=4)
+    args = parser.parse_args()
+    if args.action == 'build':
+        require(args.target_dir is not None, '--target-dir is required for builds')
+        build(args)
+    else:
+        require(args.build is not None, '--build is required for runs')
+        run(args)
+
+
+if __name__ == '__main__':
+    main()

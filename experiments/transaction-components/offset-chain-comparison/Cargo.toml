@@ -1,0 +1,40 @@
+[package]
+name = "wasmtime-offset-chain-comparison"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wasmtime = { path = "../../../crates/wasmtime", default-features = false, features = [
+  "anyhow", "std", "runtime", "cranelift", "wat", "gc-copying",
+  "transaction-address-offset", "transaction-gc-retained", "transaction-cc-lockbased",
+] }
+
+[features]
+default = []
+mvcc = ["wasmtime/transaction-mvcc"]
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+
+# Standalone workspaces do not inherit the repository root's parser patches.
+# Both revision worktrees use the same sibling wasm-tools-transaction checkout.
+[patch.crates-io]
+json-from-wast = { path = "../../../../wasm-tools-transaction/crates/json-from-wast" }
+wasm-encoder = { path = "../../../../wasm-tools-transaction/crates/wasm-encoder" }
+wasm-metadata = { path = "../../../../wasm-tools-transaction/crates/wasm-metadata" }
+wasm-mutate = { path = "../../../../wasm-tools-transaction/crates/wasm-mutate" }
+wasm-smith = { path = "../../../../wasm-tools-transaction/crates/wasm-smith" }
+wit-component = { path = "../../../../wasm-tools-transaction/crates/wit-component" }
+wit-parser = { path = "../../../../wasm-tools-transaction/crates/wit-parser" }
+wasmparser = { path = "../../../../wasm-tools-transaction/crates/wasmparser" }
+wasmprinter = { path = "../../../../wasm-tools-transaction/crates/wasmprinter" }
+wast = { path = "../../../../wasm-tools-transaction/crates/wast" }
+wat = { path = "../../../../wasm-tools-transaction/crates/wat" }
