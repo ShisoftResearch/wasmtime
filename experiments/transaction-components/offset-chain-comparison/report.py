@@ -6,9 +6,9 @@ from pathlib import Path
 
 import analyze
 
-TITLES = {'unshortened-offset': 'Unshortened offset', 'shortened-offset': 'Shortened offset',
+TITLES = {'baseline-offset': 'Baseline offset', 'optimized-offset': 'Optimized offset',
           'object-table': 'Object table'}
-COLORS = {'unshortened-offset': '#657786', 'shortened-offset': '#007f86', 'object-table': '#b76524'}
+COLORS = {'baseline-offset': '#657786', 'optimized-offset': '#007f86', 'object-table': '#b76524'}
 VISIBILITY = {'single': 'Single version', 'mvcc': 'MVCC'}
 
 
@@ -32,30 +32,30 @@ def generate(campaign, output, plots=True):
         return f'{row["median"] / scale:.3f} [{row["min"] / scale:.3f}, {row["max"] / scale:.3f}]'
 
     def ratio_cell(group, denominator, metric):
-        row = ratios.get((*group, 'shortened-offset', denominator, metric))
+        row = ratios.get((*group, 'optimized-offset', denominator, metric))
         if row is None or not row['complete']:
             return 'N/A'
         return f'{row["paired_ratio_median"]:.3f} [{row["ratio_min"]:.3f}, {row["ratio_max"]:.3f}]'
 
-    def table(title, metric, unit, scale, paired=False):
+    def table(title, metric, unit, scale, paired=False, selected_groups=None):
         lines = ['', '## ' + title, '',
             f'Values are medians [minimum, maximum] across {plan["repetitions"]} matched '
             f'trials, in {unit}. N/A means unavailable or incomplete accounting.']
         if paired:
             lines += ['', 'Ratios are medians [minimum, maximum] of matched within-trial '
-                'shortened/comparator ratios. Below 1 favors shortened offsets for these '
+                'optimized/comparator ratios. Below 1 favors optimized offsets for these '
                 'duration metrics. Ratios are not ratios of rounded table medians.']
         headers = ['Visibility', 'Parents', 'Commits'] + [TITLES[v] for v in analyze.VARIANTS]
         if paired:
-            headers += ['Shortened / unshortened', 'Shortened / table']
+            headers += ['Optimized / baseline', 'Optimized / table']
         lines += ['', '| ' + ' | '.join(headers) + ' |',
                   '|' + '|'.join(['---'] + ['---:'] * (len(headers) - 1)) + '|']
-        for group in groups:
+        for group in groups if selected_groups is None else selected_groups:
             divisor = scale(group)
             values = [cell(group, v, metric, divisor) if divisor > 0 else 'N/A' for v in analyze.VARIANTS]
             columns = [VISIBILITY[group[0]], str(group[1]), str(group[2]), *values]
             if paired:
-                columns += [ratio_cell(group, v, metric) for v in ('unshortened-offset', 'object-table')]
+                columns += [ratio_cell(group, v, metric) for v in ('baseline-offset', 'object-table')]
             lines.append('| ' + ' | '.join(columns) + ' |')
             headlines.append(dict(visibility=group[0], parents=group[1], updates=group[2], metric=metric,
                 unit=unit, divisor=divisor,
@@ -66,14 +66,14 @@ def generate(campaign, output, plots=True):
     capacity_mib = plan['log_blocks'] / 2
     lines = ['# Table and offset transaction comparison', '',
         'Measured whole-runtime profiles using the same native harness, guest program and '
-        'correctness protocol. This report compares unshortened offsets, shortened offsets, '
+        'correctness protocol. This report compares the baseline offset runtime, optimized offsets, '
         'and object-table addressing. Timing ratios describe these complete runtime '
         'profiles; profiling is needed to apportion their costs.', '',
         f'Campaign scope label: `{plan["scope"]}`. Host: `{host["platform"]}`. '
         'File-backed storage results do not establish Optane/PMEM behavior or physical device traffic.', '',
         '| Variant | Runtime source | Addressing |', '|---|---|---|']
     for variant in analyze.VARIANTS:
-        source = build['sources']['reference' if variant == 'unshortened-offset' else 'candidate']
+        source = build['sources']['reference' if variant == 'baseline-offset' else 'candidate']
         lines.append(f'| {TITLES[variant]} | `{source["revision"]}` | '
                      f'{"ObjectTable" if variant == "object-table" else "PersistentOffset"} |')
     lines += ['', f'Verified {len(plan["cases"])} native processes, with {plan["repetitions"]} '
@@ -83,12 +83,27 @@ def generate(campaign, output, plots=True):
         'checks, repeated-read checksums and completed-GC checks must pass before inclusion.', '',
         'The tables retain across-trial min/max spreads. These are observed ranges, not '
         'confidence intervals or latency-tail estimates. All pairwise comparisons, including '
-        'unshortened/table, are available in the machine-readable summaries.']
+        'baseline/table, are available in the machine-readable summaries.']
+    zero_groups = [g for g in groups if g[2] == 0]
+    if zero_groups:
+        lines += table('Zero-history current-version direct reads',
+                       'reads.zero_history_repeat_child.duration_ns',
+                       'microseconds per fixed-field loop iteration',
+                       lambda g: plan['repeat_reads'] * 1e3, True, zero_groups)
+        lines += ['', 'These cases seed the same graph at value 7 and perform zero update '
+            'calls. The child has one published version; the metric reuses the existing '
+            'timed direct-child repeat call, without extracting or forcing a latest physical '
+            'pointer. It includes pglobal access, casts, a fixed field read, loop/checksum '
+            'work and one transaction boundary. Warmup and the initial oracle have already '
+            'touched the graph. This is a warm seeded-version control, not a cold read or '
+            'an assertion that post-update roots contain the newest physical offset.']
     lines += table('Committed updates', 'writes.native_calls.total_ns', 'ms per committed update',
                    lambda g: g[2] * 1e6, True)
     lines += ['', 'Each update is one native guest transaction through commit/return. '
         'The displayed value divides summed native-call time by the exact commit count; '
-        'sample recording and checksum guards are outside those call clocks.']
+        'sample recording and checksum guards are outside those call clocks. Zero-update '
+        'rows have no timed commits: per-update durations/accounting and their ratios are N/A. '
+        'Creation and the seed transaction still perform setup writes outside this window.']
     lines += table('Repeated alias reads after updates',
                    'reads.repeat_in_one_transaction.alias.duration_ns',
                    'microseconds per loop iteration', lambda g: plan['repeat_reads'] * 1e3, True)
@@ -149,7 +164,7 @@ def generate(campaign, output, plots=True):
         f'{plan["reads"]} separate direct-child transactions, plus first-alias/host checks '
         f'where applicable and {plan["repeat_reads"]} repeat iterations per path.',
         f'- Distinct parents share one child; padding fields per parent: {plan["padding_fields"]}. '
-        'The child starts at 7 and ends at 7 plus the exact committed-update count. '
+        'The child starts at 7 and ends at 7 plus the exact committed-update count, including zero. '
         'The complete graph and aliases are checked after writes, reopening, GC, and reopening GC results.',
         '- Both visibility profiles read current committed state. There is no pinned old '
         'MVCC snapshot across updates, concurrent writer, moving-GC experiment or power-failure test.',
@@ -218,6 +233,10 @@ def plot(output, rows, groups, plan):
                 ax.set_ylim(bottom=0)
             if not plotted:
                 ax.text(.5, .5, 'No complete eligible samples', transform=ax.transAxes, ha='center')
+            if col == 0:
+                for i, group in enumerate(workloads):
+                    if group[2] == 0:
+                        ax.text(i, .03, 'N/A', transform=ax.get_xaxis_transform(), ha='center', fontsize=8)
             ax.set_xticks(range(len(workloads)), [f'{g[1]}\n{g[2]}' for g in workloads])
             ax.set_xlabel('Parents / committed updates')
             ax.set_title(VISIBILITY[profile] + ': ' + caption)

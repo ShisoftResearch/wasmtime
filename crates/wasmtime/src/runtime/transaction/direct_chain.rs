@@ -91,6 +91,14 @@ impl DirectChainPosition {
     }
 }
 
+/// Exact membership plus shared decision. Only a live User admission may
+/// retain this certificate across lookups; the decision itself remains mutable.
+#[derive(Clone, Debug)]
+pub(crate) struct DirectChainReadCertificate {
+    pub(crate) position: DirectChainPosition,
+    pub(crate) outcome: Arc<CommitRecord>,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Member {
     object: ObjectId,
@@ -386,6 +394,36 @@ impl DirectChain {
         state.epoch = epoch;
         state.revision = revision;
         Ok(())
+    }
+
+    pub(crate) fn read_certificate(
+        &self,
+        key: DirectPublicationKey,
+        raw: u64,
+        object: ObjectId,
+    ) -> Result<DirectChainReadCertificate> {
+        let guard = self.lock_recovered_install()?;
+        let publication = guard
+            .0
+            .publications
+            .get(&key)
+            .context("direct version has no registered publication outcome")?;
+        let member = publication
+            .members
+            .get(&raw)
+            .context("direct version is not a validated publication member")?;
+        ensure!(
+            member.object == object,
+            "direct navigation changes object identity"
+        );
+        Ok(DirectChainReadCertificate {
+            position: DirectChainPosition {
+                object,
+                epoch: guard.0.epoch,
+                ordinal: member.ordinal,
+            },
+            outcome: publication.outcome.clone(),
+        })
     }
 
     pub(crate) fn navigation_position(

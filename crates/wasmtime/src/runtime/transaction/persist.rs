@@ -764,6 +764,10 @@ pub(crate) struct TxDurableLog {
     cleanup_identity: DurableLogCleanupIdentity,
     publication_instance: u64,
     publication_revision: AtomicU64,
+    // Storage identity is fixed for this log lifetime. Replace the entire log
+    // to change backends; any future in-place replacement must clear this cache.
+    #[cfg(feature = "transaction-address-offset")]
+    direct_user_reader: Mutex<Option<direct_address::user_read::DirectUserAddressSpace>>,
 }
 
 /// Storage backend for the transaction-owned durable log.
@@ -1377,6 +1381,8 @@ impl TxDurableLog {
             cleanup_identity: DurableLogCleanupIdentity::unique_instance(),
             publication_instance: publication_binding::next_instance(),
             publication_revision: AtomicU64::new(0),
+            #[cfg(feature = "transaction-address-offset")]
+            direct_user_reader: Mutex::new(None),
         }
     }
 

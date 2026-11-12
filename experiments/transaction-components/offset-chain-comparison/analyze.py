@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a complete three-way native campaign and retain every observation."""
+"""Verify baseline/optimized/table trials, including zero-history read controls."""
 import argparse
 import csv
 import hashlib
@@ -9,10 +9,10 @@ import math
 from pathlib import Path
 import statistics
 
-VARIANTS = ('unshortened-offset', 'shortened-offset', 'object-table')
-COMPARISONS = (('shortened-offset', 'unshortened-offset'),
-               ('shortened-offset', 'object-table'),
-               ('unshortened-offset', 'object-table'))
+VARIANTS = ('baseline-offset', 'optimized-offset', 'object-table')
+COMPARISONS = (('optimized-offset', 'baseline-offset'),
+               ('optimized-offset', 'object-table'),
+               ('baseline-offset', 'object-table'))
 
 
 def sha(path):
@@ -79,6 +79,8 @@ def verify_read_contract(raw, case, plan):
                 require(repeat[path]['checksum'] == checksum, stage + ': repeat checksum')
             else:
                 require(repeat[path] is None, stage + ': unexpected repeat call')
+        require(reads['zero_history_repeat_child'] == (repeat['child'] if case['updates'] == 0 else None),
+                stage + ': zero-history metric must bind the actual direct-child repeat call')
         status = reads['automatic_gc']
         require(status['enabled'] is False and status['maintenance_calls'] == 0
                 and status['completed_cycles'] == 0 and status['last_error'] is None,

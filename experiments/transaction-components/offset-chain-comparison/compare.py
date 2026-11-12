@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build identical native drivers against two frozen runtimes, then compare them."""
+"""Compare baseline/optimized offset reads and object tables with one native harness."""
 import argparse
 import hashlib
 import json
@@ -13,9 +13,9 @@ import time
 import tomllib
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_REFERENCE = HERE.parents[2].parent / 'offset-shortening-control-2026-11-12'
+DEFAULT_REFERENCE = HERE.parents[2].parent / 'offset-read-fastpath-control-2026-11-12'
 DEFAULT_CANDIDATE = HERE.parents[2]
-VARIANTS = ('unshortened-offset', 'shortened-offset', 'object-table')
+VARIANTS = ('baseline-offset', 'optimized-offset', 'object-table')
 RELATIVE = Path('experiments/transaction-components/offset-chain-comparison')
 GUARDED = ['crates', 'cranelift', 'winch', 'src', 'Cargo.toml', 'Cargo.lock', 'build.rs']
 
@@ -71,6 +71,50 @@ def execute(command, cwd, log, env=None, timeout=1800):
     return receipt
 
 
+def driver_input_names(driver):
+    names = ['Cargo.toml']
+    if (driver / 'build.rs').exists():
+        names.append('build.rs')
+    for directory in ('src', 'fixtures'):
+        require((driver / directory).is_dir(), 'missing benchmark input directory: ' + directory)
+        require(not (driver / directory).is_symlink(), 'benchmark input directory is a symlink')
+        for path in sorted((driver / directory).rglob('*')):
+            require(not path.is_symlink(), 'benchmark input is a symlink: ' + str(path))
+            if path.is_file():
+                names.append(str(path.relative_to(driver)))
+    require(all((driver / name).is_file() and not (driver / name).is_symlink() for name in names),
+            'benchmark inputs must be regular files')
+    return names
+
+
+def overlay_common_driver(source, target):
+    """Replace only benchmark build inputs; keep unrelated package files intact."""
+    require(target.resolve() == target.absolute(), 'benchmark overlay path must not traverse symlinks')
+    require(source.resolve() != target.resolve(), 'reference and candidate benchmark paths coincide')
+    names = driver_input_names(source)
+    target.mkdir(parents=True, exist_ok=True)
+    # Remove obsolete modules/fixtures too, so Cargo cannot auto-discover an old
+    # src/bin target or build.rs. Never remove anything outside this package.
+    for name in ('Cargo.toml', 'build.rs', 'src', 'fixtures'):
+        path = target / name
+        if path.is_symlink() or path.is_file():
+            path.unlink()
+        elif path.exists():
+            shutil.rmtree(path)
+    for name in names:
+        destination = target / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / name, destination)
+    require(driver_input_names(target) == names, 'benchmark overlay input inventory differs')
+    return names
+
+
+def driver_hashes(driver):
+    lock = driver / 'Cargo.lock'
+    require(lock.is_file() and not lock.is_symlink(), 'benchmark lockfile must be a regular file')
+    return {name: sha(driver / name) for name in [*driver_input_names(driver), 'Cargo.lock']}
+
+
 def build(args):
     output = args.output.resolve()
     require(not output.exists(), 'use a fresh build evidence directory')
@@ -82,30 +126,27 @@ def build(args):
     tools = (roots['candidate'].parent / 'wasm-tools-transaction').resolve()
     tools_before = wasm_tools_identity(tools)
     old_driver = roots['reference'] / RELATIVE
-    require(not old_driver.exists(), 'baseline driver overlay already exists')
-    old_driver.mkdir(parents=True)
     # Only the common driver is overlaid. Neither runtime is edited.
-    names = ['Cargo.toml', *[str(p.relative_to(HERE)) for directory in ('src', 'fixtures')
-                            for p in sorted((HERE / directory).rglob('*')) if p.is_file()]]
-    for name in names:
-        target = old_driver / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(HERE / name, target)
+    overlay_common_driver(HERE, old_driver)
     env = dict(os.environ, CARGO_BUILD_JOBS=str(args.jobs), CARGO_INCREMENTAL='0',
                CARGO_PROFILE_RELEASE_DEBUG='0')
     lock_command = ['cargo', 'generate-lockfile', '--offline', '--manifest-path', str(HERE / 'Cargo.toml')]
     execute(lock_command, roots['candidate'], output / 'lock.log', env)
+    if (old_driver / 'Cargo.lock').is_symlink():
+        (old_driver / 'Cargo.lock').unlink()
     shutil.copyfile(HERE / 'Cargo.lock', old_driver / 'Cargo.lock')
-    common = {name: sha(HERE / name) for name in [*names, 'Cargo.lock']}
-    require(all(sha(old_driver / name) == digest for name, digest in common.items()), 'driver differs')
+    common = driver_hashes(HERE)
+    require(driver_hashes(old_driver) == common, 'driver differs')
     target = args.target_dir.resolve()
     bins = output / 'bin'
     bins.mkdir()
     results = []
     for label in VARIANTS:
-        root = roots['reference'] if label == 'unshortened-offset' else roots['candidate']
+        root = roots['reference'] if label == 'baseline-offset' else roots['candidate']
         addressing = 'table' if label == 'object-table' else 'offset'
         for visibility in ('single', 'mvcc'):
+            require(driver_hashes(HERE) == driver_hashes(old_driver) == common,
+                    'common benchmark inputs changed before build')
             case = label + '-' + visibility
             command = ['cargo', 'build', '--release', '--offline', '--locked', '--no-default-features',
                        '--manifest-path', str(root / RELATIVE / 'Cargo.toml'),
@@ -114,6 +155,8 @@ def build(args):
             command += ['--features', ','.join(features)]
             print('building ' + case, flush=True)
             receipt = execute(command, root, output / (case + '.log'), env)
+            require(driver_hashes(HERE) == driver_hashes(old_driver) == common,
+                    'common benchmark inputs changed during build')
             binary = bins / case
             package = tomllib.loads((HERE / 'Cargo.toml').read_text())['package']['name']
             shutil.copy2(target / 'release' / package, binary)
@@ -128,6 +171,16 @@ def build(args):
                                              'CARGO_PROFILE_RELEASE_DEBUG']}, artifacts=results))
 
 
+def parse_workloads(args):
+    workloads = ([tuple(map(int, pair.split(':'))) for pair in args.workloads.split(',')]
+                 if args.workloads else [(p, u) for p in map(int, args.parents.split(','))
+                                        for u in map(int, args.updates.split(','))])
+    require(workloads and all(len(pair) == 2 and pair[0] > 0 and pair[1] >= 0 for pair in workloads),
+            'workloads require positive parents and nonnegative updates')
+    require(len(set(workloads)) == len(workloads), 'duplicate workload')
+    return workloads
+
+
 def run(args):
     output = args.output.resolve()
     require(not output.exists(), 'use a fresh campaign evidence directory')
@@ -139,10 +192,7 @@ def run(args):
     for a in artifacts.values():
         require(sha(a['binary']) == a['binary_sha256'], 'benchmark binary changed')
     require(args.cpu in os.sched_getaffinity(0), 'requested CPU is unavailable')
-    workloads = ([tuple(map(int, pair.split(':'))) for pair in args.workloads.split(',')]
-                 if args.workloads else [(p, u) for p in map(int, args.parents.split(','))
-                                        for u in map(int, args.updates.split(','))])
-    require(all(len(pair) == 2 and pair[0] > 0 and pair[1] > 0 for pair in workloads), 'invalid workloads')
+    workloads = parse_workloads(args)
     groups = [(visibility, parents, updates) for visibility in ('single', 'mvcc')
               for parents, updates in workloads]
     random.Random(20261112).shuffle(groups)
@@ -222,6 +272,19 @@ def validate_native(raw, case, data, reads, repeats, log_blocks=64):
     require(raw['writes']['commits'] == raw['writes']['native_calls']['count'] == case['updates'],
             'missing committed updates')
     require(len(raw['writes']['native_calls']['latency_ns']) == case['updates'], 'missing write samples')
+    expected_case = 'seeded-single-version' if case['updates'] == 0 else 'post-update-alias'
+    require(raw['fixture']['read_case'] == expected_case, 'wrong read-case classification')
+    if case['updates'] == 0:
+        write = raw['writes']['native_calls']
+        require(write['total_ns'] == 0 and write['latency_ns'] == []
+                and all(write[k] is None for k in ('p50_ns', 'p95_ns', 'max_ns')),
+                'zero-history control performed timed updates or fabricated latency')
+        require(raw['storage']['update_logical_growth_bytes'] == 0,
+                'zero-history control changed logical storage length during update window')
+    for stage in ('reads', 'reopened_reads'):
+        expected_control = raw[stage]['repeat_in_one_transaction']['child'] if case['updates'] == 0 else None
+        require(raw[stage]['zero_history_repeat_child'] == expected_control,
+                'zero-history direct-read metric differs from its actual timed call')
     require(raw['reads']['alias_per_transaction']['count'] == reads, 'missing alias read samples')
     require(raw['reads']['child_per_transaction']['count'] == reads, 'missing direct read samples')
     require(raw['reads']['first_alias']['checksum'] == expected_value, 'first alias read failed')
@@ -247,7 +310,7 @@ def main():
     parser.add_argument('--build', type=Path)
     parser.add_argument('--cpu', type=int, default=14)
     parser.add_argument('--parents', default='1,128,1024')
-    parser.add_argument('--updates', default='1,64')
+    parser.add_argument('--updates', default='0,1,8,64')
     parser.add_argument('--workloads', help='explicit parent:updates pairs, replacing the product')
     parser.add_argument('--reads', type=int, default=100)
     parser.add_argument('--repeat-reads', type=int, default=10000)

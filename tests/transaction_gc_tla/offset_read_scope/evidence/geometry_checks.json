@@ -1,0 +1,321 @@
+{
+  "passed": true,
+  "sources_unchanged": true,
+  "source_sha256": {
+    "Geometry.tla": "4c66ffc57b8d72d77cbb3d14ee7ae9869aa34f30993ceb3cabb0d629930084eb",
+    "geometry_check.py": "e64ee9fdae4c2ddcb8a22f75815a8f38230fb579c45e1a04d199f93fdd3197ce",
+    "geometry_bad_metadata_relocation.cfg": "cb036a17f0794b84bc896e3672e854b517373df60bebac4721148e5f93ee8f80",
+    "geometry_bad_publish_first.cfg": "f50e3cfb61123166573829fe3b721c25aad0b0e24d2a91bacd257cd1c139ca6f",
+    "geometry_bad_runtime_binding.cfg": "b69aad950b4cd10bf6ecd073c5731ea451ca1a5c98ff7dbd132b0f9523111c74",
+    "geometry_bad_sameowner_backend.cfg": "3038f264ada8bd2215edf480e0ebccc5c5ea024896fa6b0da6940deecdcb0a7d",
+    "geometry_bad_stale_geometry.cfg": "5250a38e5a1fa76678594a1ee1aaed6ab061821b099063cf0db6ead9d4603afa",
+    "geometry_bad_start_only_extent.cfg": "661b2f15ecc0e996d6027a24a99a261b09a2cd456e395caf85b9e79e298a5785",
+    "geometry_bad_unpublished_capacity.cfg": "e5f26325e4fe0637633b293ec0c0d0e6f6329f9916e9ecc2c20cbf8702dbb138",
+    "geometry_safe_backend_binding.cfg": "e4bcc540fe00f3833cf605f148bf710989ceec67003b1c4670b9a90bdc241796",
+    "geometry_safe_combined.cfg": "1e0a9900e293de24ed932152d8e0c26dce17ac5736242ed8850b6d6fa152aed9",
+    "geometry_safe_growth.cfg": "f8a02e0b93e7cb987d110c4440f4a18ca9027d1ce226a7d9bf933b118e8634dd",
+    "geometry_safe_reject_extent.cfg": "a33a8c335f5e5a791cdccda167d71e25189e6aab620ab09ef2a344cc6fbe6d82",
+    "geometry_safe_relocation_rejected.cfg": "d5a5fe7df7677b945864ecfccc95b52e70b0278fc7b82e6a217a7db947d5491a",
+    "geometry_safe_runtime_binding.cfg": "46327ad3b773cfdbbb87dae078fb0b55dc002ed6d7521b73c093a37f7e2f3ef6",
+    "geometry_safe_two_regions.cfg": "dc066005e68ece4c7fb9959a79442008a98cb49f9a4ffee1e8e2b903fec6c2f0",
+    "geometry_witness_backend_rebind.cfg": "7063d57c473423f039c47cc980995c993289372534ef3a578afef68d4b88ed7d",
+    "geometry_witness_current_mapping.cfg": "b5458c111a7bcaa6bcc8cc0f80547b8567da4aa353ce9ce05a93776c093e8256",
+    "geometry_witness_growth_refresh.cfg": "b03dfa2d7566398a3752f9a665a0bd4aea8745d083f61b3c311e349f7db223fa",
+    "geometry_witness_pending_prefix.cfg": "fee09f97584993db509676d9dcf54a0cd49c2d05aa5f03e751fdeee7f9d8552c",
+    "geometry_witness_rejected_extent.cfg": "f4a7da3dd97f7e262f4c018e5a4a034fa601a4c0bcd44083fc3bce28068976fd",
+    "geometry_witness_rejected_relocation.cfg": "d183ced271fed28ba1efbf298c42b0cd57022e2848b8b6eacd3648d67f0db83e",
+    "geometry_witness_runtime_rebind.cfg": "903e9c5fbbce01cad0c9d03aeafd1ab9921aba833e0ee2ea5811caf9f4649314",
+    "geometry_witness_two_regions.cfg": "438ba43f99d3aefcfe65f94097ad3630ca658426d31d567b67e745aeccdf7fa8"
+  },
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "results": [
+    {
+      "case": "geometry_safe_growth",
+      "kind": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 993,
+        "distinct": 576,
+        "queued": 0
+      },
+      "log_sha256": "21f72e890f256db8fb95d0c1ceed4913e00b037da3856913e161b4b895c9d8b0"
+    },
+    {
+      "case": "geometry_safe_two_regions",
+      "kind": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 1011,
+        "distinct": 598,
+        "queued": 0
+      },
+      "log_sha256": "7114ceb3bdd3f6fb86cde8c4c170d073dcd4327493613a9ca8d91ad130e76c35"
+    },
+    {
+      "case": "geometry_safe_backend_binding",
+      "kind": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 32,
+        "distinct": 32,
+        "queued": 0
+      },
+      "log_sha256": "cef4ae319a887c4a4572b322d063711845f243d4164947478b2b2f5215df1973"
+    },
+    {
+      "case": "geometry_safe_runtime_binding",
+      "kind": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 32,
+        "distinct": 32,
+        "queued": 0
+      },
+      "log_sha256": "2bb839cc7b5db16eb39472281ad5af5b0e2167c28734d0561656de0655ecafc9"
+    },
+    {
+      "case": "geometry_safe_relocation_rejected",
+      "kind": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 28,
+        "distinct": 22,
+        "queued": 0
+      },
+      "log_sha256": "21909b84b44f8b4cc0315b2fccf66fd4ce3def39fb62491e0d5d520f1a19a225"
+    },
+    {
+      "case": "geometry_safe_reject_extent",
+      "kind": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 509,
+        "distinct": 348,
+        "queued": 0
+      },
+      "log_sha256": "491c54e8c6ca3fe8f2f8181e8542fa9eb355245ec5d0efd782c08848f7cad90e"
+    },
+    {
+      "case": "geometry_safe_combined",
+      "kind": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 213755,
+        "distinct": 126420,
+        "queued": 0
+      },
+      "log_sha256": "33575587a2c02ceaf56ad87e48b3f0fe5784e917f432ffd78b54c79289f78ecb"
+    },
+    {
+      "case": "geometry_bad_unpublished_capacity",
+      "kind": "negative",
+      "expected_invariant": "CopiedOnlyPublished",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 290,
+        "distinct": 197,
+        "queued": 46
+      },
+      "log_sha256": "417fb527168ee199efad0bf68844a229d3ef5a1da1e80a80443a9f1f4e9cd59a"
+    },
+    {
+      "case": "geometry_bad_stale_geometry",
+      "kind": "negative",
+      "expected_invariant": "LegalPublishedTargetAccepted",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 327,
+        "distinct": 216,
+        "queued": 29
+      },
+      "log_sha256": "28d66822c8e0e770c5ee089e6cceb6dccc18b7d730147eb54652c4e63ae80ff7"
+    },
+    {
+      "case": "geometry_bad_start_only_extent",
+      "kind": "negative",
+      "expected_invariant": "CompleteExtent",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 327,
+        "distinct": 216,
+        "queued": 29
+      },
+      "log_sha256": "d67dba220ae01db22a68168a9b4ace6ac7069d6ca4eae27089f15de50db1e096"
+    },
+    {
+      "case": "geometry_bad_metadata_relocation",
+      "kind": "negative",
+      "expected_invariant": "MetadataBaseFixed",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 3,
+        "distinct": 3,
+        "queued": 1
+      },
+      "log_sha256": "108420e9b9bd4a0fccf42e9c8c3aa213e142742e94c9435758aa998d195b164d"
+    },
+    {
+      "case": "geometry_bad_sameowner_backend",
+      "kind": "negative",
+      "expected_invariant": "CurrentBackendSource",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 21,
+        "distinct": 21,
+        "queued": 1
+      },
+      "log_sha256": "b0ed0afea7c9d6424d46c2afe1d2db5b0beabe42995b51ef4b364e4fc4206833"
+    },
+    {
+      "case": "geometry_bad_runtime_binding",
+      "kind": "negative",
+      "expected_invariant": "CurrentRuntimeSource",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 21,
+        "distinct": 21,
+        "queued": 1
+      },
+      "log_sha256": "b901b9083d146eb7c6c53d4a104539c0e6e5b56df1641bfa5bfaa5eeee2c7173"
+    },
+    {
+      "case": "geometry_bad_publish_first",
+      "kind": "negative",
+      "expected_invariant": "GeometryPublishedAfterMapping",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 4,
+        "distinct": 4,
+        "queued": 2
+      },
+      "log_sha256": "6e3ad2d67bc588980966a4582d2fe3e5d73e4af4f14daa2c89dd066e7bed5cdf"
+    },
+    {
+      "case": "geometry_witness_growth_refresh",
+      "kind": "witness",
+      "expected_invariant": "NoGrowthRefreshWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 327,
+        "distinct": 216,
+        "queued": 29
+      },
+      "log_sha256": "437d32eaed748339162c0c640e3bcefd725078763c4a538ad3c3770d799a3899"
+    },
+    {
+      "case": "geometry_witness_pending_prefix",
+      "kind": "witness",
+      "expected_invariant": "NoPendingPrefixWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 55,
+        "distinct": 40,
+        "queued": 17
+      },
+      "log_sha256": "dd6029b9422350f3c638b8e1519589f6bc6612ec34bc52224e4182547ba62d31"
+    },
+    {
+      "case": "geometry_witness_current_mapping",
+      "kind": "witness",
+      "expected_invariant": "NoCurrentMapWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 55,
+        "distinct": 40,
+        "queued": 17
+      },
+      "log_sha256": "020510cd69164e0d1bda609da7ce8e465a781e3bad31b4be60d13ad784e2f7a7"
+    },
+    {
+      "case": "geometry_witness_backend_rebind",
+      "kind": "witness",
+      "expected_invariant": "NoBackendRebindWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 21,
+        "distinct": 21,
+        "queued": 1
+      },
+      "log_sha256": "ac0e9d48e6657598f8aef1441162e039685fc4e463d97f24ca4ebc25dc591654"
+    },
+    {
+      "case": "geometry_witness_runtime_rebind",
+      "kind": "witness",
+      "expected_invariant": "NoRuntimeRebindWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 21,
+        "distinct": 21,
+        "queued": 1
+      },
+      "log_sha256": "e3c76319f134140b8378bc33cec827e9eb05ccc7f54bc6f86de6b7e3e5f88d04"
+    },
+    {
+      "case": "geometry_witness_rejected_extent",
+      "kind": "witness",
+      "expected_invariant": "NoRejectedExtentWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 327,
+        "distinct": 216,
+        "queued": 29
+      },
+      "log_sha256": "c11751a5bd3d59e9d15ef3349faa4330cf9a78833080c8a489c72c35c07467c6"
+    },
+    {
+      "case": "geometry_witness_rejected_relocation",
+      "kind": "witness",
+      "expected_invariant": "NoRejectedRelocationWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 3,
+        "distinct": 3,
+        "queued": 1
+      },
+      "log_sha256": "3c668deb262111b792a5033adb9d589c18fa15d95b86d07f3e32390a9e4a57d7"
+    },
+    {
+      "case": "geometry_witness_two_regions",
+      "kind": "witness",
+      "expected_invariant": "NoTwoRegionCopyWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 327,
+        "distinct": 216,
+        "queued": 29
+      },
+      "log_sha256": "84553567fe252f633b0390334a3da409ddbe52298a8630a7ed7e80e4a72c56a3"
+    }
+  ]
+}

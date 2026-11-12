@@ -6,6 +6,9 @@
 //! using the returned stable identity before exposing payloads to Wasm. A valid
 //! header/tail alone does not prove that a publication's LP committed.
 
+mod read_bytes;
+pub(crate) mod user_read;
+
 use crate::prelude::*;
 use crate::runtime::transaction::direct_address::{
     DIRECT_OBJECT_RECORD_FLAG, DirectRef, PersistentDirectRef,
@@ -83,6 +86,32 @@ pub(crate) struct DirectReadCounters {
 }
 
 impl super::TxDurableLog {
+    /// Cache only the native adapter, scoped to this log/backend instance.
+    /// Never hold its mutex across native callbacks or admission/registry locks.
+    pub(crate) fn direct_user_address_space(
+        &self,
+        runtime: TransactionRegionRuntime,
+    ) -> Result<user_read::DirectUserAddressSpace> {
+        let cached = self
+            .direct_user_reader
+            .lock()
+            .map_err(|_| crate::format_err!("direct reader cache poisoned"))?
+            .clone();
+        if let Some(cached) = cached {
+            if cached.matches_runtime(&runtime) {
+                return Ok(cached);
+            }
+        }
+        let reader =
+            user_read::DirectUserAddressSpace::from_strict(self.direct_address_space(runtime)?);
+        *self
+            .direct_user_reader
+            .lock()
+            .map_err(|_| crate::format_err!("direct reader cache poisoned"))? =
+            Some(reader.clone());
+        Ok(reader)
+    }
+
     /// Build the production read boundary from this backend's actual native
     /// mappings. Neither a composite source nor a caller-selected first region
     /// can bypass the single-region check in the constructor.
@@ -860,6 +889,8 @@ fn decode_direct_reference_words(low: u64, high: u64) -> Result<DirectObjectValu
 
 #[cfg(test)]
 mod tests {
+    mod mechanism;
+    mod scoped;
     use super::*;
     use crate::runtime::transaction::ObjectPayload;
     use crate::runtime::transaction::object_heap::{

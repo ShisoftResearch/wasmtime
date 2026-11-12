@@ -1,0 +1,325 @@
+{
+  "passed": true,
+  "source_unchanged": true,
+  "source_sha256": {
+    "ReadScope.tla": "4517e3786991870a6056ff782f92555b128d0653a01bb8be3bce528d0706f5b8",
+    "bad_byte_lock.cfg": "a58cc6ae3198fc78e8bd73f82289d87a6f1d3caf993fc4dbed51b2554629ac85",
+    "bad_cache_forward.cfg": "3bf4c8ad854b98e6494bf529560e39e57dd9594ca2066c832d8a99b594bcce0f",
+    "bad_cache_outcome.cfg": "03cac307cf02bc15c66c199ec3ef4e823b910b15db7a75063138578a5d7c1344",
+    "bad_cache_pointer.cfg": "f47f86f187d37c867879e1eb5d4277e7f0312ff7cc4be8a0eef683c3258af021",
+    "bad_chunk_bounds.cfg": "d31c92ce5c95e9a524943495f8f7c42212001e275f25c114827ac4b714f040de",
+    "bad_cross_scope.cfg": "2cfae28a2bc74dce36680a543cd6b11e3a97414044df4ea4da9e2111c3aeff11",
+    "bad_descriptor.cfg": "5a8614a12e34dea732391a9134a5fed7aa07de269b86815ca0855c2a4a1b5c43",
+    "bad_drop_lease.cfg": "7bfe3c72be862abe358c79451685a2a93e71467c45e138ff0c8a12d4d9519ba2",
+    "bad_drop_user.cfg": "0f4b86a3e56af75b4ec2255536aefe9912c7de7ac44cd0c1634b870e8865a0f5",
+    "bad_unvalidated.cfg": "9813bcf8e17899fbb0d277d3f07a363399a4adf6fe5220d51b682750f05a1316",
+    "safe_bad_image.cfg": "67d8679592638f4794a9f42edf9073889ea5202bfdab97af6a331fe0ea002c48",
+    "safe_basic.cfg": "0a75a91b575bdd52d71cdee49617126e66d6e67aff80bc488f051a074ebc2142",
+    "safe_bounds.cfg": "a60c9e9f5dd724772ef118c8d25975d17236bdc91bf084a69436da17ad965c25",
+    "safe_descriptor.cfg": "07d917bf08b2dfc7502459d80c1594f48883697afb25d4b35570b5515f04b678",
+    "safe_publication.cfg": "444201a969ac63ce3642cf4b665454f3bf3ce0f3afbbffa97a75ff5c8e1beec5",
+    "safe_reentry.cfg": "c6725cf8738a8deacbf8134ffe227f2df8d48d27c45bcdee32f4aef1c09ca222",
+    "safe_remap.cfg": "2796e7fd5b8d1a08370d81ffde0d5cd5b5fcfab877377f9dd5c73ee02ae77f91",
+    "witness_append.cfg": "6a4adc647f46b9aafa1eddc4823855758aec48cd8c882180935a960d32c21403",
+    "witness_commit.cfg": "ded6bca76d7d802ca66b9e56349f173b9c2d32181935f5c6fb70114ba1f3d9b2",
+    "witness_grow.cfg": "aafe631adcb5ae8ce8a6dc01188233913b0e9ce92b9008acd64d50174ccce4b0",
+    "witness_new_epoch.cfg": "6dc2a421ddc65a6b9c9916f8c429b556fd4763fde26963098c164641d8670f17",
+    "witness_read.cfg": "90e0d3ea67c8c031669350087b909af02b42a6c117708b673d30b04b8cd8e8ac",
+    "witness_reject.cfg": "72415cc713feb7c9475baf0a173258da3d44132c8ff6862d930680e5f1f8daaf",
+    "witness_remap.cfg": "5ced6349ac1bc198c9ba7308665ab6bf74ecc12a0dd95be40b842d8d1e520fa6",
+    "check.py": "90c76c8b0ccdb43445ab14d32f3130dfcbdfcd017100cc5d4b742aebf7d18114"
+  },
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "results": [
+    {
+      "case": "safe_basic",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "log_sha256": "d148ae709dd1ab4bbc9aa76883e5e9bfdefe305ac25d410e15be62dc12568f7e",
+      "counts": {
+        "generated": 3264,
+        "distinct": 1932,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_remap",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "log_sha256": "e65c2bd547c49ae51cbe24556fd68f84314abfcdb72d18d0a831d7a8922408e1",
+      "counts": {
+        "generated": 77,
+        "distinct": 54,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_publication",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "log_sha256": "ed6003afad04b1b68d0cbebacbe09229932aa2de93687a1cab6874fc82d50ab4",
+      "counts": {
+        "generated": 152,
+        "distinct": 115,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_reentry",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "log_sha256": "6bb8b5ceede8ef0746d7b7188305adfd9f8f031fa3a42a53e6201369760d665c",
+      "counts": {
+        "generated": 44,
+        "distinct": 44,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_descriptor",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "log_sha256": "6728e90105e0ebdd88b4a7aa96ead9ff325a9019ddd8479482c719a80b323fc1",
+      "counts": {
+        "generated": 44,
+        "distinct": 44,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_bounds",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "log_sha256": "05ad1aa7a88a064b3168cb4a9e0f657564d7505b3016f036b8653d236632962f",
+      "counts": {
+        "generated": 2555,
+        "distinct": 1308,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_bad_image",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "log_sha256": "576bc38a3cfa5811056a453d433718b15024a0c415e35360f39c97e55ccbf663",
+      "counts": {
+        "generated": 417,
+        "distinct": 144,
+        "queued": 0
+      }
+    },
+    {
+      "case": "bad_drop_user",
+      "expected_invariant": "ReadsAuthorized",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "2b09503e1d7872aca8402e3cf01a31280ed92750df147a7bfbf58d3999898283",
+      "counts": {
+        "generated": 724,
+        "distinct": 359,
+        "queued": 134
+      }
+    },
+    {
+      "case": "bad_drop_lease",
+      "expected_invariant": "ReadsAuthorized",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "5c227506821c07165808d57125b7fb0af32317a1a2a0e34fbfa67417c237eb74",
+      "counts": {
+        "generated": 724,
+        "distinct": 359,
+        "queued": 134
+      }
+    },
+    {
+      "case": "bad_cache_pointer",
+      "expected_invariant": "ReadsMapped",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "f52239f728c72bd7f3269fa0603529a05f4d73bdc8a7fcc53b980c0f53393125",
+      "counts": {
+        "generated": 59,
+        "distinct": 37,
+        "queued": 5
+      }
+    },
+    {
+      "case": "bad_byte_lock",
+      "expected_invariant": "ReadsMapped",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "e89df131e461cb5cacb26ad5a62ac2f6b6683bc565de26bce368d2c9e55ba625",
+      "counts": {
+        "generated": 73,
+        "distinct": 39,
+        "queued": 7
+      }
+    },
+    {
+      "case": "bad_cache_forward",
+      "expected_invariant": "MutableFresh",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "b54241b49e7fcf754c87e02b0fb51bf538fdf223b0cdb4cfea9f4b2325b9c5c6",
+      "counts": {
+        "generated": 31,
+        "distinct": 22,
+        "queued": 7
+      }
+    },
+    {
+      "case": "bad_cache_outcome",
+      "expected_invariant": "MutableFresh",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "b74b80f6d67d1cf71dbde64ef7f9c30ceb96018dfe58f64a7e692623e98d3e6e",
+      "counts": {
+        "generated": 45,
+        "distinct": 33,
+        "queued": 11
+      }
+    },
+    {
+      "case": "bad_cross_scope",
+      "expected_invariant": "ReadsAuthorized",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "115d929083327bb89d10e775ffcdef519823f7ceb4c521c074c72f5fe890263e",
+      "counts": {
+        "generated": 40,
+        "distinct": 40,
+        "queued": 2
+      }
+    },
+    {
+      "case": "bad_descriptor",
+      "expected_invariant": "ReadsAuthorized",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "8b1fea60ae1a456482c69923356062c78b3702a99d3f2758d612a05586bfc5bf",
+      "counts": {
+        "generated": 44,
+        "distinct": 40,
+        "queued": 2
+      }
+    },
+    {
+      "case": "bad_chunk_bounds",
+      "expected_invariant": "ObjectBounds",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "563028aeeb4180ec1fdeaebd63c0792f37b94448929e768b831eb402112b3b7c",
+      "counts": {
+        "generated": 739,
+        "distinct": 364,
+        "queued": 132
+      }
+    },
+    {
+      "case": "bad_unvalidated",
+      "expected_invariant": "ReadsAuthorized",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "b1b7fd6973dc0489529768667f02b016ccea048ee9ddf2c9c235b7d360d30340",
+      "counts": {
+        "generated": 462,
+        "distinct": 221,
+        "queued": 85
+      }
+    },
+    {
+      "case": "witness_read",
+      "expected_invariant": "NoReadWitness",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "468795b110d398ca12748bb4e17d23b74f780577faad01095407268d9af5f5cf",
+      "counts": {
+        "generated": 462,
+        "distinct": 221,
+        "queued": 85
+      }
+    },
+    {
+      "case": "witness_remap",
+      "expected_invariant": "NoRemapReadWitness",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "d84623a100f83452ad82ec5677b3fbdb6410f09cdc44bf7fca9cf4a853c533da",
+      "counts": {
+        "generated": 59,
+        "distinct": 37,
+        "queued": 5
+      }
+    },
+    {
+      "case": "witness_grow",
+      "expected_invariant": "NoGrowingReadWitness",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "40d590854a1a044c85ba6eacc1b4d7023653d3be0399332f356a411b4ff6bd45",
+      "counts": {
+        "generated": 61,
+        "distinct": 39,
+        "queued": 5
+      }
+    },
+    {
+      "case": "witness_commit",
+      "expected_invariant": "NoCommitReadWitness",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "f682a4009c55c4e67837d53ae036c84655d4929bb86a25b820f8563e408b936b",
+      "counts": {
+        "generated": 83,
+        "distinct": 63,
+        "queued": 18
+      }
+    },
+    {
+      "case": "witness_append",
+      "expected_invariant": "NoAppendReadWitness",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "8cf925c14c21a2bb61718fd7c28465a514282aaf0aee7ef84f6e94f48e9049d6",
+      "counts": {
+        "generated": 81,
+        "distinct": 61,
+        "queued": 17
+      }
+    },
+    {
+      "case": "witness_new_epoch",
+      "expected_invariant": "NoNewEpochReadWitness",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "37cf0de7ceb1bbb5ce5f706461c8642b3c1f5ca86778692c01bb69925c5e2a09",
+      "counts": {
+        "generated": 40,
+        "distinct": 40,
+        "queued": 2
+      }
+    },
+    {
+      "case": "witness_reject",
+      "expected_invariant": "NoRejectWitness",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "a179a06c86e90e162389b741c86e474dd9b5f3c5972889b24dfc5cf0fb99f3f7",
+      "counts": {
+        "generated": 38,
+        "distinct": 24,
+        "queued": 15
+      }
+    }
+  ],
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n"
+}

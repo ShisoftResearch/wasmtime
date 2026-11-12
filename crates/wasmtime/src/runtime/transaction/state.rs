@@ -3497,18 +3497,17 @@ impl TransactionState {
         #[cfg(feature = "transaction-address-offset")]
         if !self.local_object_table.contains(object_id) {
             if let Some(source) = object_table.persistent_record_source(object_id)? {
-                use super::persist::direct_address::DirectSourceAdmission;
                 let runtime = self
                     .shared_region_runtime
                     .as_ref()
                     .context("direct persistent reference requires an attached storage runtime")?;
                 let permit = runtime.begin_user_transaction_region()?;
-                let space = self.durable_log.direct_address_space(runtime.clone())?;
-                return Ok(space
-                    .reference_at_record_offset(
-                        source.location.data_record_offset,
-                        DirectSourceAdmission::User(&permit),
-                    )?
+                let space = self
+                    .durable_log
+                    .direct_user_address_space(runtime.clone())?;
+                let scope = space.scope(&permit)?;
+                return Ok(scope
+                    .reference_at_record_offset(source.location.data_record_offset)?
                     .reference()
                     .as_raw());
             }
@@ -3545,7 +3544,6 @@ impl TransactionState {
         #[cfg(feature = "transaction-address-offset")]
         {
             use super::direct_address::DirectRef;
-            use super::persist::direct_address::DirectSourceAdmission;
             match DirectRef::decode(handle)? {
                 DirectRef::Volatile(handle) => {
                     self.object_id_for_volatile_handle(object_table, handle)
@@ -3555,10 +3553,11 @@ impl TransactionState {
                         "direct persistent reference requires an attached storage runtime",
                     )?;
                     let permit = runtime.begin_user_transaction_region()?;
-                    let space = self.durable_log.direct_address_space(runtime.clone())?;
-                    Ok(space
-                        .resolve(reference, DirectSourceAdmission::User(&permit))?
-                        .identity())
+                    let space = self
+                        .durable_log
+                        .direct_user_address_space(runtime.clone())?;
+                    let scope = space.scope(&permit)?;
+                    Ok(scope.resolve(reference)?.identity())
                 }
                 _ => bail!("transaction reference does not name an object"),
             }

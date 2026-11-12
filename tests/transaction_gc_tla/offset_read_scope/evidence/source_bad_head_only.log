@@ -1,0 +1,71 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 52 and seed -5786804848290869180 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 1910056] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-fastpath-2026-11-12/tests/transaction_gc_tla/offset_read_scope/SourceProof.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module SourceProof
+Starting... (2026-11-12 16:11:48)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 16:11:48.
+Error: Invariant CopiesAuthenticated is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ phase |-> "observe",
+  lease |-> FALSE,
+  reused |-> FALSE,
+  generation |-> <<1, 2>>,
+  observed |-> <<0, 0>>,
+  proof |-> FALSE,
+  reads |-> <<>>,
+  rejected |-> FALSE ]
+
+State 2: <Observe line 16, col 12 to line 17, col 65 of module SourceProof>
+s = [ phase |-> "pin",
+  lease |-> FALSE,
+  reused |-> FALSE,
+  generation |-> <<1, 2>>,
+  observed |-> <<1, 2>>,
+  proof |-> FALSE,
+  reads |-> <<>>,
+  rejected |-> FALSE ]
+
+State 3: <Pin line 18, col 8 to line 19, col 63 of module SourceProof>
+s = [ phase |-> "authenticate",
+  lease |-> TRUE,
+  reused |-> FALSE,
+  generation |-> <<1, 2>>,
+  observed |-> <<1, 2>>,
+  proof |-> FALSE,
+  reads |-> <<>>,
+  rejected |-> FALSE ]
+
+State 4: <Authenticate line 27, col 17 to line 28, col 55 of module SourceProof>
+s = [ phase |-> "copy",
+  lease |-> TRUE,
+  reused |-> FALSE,
+  generation |-> <<1, 2>>,
+  observed |-> <<1, 2>>,
+  proof |-> TRUE,
+  reads |-> <<>>,
+  rejected |-> FALSE ]
+
+State 5: <Copy line 31, col 9 to line 33, col 70 of module SourceProof>
+s = [ phase |-> "release",
+  lease |-> TRUE,
+  reused |-> FALSE,
+  generation |-> <<1, 2>>,
+  observed |-> <<1, 2>>,
+  proof |-> TRUE,
+  reads |-> <<[valid |-> FALSE, retained |-> TRUE]>>,
+  rejected |-> FALSE ]
+
+10 states generated, 10 distinct states found, 2 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 1 (minimum is 1, the maximum 2 and the 95th percentile is 2).
+Finished in 00s at (2026-11-12 16:11:48)

@@ -1,0 +1,260 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 6 and seed 8589329784554225620 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 1918922] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-fastpath-2026-11-12/tests/transaction_gc_tla/offset_read_scope/BlockCache.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module BlockCache
+Starting... (2026-11-12 16:14:38)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 16:14:38.
+Error: Invariant NoEvictRevisitWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ request |-> 1,
+  phase |-> "start",
+  cache |-> <<>>,
+  checked |-> {},
+  loads |-> <<0, 0, 0>>,
+  reads |-> <<>>,
+  rejected |-> FALSE,
+  evicted |-> {},
+  misses |-> <<>> ]
+
+State 2: <Start line 13, col 10 to line 15, col 72 of module BlockCache>
+s = [ request |-> 1,
+  phase |-> "validate",
+  cache |-> <<>>,
+  checked |-> {},
+  loads |-> <<0, 0, 0>>,
+  reads |-> <<>>,
+  rejected |-> FALSE,
+  evicted |-> {},
+  misses |-> <<>> ]
+
+State 3: <Load line 18, col 12 to line 23, col 59 of module BlockCache>
+s = [ request |-> 1,
+  phase |-> "validate",
+  cache |-> <<1>>,
+  checked |-> {1},
+  loads |-> <<1, 0, 0>>,
+  reads |-> <<>>,
+  rejected |-> FALSE,
+  evicted |-> {},
+  misses |-> <<[block |-> 1, loaded |-> TRUE]>> ]
+
+State 4: <Ready line 26, col 10 to line 27, col 37 of module BlockCache>
+s = [ request |-> 1,
+  phase |-> "copy",
+  cache |-> <<1>>,
+  checked |-> {1},
+  loads |-> <<1, 0, 0>>,
+  reads |-> <<>>,
+  rejected |-> FALSE,
+  evicted |-> {},
+  misses |-> <<[block |-> 1, loaded |-> TRUE]>> ]
+
+State 5: <Copy line 28, col 9 to line 31, col 70 of module BlockCache>
+s = [ request |-> 2,
+  phase |-> "start",
+  cache |-> <<1>>,
+  checked |-> {1},
+  loads |-> <<1, 0, 0>>,
+  reads |-> <<[covered |-> TRUE, valid |-> TRUE]>>,
+  rejected |-> FALSE,
+  evicted |-> {},
+  misses |-> <<[block |-> 1, loaded |-> TRUE]>> ]
+
+State 6: <Start line 13, col 10 to line 15, col 72 of module BlockCache>
+s = [ request |-> 2,
+  phase |-> "validate",
+  cache |-> <<1>>,
+  checked |-> {1},
+  loads |-> <<1, 0, 0>>,
+  reads |-> <<[covered |-> TRUE, valid |-> TRUE]>>,
+  rejected |-> FALSE,
+  evicted |-> {},
+  misses |-> <<[block |-> 1, loaded |-> TRUE]>> ]
+
+State 7: <Load line 18, col 12 to line 23, col 59 of module BlockCache>
+s = [ request |-> 2,
+  phase |-> "validate",
+  cache |-> <<1, 2>>,
+  checked |-> {1, 2},
+  loads |-> <<1, 1, 0>>,
+  reads |-> <<[covered |-> TRUE, valid |-> TRUE]>>,
+  rejected |-> FALSE,
+  evicted |-> {},
+  misses |->
+      <<[block |-> 1, loaded |-> TRUE], [block |-> 2, loaded |-> TRUE]>> ]
+
+State 8: <Ready line 26, col 10 to line 27, col 37 of module BlockCache>
+s = [ request |-> 2,
+  phase |-> "copy",
+  cache |-> <<1, 2>>,
+  checked |-> {1, 2},
+  loads |-> <<1, 1, 0>>,
+  reads |-> <<[covered |-> TRUE, valid |-> TRUE]>>,
+  rejected |-> FALSE,
+  evicted |-> {},
+  misses |->
+      <<[block |-> 1, loaded |-> TRUE], [block |-> 2, loaded |-> TRUE]>> ]
+
+State 9: <Copy line 28, col 9 to line 31, col 70 of module BlockCache>
+s = [ request |-> 3,
+  phase |-> "start",
+  cache |-> <<1, 2>>,
+  checked |-> {1, 2},
+  loads |-> <<1, 1, 0>>,
+  reads |->
+      << [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE] >>,
+  rejected |-> FALSE,
+  evicted |-> {},
+  misses |->
+      <<[block |-> 1, loaded |-> TRUE], [block |-> 2, loaded |-> TRUE]>> ]
+
+State 10: <Start line 13, col 10 to line 15, col 72 of module BlockCache>
+s = [ request |-> 3,
+  phase |-> "validate",
+  cache |-> <<1, 2>>,
+  checked |-> {2},
+  loads |-> <<1, 1, 0>>,
+  reads |->
+      << [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE] >>,
+  rejected |-> FALSE,
+  evicted |-> {},
+  misses |->
+      <<[block |-> 1, loaded |-> TRUE], [block |-> 2, loaded |-> TRUE]>> ]
+
+State 11: <Load line 18, col 12 to line 23, col 59 of module BlockCache>
+s = [ request |-> 3,
+  phase |-> "validate",
+  cache |-> <<2, 3>>,
+  checked |-> {2, 3},
+  loads |-> <<1, 1, 1>>,
+  reads |->
+      << [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE] >>,
+  rejected |-> FALSE,
+  evicted |-> {1},
+  misses |->
+      << [block |-> 1, loaded |-> TRUE],
+         [block |-> 2, loaded |-> TRUE],
+         [block |-> 3, loaded |-> TRUE] >> ]
+
+State 12: <Ready line 26, col 10 to line 27, col 37 of module BlockCache>
+s = [ request |-> 3,
+  phase |-> "copy",
+  cache |-> <<2, 3>>,
+  checked |-> {2, 3},
+  loads |-> <<1, 1, 1>>,
+  reads |->
+      << [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE] >>,
+  rejected |-> FALSE,
+  evicted |-> {1},
+  misses |->
+      << [block |-> 1, loaded |-> TRUE],
+         [block |-> 2, loaded |-> TRUE],
+         [block |-> 3, loaded |-> TRUE] >> ]
+
+State 13: <Copy line 28, col 9 to line 31, col 70 of module BlockCache>
+s = [ request |-> 4,
+  phase |-> "start",
+  cache |-> <<2, 3>>,
+  checked |-> {2, 3},
+  loads |-> <<1, 1, 1>>,
+  reads |->
+      << [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE] >>,
+  rejected |-> FALSE,
+  evicted |-> {1},
+  misses |->
+      << [block |-> 1, loaded |-> TRUE],
+         [block |-> 2, loaded |-> TRUE],
+         [block |-> 3, loaded |-> TRUE] >> ]
+
+State 14: <Start line 13, col 10 to line 15, col 72 of module BlockCache>
+s = [ request |-> 4,
+  phase |-> "validate",
+  cache |-> <<2, 3>>,
+  checked |-> {},
+  loads |-> <<1, 1, 1>>,
+  reads |->
+      << [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE] >>,
+  rejected |-> FALSE,
+  evicted |-> {1},
+  misses |->
+      << [block |-> 1, loaded |-> TRUE],
+         [block |-> 2, loaded |-> TRUE],
+         [block |-> 3, loaded |-> TRUE] >> ]
+
+State 15: <Load line 18, col 12 to line 23, col 59 of module BlockCache>
+s = [ request |-> 4,
+  phase |-> "validate",
+  cache |-> <<3, 1>>,
+  checked |-> {1},
+  loads |-> <<2, 1, 1>>,
+  reads |->
+      << [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE] >>,
+  rejected |-> FALSE,
+  evicted |-> {1, 2},
+  misses |->
+      << [block |-> 1, loaded |-> TRUE],
+         [block |-> 2, loaded |-> TRUE],
+         [block |-> 3, loaded |-> TRUE],
+         [block |-> 1, loaded |-> TRUE] >> ]
+
+State 16: <Ready line 26, col 10 to line 27, col 37 of module BlockCache>
+s = [ request |-> 4,
+  phase |-> "copy",
+  cache |-> <<3, 1>>,
+  checked |-> {1},
+  loads |-> <<2, 1, 1>>,
+  reads |->
+      << [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE] >>,
+  rejected |-> FALSE,
+  evicted |-> {1, 2},
+  misses |->
+      << [block |-> 1, loaded |-> TRUE],
+         [block |-> 2, loaded |-> TRUE],
+         [block |-> 3, loaded |-> TRUE],
+         [block |-> 1, loaded |-> TRUE] >> ]
+
+State 17: <Copy line 28, col 9 to line 31, col 70 of module BlockCache>
+s = [ request |-> 5,
+  phase |-> "done",
+  cache |-> <<3, 1>>,
+  checked |-> {1},
+  loads |-> <<2, 1, 1>>,
+  reads |->
+      << [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE],
+         [covered |-> TRUE, valid |-> TRUE] >>,
+  rejected |-> FALSE,
+  evicted |-> {1, 2},
+  misses |->
+      << [block |-> 1, loaded |-> TRUE],
+         [block |-> 2, loaded |-> TRUE],
+         [block |-> 3, loaded |-> TRUE],
+         [block |-> 1, loaded |-> TRUE] >> ]
+
+17 states generated, 17 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 17.
+The average outdegree of the complete state graph is 1 (minimum is 1, the maximum 1 and the 95th percentile is 1).
+Finished in 00s at (2026-11-12 16:14:38)

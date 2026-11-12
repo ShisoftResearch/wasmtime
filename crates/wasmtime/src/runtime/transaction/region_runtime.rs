@@ -861,6 +861,30 @@ fn ensure_matching_persistent_object_metadata(
 
 impl TransactionRegionRuntime {
     #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn same_instance(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// A User read scope cannot borrow admission from another runtime. Holding
+    /// this token excludes topology replacement throughout the scoped read.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn validate_user_admission(
+        &self,
+        permit: &UserTransactionRegionPermit,
+    ) -> Result<()> {
+        ensure!(
+            self.same_instance(&permit.runtime),
+            "source admission belongs to another runtime"
+        );
+        let state = self.lock_gc_state()?;
+        ensure!(
+            !state.gc_active && state.user_admission_open() && state.active_user_commits > 0,
+            "source access requires active user admission"
+        );
+        Ok(())
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn direct_chain(&self) -> &super::direct_chain::DirectChain {
         &self.0.direct_chain
     }

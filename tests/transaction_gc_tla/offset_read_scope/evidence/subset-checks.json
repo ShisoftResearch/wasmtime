@@ -1,0 +1,73 @@
+{
+  "passed": true,
+  "source_unchanged": true,
+  "source_sha256": {
+    "ReadScope.tla": "4517e3786991870a6056ff782f92555b128d0653a01bb8be3bce528d0706f5b8",
+    "bad_byte_lock.cfg": "a58cc6ae3198fc78e8bd73f82289d87a6f1d3caf993fc4dbed51b2554629ac85",
+    "bad_cache_forward.cfg": "3bf4c8ad854b98e6494bf529560e39e57dd9594ca2066c832d8a99b594bcce0f",
+    "bad_cache_outcome.cfg": "03cac307cf02bc15c66c199ec3ef4e823b910b15db7a75063138578a5d7c1344",
+    "bad_cache_pointer.cfg": "f47f86f187d37c867879e1eb5d4277e7f0312ff7cc4be8a0eef683c3258af021",
+    "bad_chunk_bounds.cfg": "d31c92ce5c95e9a524943495f8f7c42212001e275f25c114827ac4b714f040de",
+    "bad_cross_scope.cfg": "2cfae28a2bc74dce36680a543cd6b11e3a97414044df4ea4da9e2111c3aeff11",
+    "bad_descriptor.cfg": "5a8614a12e34dea732391a9134a5fed7aa07de269b86815ca0855c2a4a1b5c43",
+    "bad_drop_lease.cfg": "7bfe3c72be862abe358c79451685a2a93e71467c45e138ff0c8a12d4d9519ba2",
+    "bad_drop_user.cfg": "0f4b86a3e56af75b4ec2255536aefe9912c7de7ac44cd0c1634b870e8865a0f5",
+    "bad_unvalidated.cfg": "9813bcf8e17899fbb0d277d3f07a363399a4adf6fe5220d51b682750f05a1316",
+    "safe_bad_image.cfg": "67d8679592638f4794a9f42edf9073889ea5202bfdab97af6a331fe0ea002c48",
+    "safe_basic.cfg": "0a75a91b575bdd52d71cdee49617126e66d6e67aff80bc488f051a074ebc2142",
+    "safe_bounds.cfg": "a60c9e9f5dd724772ef118c8d25975d17236bdc91bf084a69436da17ad965c25",
+    "safe_descriptor.cfg": "07d917bf08b2dfc7502459d80c1594f48883697afb25d4b35570b5515f04b678",
+    "safe_publication.cfg": "444201a969ac63ce3642cf4b665454f3bf3ce0f3afbbffa97a75ff5c8e1beec5",
+    "safe_reentry.cfg": "c6725cf8738a8deacbf8134ffe227f2df8d48d27c45bcdee32f4aef1c09ca222",
+    "safe_remap.cfg": "2796e7fd5b8d1a08370d81ffde0d5cd5b5fcfab877377f9dd5c73ee02ae77f91",
+    "witness_append.cfg": "6a4adc647f46b9aafa1eddc4823855758aec48cd8c882180935a960d32c21403",
+    "witness_commit.cfg": "ded6bca76d7d802ca66b9e56349f173b9c2d32181935f5c6fb70114ba1f3d9b2",
+    "witness_grow.cfg": "aafe631adcb5ae8ce8a6dc01188233913b0e9ce92b9008acd64d50174ccce4b0",
+    "witness_new_epoch.cfg": "6dc2a421ddc65a6b9c9916f8c429b556fd4763fde26963098c164641d8670f17",
+    "witness_read.cfg": "90e0d3ea67c8c031669350087b909af02b42a6c117708b673d30b04b8cd8e8ac",
+    "witness_reject.cfg": "72415cc713feb7c9475baf0a173258da3d44132c8ff6862d930680e5f1f8daaf",
+    "witness_remap.cfg": "5ced6349ac1bc198c9ba7308665ab6bf74ecc12a0dd95be40b842d8d1e520fa6",
+    "check.py": "90c76c8b0ccdb43445ab14d32f3130dfcbdfcd017100cc5d4b742aebf7d18114"
+  },
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "results": [
+    {
+      "case": "safe_basic",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "log_sha256": "f48a06aa0c020c1bbf91271596e149170281f4e7b0423b1d9c52962fe2308a9b",
+      "counts": {
+        "generated": 3264,
+        "distinct": 1932,
+        "queued": 0
+      }
+    },
+    {
+      "case": "bad_cache_pointer",
+      "expected_invariant": "ReadsMapped",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "2c176e30b1b2a76cd0d137642c0b9edcb42e5054b76a7efec3836ab1821bd187",
+      "counts": {
+        "generated": 59,
+        "distinct": 37,
+        "queued": 5
+      }
+    },
+    {
+      "case": "bad_cache_outcome",
+      "expected_invariant": "MutableFresh",
+      "exit_code": 12,
+      "passed": true,
+      "log_sha256": "a11ddf0993bd5495cab341ce7c343d2f103079e11a680c0f462358a37e60a448",
+      "counts": {
+        "generated": 45,
+        "distinct": 33,
+        "queued": 11
+      }
+    }
+  ],
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n"
+}

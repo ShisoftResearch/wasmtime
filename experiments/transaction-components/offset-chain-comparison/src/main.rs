@@ -402,12 +402,20 @@ fn reads(s: &mut Session, args: &Args, host: Option<&OwnedTransactionAnyRef>) ->
         repeat["child"] = json!({"duration_ns": elapsed, "checksum": checksum});
     }
     let io_after = proc_io();
+    // A seeded object with no updates has one published version. Reuse the
+    // existing direct-child sample; this adds neither a call nor a new raw ref.
+    let zero_history_repeat_child = if args.updates == 0 {
+        repeat["child"].clone()
+    } else {
+        Value::Null
+    };
     Ok(
         json!({"snapshot": "current snapshot in a fresh transaction per native call",
         "first_alias": first_alias, "old_host_alias": host_alias,
         "alias_per_transaction": latency(alias_samples, alias_wall),
         "child_per_transaction": latency(child_samples, child_wall),
         "repeat_in_one_transaction": repeat,
+        "zero_history_repeat_child": zero_history_repeat_child,
         "proc_self_io_delta": io_delta(&io_before, &io_after),
         "automatic_gc": no_automatic_gc(&s.store)?}),
     )
@@ -690,6 +698,7 @@ fn run() -> Result<Value> {
             "compile_time_rustflags": option_env!("RUSTFLAGS"),
             "revision_label": args.label},
         "fixture": {"wat_fnv1a64": fnv64(source.as_bytes()), "wat_bytes": source.len(),
+            "read_case": if args.updates == 0 { "seeded-single-version" } else { "post-update-alias" },
             "initial_value": INITIAL, "expected_final_value": args.value(),
             "parents": args.parents, "padding_fields": args.padding_fields,
             "persistent_root_slots": 2, "live_objects": args.parents + 2,

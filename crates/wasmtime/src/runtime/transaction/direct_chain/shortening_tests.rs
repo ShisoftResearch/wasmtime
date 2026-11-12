@@ -866,3 +866,38 @@ fn revision_exhaustion_leaves_membership_and_timestamp_unchanged() -> Result<()>
     assert_eq!(revision(&chain)?, u64::MAX);
     Ok(())
 }
+
+#[test]
+fn scoped_certificate_keeps_exact_membership_and_a_fresh_shared_decision() -> Result<()> {
+    let chain = DirectChain::default();
+    let decision = pending();
+    chain.register_object_members(key(1), decision.clone(), [append(7, 1, None)])?;
+    let certificate = chain.read_certificate(key(1), raw(1), object(7))?;
+    assert_eq!(
+        certificate.position,
+        chain.navigation_position(key(1), raw(1), object(7))?
+    );
+    assert!(Arc::ptr_eq(&certificate.outcome, &decision));
+    assert_eq!(certificate.outcome.state(), CommitState::Pending);
+    for (publication, address, identity) in [
+        (key(2), raw(1), object(7)),
+        (key(1), raw(2), object(7)),
+        (key(1), raw(1), object(8)),
+    ] {
+        assert!(
+            chain
+                .read_certificate(publication, address, identity)
+                .is_err()
+        );
+    }
+    decision.commit(9)?;
+    assert_eq!(certificate.outcome.state(), CommitState::Committed(9));
+    chain.register_object_members(key(2), pending(), [append(7, 2, Some((1, 1)))])?;
+    // Appending cannot invalidate a scoped old member's position. A checkpoint
+    // can replace it only outside User admission, where this cache is discarded.
+    assert_eq!(
+        certificate.position,
+        chain.navigation_position(key(1), raw(1), object(7))?
+    );
+    Ok(())
+}

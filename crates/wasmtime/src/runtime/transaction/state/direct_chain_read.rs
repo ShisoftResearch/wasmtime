@@ -2,14 +2,16 @@
 #![cfg(feature = "transaction-address-offset")]
 
 use super::*;
-use crate::runtime::transaction::direct_address::{DirectRef, PersistentDirectRef};
+use crate::runtime::transaction::direct_address::DirectRef;
 use crate::runtime::transaction::object_value::{
     OBJECT_VALUE_ABI_LIVE_REF_KIND_I31, OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT,
     OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED, OBJECT_VALUE_ABI_TAG_REF, ObjectValueAbi,
 };
+use crate::runtime::transaction::persist::direct_address::user_read::{
+    DirectUserReadScope, DirectUserRecord,
+};
 use crate::runtime::transaction::persist::direct_address::{
-    DirectAddressSpace, DirectObjectReadResult, DirectObjectValue, DirectSourceAdmission,
-    PinnedPersistentRecord,
+    DirectObjectReadResult, DirectObjectValue,
 };
 
 impl TransactionState {
@@ -30,9 +32,9 @@ impl TransactionState {
             .context("direct read requires an attached storage runtime")?
             .clone();
         let permit = runtime.begin_user_transaction_region()?;
-        let space = self.durable_log.direct_address_space(runtime)?;
-        let admission = DirectSourceAdmission::User(&permit);
-        let pinned = space.resolve(reference, admission)?;
+        let space = self.durable_log.direct_user_address_space(runtime)?;
+        let scope = space.scope(&permit)?;
+        let pinned = scope.resolve(reference)?;
         let object = pinned.identity();
         if self.staged_objects.contains_key(&object) {
             return Ok(None);
@@ -45,8 +47,7 @@ impl TransactionState {
         let version = self.current_object_version_for_granule(granule, objects)?;
         self.validate_active_read(granule, version)?;
         let context = self.active_visibility_read_context()?;
-        let (value, abi) =
-            read_selected_direct_request(&space, reference, admission, &context, object, request)?;
+        let (value, abi) = read_selected_direct_request(&scope, pinned, &context, object, request)?;
         Ok(Some((value.into_value()?, abi)))
     }
 
@@ -84,9 +85,9 @@ impl TransactionState {
             .context("direct read requires attached storage")?
             .clone();
         let permit = runtime.begin_user_transaction_region()?;
-        let space = self.durable_log.direct_address_space(runtime)?;
-        let admission = DirectSourceAdmission::User(&permit);
-        let record = space.resolve(reference, admission)?;
+        let space = self.durable_log.direct_user_address_space(runtime)?;
+        let scope = space.scope(&permit)?;
+        let record = scope.resolve(reference)?;
         let object = record.identity();
         if let Some(staged) = self.staged_objects.get(&object) {
             return Ok(staged.payload().clone());
@@ -99,16 +100,9 @@ impl TransactionState {
         let version = self.current_object_version_for_granule(granule, objects)?;
         self.validate_active_read(granule, version)?;
         let context = self.active_visibility_read_context()?;
-        read_selected_direct_request(
-            &space,
-            reference,
-            admission,
-            &context,
-            object,
-            ObjectRead::Payload,
-        )?
-        .0
-        .into_payload()
+        read_selected_direct_request(&scope, record, &context, object, ObjectRead::Payload)?
+            .0
+            .into_payload()
     }
 
     pub(crate) fn read_direct_array_len(
@@ -125,9 +119,9 @@ impl TransactionState {
             .context("direct length requires attached storage")?
             .clone();
         let permit = runtime.begin_user_transaction_region()?;
-        let space = self.durable_log.direct_address_space(runtime)?;
-        let admission = DirectSourceAdmission::User(&permit);
-        let record = space.resolve(reference, admission)?;
+        let space = self.durable_log.direct_user_address_space(runtime)?;
+        let scope = space.scope(&permit)?;
+        let record = scope.resolve(reference)?;
         let object = record.identity();
         if self.staged_objects.contains_key(&object) {
             return Ok(Some(self.read_array_len(objects, object)?));
@@ -140,22 +134,15 @@ impl TransactionState {
         let version = self.current_object_version_for_granule(granule, objects)?;
         self.validate_active_read(granule, version)?;
         let context = self.active_visibility_read_context()?;
-        let (result, _) = read_selected_direct_request(
-            &space,
-            reference,
-            admission,
-            &context,
-            object,
-            ObjectRead::ArrayLen,
-        )?;
+        let (result, _) =
+            read_selected_direct_request(&scope, record, &context, object, ObjectRead::ArrayLen)?;
         Ok(Some(result.into_len()?))
     }
 }
 
-fn read_selected_direct_request(
-    space: &DirectAddressSpace,
-    reference: PersistentDirectRef,
-    admission: DirectSourceAdmission<'_>,
+fn read_selected_direct_request<'a>(
+    scope: &DirectUserReadScope<'a>,
+    initial: DirectUserRecord<'a>,
     context: &VisibilityReadContext,
     object: ObjectId,
     request: ObjectRead,
@@ -167,12 +154,12 @@ fn read_selected_direct_request(
         let _ = context;
         u64::MAX
     };
-    if let Some(record) = space.select_version(reference, snapshot, admission)? {
+    if let Some(record) = scope.select_version_from(initial, snapshot)? {
         ensure!(
             record.identity() == object,
             "direct version identity mismatch"
         );
-        return project_direct_chain_record(space, &record, admission, request);
+        return project_direct_chain_record(scope, &record, request);
     }
 
     // Offset MVCC retains RAM object history only for the volatile period
@@ -187,21 +174,20 @@ fn read_selected_direct_request(
 }
 
 fn project_direct_chain_record(
-    space: &DirectAddressSpace,
-    record: &PinnedPersistentRecord,
-    admission: DirectSourceAdmission<'_>,
+    scope: &DirectUserReadScope<'_>,
+    record: &DirectUserRecord<'_>,
     request: ObjectRead,
 ) -> Result<(ObjectReadResult, Option<ObjectValueAbi>)> {
     match record.read(request)? {
         DirectObjectReadResult::Value(value) => {
-            let (value, abi) = project_direct_chain_value(space, admission, value)?;
+            let (value, abi) = project_direct_chain_value(scope, value)?;
             Ok((ObjectReadResult::Value(value), abi))
         }
         DirectObjectReadResult::Len(len) => Ok((ObjectReadResult::Len(len), None)),
         DirectObjectReadResult::Payload(values) => {
             let mut payload = Vec::with_capacity(values.len());
             for value in values {
-                payload.push(project_direct_chain_value(space, admission, value)?.0);
+                payload.push(project_direct_chain_value(scope, value)?.0);
             }
             let payload = match record.kind() {
                 ObjectKind::Struct => ObjectPayload::Struct(payload),
@@ -214,8 +200,7 @@ fn project_direct_chain_record(
 }
 
 fn project_direct_chain_value(
-    space: &DirectAddressSpace,
-    admission: DirectSourceAdmission<'_>,
+    scope: &DirectUserReadScope<'_>,
     value: DirectObjectValue,
 ) -> Result<(ObjectValue, Option<ObjectValueAbi>)> {
     let (reference, identity) = match value {
@@ -231,7 +216,7 @@ fn project_direct_chain_value(
             // Validate and pin the stored physical child word. Its cached
             // logical identity certifies the header; it never locates a body
             // or replaces the raw ABI with a newer object-table address.
-            space.resolve_with_cached_identity(child, identity, admission)?;
+            scope.resolve_with_cached_identity(child, identity)?;
             (
                 ObjectValue::Ref(Some(identity)),
                 OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT,

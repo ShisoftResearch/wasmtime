@@ -2793,6 +2793,31 @@ pub(crate) use super::durable_log::{
     BlockKind as GcBlockKind, TxDataRecordHeader as GcDataRecordHeader,
     TxDataRecordRole as GcDataRecordRole,
 };
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) use super::durable_log::{
+    BlockMeta as DirectBlockMeta, DATA_CHUNK_MAGIC as DIRECT_DATA_CHUNK_MAGIC,
+    DataChunkHeader as DirectDataChunkHeader, RegionHeader as DirectRegionHeader,
+};
+
+/// The User adapter reads fresh published geometry without reconstructing a
+/// GC backend. Apply the native image's canonical fixed metadata layout too;
+/// capacity alone cannot authorize a caller-selected block table.
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) fn validate_direct_region_geometry(header: DirectRegionHeader) -> Result<()> {
+    let blocks = usize::try_from(header.num_blocks)?;
+    ensure!(
+        header.magic == REGION_MAGIC
+            && header.storage_incarnation.is_valid()
+            && header.block_size as usize == BLOCK_SIZE
+            && header.block_table_start_block == BLOCK_TABLE_START_BLOCK
+            && header.block_table_block_count == block_table_block_count(blocks)?
+            && header.metadata_descs_start_block == metadata_desc_start_block(blocks)?
+            && header.metadata_descs_block_count == METADATA_DESC_BLOCK_COUNT
+            && header.num_descs == 1,
+        "direct user region has noncanonical metadata geometry"
+    );
+    Ok(())
+}
 
 /// Owned read-only mapping for root pagination while the log is mutably borrowed.
 /// The caller retains quiescent admission; every read revalidates durable metadata.

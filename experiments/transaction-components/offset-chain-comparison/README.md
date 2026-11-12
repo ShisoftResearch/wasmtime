@@ -1,9 +1,10 @@
 # Common native table/offset transaction harness
 
 This standalone crate uses the same guest program and protocol for object-table
-and physical-offset addressing. The next comparison is shortened offsets,
-unshortened offsets, and object-table addressing; the historical eager-cascade
-comparison below is retained as earlier evidence. It uses public embedding APIs
+and physical-offset addressing. This comparison uses the already-shortened
+baseline at `025987b94eb02aeccfe15a88aff9ccd4fc9756cc`, an optimized offset read
+runtime, and object-table addressing. Earlier shortening/eager-cascade evidence
+is retained in its original snapshots and output directories. It uses public embedding APIs
 only, with no runtime patches, test hooks, or chain-specific counters in the
 harness. Revision comparisons apply to the complete revisions; changing the
 harness addressing feature selects the runtime's existing representation.
@@ -40,6 +41,26 @@ loops; the first alias check still runs when parents > 0. Zero repeat-reads
 disables repeated calls. Alias measurements are null/empty for zero parents.
 There are no warmup updates or additional measured commits.
 
+`--updates 0` is an explicit seeded-current-version control: seed creates the
+same graph with value 7, and no update export is called. All read, alias, reopen,
+full graph and GC oracles still run. `writes.commits`, native write count and
+total duration are zero, the write sample vector is empty, and p50/p95/max are
+null. Per-update report values are N/A. Setup still creates storage and commits
+the initial seed, and GC later writes its own records. Linux writeback accounting
+can include delayed setup effects; absence of update calls does not imply zero
+whole-process I/O.
+
+With zero updates the seeded child has one published version, so existing
+`repeat_child` measures a warm current-version fixed-field loop. The additive
+`reads.zero_history_repeat_child` and `reopened_reads.zero_history_repeat_child`
+fields bind that exact existing call's duration/checksum; they do not add a second
+call. They are null for nonzero histories, or when repeat reads are disabled.
+`fixture.read_case` is `seeded-single-version` for zero updates and
+`post-update-alias` otherwise. No latest offset is extracted or forced. A
+post-update read through the child pglobal can still carry an old physical word;
+the existing direct-child metric must not be relabelled as a newest-pointer read.
+The WAT, loop, field, padding and seed protocol remain identical across variants.
+
 `all` and `fresh` require an empty directory (created if absent). Neither
 overwrites or deletes storage. `all` performs creation, seed/read warmup,
 initial oracle, host-parent capture, timed writes, reads, full oracle, Store
@@ -74,16 +95,27 @@ harness tag; dependency feature unification must not silently turn a table build
 into an offset build. No payload history or address index is added to offset
 mode by this selection.
 
-For the unshortened offset control, use the same `offset` or `offset,mvcc` flags
-against pinned runtime `75394fa3c1`; for shortened offsets use those flags against
-the modeled, implemented and native-validated shortening revision. The harness
-does not enable or disable runtime shortening: the parent records the actual
-runtime revision and any runtime feature flags chosen by its implementation.
+For `baseline-offset`, use `offset` or `offset,mvcc` against pinned runtime
+`025987b94eb02aeccfe15a88aff9ccd4fc9756cc`. This baseline already includes
+shortening. The default reference root is the fresh sibling worktree
+`.worktrees/offset-read-fastpath-control-2026-11-12`; the parent creates it, and
+the builder overlays only this common harness. For `optimized-offset` use the
+same flags against the modeled and native-validated optimized runtime. The
+parent records both runtime revisions and any implementation feature flags.
 For the object-table control use `table` or `table,mvcc`, preferably against the
-same runtime revision as the shortened offset build. This control is the
+same runtime revision as the optimized offset build. This control is the
 object-table implementation, not the historical eager-cascade offset revision.
 Do not start performance work before the parent confirms the modeling and
 native validation gates have passed.
+
+The control package may already contain the tracked baseline harness. The
+builder replaces only its benchmark `Cargo.toml`, optional `build.rs`, `src/`,
+`fixtures/` and generated common `Cargo.lock`. Obsolete source/fixture files are
+removed so Cargo cannot discover an old `src/bin` target or stale build script.
+Other package files are retained. Runtime files outside this package are never
+overlaid. The existing `source_identity` runtime guards remain in force, and the
+complete common input inventory/hash mapping is checked in both packages before
+and after every variant build.
 
 Collector,
 Cranelift Speed optimization, retained bytecode, GC budgets and store paths
@@ -236,7 +268,25 @@ itself. `report.py --no-plots` produces verified tables without Matplotlib.
 The default report also produces PNG/SVG plots from the verified campaign.
 No synthetic measurements or hardcoded historical results are used in reports.
 
-The three labels are `unshortened-offset`, `shortened-offset`, and `object-table`.
+### Reproducible synthetic checks
+
+The verification source is kept in this package, not solely in a temporary path:
+
+```sh
+python3 -B test_contracts.py
+```
+
+It checks existing-control overlays, removal of stale build inputs, preservation
+of runtime/unrelated package files, exact common input hashes, and the six-artifact
+builder path using mocked process/tool operations. It also checks 48 synthetic
+native records covering both visibility modes, all three variants and histories
+0/1/8/64; empty write samples; paired ratios; input/output bindings; zero-history
+sample identity; report N/A handling; and tamper/missing-variant rejection.
+Plot arithmetic uses a graphics stub. No native executable, Cargo command,
+profiler or actual figure renderer is run. Synthetic data and mock artifacts are
+confined to temporary directories and removed after the checks.
+
+The three labels are `baseline-offset`, `optimized-offset`, and `object-table`.
 The analyzer checks the controller's variant contract and reuses its exact
 `validate_native` implementation. The current controller and archived `runner.py`
 must match the campaign runner hash. Build manifest, all six binaries, plan,
@@ -256,12 +306,27 @@ The analysis output schema is `offset-chain-three-way-analysis-v1`:
 | `pairwise_summary.csv` / `.json` | Median/min/max of paired ratios, plus positive-pair count and completeness |
 | `inputs.json` | Raw-input, runner, analyzer, build, runtime-source, common-driver and binary bindings; hashes of generated analysis files |
 
-Comparisons are shortened/unshortened, shortened/table, and unshortened/table.
+Comparisons are optimized/baseline, optimized/table, and baseline/table.
 Ratios retain explicit numerator and denominator labels. A ratio summary is
 available only when every expected matched pair has strictly positive values;
 zero, negative or missing counters do not become infinite or fabricated ratios.
 Absolute zero counters are preserved. Partial optional-counter coverage is
 counted rather than silently removed through a global metric intersection.
+
+The controller defaults to histories `0,1,8,64`; explicit `--workloads` accepts
+zero updates while retaining positive parent counts. Balanced three-variant
+order and both visibility profiles are unchanged. All six binaries share the
+same manifest, source, WAT and lockfile. The analyzer binds the zero-history
+repeat metric to its original child-read sample and requires no fabricated
+write samples or write quantiles in zero-update cases. Figures omit per-update
+bars for these rows and mark them N/A. The report separates the zero-history
+fixed-field direct-read control from the existing parent-alias measurements.
+
+Local `perf stat` permission was checked using `/usr/bin/true`, not a benchmark.
+Task-clock and user-mode cycles, instructions, branches and branch misses were
+available. The parent owns profiling after the model/native gates; no profiler
+is enabled in the primary measurement controller, and no benchmark was run by
+this worker.
 
 `REPORT.md` derives workload rows, repetitions, CPU pin, capacity and read counts
 from the verified plan. It includes write/read/reopen/GC durations and optional

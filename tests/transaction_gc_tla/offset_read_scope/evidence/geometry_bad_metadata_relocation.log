@@ -1,0 +1,94 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 97 and seed 2307153333041511203 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 1926514] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-fastpath-2026-11-12/tests/transaction_gc_tla/offset_read_scope/Geometry.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Geometry
+Starting... (2026-11-12 16:16:48)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 16:16:48.
+Error: Invariant MetadataBaseFixed is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ phase |-> "idle",
+  scopes |-> 0,
+  user |-> FALSE,
+  lease |-> FALSE,
+  bytes |-> FALSE,
+  backend |-> 1,
+  runtime |-> 1,
+  owner |-> 1,
+  incarnation |-> 1,
+  mapped |-> <<<<2, 2>>, <<2, 2>>>>,
+  published |-> <<<<2, 2>>, <<2, 2>>>>,
+  metadataBase |-> <<<<1, 1>>, <<1, 1>>>>,
+  mapEpoch |-> <<<<1, 1>>, <<1, 1>>>>,
+  cachedBackend |-> 0,
+  cachedRuntime |-> 0,
+  cachedOwner |-> 0,
+  cachedIncarnation |-> 0,
+  descriptorBackend |-> 0,
+  descriptorRuntime |-> 0,
+  requestedBackend |-> 0,
+  requestedRuntime |-> 0,
+  limits |-> <<0, 0>>,
+  bases |-> <<0, 0>>,
+  sampledMaps |-> <<0, 0>>,
+  region |-> 1,
+  start |-> 0,
+  end |-> 1,
+  kind |-> "prefix",
+  usedMap |-> 0,
+  lockBackend |-> 0,
+  decisions |-> <<>>,
+  backendReplaced |-> FALSE,
+  runtimeReplaced |-> FALSE,
+  relocationAttempted |-> FALSE,
+  relocationRejected |-> FALSE ]
+
+State 2: <AttemptRelocation line 117, col 22 to line 120, col 101 of module Geometry>
+s = [ phase |-> "idle",
+  scopes |-> 0,
+  user |-> FALSE,
+  lease |-> FALSE,
+  bytes |-> FALSE,
+  backend |-> 1,
+  runtime |-> 1,
+  owner |-> 1,
+  incarnation |-> 1,
+  mapped |-> <<<<2, 2>>, <<2, 2>>>>,
+  published |-> <<<<2, 2>>, <<2, 2>>>>,
+  metadataBase |-> <<<<1, 2>>, <<1, 1>>>>,
+  mapEpoch |-> <<<<1, 1>>, <<1, 1>>>>,
+  cachedBackend |-> 0,
+  cachedRuntime |-> 0,
+  cachedOwner |-> 0,
+  cachedIncarnation |-> 0,
+  descriptorBackend |-> 0,
+  descriptorRuntime |-> 0,
+  requestedBackend |-> 0,
+  requestedRuntime |-> 0,
+  limits |-> <<0, 0>>,
+  bases |-> <<0, 0>>,
+  sampledMaps |-> <<0, 0>>,
+  region |-> 1,
+  start |-> 0,
+  end |-> 1,
+  kind |-> "prefix",
+  usedMap |-> 0,
+  lockBackend |-> 0,
+  decisions |-> <<>>,
+  backendReplaced |-> FALSE,
+  runtimeReplaced |-> FALSE,
+  relocationAttempted |-> TRUE,
+  relocationRejected |-> FALSE ]
+
+3 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+Finished in 00s at (2026-11-12 16:16:48)
