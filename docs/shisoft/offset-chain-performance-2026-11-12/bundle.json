@@ -1,0 +1,21 @@
+{
+  "files": {
+    "README.md": "c5d97adb340a050f716798c57587b824c4c4da38d31742f3b5ce483d789b85b8",
+    "REPORT.md": "ce7bec3b53e9fcbe78f793e392ad25126dcaa76bbe940fb148ecae7af72bc6ba",
+    "comparison.png": "4a0f2b7a4c9334a1ece6f107c0fb2cfcf0755a69a220184aae011f0a824289d8",
+    "comparison.svg": "639bbc102c19c669fe8c57ee3b91497ae5aa9797a605a2341256ea2f6ba97dd1",
+    "evidence-index.json": "0a2851ced6be393ae5807df11e89cfb93dfc3cd70d0b0dd168a175fe3fa4d840",
+    "headline.json": "19688f6d733f2fde157fb08eb2cc752c779bd935c4a7816d78e04a0ba4c0258b",
+    "inputs.json": "bc052a85f1b4f94612610f80d018020c0b3f10d4624c328dbd613347ba66ff83",
+    "native-evidence.tar.gz": "5ba615cdadc72ba392de1f6c0419dba533a19bc9c75f967aefe5899c1ebd8c37",
+    "pairs.csv": "66733411ae79ddb8ac5006df0f7f499ce7bfa7a795ade5252ee31ec4ce38fca3",
+    "plot-environment.txt": "0c008fa401973b3947d0dcd208832189d9c3903cbc38fad524f507507c69065f",
+    "summary.csv": "ca95e7eb6856900cdf077cc24af6af2c5b34a9ab58ae9bccec84953e3853ed2d",
+    "summary.json": "5ebab2f37c89f48a1dcedd1bcb9404fa67d206f3399b94849d85045996991d49",
+    "verification.json": "59c449b555290291a9fb380704de657c956b70f213b9fbbe8c063c8acd92a508"
+  },
+  "generator_sha256": "87c1c50e132106895f6f9d21ec664623853492d9a9c8251a60d6791b7c3d1f99",
+  "analyzer_sha256": "c68c571a30c2fede131bf9167a4e57da67a680eb3ff1c87f5065963b1114f3a3",
+  "selected_native_runner_sha256": "c77f0d84b93d48f1be27d87548db8a32861feaeb15f2950818220391b9a88b5d",
+  "status": "all-144-selected-native-observations-verified"
+}

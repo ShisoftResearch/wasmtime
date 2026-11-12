@@ -160,6 +160,7 @@ def generate(campaign, output):
 def plot(output, results):
     import matplotlib
     matplotlib.use('Agg')
+    matplotlib.rcParams['svg.hashsalt'] = 'offset-chain-comparison-v1'
     import matplotlib.pyplot as plt
     from matplotlib.ticker import ScalarFormatter
     fig, axes = plt.subplots(2, 2, figsize=(12, 7), constrained_layout=True)
@@ -185,7 +186,9 @@ def plot(output, results):
             ax.grid(axis='y', alpha=.2)
     fig.suptitle('Direct offsets: write savings and read overhead\nLocal NVMe, six paired trials per workload', fontsize=14)
     fig.savefig(output / 'comparison.png', dpi=180)
-    fig.savefig(output / 'comparison.svg')
+    svg = output / 'comparison.svg'
+    fig.savefig(svg, metadata={'Date': None})
+    svg.write_text('\n'.join(line.rstrip() for line in svg.read_text().splitlines()) + '\n')
     plt.close(fig)
 
 
