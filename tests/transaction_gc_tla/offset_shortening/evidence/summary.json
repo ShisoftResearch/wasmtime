@@ -1,0 +1,894 @@
+{
+  "passed": true,
+  "runner_exit_codes": [
+    0,
+    0
+  ],
+  "sources_unchanged": true,
+  "source_sha256": {
+    "CertificateLifecycle.tla": "9bff0616879ebf2242977774b1d51406bb5ce367a9b2518d6f3ad0cb6015885f",
+    "LeaseEpoch.tla": "1ce3d2c5bd444351f11007f0d8991d342e13b41169251497253ed838ebf7798a",
+    "OffsetShortening.tla": "0157c586b293c03c1240b090366e33d0b9e938fac50931218832740530251285",
+    "README.md": "e8b6b01d4239e270b454f48c9cfb5496df6ade896f0c0d287b3c797d71e14036",
+    "bad_backward_cycle.cfg": "aa1d62c593fc437cf241798f66ab92212186210a6bca592a09af71965001d41e",
+    "bad_drop_old_predecessor.cfg": "d2dbc25a43b610580abdd1c90238b110bfddffb8fea14235eca4caf6cd882e6c",
+    "bad_foreign_component.cfg": "db09f0981fe8d55cd7a30a76a1b76a5ea3245977ef8da66fd3e4f4deec9e55e7",
+    "bad_null_overwrite.cfg": "ab61e944bfc4e83c3abd682b7999732429cecce3fb7d51cc415b5dac51b82259",
+    "bad_reuse_E.cfg": "e7772288db13601e2de24c4dd47e67fc48cd03fbe4fbb4c7dc590a29728d19ad",
+    "bad_reuse_active_hop.cfg": "1b42265b06ac8853e664f5522d3dc10a0a8cc81d576cc9014b8dd6dd95f784f2",
+    "bad_trust_saved_cells.cfg": "43c6a55bf52a2593f4974954f156a180f0802310ed3a745ed5349daecdbf6e67",
+    "check.py": "6292a02976a22cee7aa883f08bd6a1249db68d8384929cbf3a61c0427b055331",
+    "check_refinements.py": "f3dd40eab831559cb22957e64c7cee888d41c36eb4d27ef676403ced8ea97906",
+    "epoch_bad_drop_suffix.cfg": "c3a427d5bb5e602f9622190798a6bafbcac03640f6320d190f0946ebd639e638",
+    "epoch_bad_stale_write.cfg": "f307ce95e83dee06b9e4eb74450622d2dc26654f6b842217301a09e9bf3bcdcf",
+    "epoch_bad_while_leased.cfg": "ecfc9cbefc297c3f1cab6f99befa7502ad719b092a8d94d04a1ed29198b89a64",
+    "epoch_safe_backward.cfg": "13b561aa81998bcc8c0f15228996ded7299c2be475a0922f49bcadabdb923f3a",
+    "epoch_safe_forward.cfg": "c82682293564de73593b362904fe2bd5b2290628e2e76e4bb9ebdc97f1b48cb6",
+    "lease_bad_backward_rank.cfg": "8a0447ac91eea167899efec8e28408e320847900df46dae88f7b47fcfe39c507",
+    "lease_bad_early_release.cfg": "1c52e78606ebef10ab1f296d0bc5f75472d8479979b50374c17784b4c43e50ca",
+    "lease_bad_omit_target.cfg": "aa22384f1eb1acf16eb92b6771e22053d53abfe1f67463f71c38947aa91cc555",
+    "lease_bad_release_anchor.cfg": "e8d3e656eeb5164f6aba8ab3b7a14d5fb0642bd233a3974c5828932efc9f5cef",
+    "lease_bad_release_tail.cfg": "cdbcdd1af6a7d5ca4ab5ac5a127e90a0b4923a9ee708b6fe7ed2ef5a39aa1565",
+    "lease_bad_reuse_held.cfg": "1b115ecbcd2303c5cfa7442b817c43910ff7570ef697fc08187c4fb5cf6f8ea9",
+    "lease_bad_skip_generation.cfg": "2c415ee811aee697c5cff0eb5a03bc7e0d9aa6b6462a28b61d5c9aac497ebdc6",
+    "lease_safe_backward.cfg": "03b0b27ffbdab2df31ffc8e0eea011faaca542276622dda086c52c601379ef53",
+    "lease_safe_forward.cfg": "8973e5b0c0240542296d068cc040af357403bda22424a9e112da11647d6f9207",
+    "lease_witness_backward.cfg": "7b511305c24f5daf8ceefd46eb6f17c75d6466fb899f9deabe6c33743824c2fc",
+    "lease_witness_forward_cas.cfg": "4194601c46bd0078c05cc4345e4e31ee1a0b0475f41949f7c85cd7aa8481fe2d",
+    "lease_witness_generation_reject.cfg": "09647d59610efd3d34f1b79d0980852b41154382bbe138afaddcfdfaccf8e398",
+    "lease_witness_normal_reuse.cfg": "ccc3c9c4b7d1c803267f1afa0770f3f8811303091ef4f48cbe09caa800b2fdce",
+    "lease_witness_reject_backward.cfg": "3c5e0771996d4d2f21e0c2ec7f0b2c19818e3b4602510a5cc2a290b1b1c5e4dc",
+    "lease_witness_reject_stale.cfg": "c2e99dfbb8103db669ba7ce0b9b77703522789e8766cc7ee1578bdb9cd330b68",
+    "lease_witness_replacement_suffix.cfg": "6fc18d0c8999fd8300c4ebc298274a57c2619976ab43be5092d885aa5ed3527e",
+    "lease_witness_target_before_release.cfg": "7c4a3033cacfa0998bc09290e3a9b070a1761c7049562445e4b2873fc68511a9",
+    "life_bad_edge_before_proof.cfg": "4860038e0d5619660a19e77c061a4f0c92fa86a1b1111065ef946a6f6d8aad1a",
+    "life_bad_omit_disconnected.cfg": "d3340c394d22dc282c1b311d733d11df836c0b9375171e5c6bb866e70fbb9fbf",
+    "life_bad_omit_sibling.cfg": "959b20d01b358975d416844ec56797dc3f0d7ede2f789a8a264abff6cea69955",
+    "life_bad_release_partial.cfg": "9c0d54e761ede1219497e7871769a42a0477934c9ee066432a593784957bdb39",
+    "life_safe.cfg": "098e8ea768a475fbf34ddb16d696a7982e6274780289021b651ba00189a0d105",
+    "life_safe_recovery.cfg": "7a9064621602afcef92ba0ff9d1861fa5ee776d4bcc23d8268299bd574a102ef",
+    "life_safe_reject_disconnected.cfg": "f90fa505e66c71ee9ce9f7e39dddb8a6489f1f9ea75283d633871f155e73af34",
+    "life_safe_reject_sibling.cfg": "4a3986571b1114e8f8ec617cdd78ec73f7a2c79f557408e39a38085fc0e2dcfd",
+    "life_witness_both_installed.cfg": "d93c98f5d2eaa6c9e3f2f1a8865e1a2efd7778c5adaca3671ead271c07e6b116",
+    "life_witness_provisional_unlinked.cfg": "6773b4ffaaf37dad0214eda782f55cccd09bc3cee6182b3b69567493b385292a",
+    "life_witness_quarantine_partial.cfg": "14d49a54e6759a1fed97ca48485ed2e928c1e5786b2d5d4817f11951cf96d135",
+    "life_witness_recover_partial.cfg": "847371cf16ca86ca45120e0abf81f2b39862956dcd87b62a86d5d836a3e5e92f",
+    "life_witness_recover_registered.cfg": "e3c304d206b09758b833efb4c511ca095c0696f1588b58ae16dde57b9b948055",
+    "life_witness_reject_disconnected.cfg": "acbcd9ea2d83da48a444d9c8ffbb33453221ce6594cf6a7b6878dc485308d66f",
+    "life_witness_reject_sibling.cfg": "1dd19663bf03ca7ca4d21adc22b27d3a150e461542d71c1ae4687fab2aba1dd6",
+    "life_witness_reject_stale_observation.cfg": "31dde73ab30ac93b96ef324c96ebfde333988fdf226217252e216960a1ffc2cd",
+    "life_witness_same_observed_tail.cfg": "11d19bf3b55435614e89ffd328b90853f02cd539dc488afa5e7b6b9ba69b5da3",
+    "run_all.py": "a2d47bcca6ba4841564e2105ec03705e4bf9eb9c065ea79d611c930bd1d9aa66",
+    "safe_E_view.cfg": "c18a8adfdf2e6b6d6516e12fc4eabeb9c835f2ba01795a34997e42654d6fbc1a",
+    "safe_core.cfg": "bcda49a0e4433d3ca1dfa9d6eb3c384f13a7ef0ba97b8c6c8d3f519d5beb5beb",
+    "safe_metadata_inputs.cfg": "93e1efc60210f9398d6b6e3c6731c5fdf6a7981f6914211cccf88f8a9760e191",
+    "safe_recovery_canonical.cfg": "44b08154831fb9b66da622f129c2656453e15e861f93b4b403e3f2f8d1305e7b",
+    "safe_recovery_compressed.cfg": "9a96393f24eb2fe41ebbfc9e3b912d6890ee54f02c571282026d8174692b08e3",
+    "safe_snapshot_new.cfg": "cc4e79a52fe56973cef4f7d162b5f2b7e61a0cfeaa37d66b74559aa94837efce",
+    "safe_snapshot_old.cfg": "2ab616f1e0189f46faef524786fb2c418ec1840003334bdca7a2f50110cfcf93",
+    "witness_E_after_gc.cfg": "8722ad178e5b27319d7267880c922ed09046e4d525c68e13436f2ad97c4ab60e",
+    "witness_abort_skip.cfg": "0390d0c88b7f47e4fd1eccadc49250470464d6747fdf00cb32e62bb26c92071a",
+    "witness_append_race.cfg": "76f090941f34dc5903ed67a3ea667efc41853d1ae8fccf680fe0dddaa4943d09",
+    "witness_gc.cfg": "7e5ef933567d08679793d74392bd42d1887692ac17f3aa9e99cbb8b76b414e7d",
+    "witness_new_read.cfg": "3389cfaf5bd9242a8415f332821738eecc715d2bb749482fe3363e591aea55d4",
+    "witness_old_read.cfg": "a7d927be6816b7289bd35d3c707584ffdb94937afa5291b8629d574a04951f77",
+    "witness_pending_skip.cfg": "785f1d3ee4844fc32e90c7ce415910b8adb5baee083f99a8ca32365a01edb152",
+    "witness_recovery.cfg": "bf3cf4a0e17d5bec4ddc7aa1123e0c6059da8696ee96ddf54d0cb0e1a70b4a5d",
+    "witness_reject_backward.cfg": "d325eeb6fc279ce835ae6c39dc0afbfe6ad75bae2bfe0441f5544f0e6138a0d3",
+    "witness_reject_fork.cfg": "67eaeb3e0b7523168ee70859aa4a151b9a2e6c93d11acce11f67ad7c69597b97",
+    "witness_repeat.cfg": "6ee5d29cd151e42bfa99a341def9da9fbbc83612ca6ddcad94cc25b54188e608"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "results": [
+    {
+      "case": "safe_core",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 20386,
+        "distinct": 7183,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_snapshot_old",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 241995,
+        "distinct": 76077,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_snapshot_new",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 236179,
+        "distinct": 77086,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_recovery_canonical",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 7765,
+        "distinct": 3905,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_recovery_compressed",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 7691,
+        "distinct": 3865,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_metadata_inputs",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 320,
+        "distinct": 119,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_E_view",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 431,
+        "distinct": 185,
+        "queued": 0
+      }
+    },
+    {
+      "case": "bad_foreign_component",
+      "expected_invariant": "CacheRoutes",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 6,
+        "distinct": 6,
+        "queued": 1
+      }
+    },
+    {
+      "case": "bad_backward_cycle",
+      "expected_invariant": "CacheRoutes",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 7,
+        "distinct": 7,
+        "queued": 2
+      }
+    },
+    {
+      "case": "bad_null_overwrite",
+      "expected_invariant": "TailNotLost",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 153,
+        "distinct": 87,
+        "queued": 41
+      }
+    },
+    {
+      "case": "bad_drop_old_predecessor",
+      "expected_invariant": "SnapshotExact",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 2696,
+        "distinct": 1261,
+        "queued": 542
+      }
+    },
+    {
+      "case": "bad_trust_saved_cells",
+      "expected_invariant": "CacheRoutes",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 58,
+        "distinct": 44,
+        "queued": 20
+      }
+    },
+    {
+      "case": "bad_reuse_E",
+      "expected_invariant": "EProtected",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 14,
+        "distinct": 12,
+        "queued": 4
+      }
+    },
+    {
+      "case": "bad_reuse_active_hop",
+      "expected_invariant": "HopProtected",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 182,
+        "distinct": 114,
+        "queued": 57
+      }
+    },
+    {
+      "case": "witness_old_read",
+      "expected_invariant": "NoOldReadWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 9983,
+        "distinct": 3731,
+        "queued": 1350
+      }
+    },
+    {
+      "case": "witness_new_read",
+      "expected_invariant": "NoNewReadWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 35522,
+        "distinct": 12387,
+        "queued": 2756
+      }
+    },
+    {
+      "case": "witness_repeat",
+      "expected_invariant": "NoRepeatWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 3482,
+        "distinct": 1377,
+        "queued": 357
+      }
+    },
+    {
+      "case": "witness_append_race",
+      "expected_invariant": "NoRaceWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 39,
+        "distinct": 28,
+        "queued": 12
+      }
+    },
+    {
+      "case": "witness_abort_skip",
+      "expected_invariant": "NoAbortSkipWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 574,
+        "distinct": 297,
+        "queued": 101
+      }
+    },
+    {
+      "case": "witness_pending_skip",
+      "expected_invariant": "NoPendingSkipWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 354,
+        "distinct": 199,
+        "queued": 79
+      }
+    },
+    {
+      "case": "witness_gc",
+      "expected_invariant": "NoGCWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 58,
+        "distinct": 44,
+        "queued": 14
+      }
+    },
+    {
+      "case": "witness_recovery",
+      "expected_invariant": "NoRecoveryWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 58,
+        "distinct": 44,
+        "queued": 20
+      }
+    },
+    {
+      "case": "witness_reject_fork",
+      "expected_invariant": "NoRejectedForkWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 6,
+        "distinct": 6,
+        "queued": 1
+      }
+    },
+    {
+      "case": "witness_reject_backward",
+      "expected_invariant": "NoRejectedBackWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 7,
+        "distinct": 7,
+        "queued": 2
+      }
+    },
+    {
+      "case": "witness_E_after_gc",
+      "expected_invariant": "NoEAfterGCWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 11,
+        "distinct": 10,
+        "queued": 3
+      }
+    },
+    {
+      "case": "life_safe",
+      "module": "CertificateLifecycle",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 860,
+        "distinct": 559,
+        "queued": 0
+      }
+    },
+    {
+      "case": "life_safe_recovery",
+      "module": "CertificateLifecycle",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 7605,
+        "distinct": 5441,
+        "queued": 0
+      }
+    },
+    {
+      "case": "life_safe_reject_sibling",
+      "module": "CertificateLifecycle",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 5,
+        "distinct": 5,
+        "queued": 0
+      }
+    },
+    {
+      "case": "life_safe_reject_disconnected",
+      "module": "CertificateLifecycle",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 5,
+        "distinct": 5,
+        "queued": 0
+      }
+    },
+    {
+      "case": "life_bad_release_partial",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "GateHandoffOnlyLinked",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 39,
+        "distinct": 29,
+        "queued": 9
+      }
+    },
+    {
+      "case": "life_bad_edge_before_proof",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "EdgeBeforeProofForbidden",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 39,
+        "distinct": 29,
+        "queued": 9
+      }
+    },
+    {
+      "case": "life_bad_omit_sibling",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "ProofCoversAuthoritative",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 5,
+        "distinct": 5,
+        "queued": 0
+      }
+    },
+    {
+      "case": "life_bad_omit_disconnected",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "ProofCoversAuthoritative",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 5,
+        "distinct": 5,
+        "queued": 0
+      }
+    },
+    {
+      "case": "life_witness_same_observed_tail",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "NoSharedObservedWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 44,
+        "distinct": 32,
+        "queued": 9
+      }
+    },
+    {
+      "case": "life_witness_reject_stale_observation",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "NoStaleRejectWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 300,
+        "distinct": 207,
+        "queued": 32
+      }
+    },
+    {
+      "case": "life_witness_provisional_unlinked",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "NoProvisionalWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 37,
+        "distinct": 27,
+        "queued": 7
+      }
+    },
+    {
+      "case": "life_witness_both_installed",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "NoInstalledWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 457,
+        "distinct": 304,
+        "queued": 23
+      }
+    },
+    {
+      "case": "life_witness_quarantine_partial",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "NoQuarantineWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 38,
+        "distinct": 28,
+        "queued": 8
+      }
+    },
+    {
+      "case": "life_witness_recover_partial",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "NoRecoveredPartialWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 621,
+        "distinct": 474,
+        "queued": 153
+      }
+    },
+    {
+      "case": "life_witness_recover_registered",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "NoRecoveredRegisteredWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1161,
+        "distinct": 884,
+        "queued": 235
+      }
+    },
+    {
+      "case": "life_witness_reject_sibling",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "NoRejectedTopologyWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 5,
+        "distinct": 5,
+        "queued": 0
+      }
+    },
+    {
+      "case": "life_witness_reject_disconnected",
+      "module": "CertificateLifecycle",
+      "expected_invariant": "NoRejectedTopologyWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 5,
+        "distinct": 5,
+        "queued": 0
+      }
+    },
+    {
+      "case": "lease_safe_forward",
+      "module": "LeaseEpoch",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 278,
+        "distinct": 145,
+        "queued": 0
+      }
+    },
+    {
+      "case": "lease_safe_backward",
+      "module": "LeaseEpoch",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 490,
+        "distinct": 197,
+        "queued": 0
+      }
+    },
+    {
+      "case": "epoch_safe_forward",
+      "module": "LeaseEpoch",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 420,
+        "distinct": 257,
+        "queued": 0
+      }
+    },
+    {
+      "case": "epoch_safe_backward",
+      "module": "LeaseEpoch",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 826,
+        "distinct": 385,
+        "queued": 0
+      }
+    },
+    {
+      "case": "lease_bad_omit_target",
+      "module": "LeaseEpoch",
+      "expected_invariant": "TargetBeforeOldRelease",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 18,
+        "distinct": 15,
+        "queued": 4
+      }
+    },
+    {
+      "case": "lease_bad_early_release",
+      "module": "LeaseEpoch",
+      "expected_invariant": "OldHeldUntilTarget",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 87,
+        "distinct": 54,
+        "queued": 12
+      }
+    },
+    {
+      "case": "lease_bad_skip_generation",
+      "module": "LeaseEpoch",
+      "expected_invariant": "HeldAlive",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 71,
+        "distinct": 35,
+        "queued": 9
+      }
+    },
+    {
+      "case": "epoch_bad_while_leased",
+      "module": "LeaseEpoch",
+      "expected_invariant": "LeaseEpochProtected",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 14,
+        "distinct": 13,
+        "queued": 5
+      }
+    },
+    {
+      "case": "lease_bad_reuse_held",
+      "module": "LeaseEpoch",
+      "expected_invariant": "HeldAlive",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 67,
+        "distinct": 34,
+        "queued": 10
+      }
+    },
+    {
+      "case": "lease_bad_release_anchor",
+      "module": "LeaseEpoch",
+      "expected_invariant": "AnchorRetained",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 115,
+        "distinct": 70,
+        "queued": 12
+      }
+    },
+    {
+      "case": "lease_bad_release_tail",
+      "module": "LeaseEpoch",
+      "expected_invariant": "TailRetained",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 115,
+        "distinct": 70,
+        "queued": 12
+      }
+    },
+    {
+      "case": "lease_bad_backward_rank",
+      "module": "LeaseEpoch",
+      "expected_invariant": "AcceptedWritesCurrent",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 10,
+        "distinct": 10,
+        "queued": 3
+      }
+    },
+    {
+      "case": "epoch_bad_stale_write",
+      "module": "LeaseEpoch",
+      "expected_invariant": "AcceptedWritesCurrent",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 296,
+        "distinct": 186,
+        "queued": 14
+      }
+    },
+    {
+      "case": "epoch_bad_drop_suffix",
+      "module": "LeaseEpoch",
+      "expected_invariant": "SuffixProofPreserved",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 60,
+        "distinct": 45,
+        "queued": 9
+      }
+    },
+    {
+      "case": "lease_witness_forward_cas",
+      "module": "LeaseEpoch",
+      "expected_invariant": "NoForwardCASWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 131,
+        "distinct": 77,
+        "queued": 9
+      }
+    },
+    {
+      "case": "lease_witness_backward",
+      "module": "LeaseEpoch",
+      "expected_invariant": "NoBackwardWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 360,
+        "distinct": 151,
+        "queued": 8
+      }
+    },
+    {
+      "case": "lease_witness_target_before_release",
+      "module": "LeaseEpoch",
+      "expected_invariant": "NoAcquireBeforeReleaseWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 84,
+        "distinct": 51,
+        "queued": 9
+      }
+    },
+    {
+      "case": "lease_witness_normal_reuse",
+      "module": "LeaseEpoch",
+      "expected_invariant": "NoNormalReuseWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 9,
+        "distinct": 9,
+        "queued": 2
+      }
+    },
+    {
+      "case": "lease_witness_generation_reject",
+      "module": "LeaseEpoch",
+      "expected_invariant": "NoGenerationRejectWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 53,
+        "distinct": 35,
+        "queued": 9
+      }
+    },
+    {
+      "case": "lease_witness_replacement_suffix",
+      "module": "LeaseEpoch",
+      "expected_invariant": "NoEpochReplacementWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 60,
+        "distinct": 45,
+        "queued": 9
+      }
+    },
+    {
+      "case": "lease_witness_reject_stale",
+      "module": "LeaseEpoch",
+      "expected_invariant": "NoStaleRejectedWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 295,
+        "distinct": 185,
+        "queued": 13
+      }
+    },
+    {
+      "case": "lease_witness_reject_backward",
+      "module": "LeaseEpoch",
+      "expected_invariant": "NoBadBackwardRejectedWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 10,
+        "distinct": 10,
+        "queued": 3
+      }
+    }
+  ],
+  "log_sha256": {
+    "bad_backward_cycle.log": "cc4e45263fdadbbc474a8c503a39648cb7ae71e5ce262444fd9f355d6f52d613",
+    "bad_drop_old_predecessor.log": "0ae9ad3e7328b398d1256688e81fcfe6a0505374148c0347fc12ab135897a809",
+    "bad_foreign_component.log": "a0753071e57af5e1b2588ac3e5d335e910681ba703294b13d2bfd0b853b19044",
+    "bad_null_overwrite.log": "7ff5a447253ab3cc40fe7e79f6113ef4019ce24590dd4d9c1a7c5b7bfb33bc93",
+    "bad_reuse_E.log": "64df788c06d918eb18f1f395fc4a724652a29c827c8edd7db38920747c3f4b22",
+    "bad_reuse_active_hop.log": "e6ad95bd479f0642e4513916c1c3fa31c275ae43b7ac591ed610395ee24af92d",
+    "bad_trust_saved_cells.log": "cdaed92e09a2d48379aeab6a61a738015f16bae520382c641368141e76c34c0c",
+    "epoch_bad_drop_suffix.log": "704c109fb3ec3de75844800387c3e1b6fac2f369bd0e4b320e6ccab4a314bc44",
+    "epoch_bad_stale_write.log": "b5ab4905918eadb1e047031645b764a1512160fd2f500fe8cf39c0e50cd668fb",
+    "epoch_bad_while_leased.log": "d67e6d8c5c17ae1475363fb8817afcc97965e625a85b0352cd9eb6da4a58ed78",
+    "epoch_safe_backward.log": "d1aca5d6b5f26d502f676761cc771c9d071d3a496bdb99c74ad644fc229b57ef",
+    "epoch_safe_forward.log": "e48d26b5bb6102d7c58b1e23e8f5848cedae468fc1e0a4b12da39e588d3449b7",
+    "lease_bad_backward_rank.log": "7f012387fd9aba54557561653fe9075041c59e1e3c83cdbbfd4031a60164a49e",
+    "lease_bad_early_release.log": "6c498974c10c32caf521b87dc5b70986565247a358d2a4be957ae27a3a2c2c96",
+    "lease_bad_omit_target.log": "9cbc3c942516d56e8b589b51f0ca2d788ffd614e1357c2d4b823672f2059a0b3",
+    "lease_bad_release_anchor.log": "c35aab8a2b9c6990f7d851c7efcc8e4138302777cb6ed1b1d6d635fc73462626",
+    "lease_bad_release_tail.log": "67241a68dbdc87491b51d285d3e61ff6dbd3063639f20063c9da4bbea69a45e6",
+    "lease_bad_reuse_held.log": "c72195aa323f1b7fad3fce40cc38ab0e53b0bddc3136c4a051f35688d7d8bf3c",
+    "lease_bad_skip_generation.log": "47159d83b085f68d3983524f294b0bc85e9765a5cabfa43a476a462973e3fb69",
+    "lease_safe_backward.log": "83474733b517fe7a90dd1f957a94ac8acafbe0ca72e36b813f57ebc4b1399a65",
+    "lease_safe_forward.log": "20050cb48d64430eb6e56f07464b17c7145e40403254ad1ac42d927716cb9d1d",
+    "lease_witness_backward.log": "5503c14f2e13cc53e8775319446b506d27b839ca120ad3cc5e64d13ff4f75558",
+    "lease_witness_forward_cas.log": "8d6de4779b29fcda739dc6f2c196f5c58fc5731c99bcc404d70fa3752d8ad526",
+    "lease_witness_generation_reject.log": "96dcb194d78b61c871bffbc628d32993dc6a6c1c82b42802265a967e210ecbba",
+    "lease_witness_normal_reuse.log": "2057236528ee6b185d80e76d86e437eb881b1a9498ac7dfbe04eaea110f1acce",
+    "lease_witness_reject_backward.log": "8d6b17f74e52304e301e93ad17451b730ded63daa4fef9b43992d023bde3bfd0",
+    "lease_witness_reject_stale.log": "2e9eb950ca8fbf9929bf021c2bb398421a683ea9136841a76e0344dd96c9a715",
+    "lease_witness_replacement_suffix.log": "09e3e0c0fc452989f23c54324fc661238aa661184d78aee3f98ff18a48237faa",
+    "lease_witness_target_before_release.log": "c718881736ebc97dcf73d4604ba56cd3c4c148b9d004611be6c610d689eeaca6",
+    "life_bad_edge_before_proof.log": "c3e33c3b042e18620781bf5348f577568cd98210f06e4effb3a4db31674a0d3f",
+    "life_bad_omit_disconnected.log": "4b3670d4b98df424d45f57cd760729236bfc7f8847d999e0d64279969dbc95e7",
+    "life_bad_omit_sibling.log": "ddac48079b4aaa7434c9055f3f3557fcfeb6a063dc34ad55ac66a29845a0e995",
+    "life_bad_release_partial.log": "fa9badf8cd5946b5d55f76d3e8785e3a741ef1deb29fa49e938556cc93860194",
+    "life_safe.log": "dfb3a44fa8b546edc1e2b484d5ddeabec01e7a29101c9cc9bc5ab58ccb1ff01d",
+    "life_safe_recovery.log": "893a72d85f41de73cc1b2ec3f99f7070c6625a6a0e5ab3c344dadddc77c0e2c0",
+    "life_safe_reject_disconnected.log": "179a08040b7f84c4d97843cebc427fce84c23057030590e79834b0cca0487b1e",
+    "life_safe_reject_sibling.log": "c273f1b5f37da39f421f6e69aa194dbeedd27f36a2c3ca9c68240b87391de0bd",
+    "life_witness_both_installed.log": "54afdeafe445c0f1dde0f2d49804fd823b51bfebb941493f92880bd19b7f8581",
+    "life_witness_provisional_unlinked.log": "f4d303e6a0719e1aade6cbf66229d686034adb8b648a193d55a14321f87e07f3",
+    "life_witness_quarantine_partial.log": "f8595f435152b8fe597f9f312a6ebcd0ac65ed13244dbb4f68bf8b8faee6d518",
+    "life_witness_recover_partial.log": "a37db06c49be082a6146b159ce994b9f60566a2326c06804719050e849200960",
+    "life_witness_recover_registered.log": "20610d09308b881be7a3525441a01f5790f985671d11a6ff3a3ae21131de65b6",
+    "life_witness_reject_disconnected.log": "5d45df1859858395e4bc20735e32a3c614adfd12c15bb68846b0a2259c88d558",
+    "life_witness_reject_sibling.log": "39e028e71fdb4a9e4ba63795e40b00f98f631167ee96fb05cdfbf6066a39cf66",
+    "life_witness_reject_stale_observation.log": "328f968e5bbda1f5160eeb7126aebe6b33d77d7f30b51223b70dbd786dee2cec",
+    "life_witness_same_observed_tail.log": "f70d81ebb34e3785164dfe0c735f6fe35540d214b02cf7be029e16d3c598ecc4",
+    "safe_E_view.log": "7afd9b58a052c59c713bc8cbaf912976849f6984de726ca6d119d418eb501304",
+    "safe_core.log": "9a3469626af38a608be0105270ac0a8e76431ae62f5d58fe4bb0c2189d68cb1a",
+    "safe_metadata_inputs.log": "2f113c8b74e1e548f4a78c8b2eec6ab6bd261fb29536ea3fdb407a2fbdc31ba4",
+    "safe_recovery_canonical.log": "464fe47e1af5da8f96ec9da37a40b71020345422542c9252574907bc1b48a2d4",
+    "safe_recovery_compressed.log": "1e525e4c7a09e03262a604b30c281064e2ebdddf9fbbdf2674299540880fdb54",
+    "safe_snapshot_new.log": "af94330e3ef8abca59402aa7add20516280087473447685c2d1da55bd3c79f28",
+    "safe_snapshot_old.log": "527f669adb17b2ca0666d7efb40477e0efd6ef36d8c7806d65d680e5099c3303",
+    "witness_E_after_gc.log": "2680d0ce26352ba0d5f442245ff87401ca5c0ceb2d8c17c4c40e7391b7b102f8",
+    "witness_abort_skip.log": "3b03794ceaf3517b13ffd0afc1efbfc415c410f3dc907ce3031842396cbecc3c",
+    "witness_append_race.log": "9258165f10838b7d4a5aa586c57ae6725ddc2dc539870034338cd8f2bfb1f10c",
+    "witness_gc.log": "e489d513924851f525bdad0b8179dcd90875e11d643b73adda4648ea06cfbc83",
+    "witness_new_read.log": "d4618bc065f1aec41292c3e8e343adadf3e1196d523e738c7602c6029e23aa06",
+    "witness_old_read.log": "f7f44c88255a34887e469ae661a6ef68c8cb62f8988b302d411b9644594d4f8e",
+    "witness_pending_skip.log": "c5cd5f64ffa9f6bf7e8abe6c0adb5b6bc33452d0f17ee4cd7f84878f4e071af5",
+    "witness_recovery.log": "a0dd4d374e3ad8ebc305a5e945dd6a6ac6acbafd56e118c113c6a69231481f52",
+    "witness_reject_backward.log": "bd2e3dff2adf4f30ba576bed072becc3fa87c8ad5eb6e377f19ed8095159b4e8",
+    "witness_reject_fork.log": "eb9fe617d63d5de4e1e242629c6ee923cc0eed65e4038fd959830cc84239dd63",
+    "witness_repeat.log": "19a2857f076943e005b2bc97d19c5ffa800a72139b6637353ef122280fa9f553"
+  }
+}
