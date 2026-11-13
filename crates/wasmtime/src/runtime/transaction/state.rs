@@ -35,6 +35,12 @@ mod direct_moving_gc;
 #[cfg(feature = "transaction-address-offset")]
 mod direct_refs;
 mod mutator;
+#[cfg(all(
+    test,
+    not(feature = "transaction-address-offset"),
+    not(feature = "transaction-mvcc")
+))]
+mod table_backoff_tests;
 #[cfg(not(feature = "transaction-address-offset"))]
 mod table_mutator;
 #[cfg(feature = "transaction-address-offset")]
@@ -676,6 +682,11 @@ pub(crate) struct TransactionState {
 
 #[derive(Debug, Default)]
 pub(super) struct TransactionWorkspace {
+    #[cfg(all(
+        not(feature = "transaction-address-offset"),
+        not(feature = "transaction-mvcc")
+    ))]
+    table_read_backoff: bool,
     visibility: Option<SelectedTransactionVisibility>,
     visibility_snapshot: Option<SelectedVisibilitySnapshot>,
     staged_globals: BTreeMap<GranuleId, GlobalSnapshot>,
@@ -8707,6 +8718,11 @@ impl TransactionState {
     pub(super) fn take_workspace(&mut self) -> TransactionWorkspace {
         self.bump_mutator_workspace();
         TransactionWorkspace {
+            #[cfg(all(
+                not(feature = "transaction-address-offset"),
+                not(feature = "transaction-mvcc")
+            ))]
+            table_read_backoff: self.table_take_read_backoff(),
             visibility: self.selected_visibility.take(),
             visibility_snapshot: self.visibility_snapshot.take(),
             staged_globals: mem::take(&mut self.staged_globals),
@@ -8740,6 +8756,11 @@ impl TransactionState {
 
     pub(super) fn install_workspace(&mut self, workspace: TransactionWorkspace) {
         self.bump_mutator_workspace();
+        #[cfg(all(
+            not(feature = "transaction-address-offset"),
+            not(feature = "transaction-mvcc")
+        ))]
+        self.table_restore_read_backoff(workspace.table_read_backoff);
         self.selected_visibility = workspace.visibility;
         self.visibility_snapshot = workspace.visibility_snapshot;
         self.staged_globals = workspace.staged_globals;

@@ -157,8 +157,22 @@ def build(args):
     parser_before = parser_identity(parser_root)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    target = args.target_dir.resolve() if args.target_dir else output / 'target'
-    require(not target.exists(), 'use a fresh dedicated target directory')
+    reuse = json.loads(args.reuse_build.read_text()) if args.reuse_build else None
+    if reuse:
+        require(reuse['sources']['control'] == sources['control']
+                and reuse['driver_inputs'] == inputs
+                and reuse['compiler'] == compiler(control)
+                and reuse['parser'] == parser_before
+                and reuse['build_environment'] == environment,
+                'cannot reuse a target with different control inputs or toolchain')
+        target = Path(reuse['target_dir']).resolve()
+        require(target.is_dir() and not Path(reuse['target_dir']).is_symlink(),
+                'previous dedicated target is unavailable')
+        require(args.target_dir is None or args.target_dir.resolve() == target,
+                'target override disagrees with previous build')
+    else:
+        target = args.target_dir.resolve() if args.target_dir else output / 'target'
+        require(not target.exists(), 'use a fresh dedicated target directory')
     bins = output / 'bin'
     bins.mkdir()
     artifacts = []
@@ -196,6 +210,7 @@ def build(args):
                                 'qualification': qualification,
                                 'qualification_path': str(args.qualification.resolve()),
                                 'target_dir': str(target),
+                                'reused_build_sha256': sha(args.reuse_build) if reuse else None,
                                 'builder_sha256': sha(Path(__file__)), 'artifacts': artifacts})
 
 
@@ -420,6 +435,8 @@ def main():
     parser.add_argument('--qualification', type=Path)
     parser.add_argument('--parser-root', type=Path)
     parser.add_argument('--target-dir', type=Path)
+    parser.add_argument('--reuse-build', type=Path,
+                        help='reuse a prior dedicated Cargo cache after verifying common inputs; rebuild and hash every variant')
     parser.add_argument('--build', type=Path)
     parser.add_argument('--campaign', type=Path)
     parser.add_argument('--output', type=Path, required=True)

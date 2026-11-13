@@ -44,7 +44,7 @@ use wasmtime_environ::{FlagValue, ObjectKind, OperatorCostStrategy, Tunables, ob
 pub(crate) const VERSION: u8 = if cfg!(feature = "transaction-address-offset") {
     9
 } else if cfg!(feature = "transaction") {
-    10
+    11
 } else {
     8
 };

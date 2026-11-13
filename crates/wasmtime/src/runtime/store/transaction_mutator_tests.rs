@@ -17,6 +17,25 @@ const GRAPH: &str = r#"
   (tfunc (export "seed") (tglobal.set $root (tstruct.new $N (i32.const 17))))
   (tfunc (export "read") (result i32)
     (tstruct.get $N $value (tref.cast_read (tglobal.get $root))))
+  (tfunc (export "backoff") (result i32 i32 i32 i32)
+    (local $raw (tref null $N)) (local $reader (tref null read $N))
+    (local $first i32) (local $warm i32) (local $fallback i32)
+    (local $i i32)
+    (local.set $raw (tglobal.get $root))
+    (local.set $reader (tref.cast_read (local.get $raw)))
+    (local.set $first (tstruct.get $N $value (local.get $reader)))
+    (local.set $warm (tstruct.get $N $value (local.get $reader)))
+    ;; A second cast touches authority without changing the object version.
+    ;; The old reader's warm witness must now fail and use the full reader.
+    (drop (tref.cast_read (local.get $raw)))
+    (local.set $fallback (tstruct.get $N $value (local.get $reader)))
+    (call $probe (i32.const 4))
+    (loop $again
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $again (i32.lt_u (local.get $i) (i32.const 4097))))
+    (local.get $first) (local.get $warm) (local.get $fallback)
+    (tstruct.get $N $value (local.get $reader))
+    (call $probe (i32.const 5)))
   (tfunc (export "integers") (param $count i32) (result i32 i32 i32 i32)
     (local $raw (tref null $N)) (local $node (tref null read $N))
     (local $before i32) (local $i i32) (local $sum i32)
@@ -73,6 +92,14 @@ fn probe(mut caller: Caller<'_, Observations>, tag: i32) -> Result<()> {
             !state.mutator_segment_active_for_test(),
             "HostCall retained a mutator segment"
         );
+        #[cfg(all(
+            not(feature = "transaction-address-offset"),
+            not(feature = "transaction-mvcc")
+        ))]
+        if tag == 4 || tag == 5 {
+            assert!(state.table_mutator_backed_off_for_test());
+            assert_eq!(state.table_mutator_warm_hits_for_test(), 1);
+        }
     }
     let nested = caller
         .get_export("read")
@@ -91,6 +118,14 @@ fn probe(mut caller: Caller<'_, Observations>, tag: i32) -> Result<()> {
             !state.mutator_segment_active_for_test(),
             "nested ReturningFromWasm retained a segment"
         );
+        #[cfg(all(
+            not(feature = "transaction-address-offset"),
+            not(feature = "transaction-mvcc")
+        ))]
+        if tag == 4 || tag == 5 {
+            assert!(state.table_mutator_backed_off_for_test());
+            assert_eq!(state.table_mutator_warm_hits_for_test(), 1);
+        }
     }
     std::thread::sleep(std::time::Duration::from_millis(1));
     assert!(
@@ -104,6 +139,34 @@ fn probe(mut caller: Caller<'_, Observations>, tag: i32) -> Result<()> {
         bail!("probe failure after reentry");
     }
     caller.data_mut().host_entries.push(tag);
+    Ok(())
+}
+
+#[test]
+#[cfg(all(
+    not(feature = "transaction-address-offset"),
+    not(feature = "transaction-mvcc")
+))]
+fn native_repeated_read_cast_backs_off_and_next_transaction_warms() -> Result<()> {
+    let (_directory, mut store, instance) = primed()?;
+    let backoff = instance.get_typed_func::<(), (i32, i32, i32, i32)>(&mut store, "backoff")?;
+    assert_eq!(
+        store.transaction_state().table_mutator_warm_hits_for_test(),
+        0
+    );
+    assert_eq!(backoff.call(&mut store, ())?, (17, 17, 17, 17));
+    assert_eq!(store.data().host_entries, vec![4, 5]);
+    assert_eq!(
+        store.transaction_state().table_mutator_warm_hits_for_test(),
+        1
+    );
+    assert_outside(&store)?;
+
+    // A newly activated transaction can build a fresh current-record view.
+    let integers = instance.get_typed_func::<i32, (i32, i32, i32, i32)>(&mut store, "integers")?;
+    assert_eq!(integers.call(&mut store, 0)?, (17, 17, 1, 0));
+    assert!(store.transaction_state().table_mutator_warm_hits_for_test() > 1);
+    assert_outside(&store)?;
     Ok(())
 }
 

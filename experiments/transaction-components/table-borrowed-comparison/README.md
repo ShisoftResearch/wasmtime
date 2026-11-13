@@ -60,6 +60,12 @@ the build target is inside the build evidence directory. All six binaries are
 copied to `build/bin` and hashed. The builder requires both table library
 qualification cases to pass; the parent may run a broader qualification matrix.
 
+For a later iteration, `--reuse-build /previous/build.json` can reuse that
+build's dedicated Cargo cache. The tool first verifies the common control
+revision, driver, compiler, parser and environment. It still runs Cargo for
+every variant and copies and hashes every resulting executable into the new
+output directory; the candidate requires a fresh exact-source qualification.
+
 Supplemental checks for all six nondefault single-version concurrency policies,
 plus the borrowed path under optimistic MVCC:
 

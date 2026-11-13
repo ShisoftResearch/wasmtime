@@ -29,6 +29,8 @@ struct Entry {
 pub(crate) struct TableMutatorState {
     enabled: bool,
     suppressed: bool,
+    #[cfg(not(feature = "transaction-mvcc"))]
+    backoff: bool,
     workspace_revision: u64,
     restore_revision: u64,
     segment: Option<UserTransactionRegionPermit>,
@@ -46,6 +48,8 @@ impl Default for TableMutatorState {
         Self {
             enabled: false,
             suppressed: false,
+            #[cfg(not(feature = "transaction-mvcc"))]
+            backoff: false,
             workspace_revision: 0,
             restore_revision: 1,
             segment: None,
@@ -70,6 +74,25 @@ impl TableMutatorState {
             self.restore_revision = self.restore_revision.checked_add(1).unwrap_or(0);
         }
         had_segment
+    }
+
+    /// Eligibility only: rejected results never enter the original reader.
+    #[cfg(not(feature = "transaction-mvcc"))]
+    fn back_off(&mut self) {
+        self.clear();
+        self.resume_needed = false;
+        self.backoff = true;
+    }
+
+    fn eligible(&self) -> bool {
+        if !self.enabled || self.suppressed || self.restore_revision == 0 {
+            return false;
+        }
+        #[cfg(not(feature = "transaction-mvcc"))]
+        if self.backoff {
+            return false;
+        }
+        true
     }
 
     fn insert(&mut self, entry: Entry) {
@@ -111,9 +134,7 @@ impl TransactionState {
     pub(crate) fn table_resume_mutator_segment(&self) -> Result<()> {
         let state = self.table_mutator_lock();
         let needed = state.resume_needed
-            && state.enabled
-            && !state.suppressed
-            && state.restore_revision != 0
+            && state.eligible()
             && self.active.is_some()
             && !self.terminal_commit_active;
         drop(state);
@@ -156,6 +177,34 @@ impl TransactionState {
         state.resume_needed = false;
         state.workspace_revision = 0;
         state.suppressed = false;
+        #[cfg(not(feature = "transaction-mvcc"))]
+        {
+            state.backoff = false;
+        }
+    }
+
+    #[cfg(not(feature = "transaction-mvcc"))]
+    pub(super) fn table_take_read_backoff(&mut self) -> bool {
+        core::mem::take(
+            &mut self
+                .table_mutator
+                .get_mut()
+                .expect("table mutator cache poisoned")
+                .backoff,
+        )
+    }
+
+    #[cfg(not(feature = "transaction-mvcc"))]
+    pub(super) fn table_restore_read_backoff(&mut self, backoff: bool) {
+        self.table_mutator
+            .get_mut()
+            .expect("table mutator cache poisoned")
+            .backoff = backoff;
+    }
+
+    #[cfg(all(test, not(feature = "transaction-mvcc")))]
+    pub(crate) fn table_mutator_backed_off_for_test(&self) -> bool {
+        self.table_mutator_lock().backoff
     }
 
     #[cfg(test)]
@@ -182,6 +231,14 @@ impl TransactionState {
         request: ObjectRead,
     ) -> Result<Option<ObjectReadResult>> {
         if matches!(request, ObjectRead::Payload) {
+            return Ok(None);
+        }
+        if !self
+            .table_mutator
+            .get_mut()
+            .expect("table mutator cache poisoned")
+            .eligible()
+        {
             return Ok(None);
         }
         if self.terminal_commit_active {
@@ -213,9 +270,6 @@ impl TransactionState {
                 .table_mutator
                 .get_mut()
                 .expect("table mutator cache poisoned");
-            if !state.enabled || state.suppressed || state.restore_revision == 0 {
-                return Ok(None);
-            }
             if let Some(permit) = state.segment.as_ref() {
                 if let Err(error) = runtime.validate_user_admission_fast(permit) {
                     state.clear();
@@ -233,7 +287,7 @@ impl TransactionState {
                         TableSelection::Current { record, witness } => {
                             #[cfg(not(feature = "transaction-mvcc"))]
                             if !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
-                                state.clear();
+                                state.back_off();
                                 return Ok(None);
                             }
                             #[cfg(feature = "transaction-mvcc")]
@@ -244,7 +298,7 @@ impl TransactionState {
                             let result = unsafe { record.read(request)? };
                             #[cfg(not(feature = "transaction-mvcc"))]
                             if !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
-                                state.clear();
+                                state.back_off();
                                 return Ok(None);
                             }
                             result
@@ -297,21 +351,37 @@ impl TransactionState {
         #[cfg(not(feature = "transaction-mvcc"))]
         let selected = {
             let Some(witness) = witness else {
+                self.table_mutator
+                    .get_mut()
+                    .expect("table mutator cache poisoned")
+                    .back_off();
                 return Ok(None);
             };
             if !runtime.validate_object_read_witness(witness) {
+                self.table_mutator
+                    .get_mut()
+                    .expect("table mutator cache poisoned")
+                    .back_off();
                 return Ok(None);
             }
             // The semantic epoch must enclose the refresh that binds this
             // physical record. An earlier refresh may have preceded a commit.
             objects.refresh_persistent_object_from_shared_directory(object)?;
             if !runtime.validate_object_read_witness(witness) {
+                self.table_mutator
+                    .get_mut()
+                    .expect("table mutator cache poisoned")
+                    .back_off();
                 return Ok(None);
             }
             let Some(record) = objects.borrow_current_table_record(object)? else {
                 return Ok(None);
             };
             if !runtime.validate_object_read_witness(witness) {
+                self.table_mutator
+                    .get_mut()
+                    .expect("table mutator cache poisoned")
+                    .back_off();
                 return Ok(None);
             }
             TableSelection::Current {
@@ -335,6 +405,10 @@ impl TransactionState {
         };
         #[cfg(not(feature = "transaction-mvcc"))]
         if !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
+            self.table_mutator
+                .get_mut()
+                .expect("table mutator cache poisoned")
+                .back_off();
             return Ok(None);
         }
         let state = self
