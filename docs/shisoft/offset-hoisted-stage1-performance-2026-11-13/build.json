@@ -1,0 +1,189 @@
+{
+  "artifacts": [
+    {
+      "binary": "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/build/bin/baseline-offset-single",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/table-borrowed-reader-2026-11-12/experiments/transaction-components/offset-chain-comparison/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+        "--features",
+        "offset"
+      ],
+      "label": "baseline-offset",
+      "log_sha256": "61c45fd5bcc1c11046b6c8d17d1d4a943c31b86c46d0395c79126592ba214f50",
+      "sha256": "a0a4f76950f8b905f441443e31fbe50b82b33590359a6a1ba0225bd00e1ecb8c",
+      "visibility": "single"
+    },
+    {
+      "binary": "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/build/bin/baseline-offset-mvcc",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/table-borrowed-reader-2026-11-12/experiments/transaction-components/offset-chain-comparison/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+        "--features",
+        "offset,mvcc"
+      ],
+      "label": "baseline-offset",
+      "log_sha256": "d4279e43acb524cf5833324d6d01d37853aecae55d254e0850bb3ad080500142",
+      "sha256": "396be984a8071f98285e0d15e498b56cf3a8547a4cdcc40b10553c05e84be8c8",
+      "visibility": "mvcc"
+    },
+    {
+      "binary": "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/build/bin/optimized-offset-single",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-proof-hoist-2026-11-13/experiments/transaction-components/offset-chain-comparison/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+        "--features",
+        "offset"
+      ],
+      "label": "optimized-offset",
+      "log_sha256": "a7d3286ccd31803fa5cf0fa25c6f66b972f00cf3968861b701a1b9731b3a71af",
+      "sha256": "ff7a0c458fc0fcdec37f8540ec3c0c1e77b047b30682d9db5735edc23dab5745",
+      "visibility": "single"
+    },
+    {
+      "binary": "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/build/bin/optimized-offset-mvcc",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-proof-hoist-2026-11-13/experiments/transaction-components/offset-chain-comparison/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+        "--features",
+        "offset,mvcc"
+      ],
+      "label": "optimized-offset",
+      "log_sha256": "47673849b9453f452863d960e65ddb1f0b1822f0073221842e79815a71549cd8",
+      "sha256": "654e50285d93e1dd4a47ce96e84317c1e04e844f395891d5ff6b424e3e3b23f5",
+      "visibility": "mvcc"
+    },
+    {
+      "binary": "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/build/bin/object-table-single",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/table-borrowed-reader-2026-11-12/experiments/transaction-components/offset-chain-comparison/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+        "--features",
+        "table"
+      ],
+      "label": "object-table",
+      "log_sha256": "3c564f4c1a20c9c41036919dc04e95aabb569019443f127c9f5c159d5268ad3e",
+      "sha256": "ff148dd753dfefc2d27675fc1c5eee88a67d9f0c475694e53010ba57b9efe086",
+      "visibility": "single"
+    },
+    {
+      "binary": "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/build/bin/object-table-mvcc",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/table-borrowed-reader-2026-11-12/experiments/transaction-components/offset-chain-comparison/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+        "--features",
+        "table,mvcc"
+      ],
+      "label": "object-table",
+      "log_sha256": "ef0d3f00f7c072d25bb04d2a3955124aaf5649ead46aaa90877ea0260d633f28",
+      "sha256": "a7a48cf88a8baf0b18648274953cedd44fc15e6d2cf9630e4cb536e400a2da03",
+      "visibility": "mvcc"
+    }
+  ],
+  "build_environment": {
+    "CARGO_BUILD_TARGET": null,
+    "CARGO_ENCODED_RUSTFLAGS": null,
+    "RUSTC": null,
+    "RUSTC_WORKSPACE_WRAPPER": null,
+    "RUSTC_WRAPPER": null,
+    "RUSTFLAGS": null,
+    "RUSTUP_TOOLCHAIN": null
+  },
+  "builder_sha256": "e13ed3f05d3af4258458976363ed86b3ac9445460af82ab7737697bbf7809d83",
+  "cache_from_build": "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v2/build.json",
+  "cache_from_build_sha256": "34a42463f632a5e7adde8e8bc4bfc2319ad801009a6e991617cf112eed59e78c",
+  "cache_ownership": {
+    "kind": "legacy-manifest",
+    "path": "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/build.json",
+    "sha256": "26a6b6df800c20f39532f09084f588d0091f9992090221b869acd170fe95b236"
+  },
+  "compiler": {
+    "cargo": "cargo 1.100.0-nightly (e8cb624d5 2026-08-22)",
+    "rustc": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)\nbinary: rustc\ncommit-hash: 5db7f4be8a36c1b8ae19299469e2be2b0f052c21\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.0\n",
+    "sysroot": "/home/shisoft/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu"
+  },
+  "driver_inputs": {
+    "Cargo.lock": "3ad83eca76ad35d05f621ba738881a4dd7170e480b7ee5d1682cc15b61bd6191",
+    "Cargo.toml": "7f2975cf9cc59da8f1d8aaedd85e3a3e953ad2fe43ea16c4b54c4958bc7248db",
+    "fixtures/graph.wat": "016d5c61ee2fc3a28a43753d12b19a53a63354a843670d9d9e32815f04391114",
+    "src/main.rs": "4fab148aa7611fffbcc5f25803981cd30adf1a962ef25d446b3b69549af8a885"
+  },
+  "parser": {
+    "non_source_metadata": {
+      ".dropboxignore": "b53ee26e6ff1da219b0563333a76d2c9ec19eec713d6ee54e11a1edacb0e9f3d"
+    },
+    "revision": "048b5f89b4a1801ce24a7c2b470cc15d48d9ec2c",
+    "root": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/wasm-tools-transaction",
+    "tracked_files": 9584,
+    "tree_sha256": "0433f79bebb8f4d8af65495a145ad3c6ac42b822c1a759c9d2809af8a959a08a"
+  },
+  "qualification": {
+    "inventory_files": 7792,
+    "inventory_sha256": "53a01d549f8b6d3696c877cf66aed0a2218fca7f531e5ef0deeeef5db1f143e8",
+    "receipt_sha256": "10f0b7a58d9036e6c5aad400f7a11ddea736289a363d20775e0a378a4f555f07"
+  },
+  "qualification_path": "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/qualification/qualification.json",
+  "schema": "offset-hoisted-comparison-build-v1",
+  "sources": {
+    "candidate": {
+      "inventory_files": 6724,
+      "inventory_sha256": "7bc2ebd69b6c65efbc0ce2f3ec232e65ad27cc5228771a231f22a585a93ec7da",
+      "revision": "b0d5b2f6e70e52067d2e4971d36dbd96c8b2e265",
+      "root": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-proof-hoist-2026-11-13"
+    },
+    "control": {
+      "inventory_files": 6493,
+      "inventory_sha256": "ee89031d66c37a570ba70def2bf9c2d42d64e787c5731e5c924745f80038171a",
+      "revision": "26223e7c3b3b9ab42319fefc8b5cc85b737d188f",
+      "root": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/table-borrowed-reader-2026-11-12"
+    }
+  },
+  "target_dir": "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target"
+}

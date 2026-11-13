@@ -1,0 +1,373 @@
+{
+  "benchmark_cases": 324,
+  "control_source": "26223e7c3b3b9ab42319fefc8b5cc85b737d188f",
+  "ignored": 98,
+  "inputs_sha256": {
+    "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/analysis/pairs.json": "c0a881bdd7121ff5a5e76d9fb27ab320e963aa93b54dffc8c39bc3a79dde5e97",
+    "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/build/build.json": "667eac95c898be162332bd9677fa2dcaeab0246d1f049f8d85f5b680646bfd76",
+    "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/make_report.py": "493e373fcff8a9d713b1a42768016fe1b56d3ca33b857a7aa32ac3370e8856df",
+    "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/measured/completion.json": "1653c47e56008451eb95b75930f71314da80c5f271c7338bec8cb5826c5fec96",
+    "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/measured/host.json": "6328037841c4d7dad826e23c22b69fd263f03600f1bf5a99e51989a725983cc9",
+    "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/measured/plan.json": "917d74a8d7cf67f6694101b06165133952a9f857dbf61bbc3192e6ea1eb1282b",
+    "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/policies/results.json": "212d5a1988b76c1c2439f137225329b0d3b6230b2b05610967a87676592247a3",
+    "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/qualification-rest/qualification.json": "d6fbfe31552f315500ba080e0dea3b30461acdf10e830ccede90dc0df7265903",
+    "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/qualification/qualification.json": "10f0b7a58d9036e6c5aad400f7a11ddea736289a363d20775e0a378a4f555f07",
+    "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-proof-hoist-2026-11-13/experiments/transaction-components/offset-hoisted-comparison/check_policies.py": "f7ec5e3bbcb1e1a3f338a05fd5be224e8982d4db86bbe9ad916ec4c7a771cc14",
+    "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-proof-hoist-2026-11-13/experiments/transaction-components/offset-hoisted-comparison/run.py": "e13ed3f05d3af4258458976363ed86b3ac9445460af82ab7737697bbf7809d83",
+    "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-proof-hoist-2026-11-13/tests/transaction_gc_tla/offset_hoisted_view/evidence/checks.json": "4e70bf78a97bb57cc49f84149f7720dd3e64d3a979467e1fa0c7fbcc5918834d"
+  },
+  "matplotlib_version": "3.11.2",
+  "metrics": {
+    "committed_updates_native_total": {
+      "baseline-offset": {
+        "all": {
+          "cohorts": 12,
+          "max_paired_median_ratio": 1.0223456211592112,
+          "min_paired_median_ratio": 0.9921315574656746,
+          "slower_cohorts": 7
+        },
+        "mvcc": {
+          "cohorts": 6,
+          "max_paired_median_ratio": 1.0223456211592112,
+          "min_paired_median_ratio": 0.9936316694226692,
+          "slower_cohorts": 3
+        },
+        "single": {
+          "cohorts": 6,
+          "max_paired_median_ratio": 1.013924773225984,
+          "min_paired_median_ratio": 0.9921315574656746,
+          "slower_cohorts": 4
+        }
+      },
+      "object-table": {
+        "all": {
+          "cohorts": 12,
+          "max_paired_median_ratio": 1.2143747497524173,
+          "min_paired_median_ratio": 1.1497537899206876,
+          "slower_cohorts": 12
+        },
+        "mvcc": {
+          "cohorts": 6,
+          "max_paired_median_ratio": 1.1819874033759972,
+          "min_paired_median_ratio": 1.1497537899206876,
+          "slower_cohorts": 6
+        },
+        "single": {
+          "cohorts": 6,
+          "max_paired_median_ratio": 1.2143747497524173,
+          "min_paired_median_ratio": 1.1570275892962183,
+          "slower_cohorts": 6
+        }
+      }
+    },
+    "first_post_update_alias": {
+      "baseline-offset": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 1.263425489630295,
+          "min_paired_median_ratio": 0.9458391089578517,
+          "slower_cohorts": 12
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.263425489630295,
+          "min_paired_median_ratio": 0.9458391089578517,
+          "slower_cohorts": 6
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.080623413921086,
+          "min_paired_median_ratio": 0.9576500717470633,
+          "slower_cohorts": 6
+        }
+      },
+      "object-table": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 6.838700345571366,
+          "min_paired_median_ratio": 1.3404761405369665,
+          "slower_cohorts": 18
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 6.838700345571366,
+          "min_paired_median_ratio": 1.3404761405369665,
+          "slower_cohorts": 9
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 2.24090253160586,
+          "min_paired_median_ratio": 1.5041301445382511,
+          "slower_cohorts": 9
+        }
+      }
+    },
+    "gc_native_total": {
+      "baseline-offset": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 1.013436533232323,
+          "min_paired_median_ratio": 0.984115953895651,
+          "slower_cohorts": 6
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.0081515231765437,
+          "min_paired_median_ratio": 0.9898408408570973,
+          "slower_cohorts": 3
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.013436533232323,
+          "min_paired_median_ratio": 0.984115953895651,
+          "slower_cohorts": 3
+        }
+      },
+      "object-table": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 0.9188948041244811,
+          "min_paired_median_ratio": 0.565287056943808,
+          "slower_cohorts": 0
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 0.9188948041244811,
+          "min_paired_median_ratio": 0.565287056943808,
+          "slower_cohorts": 0
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 0.9161733695575569,
+          "min_paired_median_ratio": 0.574383263170619,
+          "slower_cohorts": 0
+        }
+      }
+    },
+    "post_gc_recovery_open_total": {
+      "baseline-offset": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 1.0271157076506168,
+          "min_paired_median_ratio": 0.972512613936622,
+          "slower_cohorts": 11
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.0271157076506168,
+          "min_paired_median_ratio": 0.9894689235705867,
+          "slower_cohorts": 7
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.012757333412216,
+          "min_paired_median_ratio": 0.972512613936622,
+          "slower_cohorts": 4
+        }
+      },
+      "object-table": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 1.5509441221582203,
+          "min_paired_median_ratio": 0.5352560319774127,
+          "slower_cohorts": 7
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.5337099304190822,
+          "min_paired_median_ratio": 0.5352560319774127,
+          "slower_cohorts": 4
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.5509441221582203,
+          "min_paired_median_ratio": 0.5468254744459368,
+          "slower_cohorts": 3
+        }
+      }
+    },
+    "pre_gc_recovery_open_total": {
+      "baseline-offset": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 1.1122071288574644,
+          "min_paired_median_ratio": 0.9210338065955166,
+          "slower_cohorts": 10
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.1122071288574644,
+          "min_paired_median_ratio": 0.9658998027085712,
+          "slower_cohorts": 5
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.0792316670871465,
+          "min_paired_median_ratio": 0.9210338065955166,
+          "slower_cohorts": 5
+        }
+      },
+      "object-table": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 2.5122660057608126,
+          "min_paired_median_ratio": 1.0800690047757981,
+          "slower_cohorts": 18
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 2.5122660057608126,
+          "min_paired_median_ratio": 1.3956132721817882,
+          "slower_cohorts": 9
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.923954393887287,
+          "min_paired_median_ratio": 1.0800690047757981,
+          "slower_cohorts": 9
+        }
+      }
+    },
+    "reopened_warm_precast_scalar_batch": {
+      "baseline-offset": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 1.0113384703043429,
+          "min_paired_median_ratio": 0.8647515588701662,
+          "slower_cohorts": 2
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 0.9178832675345813,
+          "min_paired_median_ratio": 0.8647515588701662,
+          "slower_cohorts": 0
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.0113384703043429,
+          "min_paired_median_ratio": 0.9792466452418476,
+          "slower_cohorts": 2
+        }
+      },
+      "object-table": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 1.698888039964868,
+          "min_paired_median_ratio": 1.3759027499652445,
+          "slower_cohorts": 18
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.4673696016886513,
+          "min_paired_median_ratio": 1.3759027499652445,
+          "slower_cohorts": 9
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.698888039964868,
+          "min_paired_median_ratio": 1.5517591603827952,
+          "slower_cohorts": 9
+        }
+      }
+    },
+    "warm_alias_batch": {
+      "baseline-offset": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 0.9839064558522153,
+          "min_paired_median_ratio": 0.9329573225191958,
+          "slower_cohorts": 0
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 0.9601782577049987,
+          "min_paired_median_ratio": 0.9329573225191958,
+          "slower_cohorts": 0
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 0.9839064558522153,
+          "min_paired_median_ratio": 0.9508266924915918,
+          "slower_cohorts": 0
+        }
+      },
+      "object-table": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 2.999096790734014,
+          "min_paired_median_ratio": 0.8174529148495642,
+          "slower_cohorts": 15
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 2.999096790734014,
+          "min_paired_median_ratio": 2.49811279287778,
+          "slower_cohorts": 9
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.5510329101622715,
+          "min_paired_median_ratio": 0.8174529148495642,
+          "slower_cohorts": 6
+        }
+      }
+    },
+    "warm_precast_scalar_batch": {
+      "baseline-offset": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 1.032352526284179,
+          "min_paired_median_ratio": 0.8827675767165195,
+          "slower_cohorts": 1
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 0.9164621109591178,
+          "min_paired_median_ratio": 0.8827675767165195,
+          "slower_cohorts": 0
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.032352526284179,
+          "min_paired_median_ratio": 0.9826500695088245,
+          "slower_cohorts": 1
+        }
+      },
+      "object-table": {
+        "all": {
+          "cohorts": 18,
+          "max_paired_median_ratio": 2.380518432074759,
+          "min_paired_median_ratio": 1.5692769026997941,
+          "slower_cohorts": 18
+        },
+        "mvcc": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 2.380518432074759,
+          "min_paired_median_ratio": 2.0880841634242047,
+          "slower_cohorts": 9
+        },
+        "single": {
+          "cohorts": 9,
+          "max_paired_median_ratio": 1.7651907196548033,
+          "min_paired_median_ratio": 1.5692769026997941,
+          "slower_cohorts": 9
+        }
+      }
+    }
+  },
+  "model_by_kind": {
+    "negative": 48,
+    "safe": 46,
+    "witness": 18
+  },
+  "model_cases": 112,
+  "native_passes": 10395,
+  "native_profiles": 12,
+  "plot_python": "/home/shisoft/.cache/wasmtime-offset-chain-comparison-20261112/plot-venv/bin/python",
+  "policy_cases": 13,
+  "policy_ignored": 0,
+  "policy_passes": 114,
+  "report_generator_sha256": "493e373fcff8a9d713b1a42768016fe1b56d3ca33b857a7aa32ac3370e8856df",
+  "runtime_source": "b0d5b2f6e70e52067d2e4971d36dbd96c8b2e265",
+  "source_inventory_sha256": "53a01d549f8b6d3696c877cf66aed0a2218fca7f531e5ef0deeeef5db1f143e8"
+}
