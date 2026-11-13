@@ -1,0 +1,20 @@
+{
+  "REPORT.md": "68d703598878dabc0a2a91db4764e4549b4b888cbd6e0f5790166b8aabb7f92e",
+  "REVIEW.md": "68576d7b0daacc1aee1b34e6a4dbcbbc84470f8bc6ebe150e4498652b8b3c16a",
+  "SUMMARY.md": "d063e857c1c19d684b8ba2fd47bfedebd04a9ce8d871b7038d8d7cfbbc0da29c",
+  "comparison.png": "f753614569678d02ce582dc2402735315575c841d771f12a8356f6a1ca5bc5da",
+  "comparison.svg": "da53edf99d26357c99a67521cfbc864a477828ac379655d382dd299b6a19556b",
+  "headline.json": "d41cb8680dca088be55fff186c16f5163413fdcdb70f79c438507d6198f1ca1b",
+  "inputs.json": "396ad0c44e4c503a6584f20749d1ecefc29ae55a5630c1bd8b1844385ceea0b9",
+  "native-evidence-index.json": "f10a91c6e0f7f19de63246b17227afee45febc2156435e7a492a5a628eb87efa",
+  "native-evidence.tar.gz": "f7b04eed6f0c45de5734f64a8f5632d32cce25ed74638742b5b4fd618efe79b9",
+  "observations.csv": "1555868dc06bd27be42315f9b2dc1278bf8ee5028a191ccc02086408ceca5e93",
+  "pairs.csv": "7b6ec545228950c0a92ff11a4bac857bf6d5a5ed183492284af8041d4a3e6e60",
+  "pairwise_summary.csv": "bf6ebb44da2b3a5c61905265e3dd44d9c4a0a26da892495592a8d8a00ed4bd62",
+  "pairwise_summary.json": "aa7d02510ffe48cedab77bdf5f3ce552620ef0c132765389593e1f167e8d8601",
+  "report-inputs.json": "ea048cc25a9a95281a84b9a0fd78dbc25c3db0b5f2b77d5409d31ab448f2bd90",
+  "scalar-read-comparison.png": "d4e5823a0ee416bfef7816054c15570f5da1b2d5321de042369cc59e742208ae",
+  "scalar-read-comparison.svg": "5169cc6fcee65895775a3b199c780c5d4a753bd7a30cc86c5410a3350c669921",
+  "summary.csv": "5b6cc82dddc80b76039e12e408d2f8c9220c9bd5c9bd43df17b58243eb5dd33b",
+  "summary.json": "37b3c0f80fecb23bdafed0a4b66b652aae6457d167b1f8829ffaf51190a65269"
+}

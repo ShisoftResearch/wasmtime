@@ -1,0 +1,11 @@
+{
+  "report_generator_sha256": "f1a157dcfec1d3f9c1a7ca6169e681a8dae6ec572f337b707d9b5a8576d4a5a3",
+  "plots": true,
+  "analysis_inputs_sha256": "396ad0c44e4c503a6584f20749d1ecefc29ae55a5630c1bd8b1844385ceea0b9",
+  "generated_sha256": {
+    "REPORT.md": "68d703598878dabc0a2a91db4764e4549b4b888cbd6e0f5790166b8aabb7f92e",
+    "comparison.png": "f753614569678d02ce582dc2402735315575c841d771f12a8356f6a1ca5bc5da",
+    "comparison.svg": "da53edf99d26357c99a67521cfbc864a477828ac379655d382dd299b6a19556b",
+    "headline.json": "d41cb8680dca088be55fff186c16f5163413fdcdb70f79c438507d6198f1ca1b"
+  }
+}
