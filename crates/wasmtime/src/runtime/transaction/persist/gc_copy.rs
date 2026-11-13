@@ -1107,8 +1107,11 @@ fn copy_fresh_cell_in_region<R: DurableRegionStorage>(
     budget: usize,
 ) -> Result<bool> {
     let cell_len = (copy.allocation_len - copy.source.len) as usize;
+    #[cfg(feature = "transaction-address-offset")]
     const RESERVED: usize = super::direct_chain_format::AUX_ALLOCATION_BYTES
         - super::direct_chain_format::AUX_IMMUTABLE_BYTES;
+    #[cfg(not(feature = "transaction-address-offset"))]
+    const RESERVED: usize = 0;
     ensure!(
         cell_len <= RESERVED && copy.cell_written <= cell_len,
         "invalid GC cell copy cursor"
