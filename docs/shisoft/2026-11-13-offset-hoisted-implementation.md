@@ -30,8 +30,8 @@ production. Contract and model limits were recorded at `b726f069c2`.
   take/restore or restoration revalidation. Existing detached helpers remain
   for paths whose callbacks can access State.
 - Keep staged-value priority, read permission, active/thread/terminal context,
-  unchanged selection context, live admission, and single-version authority
-  witness pre/post checks. Fixed-snapshot MVCC semantics are preserved. Parent
+  unchanged selection context, live admission, and single-version semantic
+  certification (the second iteration below uses post-only validation). Fixed-snapshot MVCC semantics are preserved. Parent
   mapped decoding and post-CC validation end before child resolution or cache
   replacement. Child identity admission grants no payload read permission.
 
@@ -95,3 +95,45 @@ checked outside the repository while the first campaign stays frozen. No
 second-iteration production change precedes that gate. A speculative decoder
 Result must be held through semantic certification, including malformed-value
 errors; merely delaying successful values would be insufficient.
+
+## Second iteration: post-only certification and owned identity frames
+
+The fresh [follow-up gate](2026-11-13-offset-post-only-model.md) ran outside the
+repository while the first campaign stayed frozen. It passed 66 expected
+outcomes: 30 exhaustive safe cases, 17 exact negative controls, and 19 witnesses.
+The parent independently verified source/log hashes and safe exhausted queues,
+then committed the unchanged gate at `e927e6a179` before production changes.
+Together the two gates cover **178 expected outcomes: 76 safe, 65 negative,
+and 37 witnesses**, under their documented finite component assumptions.
+
+Runtime/test implementation: `de1d1b406ffa3c2e3bb6010f9d2817fac1b1f9cf`.
+
+- Single-version warm reads hold the decoder Result, then validate their saved
+  semantic witness. A mismatch calls canonical certification for the exact
+  selected `read_version`. Success linearizes the owned result under that lock;
+  another atomic reload is unnecessary. None discards it and requests strict
+  fallback; canonical errors propagate with cleanup. A body-dependent decoder
+  error is held through this protocol too. Fixed-snapshot MVCC remains unchanged.
+- Every inserted/replaced physical frame authenticates against the destination
+  cache's actual segment, guard, source, nonce and raw key. Warm child projection
+  then uses the certified identity and preserves the encoded-ID comparison.
+  New child insertion is deferred until the mapped callback, semantic validation
+  and projection closure have completed.
+- Metadata-only cached identity borrows its owner in place and checks live
+  admission on actual hits. It grants neither payload permission nor a snapshot
+  and needs no duplicate active/TLS check: cast/permission callers own those
+  checks. Null/nonpersistent words and cache misses expose no facts and retain
+  ordinary fallback without an admission failure.
+- With no production detachment/restoration caller left, remove that helper,
+  its offset-only restoration revision and four obsolete helper tests. Actual
+  in-place error/unwind cleanup, receiver-before-permit destruction, checked
+  non-wrapping nonce advancement and workspace-clear-before-wrap remain.
+  The table reader and its restoration counter remain outside this change.
+
+Astra reviewed all adapters, the unsafe contract, exact-version recertification,
+post-closure insertion and the null/cache-miss behavior, returning static GO.
+Pre-freeze smokes passed thirteen MVCC owner/identity tests and sixteen
+single-version tests, including unrelated-authority recertification without cold
+scopes, stale malformed Result suppression on version mismatch, and certified
+error cleanup. The final exact-source matrix and measurements are recorded
+separately below; those diagnostics do not replace the frozen gate.

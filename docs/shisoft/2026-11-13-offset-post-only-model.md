@@ -161,3 +161,19 @@ failed parser/semantic attempts remain under `attempts/` and never count as
 passing cases. The original REPORT and receipts remain byte-identical there.
 Replay needs the recorded baseline source at the runner's configured REPO path;
 use a separate evidence directory rather than overwriting frozen receipts.
+
+## Integration review decision
+
+After both payload and identity paths borrow their cache in place, the old
+`with_direct_receiver_cache` helper has no production caller. Astra confirmed
+that removing its offset-only `restore_revision`, exhaustion checks and four
+helper-specific tests requires no additional protocol: there is no detached
+cache to restore. Preserve private ownership, actual destination adoption,
+error/unwind cleanup, clear-before-permit-release, non-wrapping nonce advancement,
+and clear-before-workspace-wrap. The table counter is untouched.
+
+Identity alone needs no active payload context, selected snapshot or payload
+permission. Tref cast and permission acquisition callers retain their existing
+context checks. Actual identity hits still sample live admission; null words
+and cache misses expose no facts and return ordinary fallback. Payload reads
+retain active/thread/terminal validation and context-error cleanup.
