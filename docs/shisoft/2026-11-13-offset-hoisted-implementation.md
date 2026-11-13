@@ -137,3 +137,50 @@ single-version tests, including unrelated-authority recertification without cold
 scopes, stale malformed Result suppression on version mismatch, and certified
 error cleanup. The final exact-source matrix and measurements are recorded
 separately below; those diagnostics do not replace the frozen gate.
+
+## Final frozen qualification and comparison
+
+Frozen source: `0826713fe1b2d37b250676705f8c2a36342b7e1b` (runtime/test
+change `de1d1b406f`). All **10,422 native invocations across twelve profiles**
+passed, with zero failures and 98 existing ignored subprocess-entry invocations.
+The supplemental helper/view matrix passed **114** invocations. After timing
+finished, the already compiled policy binaries also passed **109 actual State
+protocol/identity invocations**: sixteen under each of six nondefault single
+policies and thirteen under optimistic MVCC. The final total is **10,645 passing
+invocations**. These repeat cases across feature profiles and do not constitute
+full language suites under every concurrency policy. All five changed Rust files
+pass targeted formatting; native/policy receipts bind the exact frozen source.
+
+All **324/324** final benchmark processes passed graph, values, alias, commit,
+collection and reopening checks. The four control executables are byte-identical
+between campaigns. Candidate binaries were rebuilt and hashed in the same owned
+Cargo cache; no old candidate executable was reused. The extra policy-State
+checks ran only after all timings completed.
+
+Against previous offsets, warm scalar paired-median duration ratios are
+**0.708–0.885 single-version** (11.5–29.2% less time) and **0.892–0.927 MVCC**
+(7.3–10.8% less time). Mixed-alias ratios are **0.911–0.971 single-version** and
+**0.965–0.997 MVCC**. The current table reader remains faster on warm scalar
+cohorts: final offsets take **1.432–1.631× single-version** and
+**2.125–2.369× MVCC** of its time. First-alias totals against baseline offsets
+range **0.843–1.043**; update totals range **0.989–1.016**; explicit GC totals
+range **0.979–1.024**. This is not an all-operation speedup claim or a measured
+cost decomposition. Separate campaigns do not isolate phase-2 versus phase-1
+causality.
+
+The [final report](offset-hoisted-performance-2026-11-13/SUMMARY.md) retains full
+cohort/trial tables, raw native/measurement receipts, commands, source and binary
+identities, and both model gates. Measurements use a shared Linux host, local
+file-backed NVMe, one retained-graph collector and lock-based concurrency policy;
+they are neither Optane/PMEM results nor a full components performance matrix.
+The scalar figure measures checked guest batches including polls/transaction
+boundaries. Full-payload cold certification remains linear in payload blocks;
+large-payload first-use scaling is not established by these small fixtures.
+The table MVCC representation can use decoded history in RAM while offsets
+project encoded physical bytes, so the remaining gap includes representation
+and runtime work beyond address translation.
+
+Astra independently reviewed the final counts, receipt/binary hashes, paired
+calculations, all 138 cohort rows and caveats, returning GO with no blocking
+fixes. The [review record](offset-hoisted-performance-2026-11-13/REVIEW.md) and
+hashed evidence bundle preserve the final qualified result and both iterations.
