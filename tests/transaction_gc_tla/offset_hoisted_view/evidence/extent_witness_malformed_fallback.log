@@ -1,0 +1,221 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 42 and seed 4694909190047832550 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 3886155] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-proof-hoist-2026-11-13/tests/transaction_gc_tla/offset_hoisted_view/Extent.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Extent
+Starting... (2026-11-13 08:24:24)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 08:24:24.
+Error: Invariant NoFallbackWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ phase |-> "pin",
+  scan |-> 0,
+  scanned |-> {},
+  cache |-> {0, 1, 2, 3},
+  certified |-> FALSE,
+  shapeCertified |-> FALSE,
+  adopted |-> FALSE,
+  pinAlive |-> TRUE,
+  remapped |-> FALSE,
+  evicted |-> FALSE,
+  body |-> 17,
+  count |-> 0,
+  exposed |-> FALSE,
+  returnedLen |-> FALSE,
+  afterEviction |-> FALSE,
+  afterRemap |-> FALSE,
+  rejected |-> FALSE,
+  badValueRejected |-> FALSE,
+  bounds |-> TRUE,
+  blocks |-> TRUE,
+  stable |-> TRUE,
+  shapeSound |-> TRUE,
+  escaped |-> FALSE ]
+
+State 2: <Pin line 34, col 8 to line 36, col 51 of module Extent>
+s = [ phase |-> "scan",
+  scan |-> 0,
+  scanned |-> {},
+  cache |-> {0, 1, 2, 3},
+  certified |-> FALSE,
+  shapeCertified |-> FALSE,
+  adopted |-> FALSE,
+  pinAlive |-> TRUE,
+  remapped |-> FALSE,
+  evicted |-> FALSE,
+  body |-> 17,
+  count |-> 0,
+  exposed |-> FALSE,
+  returnedLen |-> FALSE,
+  afterEviction |-> FALSE,
+  afterRemap |-> FALSE,
+  rejected |-> FALSE,
+  badValueRejected |-> FALSE,
+  bounds |-> TRUE,
+  blocks |-> TRUE,
+  stable |-> TRUE,
+  shapeSound |-> TRUE,
+  escaped |-> FALSE ]
+
+State 3: <Scan line 37, col 9 to line 42, col 26 of module Extent>
+s = [ phase |-> "scan",
+  scan |-> 1,
+  scanned |-> {0},
+  cache |-> {0},
+  certified |-> FALSE,
+  shapeCertified |-> FALSE,
+  adopted |-> FALSE,
+  pinAlive |-> TRUE,
+  remapped |-> FALSE,
+  evicted |-> FALSE,
+  body |-> 17,
+  count |-> 0,
+  exposed |-> FALSE,
+  returnedLen |-> FALSE,
+  afterEviction |-> FALSE,
+  afterRemap |-> FALSE,
+  rejected |-> FALSE,
+  badValueRejected |-> FALSE,
+  bounds |-> TRUE,
+  blocks |-> TRUE,
+  stable |-> TRUE,
+  shapeSound |-> TRUE,
+  escaped |-> FALSE ]
+
+State 4: <Scan line 37, col 9 to line 42, col 26 of module Extent>
+s = [ phase |-> "scan",
+  scan |-> 2,
+  scanned |-> {0, 1},
+  cache |-> {0, 1},
+  certified |-> FALSE,
+  shapeCertified |-> FALSE,
+  adopted |-> FALSE,
+  pinAlive |-> TRUE,
+  remapped |-> FALSE,
+  evicted |-> FALSE,
+  body |-> 17,
+  count |-> 0,
+  exposed |-> FALSE,
+  returnedLen |-> FALSE,
+  afterEviction |-> FALSE,
+  afterRemap |-> FALSE,
+  rejected |-> FALSE,
+  badValueRejected |-> FALSE,
+  bounds |-> TRUE,
+  blocks |-> TRUE,
+  stable |-> TRUE,
+  shapeSound |-> TRUE,
+  escaped |-> FALSE ]
+
+State 5: <Scan line 37, col 9 to line 42, col 26 of module Extent>
+s = [ phase |-> "scan",
+  scan |-> 3,
+  scanned |-> {0, 1, 2},
+  cache |-> {0, 1, 2},
+  certified |-> FALSE,
+  shapeCertified |-> FALSE,
+  adopted |-> FALSE,
+  pinAlive |-> TRUE,
+  remapped |-> FALSE,
+  evicted |-> FALSE,
+  body |-> 17,
+  count |-> 0,
+  exposed |-> FALSE,
+  returnedLen |-> FALSE,
+  afterEviction |-> FALSE,
+  afterRemap |-> FALSE,
+  rejected |-> FALSE,
+  badValueRejected |-> FALSE,
+  bounds |-> TRUE,
+  blocks |-> TRUE,
+  stable |-> TRUE,
+  shapeSound |-> TRUE,
+  escaped |-> FALSE ]
+
+State 6: <Scan line 37, col 9 to line 42, col 26 of module Extent>
+s = [ phase |-> "scan",
+  scan |-> 4,
+  scanned |-> {0, 1, 2, 3},
+  cache |-> {0, 1, 2, 3},
+  certified |-> FALSE,
+  shapeCertified |-> FALSE,
+  adopted |-> FALSE,
+  pinAlive |-> TRUE,
+  remapped |-> FALSE,
+  evicted |-> FALSE,
+  body |-> 17,
+  count |-> 0,
+  exposed |-> FALSE,
+  returnedLen |-> FALSE,
+  afterEviction |-> FALSE,
+  afterRemap |-> FALSE,
+  rejected |-> FALSE,
+  badValueRejected |-> FALSE,
+  bounds |-> TRUE,
+  blocks |-> TRUE,
+  stable |-> TRUE,
+  shapeSound |-> TRUE,
+  escaped |-> FALSE ]
+
+State 7: <Scan line 37, col 9 to line 42, col 26 of module Extent>
+s = [ phase |-> "scan",
+  scan |-> 5,
+  scanned |-> {0, 1, 2, 3, 4},
+  cache |-> {1, 2, 3, 4},
+  certified |-> FALSE,
+  shapeCertified |-> FALSE,
+  adopted |-> FALSE,
+  pinAlive |-> TRUE,
+  remapped |-> FALSE,
+  evicted |-> FALSE,
+  body |-> 17,
+  count |-> 0,
+  exposed |-> FALSE,
+  returnedLen |-> FALSE,
+  afterEviction |-> FALSE,
+  afterRemap |-> FALSE,
+  rejected |-> FALSE,
+  badValueRejected |-> FALSE,
+  bounds |-> TRUE,
+  blocks |-> TRUE,
+  stable |-> TRUE,
+  shapeSound |-> TRUE,
+  escaped |-> FALSE ]
+
+State 8: <Scan line 37, col 9 to line 42, col 26 of module Extent>
+s = [ phase |-> "cold",
+  scan |-> 6,
+  scanned |-> {0, 1, 2, 3, 4},
+  cache |-> {1, 2, 3, 4},
+  certified |-> FALSE,
+  shapeCertified |-> FALSE,
+  adopted |-> FALSE,
+  pinAlive |-> TRUE,
+  remapped |-> FALSE,
+  evicted |-> FALSE,
+  body |-> 17,
+  count |-> 0,
+  exposed |-> FALSE,
+  returnedLen |-> FALSE,
+  afterEviction |-> FALSE,
+  afterRemap |-> FALSE,
+  rejected |-> TRUE,
+  badValueRejected |-> FALSE,
+  bounds |-> TRUE,
+  blocks |-> TRUE,
+  stable |-> TRUE,
+  shapeSound |-> TRUE,
+  escaped |-> FALSE ]
+
+8 states generated, 8 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 1 (minimum is 1, the maximum 1 and the 95th percentile is 1).
+Finished in 00s at (2026-11-13 08:24:24)

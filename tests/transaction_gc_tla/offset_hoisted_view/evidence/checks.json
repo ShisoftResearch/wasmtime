@@ -1,0 +1,5292 @@
+{
+  "passed": true,
+  "full_run": true,
+  "base_commit": "26223e7c3b3b9ab42319fefc8b5cc85b737d188f",
+  "observed_commit": "26223e7c3b3b9ab42319fefc8b5cc85b737d188f",
+  "sources_unchanged": true,
+  "source_sha256": {
+    "check.py": "5ac42eae4dd0bbe3e4500ff7e3f9ee1f58b3946da9f02cfcacbd358d39c241f8",
+    "Extent.tla": "d0b1815dc7e306e0080be2fc5e52fd4e07c41a51b462b63db64c8c28f1804ad9",
+    "Owner.tla": "b4ec09dff7d45ff342c155e21616c93a30d16b2dc634249b1dc0cc605d12089c",
+    "Semantics.tla": "449cbc956931543bd35b9e1bdca74d3a0555bc477edf2c0813ff80f78812549e",
+    "extent_bad_allocation.cfg": "ce83d9bbf95bc2355cb5f51f36d8143e2fa90aa5cde7fb9648ab92b9eda74748",
+    "extent_bad_control.cfg": "60e0ee174da0747a66741758290497e35e230c69d347a8f8858f54c474da9d2a",
+    "extent_bad_decoder.cfg": "819b71669a847bdeea7553e0b59253403146d32658784f55173fe628b081e1d0",
+    "extent_bad_divisibility.cfg": "df449d7404a06e979033f755766ffa4e99dd6b1d0022d783adb0ab1d0898c246",
+    "extent_bad_escape.cfg": "b9cbcedd6283870d435b29ee82b536bbf833f19eb8b7597478c112a8b00c3f1d",
+    "extent_bad_malformed_uncached_block.cfg": "035fc14d15db889b3d47d16d408b678c61f3c6ec9e7e7b4443f12680adbfd6f8",
+    "extent_bad_offset.cfg": "ff7135043bf97b7fd4cdcc61f3a1d671b256b87b91af2c8f3c66b222abbc56c4",
+    "extent_bad_payload_write.cfg": "00b71819a732d58667cfba4c762e76523f5675a675b646cda12b1611e5d42aca",
+    "extent_bad_pending.cfg": "74c1d160685ef2c3f1c5e1e1482f7e0ffe5755686ce5b14801b32771b9190ccd",
+    "extent_bad_pin.cfg": "756bf6621cb4db801fe22745346291451136d093d1be0120f9c3e9ed3cdc2f8a",
+    "extent_bad_request.cfg": "e47944970699a740f6277c2c9c4aef47436e3d25014bc5629fc03a8036228597",
+    "extent_bad_shape.cfg": "26b55e8b338f27956a60413980d8e30eb6f10373ef6a8dfadc8e3c24a7938899",
+    "extent_bad_source.cfg": "1e560e8b4b4d684cd6a5129b203da03e33d28e4a8f4039d74ec09393e4fa5e00",
+    "extent_bad_tail.cfg": "70fe33d83298466ff6c9cc079426cff39273d4e351fd95116435a5a3ecb0faa9",
+    "extent_bad_unmap.cfg": "b285655a945986fd991ff6d3417b321ea94b603358eb72e75161c49f755e767e",
+    "extent_bad_unproven_fullrange.cfg": "6c7ce438885b92fb2f06ca5cb14c02f18d73d30a205dba9d513c23969464123c",
+    "extent_safe_allocation.cfg": "0c8cce3b4c4f2cba4b79a93e8323822fda239cbe41405e5de9f64ed19ada8dbd",
+    "extent_safe_array.cfg": "d85debf32b30085e45020f786c2327ee4dd53787c1813ab83b87db3f4e10a84e",
+    "extent_safe_badValue.cfg": "18f7f8c3cddb905328455ce165874ac4e3954502f5adf618e5c9aa8acc682b3d",
+    "extent_safe_control.cfg": "52c6f335fd841710eced7ebe778e95625a3e5ce38b0a16fec0014f53928a734c",
+    "extent_safe_divisibility.cfg": "17223c5912013a62939f03b691d03bf3c98147dd171a3fbeddb60c0c3fea8588",
+    "extent_safe_dynamic_comparator.cfg": "10fbca1aeb870eb1157c90f1413b671158b7d2140191b64560252f2faf55a941",
+    "extent_safe_malformedBlock.cfg": "e632a46aeae1cac8db69bf84da4c4901c7d5280d589de3a71836651dbdd468f0",
+    "extent_safe_offset.cfg": "54904a676d24c1906da3953e7f264da7b2236674fef5a14908b84745c8b0427b",
+    "extent_safe_pending.cfg": "8458ee0dd8e11ab9c51257439deab6251d2c4d8fcb1a92bb0945513d4e182d98",
+    "extent_safe_pin.cfg": "3f9cab1ee73afe8230d2802d7df7ec6f5d56c2a1cfdb671c8e5b020f3506aca6",
+    "extent_safe_shape.cfg": "47f3c5b1ad22537539642454d2422bde4dc01c6bad7d1630af179773a8dfbb43",
+    "extent_safe_source.cfg": "f3fcc0c9a35b3d0b853db9f508a80e5bd35c40d71a2c6082fcf1ff9c65db0481",
+    "extent_safe_struct.cfg": "65ce7d9dd9d64b429f5257296b60ca7a0599d790bc2756f9f6471040fc890957",
+    "extent_safe_tail.cfg": "aa562f4aebfca429600d9839ede44a3aa743a68f65245516730df5b481ac7572",
+    "extent_safe_unproven.cfg": "50e8b809af39f37499ba50adfe662c1661baa2cd347b0e8e4296755df70fdfb0",
+    "extent_safe_unsupported.cfg": "8a4b08124832370f67b0e09926d881b7e7d990bf4b7b568265e34c619ef0c809",
+    "extent_witness_array_length.cfg": "86e3d63ae554924701a6d242d2e08631dcf513240def61ee9ca6bbf8a556a987",
+    "extent_witness_decoder_reject.cfg": "113d06b64346802d1e40c39361271f38222824cb3a8aac1d38f628096e303cf2",
+    "extent_witness_evicted_proofs.cfg": "f0e6bd7a8e70f9d545b61325f54f3dadc09ed3206d2846456772d0d6c0d551f5",
+    "extent_witness_malformed_fallback.cfg": "db82e01b9cac0c40b6d0a40fa0ea8642554bbf4315b7dda1790b7cc4135fae3a",
+    "extent_witness_remapped.cfg": "53236c4dc4192a9da226e2b1f3ea47e7e332ac261773a987a06c36d46dbe55a4",
+    "extent_witness_unproven_fallback.cfg": "406513e550df2325710f5fbf48b89bf5166e8ac3fa3e11ab0e28c9c2fefe516e",
+    "extent_witness_warm.cfg": "45e513b1d35ed5fd40718cb8f4995d0d786898d8d482a79e059401af0dbbcd7f",
+    "owner_bad_adopt_anchor.cfg": "014fddf7d6436f9ff5e15bcc7922f60dec668dbe3a6131236b9d0605914c36ab",
+    "owner_bad_adopt_guard.cfg": "5b0e048179d0fd8624e9ee26d79195ca0288527245bbe129d434270444465ea4",
+    "owner_bad_adopt_incarnation.cfg": "ab5a3f5064228ee2286019368168f2cd98b1b1ac234ad999d4458d2cd0fb4f31",
+    "owner_bad_adopt_nonce.cfg": "c363538f9275468b3fb13660bc1137baf4cc8fdbc7c4ff1ba9528e9e95aca23d",
+    "owner_bad_adopt_snapshot.cfg": "b5843e0fea09c1792555228d6df29292a71234ffb3636a5b1e00e0907a69159e",
+    "owner_bad_adopt_source.cfg": "45c12403a5b14a10462707429cf6ea32b8611153fe221283f6c2820952d1d216",
+    "owner_bad_adopt_tx.cfg": "398d5343699882ef146bb0682ed6b2e768270006e5a29a3e29e96b98a0c2c1b0",
+    "owner_bad_adopt_workspace.cfg": "384fd68aaabd12a1cce9900a3af0f13b3b6acee487d532f4666df2bb5ef002ff",
+    "owner_bad_cached_admission.cfg": "0e7de9dd53288dda4b2adc6aa62580ac7a48998e2f92f68fe16294436a037288",
+    "owner_bad_child_borrow.cfg": "a78c5812567f0b251baf019409c067782b07c8dbe49ced31c1299d78c45c4623",
+    "owner_bad_cleanup_error.cfg": "4584ab4feb3e4befd49edc6569a688a5b5826fc0857c55bd132a3c4d905e8263",
+    "owner_bad_cleanup_panic.cfg": "c5ef4ec05e2b73fdb84c904c0e43ff42690b711068e4daaaca013d2b25cf3dd4",
+    "owner_bad_cleanup_trap.cfg": "2502ebd3cced369e9962c100db3a87706b424c044cbfd8a4e38cc46b1b2b1bf0",
+    "owner_bad_nonce_ABA.cfg": "67683cd4eed15fd321932e85cbe2f1981e1175d7c316c01b09378e699600aad7",
+    "owner_bad_poison.cfg": "63647a651061559340163cd6fb7517e2c8d109c6fb41f91b3737cc6dd208322d",
+    "owner_bad_reclaim_old_view.cfg": "3f0920b675b21c3122c9be97ff40dc3455bebc4ed8361646c3ce059ff83a8499",
+    "owner_bad_reenter.cfg": "d5a0cbb2487f729df81e07eb7c6b6ae0b72af5190da91e18e74ac803df1ad50c",
+    "owner_bad_retain_abort.cfg": "d935123ef69ae52d478b479422829ad41a357aec54324d94a717b5c337fcb4c6",
+    "owner_bad_retain_host.cfg": "5d76554bfd4ee282a7179fa9cb1f587deb7d2b526f6390ab7012c9ad24e35265",
+    "owner_bad_retain_poll.cfg": "1cc61d374540b6e74b3826ae1fa88065f3fbbbf9d1c9d2871f283a8b6aab00fd",
+    "owner_bad_retain_snapshot.cfg": "4a113b9c2af9ce0ffe7cd74b7518988cc5c4fb5eddda3c594272dcad331c8a20",
+    "owner_bad_retain_source.cfg": "8b779df56ebed2142bb4cd81046b6634cc97fa3ce7017e757b712c1c132d17da",
+    "owner_bad_retain_terminal.cfg": "05b80c4b0dc523e8cd4cdb834dcc1f4659a3ecfa0760ce5782fd89e95b833f4e",
+    "owner_bad_retain_transaction.cfg": "12ee33ec463963939ef4f0d2d940fa1769a54d6a5119a031e94f08cfb52a9fb7",
+    "owner_bad_retain_workspace.cfg": "ef14bf24d2042e4ca23594991ce0166610299ccc82e437e4459c537c62e5529b",
+    "owner_safe_abort.cfg": "9aace1d3211fd8d79fd97b9a70f48f119266f4f802068ffc28f3bb0662dd3624",
+    "owner_safe_admission_pending.cfg": "3a0cd99efb96227ece306e79175f84188f2ceb1e97418baf02739fa6a35dd775",
+    "owner_safe_admission_poison.cfg": "bacc4b62259f61d98b7a5d881185c83926d7c076f4eda90bd7abe9eea0c64181",
+    "owner_safe_admission_quarantine.cfg": "94e435d74562eaeab3dfd53a2cea047e01a15628d2cd23d3da2f3ce5b0708180",
+    "owner_safe_admission_recovery.cfg": "b33b586a368a830da3eb31f4c34f56e8f73ffe422cc136bd5c74eb9fc590fa86",
+    "owner_safe_admission_retained.cfg": "d87b7163a93e2587e76936cd63340d2acd35fe258fd58e3b289fe99a148e4eec",
+    "owner_safe_error.cfg": "640dd2f4c777186e8497dab6362a9255f73f748e8fa9f82187bae82bab436f99",
+    "owner_safe_foreign_anchor.cfg": "0e736b54f91ebc11d0e6f612f36c32751edefea14b6f1f32b84864493f53ac06",
+    "owner_safe_foreign_guard.cfg": "936f7c147b32b7ad87f459cd9bfd785e7c3fe623552d3f49002b20f180cd262e",
+    "owner_safe_foreign_incarnation.cfg": "0d572f89c61b060043190e7ff66aa852fef1a27eceb66d044af4204b10203f55",
+    "owner_safe_foreign_nonce.cfg": "0417c9457af16312cdb351c3a896123eec5ec84119f8bb13079763324c7b4c8e",
+    "owner_safe_foreign_snapshot.cfg": "5c6795792d348fdb7303a152a62bc94d7d3cd9240f136dbe011af47209506f5d",
+    "owner_safe_foreign_source.cfg": "6cea8eae2d7472d321aec4188961e24b6f1db79eef3d3a93143e93e6a55f5346",
+    "owner_safe_foreign_tx.cfg": "7a25bb2b11318cd6ff4631bdfe286107163c17fd33d91e3900c54625bf034e9b",
+    "owner_safe_foreign_workspace.cfg": "3c084c56d4a1df8ef8bd2d8f7099a066b6ff48446965bf3e568852a93a8316a5",
+    "owner_safe_host.cfg": "823c4f6dfa1def16e83eb46f01c7704c38ca08b91900c03e2915a89981f7dc84",
+    "owner_safe_panic.cfg": "c5210a66fedefc6d00946d15e2e12ed996678602379412765bde1b38b045a5e6",
+    "owner_safe_poll.cfg": "b33b586a368a830da3eb31f4c34f56e8f73ffe422cc136bd5c74eb9fc590fa86",
+    "owner_safe_snapshot.cfg": "31a66463d734a61b9d8664c219cafa87751b7cf24612f3b0caeee991a6e0e60a",
+    "owner_safe_source.cfg": "4b8df9006d4c4a1c5112a47e6149c6047d4c8593377e7e521c08c3ccaa1bf6af",
+    "owner_safe_terminal.cfg": "6c6f49d7eb41fb9b2a6654de31d6005b1d0dbd2b5717142a0a950e2e59e42a91",
+    "owner_safe_transaction.cfg": "6590843fe8b4337c6a2ba6116343b84dab71cea050f52b59b370969708da5ec6",
+    "owner_safe_trap.cfg": "c45a514b41c5c776e282f73af4920464e8cdb1020e559ab99eddd3b98191f454",
+    "owner_safe_workspace.cfg": "99df9f31b6a992655e7f838d336deb02516ffaa5f10cfbb31410d3547d10a33c",
+    "owner_witness_admission_reject.cfg": "37617c931c996e0134624a6914e274f6b5b27bb5f248a549173120f051567cc8",
+    "owner_witness_cleanup.cfg": "d1d0f6a00cd53445fbd4481e1977c5f5b2185f2c45fe727d51eab677e13ddb21",
+    "owner_witness_inflight_finish.cfg": "410b5252b3df65efadc877a63bc0807b0cf38dadfced80d4eead55606e9c7a12",
+    "owner_witness_move_reclaim_resume.cfg": "b862813383bb58b41f02871c8855709084c9780b86a7cb3878d59ad93f0218fe",
+    "owner_witness_reuse.cfg": "0d6a38a7414ed14def56d88956ccd62a6c1d1ee1b3214fce13755154d7bb3041",
+    "owner_witness_warm.cfg": "e93224ce3606d6ce6c5e0d5637aa186f0df4c9532a129b129110752458f6f1f0",
+    "semantic_bad_backdated_publication.cfg": "0554c5ba4ddd09de429ecf3532b2de14973ffd2c22eee4164a7efe7460afd656",
+    "semantic_bad_epoch_wrap.cfg": "107df90a0951c62e8a7f2a7f91aec6d102bca9bd72fe07c236cf76f486cd52e3",
+    "semantic_bad_late_witness.cfg": "db1fdd32d9053781b40457e4c420b12744982d367f2ef4c3754423bdbaba6530",
+    "semantic_bad_mvcc_permission.cfg": "b8f20d96e3f8d32d409a21bd5319450169219a02dadb4a61e9df21b5c9cd6b7a",
+    "semantic_bad_no_odd.cfg": "cd4c7356ebde0248060894ada8e11078fd466d3ea7a840803fb76b9ffa791446",
+    "semantic_bad_post.cfg": "19bb045f6e352623acd2b9fc11ad310b7a55aa251b32335114441d451972e46c",
+    "semantic_bad_pre_protocol.cfg": "acf31bcd337e76bee46401e09fd928e87f781944dbf34ad2bb9712c075eee229",
+    "semantic_safe_mvcc_commit.cfg": "041f22be41939335a11f74d965744488e8a2b24b726f7f9dbd7de81f05f0f90f",
+    "semantic_safe_mvcc_revoke.cfg": "ad2589f8a26879c3816196d648955cf3add7b09cf55e2ea2891d59132773cc6d",
+    "semantic_safe_mvcc_unrelated.cfg": "00efaedb0ef9982450b5d25c73366d6c6174ba504ea8d6adebf2de9a2c1cd9b1",
+    "semantic_safe_single_commit.cfg": "032d48843a03cb60859b821ff459b5e2f6c6018221742c0bdcf325fe240862a2",
+    "semantic_safe_single_revoke.cfg": "f11f3700adf617ebd2e8240a21c2755995a58edaffa1332592d2413095189429",
+    "semantic_safe_single_unrelated.cfg": "cd961dfc25e666af04de323a2ed3f5a74cc3f6d2f71c0d960c22898cb78e759a",
+    "semantic_witness_mvcc_future_commit.cfg": "147ba85204627e93e434e59d5141ca7e5506d0b4734eb5fc785aa504f8db007b",
+    "semantic_witness_refresh.cfg": "2c8f0c9158fa069dc4a39f5fbe1f1d221f8fd7bb0ef037cd2c03d10d526b990f",
+    "semantic_witness_stamp_reject.cfg": "454c768f29063be2df4bfbef1ba2997d36d711996c622747555567187a719879",
+    "semantic_witness_twice.cfg": "f52c1a31e540a0c97a09e06b0197a2ee758cf089b2c0cf4762c3a288b7c6bc82",
+    "semantic_witness_warm.cfg": "24de4aec2cdb3064c851589d37ecd5e61de9606e424c6606393dfb1c39b5d8d2"
+  },
+  "production_inputs_unchanged": true,
+  "production_sha256": {
+    "crates/wasmtime/src/runtime/transaction/persist/direct_address/user_read/borrowed.rs": "5b5bff4538eb47f05900d9f9d062df4c9e1c1587cd361c7025f53733fffc7f88",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_address/user_read/collective.rs": "00a8ad31a1e50ba52e7c00aba6ce1cce1dd8e4562a6a52bb7e4f65d90b328d33",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_address/user_read.rs": "6ed77a0c3f2fd9b1584e51d75c764c0b6c181eeb4ac456cc1eaade85c9e662e5",
+    "crates/wasmtime/src/runtime/transaction/state/direct_chain_read.rs": "283542a75d5d7f0d5708bc4ebce40df38a2e4d3ae82af700676024afbb6806e9",
+    "crates/wasmtime/src/runtime/transaction/state/direct_mutator.rs": "dd15357ea3689bca5de1e107e6521ceef0826469b1ce538158d3f346eaada6be",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/atomic_read_witness.rs": "5ba042932851508a8c7cf1ae1b89d12a09881f902415b07dd0686e8644d31162",
+    "crates/wasmtime/src/runtime/transaction/object_heap.rs": "a4fcdd87438a67bcc0ee491d6dc77d10a053766119b910876e826f8c7d57c248",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/immutable_read.rs": "75a5f4f9987e5c7e7d9e785847282d8f2571356ce988913ff7bf3ca22b62e26e"
+  },
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "jar_unchanged": true,
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "selected": [
+    "extent_safe_struct",
+    "extent_safe_array",
+    "extent_safe_dynamic_comparator",
+    "extent_safe_allocation",
+    "extent_safe_tail",
+    "extent_safe_pin",
+    "extent_safe_source",
+    "extent_safe_offset",
+    "extent_safe_unproven",
+    "extent_safe_unsupported",
+    "extent_safe_pending",
+    "extent_safe_control",
+    "extent_safe_malformedBlock",
+    "extent_safe_shape",
+    "extent_safe_divisibility",
+    "extent_safe_badValue",
+    "extent_bad_unproven_fullrange",
+    "extent_bad_malformed_uncached_block",
+    "extent_bad_allocation",
+    "extent_bad_tail",
+    "extent_bad_pin",
+    "extent_bad_offset",
+    "extent_bad_source",
+    "extent_bad_pending",
+    "extent_bad_control",
+    "extent_bad_shape",
+    "extent_bad_divisibility",
+    "extent_bad_payload_write",
+    "extent_bad_unmap",
+    "extent_bad_request",
+    "extent_bad_decoder",
+    "extent_bad_escape",
+    "extent_witness_warm",
+    "extent_witness_evicted_proofs",
+    "extent_witness_remapped",
+    "extent_witness_array_length",
+    "extent_witness_malformed_fallback",
+    "extent_witness_unproven_fallback",
+    "extent_witness_decoder_reject",
+    "owner_safe_host",
+    "owner_bad_retain_host",
+    "owner_safe_poll",
+    "owner_bad_retain_poll",
+    "owner_safe_workspace",
+    "owner_bad_retain_workspace",
+    "owner_safe_snapshot",
+    "owner_bad_retain_snapshot",
+    "owner_safe_transaction",
+    "owner_bad_retain_transaction",
+    "owner_safe_terminal",
+    "owner_bad_retain_terminal",
+    "owner_safe_abort",
+    "owner_bad_retain_abort",
+    "owner_safe_source",
+    "owner_bad_retain_source",
+    "owner_safe_foreign_tx",
+    "owner_bad_adopt_tx",
+    "owner_safe_foreign_snapshot",
+    "owner_bad_adopt_snapshot",
+    "owner_safe_foreign_workspace",
+    "owner_bad_adopt_workspace",
+    "owner_safe_foreign_nonce",
+    "owner_bad_adopt_nonce",
+    "owner_safe_foreign_source",
+    "owner_bad_adopt_source",
+    "owner_safe_foreign_anchor",
+    "owner_bad_adopt_anchor",
+    "owner_safe_foreign_guard",
+    "owner_bad_adopt_guard",
+    "owner_safe_foreign_incarnation",
+    "owner_bad_adopt_incarnation",
+    "owner_safe_error",
+    "owner_bad_cleanup_error",
+    "owner_safe_trap",
+    "owner_bad_cleanup_trap",
+    "owner_safe_panic",
+    "owner_bad_cleanup_panic",
+    "owner_bad_reclaim_old_view",
+    "owner_bad_nonce_ABA",
+    "owner_bad_reenter",
+    "owner_bad_child_borrow",
+    "owner_bad_cached_admission",
+    "owner_bad_poison",
+    "owner_safe_admission_recovery",
+    "owner_safe_admission_pending",
+    "owner_safe_admission_retained",
+    "owner_safe_admission_quarantine",
+    "owner_safe_admission_poison",
+    "owner_witness_warm",
+    "owner_witness_reuse",
+    "owner_witness_move_reclaim_resume",
+    "owner_witness_admission_reject",
+    "owner_witness_inflight_finish",
+    "owner_witness_cleanup",
+    "semantic_safe_single_commit",
+    "semantic_safe_single_revoke",
+    "semantic_safe_single_unrelated",
+    "semantic_safe_mvcc_commit",
+    "semantic_safe_mvcc_revoke",
+    "semantic_safe_mvcc_unrelated",
+    "semantic_bad_post",
+    "semantic_bad_pre_protocol",
+    "semantic_bad_late_witness",
+    "semantic_bad_no_odd",
+    "semantic_bad_epoch_wrap",
+    "semantic_bad_mvcc_permission",
+    "semantic_bad_backdated_publication",
+    "semantic_witness_warm",
+    "semantic_witness_twice",
+    "semantic_witness_stamp_reject",
+    "semantic_witness_mvcc_future_commit",
+    "semantic_witness_refresh"
+  ],
+  "results": [
+    {
+      "case": "extent_safe_struct",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "valid",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 788,
+        "distinct": 48,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-kca8ij_c",
+        "-config",
+        "extent_safe_struct.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_struct.log",
+      "log_sha256": "2634f3ac2df7acf078d6dd8142993e19f799b854575fb82141e986865cca8c5a"
+    },
+    {
+      "case": "extent_safe_array",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "valid",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 982,
+        "distinct": 69,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-vfm4pjw9",
+        "-config",
+        "extent_safe_array.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_array.log",
+      "log_sha256": "362ba8768e5f6ff8c7880a6ed6c3e68caa8c551c3f1ed8bdd040c5024d5ab72e"
+    },
+    {
+      "case": "extent_safe_dynamic_comparator",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "valid",
+        "Shape": "struct",
+        "Mode": "dynamic"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 653,
+        "distinct": 39,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-savrn0zn",
+        "-config",
+        "extent_safe_dynamic_comparator.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_dynamic_comparator.log",
+      "log_sha256": "c9cfb007d9ced7b3167d776b2875a4910589f0ee0eb5bad922490129abac1f63"
+    },
+    {
+      "case": "extent_safe_allocation",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "allocation",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 9,
+        "distinct": 9,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-o7ts225h",
+        "-config",
+        "extent_safe_allocation.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_allocation.log",
+      "log_sha256": "d34f681d81f260d3de155691153a34d1b4e45eba037fcefe803d0562d556eecc"
+    },
+    {
+      "case": "extent_safe_tail",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "tail",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 9,
+        "distinct": 9,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-te75g9tr",
+        "-config",
+        "extent_safe_tail.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_tail.log",
+      "log_sha256": "cc8edcd9d3f2505259b24266824eba404c3024c58d245e880268c36170747a83"
+    },
+    {
+      "case": "extent_safe_pin",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "pin",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 2,
+        "distinct": 2,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-30b3tvbw",
+        "-config",
+        "extent_safe_pin.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_pin.log",
+      "log_sha256": "4145cc2aae8c6a072d89123f0a882f3849c3d0ab32e25a6834e2805acce3fb87"
+    },
+    {
+      "case": "extent_safe_source",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "source",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 2,
+        "distinct": 2,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-oglrj7q3",
+        "-config",
+        "extent_safe_source.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_source.log",
+      "log_sha256": "8447852b3f80df15d9d2f96f5eef5d1797058338a49f7b921587e25769a3af16"
+    },
+    {
+      "case": "extent_safe_offset",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "offset",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 2,
+        "distinct": 2,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-ewv4z2fa",
+        "-config",
+        "extent_safe_offset.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_offset.log",
+      "log_sha256": "39de49812bba97df1d13d35e6806616fff7fce4cb6b934c9c8bef3f9c0472387"
+    },
+    {
+      "case": "extent_safe_unproven",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "unproven",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 8,
+        "distinct": 8,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-m1shqp9r",
+        "-config",
+        "extent_safe_unproven.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_unproven.log",
+      "log_sha256": "616e66773d90c5e7bc5e8296ba3d0a6d394f79618c699fc038d9c7d8d1f678bb"
+    },
+    {
+      "case": "extent_safe_unsupported",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "unsupported",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 2,
+        "distinct": 2,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-yxvzudev",
+        "-config",
+        "extent_safe_unsupported.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_unsupported.log",
+      "log_sha256": "e04587d2f02b869f910258240d2fcc47cf447432ba6271cc96e90b404dfa3379"
+    },
+    {
+      "case": "extent_safe_pending",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "pending",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 9,
+        "distinct": 9,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-qtvj68pk",
+        "-config",
+        "extent_safe_pending.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_pending.log",
+      "log_sha256": "9a7a831245d4ac93904c9236b5073b10e1de856bac134ef24a1695350d61b865"
+    },
+    {
+      "case": "extent_safe_control",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "control",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 9,
+        "distinct": 9,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-g67uspwc",
+        "-config",
+        "extent_safe_control.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_control.log",
+      "log_sha256": "7bb66747cda4538c2016a6786052312de8b0f42159fa66fb33814dbaa9decd1d"
+    },
+    {
+      "case": "extent_safe_malformedBlock",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "malformedBlock",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 8,
+        "distinct": 8,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-xe6063op",
+        "-config",
+        "extent_safe_malformedBlock.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_malformedBlock.log",
+      "log_sha256": "9abeb347107cb96a59076bb53c24d657d4e51ef6ba52850bf129b4f82b714d1d"
+    },
+    {
+      "case": "extent_safe_shape",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "shape",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 9,
+        "distinct": 9,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-jgv139_m",
+        "-config",
+        "extent_safe_shape.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_shape.log",
+      "log_sha256": "098b3dd34b4aef1558bdfc7bbbcfe810cd1676febbfcefaf364ddf50f3fcbf74"
+    },
+    {
+      "case": "extent_safe_divisibility",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "divisibility",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 9,
+        "distinct": 9,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-hkq6crga",
+        "-config",
+        "extent_safe_divisibility.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_divisibility.log",
+      "log_sha256": "68e2712169f32035c296c83ff3b844d956c7b8340276264c9152f873dbfcbd3c"
+    },
+    {
+      "case": "extent_safe_badValue",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "badValue",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 982,
+        "distinct": 69,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-vcutqq2u",
+        "-config",
+        "extent_safe_badValue.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_safe_badValue.log",
+      "log_sha256": "aadcd009b0cb44cc495e4a5f26d8cf90feb8cd8f813b1e78178ecb30fcd792f8"
+    },
+    {
+      "case": "extent_bad_unproven_fullrange",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipFullScan",
+        "Layout": "valid",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "WholeExtentCertified",
+      "kind": "negative",
+      "invariants": [
+        "WholeExtentCertified"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 11,
+        "distinct": 11,
+        "queued": 1
+      },
+      "errors": [
+        "Invariant WholeExtentCertified is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-10ng1arh",
+        "-config",
+        "extent_bad_unproven_fullrange.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_unproven_fullrange.log",
+      "log_sha256": "409a098801951eea9fd9c2dba4d543c34417187987ab8e2e069f9635fc29f263"
+    },
+    {
+      "case": "extent_bad_malformed_uncached_block",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipFullScan",
+        "Layout": "malformedBlock",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "ReadBlocks",
+      "kind": "negative",
+      "invariants": [
+        "ReadBlocks"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 46,
+        "distinct": 16,
+        "queued": 4
+      },
+      "errors": [
+        "Invariant ReadBlocks is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-490k71i1",
+        "-config",
+        "extent_bad_malformed_uncached_block.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_malformed_uncached_block.log",
+      "log_sha256": "d460c498271c5008b72c93e650a73d34acf62be7e9350fe50ad88bc49835d5fe"
+    },
+    {
+      "case": "extent_bad_allocation",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipExtent",
+        "Layout": "allocation",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "ReadBounds",
+      "kind": "negative",
+      "invariants": [
+        "ReadBounds"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 49,
+        "distinct": 15,
+        "queued": 4
+      },
+      "errors": [
+        "Invariant ReadBounds is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-ny64v8u2",
+        "-config",
+        "extent_bad_allocation.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_allocation.log",
+      "log_sha256": "3c97d2e7e065d322e00db9f1946cf32efe797e252d6562996ea9be1a36bdfdb9"
+    },
+    {
+      "case": "extent_bad_tail",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipExtent",
+        "Layout": "tail",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "ReadBounds",
+      "kind": "negative",
+      "invariants": [
+        "ReadBounds"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 49,
+        "distinct": 15,
+        "queued": 4
+      },
+      "errors": [
+        "Invariant ReadBounds is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-qbhbxiut",
+        "-config",
+        "extent_bad_tail.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_tail.log",
+      "log_sha256": "85a91c5d692e2023621aadc18fb52ee0e95a8fc25e612823f127d63a78ccab97"
+    },
+    {
+      "case": "extent_bad_pin",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipPin",
+        "Layout": "pin",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "ColdPinAuthenticated",
+      "kind": "negative",
+      "invariants": [
+        "ColdPinAuthenticated"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 9,
+        "distinct": 9,
+        "queued": 0
+      },
+      "errors": [
+        "Invariant ColdPinAuthenticated is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-wtaeib62",
+        "-config",
+        "extent_bad_pin.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_pin.log",
+      "log_sha256": "f7bc37c1bf0127ec4109d321453c2124f1416b10874cf6007e18ffb9865b179f"
+    },
+    {
+      "case": "extent_bad_offset",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipPin",
+        "Layout": "offset",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "ReadImmutableMapping",
+      "kind": "negative",
+      "invariants": [
+        "ReadImmutableMapping"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 13,
+        "queued": 2
+      },
+      "errors": [
+        "Invariant ReadImmutableMapping is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-kikici_5",
+        "-config",
+        "extent_bad_offset.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_offset.log",
+      "log_sha256": "a361f1be2cb61c2b892c18213b5a08709277433c9c0ec91f4f34abd20b7c7340"
+    },
+    {
+      "case": "extent_bad_source",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipPin",
+        "Layout": "source",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "ReadImmutableMapping",
+      "kind": "negative",
+      "invariants": [
+        "ReadImmutableMapping"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 13,
+        "queued": 2
+      },
+      "errors": [
+        "Invariant ReadImmutableMapping is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-99hp2i59",
+        "-config",
+        "extent_bad_source.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_source.log",
+      "log_sha256": "aa73ed17bafae97549c2cdb6716c3fe933c9c8f172a0bbabcb8491b3ec6d5dbf"
+    },
+    {
+      "case": "extent_bad_pending",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipImmutable",
+        "Layout": "pending",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "ReadImmutableMapping",
+      "kind": "negative",
+      "invariants": [
+        "ReadImmutableMapping"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 13,
+        "queued": 2
+      },
+      "errors": [
+        "Invariant ReadImmutableMapping is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-k7lm07ma",
+        "-config",
+        "extent_bad_pending.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_pending.log",
+      "log_sha256": "a31a43dba53cedfcb4ebe137f58aa18a1e058a2571e8b5b4d7d784ee62604b18"
+    },
+    {
+      "case": "extent_bad_control",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipImmutable",
+        "Layout": "control",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "ReadImmutableMapping",
+      "kind": "negative",
+      "invariants": [
+        "ReadImmutableMapping"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 13,
+        "queued": 2
+      },
+      "errors": [
+        "Invariant ReadImmutableMapping is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-nu7a3wpn",
+        "-config",
+        "extent_bad_control.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_control.log",
+      "log_sha256": "eb45d3a694e0c7f6cea13f6c2380f5755a46fd338fd5434e10c57fb6c47fefc3"
+    },
+    {
+      "case": "extent_bad_shape",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipShape",
+        "Layout": "shape",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "ColdShapeCertified",
+      "kind": "negative",
+      "invariants": [
+        "ColdShapeCertified"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 9,
+        "distinct": 9,
+        "queued": 0
+      },
+      "errors": [
+        "Invariant ColdShapeCertified is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-8j58zgse",
+        "-config",
+        "extent_bad_shape.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_shape.log",
+      "log_sha256": "7c3cf1dbb3a6b398b2ceecb2d04ab33044c0269bdd4b6ce22afce6e78771e119"
+    },
+    {
+      "case": "extent_bad_divisibility",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipShape",
+        "Layout": "divisibility",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "ColdShapeCertified",
+      "kind": "negative",
+      "invariants": [
+        "ColdShapeCertified"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 9,
+        "distinct": 9,
+        "queued": 0
+      },
+      "errors": [
+        "Invariant ColdShapeCertified is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-28rhpwkz",
+        "-config",
+        "extent_bad_divisibility.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_divisibility.log",
+      "log_sha256": "40a0a5d5796133573fc27952571e7653fea6b140f22b2d15bd85190665f28b97"
+    },
+    {
+      "case": "extent_bad_payload_write",
+      "module": "Extent",
+      "constants": {
+        "Fault": "MutatePayload",
+        "Layout": "valid",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "ReadImmutableMapping",
+      "kind": "negative",
+      "invariants": [
+        "ReadImmutableMapping"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 152,
+        "distinct": 23,
+        "queued": 9
+      },
+      "errors": [
+        "Invariant ReadImmutableMapping is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-oin71nmc",
+        "-config",
+        "extent_bad_payload_write.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_payload_write.log",
+      "log_sha256": "e4a8481c1bfdc2e6203039cb28a81fdca350a3fd5d185ed91b780f9ed2fbf7d4"
+    },
+    {
+      "case": "extent_bad_unmap",
+      "module": "Extent",
+      "constants": {
+        "Fault": "UnmapPin",
+        "Layout": "valid",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "ReadImmutableMapping",
+      "kind": "negative",
+      "invariants": [
+        "ReadImmutableMapping"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 103,
+        "distinct": 18,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ReadImmutableMapping is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-kmilimpw",
+        "-config",
+        "extent_bad_unmap.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_unmap.log",
+      "log_sha256": "a897e5c27328fcfec776b88e00b1932e3c8b2b229c28b2a228d2a51c2e9a37f3"
+    },
+    {
+      "case": "extent_bad_request",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipRequest",
+        "Layout": "valid",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "RequestAndDecoderSafe",
+      "kind": "negative",
+      "invariants": [
+        "RequestAndDecoderSafe"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 14,
+        "queued": 3
+      },
+      "errors": [
+        "Invariant RequestAndDecoderSafe is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-cuqzkyun",
+        "-config",
+        "extent_bad_request.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_request.log",
+      "log_sha256": "343b8bef10affdf6924a1f5e69fb6e6d0110d98653a8ca4ad0b54db81d9a1d5c"
+    },
+    {
+      "case": "extent_bad_decoder",
+      "module": "Extent",
+      "constants": {
+        "Fault": "SkipDecoder",
+        "Layout": "badValue",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "RequestAndDecoderSafe",
+      "kind": "negative",
+      "invariants": [
+        "RequestAndDecoderSafe"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 13,
+        "queued": 2
+      },
+      "errors": [
+        "Invariant RequestAndDecoderSafe is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-cnchn6l1",
+        "-config",
+        "extent_bad_decoder.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_decoder.log",
+      "log_sha256": "135f466e69688f02a4b130c25f6a5c00bcad65d87675dbc7a4f8889f311f29de"
+    },
+    {
+      "case": "extent_bad_escape",
+      "module": "Extent",
+      "constants": {
+        "Fault": "EscapePointer",
+        "Layout": "valid",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "NoMappedEscape",
+      "kind": "negative",
+      "invariants": [
+        "NoMappedEscape"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 13,
+        "queued": 2
+      },
+      "errors": [
+        "Invariant NoMappedEscape is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-vlcb59oq",
+        "-config",
+        "extent_bad_escape.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_bad_escape.log",
+      "log_sha256": "d2e2f964d7b7acdbb957917e1c06e2c1612d7d2d24051a890432b629306cded6"
+    },
+    {
+      "case": "extent_witness_warm",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "valid",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "NoWarmWitness",
+      "kind": "witness",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape",
+        "NoWarmWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 13,
+        "queued": 2
+      },
+      "errors": [
+        "Invariant NoWarmWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-ny_zz03d",
+        "-config",
+        "extent_witness_warm.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_witness_warm.log",
+      "log_sha256": "18d7b9e982219a5ac33817d5e540a88c16db618252756154802ea0f5f1eb84b0"
+    },
+    {
+      "case": "extent_witness_evicted_proofs",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "valid",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "NoEvictedWarmWitness",
+      "kind": "witness",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape",
+        "NoEvictedWarmWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 58,
+        "distinct": 16,
+        "queued": 4
+      },
+      "errors": [
+        "Invariant NoEvictedWarmWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-nmibvrhm",
+        "-config",
+        "extent_witness_evicted_proofs.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_witness_evicted_proofs.log",
+      "log_sha256": "b7dbacc97fef54e99c72fb2825112b0909ccfa69a7be7104c003ba90b7d4c445"
+    },
+    {
+      "case": "extent_witness_remapped",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "valid",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "NoRemappedWarmWitness",
+      "kind": "witness",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape",
+        "NoRemappedWarmWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 103,
+        "distinct": 18,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant NoRemappedWarmWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-235dhud0",
+        "-config",
+        "extent_witness_remapped.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_witness_remapped.log",
+      "log_sha256": "2be8245e070a8f0871b7c9a24d8d6c9f30a974d6cf0a3a5882c6ea22d0417bb2"
+    },
+    {
+      "case": "extent_witness_array_length",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "valid",
+        "Shape": "array",
+        "Mode": "hoisted"
+      },
+      "expected": "NoLengthWitness",
+      "kind": "witness",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape",
+        "NoLengthWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 14,
+        "queued": 3
+      },
+      "errors": [
+        "Invariant NoLengthWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-0pnldi7_",
+        "-config",
+        "extent_witness_array_length.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_witness_array_length.log",
+      "log_sha256": "d7151961a0b921e704278ad3281a84287935c1455de6158a04d7c8270255e2f6"
+    },
+    {
+      "case": "extent_witness_malformed_fallback",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "malformedBlock",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "NoFallbackWitness",
+      "kind": "witness",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape",
+        "NoFallbackWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 8,
+        "distinct": 8,
+        "queued": 0
+      },
+      "errors": [
+        "Invariant NoFallbackWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-deiftii7",
+        "-config",
+        "extent_witness_malformed_fallback.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_witness_malformed_fallback.log",
+      "log_sha256": "db395ce8c9102d82817a389cd7591d9209289bfc4e9b89fe65e929c82dfb78d5"
+    },
+    {
+      "case": "extent_witness_unproven_fallback",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "unproven",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "NoFallbackWitness",
+      "kind": "witness",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape",
+        "NoFallbackWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 8,
+        "distinct": 8,
+        "queued": 0
+      },
+      "errors": [
+        "Invariant NoFallbackWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-hn30ats5",
+        "-config",
+        "extent_witness_unproven_fallback.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_witness_unproven_fallback.log",
+      "log_sha256": "328e3954aef9cefd4bde3231b140392bf38bc61beb4c83a26b1717118ddc86cf"
+    },
+    {
+      "case": "extent_witness_decoder_reject",
+      "module": "Extent",
+      "constants": {
+        "Fault": "None",
+        "Layout": "badValue",
+        "Shape": "struct",
+        "Mode": "hoisted"
+      },
+      "expected": "NoBadValueWitness",
+      "kind": "witness",
+      "invariants": [
+        "ColdPinAuthenticated",
+        "WholeExtentCertified",
+        "ColdShapeCertified",
+        "ReadBounds",
+        "ReadBlocks",
+        "ReadImmutableMapping",
+        "RequestAndDecoderSafe",
+        "NoMappedEscape",
+        "NoBadValueWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 13,
+        "queued": 2
+      },
+      "errors": [
+        "Invariant NoBadValueWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-3yey5psv",
+        "-config",
+        "extent_witness_decoder_reject.cfg",
+        "Extent.tla"
+      ],
+      "log": "extent_witness_decoder_reject.log",
+      "log_sha256": "bf040edc0743b7fe3fed73a07c56f546fceb7fe802e68ff7617393a170c87815"
+    },
+    {
+      "case": "owner_safe_host",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "host",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 132,
+        "distinct": 97,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-pbuk_4jj",
+        "-config",
+        "owner_safe_host.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_host.log",
+      "log_sha256": "d4cfeeebff7f11f1ef8d6bed7473a68919e028808b4a06d5d5f418eb3ae35b3a"
+    },
+    {
+      "case": "owner_bad_retain_host",
+      "module": "Owner",
+      "constants": {
+        "Fault": "KeepCapability",
+        "Boundary": "host",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 29,
+        "distinct": 23,
+        "queued": 6
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-qqyioso8",
+        "-config",
+        "owner_bad_retain_host.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_retain_host.log",
+      "log_sha256": "33b808fd2fbd5ecc9089b003564c9f4fdeac303d4ad0c1bdfa8d118669786ba5"
+    },
+    {
+      "case": "owner_safe_poll",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 132,
+        "distinct": 97,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-pywmftr7",
+        "-config",
+        "owner_safe_poll.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_poll.log",
+      "log_sha256": "dd041b770bd0006a643eaa7c7b459925d256acbe23a0778bfd97526e82029ac4"
+    },
+    {
+      "case": "owner_bad_retain_poll",
+      "module": "Owner",
+      "constants": {
+        "Fault": "KeepCapability",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 29,
+        "distinct": 23,
+        "queued": 6
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-6ef8mlgu",
+        "-config",
+        "owner_bad_retain_poll.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_retain_poll.log",
+      "log_sha256": "d2165ddd32272c6f2709517887a166e2281b327a7247cfecc23f973522933db1"
+    },
+    {
+      "case": "owner_safe_workspace",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "workspace",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 70,
+        "distinct": 52,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-wms4zliz",
+        "-config",
+        "owner_safe_workspace.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_workspace.log",
+      "log_sha256": "d3adb686c2c98b3aa27ffe711444c6aa549c8292c705166c2cedead49aeca607"
+    },
+    {
+      "case": "owner_bad_retain_workspace",
+      "module": "Owner",
+      "constants": {
+        "Fault": "KeepCapability",
+        "Boundary": "workspace",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 16,
+        "distinct": 14,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-meh5uj38",
+        "-config",
+        "owner_bad_retain_workspace.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_retain_workspace.log",
+      "log_sha256": "acc38ff6a5fb05d40f14b2fa9caabc4ac3dca396609cf74e13813d78006e8c81"
+    },
+    {
+      "case": "owner_safe_snapshot",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "snapshot",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 70,
+        "distinct": 52,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-llu4e6p9",
+        "-config",
+        "owner_safe_snapshot.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_snapshot.log",
+      "log_sha256": "c1fb5568c7575fd93e04a322fc7212194702f199dcd6f31e7a6ec03281f13881"
+    },
+    {
+      "case": "owner_bad_retain_snapshot",
+      "module": "Owner",
+      "constants": {
+        "Fault": "KeepCapability",
+        "Boundary": "snapshot",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 16,
+        "distinct": 14,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-8s7a1w15",
+        "-config",
+        "owner_bad_retain_snapshot.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_retain_snapshot.log",
+      "log_sha256": "542c32abb14703176668af1ee004c1ef4baed72f4a07a0d6272fae15242eb580"
+    },
+    {
+      "case": "owner_safe_transaction",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "transaction",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 70,
+        "distinct": 52,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-p1fzvyyd",
+        "-config",
+        "owner_safe_transaction.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_transaction.log",
+      "log_sha256": "d0a2d4cc445254563cae692d3fd818a925b821467369c35182c82ca683ddd25e"
+    },
+    {
+      "case": "owner_bad_retain_transaction",
+      "module": "Owner",
+      "constants": {
+        "Fault": "KeepCapability",
+        "Boundary": "transaction",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 16,
+        "distinct": 14,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-eelxrgmr",
+        "-config",
+        "owner_bad_retain_transaction.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_retain_transaction.log",
+      "log_sha256": "f2a5657890fa5b7dd8e0a6d1bcbf16d92ae53e67e4e326cd6346ea2c2fc9ac77"
+    },
+    {
+      "case": "owner_safe_terminal",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "terminal",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 132,
+        "distinct": 97,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-p22ne0fl",
+        "-config",
+        "owner_safe_terminal.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_terminal.log",
+      "log_sha256": "feb5d9cb9a6eb6bfcd4fb47239cbc1fca6582dcfacd0826c64d51358aa76467e"
+    },
+    {
+      "case": "owner_bad_retain_terminal",
+      "module": "Owner",
+      "constants": {
+        "Fault": "KeepCapability",
+        "Boundary": "terminal",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 29,
+        "distinct": 23,
+        "queued": 6
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-69uwl91_",
+        "-config",
+        "owner_bad_retain_terminal.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_retain_terminal.log",
+      "log_sha256": "2988f76c72d73a58b5be9ce9b10487704ee01a3e7859f12604f6a7d1dd2fd41d"
+    },
+    {
+      "case": "owner_safe_abort",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "abort",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 132,
+        "distinct": 97,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-opp8y2m5",
+        "-config",
+        "owner_safe_abort.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_abort.log",
+      "log_sha256": "13803515f0566764dd78a7c203b13d1dcfe4f89199c928479454c9ed0fc077d8"
+    },
+    {
+      "case": "owner_bad_retain_abort",
+      "module": "Owner",
+      "constants": {
+        "Fault": "KeepCapability",
+        "Boundary": "abort",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 29,
+        "distinct": 23,
+        "queued": 6
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-g75i3xk5",
+        "-config",
+        "owner_bad_retain_abort.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_retain_abort.log",
+      "log_sha256": "d531f73a20bf6a1ba6c200148463bb1e4cb5941060d13813333b3d38a97e3a71"
+    },
+    {
+      "case": "owner_safe_source",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "source",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 132,
+        "distinct": 97,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-5vph7t_d",
+        "-config",
+        "owner_safe_source.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_source.log",
+      "log_sha256": "2e33327c6d6183615ef78df2f5e410707a3d25306978aee817eacf94df3a1ecc"
+    },
+    {
+      "case": "owner_bad_retain_source",
+      "module": "Owner",
+      "constants": {
+        "Fault": "KeepCapability",
+        "Boundary": "source",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 29,
+        "distinct": 23,
+        "queued": 6
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-1a3x8bzz",
+        "-config",
+        "owner_bad_retain_source.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_retain_source.log",
+      "log_sha256": "78381074c0c0339f152ee2bac920b05a07d06e8f2906a94809dd06a180ea0541"
+    },
+    {
+      "case": "owner_safe_foreign_tx",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "tx",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 69,
+        "distinct": 52,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-hpe7_d2b",
+        "-config",
+        "owner_safe_foreign_tx.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_foreign_tx.log",
+      "log_sha256": "1f7aa81581e226cba083df87fd1a56e78f35ece246c2978202b5a42148f23985"
+    },
+    {
+      "case": "owner_bad_adopt_tx",
+      "module": "Owner",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Boundary": "poll",
+        "Foreign": "tx",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-5rbkh6m2",
+        "-config",
+        "owner_bad_adopt_tx.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_adopt_tx.log",
+      "log_sha256": "36c6ffa5d96cdcedfab23f93798f8f933ec4e04474e32f07df319447fd057b02"
+    },
+    {
+      "case": "owner_safe_foreign_snapshot",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "snapshot",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 69,
+        "distinct": 52,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-lwlrvt8g",
+        "-config",
+        "owner_safe_foreign_snapshot.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_foreign_snapshot.log",
+      "log_sha256": "6330dfc5d9c647381fd5bc4ab2c9150f44db61907c977a14349228bd5a358b5f"
+    },
+    {
+      "case": "owner_bad_adopt_snapshot",
+      "module": "Owner",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Boundary": "poll",
+        "Foreign": "snapshot",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-0li34d7k",
+        "-config",
+        "owner_bad_adopt_snapshot.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_adopt_snapshot.log",
+      "log_sha256": "05ab2bc7d77c6d9eb2de30001221b3be84c4475893de6bbb7ca32e7af4ee3bf0"
+    },
+    {
+      "case": "owner_safe_foreign_workspace",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "workspace",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 69,
+        "distinct": 52,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-s_phx5ih",
+        "-config",
+        "owner_safe_foreign_workspace.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_foreign_workspace.log",
+      "log_sha256": "ffe1436c017fd03700f9b987566b921892a737de8774f213e37f4209b179fe37"
+    },
+    {
+      "case": "owner_bad_adopt_workspace",
+      "module": "Owner",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Boundary": "poll",
+        "Foreign": "workspace",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-ov8lo8i5",
+        "-config",
+        "owner_bad_adopt_workspace.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_adopt_workspace.log",
+      "log_sha256": "5aac17eb971b673f7536cc97a2937c61ae38cf1bb176f3bf39e27e4a0dd36545"
+    },
+    {
+      "case": "owner_safe_foreign_nonce",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "nonce",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 69,
+        "distinct": 52,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-16hyw8x4",
+        "-config",
+        "owner_safe_foreign_nonce.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_foreign_nonce.log",
+      "log_sha256": "189ca252240c5f2239964d7f31a835a97702fb84a378165426eb1a280b390004"
+    },
+    {
+      "case": "owner_bad_adopt_nonce",
+      "module": "Owner",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Boundary": "poll",
+        "Foreign": "nonce",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-fuu5mpug",
+        "-config",
+        "owner_bad_adopt_nonce.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_adopt_nonce.log",
+      "log_sha256": "d02a1e1ee7abd4dcf9f1a9f8008063f6501e44d8398d5ae7c06763d0cc462834"
+    },
+    {
+      "case": "owner_safe_foreign_source",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "source",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 69,
+        "distinct": 52,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-lgcs9zwa",
+        "-config",
+        "owner_safe_foreign_source.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_foreign_source.log",
+      "log_sha256": "9f4ceeeadddbe08fcfd4b9e257369a1d91f16d615d0d1e6bd79decbe37e38b05"
+    },
+    {
+      "case": "owner_bad_adopt_source",
+      "module": "Owner",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Boundary": "poll",
+        "Foreign": "source",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-vjuti0az",
+        "-config",
+        "owner_bad_adopt_source.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_adopt_source.log",
+      "log_sha256": "651f6c23b1470d83e6f71b602c3091b9132bc83bc1f11af50477a3ed1b1373cf"
+    },
+    {
+      "case": "owner_safe_foreign_anchor",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "anchor",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 69,
+        "distinct": 52,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-8_0on7ue",
+        "-config",
+        "owner_safe_foreign_anchor.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_foreign_anchor.log",
+      "log_sha256": "575b339f158442808184ce17be136222d506e7f676a28579389bb58f0cda49d2"
+    },
+    {
+      "case": "owner_bad_adopt_anchor",
+      "module": "Owner",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Boundary": "poll",
+        "Foreign": "anchor",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-dqr4uyoj",
+        "-config",
+        "owner_bad_adopt_anchor.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_adopt_anchor.log",
+      "log_sha256": "e14e083ec2c92723541f97b32ef95820abef606f780f61568d040b18d9ab4d70"
+    },
+    {
+      "case": "owner_safe_foreign_guard",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "guard",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 69,
+        "distinct": 52,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-do0pl02x",
+        "-config",
+        "owner_safe_foreign_guard.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_foreign_guard.log",
+      "log_sha256": "083cce6c3bf405884260eae2246937daed139dc103576b90b3d3380a7adb8ce1"
+    },
+    {
+      "case": "owner_bad_adopt_guard",
+      "module": "Owner",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Boundary": "poll",
+        "Foreign": "guard",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-4fd1v3da",
+        "-config",
+        "owner_bad_adopt_guard.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_adopt_guard.log",
+      "log_sha256": "72ad19a1ad80336472d04b92947440834e5cec550ce08b527a7bc8b65ff1ebf8"
+    },
+    {
+      "case": "owner_safe_foreign_incarnation",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "incarnation",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 69,
+        "distinct": 52,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-2fmd4s86",
+        "-config",
+        "owner_safe_foreign_incarnation.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_foreign_incarnation.log",
+      "log_sha256": "cd244cbdc7e39ff8e8cd88ddef72aecd928c1c71d2d8e0e5c49ba939d37cdac9"
+    },
+    {
+      "case": "owner_bad_adopt_incarnation",
+      "module": "Owner",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Boundary": "poll",
+        "Foreign": "incarnation",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-_c9hfw6v",
+        "-config",
+        "owner_bad_adopt_incarnation.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_adopt_incarnation.log",
+      "log_sha256": "4b94e91b2d0e72d1dcad86450726bdc23c89a262535f261b6a58e630f7c3a9f2"
+    },
+    {
+      "case": "owner_safe_error",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "error",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 48,
+        "distinct": 37,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-9iwco126",
+        "-config",
+        "owner_safe_error.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_error.log",
+      "log_sha256": "2a3fba1e0804d524d9a8a10002c45730976336871d387a62eed18c36d5cdf592"
+    },
+    {
+      "case": "owner_bad_cleanup_error",
+      "module": "Owner",
+      "constants": {
+        "Fault": "NoCleanup",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "error",
+        "Gate": "recovery"
+      },
+      "expected": "ErrorClearsOwner",
+      "kind": "negative",
+      "invariants": [
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 23,
+        "distinct": 18,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ErrorClearsOwner is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-9b9e4iyd",
+        "-config",
+        "owner_bad_cleanup_error.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_cleanup_error.log",
+      "log_sha256": "42c7bf090d00902721f3aec5f4115fc28455107f5fa2eb33b492690b06fd2ed3"
+    },
+    {
+      "case": "owner_safe_trap",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "trap",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 48,
+        "distinct": 37,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-lah7z6ro",
+        "-config",
+        "owner_safe_trap.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_trap.log",
+      "log_sha256": "5d3f520ab9b4764ddeb07731812b265dd986aa809a73efa9369b42c3c46bfdb6"
+    },
+    {
+      "case": "owner_bad_cleanup_trap",
+      "module": "Owner",
+      "constants": {
+        "Fault": "NoCleanup",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "trap",
+        "Gate": "recovery"
+      },
+      "expected": "ErrorClearsOwner",
+      "kind": "negative",
+      "invariants": [
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 23,
+        "distinct": 18,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ErrorClearsOwner is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-uk_kuf0l",
+        "-config",
+        "owner_bad_cleanup_trap.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_cleanup_trap.log",
+      "log_sha256": "efc7ca5a51469ff079671f03b8ca55137cec7a8978c987b266280981828562ed"
+    },
+    {
+      "case": "owner_safe_panic",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "panic",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 48,
+        "distinct": 37,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-nx3f9z35",
+        "-config",
+        "owner_safe_panic.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_panic.log",
+      "log_sha256": "d4f71aadef8bde8920ac67dc97048c920e2bb490bb1bc1e3a4a3993384bc8520"
+    },
+    {
+      "case": "owner_bad_cleanup_panic",
+      "module": "Owner",
+      "constants": {
+        "Fault": "NoCleanup",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "panic",
+        "Gate": "recovery"
+      },
+      "expected": "ErrorClearsOwner",
+      "kind": "negative",
+      "invariants": [
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 23,
+        "distinct": 18,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ErrorClearsOwner is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-k57ayl3y",
+        "-config",
+        "owner_bad_cleanup_panic.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_cleanup_panic.log",
+      "log_sha256": "863dcdaccd43cc9b4c94d31b92e5fd1127778547869ac26b8202ac170faee9fd"
+    },
+    {
+      "case": "owner_bad_reclaim_old_view",
+      "module": "Owner",
+      "constants": {
+        "Fault": "KeepCapability",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadProtected",
+      "kind": "negative",
+      "invariants": [
+        "ReadProtected"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 35,
+        "distinct": 28,
+        "queued": 7
+      },
+      "errors": [
+        "Invariant ReadProtected is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-dnrrv_ri",
+        "-config",
+        "owner_bad_reclaim_old_view.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_reclaim_old_view.log",
+      "log_sha256": "3598f9308c008aba1dfcf94c33f84d812e53a9f9cf07b414585ef09e13d414ec"
+    },
+    {
+      "case": "owner_bad_nonce_ABA",
+      "module": "Owner",
+      "constants": {
+        "Fault": "NonceABA",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadContextBound",
+      "kind": "negative",
+      "invariants": [
+        "ReadContextBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 29,
+        "distinct": 23,
+        "queued": 6
+      },
+      "errors": [
+        "Invariant ReadContextBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-wfxbkz3l",
+        "-config",
+        "owner_bad_nonce_ABA.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_nonce_ABA.log",
+      "log_sha256": "23246545717c843866ddee58295be700cb1e81d58a5ab8425325c20212a2b6a3"
+    },
+    {
+      "case": "owner_bad_reenter",
+      "module": "Owner",
+      "constants": {
+        "Fault": "ReenterState",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "ReadProtected",
+      "kind": "negative",
+      "invariants": [
+        "ReadProtected"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 24,
+        "distinct": 20,
+        "queued": 8
+      },
+      "errors": [
+        "Invariant ReadProtected is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-5wx4b3aw",
+        "-config",
+        "owner_bad_reenter.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_reenter.log",
+      "log_sha256": "2b7e5751082da7ec826b4ca58f7f29a9de7b47c672ba3b5f3401e672d9379e46"
+    },
+    {
+      "case": "owner_bad_child_borrow",
+      "module": "Owner",
+      "constants": {
+        "Fault": "ChildWhileBorrowed",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "NoChildWithMappedBorrow",
+      "kind": "negative",
+      "invariants": [
+        "NoChildWithMappedBorrow"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 15,
+        "distinct": 13,
+        "queued": 6
+      },
+      "errors": [
+        "Invariant NoChildWithMappedBorrow is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-qm7ktk0b",
+        "-config",
+        "owner_bad_child_borrow.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_child_borrow.log",
+      "log_sha256": "e44cb5949f91fe86b6772b765eeb3148fe49288fceb7cb455b0d7433674c4db4"
+    },
+    {
+      "case": "owner_bad_cached_admission",
+      "module": "Owner",
+      "constants": {
+        "Fault": "CacheAdmission",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "LiveAdmissionSampled",
+      "kind": "negative",
+      "invariants": [
+        "LiveAdmissionSampled"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 21,
+        "distinct": 17,
+        "queued": 6
+      },
+      "errors": [
+        "Invariant LiveAdmissionSampled is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-ei8swgsp",
+        "-config",
+        "owner_bad_cached_admission.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_cached_admission.log",
+      "log_sha256": "80c7578870720ab8e0799b0e7a13606749b29affc37428e2793c7fa6561accc9"
+    },
+    {
+      "case": "owner_bad_poison",
+      "module": "Owner",
+      "constants": {
+        "Fault": "Poison",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "poison"
+      },
+      "expected": "LiveAdmissionSampled",
+      "kind": "negative",
+      "invariants": [
+        "LiveAdmissionSampled"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 21,
+        "distinct": 17,
+        "queued": 6
+      },
+      "errors": [
+        "Invariant LiveAdmissionSampled is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-_cgr_3e_",
+        "-config",
+        "owner_bad_poison.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_bad_poison.log",
+      "log_sha256": "94b62b27c2097e16a75e9374204107e8c5e8c634082220384c082d9f0b67777b"
+    },
+    {
+      "case": "owner_safe_admission_recovery",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 132,
+        "distinct": 97,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-6n3oueeb",
+        "-config",
+        "owner_safe_admission_recovery.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_admission_recovery.log",
+      "log_sha256": "bab8dc1f6ce32890722c0ea3a4c5c7c3ab434cb55644fb6fb8a33bfc4547abf2"
+    },
+    {
+      "case": "owner_safe_admission_pending",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "pending"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 132,
+        "distinct": 97,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-5uwenwqc",
+        "-config",
+        "owner_safe_admission_pending.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_admission_pending.log",
+      "log_sha256": "175512b4f0ebc5d7e6f8cdf56611f41d55e0dd026efdd74ed6f43952dd75ef9c"
+    },
+    {
+      "case": "owner_safe_admission_retained",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "retained"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 132,
+        "distinct": 97,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-3c6gn6xs",
+        "-config",
+        "owner_safe_admission_retained.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_admission_retained.log",
+      "log_sha256": "4c700e2c6e4afe3c6174367c63439a87a22d49da440b534700d68b52baecbcea"
+    },
+    {
+      "case": "owner_safe_admission_quarantine",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "quarantine"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 132,
+        "distinct": 97,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-j8inlo8x",
+        "-config",
+        "owner_safe_admission_quarantine.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_admission_quarantine.log",
+      "log_sha256": "38ac26b9dae3b68ad1dcf8f04b1c65eeae6d5f7b4d908d1b76d6140194528375"
+    },
+    {
+      "case": "owner_safe_admission_poison",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "poison"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 132,
+        "distinct": 97,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-hcg0wzda",
+        "-config",
+        "owner_safe_admission_poison.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_safe_admission_poison.log",
+      "log_sha256": "5303b0662d84f40f1c2a2487cd4961a13a13c53f34e1110b67078adcdf5cfb7c"
+    },
+    {
+      "case": "owner_witness_warm",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "NoWarmWitness",
+      "kind": "witness",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner",
+        "NoWarmWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant NoWarmWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-rw2o_tsg",
+        "-config",
+        "owner_witness_warm.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_witness_warm.log",
+      "log_sha256": "25056762d8356236a6b627df5f5cc083cdf073d7183f1cd08b5aa34d4e9bc446"
+    },
+    {
+      "case": "owner_witness_reuse",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "NoReuseWitness",
+      "kind": "witness",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner",
+        "NoReuseWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 53,
+        "distinct": 43,
+        "queued": 10
+      },
+      "errors": [
+        "Invariant NoReuseWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-1wi1k_k2",
+        "-config",
+        "owner_witness_reuse.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_witness_reuse.log",
+      "log_sha256": "980644beed8a921b3691630124e0dd4cdf2256d06f41e70619eae32a59347f42"
+    },
+    {
+      "case": "owner_witness_move_reclaim_resume",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "NoReclaimedResumeWitness",
+      "kind": "witness",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner",
+        "NoReclaimedResumeWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 43,
+        "distinct": 35,
+        "queued": 8
+      },
+      "errors": [
+        "Invariant NoReclaimedResumeWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-tnuk9a5y",
+        "-config",
+        "owner_witness_move_reclaim_resume.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_witness_move_reclaim_resume.log",
+      "log_sha256": "f56b140a4f6793ae2da14c22df2185bcca0a3a246fd48e43ce2edc51015cf4bd"
+    },
+    {
+      "case": "owner_witness_admission_reject",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "NoRejectWitness",
+      "kind": "witness",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner",
+        "NoRejectWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 12,
+        "distinct": 10,
+        "queued": 4
+      },
+      "errors": [
+        "Invariant NoRejectWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-hvb6mcqm",
+        "-config",
+        "owner_witness_admission_reject.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_witness_admission_reject.log",
+      "log_sha256": "5b28fc771f75b0f4706da7f558d773158276e2c399f0652958630bf2a907750a"
+    },
+    {
+      "case": "owner_witness_inflight_finish",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "ok",
+        "Gate": "recovery"
+      },
+      "expected": "NoInflightFinishWitness",
+      "kind": "witness",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner",
+        "NoInflightFinishWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 21,
+        "distinct": 17,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant NoInflightFinishWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-j0qb4viq",
+        "-config",
+        "owner_witness_inflight_finish.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_witness_inflight_finish.log",
+      "log_sha256": "4dbc11ccd274fe799e8ca337665d5ebf9ff99b9dd2186634db6c7ae350577046"
+    },
+    {
+      "case": "owner_witness_cleanup",
+      "module": "Owner",
+      "constants": {
+        "Fault": "None",
+        "Boundary": "poll",
+        "Foreign": "none",
+        "Exit": "panic",
+        "Gate": "recovery"
+      },
+      "expected": "NoCleanupWitness",
+      "kind": "witness",
+      "invariants": [
+        "ReadProtected",
+        "ReadContextBound",
+        "LiveAdmissionSampled",
+        "NoChildWithMappedBorrow",
+        "ErrorClearsOwner",
+        "NoCleanupWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 23,
+        "distinct": 18,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant NoCleanupWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-8wdvpzns",
+        "-config",
+        "owner_witness_cleanup.cfg",
+        "Owner.tla"
+      ],
+      "log": "owner_witness_cleanup.log",
+      "log_sha256": "616b24e343dcfc43c6381bcc94aca2e6d0539acb279a242915b63ee3cd0c5986"
+    },
+    {
+      "case": "semantic_safe_single_commit",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "None",
+        "MVCC": false,
+        "Change": "commit"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "AcceptedSemantics",
+        "PreProtocol",
+        "EpochNoABA"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 612,
+        "distinct": 398,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-sbp88xye",
+        "-config",
+        "semantic_safe_single_commit.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_safe_single_commit.log",
+      "log_sha256": "0db6600ac6a141ed893ae44ab8fb8e29dec9499098604903cba70600ec4558a5"
+    },
+    {
+      "case": "semantic_safe_single_revoke",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "None",
+        "MVCC": false,
+        "Change": "revoke"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "AcceptedSemantics",
+        "PreProtocol",
+        "EpochNoABA"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 632,
+        "distinct": 410,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-gai61sev",
+        "-config",
+        "semantic_safe_single_revoke.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_safe_single_revoke.log",
+      "log_sha256": "1fc2fe999998e85b8828ce890c2f2d389c56b9b17fad61062ef99adc9ffa1a56"
+    },
+    {
+      "case": "semantic_safe_single_unrelated",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "None",
+        "MVCC": false,
+        "Change": "unrelated"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "AcceptedSemantics",
+        "PreProtocol",
+        "EpochNoABA"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 672,
+        "distinct": 443,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-bp6u34fa",
+        "-config",
+        "semantic_safe_single_unrelated.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_safe_single_unrelated.log",
+      "log_sha256": "c2d8d0ec649ab4158b7e6d36aa6b56bfe7b48a7deb8cba752be24c34bc3cacc9"
+    },
+    {
+      "case": "semantic_safe_mvcc_commit",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "None",
+        "MVCC": true,
+        "Change": "commit"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "AcceptedSemantics",
+        "PreProtocol",
+        "EpochNoABA"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 488,
+        "distinct": 304,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-u4d5h13a",
+        "-config",
+        "semantic_safe_mvcc_commit.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_safe_mvcc_commit.log",
+      "log_sha256": "350e1849e32ddf5a1d37f77a042a5d62c7bdf2e05ba82afacae6c79423934d28"
+    },
+    {
+      "case": "semantic_safe_mvcc_revoke",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "None",
+        "MVCC": true,
+        "Change": "revoke"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "AcceptedSemantics",
+        "PreProtocol",
+        "EpochNoABA"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 544,
+        "distinct": 346,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-3na45jqz",
+        "-config",
+        "semantic_safe_mvcc_revoke.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_safe_mvcc_revoke.log",
+      "log_sha256": "5299ca8040373ffcf1585c2fff67affb753530235ed320ce0fab03b1dcd0c421"
+    },
+    {
+      "case": "semantic_safe_mvcc_unrelated",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "None",
+        "MVCC": true,
+        "Change": "unrelated"
+      },
+      "expected": null,
+      "kind": "safe",
+      "invariants": [
+        "AcceptedSemantics",
+        "PreProtocol",
+        "EpochNoABA"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 467,
+        "distinct": 287,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-ahx6k1bo",
+        "-config",
+        "semantic_safe_mvcc_unrelated.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_safe_mvcc_unrelated.log",
+      "log_sha256": "2661cdf8dcd0bed9f140ee91a6b4756ebfac2d8d792ed33f74174a75b3d0b66e"
+    },
+    {
+      "case": "semantic_bad_post",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "SkipPost",
+        "MVCC": false,
+        "Change": "commit"
+      },
+      "expected": "AcceptedSemantics",
+      "kind": "negative",
+      "invariants": [
+        "AcceptedSemantics"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 20,
+        "distinct": 19,
+        "queued": 9
+      },
+      "errors": [
+        "Invariant AcceptedSemantics is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-fxhqk7s7",
+        "-config",
+        "semantic_bad_post.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_bad_post.log",
+      "log_sha256": "67e4c9d3d03d054b3f43143ef9ebd0fda2ca62f0e09f339f49aa43f6b1249e33"
+    },
+    {
+      "case": "semantic_bad_pre_protocol",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "SkipPre",
+        "MVCC": false,
+        "Change": "commit"
+      },
+      "expected": "PreProtocol",
+      "kind": "negative",
+      "invariants": [
+        "PreProtocol"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 6,
+        "distinct": 6,
+        "queued": 3
+      },
+      "errors": [
+        "Invariant PreProtocol is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-_czlz55e",
+        "-config",
+        "semantic_bad_pre_protocol.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_bad_pre_protocol.log",
+      "log_sha256": "b31aad5d0d3463327e38084b9ec28a442bf895759fde619bba770c9412691444"
+    },
+    {
+      "case": "semantic_bad_late_witness",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "LateWitness",
+        "MVCC": false,
+        "Change": "commit"
+      },
+      "expected": "AcceptedSemantics",
+      "kind": "negative",
+      "invariants": [
+        "AcceptedSemantics"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 144,
+        "distinct": 112,
+        "queued": 40
+      },
+      "errors": [
+        "Invariant AcceptedSemantics is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-ib0dg5ho",
+        "-config",
+        "semantic_bad_late_witness.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_bad_late_witness.log",
+      "log_sha256": "de04ff7f76943eb94e755aa2971e5a18d05123a9eaafa14098abe0d8becbf517"
+    },
+    {
+      "case": "semantic_bad_no_odd",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "NoOdd",
+        "MVCC": false,
+        "Change": "commit"
+      },
+      "expected": "AcceptedSemantics",
+      "kind": "negative",
+      "invariants": [
+        "AcceptedSemantics"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant AcceptedSemantics is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-w6ax2t9_",
+        "-config",
+        "semantic_bad_no_odd.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_bad_no_odd.log",
+      "log_sha256": "0c3d07186d64b0dc1159b5fae80c5dd492404fe2c509ee9522846fe8e57aef4d"
+    },
+    {
+      "case": "semantic_bad_epoch_wrap",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "WrapEpoch",
+        "MVCC": false,
+        "Change": "commit"
+      },
+      "expected": "AcceptedSemantics",
+      "kind": "negative",
+      "invariants": [
+        "AcceptedSemantics"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 368,
+        "distinct": 262,
+        "queued": 59
+      },
+      "errors": [
+        "Invariant AcceptedSemantics is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-i594vvb8",
+        "-config",
+        "semantic_bad_epoch_wrap.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_bad_epoch_wrap.log",
+      "log_sha256": "8f1803e77195e7a76d1116711b2e707ec848dec015131d4b890146166ebb1caf"
+    },
+    {
+      "case": "semantic_bad_mvcc_permission",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "SkipMVCC",
+        "MVCC": true,
+        "Change": "revoke"
+      },
+      "expected": "AcceptedSemantics",
+      "kind": "negative",
+      "invariants": [
+        "AcceptedSemantics"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 27,
+        "distinct": 24,
+        "queued": 11
+      },
+      "errors": [
+        "Invariant AcceptedSemantics is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-26nh7tea",
+        "-config",
+        "semantic_bad_mvcc_permission.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_bad_mvcc_permission.log",
+      "log_sha256": "eb68043aaedad80bcc4fff9dcd0b0fe126a17689e900875db011e7b35345bb24"
+    },
+    {
+      "case": "semantic_bad_backdated_publication",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "Backdate",
+        "MVCC": true,
+        "Change": "commit"
+      },
+      "expected": "AcceptedSemantics",
+      "kind": "negative",
+      "invariants": [
+        "AcceptedSemantics"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 47,
+        "distinct": 39,
+        "queued": 16
+      },
+      "errors": [
+        "Invariant AcceptedSemantics is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-j1bkd351",
+        "-config",
+        "semantic_bad_backdated_publication.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_bad_backdated_publication.log",
+      "log_sha256": "d78da57e20a1354962f24652843c7a165d5cf9dd9a204cc3140846f7e52b5b22"
+    },
+    {
+      "case": "semantic_witness_warm",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "None",
+        "MVCC": false,
+        "Change": "commit"
+      },
+      "expected": "NoAcceptedWitness",
+      "kind": "witness",
+      "invariants": [
+        "AcceptedSemantics",
+        "PreProtocol",
+        "EpochNoABA",
+        "NoAcceptedWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 10,
+        "distinct": 10,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant NoAcceptedWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-v7lb432c",
+        "-config",
+        "semantic_witness_warm.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_witness_warm.log",
+      "log_sha256": "e67883a8648a2dd94232faac8bd26f2e46928faa91edeb56d1a0d901d83aceb2"
+    },
+    {
+      "case": "semantic_witness_twice",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "None",
+        "MVCC": false,
+        "Change": "commit"
+      },
+      "expected": "NoTwiceWitness",
+      "kind": "witness",
+      "invariants": [
+        "AcceptedSemantics",
+        "PreProtocol",
+        "EpochNoABA",
+        "NoTwiceWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 45,
+        "distinct": 39,
+        "queued": 17
+      },
+      "errors": [
+        "Invariant NoTwiceWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-yddhdzcs",
+        "-config",
+        "semantic_witness_twice.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_witness_twice.log",
+      "log_sha256": "08f588a8389dcc327381c371d584cc56307abc3ba8d8e95aa453fa3018b77f6f"
+    },
+    {
+      "case": "semantic_witness_stamp_reject",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "None",
+        "MVCC": false,
+        "Change": "commit"
+      },
+      "expected": "NoRejectWitness",
+      "kind": "witness",
+      "invariants": [
+        "AcceptedSemantics",
+        "PreProtocol",
+        "EpochNoABA",
+        "NoRejectWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 13,
+        "queued": 6
+      },
+      "errors": [
+        "Invariant NoRejectWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-v6h_f44h",
+        "-config",
+        "semantic_witness_stamp_reject.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_witness_stamp_reject.log",
+      "log_sha256": "7254032b9a379314faf98893aae3e20207f5d5a21f915953813407a77c557853"
+    },
+    {
+      "case": "semantic_witness_mvcc_future_commit",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "None",
+        "MVCC": true,
+        "Change": "commit"
+      },
+      "expected": "NoMVCCCommitWitness",
+      "kind": "witness",
+      "invariants": [
+        "AcceptedSemantics",
+        "PreProtocol",
+        "EpochNoABA",
+        "NoMVCCCommitWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 47,
+        "distinct": 38,
+        "queued": 15
+      },
+      "errors": [
+        "Invariant NoMVCCCommitWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-44ngqyqr",
+        "-config",
+        "semantic_witness_mvcc_future_commit.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_witness_mvcc_future_commit.log",
+      "log_sha256": "6029563060a0a556df40771a76a2fb4620f43c9498a7911cb64ccb9c618b026c"
+    },
+    {
+      "case": "semantic_witness_refresh",
+      "module": "Semantics",
+      "constants": {
+        "Fault": "None",
+        "MVCC": false,
+        "Change": "unrelated"
+      },
+      "expected": "NoRefreshWitness",
+      "kind": "witness",
+      "invariants": [
+        "AcceptedSemantics",
+        "PreProtocol",
+        "EpochNoABA",
+        "NoRefreshWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 3,
+        "distinct": 3,
+        "queued": 1
+      },
+      "errors": [
+        "Invariant NoRefreshWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/hoisted-view-tlc-v8ha2mpy",
+        "-config",
+        "semantic_witness_refresh.cfg",
+        "Semantics.tla"
+      ],
+      "log": "semantic_witness_refresh.log",
+      "log_sha256": "3d43038a11622cae9509db6c5f29376be7ac5d393c8e230199f41c2c47287910"
+    }
+  ]
+}

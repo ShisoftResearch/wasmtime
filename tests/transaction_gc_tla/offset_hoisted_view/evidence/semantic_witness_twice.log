@@ -1,0 +1,156 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 94 and seed 8470866566347965665 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 3890984] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-proof-hoist-2026-11-13/tests/transaction_gc_tla/offset_hoisted_view/Semantics.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Semantics
+Starting... (2026-11-13 08:25:03)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 08:25:04.
+Error: Invariant NoTwiceWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ phase |-> "ready",
+  epoch |-> 2,
+  witness |-> 2,
+  changes |-> 0,
+  writer |-> "idle",
+  permission |-> TRUE,
+  version |-> 1,
+  decision |-> "pending",
+  timestamp |-> 2,
+  capVersion |-> 1,
+  body |-> 1,
+  snapshot |-> 1,
+  count |-> 0,
+  allowed |-> FALSE,
+  pre |-> 0,
+  expectedAtPre |-> 0,
+  permissionAtPre |-> FALSE,
+  accepted |-> FALSE,
+  twice |-> FALSE,
+  sound |-> TRUE,
+  preChecked |-> TRUE,
+  rejected |-> FALSE,
+  zeroSeen |-> FALSE,
+  afterCommit |-> FALSE,
+  refreshed |-> FALSE ]
+
+State 2: <Pre line 45, col 8 to line 52, col 49 of module Semantics>
+s = [ phase |-> "decode",
+  epoch |-> 2,
+  witness |-> 2,
+  changes |-> 0,
+  writer |-> "idle",
+  permission |-> TRUE,
+  version |-> 1,
+  decision |-> "pending",
+  timestamp |-> 2,
+  capVersion |-> 1,
+  body |-> 1,
+  snapshot |-> 1,
+  count |-> 0,
+  allowed |-> TRUE,
+  pre |-> 2,
+  expectedAtPre |-> 1,
+  permissionAtPre |-> TRUE,
+  accepted |-> FALSE,
+  twice |-> FALSE,
+  sound |-> TRUE,
+  preChecked |-> TRUE,
+  rejected |-> FALSE,
+  zeroSeen |-> FALSE,
+  afterCommit |-> FALSE,
+  refreshed |-> FALSE ]
+
+State 3: <Post line 53, col 9 to line 63, col 69 of module Semantics>
+s = [ phase |-> "ready",
+  epoch |-> 2,
+  witness |-> 2,
+  changes |-> 0,
+  writer |-> "idle",
+  permission |-> TRUE,
+  version |-> 1,
+  decision |-> "pending",
+  timestamp |-> 2,
+  capVersion |-> 1,
+  body |-> 1,
+  snapshot |-> 1,
+  count |-> 1,
+  allowed |-> TRUE,
+  pre |-> 2,
+  expectedAtPre |-> 1,
+  permissionAtPre |-> TRUE,
+  accepted |-> TRUE,
+  twice |-> FALSE,
+  sound |-> TRUE,
+  preChecked |-> TRUE,
+  rejected |-> FALSE,
+  zeroSeen |-> FALSE,
+  afterCommit |-> FALSE,
+  refreshed |-> FALSE ]
+
+State 4: <Pre line 45, col 8 to line 52, col 49 of module Semantics>
+s = [ phase |-> "decode",
+  epoch |-> 2,
+  witness |-> 2,
+  changes |-> 0,
+  writer |-> "idle",
+  permission |-> TRUE,
+  version |-> 1,
+  decision |-> "pending",
+  timestamp |-> 2,
+  capVersion |-> 1,
+  body |-> 1,
+  snapshot |-> 1,
+  count |-> 1,
+  allowed |-> TRUE,
+  pre |-> 2,
+  expectedAtPre |-> 1,
+  permissionAtPre |-> TRUE,
+  accepted |-> TRUE,
+  twice |-> FALSE,
+  sound |-> TRUE,
+  preChecked |-> TRUE,
+  rejected |-> FALSE,
+  zeroSeen |-> FALSE,
+  afterCommit |-> FALSE,
+  refreshed |-> FALSE ]
+
+State 5: <Post line 53, col 9 to line 63, col 69 of module Semantics>
+s = [ phase |-> "ready",
+  epoch |-> 2,
+  witness |-> 2,
+  changes |-> 0,
+  writer |-> "idle",
+  permission |-> TRUE,
+  version |-> 1,
+  decision |-> "pending",
+  timestamp |-> 2,
+  capVersion |-> 1,
+  body |-> 1,
+  snapshot |-> 1,
+  count |-> 2,
+  allowed |-> TRUE,
+  pre |-> 2,
+  expectedAtPre |-> 1,
+  permissionAtPre |-> TRUE,
+  accepted |-> TRUE,
+  twice |-> TRUE,
+  sound |-> TRUE,
+  preChecked |-> TRUE,
+  rejected |-> FALSE,
+  zeroSeen |-> FALSE,
+  afterCommit |-> FALSE,
+  refreshed |-> FALSE ]
+
+45 states generated, 39 distinct states found, 17 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 3 and the 95th percentile is 3).
+Finished in 00s at (2026-11-13 08:25:04)

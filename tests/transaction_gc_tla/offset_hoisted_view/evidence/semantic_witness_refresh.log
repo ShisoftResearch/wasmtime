@@ -1,0 +1,74 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 23 and seed 2730718511299056899 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 3891205] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-proof-hoist-2026-11-13/tests/transaction_gc_tla/offset_hoisted_view/Semantics.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Semantics
+Starting... (2026-11-13 08:25:05)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 08:25:05.
+Error: Invariant NoRefreshWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ phase |-> "ready",
+  epoch |-> 2,
+  witness |-> 2,
+  changes |-> 0,
+  writer |-> "idle",
+  permission |-> TRUE,
+  version |-> 1,
+  decision |-> "pending",
+  timestamp |-> 2,
+  capVersion |-> 1,
+  body |-> 1,
+  snapshot |-> 1,
+  count |-> 0,
+  allowed |-> FALSE,
+  pre |-> 0,
+  expectedAtPre |-> 0,
+  permissionAtPre |-> FALSE,
+  accepted |-> FALSE,
+  twice |-> FALSE,
+  sound |-> TRUE,
+  preChecked |-> TRUE,
+  rejected |-> FALSE,
+  zeroSeen |-> FALSE,
+  afterCommit |-> FALSE,
+  refreshed |-> FALSE ]
+
+State 2: <Capture line 41, col 12 to line 44, col 62 of module Semantics>
+s = [ phase |-> "ready",
+  epoch |-> 2,
+  witness |-> 2,
+  changes |-> 0,
+  writer |-> "idle",
+  permission |-> TRUE,
+  version |-> 1,
+  decision |-> "pending",
+  timestamp |-> 2,
+  capVersion |-> 1,
+  body |-> 1,
+  snapshot |-> 1,
+  count |-> 0,
+  allowed |-> FALSE,
+  pre |-> 0,
+  expectedAtPre |-> 0,
+  permissionAtPre |-> FALSE,
+  accepted |-> FALSE,
+  twice |-> FALSE,
+  sound |-> TRUE,
+  preChecked |-> TRUE,
+  rejected |-> FALSE,
+  zeroSeen |-> FALSE,
+  afterCommit |-> FALSE,
+  refreshed |-> TRUE ]
+
+3 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+Finished in 00s at (2026-11-13 08:25:05)
