@@ -117,7 +117,36 @@ pub(super) struct Receiver {
 pub(super) struct DirectReceiverCache {
     pub(super) segment: Option<DirectMutatorGrant>,
     pub(super) receivers: Vec<Receiver>,
-    next_receiver: usize,
+    pub(super) next_receiver: usize,
+}
+
+impl DirectReceiverCache {
+    /// Split fields allow cold insertion while independently borrowing the
+    /// segment guard. No mapped byte borrow may remain active here.
+    pub(super) fn insert_frame(
+        receivers: &mut Vec<Receiver>,
+        next: &mut usize,
+        raw: u64,
+        frame: DirectFrameFacts,
+    ) {
+        if let Some(receiver) = receivers.iter_mut().find(|r| r.raw == raw) {
+            receiver.frame = frame;
+            return;
+        }
+        let receiver = Receiver {
+            raw,
+            frame,
+            selected: None,
+            borrowed: None,
+            read_witness: None,
+        };
+        if receivers.len() < RECEIVER_CAPACITY {
+            receivers.push(receiver);
+        } else {
+            receivers[*next] = receiver;
+            *next = (*next + 1) % RECEIVER_CAPACITY;
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -257,24 +286,13 @@ impl TransactionState {
         if state.cache.segment.is_none() {
             return;
         }
-        if let Some(receiver) = state.cache.receivers.iter_mut().find(|r| r.raw == raw) {
-            receiver.frame = frame;
-            return;
-        }
-        let receiver = Receiver {
+        let cache = &mut state.cache;
+        DirectReceiverCache::insert_frame(
+            &mut cache.receivers,
+            &mut cache.next_receiver,
             raw,
             frame,
-            selected: None,
-            borrowed: None,
-            read_witness: None,
-        };
-        if state.cache.receivers.len() < RECEIVER_CAPACITY {
-            state.cache.receivers.push(receiver);
-        } else {
-            let index = state.cache.next_receiver;
-            state.cache.receivers[index] = receiver;
-            state.cache.next_receiver = (index + 1) % RECEIVER_CAPACITY;
-        }
+        );
     }
 
     pub(super) fn cached_selected(

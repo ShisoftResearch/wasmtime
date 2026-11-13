@@ -305,7 +305,9 @@ impl TransactionState {
             let Some(grant) = &cache.segment else {
                 return Ok(None);
             };
-            let Some(receiver) = cache.receivers.iter_mut().find(|r| r.raw == raw) else {
+            let receivers = &mut cache.receivers;
+            let next_receiver = &mut cache.next_receiver;
+            let Some(receiver) = receivers.iter_mut().find(|r| r.raw == raw) else {
                 return Ok(None);
             };
             let Some(view) = receiver.borrowed.as_mut() else {
@@ -376,14 +378,51 @@ impl TransactionState {
                     ManagedDirectRead::Value(ObjectReadResult::Value(value), None),
                 )),
                 DirectObjectReadResult::Value(value) => {
-                    // A reference-valued field still has to admit its target.
-                    // Scalar reads never construct this cold scope.
-                    let scope = grant.space.collective_scope(
-                        &grant.guard,
-                        &grant.collective,
-                        grant.nonce,
-                    )?;
-                    let (value, abi) = project_direct_chain_value(&scope, value)?;
+                    // Parent byte decoding and post-CC checks have finished.
+                    // Borrow a known target's immutable identity facts; this
+                    // does not select its version or acquire read permission.
+                    let (value, abi) = project_admitted_direct_value(value, |child, identity| {
+                        let staged = state.staged_objects.contains_key(&identity);
+                        if !staged {
+                            if let Some(target) = receivers.iter().find(|r| r.raw == child.as_raw())
+                            {
+                                ensure!(
+                                    target.frame.checked_identity(
+                                        &grant.collective,
+                                        &grant.guard,
+                                        grant.nonce,
+                                        child,
+                                    )? == identity,
+                                    "direct child cache changes cached identity"
+                                );
+                                return Ok(());
+                            }
+                        }
+                        let facts = {
+                            let scope = grant.space.collective_scope(
+                                &grant.guard,
+                                &grant.collective,
+                                grant.nonce,
+                            )?;
+                            let record = scope.resolve_with_cached_identity(child, identity)?;
+                            if staged {
+                                None
+                            } else {
+                                Some(record.frame_facts()?)
+                            }
+                        };
+                        // Neither a record nor any mapped borrow spans cache
+                        // insertion/eviction. The segment guard stays borrowed.
+                        if let Some(facts) = facts {
+                            super::direct_mutator::DirectReceiverCache::insert_frame(
+                                receivers,
+                                next_receiver,
+                                child.as_raw(),
+                                facts,
+                            );
+                        }
+                        Ok(())
+                    })?;
                     Ok(Some(ManagedDirectRead::Value(
                         ObjectReadResult::Value(value),
                         abi,
@@ -472,6 +511,42 @@ fn project_direct_chain_value_with_cache(
     value: DirectObjectValue,
     state: Option<&TransactionState>,
 ) -> Result<(ObjectValue, Option<ObjectValueAbi>)> {
+    project_admitted_direct_value(value, |child, identity| {
+        // Validate and pin the stored physical child word. Its cached
+        // logical identity certifies the header; it never locates a body
+        // or replaces the raw ABI with a newer object-table address.
+        if let Some(state) = state {
+            let staged = state.staged_objects.contains_key(&identity);
+            let record = match (!staged)
+                .then(|| state.cached_frame(child.as_raw()))
+                .flatten()
+            {
+                Some(facts) => scope.attach_frame(&facts)?,
+                None => scope.resolve_with_cached_identity(child, identity)?,
+            };
+            ensure!(
+                record.reference() == child && record.identity() == identity,
+                "direct child cache changes physical reference or cached identity"
+            );
+            if !staged {
+                state.cache_frame(child.as_raw(), record.frame_facts()?);
+            }
+        } else {
+            scope.resolve_with_cached_identity(child, identity)?;
+        }
+        Ok(())
+    })
+}
+
+/// ABI conversion consumes owned decoded values only. Physical targets must
+/// pass admission before an ABI reference can be returned; null/i31 need none.
+fn project_admitted_direct_value(
+    value: DirectObjectValue,
+    mut admit: impl FnMut(
+        crate::runtime::transaction::direct_address::PersistentDirectRef,
+        ObjectId,
+    ) -> Result<()>,
+) -> Result<(ObjectValue, Option<ObjectValueAbi>)> {
     let (reference, identity) = match value {
         DirectObjectValue::Reference {
             reference,
@@ -482,28 +557,7 @@ fn project_direct_chain_value_with_cache(
     let (value, kind) = match reference {
         DirectRef::Persistent(child) => {
             let identity = identity.context("missing direct child identity")?;
-            // Validate and pin the stored physical child word. Its cached
-            // logical identity certifies the header; it never locates a body
-            // or replaces the raw ABI with a newer object-table address.
-            if let Some(state) = state {
-                let staged = state.staged_objects.contains_key(&identity);
-                let record = match (!staged)
-                    .then(|| state.cached_frame(child.as_raw()))
-                    .flatten()
-                {
-                    Some(facts) => scope.attach_frame(&facts)?,
-                    None => scope.resolve_with_cached_identity(child, identity)?,
-                };
-                ensure!(
-                    record.reference() == child && record.identity() == identity,
-                    "direct child cache changes physical reference or cached identity"
-                );
-                if !staged {
-                    state.cache_frame(child.as_raw(), record.frame_facts()?);
-                }
-            } else {
-                scope.resolve_with_cached_identity(child, identity)?;
-            }
+            admit(child, identity)?;
             (
                 ObjectValue::Ref(Some(identity)),
                 OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT,
@@ -518,4 +572,62 @@ fn project_direct_chain_value_with_cache(
     };
     let abi = ObjectValueAbi::from_live_parts(OBJECT_VALUE_ABI_TAG_REF, reference.as_raw()?, kind)?;
     Ok((value, Some(abi)))
+}
+
+#[cfg(test)]
+mod projection_tests {
+    use super::*;
+    use crate::runtime::transaction::direct_address::PersistentDirectRef;
+
+    #[test]
+    fn borrowed_target_projection_preserves_original_alias_and_requires_admission() -> Result<()> {
+        let original = PersistentDirectRef::new(4096 + 28, 3)?;
+        let identity = ObjectId { object_index: 42 };
+        let mut admissions = 0;
+        let (value, abi) = project_admitted_direct_value(
+            DirectObjectValue::Reference {
+                reference: DirectRef::Persistent(original),
+                identity: Some(identity),
+            },
+            |reference, object| {
+                assert_eq!(reference, original);
+                assert_eq!(object, identity);
+                admissions += 1;
+                Ok(())
+            },
+        )?;
+        assert_eq!(admissions, 1);
+        assert_eq!(value, ObjectValue::Ref(Some(identity)));
+        assert_eq!(abi.unwrap().as_parts().1, original.as_raw());
+        assert!(
+            project_admitted_direct_value(
+                DirectObjectValue::Reference {
+                    reference: DirectRef::Persistent(original),
+                    identity: Some(identity)
+                },
+                |_, _| bail!("target identity rejected"),
+            )
+            .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn borrowed_null_and_i31_projection_never_resolves_a_target() -> Result<()> {
+        for (reference, expected) in [
+            (DirectRef::Null, ObjectValue::Ref(None)),
+            (DirectRef::I31(-7), ObjectValue::I31(-7)),
+        ] {
+            let (value, abi) = project_admitted_direct_value(
+                DirectObjectValue::Reference {
+                    reference,
+                    identity: None,
+                },
+                |_, _| panic!("null/i31 must not resolve storage"),
+            )?;
+            assert_eq!(value, expected);
+            assert_eq!(abi.unwrap().as_parts().1, reference.as_raw()?);
+        }
+        Ok(())
+    }
 }
