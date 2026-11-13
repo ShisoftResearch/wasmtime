@@ -390,6 +390,11 @@ impl PerfControl {
             let mut byte = [0];
             match self.ack.read(&mut byte) {
                 Ok(1) => {
+                    // perf 7.0.14 includes a NUL after its ACK line. It can be
+                    // left for the next command; accept only this separator.
+                    if byte[0] == 0 && response.is_empty() {
+                        continue;
+                    }
                     response.push(byte[0]);
                     ensure!(response.len() <= 256, "oversized perf ack");
                     if byte[0] == b'\n' {

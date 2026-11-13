@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 import argparse,hashlib,json,os,random,shutil,subprocess,sys,time
 from pathlib import Path
-R=Path('/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13')
-C=Path('/home/shisoft/.cache/wasmtime-offset-read-cost-20261113')
+R=Path(os.environ.get('WASMTIME_READ_COST_ROOT', '/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13'))
+C=Path(os.environ.get('WASMTIME_READ_COST_CACHE', '/home/shisoft/.cache/wasmtime-offset-read-cost-20261113'))
 D=R/'experiments/transaction-components/offset-read-cost'
 sys.path.insert(0,str(D));from validate import validate_native,validate_kernel
 CPU=14
@@ -48,12 +48,12 @@ class Campaign:
  def __init__(self,path,build):
   self.path=path;path.mkdir(exist_ok=False);self.build=build;self.cases=[];self.index=0
   self.artifacts={r['label']:r for r in build['artifacts']}
-  self.sources=load(Path(build['sources_path'])) if 'sources_path' in build else load(C/'build-v3/sources.json')
+  self.sources=load(Path(build['sources_path'])) if 'sources_path' in build else load(C/'build-v5/sources.json')
   save(path/'host.json',dict(before=host(),cpu=CPU,cpuinfo=Path('/proc/cpuinfo').read_text(),
    platform=subprocess.check_output(['uname','-a'],text=True),perf_version=subprocess.check_output(['perf','--version'],text=True),
    filesystem=subprocess.check_output(['findmnt','-J','-T',str(path)],text=True),governor=Path(f'/sys/devices/system/cpu/cpu{CPU}/cpufreq/scaling_governor').read_text(),
    limits='Shared local AMD host; file-backed NVMe, no page-cache eviction, one CC/collector policy; no Optane claim'))
-  save(path/'inputs.json',dict(build_sha256=sha(C/'build-v3/build.json'),script_sha256=sha(__file__),source_sha256=sha(C/'build-v3/sources.json'),
+  save(path/'inputs.json',dict(build_sha256=sha(C/'build-v5/build.json'),script_sha256=sha(__file__),source_sha256=sha(C/'build-v5/sources.json'),
     validator_sha256=sha(D/'validate.py'),source_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=R,text=True).strip()))
  def check_sources(self):
   assert all(sha(R/n)==v for n,v in self.sources.items()),'compiled source changed'
@@ -155,7 +155,7 @@ def cohorts():
 
 def main():
  a=argparse.ArgumentParser();a.add_argument('mode',choices=['pilot','timing','counts','hardware','kernels']);a.add_argument('--output',type=Path,required=True);args=a.parse_args()
- build=load(C/'build-v3/build.json');assert build['complete'];campaign=Campaign(args.output,build)
+ build=load(C/'build-v5/build.json');assert build['complete'];campaign=Campaign(args.output,build)
  labels=[f'{address}-{visibility}-bare' for visibility in ['single','mvcc'] for address in ['offset','table']]
  if args.mode=='pilot':
   for kind in ['stat','profile']:
