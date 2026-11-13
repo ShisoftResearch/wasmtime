@@ -503,7 +503,7 @@ mod tests {
             })
         }
 
-        pub(super) fn native(
+        pub(crate) fn native(
             &self,
         ) -> Result<crate::runtime::vm::block_region::FileBackedMemoryBlockRegion> {
             crate::runtime::vm::block_region::FileBackedMemoryBlockRegion::open_with_execution_owner(

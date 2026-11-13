@@ -254,7 +254,7 @@ impl TransactionState {
                 self.suspend_direct_mutator_segment()?;
                 return Ok(ManagedDirectRead::Unavailable);
             }
-            self.cache_frame(raw, anchor_facts);
+            self.cache_frame(raw, anchor_facts)?;
             self.cache_selected(raw, key, record.selected_facts()?);
             #[cfg(not(feature = "transaction-mvcc"))]
             let witness = self
@@ -279,7 +279,7 @@ impl TransactionState {
             self.suspend_direct_mutator_segment()?;
             return Ok(ManagedDirectRead::Unavailable);
         }
-        self.cache_frame(raw, anchor_facts);
+        self.cache_frame(raw, anchor_facts)?;
         // An older MVCC snapshot can precede the first physical promotion.
         // Consult the same volatile-period history as the normal leased path.
         #[cfg(feature = "transaction-mvcc")]
@@ -295,6 +295,15 @@ impl TransactionState {
     /// Reuse a selected immutable body within its admitted execution segment.
     /// This path borrows every capability; it creates no session or encoded
     /// value buffer, and does not clone/re-publish receiver facts.
+    #[cfg(all(test, not(feature = "transaction-mvcc")))]
+    pub(super) fn borrowed_direct_read_only_for_test(
+        &mut self,
+        raw: u64,
+        request: ObjectRead,
+    ) -> Result<bool> {
+        Ok(self.try_borrowed_direct_read(raw, request)?.is_some())
+    }
+
     fn try_borrowed_direct_read(
         &mut self,
         raw: u64,
@@ -335,9 +344,7 @@ impl TransactionState {
                 .segment
                 .as_ref()
                 .expect("borrowed cache retains its guard");
-            let receivers = &mut cache.receivers;
-            let next_receiver = &mut cache.next_receiver;
-            let Some(receiver) = receivers.iter_mut().find(|r| r.raw == raw) else {
+            let Some(receiver) = cache.receivers.iter_mut().find(|r| r.raw == raw) else {
                 return Ok(None);
             };
             let Some(view) = receiver.borrowed.as_ref() else {
@@ -358,58 +365,52 @@ impl TransactionState {
                 return Ok(None);
             }
             runtime.validate_user_admission_fast(&grant.guard)?;
-            #[cfg(not(feature = "transaction-mvcc"))]
-            {
-                if !receiver
-                    .read_witness
-                    .is_some_and(|w| runtime.validate_object_read_witness(w))
-                {
-                    receiver.read_witness = runtime.capture_object_read_witness(
-                        transaction,
-                        granule,
-                        key.read_version(),
-                    )?;
-                }
-                if receiver.read_witness.is_none() {
-                    return Ok(None);
-                }
-            }
             // SAFETY: cold insertion authenticated anchor/source/guard/context
             // and the entire immutable payload. This private receiver belongs
             // to the unchanged borrowed owner, whose actual permit is live and
-            // admission was checked above. Staged priority and permission hold;
-            // CC checks enclose decoding. The range callback returns owned data
-            // and cannot mutate State, replace the cache or reenter resolution.
-            let value = match unsafe { view.read_admitted(request)? } {
-                DirectBorrowedRead::Value(value) => value,
-                DirectBorrowedRead::ColdRequired => return Ok(None),
-            };
+            // admission was checked above. Staged priority and permission hold.
+            // This concrete callback cannot reenter State or leak mapped bytes.
+            // Hold its Result (including decoder errors) until certification.
+            let decoded = unsafe { view.read_admitted(request) };
             #[cfg(not(feature = "transaction-mvcc"))]
             if !receiver
                 .read_witness
                 .is_some_and(|w| runtime.validate_object_read_witness(w))
             {
-                return Ok(None);
+                // A successful canonical check of this exact selected version
+                // linearizes the owned result while the authority lock is held.
+                // Later changes cannot invalidate that earlier observation; the
+                // next read must check/recertify again. Never adopt a raw epoch.
+                receiver.read_witness = runtime.capture_object_read_witness(
+                    transaction,
+                    granule,
+                    key.read_version(),
+                )?;
+                if receiver.read_witness.is_none() {
+                    return Ok(None);
+                }
             }
+            let value = match decoded? {
+                DirectBorrowedRead::Value(value) => value,
+                DirectBorrowedRead::ColdRequired => return Ok(None),
+            };
             match value {
                 DirectObjectReadResult::Value(DirectObjectValue::Value(value)) => Ok(Some(
                     ManagedDirectRead::Value(ObjectReadResult::Value(value), None),
                 )),
                 DirectObjectReadResult::Value(value) => {
-                    // Mapped decoding and post-CC checks are complete before
-                    // target resolution or receiver replacement can occur.
+                    // Finish parent decoding and semantic certification before
+                    // any child resolution. Defer insertion until this closure
+                    // ends so adoption can borrow the actual destination cache.
+                    let mut discovered = None;
                     let (value, abi) = project_admitted_direct_value(value, |child, identity| {
                         let is_staged = staged.contains_key(&identity);
                         if !is_staged {
-                            if let Some(target) = receivers.iter().find(|r| r.raw == child.as_raw())
+                            if let Some(target) =
+                                cache.receivers.iter().find(|r| r.raw == child.as_raw())
                             {
                                 ensure!(
-                                    target.frame.checked_identity(
-                                        &grant.collective,
-                                        &grant.guard,
-                                        grant.nonce,
-                                        child
-                                    )? == identity,
+                                    target.frame.identity() == identity,
                                     "direct child cache changes cached identity"
                                 );
                                 return Ok(());
@@ -429,15 +430,13 @@ impl TransactionState {
                             }
                         };
                         if let Some(facts) = facts {
-                            super::direct_mutator::DirectReceiverCache::insert_frame(
-                                receivers,
-                                next_receiver,
-                                child.as_raw(),
-                                facts,
-                            );
+                            discovered = Some((child.as_raw(), facts));
                         }
                         Ok(())
                     })?;
+                    if let Some((raw, frame)) = discovered {
+                        cache.insert_frame(raw, frame)?;
+                    }
                     Ok(Some(ManagedDirectRead::Value(
                         ObjectReadResult::Value(value),
                         abi,
@@ -548,7 +547,7 @@ fn project_direct_chain_value_with_cache(
                 "direct child cache changes physical reference or cached identity"
             );
             if !staged {
-                state.cache_frame(child.as_raw(), record.frame_facts()?);
+                state.cache_frame(child.as_raw(), record.frame_facts()?)?;
             }
         } else {
             scope.resolve_with_cached_identity(child, identity)?;

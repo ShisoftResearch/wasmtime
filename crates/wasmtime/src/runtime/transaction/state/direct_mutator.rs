@@ -15,7 +15,6 @@ pub(crate) struct DirectMutatorState {
     suppressed: bool,
     nonce: u64,
     workspace_revision: u64,
-    restore_revision: u64,
     cache: DirectReceiverCache,
     #[cfg(test)]
     handoffs: u64,
@@ -28,7 +27,6 @@ impl Default for DirectMutatorState {
             suppressed: false,
             nonce: 0,
             workspace_revision: 0,
-            restore_revision: 1,
             cache: DirectReceiverCache::default(),
             #[cfg(test)]
             handoffs: 0,
@@ -36,7 +34,7 @@ impl Default for DirectMutatorState {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
@@ -47,32 +45,96 @@ mod tests {
         state
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn borrowed_context_error_clears_certified_owner_and_releases_actual_permit() -> Result<()> {
-        use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
-
-        struct RestoreTls(Option<TransactionId>);
-        impl Drop for RestoreTls {
-            fn drop(&mut self) {
-                replace_current_thread_transaction(self.0);
-            }
+    struct RestoreTls(Option<TransactionId>);
+    impl Drop for RestoreTls {
+        fn drop(&mut self) {
+            replace_current_thread_transaction(self.0);
         }
+    }
+
+    // Produce cold facts while retaining the real destination grant. No
+    // payload permission, selected snapshot or borrowed view is manufactured.
+    fn actual_frame_cache(
+        space: &DirectUserAddressSpace,
+        runtime: &crate::runtime::transaction::region_runtime::TransactionRegionRuntime,
+        original: crate::runtime::transaction::direct_address::PersistentDirectRef,
+        nonce: u64,
+    ) -> Result<(DirectReceiverCache, DirectFrameFacts)> {
+        let guard = Arc::new(runtime.begin_user_transaction_region()?);
+        let collective = space
+            .begin_collective(&guard, nonce)?
+            .context("fixture collective unavailable")?;
+        let frame = {
+            let scope = space.collective_scope(&guard, &collective, nonce)?;
+            let record = scope.resolve(original)?;
+            record.frame_facts()?
+        };
+        Ok((
+            DirectReceiverCache {
+                segment: Some(DirectMutatorGrant {
+                    space: space.clone(),
+                    guard,
+                    collective,
+                    nonce,
+                }),
+                ..Default::default()
+            },
+            frame,
+        ))
+    }
+
+    fn active_with_frame(
+        space: &DirectUserAddressSpace,
+        runtime: &crate::runtime::transaction::region_runtime::TransactionRegionRuntime,
+        original: crate::runtime::transaction::direct_address::PersistentDirectRef,
+    ) -> Result<(TransactionState, ObjectId)> {
+        let mut state = active();
+        state.set_shared_region_runtime(Some(runtime.clone()));
+        state.set_direct_mutator_enabled(true);
+        let (mut cache, frame) = actual_frame_cache(space, runtime, original, 31)?;
+        let identity = frame.identity();
+        cache.insert_frame(original.as_raw(), frame)?;
+        let inner = state.direct_mutator.get_mut().unwrap();
+        inner.nonce = cache.segment.as_ref().unwrap().nonce;
+        inner.cache = cache;
+        Ok((state, identity))
+    }
+
+    fn with_certified_scalar<T>(
+        malformed: bool,
+        run: impl FnOnce(
+            &mut TransactionState,
+            &DirectUserAddressSpace,
+            &crate::runtime::transaction::region_runtime::TransactionRegionRuntime,
+            u64,
+            GranuleId,
+        ) -> Result<T>,
+    ) -> Result<T> {
         let _tls = RestoreTls(replace_current_thread_transaction(None));
         let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        if malformed {
+            // Corrupt only before any permit, selected view or read-only pin
+            // exists. A successful cold extent certificate does not validate
+            // each encoded value tag.
+            fixture.native()?.write(
+                fixture.words[0].file_offset() as usize
+                    + core::mem::size_of::<crate::runtime::vm::TxDataRecordHeader>()
+                    + core::mem::size_of::<crate::runtime::transaction::object_heap::TxObjectHeader>(),
+                &u32::MAX.to_le_bytes(),
+            )?;
+        }
         let mut state = TransactionState::default();
         // The real committed fixture body has timestamp 1. Register a matching
         // MVCC snapshot through the existing recovery-floor/snapshot APIs.
         #[cfg(feature = "transaction-mvcc")]
         state.visibility.restore_timestamp_floor(1)?;
         state.set_shared_region_runtime(Some(fixture.runtime.clone()));
-        let transaction = state.begin()?;
+        state.begin()?;
         state.set_direct_mutator_enabled(true);
         let original = fixture.words[0];
         let raw = original.as_raw();
         let nonce = 31;
         let permit = Arc::new(fixture.runtime.begin_user_transaction_region()?);
-        let weak_permit = Arc::downgrade(&permit);
         let collective = fixture.reader.begin_collective(&permit, nonce)?.unwrap();
         let scope = fixture
             .reader
@@ -95,7 +157,11 @@ mod tests {
         let witness = Some(
             fixture
                 .runtime
-                .capture_object_read_witness(transaction, granule, key.read_version())?
+                .capture_object_read_witness(
+                    state.active_transaction_required()?,
+                    granule,
+                    key.read_version(),
+                )?
                 .context("fixture read must have a semantic witness")?,
         );
         #[cfg(feature = "transaction-mvcc")]
@@ -109,111 +175,579 @@ mod tests {
                 collective,
                 nonce,
             });
-            inner.cache.receivers.push(Receiver {
-                raw,
-                frame,
-                selected: Some(selected),
-                borrowed: None,
-                read_witness: None,
-            });
+            inner.cache.insert_frame(raw, frame)?;
         }
+        state.cache_selected(raw, key, selected);
         // Exercise production adoption, including actual guard and full State
         // context, rather than directly storing an unchecked borrowed view.
         state.cache_borrowed(raw, view, witness)?;
-        assert!(fixture.runtime.begin_persistent_gc().is_err());
-        let mut objects = ObjectTable::default();
-        let before = fixture.reader.counters();
-        let mechanisms_before = mechanisms::snapshot();
-        let (value, abi) = state
-            .read_direct_reference_value(&mut objects, raw, ObjectRead::StructField(0))?
-            .context("adopted fixture must produce an actual warm read")?;
-        assert_eq!(value, ObjectValue::I32(1));
-        assert!(abi.is_none());
-        let after = fixture.reader.counters();
-        assert_eq!(mechanisms::snapshot(), mechanisms_before);
-        assert_eq!(after.resolved, before.resolved);
-        assert_eq!(after.record_ranges, before.record_ranges + 1);
-        assert!(weak_permit.upgrade().is_some());
-        assert!(
-            state.direct_mutator.get_mut().unwrap().cache.receivers[0]
-                .borrowed
-                .is_some()
-        );
+        run(&mut state, &fixture.reader, &fixture.runtime, raw, granule)
+    }
 
-        replace_current_thread_transaction(Some(TransactionId::from_raw(transaction.as_raw() + 1)));
-        let error = state
-            .read_direct_reference_value(&mut objects, raw, ObjectRead::StructField(0))
-            .unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("thread transaction state does not match active transaction")
+    #[test]
+    fn borrowed_context_error_clears_certified_owner_and_releases_actual_permit() -> Result<()> {
+        use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
+        with_certified_scalar(false, |state, reader, runtime, raw, _granule| {
+            let transaction = state.active.unwrap();
+            let weak_permit = Arc::downgrade(
+                &state
+                    .direct_mutator
+                    .get_mut()
+                    .unwrap()
+                    .cache
+                    .segment
+                    .as_ref()
+                    .unwrap()
+                    .guard,
+            );
+            assert!(runtime.begin_persistent_gc().is_err());
+            let mut objects = ObjectTable::default();
+            let before = reader.counters();
+            let mechanisms_before = mechanisms::snapshot();
+            let (value, abi) = state
+                .read_direct_reference_value(&mut objects, raw, ObjectRead::StructField(0))?
+                .context("adopted fixture must produce an actual warm read")?;
+            assert_eq!(value, ObjectValue::I32(1));
+            assert!(abi.is_none());
+            let after = reader.counters();
+            assert_eq!(mechanisms::snapshot(), mechanisms_before);
+            assert_eq!(after.resolved, before.resolved);
+            assert_eq!(after.record_ranges, before.record_ranges + 1);
+            assert!(weak_permit.upgrade().is_some());
+            assert!(
+                state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+                    .borrowed
+                    .is_some()
+            );
+
+            replace_current_thread_transaction(Some(TransactionId::from_raw(
+                transaction.as_raw() + 1,
+            )));
+            let error = state
+                .read_direct_reference_value(&mut objects, raw, ObjectRead::StructField(0))
+                .unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("thread transaction state does not match active transaction")
+            );
+            assert_eq!(reader.counters(), after);
+            let inner = state.direct_mutator.get_mut().unwrap();
+            assert!(inner.cache.segment.is_none());
+            assert!(inner.cache.receivers.is_empty());
+            assert_eq!(inner.cache.next_receiver, 0);
+            assert!(weak_permit.upgrade().is_none());
+            let gc = runtime.begin_persistent_gc()?;
+            drop(gc);
+            Ok(())
+        })
+    }
+
+    #[cfg(not(feature = "transaction-mvcc"))]
+    #[test]
+    fn borrowed_post_only_unrelated_epoch_recertifies_without_cold_scopes() -> Result<()> {
+        use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
+        with_certified_scalar(false, |state, reader, runtime, raw, _granule| {
+            let old_witness = state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+                .read_witness
+                .unwrap();
+            assert!(runtime.validate_object_read_witness(old_witness));
+            // Even a read of unrelated authority invalidates the saved epoch;
+            // the selected object's canonical version remains unchanged.
+            runtime.versioned_granule_version(GranuleId::Object {
+                object_id: ObjectId { object_index: 8 },
+            })?;
+            assert!(!runtime.validate_object_read_witness(old_witness));
+            let before = reader.counters();
+            let mechanisms_before = mechanisms::snapshot();
+            let mut objects = ObjectTable::default();
+            let (value, abi) = state
+                .read_direct_reference_value(&mut objects, raw, ObjectRead::StructField(0))?
+                .context("post-only recertification must accept the selected body")?;
+            assert_eq!(value, ObjectValue::I32(1));
+            assert!(abi.is_none());
+            let renewed = state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+                .read_witness
+                .context("canonical recertification must save its witness")?;
+            assert_ne!(renewed, old_witness);
+            assert!(runtime.validate_object_read_witness(renewed));
+            assert_eq!(mechanisms::snapshot(), mechanisms_before);
+            let after = reader.counters();
+            assert_eq!(after.resolved, before.resolved);
+            assert_eq!(after.record_ranges, before.record_ranges + 1);
+            assert_eq!(after.record_bytes, before.record_bytes + 20);
+            // A subsequent read validates that saved witness without another
+            // authority acquisition, scope, or selected-body reconstruction.
+            let (value, _) = state
+                .read_direct_reference_value(&mut objects, raw, ObjectRead::StructField(0))?
+                .context("renewed witness must remain usable")?;
+            assert_eq!(value, ObjectValue::I32(1));
+            assert_eq!(
+                state.direct_mutator.get_mut().unwrap().cache.receivers[0].read_witness,
+                Some(renewed)
+            );
+            assert_eq!(mechanisms::snapshot(), mechanisms_before);
+            assert_eq!(reader.counters().record_ranges, before.record_ranges + 2);
+            Ok(())
+        })
+    }
+
+    #[cfg(not(feature = "transaction-mvcc"))]
+    #[test]
+    fn borrowed_post_only_stale_malformed_result_falls_back_before_decoder_error() -> Result<()> {
+        use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
+        with_certified_scalar(true, |state, reader, runtime, raw, granule| {
+            let selected_version = state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+                .borrowed
+                .as_ref()
+                .unwrap()
+                .read_version();
+            runtime.bump_versioned_granules([granule])?;
+            assert_eq!(
+                runtime.versioned_granule_version(granule)?,
+                selected_version + 1
+            );
+            let before = reader.counters();
+            let mechanisms_before = mechanisms::snapshot();
+            // Stop at the actual warm-path fallback signal: the fixture has no
+            // canonical ObjectTable history for the subsequent strict path.
+            assert!(!state.borrowed_direct_read_only_for_test(raw, ObjectRead::StructField(0))?);
+            let after = reader.counters();
+            assert_eq!(after.record_ranges, before.record_ranges + 1);
+            assert_eq!(after.record_bytes, before.record_bytes + 20);
+            assert_eq!(after.projected_slots, before.projected_slots);
+            assert_eq!(mechanisms::snapshot(), mechanisms_before);
+            assert!(
+                state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+                    .read_witness
+                    .is_none()
+            );
+            Ok(())
+        })
+    }
+
+    #[cfg(not(feature = "transaction-mvcc"))]
+    #[test]
+    fn borrowed_post_only_recertified_decoder_error_clears_owner() -> Result<()> {
+        use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
+        with_certified_scalar(true, |state, reader, runtime, raw, _granule| {
+            let inner = state.direct_mutator.get_mut().unwrap();
+            let weak = Arc::downgrade(&inner.cache.segment.as_ref().unwrap().guard);
+            let old_witness = inner.cache.receivers[0].read_witness.unwrap();
+            runtime.versioned_granule_version(GranuleId::Object {
+                object_id: ObjectId { object_index: 8 },
+            })?;
+            assert!(!runtime.validate_object_read_witness(old_witness));
+            let before = reader.counters();
+            let mechanisms_before = mechanisms::snapshot();
+            let error = state
+                .borrowed_direct_read_only_for_test(raw, ObjectRead::StructField(0))
+                .unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("unknown object value ABI tag: 4294967295")
+            );
+            let after = reader.counters();
+            assert_eq!(after.record_ranges, before.record_ranges + 1);
+            assert_eq!(after.record_bytes, before.record_bytes + 20);
+            assert_eq!(after.projected_slots, before.projected_slots);
+            assert_eq!(mechanisms::snapshot(), mechanisms_before);
+            let inner = state.direct_mutator.get_mut().unwrap();
+            assert!(inner.cache.receivers.is_empty());
+            assert!(inner.cache.segment.is_none());
+            assert!(weak.upgrade().is_none());
+            let gc = runtime.begin_persistent_gc()?;
+            drop(gc);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn cold_frame_insertion_rejects_foreign_guard_before_new_receiver() -> Result<()> {
+        let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let original = fixture.words[0];
+        let (mut cache, _) = actual_frame_cache(&fixture.reader, &fixture.runtime, original, 31)?;
+        let (foreign, frame) = actual_frame_cache(&fixture.reader, &fixture.runtime, original, 31)?;
+        let matching = foreign.segment.as_ref().unwrap();
+        frame.checked_identity(
+            &matching.collective,
+            &matching.guard,
+            matching.nonce,
+            original,
+        )?;
+        assert!(cache.insert_frame(original.as_raw(), frame).is_err());
+        assert!(cache.receivers.is_empty());
+        assert_eq!(cache.next_receiver, 0);
+        assert!(cache.segment.is_some());
+        assert!(fixture.runtime.begin_persistent_gc().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn cold_frame_insertion_requires_exact_persistent_raw_and_skips_absent_segment() -> Result<()> {
+        use crate::runtime::transaction::direct_address::PersistentDirectRef;
+        let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let original = fixture.words[0];
+        let (mut cache, frame) =
+            actual_frame_cache(&fixture.reader, &fixture.runtime, original, 31)?;
+        let wrong = PersistentDirectRef::new(original.file_offset() + 4, original.generation())?;
+        for raw in [wrong.as_raw(), 0] {
+            assert!(cache.insert_frame(raw, frame.clone()).is_err());
+            assert!(cache.receivers.is_empty());
+            assert_eq!(cache.next_receiver, 0);
+        }
+        let mut absent = DirectReceiverCache::default();
+        absent.insert_frame(0, frame)?;
+        assert!(absent.receivers.is_empty());
+        assert!(absent.segment.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn cold_frame_insertion_rejects_foreign_source_despite_matching_foreign_grant() -> Result<()> {
+        let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let other = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let (mut cache, _) =
+            actual_frame_cache(&fixture.reader, &fixture.runtime, fixture.words[0], 31)?;
+        let (mut foreign, frame) =
+            actual_frame_cache(&other.reader, &other.runtime, other.words[0], 31)?;
+        foreign.insert_frame(other.words[0].as_raw(), frame.clone())?;
+        assert!(cache.insert_frame(other.words[0].as_raw(), frame).is_err());
+        assert!(cache.receivers.is_empty());
+        assert_eq!(cache.next_receiver, 0);
+        assert!(cache.segment.is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn cold_frame_insertion_rejects_destination_nonce_mismatch() -> Result<()> {
+        let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let original = fixture.words[0];
+        let (mut cache, frame) =
+            actual_frame_cache(&fixture.reader, &fixture.runtime, original, 31)?;
+        // Isolate nonce authentication while keeping the actual source,
+        // collective and guard identical. No caller-supplied grant can fix it.
+        cache.segment.as_mut().unwrap().nonce = 32;
+        assert!(cache.insert_frame(original.as_raw(), frame).is_err());
+        assert!(cache.receivers.is_empty());
+        assert_eq!(cache.next_receiver, 0);
+        assert!(fixture.runtime.begin_persistent_gc().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn failed_frame_replacement_does_not_install_foreign_facts() -> Result<()> {
+        let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let original = fixture.words[0];
+        let raw = original.as_raw();
+        let (mut cache, frame) =
+            actual_frame_cache(&fixture.reader, &fixture.runtime, original, 31)?;
+        let expected = frame.identity();
+        cache.insert_frame(raw, frame)?;
+        let (_foreign, bad) = actual_frame_cache(&fixture.reader, &fixture.runtime, original, 31)?;
+        assert!(cache.insert_frame(raw, bad).is_err());
+        assert_eq!(cache.receivers.len(), 1);
+        assert_eq!(cache.receivers[0].raw, raw);
+        assert_eq!(cache.next_receiver, 0);
+        let grant = cache.segment.as_ref().unwrap();
+        assert_eq!(
+            cache.receivers[0].frame.checked_identity(
+                &grant.collective,
+                &grant.guard,
+                grant.nonce,
+                original
+            )?,
+            expected
         );
-        assert_eq!(fixture.reader.counters(), after);
-        let inner = state.direct_mutator.get_mut().unwrap();
-        assert!(inner.cache.segment.is_none());
+        assert!(cache.receivers[0].selected.is_none());
+        assert!(cache.receivers[0].borrowed.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn cache_frame_error_clears_dependents_and_releases_destination_permit() -> Result<()> {
+        let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let original = fixture.words[0];
+        let (state, _) = active_with_frame(&fixture.reader, &fixture.runtime, original)?;
+        let weak = Arc::downgrade(
+            &state
+                .direct_mutator_cache()
+                .cache
+                .segment
+                .as_ref()
+                .unwrap()
+                .guard,
+        );
+        let (foreign, bad) = actual_frame_cache(&fixture.reader, &fixture.runtime, original, 31)?;
+        assert!(state.cache_frame(original.as_raw(), bad).is_err());
+        let inner = state.direct_mutator_cache();
         assert!(inner.cache.receivers.is_empty());
+        assert!(inner.cache.segment.is_none());
         assert_eq!(inner.cache.next_receiver, 0);
-        assert!(weak_permit.upgrade().is_none());
+        drop(inner);
+        assert!(weak.upgrade().is_none());
+        // A different live grant remains valid; error cleanup must drop only
+        // the actual destination permit, never swap in the foreign one.
+        assert!(fixture.runtime.begin_persistent_gc().is_err());
+        drop(foreign);
         let gc = fixture.runtime.begin_persistent_gc()?;
         drop(gc);
         Ok(())
     }
 
     #[test]
-    fn borrowed_mutator_cache_does_not_restore_across_workspace_invalidation() -> Result<()> {
-        let mut state = active();
-        state.with_direct_receiver_cache(|state, cache, _| {
-            cache.next_receiver = 7;
-            state.bump_direct_mutator_workspace();
-            Ok(())
-        })?;
-        let inner = state.direct_mutator.get_mut().unwrap();
-        assert_eq!(inner.cache.next_receiver, 0);
-        assert_eq!(inner.workspace_revision, 1);
-        Ok(())
-    }
-
-    #[test]
-    fn borrowed_mutator_clear_only_invalidation_cannot_restore_detached_facts() -> Result<()> {
-        let mut state = active();
-        state.with_direct_receiver_cache(|state, cache, _| {
-            cache.next_receiver = 7;
-            state.invalidate_direct_mutator();
-            Ok(())
-        })?;
-        assert_eq!(
-            state.direct_mutator.get_mut().unwrap().cache.next_receiver,
-            0
+    fn warm_cached_identity_needs_no_payload_permission_or_selected_snapshot() -> Result<()> {
+        use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
+        let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let original = fixture.words[0];
+        let (mut state, identity) = active_with_frame(&fixture.reader, &fixture.runtime, original)?;
+        let _tls = RestoreTls(replace_current_thread_transaction(state.active));
+        let granule = GranuleId::Object {
+            object_id: identity,
+        };
+        assert!(!state.owns_granule_read(granule));
+        #[cfg(feature = "transaction-mvcc")]
+        assert!(state.visibility_snapshot.is_none());
+        let weak = Arc::downgrade(
+            &state
+                .direct_mutator
+                .get_mut()
+                .unwrap()
+                .cache
+                .segment
+                .as_ref()
+                .unwrap()
+                .guard,
         );
+        let references = weak.strong_count();
+        let before = fixture.reader.counters();
+        let mechanisms_before = mechanisms::snapshot();
+        for _ in 0..64 {
+            assert_eq!(
+                state.cached_direct_identity(original.as_raw())?,
+                Some(identity)
+            );
+        }
+        assert_eq!(state.cached_direct_identity(0)?, None);
+        assert_eq!(fixture.reader.counters(), before);
+        assert_eq!(mechanisms::snapshot(), mechanisms_before);
+        assert!(!state.owns_granule_read(granule));
+        let inner = state.direct_mutator.get_mut().unwrap();
+        assert_eq!(inner.cache.receivers.len(), 1);
+        assert!(inner.cache.receivers[0].selected.is_none());
+        assert!(inner.cache.receivers[0].borrowed.is_none());
+        assert!(inner.cache.receivers[0].read_witness.is_none());
+        assert_eq!(weak.strong_count(), references);
+        assert!(fixture.runtime.begin_persistent_gc().is_err());
+        state.invalidate_direct_mutator();
+        assert!(weak.upgrade().is_none());
+        let gc = fixture.runtime.begin_persistent_gc()?;
+        drop(gc);
         Ok(())
     }
 
     #[test]
-    fn borrowed_mutator_restore_revision_exhaustion_is_sticky() {
-        let mut state = active();
-        state.direct_mutator.get_mut().unwrap().restore_revision = u64::MAX;
-        state.invalidate_direct_mutator();
-        state.invalidate_direct_mutator();
-        assert_eq!(state.direct_mutator.get_mut().unwrap().restore_revision, 0);
-        assert!(state.direct_mutator_grant().unwrap().is_none());
+    fn cached_identity_missing_or_foreign_runtime_error_clears_actual_owner() -> Result<()> {
+        for foreign in [false, true] {
+            let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+            let original = fixture.words[0];
+            let (mut state, _) = active_with_frame(&fixture.reader, &fixture.runtime, original)?;
+            let _tls = RestoreTls(replace_current_thread_transaction(state.active));
+            let weak = Arc::downgrade(
+                &state
+                    .direct_mutator
+                    .get_mut()
+                    .unwrap()
+                    .cache
+                    .segment
+                    .as_ref()
+                    .unwrap()
+                    .guard,
+            );
+            let before = fixture.reader.counters();
+            // Inject a failed preflight without the normal runtime setter's
+            // invalidation, so the in-place error owner itself is exercised.
+            state.shared_region_runtime = if foreign {
+                Some(
+                    crate::runtime::transaction::region_runtime::TransactionRegionRuntime::default(
+                    ),
+                )
+            } else {
+                None
+            };
+            assert!(state.cached_direct_identity(original.as_raw()).is_err());
+            assert_eq!(fixture.reader.counters(), before);
+            let inner = state.direct_mutator.get_mut().unwrap();
+            assert!(inner.cache.segment.is_none());
+            assert!(inner.cache.receivers.is_empty());
+            assert_eq!(inner.cache.next_receiver, 0);
+            assert!(weak.upgrade().is_none());
+            let gc = fixture.runtime.begin_persistent_gc()?;
+            drop(gc);
+        }
+        Ok(())
     }
 
     #[test]
-    fn borrowed_mutator_unwind_drops_detached_cache_without_poisoning_owner() {
-        let mut state = active();
+    fn cached_identity_needs_no_active_payload_context_and_cannot_grant_payload_access()
+    -> Result<()> {
+        let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let original = fixture.words[0];
+        let (mut state, _) = active_with_frame(&fixture.reader, &fixture.runtime, original)?;
+        let _tls = RestoreTls(replace_current_thread_transaction(Some(
+            TransactionId::from_raw(999),
+        )));
+        let weak = Arc::downgrade(
+            &state
+                .direct_mutator
+                .get_mut()
+                .unwrap()
+                .cache
+                .segment
+                .as_ref()
+                .unwrap()
+                .guard,
+        );
+        let before = fixture.reader.counters();
+        state.active = None;
+        let identity = state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+            .frame
+            .identity();
+        assert_eq!(
+            state.cached_direct_identity(original.as_raw())?,
+            Some(identity)
+        );
+        assert!(weak.upgrade().is_some());
+        // Metadata identity supplies no payload permission or active context.
+        let error = state
+            .read_direct_reference_value(
+                &mut ObjectTable::default(),
+                original.as_raw(),
+                ObjectRead::StructField(0),
+            )
+            .unwrap_err();
+        assert!(error.to_string().contains("requires an active transaction"));
+        assert_eq!(fixture.reader.counters(), before);
+        let inner = state.direct_mutator.get_mut().unwrap();
+        assert!(inner.cache.segment.is_none());
+        assert!(inner.cache.receivers.is_empty());
+        assert_eq!(inner.cache.next_receiver, 0);
+        assert!(weak.upgrade().is_none());
+        let gc = fixture.runtime.begin_persistent_gc()?;
+        drop(gc);
+        Ok(())
+    }
+
+    #[test]
+    fn cached_identity_closed_admission_clears_actual_owner() -> Result<()> {
+        let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let original = fixture.words[0];
+        let (mut state, _) = active_with_frame(&fixture.reader, &fixture.runtime, original)?;
+        let _tls = RestoreTls(replace_current_thread_transaction(state.active));
+        let weak = Arc::downgrade(
+            &state
+                .direct_mutator
+                .get_mut()
+                .unwrap()
+                .cache
+                .segment
+                .as_ref()
+                .unwrap()
+                .guard,
+        );
+        let before = fixture.reader.counters();
+        fixture.runtime.set_durable_gc_pending(true)?;
+        // Null and cache misses expose no physical facts and must retain their
+        // ordinary fallback without an unnecessary source-admission failure.
+        assert_eq!(state.cached_direct_identity(0)?, None);
+        let uncached = crate::runtime::transaction::direct_address::PersistentDirectRef::new(
+            original.file_offset() + 4,
+            original.generation(),
+        )?;
+        assert_eq!(state.cached_direct_identity(uncached.as_raw())?, None);
+        assert!(weak.upgrade().is_some());
+        assert_eq!(fixture.reader.counters(), before);
+        assert!(state.cached_direct_identity(original.as_raw()).is_err());
+        fixture.runtime.set_durable_gc_pending(false)?;
+        assert_eq!(fixture.reader.counters(), before);
+        let inner = state.direct_mutator.get_mut().unwrap();
+        assert!(inner.cache.segment.is_none());
+        assert!(inner.cache.receivers.is_empty());
+        assert_eq!(inner.cache.next_receiver, 0);
+        assert!(weak.upgrade().is_none());
+        let gc = fixture.runtime.begin_persistent_gc()?;
+        drop(gc);
+        Ok(())
+    }
+
+    #[test]
+    fn in_place_mutator_unwind_clears_frames_before_releasing_actual_permit() -> Result<()> {
+        let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let (mut state, _) =
+            active_with_frame(&fixture.reader, &fixture.runtime, fixture.words[0])?;
+        let weak = Arc::downgrade(
+            &state
+                .direct_mutator
+                .get_mut()
+                .unwrap()
+                .cache
+                .segment
+                .as_ref()
+                .unwrap()
+                .guard,
+        );
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _: Result<()> = state.with_direct_receiver_cache(|state, cache, _| {
-                cache.next_receiver = 7;
-                state.suppress_direct_mutator();
-                panic!("decoder unwind");
-            });
+            let mut owner = state
+                .direct_mutator
+                .get_mut()
+                .unwrap()
+                .borrow_read_cache()
+                .unwrap();
+            assert_eq!(owner.cache().receivers.len(), 1);
+            owner.cache().next_receiver = 7;
+            panic!("identity projection unwind");
         }));
         assert!(result.is_err());
         let inner = state.direct_mutator.get_mut().unwrap();
-        assert!(inner.suppressed);
-        assert_eq!(inner.cache.next_receiver, 0);
+        assert!(inner.enabled);
+        assert!(!inner.suppressed);
+        assert!(inner.cache.receivers.is_empty());
         assert!(inner.cache.segment.is_none());
+        assert_eq!(inner.cache.next_receiver, 0);
+        assert!(weak.upgrade().is_none());
+        let gc = fixture.runtime.begin_persistent_gc()?;
+        drop(gc);
+        Ok(())
+    }
+
+    #[test]
+    fn workspace_wrap_discards_actual_frames_and_admission_first() -> Result<()> {
+        let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let (mut state, _) =
+            active_with_frame(&fixture.reader, &fixture.runtime, fixture.words[0])?;
+        let weak = Arc::downgrade(
+            &state
+                .direct_mutator
+                .get_mut()
+                .unwrap()
+                .cache
+                .segment
+                .as_ref()
+                .unwrap()
+                .guard,
+        );
+        state.direct_mutator.get_mut().unwrap().workspace_revision = u64::MAX;
+        state.bump_direct_mutator_workspace();
+        let inner = state.direct_mutator.get_mut().unwrap();
+        assert_eq!(inner.workspace_revision, 0);
+        assert!(inner.cache.receivers.is_empty());
+        assert!(inner.cache.segment.is_none());
+        assert_eq!(inner.cache.next_receiver, 0);
+        assert!(weak.upgrade().is_none());
+        let gc = fixture.runtime.begin_persistent_gc()?;
+        drop(gc);
+        Ok(())
     }
 }
 
@@ -234,17 +768,23 @@ pub(super) struct DirectReceiverCache {
 }
 
 impl DirectReceiverCache {
-    /// Split fields allow cold insertion while independently borrowing the
-    /// segment guard. No mapped byte borrow may remain active here.
-    pub(super) fn insert_frame(
-        receivers: &mut Vec<Receiver>,
-        next: &mut usize,
-        raw: u64,
-        frame: DirectFrameFacts,
-    ) {
-        if let Some(receiver) = receivers.iter_mut().find(|r| r.raw == raw) {
+    /// Cold-adopt framing into this destination's actual owning segment.
+    /// Finish mapped callbacks before any insertion or receiver replacement.
+    pub(super) fn insert_frame(&mut self, raw: u64, frame: DirectFrameFacts) -> Result<()> {
+        let Some(grant) = &self.segment else {
+            return Ok(());
+        };
+        let super::super::direct_address::DirectRef::Persistent(reference) =
+            super::super::direct_address::DirectRef::decode(raw)?
+        else {
+            bail!("direct frame cache requires a persistent receiver");
+        };
+        // A caller's matching frame/grant pair is insufficient: authenticate
+        // against the destination cache before touching an existing receiver.
+        frame.checked_identity(&grant.collective, &grant.guard, grant.nonce, reference)?;
+        if let Some(receiver) = self.receivers.iter_mut().find(|r| r.raw == raw) {
             receiver.frame = frame;
-            return;
+            return Ok(());
         }
         let receiver = Receiver {
             raw,
@@ -253,12 +793,13 @@ impl DirectReceiverCache {
             borrowed: None,
             read_witness: None,
         };
-        if receivers.len() < RECEIVER_CAPACITY {
-            receivers.push(receiver);
+        if self.receivers.len() < RECEIVER_CAPACITY {
+            self.receivers.push(receiver);
         } else {
-            receivers[*next] = receiver;
-            *next = (*next + 1) % RECEIVER_CAPACITY;
+            self.receivers[self.next_receiver] = receiver;
+            self.next_receiver = (self.next_receiver + 1) % RECEIVER_CAPACITY;
         }
+        Ok(())
     }
 }
 
@@ -272,11 +813,6 @@ pub(super) struct DirectMutatorGrant {
 
 impl DirectMutatorState {
     fn clear(&mut self) {
-        // Every invalidation, including clear-only transitions while detached,
-        // prevents restoration. Exhaustion permanently disables cached grants.
-        if self.restore_revision != 0 {
-            self.restore_revision = self.restore_revision.checked_add(1).unwrap_or(0);
-        }
         // Discard every dependent capability before dropping admission.
         self.cache.receivers.clear();
         self.cache.next_receiver = 0;
@@ -313,11 +849,7 @@ impl Drop for DirectReadCacheGuard<'_> {
 
 impl DirectMutatorState {
     pub(super) fn borrow_read_cache(&mut self) -> Option<DirectReadCacheGuard<'_>> {
-        if !self.enabled
-            || self.suppressed
-            || self.restore_revision == 0
-            || self.cache.segment.is_none()
-        {
+        if !self.enabled || self.suppressed || self.cache.segment.is_none() {
             return None;
         }
         Some(DirectReadCacheGuard {
@@ -395,7 +927,6 @@ impl TransactionState {
         let mut state = self.direct_mutator_cache();
         if !state.enabled
             || state.suppressed
-            || state.restore_revision == 0
             || self.active.is_none()
             || self.terminal_commit_active
         {
@@ -437,18 +968,14 @@ impl TransactionState {
             .map(|r| r.frame.clone())
     }
 
-    pub(super) fn cache_frame(&self, raw: u64, frame: DirectFrameFacts) {
+    pub(super) fn cache_frame(&self, raw: u64, frame: DirectFrameFacts) -> Result<()> {
         let mut state = self.direct_mutator_cache();
-        if state.cache.segment.is_none() {
-            return;
+        let result = state.cache.insert_frame(raw, frame);
+        if result.is_err() {
+            // Clear dependents before releasing this destination's permit.
+            state.clear();
         }
-        let cache = &mut state.cache;
-        DirectReceiverCache::insert_frame(
-            &mut cache.receivers,
-            &mut cache.next_receiver,
-            raw,
-            frame,
-        );
+        result
     }
 
     pub(super) fn cached_selected(
@@ -541,66 +1068,44 @@ impl TransactionState {
         Ok(())
     }
 
-    /// Exclusive State ownership makes this cache thread-local to the operation.
-    /// Keep authoritative context outside the detached cache: an invalidation
-    /// during decoding must not be undone by restoring an older cache owner.
-    pub(super) fn with_direct_receiver_cache<T>(
-        &mut self,
-        f: impl FnOnce(&mut Self, &mut DirectReceiverCache, u64) -> Result<T>,
-    ) -> Result<T> {
-        let transaction = self.active;
-        let state = self
-            .direct_mutator
-            .get_mut()
-            .expect("direct mutator cache poisoned");
-        let nonce = state.nonce;
-        let workspace = state.workspace_revision;
-        let restore = state.restore_revision;
-        let mut cache = core::mem::take(&mut state.cache);
-        // On unwind cache/guard drop locally; State retains an empty cache.
-        let result = f(self, &mut cache, workspace);
-        let state = self
-            .direct_mutator
-            .get_mut()
-            .expect("direct mutator cache poisoned");
-        if result.is_ok()
-            && state.enabled
-            && !state.suppressed
-            && state.nonce == nonce
-            && state.workspace_revision == workspace
-            && restore != 0
-            && state.restore_revision == restore
-            && self.active == transaction
-            && !self.terminal_commit_active
-            && state.cache.segment.is_none()
-            && state.cache.receivers.is_empty()
-        {
-            state.cache = cache;
-        }
-        result
-    }
-
-    /// Mutable cast/permission helpers reuse admitted identity without allocating
-    /// a session or taking the cache mutex. Unadmitted references remain cold.
+    /// Identity alone needs neither a selected snapshot nor payload permission.
+    /// Cold insertion already authenticated the immutable frame to this owner.
     pub(super) fn cached_direct_identity(&mut self, raw: u64) -> Result<Option<ObjectId>> {
-        let Ok(super::super::direct_address::DirectRef::Persistent(reference)) =
+        let Ok(super::super::direct_address::DirectRef::Persistent(_)) =
             super::super::direct_address::DirectRef::decode(raw)
         else {
             return Ok(None);
         };
-        self.with_direct_receiver_cache(|_state, cache, _workspace| {
-            let Some(grant) = &cache.segment else {
+        // Consume fallible preflight only once the in-place cleanup owner holds
+        // the actual cache; errors must not leave its permit/capabilities live.
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("direct identity requires shared runtime");
+        let Some(mut owner) = self
+            .direct_mutator
+            .get_mut()
+            .expect("direct mutator cache poisoned")
+            .borrow_read_cache()
+        else {
+            return Ok(None);
+        };
+        let result = (|| {
+            let cache = owner.cache();
+            let Some(receiver) = cache.receivers.iter().find(|receiver| receiver.raw == raw) else {
                 return Ok(None);
             };
-            let Some(receiver) = cache.receivers.iter().find(|r| r.raw == raw) else {
-                return Ok(None);
-            };
-            Ok(Some(receiver.frame.checked_identity(
-                &grant.collective,
-                &grant.guard,
-                grant.nonce,
-                reference,
-            )?))
-        })
+            let runtime = runtime?;
+            let grant = cache
+                .segment
+                .as_ref()
+                .expect("borrowed cache retains its guard");
+            runtime.validate_user_admission_fast(&grant.guard)?;
+            Ok(Some(receiver.frame.identity()))
+        })();
+        if result.is_ok() {
+            owner.complete();
+        }
+        result
     }
 }

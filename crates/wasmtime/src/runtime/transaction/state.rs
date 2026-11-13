@@ -3589,7 +3589,7 @@ impl TransactionState {
                             scope.resolve(reference)?
                         };
                         let object = record.identity();
-                        self.cache_frame(handle, record.frame_facts()?);
+                        self.cache_frame(handle, record.frame_facts()?)?;
                         return Ok(object);
                     }
                     let runtime = self.shared_region_runtime.as_ref().context(

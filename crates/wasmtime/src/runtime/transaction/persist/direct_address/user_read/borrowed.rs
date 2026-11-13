@@ -144,7 +144,10 @@ impl DirectBorrowedView {
     /// # Safety
     /// The caller must retain the exact owning segment's actual User permit,
     /// validate live admission and the unchanged selection context, and enforce
-    /// staged-value priority, read permission and the CC pre/post protocol.
+    /// staged-value priority and read permission. Hold the decoded Result until
+    /// single-version post-witness validation or canonical recertification of
+    /// this exact selected version accepts it; reject/discard failed results.
+    /// MVCC callers retain the fixed-snapshot and active-context requirements.
     /// Every boundary invalidates the owner before releasing its permit. No
     /// State reentry, mutation or cache insertion may span this byte callback.
     /// Cold construction certified shape and every block of this exact immutable
