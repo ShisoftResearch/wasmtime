@@ -41,7 +41,7 @@ forwarding chain or persistent-format compatibility layer.
   single-version locks. Applying single-version lock validation to them would
   reject valid snapshots, so no such helper was added. This step does not add
   a remote-abort mirror or redesign the existing MVCC policy.
-- Fence newly compiled table transaction artifacts with serialization tag 10,
+- Fence newly compiled table transaction artifacts with serialization tag 10 in the first iteration (tag 11 below),
   because old table artifacts lack the newly required bounded polls. Offset
   tag 9 and plain tag 8 retain their meanings.
 
@@ -98,3 +98,64 @@ is frozen. Baseline table, optimized table and the completed direct-offset
 reader use the same existing guest/driver, both visibility modes and separate
 fresh stores. Local file-backed measurements cannot establish Optane/PMEM
 performance or raw CPU load latency.
+
+## Second iteration: retain gains, back off repeated recertification
+
+The first campaign exposed a real single-version mixed-loop regression; it is
+retained rather than replaced by a successful headline. Before the mitigation,
+Astra checked a second finite [model gate](2026-11-13-table-borrowed-backoff-model.md):
+31 expected outcomes (seven exhaustive safe checks, ten negative controls and
+fourteen reachability witnesses), committed at `46e033f113`.
+Together the two gates contain **104 expected outcomes: 25 safe, 45 negative,
+and 34 reachability**. These are component checks, not a full-runtime proof.
+
+Implementation `7d49e789a34ba2651419104555022a47894ae12b` adds a private
+single-version table eligibility bit owned by each transaction workspace.
+After witness capture or any warm/cold stamp check fails, the selected result
+is discarded, entries and actual admission are released, and further reads
+use the canonical semantic reader. The early eligibility test uses exclusive
+State access, before snapshot/authority/cache bookkeeping. Ordinary host,
+poll, staged mutation and workspace round trips preserve the bit; a new
+transaction resets it. Terminal suppression remains independent. MVCC does
+not acquire this field or change its snapshot semantics. Serialization tag 11
+fences the changed table artifact contract; no old-format compatibility layer
+was added. Offset tag 9 and plain tag 8 are unchanged.
+
+Focused native smokes passed six compiled mutator checks and three workspace
+checks, including restoration after failed entry. Astra's static review
+confirmed all seven failed-stamp branches discard their candidate and back off.
+Fresh validation at the frozen runtime commit passed **10,386 native invocations
+across twelve profiles**, with **69 supplemental policy checks**, zero failures
+and 98 existing ignored subprocess-entry invocations. The supplemental set
+covers all six nondefault single-version policies' authority helper and actual
+compiled borrowed read/poll/host/async mechanisms, plus optimistic MVCC borrowed
+selection. It is not a full language suite under every policy. The final count
+is **10,455 passing invocations**; earlier partial/failed runs are excluded.
+
+All **324/324** matched second-campaign benchmark processes passed their value,
+graph, alias, commit, GC and reopening oracles. Current/previous-table warm
+scalar paired-median ratios are **0.248–0.272**, or 72.8–75.2% less time;
+current/completed-offset ratios are **0.388–0.594**, or 40.6–61.2% less time.
+Single-version mixed-alias ratios improve from the first campaign's
+1.397–1.489 to **1.152–1.212**, but remain a **15–21% regression**. MVCC mixed
+alias ratios are **0.703–0.930**. First-alias single-version ratios are
+**1.174–1.477**. Update totals are **0.987–1.024** against the previous table.
+The scalar optimization does not establish an all-path performance win.
+
+The four control executables are byte-identical between campaigns. All six
+second-campaign executables were rebuilt/copied and hashed after the source
+freeze; only the owned Cargo compilation cache was reused. The common
+compiler/parser/guest/environment identity gates stayed in force. Results are
+local file-backed NVMe measurements on a shared host, with one retained-graph
+collector and lock-based concurrency policy, not Optane/PMEM or a full
+components performance matrix. Batch time includes guest work and polls and
+is not raw load latency. See the [final comparison and evidence](table-borrowed-performance-2026-11-12/SUMMARY.md)
+and the preserved [first campaign](table-borrowed-stage1-performance-2026-11-12/SUMMARY.md).
+
+Final independent review: Astra verified native/model counts, binary/output hashes,
+paired arithmetic and remaining-regression wording, and gave GO for correctness
+and the measured tradeoff. It did not identify another justified runtime change.
+The [review record](table-borrowed-performance-2026-11-12/REVIEW.md) distinguishes
+plausible overhead sources from an actual cost decomposition. All 30 changed
+Rust files pass targeted formatting; whole-workspace formatting reports only
+five files unchanged from the control. Exact formatting receipts are archived.
