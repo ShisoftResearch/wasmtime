@@ -1435,11 +1435,14 @@ fn decode_root_object_refs(payload: &[u8]) -> Result<Vec<u64>> {
 }
 
 #[cfg(feature = "transaction-address-offset")]
-fn validate_direct_root_addresses(
-    region: &BlockRegionBackendView<'_>,
-    index: &DataChunkIndex,
+fn decode_direct_root_targets(
     payload: &[u8],
-) -> Result<()> {
+) -> Result<
+    Vec<(
+        crate::runtime::transaction::direct_address::PersistentDirectRef,
+        crate::runtime::transaction::ObjectId,
+    )>,
+> {
     use crate::runtime::transaction::direct_address::DirectRef;
     use crate::runtime::transaction::persist::direct_address::{
         DirectObjectValue, decode_direct_root_slot,
@@ -1448,6 +1451,7 @@ fn validate_direct_root_addresses(
         payload.len() % ROOT_OBJECT_REF_BYTES == 0,
         "invalid direct root slots"
     );
+    let mut targets = Vec::new();
     for slot in payload.chunks_exact(ROOT_OBJECT_REF_BYTES) {
         let DirectObjectValue::Reference {
             reference: DirectRef::Persistent(reference),
@@ -1456,6 +1460,30 @@ fn validate_direct_root_addresses(
         else {
             continue;
         };
+        targets.push((reference, identity));
+    }
+    Ok(targets)
+}
+
+#[cfg(all(test, feature = "transaction-address-offset"))]
+fn validate_direct_root_addresses(
+    region: &BlockRegionBackendView<'_>,
+    index: &DataChunkIndex,
+    payload: &[u8],
+) -> Result<()> {
+    validate_direct_root_targets(region, index, &decode_direct_root_targets(payload)?)
+}
+
+#[cfg(feature = "transaction-address-offset")]
+fn validate_direct_root_targets(
+    region: &BlockRegionBackendView<'_>,
+    index: &DataChunkIndex,
+    targets: &[(
+        crate::runtime::transaction::direct_address::PersistentDirectRef,
+        crate::runtime::transaction::ObjectId,
+    )],
+) -> Result<()> {
+    for &(reference, identity) in targets {
         let block = u32::try_from(reference.file_offset() / BLOCK_SIZE as u64)?;
         let offset = u32::try_from(reference.file_offset() % BLOCK_SIZE as u64)?;
         let meta = region.block_meta(block)?;
@@ -1565,6 +1593,8 @@ fn classify_root_object_ids(
     expected_domain: PackedGranuleDomain,
 ) -> Result<Vec<u64>> {
     let mut decoded_roots = None;
+    #[cfg(feature = "transaction-address-offset")]
+    let mut targets = Vec::new();
     with_publication_payload(
         region,
         data_chunk_index,
@@ -1594,11 +1624,17 @@ fn classify_root_object_ids(
                 );
             }
             #[cfg(feature = "transaction-address-offset")]
-            validate_direct_root_addresses(region, data_chunk_index, payload)?;
+            {
+                targets = decode_direct_root_targets(payload)?;
+            }
             decoded_roots = Some(decode_root_object_refs(payload)?);
             Ok(())
         },
     )?;
+    // Target validation may read the same backing. Finish the root byte
+    // callback first so nested resolution never reacquires its exclusive gate.
+    #[cfg(feature = "transaction-address-offset")]
+    validate_direct_root_targets(region, data_chunk_index, &targets)?;
     decoded_roots.context("recovered root publication classification did not produce roots")
 }
 
