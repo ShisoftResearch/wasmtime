@@ -1,5 +1,6 @@
-//! Warm projections borrow selected facts and a cold-acquired native range.
-//! No session/record construction or reference-count changes occur on a hit.
+//! Cold-certified immutable payloads for an admitted mutator segment.
+//! Binding, allocation geometry, shape and all block proofs are checked before
+//! adoption; warm projections retain request bounds and value decoding only.
 use super::*;
 use crate::runtime::vm::block_region::ImmutableMappedRange;
 
@@ -12,14 +13,13 @@ pub(crate) enum DirectBorrowedRead {
 #[derive(Debug)]
 pub(crate) struct DirectBorrowedView {
     selected: DirectSelectedFacts,
-    payload_start: usize,
     range: ImmutableMappedRange,
+    array: bool,
+    elements: usize,
+    values_start: usize,
 }
 
 impl DirectUserRecord<'_> {
-    /// Cold only. Successful keyed selection is necessary, and a terminal
-    /// committed decision is rechecked before issuing the payload capability.
-    /// Unsupported native sources and unselected/leased records stay cold.
     pub(crate) fn into_borrowed_view(self) -> Result<Option<DirectBorrowedView>> {
         if self.selection.is_none()
             || self.session.collective.is_none()
@@ -36,14 +36,22 @@ impl DirectUserRecord<'_> {
             certificate.position.ordinal().is_some() && timestamp == metadata.timestamp,
             "borrowed payload lacks committed current membership"
         );
-        let selected = self.selected_facts()?;
+        let selection = self
+            .selection
+            .as_ref()
+            .context("borrowed selection missing")?;
         ensure!(
-            timestamp <= selected.proof.key.snapshot,
+            timestamp <= selection.key.snapshot,
             "borrowed payload is invisible at selected snapshot"
         );
-        // Application data only: exclude the native outer/object headers, all
-        // auxiliary metadata and the mutable forward cell. Arrays include their
-        // immutable length word following the common object header.
+        let ObjectRecordProjection::Payload { offset, elements } =
+            project_object_record(self.header, self.array_length, ObjectRead::Payload)?
+        else {
+            unreachable!()
+        };
+        // Include immutable array length, but exclude control headers and the
+        // mutable forwarding cell. The exact pin owns this native mapping even
+        // when a writer grows or remaps its independent view.
         let payload_start = self
             .start
             .checked_add(OUTER_BYTES)
@@ -57,9 +65,21 @@ impl DirectUserRecord<'_> {
         let len = payload_end
             .checked_sub(payload_start)
             .context("borrowed payload extent underflow")?;
+        let values_start = offset
+            .checked_sub(size_of::<TxObjectHeader>())
+            .context("borrowed value prefix underflow")?;
+        ensure!(
+            elements
+                .checked_mul(VALUE_BYTES)
+                .and_then(|n| n.checked_add(values_start))
+                == Some(len),
+            "borrowed payload shape changes pinned extent"
+        );
         let descriptor = &self.session.descriptor.0;
-        let owner = descriptor.runtime.storage_execution_owner()?;
-        owner.validate(&descriptor.key)?;
+        descriptor
+            .runtime
+            .storage_execution_owner()?
+            .validate(&descriptor.key)?;
         let Some(range) = descriptor.source.pin_immutable_range(payload_start, len)? else {
             return Ok(None);
         };
@@ -75,10 +95,17 @@ impl DirectUserRecord<'_> {
                 && range.len() == len,
             "borrowed payload pin changed backing or range"
         );
+        // A live collective User permit prevents retirement/reuse. Certify the
+        // WHOLE range after pinning: the small record proof cache may evict a
+        // block later without invalidating this immutable whole-range proof.
+        self.validate_range(payload_start, len)?;
+        let selected = self.selected_facts()?;
         Ok(Some(DirectBorrowedView {
             selected,
-            payload_start,
             range,
+            array: self.array_length.is_some(),
+            elements,
+            values_start,
         }))
     }
 }
@@ -94,110 +121,83 @@ impl DirectBorrowedView {
         self.selected.identity()
     }
 
-    pub(crate) fn read(
-        &mut self,
+    /// Cold insertion authenticates this capability against its actual owning
+    /// cache segment and complete transaction/snapshot/workspace selection.
+    pub(crate) fn validate_adoption(
+        &self,
         collective: &DirectCollectiveFacts,
         permit: &Arc<UserTransactionRegionPermit>,
         nonce: u64,
         original: PersistentDirectRef,
         key: DirectSelectionKey,
-        request: ObjectRead,
-    ) -> Result<DirectBorrowedRead> {
+    ) -> Result<()> {
         check_borrowed_binding(&self.selected.frame.binding, collective, permit, nonce)?;
         ensure!(
-            self.selected.proof.anchor == original && self.selected.proof.key == key,
+            self.selected.proof.anchor == original && self.key() == key,
             "borrowed direct selection changes original reference or read context"
         );
-        if matches!(request, ObjectRead::Payload) {
-            return Ok(DirectBorrowedRead::ColdRequired);
-        }
-        let projection = project_object_record(
-            self.selected.frame.header,
-            self.selected.frame.array_length,
-            request,
-        )?;
-        let (offset, len) = match projection {
-            ObjectRecordProjection::Value { offset } => (offset, VALUE_BYTES),
-            ObjectRecordProjection::ArrayLen { offset, .. } => (offset, 4),
-            ObjectRecordProjection::Payload { .. } => return Ok(DirectBorrowedRead::ColdRequired),
-        };
-        let frame = &self.selected.frame;
-        let inner_end = offset
-            .checked_add(len)
-            .context("borrowed object range overflow")?;
-        ensure!(
-            inner_end <= usize::try_from(frame.header.record_len)?,
-            "borrowed object range out of bounds"
-        );
-        let absolute = frame
-            .start
-            .checked_add(OUTER_BYTES)
-            .and_then(|n| n.checked_add(offset))
-            .context("borrowed direct range offset overflow")?;
-        let end = absolute
-            .checked_add(len)
-            .context("borrowed direct range overflow")?;
-        ensure!(
-            absolute >= self.payload_start && end <= frame.end && end <= frame.chunk_tail,
-            "borrowed direct range exceeds admitted allocation"
-        );
-        for block in absolute / BLOCK_SIZE..=(end - 1) / BLOCK_SIZE {
-            if !frame.blocks.contains(&Some(u32::try_from(block)?)) {
-                // A cache hit never grants authority for another block. The
-                // existing cold scope alone can validate and refresh proofs.
-                return Ok(DirectBorrowedRead::ColdRequired);
+        Ok(())
+    }
+
+    /// Project through a capability already adopted into a private receiver.
+    ///
+    /// # Safety
+    /// The caller must retain the exact owning segment's actual User permit,
+    /// validate live admission and the unchanged selection context, and enforce
+    /// staged-value priority, read permission and the CC pre/post protocol.
+    /// Every boundary invalidates the owner before releasing its permit. No
+    /// State reentry, mutation or cache insertion may span this byte callback.
+    /// Cold construction certified shape and every block of this exact immutable
+    /// mapping; callers cannot replace those facts or its backing allocation.
+    pub(crate) unsafe fn read_admitted(&self, request: ObjectRead) -> Result<DirectBorrowedRead> {
+        let index = match request {
+            ObjectRead::Payload => return Ok(DirectBorrowedRead::ColdRequired),
+            ObjectRead::ArrayLen => {
+                ensure!(self.array, "object is not an array");
+                return Ok(DirectBorrowedRead::Value(DirectObjectReadResult::Len(
+                    self.elements,
+                )));
             }
-        }
-        let relative = absolute
-            .checked_sub(self.payload_start)
-            .context("borrowed payload range underflow")?;
-        // SAFETY: the exact actual guard/source/nonce and selected context
-        // were checked above and remain borrowed throughout this operation.
-        // Cold construction certified committed immutable application data and
-        // authenticated the pin's actual backing/range. Bounds and all touched
-        // block proofs were checked before borrowing. The independent pin
-        // retains its allocation across writer remaps. This decoder only
-        // returns owned values; it never reenters mutation, nested resolution,
-        // State or cache operations. The concrete backend calls it exactly once.
-        let result = unsafe {
-            self.range
-                .with_range(relative, len, |bytes| match projection {
-                    ObjectRecordProjection::Value { .. } => {
-                        Ok(DirectObjectReadResult::Value(decode_direct_value(bytes)?))
-                    }
-                    ObjectRecordProjection::ArrayLen { length, .. } => {
-                        let actual = u32::from_le_bytes(bytes.try_into().unwrap());
-                        ensure!(
-                            usize::try_from(actual)? == length,
-                            "direct array length changed"
-                        );
-                        Ok(DirectObjectReadResult::Len(length))
-                    }
-                    ObjectRecordProjection::Payload { .. } => unreachable!(),
-                })
+            ObjectRead::StructField(index) => {
+                ensure!(!self.array, "object is not a struct");
+                ensure!(index < self.elements, "out of bounds struct access");
+                index
+            }
+            ObjectRead::ArrayElement(index) => {
+                ensure!(self.array, "object is not an array");
+                ensure!(index < self.elements, "out of bounds array access");
+                index
+            }
         };
-        // Bounds were established before the concrete range call. Count the
-        // byte exposure even when decoding rejects its contents, as on the
-        // existing copy-then-decode path. No bookkeeping remains in production.
+        // Cold shape certification proves this arithmetic cannot overflow and
+        // the requested slot fits. The native range also checks its bounds.
+        let relative = self.values_start + index * VALUE_BYTES;
+        // SAFETY: the caller supplies the documented live owning segment and
+        // context. This concrete callback decodes owned values and cannot
+        // reenter State, replace a receiver or leak the mapped bytes.
+        let result = unsafe {
+            self.range.with_range(relative, VALUE_BYTES, |bytes| {
+                Ok(DirectObjectReadResult::Value(decode_direct_value(bytes)?))
+            })
+        };
         #[cfg(test)]
         {
-            let counters = &frame.binding.descriptor.0.counters;
+            let counters = &self.selected.frame.binding.descriptor.0.counters;
             counters.record_ranges.fetch_add(1, Ordering::Relaxed);
             counters
                 .record_bytes
-                .fetch_add(len as u64, Ordering::Relaxed);
+                .fetch_add(VALUE_BYTES as u64, Ordering::Relaxed);
         }
         let result = result?;
         #[cfg(test)]
-        if matches!(projection, ObjectRecordProjection::Value { .. }) {
-            frame
-                .binding
-                .descriptor
-                .0
-                .counters
-                .projected_slots
-                .fetch_add(1, Ordering::Relaxed);
-        }
+        self.selected
+            .frame
+            .binding
+            .descriptor
+            .0
+            .counters
+            .projected_slots
+            .fetch_add(1, Ordering::Relaxed);
         Ok(DirectBorrowedRead::Value(result))
     }
 }
@@ -286,10 +286,30 @@ mod tests {
         DirectObjectReadResult::Value(DirectObjectValue::Value(ObjectValue::I32(value)))
     }
 
+    // This direct-reader fixture has no staged writes, competing transaction,
+    // mutation or State reentry. Authenticate the actual live segment before
+    // entering the unsafe projection; failed adoption must never read bytes.
+    fn read(
+        view: &DirectBorrowedView,
+        collective: &DirectCollectiveFacts,
+        guard: &Arc<UserTransactionRegionPermit>,
+        nonce: u64,
+        original: PersistentDirectRef,
+        key: DirectSelectionKey,
+        request: ObjectRead,
+    ) -> Result<DirectBorrowedRead> {
+        view.validate_adoption(collective, guard, nonce, original, key)?;
+        // SAFETY: adoption authenticated this fixture's owning segment, live
+        // permit and unchanged context. The guard and collective remain live
+        // for this non-reentrant read; the fixture has no staged/CC conflicts.
+        unsafe { view.read_admitted(request) }
+    }
+
     #[test]
     fn repeated_warm_scalar_reads_retain_no_extra_references_or_record_scopes() -> Result<()> {
         let fixture = Fixture::new(2)?;
-        let (guard, collective, mut view, key) = cold_view(&fixture, 2)?;
+        let (guard, collective, view, key) = cold_view(&fixture, 2)?;
+        view.validate_adoption(&collective, &guard, 31, fixture.words[0], key)?;
         let references = (
             Arc::strong_count(&guard),
             Arc::strong_count(&view.selected.frame.binding),
@@ -299,14 +319,10 @@ mod tests {
         let before = fixture.reader.counters();
         let mechanisms_before = mechanisms::snapshot();
         for _ in 0..64 {
-            match view.read(
-                &collective,
-                &guard,
-                31,
-                fixture.words[0],
-                key,
-                ObjectRead::StructField(0),
-            )? {
+            // SAFETY: adopted once above. Hold the actual guard and owning
+            // segment throughout all reads, with no mutation, context change,
+            // staged writes, CC conflicts or reentry between projections.
+            match unsafe { view.read_admitted(ObjectRead::StructField(0)) }? {
                 DirectBorrowedRead::Value(value) => assert_eq!(value, scalar(2)),
                 DirectBorrowedRead::ColdRequired => panic!("proved scalar unexpectedly went cold"),
             }
@@ -323,6 +339,7 @@ mod tests {
             after.record_bytes - before.record_bytes,
             64 * VALUE_BYTES as u64
         );
+        assert_eq!(after.projected_slots - before.projected_slots, 64);
         assert_eq!(fixture.live_leases()?, 0);
         assert_eq!(
             references,
@@ -337,60 +354,32 @@ mod tests {
     }
 
     #[test]
-    fn warm_binding_checks_refuse_foreign_guard_nonce_source_and_context_before_reading()
+    fn cold_adoption_checks_refuse_foreign_guard_nonce_source_and_context_before_reading()
     -> Result<()> {
         let fixture = Fixture::new(1)?;
-        let (guard, collective, mut view, key) = cold_view(&fixture, 1)?;
+        let (guard, collective, view, key) = cold_view(&fixture, 1)?;
         let other_guard = Arc::new(fixture.runtime.begin_user_transaction_region()?);
         let next = fixture.reader.begin_collective(&guard, 32)?.unwrap();
         let before = fixture.reader.counters();
         assert!(
-            view.read(
-                &collective,
-                &other_guard,
-                31,
-                fixture.words[0],
-                key,
-                ObjectRead::StructField(0)
-            )
-            .is_err()
+            view.validate_adoption(&collective, &other_guard, 31, fixture.words[0], key)
+                .is_err()
         );
         assert!(
-            view.read(
-                &collective,
-                &guard,
-                32,
-                fixture.words[0],
-                key,
-                ObjectRead::StructField(0)
-            )
-            .is_err()
+            view.validate_adoption(&collective, &guard, 32, fixture.words[0], key)
+                .is_err()
         );
         assert!(
-            view.read(
-                &next,
-                &guard,
-                32,
-                fixture.words[0],
-                key,
-                ObjectRead::StructField(0)
-            )
-            .is_err()
+            view.validate_adoption(&next, &guard, 32, fixture.words[0], key)
+                .is_err()
         );
         let wrong = PersistentDirectRef::new(
             fixture.words[0].file_offset() + 4,
             fixture.words[0].generation(),
         )?;
         assert!(
-            view.read(
-                &collective,
-                &guard,
-                31,
-                wrong,
-                key,
-                ObjectRead::StructField(0)
-            )
-            .is_err()
+            view.validate_adoption(&collective, &guard, 31, wrong, key)
+                .is_err()
         );
         for changed in [
             DirectSelectionKey::new(2, 1, 2, 3),
@@ -399,22 +388,20 @@ mod tests {
             DirectSelectionKey::new(1, 1, 2, 4),
         ] {
             assert!(
-                view.read(
-                    &collective,
-                    &guard,
-                    31,
-                    fixture.words[0],
-                    changed,
-                    ObjectRead::StructField(0)
-                )
-                .is_err()
+                view.validate_adoption(&collective, &guard, 31, fixture.words[0], changed)
+                    .is_err()
             );
         }
         let other = Fixture::new(1)?;
-        let other_segment = other.reader.begin_collective(&other_guard, 31);
         assert!(
-            other_segment.is_err(),
+            other.reader.begin_collective(&other_guard, 31).is_err(),
             "same-source runtime admission must not transfer to another source"
+        );
+        let foreign_guard = Arc::new(other.runtime.begin_user_transaction_region()?);
+        let foreign_segment = other.reader.begin_collective(&foreign_guard, 31)?.unwrap();
+        assert!(
+            view.validate_adoption(&foreign_segment, &foreign_guard, 31, fixture.words[0], key)
+                .is_err()
         );
         assert_eq!(fixture.reader.counters(), before);
         let frame = &view.selected.frame;
@@ -432,51 +419,148 @@ mod tests {
                 .checked_identity(&collective, &other_guard, 31, frame.reference())
                 .is_err()
         );
+        assert!(
+            matches!(read(&view, &collective, &guard, 31, fixture.words[0], key,
+            ObjectRead::StructField(0))?, DirectBorrowedRead::Value(value) if value == scalar(1))
+        );
         Ok(())
     }
 
     #[test]
-    fn missing_block_proof_is_cold_and_only_the_cold_reader_can_repair_it() -> Result<()> {
+    fn whole_extent_certification_survives_record_block_proof_cache_eviction() -> Result<()> {
         let fixture = Fixture::new(1)?;
         let (guard, collective, mut view, key) = cold_view(&fixture, 1)?;
-        // This is a proof-cache eviction, not mutation of admitted bytes.
+        // Evict record-local proofs without changing certified bytes or the
+        // live segment. The cold factory already proved the entire payload.
         view.selected.frame.blocks = [None; 4];
         let before = fixture.reader.counters();
-        assert!(matches!(
-            view.read(
-                &collective,
-                &guard,
-                31,
-                fixture.words[0],
-                key,
-                ObjectRead::StructField(0)
-            )?,
-            DirectBorrowedRead::ColdRequired
-        ));
-        assert_eq!(fixture.reader.counters(), before);
+        let mechanisms_before = mechanisms::snapshot();
+        assert!(
+            matches!(read(&view, &collective, &guard, 31, fixture.words[0], key,
+            ObjectRead::StructField(0))?, DirectBorrowedRead::Value(value) if value == scalar(1))
+        );
+        let after = fixture.reader.counters();
+        assert_eq!(after.resolved, before.resolved);
+        assert_eq!(after.record_ranges - before.record_ranges, 1);
+        assert_eq!(after.record_bytes - before.record_bytes, VALUE_BYTES as u64);
+        assert_eq!(after.projected_slots - before.projected_slots, 1);
+        assert_eq!(view.selected.frame.blocks, [None; 4]);
+        assert_eq!(mechanisms::snapshot(), mechanisms_before);
+        assert_eq!(fixture.live_leases()?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn large_array_whole_extent_certification_keeps_every_block_warm_after_proof_eviction()
+    -> Result<()> {
+        let elements = 7 * BLOCK_SIZE / VALUE_BYTES + 1;
+        let fixture = Fixture::array(elements)?;
+        let (guard, collective, view, key) = cold_view(&fixture, 1)?;
+        let values_at =
+            fixture.words[0].file_offset() as usize + OUTER_BYTES + size_of::<TxArrayHeader>();
+        let first_block = u32::try_from(values_at / BLOCK_SIZE)?;
+        let last_block = u32::try_from((values_at + elements * VALUE_BYTES - 1) / BLOCK_SIZE)?;
+        assert!(
+            last_block - first_block > 4,
+            "fixture must exceed the four-block proof cache"
+        );
+        assert!(
+            !view.selected.frame.blocks.contains(&Some(first_block)),
+            "whole-extent certification must have evicted the first payload block"
+        );
+        view.validate_adoption(&collective, &guard, 31, fixture.words[0], key)?;
+        let proofs = view.selected.frame.blocks;
+        let before = fixture.reader.counters();
+        let mechanisms_before = mechanisms::snapshot();
+        // Read every value (including values straddling blocks), then revisit
+        // the evicted beginning and distant blocks without any cold repair.
+        for index in (0..elements).chain([0, elements / 2, elements - 1]) {
+            // SAFETY: the actual adopted guard and segment remain live for
+            // this immutable fixture; no context, staged/CC state or admission
+            // changes and no State reentry occurs during the loop.
+            match unsafe { view.read_admitted(ObjectRead::ArrayElement(index)) }? {
+                DirectBorrowedRead::Value(value) => assert_eq!(value, scalar(1)),
+                _ => panic!("certified array element {index} unexpectedly went cold"),
+            }
+        }
+        let reads = u64::try_from(elements)? + 3;
+        let after = fixture.reader.counters();
+        assert_eq!(after.resolved, before.resolved);
+        assert_eq!(after.record_ranges - before.record_ranges, reads);
+        assert_eq!(
+            after.record_bytes - before.record_bytes,
+            reads * VALUE_BYTES as u64
+        );
+        assert_eq!(after.projected_slots - before.projected_slots, reads);
+        assert_eq!(view.selected.frame.blocks, proofs);
+        assert_eq!(mechanisms::snapshot(), mechanisms_before);
+        assert_eq!(fixture.live_leases()?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn factory_rejects_bad_distant_array_block_generation_before_payload_exposure() -> Result<()> {
+        let elements = 7 * BLOCK_SIZE / VALUE_BYTES + 1;
+        let fixture = Fixture::array(elements)?;
+        let values_at =
+            fixture.words[0].file_offset() as usize + OUTER_BYTES + size_of::<TxArrayHeader>();
+        let first_block = u32::try_from(values_at / BLOCK_SIZE)?;
+        let last_block = u32::try_from((values_at + elements * VALUE_BYTES - 1) / BLOCK_SIZE)?;
+        let distant = first_block + 3;
+        assert!(
+            first_block < distant && distant < last_block,
+            "bad block must be beyond framing and before the final auxiliary metadata"
+        );
+        // Corrupt only an interior block's generation before admission, using
+        // the native metadata table as in direct_address/tests/scoped.rs.
+        let mut native = fixture.native()?;
+        let prefix = native.view().read(0, 48)?;
+        let table = u32::from_le_bytes(prefix[12..16].try_into().unwrap()) as usize * BLOCK_SIZE;
+        let mut meta = native.view().block_meta(distant)?;
+        assert_eq!(
+            meta.chunk_start,
+            native.view().block_meta(first_block)?.chunk_start
+        );
+        assert_eq!(meta.generation, fixture.words[0].generation());
+        meta.generation = meta.generation.checked_add(1).unwrap();
+        native.write(
+            table + distant as usize * meta.as_bytes().len(),
+            &meta.as_bytes(),
+        )?;
+        drop(native);
+        let guard = Arc::new(fixture.runtime.begin_user_transaction_region()?);
+        let collective = fixture.reader.begin_collective(&guard, 31)?.unwrap();
         let scope = fixture.reader.collective_scope(&guard, &collective, 31)?;
-        let record = scope.attach_selected(&view.selected, fixture.words[0], &key)?;
-        assert_eq!(record.read(ObjectRead::StructField(0))?, scalar(1));
-        view = record.into_borrowed_view()?.unwrap();
-        drop(scope);
-        assert!(matches!(
-            view.read(
-                &collective,
-                &guard,
-                31,
-                fixture.words[0],
-                key,
-                ObjectRead::StructField(0)
-            )?,
-            DirectBorrowedRead::Value(_)
-        ));
+        let key = DirectSelectionKey::new(1, 1, 2, 3);
+        let selected = scope
+            .select_version_from_keyed(scope.resolve(fixture.words[0])?, &key)?
+            .unwrap();
+        assert!(
+            !selected.blocks.borrow().contains(&Some(distant)),
+            "framing must not have checked the deliberately distant block"
+        );
+        let before = fixture.reader.counters();
+        assert_eq!(before.projected_slots, 0);
+        let error = selected.into_borrowed_view().unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("direct record span generation changed"),
+            "{error:#}"
+        );
+        assert_eq!(
+            fixture.reader.counters(),
+            before,
+            "factory rejection must not expose payload bytes or slots"
+        );
+        assert_eq!(fixture.live_leases()?, 0);
         Ok(())
     }
 
     #[test]
     fn expired_guard_cannot_be_revived_by_a_pinned_mapping_or_facts() -> Result<()> {
         let fixture = Fixture::new(1)?;
-        let (guard, collective, mut view, key) = cold_view(&fixture, 1)?;
+        let (guard, collective, view, key) = cold_view(&fixture, 1)?;
         let weak = Arc::downgrade(&guard);
         drop(guard);
         assert!(weak.upgrade().is_none());
@@ -484,8 +568,10 @@ mod tests {
         assert_eq!(fixture.live_leases()?, 0);
         drop(gc);
         let replacement = Arc::new(fixture.runtime.begin_user_transaction_region()?);
+        let before = fixture.reader.counters();
         assert!(
-            view.read(
+            read(
+                &view,
                 &collective,
                 &replacement,
                 31,
@@ -495,6 +581,7 @@ mod tests {
             )
             .is_err()
         );
+        assert_eq!(fixture.reader.counters(), before);
         Ok(())
     }
 
@@ -507,21 +594,25 @@ mod tests {
             fixture.words[0].file_offset() as usize + OUTER_BYTES + size_of::<TxObjectHeader>(),
             &u32::MAX.to_le_bytes(),
         )?;
-        let (guard, collective, mut view, key) = cold_view(&fixture, 1)?;
+        let (guard, collective, view, key) = cold_view(&fixture, 1)?;
         let before = fixture.reader.counters();
-        assert!(
-            view.read(
-                &collective,
-                &guard,
-                31,
-                fixture.words[0],
-                key,
-                ObjectRead::StructField(1)
-            )
-            .is_err()
-        );
+        for index in [1, usize::MAX] {
+            assert!(
+                read(
+                    &view,
+                    &collective,
+                    &guard,
+                    31,
+                    fixture.words[0],
+                    key,
+                    ObjectRead::StructField(index)
+                )
+                .is_err()
+            );
+        }
         assert!(matches!(
-            view.read(
+            read(
+                &view,
                 &collective,
                 &guard,
                 31,
@@ -533,7 +624,8 @@ mod tests {
         ));
         assert_eq!(fixture.reader.counters(), before);
         assert!(
-            view.read(
+            read(
+                &view,
                 &collective,
                 &guard,
                 31,
@@ -545,27 +637,86 @@ mod tests {
         );
         let after = fixture.reader.counters();
         assert_eq!(after.record_ranges - before.record_ranges, 1);
-        assert_eq!(after.record_bytes - before.record_bytes, 20);
+        assert_eq!(after.record_bytes - before.record_bytes, VALUE_BYTES as u64);
         assert_eq!(after.projected_slots, before.projected_slots);
+        Ok(())
+    }
+
+    #[test]
+    fn warm_wrong_kind_and_exhausted_indices_never_expose_payload() -> Result<()> {
+        let fixture = Fixture::new(1)?;
+        let (guard, collective, view, key) = cold_view(&fixture, 1)?;
+        let before = fixture.reader.counters();
+        for request in [
+            ObjectRead::ArrayLen,
+            ObjectRead::ArrayElement(0),
+            ObjectRead::ArrayElement(usize::MAX),
+            ObjectRead::StructField(1),
+            ObjectRead::StructField(usize::MAX),
+        ] {
+            assert!(
+                read(
+                    &view,
+                    &collective,
+                    &guard,
+                    31,
+                    fixture.words[0],
+                    key,
+                    request
+                )
+                .is_err()
+            );
+        }
+        assert_eq!(fixture.reader.counters(), before);
+        for elements in [0, 3] {
+            let fixture = Fixture::array(elements)?;
+            let (guard, collective, view, key) = cold_view(&fixture, 1)?;
+            let before = fixture.reader.counters();
+            for request in [
+                ObjectRead::StructField(0),
+                ObjectRead::StructField(usize::MAX),
+                ObjectRead::ArrayElement(elements),
+                ObjectRead::ArrayElement(usize::MAX),
+            ] {
+                assert!(
+                    read(
+                        &view,
+                        &collective,
+                        &guard,
+                        31,
+                        fixture.words[0],
+                        key,
+                        request
+                    )
+                    .is_err()
+                );
+            }
+            assert_eq!(fixture.reader.counters(), before);
+        }
         Ok(())
     }
 
     #[test]
     fn warm_pin_survives_independent_writer_mapping_growth() -> Result<()> {
         let fixture = Fixture::new(1)?;
-        let (guard, collective, mut view, key) = cold_view(&fixture, 1)?;
+        let (guard, collective, view, key) = cold_view(&fixture, 1)?;
+        view.validate_adoption(&collective, &guard, 31, fixture.words[0], key)?;
         fixture.native()?.grow_to_blocks(96)?;
-        assert!(matches!(
-            view.read(
-                &collective,
-                &guard,
-                31,
-                fixture.words[0],
-                key,
-                ObjectRead::StructField(0)
-            )?,
-            DirectBorrowedRead::Value(_)
-        ));
+        let before = fixture.reader.counters();
+        let mechanisms_before = mechanisms::snapshot();
+        // SAFETY: adoption preceded independent mapping growth. The actual
+        // guard, segment and selection context are retained, with no payload
+        // mutation, staged/CC conflict or State reentry; the pin owns its map.
+        match unsafe { view.read_admitted(ObjectRead::StructField(0)) }? {
+            DirectBorrowedRead::Value(value) => assert_eq!(value, scalar(1)),
+            _ => panic!("adopted scalar went cold after independent mapping growth"),
+        }
+        let after = fixture.reader.counters();
+        assert_eq!(after.resolved, before.resolved);
+        assert_eq!(after.record_ranges - before.record_ranges, 1);
+        assert_eq!(after.record_bytes - before.record_bytes, VALUE_BYTES as u64);
+        assert_eq!(after.projected_slots - before.projected_slots, 1);
+        assert_eq!(mechanisms::snapshot(), mechanisms_before);
         assert_eq!(fixture.live_leases()?, 0);
         Ok(())
     }
@@ -631,10 +782,11 @@ mod tests {
     fn warm_array_length_and_element_projection_are_scope_free_and_bounded() -> Result<()> {
         for elements in [0, 3] {
             let fixture = Fixture::array(elements)?;
-            let (guard, collective, mut view, key) = cold_view(&fixture, 1)?;
+            let (guard, collective, view, key) = cold_view(&fixture, 1)?;
             let before = fixture.reader.counters();
             let mechanisms_before = mechanisms::snapshot();
-            match view.read(
+            match read(
+                &view,
                 &collective,
                 &guard,
                 31,
@@ -647,12 +799,11 @@ mod tests {
                 }
                 _ => panic!("array length unexpectedly went cold"),
             }
-            assert_eq!(
-                fixture.reader.counters().record_bytes - before.record_bytes,
-                4
-            );
+            // Length was certified cold; no bytes or slots are exposed warm.
+            assert_eq!(fixture.reader.counters(), before);
             if elements > 0 {
-                match view.read(
+                match read(
+                    &view,
                     &collective,
                     &guard,
                     31,
@@ -664,17 +815,30 @@ mod tests {
                     _ => panic!("proved array element unexpectedly went cold"),
                 }
             }
-            assert!(
-                view.read(
-                    &collective,
-                    &guard,
-                    31,
-                    fixture.words[0],
-                    key,
-                    ObjectRead::ArrayElement(elements)
-                )
-                .is_err()
+            let after_value = fixture.reader.counters();
+            let values = u64::from(elements > 0);
+            assert_eq!(after_value.resolved, before.resolved);
+            assert_eq!(after_value.record_ranges - before.record_ranges, values);
+            assert_eq!(
+                after_value.record_bytes - before.record_bytes,
+                values * VALUE_BYTES as u64
             );
+            assert_eq!(after_value.projected_slots - before.projected_slots, values);
+            for index in [elements, usize::MAX] {
+                assert!(
+                    read(
+                        &view,
+                        &collective,
+                        &guard,
+                        31,
+                        fixture.words[0],
+                        key,
+                        ObjectRead::ArrayElement(index)
+                    )
+                    .is_err()
+                );
+            }
+            assert_eq!(fixture.reader.counters(), after_value);
             assert_eq!(mechanisms::snapshot(), mechanisms_before);
             assert_eq!(fixture.live_leases()?, 0);
         }

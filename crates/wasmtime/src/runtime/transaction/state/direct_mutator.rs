@@ -47,6 +47,119 @@ mod tests {
         state
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn borrowed_context_error_clears_certified_owner_and_releases_actual_permit() -> Result<()> {
+        use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
+
+        struct RestoreTls(Option<TransactionId>);
+        impl Drop for RestoreTls {
+            fn drop(&mut self) {
+                replace_current_thread_transaction(self.0);
+            }
+        }
+        let _tls = RestoreTls(replace_current_thread_transaction(None));
+        let fixture = DirectUserAddressSpace::collective_fixture_for_test(1)?;
+        let mut state = TransactionState::default();
+        // The real committed fixture body has timestamp 1. Register a matching
+        // MVCC snapshot through the existing recovery-floor/snapshot APIs.
+        #[cfg(feature = "transaction-mvcc")]
+        state.visibility.restore_timestamp_floor(1)?;
+        state.set_shared_region_runtime(Some(fixture.runtime.clone()));
+        let transaction = state.begin()?;
+        state.set_direct_mutator_enabled(true);
+        let original = fixture.words[0];
+        let raw = original.as_raw();
+        let nonce = 31;
+        let permit = Arc::new(fixture.runtime.begin_user_transaction_region()?);
+        let weak_permit = Arc::downgrade(&permit);
+        let collective = fixture.reader.begin_collective(&permit, nonce)?.unwrap();
+        let scope = fixture
+            .reader
+            .collective_scope(&permit, &collective, nonce)?;
+        let key = state.direct_selection_key(0)?;
+        let record = scope
+            .select_version_from_keyed(scope.resolve(original)?, &key)?
+            .context("fixture body must be visible")?;
+        let frame = record.frame_facts()?;
+        let selected = record.selected_facts()?;
+        let granule = GranuleId::Object {
+            object_id: record.identity(),
+        };
+        let view = record
+            .into_borrowed_view()?
+            .context("native fixture must certify its complete immutable payload")?;
+        drop(scope);
+        state.acquire_granule_read(granule, key.read_version())?;
+        #[cfg(not(feature = "transaction-mvcc"))]
+        let witness = Some(
+            fixture
+                .runtime
+                .capture_object_read_witness(transaction, granule, key.read_version())?
+                .context("fixture read must have a semantic witness")?,
+        );
+        #[cfg(feature = "transaction-mvcc")]
+        let witness = None;
+        {
+            let inner = state.direct_mutator.get_mut().unwrap();
+            inner.nonce = nonce;
+            inner.cache.segment = Some(DirectMutatorGrant {
+                space: fixture.reader.clone(),
+                guard: permit,
+                collective,
+                nonce,
+            });
+            inner.cache.receivers.push(Receiver {
+                raw,
+                frame,
+                selected: Some(selected),
+                borrowed: None,
+                read_witness: None,
+            });
+        }
+        // Exercise production adoption, including actual guard and full State
+        // context, rather than directly storing an unchecked borrowed view.
+        state.cache_borrowed(raw, view, witness)?;
+        assert!(fixture.runtime.begin_persistent_gc().is_err());
+        let mut objects = ObjectTable::default();
+        let before = fixture.reader.counters();
+        let mechanisms_before = mechanisms::snapshot();
+        let (value, abi) = state
+            .read_direct_reference_value(&mut objects, raw, ObjectRead::StructField(0))?
+            .context("adopted fixture must produce an actual warm read")?;
+        assert_eq!(value, ObjectValue::I32(1));
+        assert!(abi.is_none());
+        let after = fixture.reader.counters();
+        assert_eq!(mechanisms::snapshot(), mechanisms_before);
+        assert_eq!(after.resolved, before.resolved);
+        assert_eq!(after.record_ranges, before.record_ranges + 1);
+        assert!(weak_permit.upgrade().is_some());
+        assert!(
+            state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+                .borrowed
+                .is_some()
+        );
+
+        replace_current_thread_transaction(Some(TransactionId::from_raw(transaction.as_raw() + 1)));
+        let error = state
+            .read_direct_reference_value(&mut objects, raw, ObjectRead::StructField(0))
+            .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("thread transaction state does not match active transaction")
+        );
+        assert_eq!(fixture.reader.counters(), after);
+        let inner = state.direct_mutator.get_mut().unwrap();
+        assert!(inner.cache.segment.is_none());
+        assert!(inner.cache.receivers.is_empty());
+        assert_eq!(inner.cache.next_receiver, 0);
+        assert!(weak_permit.upgrade().is_none());
+        let gc = fixture.runtime.begin_persistent_gc()?;
+        drop(gc);
+        Ok(())
+    }
+
     #[test]
     fn borrowed_mutator_cache_does_not_restore_across_workspace_invalidation() -> Result<()> {
         let mut state = active();
@@ -168,6 +281,49 @@ impl DirectMutatorState {
         self.cache.receivers.clear();
         self.cache.next_receiver = 0;
         self.cache.segment = None;
+    }
+}
+
+/// A split borrow keeps the owner in place. Error/unwind clears it; successful
+/// reads need no detached-cache restoration or revalidation of mutable State.
+pub(super) struct DirectReadCacheGuard<'a> {
+    state: &'a mut DirectMutatorState,
+    complete: bool,
+}
+
+impl DirectReadCacheGuard<'_> {
+    pub(super) fn workspace(&self) -> u64 {
+        self.state.workspace_revision
+    }
+    pub(super) fn cache(&mut self) -> &mut DirectReceiverCache {
+        &mut self.state.cache
+    }
+    pub(super) fn complete(mut self) {
+        self.complete = true;
+    }
+}
+
+impl Drop for DirectReadCacheGuard<'_> {
+    fn drop(&mut self) {
+        if !self.complete {
+            self.state.clear();
+        }
+    }
+}
+
+impl DirectMutatorState {
+    pub(super) fn borrow_read_cache(&mut self) -> Option<DirectReadCacheGuard<'_>> {
+        if !self.enabled
+            || self.suppressed
+            || self.restore_revision == 0
+            || self.cache.segment.is_none()
+        {
+            return None;
+        }
+        Some(DirectReadCacheGuard {
+            state: self,
+            complete: false,
+        })
     }
 }
 
@@ -362,19 +518,27 @@ impl TransactionState {
         raw: u64,
         view: DirectBorrowedView,
         witness: Option<u64>,
-    ) {
-        if let Some(receiver) = self
+    ) -> Result<()> {
+        let super::super::direct_address::DirectRef::Persistent(original) =
+            super::super::direct_address::DirectRef::decode(raw)?
+        else {
+            bail!("borrowed cache requires a persistent receiver");
+        };
+        let key = self.direct_selection_key(view.read_version())?;
+        let cache = &mut self
             .direct_mutator
             .get_mut()
             .expect("direct mutator cache poisoned")
-            .cache
-            .receivers
-            .iter_mut()
-            .find(|r| r.raw == raw)
-        {
+            .cache;
+        let Some(grant) = &cache.segment else {
+            return Ok(());
+        };
+        view.validate_adoption(&grant.collective, &grant.guard, grant.nonce, original, key)?;
+        if let Some(receiver) = cache.receivers.iter_mut().find(|r| r.raw == raw) {
             receiver.borrowed = Some(view);
             receiver.read_witness = witness;
         }
+        Ok(())
     }
 
     /// Exclusive State ownership makes this cache thread-local to the operation.

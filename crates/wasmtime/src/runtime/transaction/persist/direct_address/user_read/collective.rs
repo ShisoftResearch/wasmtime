@@ -380,12 +380,20 @@ mod tests {
     };
     use crate::runtime::transaction::region_runtime::RegionStoreAttachment;
 
-    pub(super) struct Fixture {
+    pub(crate) struct Fixture {
         _directory: tempfile::TempDir,
         _attachment: RegionStoreAttachment,
-        pub(super) runtime: TransactionRegionRuntime,
-        pub(super) reader: DirectUserAddressSpace,
-        pub(super) words: Vec<PersistentDirectRef>,
+        pub(crate) runtime: TransactionRegionRuntime,
+        pub(crate) reader: DirectUserAddressSpace,
+        pub(crate) words: Vec<PersistentDirectRef>,
+    }
+
+    impl DirectUserAddressSpace {
+        // Keep the collective module private; other regression modules can use
+        // the inferred fixture type through this test-only constructor.
+        pub(crate) fn collective_fixture_for_test(length: u32) -> Result<Fixture> {
+            Fixture::new(length)
+        }
     }
 
     impl Fixture {

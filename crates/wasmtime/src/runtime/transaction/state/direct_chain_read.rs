@@ -182,7 +182,7 @@ impl TransactionState {
         reference: crate::runtime::transaction::direct_address::PersistentDirectRef,
         request: ObjectRead,
     ) -> Result<ManagedDirectRead> {
-        if let Some(value) = self.try_borrowed_direct_read(raw, reference, request)? {
+        if let Some(value) = self.try_borrowed_direct_read(raw, request)? {
             return Ok(value);
         }
         let Some(grant) = self.direct_mutator_grant()? else {
@@ -269,7 +269,7 @@ impl TransactionState {
             #[cfg(feature = "transaction-mvcc")]
             let witness = None;
             if let Some(view) = record.into_borrowed_view()? {
-                self.cache_borrowed(raw, view, witness);
+                self.cache_borrowed(raw, view, witness)?;
             }
             return Ok(ManagedDirectRead::Value(result.0, result.1));
         }
@@ -298,47 +298,66 @@ impl TransactionState {
     fn try_borrowed_direct_read(
         &mut self,
         raw: u64,
-        reference: crate::runtime::transaction::direct_address::PersistentDirectRef,
         request: ObjectRead,
     ) -> Result<Option<ManagedDirectRead>> {
-        self.with_direct_receiver_cache(|state, cache, workspace| {
-            let Some(grant) = &cache.segment else {
-                return Ok(None);
-            };
+        if self.terminal_commit_active {
+            self.invalidate_direct_mutator();
+            return Ok(None);
+        }
+        // Preflight may inspect whole State, but its errors are consumed only
+        // after the cleanup guard owns the cache. A rejected context must drop
+        // cached capabilities and actual admission just like a decoder error.
+        let context = self.direct_read_snapshot().and_then(|snapshot| {
+            self.active
+                .context("direct read requires active transaction")
+                .map(|transaction| (snapshot, transaction))
+        });
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("direct read requires shared runtime");
+        let staged = &self.staged_objects;
+        let permissions = &self.read_granules;
+        let Some(mut owner) = self
+            .direct_mutator
+            .get_mut()
+            .expect("direct mutator cache poisoned")
+            .borrow_read_cache()
+        else {
+            return Ok(None);
+        };
+        let workspace = owner.workspace();
+        let result = (|| {
+            let (snapshot, transaction) = context?;
+            let runtime = runtime?;
+            let cache = owner.cache();
+            let grant = cache
+                .segment
+                .as_ref()
+                .expect("borrowed cache retains its guard");
             let receivers = &mut cache.receivers;
             let next_receiver = &mut cache.next_receiver;
             let Some(receiver) = receivers.iter_mut().find(|r| r.raw == raw) else {
                 return Ok(None);
             };
-            let Some(view) = receiver.borrowed.as_mut() else {
+            let Some(view) = receiver.borrowed.as_ref() else {
                 return Ok(None);
             };
-            // This private view was minted from the selected frame. Its read
-            // validates binding/admission once; do not repeat that check through
-            // the anchor facts before every primitive load.
             let object = view.identity();
-            if state.staged_objects.contains_key(&object) {
+            if staged.contains_key(&object) {
                 return Ok(Some(ManagedDirectRead::Staged(object)));
             }
             let granule = GranuleId::Object { object_id: object };
             ensure!(
-                state.owns_granule_read(granule),
+                permissions.contains(&granule),
                 "transactional object read permission was not acquired"
             );
-            let key = DirectSelectionKey::new(
-                state.active_transaction_required()?.0,
-                state.direct_read_snapshot()?,
-                workspace,
-                view.key().read_version(),
-            );
+            let key =
+                DirectSelectionKey::new(transaction.0, snapshot, workspace, view.read_version());
             if view.key() != key {
                 return Ok(None);
             }
-            #[cfg(not(feature = "transaction-mvcc"))]
-            let runtime = state
-                .shared_region_runtime
-                .as_ref()
-                .context("direct read requires shared runtime")?;
+            runtime.validate_user_admission_fast(&grant.guard)?;
             #[cfg(not(feature = "transaction-mvcc"))]
             {
                 if !receiver
@@ -346,7 +365,7 @@ impl TransactionState {
                     .is_some_and(|w| runtime.validate_object_read_witness(w))
                 {
                     receiver.read_witness = runtime.capture_object_read_witness(
-                        state.active_transaction_required()?,
+                        transaction,
                         granule,
                         key.read_version(),
                     )?;
@@ -355,14 +374,13 @@ impl TransactionState {
                     return Ok(None);
                 }
             }
-            let value = match view.read(
-                &grant.collective,
-                &grant.guard,
-                grant.nonce,
-                reference,
-                key,
-                request,
-            )? {
+            // SAFETY: cold insertion authenticated anchor/source/guard/context
+            // and the entire immutable payload. This private receiver belongs
+            // to the unchanged borrowed owner, whose actual permit is live and
+            // admission was checked above. Staged priority and permission hold;
+            // CC checks enclose decoding. The range callback returns owned data
+            // and cannot mutate State, replace the cache or reenter resolution.
+            let value = match unsafe { view.read_admitted(request)? } {
                 DirectBorrowedRead::Value(value) => value,
                 DirectBorrowedRead::ColdRequired => return Ok(None),
             };
@@ -378,12 +396,11 @@ impl TransactionState {
                     ManagedDirectRead::Value(ObjectReadResult::Value(value), None),
                 )),
                 DirectObjectReadResult::Value(value) => {
-                    // Parent byte decoding and post-CC checks have finished.
-                    // Borrow a known target's immutable identity facts; this
-                    // does not select its version or acquire read permission.
+                    // Mapped decoding and post-CC checks are complete before
+                    // target resolution or receiver replacement can occur.
                     let (value, abi) = project_admitted_direct_value(value, |child, identity| {
-                        let staged = state.staged_objects.contains_key(&identity);
-                        if !staged {
+                        let is_staged = staged.contains_key(&identity);
+                        if !is_staged {
                             if let Some(target) = receivers.iter().find(|r| r.raw == child.as_raw())
                             {
                                 ensure!(
@@ -391,7 +408,7 @@ impl TransactionState {
                                         &grant.collective,
                                         &grant.guard,
                                         grant.nonce,
-                                        child,
+                                        child
                                     )? == identity,
                                     "direct child cache changes cached identity"
                                 );
@@ -405,14 +422,12 @@ impl TransactionState {
                                 grant.nonce,
                             )?;
                             let record = scope.resolve_with_cached_identity(child, identity)?;
-                            if staged {
+                            if is_staged {
                                 None
                             } else {
                                 Some(record.frame_facts()?)
                             }
                         };
-                        // Neither a record nor any mapped borrow spans cache
-                        // insertion/eviction. The segment guard stays borrowed.
                         if let Some(facts) = facts {
                             super::direct_mutator::DirectReceiverCache::insert_frame(
                                 receivers,
@@ -436,7 +451,11 @@ impl TransactionState {
                     bail!("borrowed direct path requires scalar or length request")
                 }
             }
-        })
+        })();
+        if result.is_ok() {
+            owner.complete();
+        }
+        result
     }
 }
 
