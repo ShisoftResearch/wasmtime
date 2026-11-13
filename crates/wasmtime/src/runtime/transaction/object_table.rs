@@ -1911,6 +1911,18 @@ impl ObjectTable {
         self.heap.read(slot.current_record, request)
     }
 
+    #[cfg(not(feature = "transaction-address-offset"))]
+    pub(crate) fn borrow_current_table_record(
+        &self,
+        object_id: ObjectId,
+    ) -> Result<Option<object_heap::TableBorrowedRecord>> {
+        let slot = self.live_slot(object_id)?;
+        if !slot.persistent {
+            return Ok(None);
+        }
+        self.heap.borrow_current_table_record(slot.current_record)
+    }
+
     pub(crate) fn refreshed_payload(&mut self, object_id: ObjectId) -> Result<ObjectPayload> {
         self.refresh_persistent_object_from_shared_directory(object_id)?;
         self.payload(object_id)

@@ -40,10 +40,11 @@ use wasmtime_environ::{FlagValue, ObjectKind, OperatorCostStrategy, Tunables, ob
 // VMStoreContext budget changes native field offsets in every build. Keep the
 // three compilation modes distinct. Offset mode additionally fences the
 // borrowed-cache owner layout and TXCHAIN2 runtime from previous offset builds.
+// Table transaction artifacts now require bounded mutator polls too.
 pub(crate) const VERSION: u8 = if cfg!(feature = "transaction-address-offset") {
     9
 } else if cfg!(feature = "transaction") {
-    7
+    10
 } else {
     8
 };

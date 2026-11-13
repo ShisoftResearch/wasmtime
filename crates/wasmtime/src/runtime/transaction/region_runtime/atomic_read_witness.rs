@@ -103,7 +103,7 @@ impl TransactionRegionRuntime {
     /// binds a witness to its runtime, transaction, granule and workspace, and
     /// must already have acquired read permission. Other contexts fall back.
     #[cfg(not(feature = "transaction-mvcc"))]
-    pub(crate) fn capture_direct_read_witness(
+    pub(crate) fn capture_object_read_witness(
         &self,
         transaction: TransactionId,
         granule: GranuleId,
@@ -145,7 +145,7 @@ impl TransactionRegionRuntime {
     /// Linearizes at the Acquire load. This is a read observation, not a lock
     /// or permission to retain a selected value across a context change.
     #[cfg(not(feature = "transaction-mvcc"))]
-    pub(crate) fn validate_direct_read_witness(&self, witness: u64) -> bool {
+    pub(crate) fn validate_object_read_witness(&self, witness: u64) -> bool {
         witness != 0
             && witness % 2 == 0
             && self.0.authority_epoch.load(Ordering::Acquire) == witness
@@ -170,13 +170,13 @@ mod tests {
         let runtime = TransactionRegionRuntime::default();
         let guard = runtime.lock_authority()?;
         let witness = guard.future_even;
-        assert!(!runtime.validate_direct_read_witness(witness));
+        assert!(!runtime.validate_object_read_witness(witness));
         drop(guard);
-        assert!(runtime.validate_direct_read_witness(witness));
+        assert!(runtime.validate_object_read_witness(witness));
         let guard = runtime.lock_authority()?;
-        assert!(!runtime.validate_direct_read_witness(witness));
+        assert!(!runtime.validate_object_read_witness(witness));
         drop(guard);
-        assert!(!runtime.validate_direct_read_witness(witness));
+        assert!(!runtime.validate_object_read_witness(witness));
         Ok(())
     }
 
@@ -187,25 +187,25 @@ mod tests {
         let tx = runtime.allocate_transaction_id()?;
         runtime.acquire_granule_read(tx, object(), 0)?;
         let witness = runtime
-            .capture_direct_read_witness(tx, object(), 0)?
+            .capture_object_read_witness(tx, object(), 0)?
             .unwrap();
-        assert!(runtime.validate_direct_read_witness(witness));
+        assert!(runtime.validate_object_read_witness(witness));
         runtime.begin_terminal_commit(tx)?;
-        assert!(!runtime.validate_direct_read_witness(witness));
+        assert!(!runtime.validate_object_read_witness(witness));
         assert!(
             runtime
-                .capture_direct_read_witness(tx, object(), 0)?
+                .capture_object_read_witness(tx, object(), 0)?
                 .is_none()
         );
         runtime.end_terminal_commit(tx)?;
         runtime.bump_versioned_granules([object()])?;
         assert!(
             runtime
-                .capture_direct_read_witness(tx, object(), 0)?
+                .capture_object_read_witness(tx, object(), 0)?
                 .is_none()
         );
         runtime.release_transaction(tx)?;
-        assert!(!runtime.validate_direct_read_witness(witness));
+        assert!(!runtime.validate_object_read_witness(witness));
         Ok(())
     }
 
@@ -221,13 +221,13 @@ mod tests {
         assert_eq!(runtime.0.authority_epoch.load(Ordering::Acquire), 0);
         drop(runtime.lock_authority()?);
         assert_eq!(runtime.0.authority_epoch.load(Ordering::Acquire), 0);
-        assert!(!runtime.validate_direct_read_witness(0));
+        assert!(!runtime.validate_object_read_witness(0));
         let runtime = TransactionRegionRuntime::default();
         let guard = runtime.lock_authority()?;
         let witness = guard.future_even;
         drop(guard);
         runtime.poison_lock_authority_for_test();
-        assert!(!runtime.validate_direct_read_witness(witness));
+        assert!(!runtime.validate_object_read_witness(witness));
         assert_eq!(runtime.0.authority_epoch.load(Ordering::Acquire), 0);
         Ok(())
     }

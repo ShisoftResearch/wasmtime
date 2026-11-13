@@ -70,8 +70,15 @@ impl<T> Default for VersionTable<T> {
 
 #[derive(Debug, Default)]
 pub(super) struct ObjectVersionTable {
-    pub(super) chains: BTreeMap<ObjectId, VersionChain<ObjectPayload>>,
+    pub(super) chains: BTreeMap<ObjectId, VersionChain<Arc<ObjectPayload>>>,
     pub(super) prune_cursor: Option<ObjectId>,
+}
+
+#[derive(Debug)]
+pub(crate) enum TableObjectSelection<T> {
+    Version(Arc<ObjectPayload>),
+    Missing,
+    Current(T),
 }
 
 #[derive(Debug, Default)]
@@ -459,6 +466,24 @@ impl MvccRuntime {
                 .transpose(),
             None => current(),
         }
+    }
+
+    /// Keep absent-chain selection and the current-record capture under one
+    /// domains lock. A concurrent publication cannot slip between them.
+    pub(crate) fn select_object_for_table<T>(
+        &self,
+        snapshot: CommitTimestamp,
+        object: ObjectId,
+        current: impl FnOnce() -> Result<T>,
+    ) -> Result<TableObjectSelection<T>> {
+        let state = self.domains.lock()?;
+        Ok(match state.objects.chains.get(&object) {
+            Some(chain) => match chain.read_visible(snapshot) {
+                Some(payload) => TableObjectSelection::Version(payload.clone()),
+                None => TableObjectSelection::Missing,
+            },
+            None => TableObjectSelection::Current(current()?),
+        })
     }
 
     pub(crate) fn latest_committed_timestamp(&self, granule: GranuleId) -> Result<CommitTimestamp> {
@@ -1000,11 +1025,13 @@ impl MvccPrepareGuard<'_> {
             "object was prepared more than once"
         );
         let predecessor = match self.state.objects.chains.get_mut(&object) {
-            Some(chain) => chain.committed_predecessor().cloned(),
+            Some(chain) => chain.committed_predecessor().map(|value| (**value).clone()),
             None => {
                 let predecessor = current()?;
                 let chain = match predecessor.clone() {
-                    Some(value) => VersionChain::new_baseline(self.baseline_commit.clone(), value)?,
+                    Some(value) => {
+                        VersionChain::new_baseline(self.baseline_commit.clone(), Arc::new(value))?
+                    }
                     None => VersionChain::new_pending(),
                 };
                 self.state.objects.chains.insert(object, chain);
@@ -1016,7 +1043,7 @@ impl MvccPrepareGuard<'_> {
             .chains
             .get_mut(&object)
             .unwrap()
-            .push_newest(self.commit.clone(), value.clone());
+            .push_newest(self.commit.clone(), Arc::new(value.clone()));
         self.values
             .objects
             .insert(object, PreparedObjectValue { predecessor, value });
@@ -1519,6 +1546,40 @@ mod tests {
                 .read_object(1, object_id(), || panic!("chain already exists"))
                 .unwrap(),
             Some(object_payload(11))
+        );
+    }
+
+    #[test]
+    fn table_selection_distinguishes_no_chain_from_invisible_history() {
+        let runtime = MvccRuntime::default();
+        let absent = ObjectId {
+            object_index: object_id().object_index + 1,
+        };
+        let selected = runtime
+            .select_object_for_table(0, absent, || Ok(17_u32))
+            .unwrap();
+        assert!(matches!(selected, TableObjectSelection::Current(17)));
+
+        let commit = Arc::new(CommitRecord::pending());
+        let mut prepare = runtime.begin_prepare(commit.clone()).unwrap();
+        prepare
+            .prepare_object(object_id(), || Ok(None), object_payload(11))
+            .unwrap();
+        drop(prepare);
+        let selected = runtime
+            .select_object_for_table(0, object_id(), || -> Result<u32> {
+                panic!("current record must not be read for an invisible chain")
+            })
+            .unwrap();
+        assert!(matches!(selected, TableObjectSelection::Missing));
+        commit.commit(1).unwrap();
+        let selected = runtime
+            .select_object_for_table(1, object_id(), || -> Result<u32> {
+                panic!("current record must not replace selected history")
+            })
+            .unwrap();
+        assert!(
+            matches!(selected, TableObjectSelection::Version(payload) if *payload == object_payload(11))
         );
     }
 

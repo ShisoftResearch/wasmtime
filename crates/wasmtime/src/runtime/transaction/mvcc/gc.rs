@@ -286,7 +286,7 @@ fn validate_rebase_state(
         match chain.newest_committed_value() {
             Some(payload) => expected_objects.push(MvccExpectedObjectState::Present {
                 object,
-                payload: payload.clone(),
+                payload: (**payload).clone(),
             }),
             None => expected_objects.push(MvccExpectedObjectState::Absent { object }),
         }
@@ -355,7 +355,7 @@ fn validate_rebase_state_matches(
                     object: expected_object,
                     payload: expected_payload,
                 },
-            ) => object == *expected_object && payload == expected_payload,
+            ) => object == *expected_object && payload.as_ref() == expected_payload,
             (
                 None,
                 MvccExpectedObjectState::Absent {

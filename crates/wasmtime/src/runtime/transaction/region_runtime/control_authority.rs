@@ -133,7 +133,6 @@ impl PreparedControlRuntimeAuthority {
                     .is_some_and(|id| Arc::ptr_eq(&id, &session.identity)),
             "control installation lost its exclusive capture session"
         );
-        #[cfg(feature = "transaction-address-offset")]
         self.runtime.close_user_admission_fast();
         let mut registry = self.runtime.lock_log_segments()?;
         ensure!(
@@ -182,7 +181,6 @@ impl PreparedControlRuntimeAuthority {
         drop(metadata);
         drop(issued);
         drop(registry);
-        #[cfg(feature = "transaction-address-offset")]
         self.runtime.publish_user_admission_fast(&admission);
         drop(admission);
         #[cfg(feature = "transaction-address-offset")]

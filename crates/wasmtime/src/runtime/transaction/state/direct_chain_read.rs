@@ -261,7 +261,7 @@ impl TransactionState {
                 .shared_region_runtime
                 .as_ref()
                 .context("direct read requires shared runtime")?
-                .capture_direct_read_witness(
+                .capture_object_read_witness(
                     self.active_transaction_required()?,
                     granule,
                     version,
@@ -343,9 +343,9 @@ impl TransactionState {
             {
                 if !receiver
                     .read_witness
-                    .is_some_and(|w| runtime.validate_direct_read_witness(w))
+                    .is_some_and(|w| runtime.validate_object_read_witness(w))
                 {
-                    receiver.read_witness = runtime.capture_direct_read_witness(
+                    receiver.read_witness = runtime.capture_object_read_witness(
                         state.active_transaction_required()?,
                         granule,
                         key.read_version(),
@@ -369,7 +369,7 @@ impl TransactionState {
             #[cfg(not(feature = "transaction-mvcc"))]
             if !receiver
                 .read_witness
-                .is_some_and(|w| runtime.validate_direct_read_witness(w))
+                .is_some_and(|w| runtime.validate_object_read_witness(w))
             {
                 return Ok(None);
             }

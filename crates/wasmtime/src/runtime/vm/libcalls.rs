@@ -417,23 +417,22 @@ fn transaction_claim_tfunc_tail(store: &mut dyn VMStore, _instance: InstanceId) 
 /// Independent stopped-mutator boundary: no physical reference argument has
 /// been copied into this Rust frame, and no operation-local guard is retained.
 fn transaction_mutator_poll(store: &mut dyn VMStore, _instance: InstanceId) -> Result<()> {
-    #[cfg(feature = "transaction-address-offset")]
     {
         let store = store.store_opaque_mut();
         let state = store.transaction_state_mut();
         let handoff: Result<()> = (|| {
-            let had_segment = state.suspend_direct_mutator_segment()?;
+            let had_segment = state.suspend_mutator_segment()?;
             // Empty handoff only. Do not collect, relax snapshot exclusions, or
             // introduce maintenance eligibility here. Resume before Wasm runs.
             if had_segment {
-                state.resume_direct_mutator_segment()?;
+                state.resume_mutator_segment()?;
             }
             Ok(())
         })();
         if let Err(error) = handoff {
             // A failing handoff traps instead of resuming the guest. Drop any
             // partially reconstructed segment before propagating the error.
-            state.set_direct_mutator_enabled(false);
+            state.set_mutator_enabled(false);
             return Err(error);
         }
         *store
@@ -441,8 +440,6 @@ fn transaction_mutator_poll(store: &mut dyn VMStore, _instance: InstanceId) -> R
             .transaction_mutator_budget
             .get_mut() = 64;
     }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    let _ = store;
     Ok(())
 }
 
@@ -1157,14 +1154,14 @@ fn transaction_commit_impl(store: &mut dyn VMStore, instance: InstanceId) -> Res
 /// All entry points, including constructor/MVCC direct calls, retain escaping
 /// roots before promotion and immutable commit classification.
 fn preserve_transaction_commit_references(store: &mut dyn VMStore) -> Result<()> {
+    // Commit establishes its own admission. End any borrowed mutator segment
+    // first, including on subsequent commit errors.
+    store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .suppress_mutator();
     #[cfg(feature = "transaction-address-offset")]
     {
-        // Commit establishes its own admission and root inventory. End the
-        // mutator segment first, including on subsequent commit errors.
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .suppress_direct_mutator();
         let roots = store.store_opaque_mut().transaction_stack_roots()?;
         // Escaping volatile objects are roots too, even when not reachable from
         // a persistent global. The identity visitor prepares no changed slots.
@@ -8685,11 +8682,11 @@ fn memory_atomic_wait32(
     timeout: u64,
 ) -> Result<u32, Trap> {
     // Scalar-only boundary: release admission before any blocking or callback.
-    #[cfg(feature = "transaction-address-offset")]
+    #[cfg(feature = "transaction")]
     store
         .store_opaque()
         .transaction_state()
-        .set_direct_mutator_enabled(false);
+        .set_mutator_enabled(false);
     let timeout = (timeout as i64 >= 0).then(|| Duration::from_nanos(timeout));
     let memory = DefinedMemoryIndex::from_u32(memory_index);
     Ok(store
@@ -8709,11 +8706,11 @@ fn memory_atomic_wait64(
     timeout: u64,
 ) -> Result<u32, Trap> {
     // Scalar-only boundary: release admission before any blocking or callback.
-    #[cfg(feature = "transaction-address-offset")]
+    #[cfg(feature = "transaction")]
     store
         .store_opaque()
         .transaction_state()
-        .set_direct_mutator_enabled(false);
+        .set_mutator_enabled(false);
     let timeout = (timeout as i64 >= 0).then(|| Duration::from_nanos(timeout));
     let memory = DefinedMemoryIndex::from_u32(memory_index);
     Ok(store
@@ -8725,11 +8722,11 @@ fn memory_atomic_wait64(
 // Hook for when an instance runs out of fuel.
 fn out_of_gas(store: &mut dyn VMStore, _instance: InstanceId) -> Result<()> {
     // Scalar-only boundary: release admission before any blocking or callback.
-    #[cfg(feature = "transaction-address-offset")]
+    #[cfg(feature = "transaction")]
     store
         .store_opaque()
         .transaction_state()
-        .set_direct_mutator_enabled(false);
+        .set_mutator_enabled(false);
     block_on!(store, async |store, _| {
         if !store.refuel() {
             return Err(Trap::OutOfFuel.into());
@@ -8746,11 +8743,11 @@ fn out_of_gas(store: &mut dyn VMStore, _instance: InstanceId) -> Result<()> {
 #[cfg(target_has_atomic = "64")]
 fn new_epoch(store: &mut dyn VMStore, _instance: InstanceId) -> Result<NextEpoch> {
     // Scalar-only boundary: release admission before any blocking or callback.
-    #[cfg(feature = "transaction-address-offset")]
+    #[cfg(feature = "transaction")]
     store
         .store_opaque()
         .transaction_state()
-        .set_direct_mutator_enabled(false);
+        .set_mutator_enabled(false);
     use crate::UpdateDeadline;
 
     #[cfg(feature = "debug")]

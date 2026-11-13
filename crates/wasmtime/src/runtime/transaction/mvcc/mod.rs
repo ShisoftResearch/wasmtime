@@ -26,7 +26,7 @@ pub(crate) use coordinator::{
 )]
 pub(crate) use domains::{
     InstalledDomainKeys, MvccPrepareGuard, MvccRuntime, PreparedDomainValues, PreparedObjectValue,
-    PreparedValue,
+    PreparedValue, TableObjectSelection,
 };
 #[cfg(test)]
 pub(crate) use domains::{MvccCommitFaultPoint, MvccCommitTestHook};

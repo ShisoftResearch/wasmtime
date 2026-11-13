@@ -11,6 +11,14 @@ use super::{MvccGcBarrierPermit, MvccPruneBudget, MvccRuntime, SnapshotRegistrat
 pub(crate) struct MvccVisibility(Arc<MvccRuntime>);
 
 impl MvccVisibility {
+    pub(crate) fn select_object_for_table<T>(
+        &self,
+        snapshot: CommitTimestamp,
+        object: ObjectId,
+        current: impl FnOnce() -> Result<T>,
+    ) -> Result<super::domains::TableObjectSelection<T>> {
+        self.0.select_object_for_table(snapshot, object, current)
+    }
     /// Fail existing and new publication waiters closed while leaving uncertain
     /// commit owners registered. Reopen only through validated recovery.
     #[cfg(feature = "transaction-address-offset")]

@@ -272,6 +272,37 @@ impl CompositeMappedRegionSegment {
 }
 
 impl MappedRegionSource for CompositeMappedRegionSource {
+    fn pin_immutable_range(
+        &self,
+        offset: usize,
+        len: usize,
+    ) -> Result<Option<super::block_region::ImmutableMappedRange>> {
+        let end = offset
+            .checked_add(len)
+            .context("composite immutable range overflow")?;
+        ensure!(
+            end <= self.total_len,
+            "composite immutable range out of bounds"
+        );
+        for segment in &self.segments {
+            let segment_end = segment.byte_end()?;
+            if offset < segment.byte_base || offset >= segment_end {
+                continue;
+            }
+            ensure!(
+                end <= segment_end,
+                "composite immutable range spans multiple source regions"
+            );
+            // The child retains its actual physical backing and local offset.
+            // This adapter grants no payload immutability or retirement rights;
+            // callers must still authenticate and protect the returned range.
+            return segment
+                .source
+                .pin_immutable_range(offset - segment.byte_base, len);
+        }
+        bail!("composite immutable range out of bounds")
+    }
+
     fn storage_coordination_key_for_range(
         &self,
         offset: usize,
@@ -3861,6 +3892,100 @@ mod tests {
             .with_mapped_slice(boundary - 1, 2, &mut |_| Ok(()))
             .unwrap_err();
         assert!(error.to_string().contains("spans multiple source regions"));
+    }
+
+    #[test]
+    fn composite_immutable_pin_preserves_physical_backing_and_local_coordinates() -> Result<()> {
+        use super::super::block_region::FileBackedMapping;
+        let mut first = FileBackedMapping::new_temp(64)?;
+        let mut second = FileBackedMapping::new_temp(64)?;
+        first.write(3, &11u32.to_le_bytes())?;
+        second.write(3, &22u32.to_le_bytes())?;
+        let source = CompositeMappedRegionSource::new(
+            vec![
+                CompositeMappedRegionSegment {
+                    byte_base: 0,
+                    byte_len: 64,
+                    source: Arc::new(first.clone()),
+                },
+                CompositeMappedRegionSegment {
+                    byte_base: 64,
+                    byte_len: 64,
+                    source: Arc::new(second.clone()),
+                },
+            ],
+            128,
+        );
+        let left = source.pin_immutable_range(3, 4)?.unwrap();
+        let right = source.pin_immutable_range(67, 4)?.unwrap();
+        assert_eq!(left.backing_key(), &first.storage_coordination_key()?);
+        assert_eq!(right.backing_key(), &second.storage_coordination_key()?);
+        assert_ne!(left.backing_key(), right.backing_key());
+        assert_eq!((left.source_offset(), right.source_offset()), (3, 3));
+        for (offset, pin) in [(3, &left), (67, &right)] {
+            let (key, local) = source
+                .storage_coordination_key_for_range(offset, 4)?
+                .unwrap();
+            assert_eq!(pin.backing_key(), &key);
+            assert_eq!(pin.source_offset(), local);
+            assert_eq!(pin.len(), 4);
+        }
+        let boundary = source.pin_immutable_range(64, 0)?.unwrap();
+        assert_eq!(boundary.backing_key(), right.backing_key());
+        assert_eq!(boundary.source_offset(), 0);
+        for (offset, len) in [(63, 2), (128, 0), (128, 1), (usize::MAX, 2)] {
+            assert!(source.pin_immutable_range(offset, len).is_err());
+        }
+        // Independent mapping generations remain valid after ordinary writer
+        // growth and after dropping the composite and original writer aliases.
+        second.remap_len(128)?;
+        drop(source);
+        drop(first);
+        drop(second);
+        for (pin, expected) in [(&left, 11u32), (&right, 22u32)] {
+            // SAFETY: these test-owned application bytes are initialized and
+            // immutable, and no actor can retire, reuse or truncate the backing.
+            let actual = unsafe {
+                pin.with_range(0, 4, |bytes| {
+                    Ok(u32::from_le_bytes(bytes.try_into().unwrap()))
+                })
+            }?;
+            assert_eq!(actual, expected);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn composite_immutable_pin_preserves_unsupported_source_fallback() -> Result<()> {
+        #[derive(Debug)]
+        struct Unsupported;
+        impl MappedRegionSource for Unsupported {
+            fn with_mapped_slice(
+                &self,
+                offset: usize,
+                len: usize,
+                visit: &mut dyn FnMut(&[u8]) -> Result<()>,
+            ) -> Result<()> {
+                ensure!(offset == 3 && len == 4, "unexpected fallback range");
+                visit(&17u32.to_le_bytes())
+            }
+        }
+        let source = CompositeMappedRegionSource::new(
+            vec![CompositeMappedRegionSegment {
+                byte_base: 0,
+                byte_len: 64,
+                source: Arc::new(Unsupported),
+            }],
+            64,
+        );
+        assert!(source.pin_immutable_range(3, 4)?.is_none());
+        let mut value = None;
+        source.with_mapped_slice(3, 4, &mut |bytes| {
+            value = Some(u32::from_le_bytes(bytes.try_into().unwrap()));
+            Ok(())
+        })?;
+        assert_eq!(value, Some(17));
+        Ok(())
     }
 
     #[test]

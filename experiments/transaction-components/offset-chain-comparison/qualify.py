@@ -57,6 +57,19 @@ def main():
                   ['transaction-address-offset', 'transaction-gc-offset-moving',
                    'transaction-gc-reference', 'transaction-gc-parallel', 'transaction-mvcc', 'call-hook'],
                   ['-p', 'wasmtime', '--lib', 'mutator', '--', '--test-threads=4']))
+    cases.append(('library-table-mvcc-call-hook',
+                  ['transaction-gc-reference', 'transaction-gc-parallel',
+                   'transaction-mvcc', 'call-hook'],
+                  ['-p', 'wasmtime', '--lib', 'mutator', '--', '--test-threads=4']))
+    for mvcc in [False, True]:
+        features = ['transaction-gc-reference', 'transaction-gc-parallel']
+        if mvcc:
+            features += ['transaction-mvcc']
+        cases.append(('native-table-' + ('mvcc' if mvcc else 'single'), features,
+                      ['--test', 'transaction_meeting_contract',
+                       '--test', 'transaction_reference_boundaries',
+                       '--test', 'transaction_gc', '--test', 'transaction_reopen',
+                       '--', '--test-threads=4']))
     if args.case:
         unknown = set(args.case) - {case[0] for case in cases}
         if unknown:
@@ -77,7 +90,7 @@ def main():
         test_targets = [tail[i + 1] for i, option in enumerate(tail) if option == '--test']
         expected_summaries = len(test_targets) or 1
         complete = len(results) >= expected_summaries
-        exercised = ((not test_targets and name != 'library-offset-mvcc-call-hook')
+        exercised = ((not test_targets and not name.endswith('-call-hook'))
                      or all(int(p) > 0 for _, p, _, _ in results))
         stable = inventory() == before
         receipt = dict(case=name, command=command, exit_code=run.returncode,

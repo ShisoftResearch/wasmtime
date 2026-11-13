@@ -341,7 +341,7 @@ pub struct FuncEnvironment<'module_environment> {
 
     fuel_consumed: i64,
 
-    #[cfg(feature = "transaction-address-offset")]
+    #[cfg(feature = "transaction")]
     transaction_mutator_ops: u16,
 
     /// A stack limit for when signals-based traps are disabled.
@@ -459,7 +459,7 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
             // functions should consume at least some fuel.
             fuel_consumed: 1,
 
-            #[cfg(feature = "transaction-address-offset")]
+            #[cfg(feature = "transaction")]
             transaction_mutator_ops: 0,
 
             translation,
@@ -8839,7 +8839,7 @@ impl FuncEnvironment<'_> {
     /// path. Entry, loop headers, and joins restart the static operator count;
     /// the shared runtime budget bounds a segment to 64 such checks. This is
     /// an abstract guest-work bound, not a bound on time spent inside libcalls.
-    #[cfg(feature = "transaction-address-offset")]
+    #[cfg(feature = "transaction")]
     fn transaction_mutator_poll(&mut self, builder: &mut FunctionBuilder) {
         if !matches!(self.key, FuncKey::DefinedWasmFunction(..)) {
             return;
@@ -8885,7 +8885,7 @@ impl FuncEnvironment<'_> {
     }
 
     pub fn translate_loop_header(&mut self, builder: &mut FunctionBuilder) {
-        #[cfg(feature = "transaction-address-offset")]
+        #[cfg(feature = "transaction")]
         self.transaction_mutator_poll(builder);
 
         // Additionally if enabled check how much fuel we have remaining to see
@@ -8907,7 +8907,7 @@ impl FuncEnvironment<'_> {
         _operand_types: Option<&[WasmValType]>,
         builder: &mut FunctionBuilder,
     ) -> WasmResult<()> {
-        #[cfg(feature = "transaction-address-offset")]
+        #[cfg(feature = "transaction")]
         if self.is_reachable() && matches!(self.key, FuncKey::DefinedWasmFunction(..)) {
             self.transaction_mutator_ops += 1;
             if self.transaction_mutator_ops >= 256 {
@@ -8940,7 +8940,7 @@ impl FuncEnvironment<'_> {
         // A forward branch can skip static periodic checks. Check at every
         // structured join (including joins reached from unreachable source),
         // and at both if arms, so skipped operators cannot extend the bound.
-        #[cfg(feature = "transaction-address-offset")]
+        #[cfg(feature = "transaction")]
         if self.is_reachable() && matches!(op, Operator::End | Operator::Else | Operator::If { .. })
         {
             self.transaction_mutator_poll(builder);
@@ -8978,7 +8978,7 @@ impl FuncEnvironment<'_> {
         }
 
         // Claim/enter setup must complete before the independent stopped poll.
-        #[cfg(feature = "transaction-address-offset")]
+        #[cfg(feature = "transaction")]
         self.transaction_mutator_poll(builder);
 
         // If an explicit stack limit is requested, emit one here at the start

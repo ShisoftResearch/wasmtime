@@ -199,9 +199,10 @@ impl<'a, 'b> BlockingContext<'a, 'b> {
     {
         let opaque = store.as_store_opaque();
 
-        #[cfg(feature = "transaction-address-offset")]
-        let protect_builtin_arguments =
-            opaque.transaction_state().set_direct_mutator_enabled(false);
+        #[cfg(feature = "transaction")]
+        let had_mutator_segment = opaque.transaction_state().set_mutator_enabled(false);
+        #[cfg(all(feature = "transaction", not(feature = "transaction-address-offset")))]
+        let _ = had_mutator_segment;
         let state = opaque.fiber_async_state_mut();
 
         // SAFETY: this is taking pointers from `AsyncState` and then unsafely
@@ -225,14 +226,14 @@ impl<'a, 'b> BlockingContext<'a, 'b> {
             store,
             cx: BlockingContext { future_cx, suspend },
             #[cfg(feature = "transaction-address-offset")]
-            protect_builtin_arguments,
+            protect_builtin_arguments: had_mutator_segment,
         };
         // A live segment may have supplied Rust builtin arguments that survive
         // this computation. Protect those arguments after dropping admission.
         // Typed host callbacks already cleared admission at CallingHost and
         // retain their existing unborrowed root-buffer behavior across yields.
         #[cfg(feature = "transaction-address-offset")]
-        if protect_builtin_arguments {
+        if had_mutator_segment {
             reset
                 .store
                 .as_store_opaque()
@@ -251,14 +252,13 @@ impl<'a, 'b> BlockingContext<'a, 'b> {
         impl<S: AsStoreOpaque> Drop for ResetBlockingContext<'_, '_, S> {
             fn drop(&mut self) {
                 let store = self.store.as_store_opaque();
+                // Reentry may have enabled a new segment. Do not carry it
+                // into a resumed Rust builtin or retain it on unwind.
+                #[cfg(feature = "transaction")]
+                store.transaction_state().set_mutator_enabled(false);
                 #[cfg(feature = "transaction-address-offset")]
-                {
-                    // Reentry may have enabled a new segment. Do not carry it
-                    // into a resumed Rust builtin or retain it on unwind.
-                    store.transaction_state().set_direct_mutator_enabled(false);
-                    if self.protect_builtin_arguments {
-                        store.gc_roots_mut().end_transaction_raw_callback_borrow();
-                    }
+                if self.protect_builtin_arguments {
+                    store.gc_roots_mut().end_transaction_raw_callback_borrow();
                 }
                 let state = store.fiber_async_state_mut();
 
@@ -481,8 +481,8 @@ impl<'a> StoreFiber<'a> {
     }
 
     pub(crate) fn dispose(&mut self, store: &mut StoreOpaque) {
-        #[cfg(feature = "transaction-address-offset")]
-        store.transaction_state().set_direct_mutator_enabled(false);
+        #[cfg(feature = "transaction")]
+        store.transaction_state().set_mutator_enabled(false);
         if let Some(fiber) = self.fiber() {
             if !fiber.done() {
                 let result = resume_fiber(store, self, Err(format_err!("future dropped")));
@@ -769,10 +769,8 @@ fn resume_fiber<'a>(
         fn drop(&mut self) {
             // Includes Pending, completion, cancellation, and Rust unwind.
             // Resumption alone never enables a segment; a guest entry does.
-            #[cfg(feature = "transaction-address-offset")]
-            self.store
-                .transaction_state()
-                .set_direct_mutator_enabled(false);
+            #[cfg(feature = "transaction")]
+            self.store.transaction_state().set_mutator_enabled(false);
             self.fiber.state =
                 Some(unsafe { self.state.take().unwrap().replace(self.store).into() });
         }

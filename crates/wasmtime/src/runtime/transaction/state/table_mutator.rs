@@ -1,0 +1,380 @@
+//! Bounded borrowed projections for table objects. The cache owns facts only;
+//! actual User admission stays live for the entire bounded mutator segment.
+use super::*;
+use crate::runtime::transaction::object_heap::TableBorrowedRecord;
+use crate::runtime::transaction::region_runtime::UserTransactionRegionPermit;
+
+const CAPACITY: usize = 8;
+
+#[derive(Debug)]
+enum TableSelection {
+    #[cfg(feature = "transaction-mvcc")]
+    Historical(Arc<ObjectPayload>),
+    Current {
+        record: TableBorrowedRecord,
+        witness: Option<u64>,
+    },
+}
+
+#[derive(Debug)]
+struct Entry {
+    object: ObjectId,
+    transaction: TransactionId,
+    snapshot: u64,
+    workspace_revision: u64,
+    selection: TableSelection,
+}
+
+#[derive(Debug)]
+pub(crate) struct TableMutatorState {
+    enabled: bool,
+    suppressed: bool,
+    workspace_revision: u64,
+    restore_revision: u64,
+    segment: Option<UserTransactionRegionPermit>,
+    resume_needed: bool,
+    entries: Vec<Entry>,
+    next: usize,
+    #[cfg(test)]
+    handoffs: u64,
+    #[cfg(test)]
+    warm_hits: u64,
+}
+
+impl Default for TableMutatorState {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            suppressed: false,
+            workspace_revision: 0,
+            restore_revision: 1,
+            segment: None,
+            resume_needed: false,
+            entries: Vec::new(),
+            next: 0,
+            #[cfg(test)]
+            handoffs: 0,
+            #[cfg(test)]
+            warm_hits: 0,
+        }
+    }
+}
+
+impl TableMutatorState {
+    fn clear(&mut self) -> bool {
+        let had_segment = self.segment.is_some();
+        self.entries.clear();
+        self.next = 0;
+        self.segment = None;
+        if self.restore_revision != 0 {
+            self.restore_revision = self.restore_revision.checked_add(1).unwrap_or(0);
+        }
+        had_segment
+    }
+
+    fn insert(&mut self, entry: Entry) {
+        if self.entries.len() < CAPACITY {
+            self.entries.push(entry);
+        } else {
+            self.entries[self.next] = entry;
+            self.next = (self.next + 1) % CAPACITY;
+        }
+    }
+}
+
+impl TransactionState {
+    fn table_mutator_lock(&self) -> std::sync::MutexGuard<'_, TableMutatorState> {
+        self.table_mutator
+            .lock()
+            .expect("table mutator cache poisoned")
+    }
+
+    pub(crate) fn table_set_mutator_enabled(&self, enabled: bool) -> bool {
+        let mut state = self.table_mutator_lock();
+        let had_segment = state.clear();
+        state.resume_needed = false;
+        state.enabled = enabled;
+        had_segment
+    }
+
+    pub(crate) fn table_suspend_mutator_segment(&self) -> Result<bool> {
+        let mut state = self.table_mutator_lock();
+        let had_segment = state.clear();
+        state.resume_needed = had_segment;
+        #[cfg(test)]
+        if had_segment {
+            state.handoffs += 1;
+        }
+        Ok(had_segment)
+    }
+
+    pub(crate) fn table_resume_mutator_segment(&self) -> Result<()> {
+        let state = self.table_mutator_lock();
+        let needed = state.resume_needed
+            && state.enabled
+            && !state.suppressed
+            && state.restore_revision != 0
+            && self.active.is_some()
+            && !self.terminal_commit_active;
+        drop(state);
+        if needed {
+            if let Some(runtime) = &self.shared_region_runtime {
+                let permit = runtime.begin_user_transaction_region()?;
+                if runtime.ensure_collective_source_admission(&permit)? {
+                    let mut state = self.table_mutator_lock();
+                    state.segment = Some(permit);
+                    state.resume_needed = false;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn table_suppress_mutator(&self) {
+        let mut state = self.table_mutator_lock();
+        state.clear();
+        state.resume_needed = false;
+        state.suppressed = true;
+    }
+
+    pub(crate) fn table_invalidate_mutator(&self) {
+        let mut state = self.table_mutator_lock();
+        state.clear();
+        state.resume_needed = false;
+    }
+
+    pub(crate) fn table_bump_mutator_workspace(&self) {
+        let mut state = self.table_mutator_lock();
+        state.clear();
+        state.resume_needed = false;
+        state.workspace_revision = state.workspace_revision.checked_add(1).unwrap_or(0);
+    }
+
+    pub(crate) fn table_reset_mutator_workspace(&self) {
+        let mut state = self.table_mutator_lock();
+        state.clear();
+        state.resume_needed = false;
+        state.workspace_revision = 0;
+        state.suppressed = false;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn table_mutator_segment_active_for_test(&self) -> bool {
+        self.table_mutator_lock().segment.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn table_mutator_handoffs_for_test(&self) -> u64 {
+        self.table_mutator_lock().handoffs
+    }
+
+    #[cfg(test)]
+    pub(crate) fn table_mutator_warm_hits_for_test(&self) -> u64 {
+        self.table_mutator_lock().warm_hits
+    }
+
+    /// Called after staged and transaction-local priority. A miss leaves the
+    /// original refresh, permission and visibility path as strict fallback.
+    pub(crate) fn read_table_object_request(
+        &mut self,
+        objects: &mut ObjectTable,
+        object: ObjectId,
+        request: ObjectRead,
+    ) -> Result<Option<ObjectReadResult>> {
+        if matches!(request, ObjectRead::Payload) {
+            return Ok(None);
+        }
+        if self.terminal_commit_active {
+            return Ok(None);
+        }
+        let Some(transaction) = self.active else {
+            return Ok(None);
+        };
+        let Some(snapshot) = self
+            .visibility_snapshot
+            .as_ref()
+            .map(SelectedTransactionVisibility::snapshot_timestamp)
+        else {
+            return Ok(None);
+        };
+        let granule = GranuleId::Object { object_id: object };
+        if !self.owns_granule_read(granule) {
+            return Ok(None);
+        }
+        #[cfg(feature = "transaction-mvcc")]
+        self.validate_active_read(granule, 0)?;
+        #[cfg(not(feature = "transaction-mvcc"))]
+        self.ensure_active()?;
+        let Some(runtime) = self.shared_region_runtime.as_ref() else {
+            return Ok(None);
+        };
+        {
+            let state = self
+                .table_mutator
+                .get_mut()
+                .expect("table mutator cache poisoned");
+            if !state.enabled || state.suppressed || state.restore_revision == 0 {
+                return Ok(None);
+            }
+            if let Some(permit) = state.segment.as_ref() {
+                if let Err(error) = runtime.validate_user_admission_fast(permit) {
+                    state.clear();
+                    return Err(error);
+                }
+                if let Some(entry) = state.entries.iter().find(|entry| {
+                    entry.object == object
+                        && entry.transaction == transaction
+                        && entry.snapshot == snapshot
+                        && entry.workspace_revision == state.workspace_revision
+                }) {
+                    let result = match &entry.selection {
+                        #[cfg(feature = "transaction-mvcc")]
+                        TableSelection::Historical(payload) => request.project(payload)?,
+                        TableSelection::Current { record, witness } => {
+                            #[cfg(not(feature = "transaction-mvcc"))]
+                            if !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
+                                state.clear();
+                                return Ok(None);
+                            }
+                            #[cfg(feature = "transaction-mvcc")]
+                            let _ = witness;
+                            // SAFETY: the cold path selected a committed immutable
+                            // installed body with authenticated source identity.
+                            // This exact User permit is alive and validated above.
+                            let result = unsafe { record.read(request)? };
+                            #[cfg(not(feature = "transaction-mvcc"))]
+                            if !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
+                                state.clear();
+                                return Ok(None);
+                            }
+                            result
+                        }
+                    };
+                    #[cfg(test)]
+                    {
+                        state.warm_hits += 1;
+                    }
+                    return Ok(Some(result));
+                }
+            }
+        }
+
+        // Cold selection. Start real User admission before inspecting a source;
+        // refuse all outstanding retirement/quarantine intents.
+        let permit = runtime.begin_user_transaction_region()?;
+        if !runtime.ensure_collective_source_admission(&permit)? {
+            return Ok(None);
+        }
+        objects.refresh_persistent_object_from_shared_directory(object)?;
+        if objects.live_slot(object).ok().map(|slot| slot.persistent) != Some(true) {
+            return Ok(None);
+        }
+        let version = self.current_object_version_for_granule(granule, objects)?;
+        self.validate_active_read(granule, version)?;
+        #[cfg(not(feature = "transaction-mvcc"))]
+        let witness = runtime.capture_object_read_witness(transaction, granule, version)?;
+        #[cfg(feature = "transaction-mvcc")]
+        let witness: Option<u64> = None;
+
+        #[cfg(feature = "transaction-mvcc")]
+        let selected = match self
+            .selected_visibility
+            .as_ref()
+            .context("active visibility missing")?
+            .select_object_for_table(snapshot, object, || {
+                objects.refresh_persistent_object_from_shared_directory(object)?;
+                objects.borrow_current_table_record(object)
+            })? {
+            mvcc::TableObjectSelection::Version(payload) => TableSelection::Historical(payload),
+            mvcc::TableObjectSelection::Missing => {
+                bail!("object is not visible at transaction snapshot: {object:?}")
+            }
+            mvcc::TableObjectSelection::Current(Some(record)) => {
+                TableSelection::Current { record, witness }
+            }
+            mvcc::TableObjectSelection::Current(None) => return Ok(None),
+        };
+        #[cfg(not(feature = "transaction-mvcc"))]
+        let selected = {
+            let Some(witness) = witness else {
+                return Ok(None);
+            };
+            if !runtime.validate_object_read_witness(witness) {
+                return Ok(None);
+            }
+            // The semantic epoch must enclose the refresh that binds this
+            // physical record. An earlier refresh may have preceded a commit.
+            objects.refresh_persistent_object_from_shared_directory(object)?;
+            if !runtime.validate_object_read_witness(witness) {
+                return Ok(None);
+            }
+            let Some(record) = objects.borrow_current_table_record(object)? else {
+                return Ok(None);
+            };
+            if !runtime.validate_object_read_witness(witness) {
+                return Ok(None);
+            }
+            TableSelection::Current {
+                record,
+                witness: Some(witness),
+            }
+        };
+        if let TableSelection::Current { record, .. } = &selected {
+            runtime
+                .storage_execution_owner()?
+                .validate(record.backing_key())?;
+        }
+        let result = match &selected {
+            #[cfg(feature = "transaction-mvcc")]
+            TableSelection::Historical(payload) => request.project(payload)?,
+            TableSelection::Current { record, .. } => {
+                // SAFETY: the concrete source/owner and immutable installed
+                // payload were authenticated above under this live User permit.
+                unsafe { record.read(request)? }
+            }
+        };
+        #[cfg(not(feature = "transaction-mvcc"))]
+        if !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
+            return Ok(None);
+        }
+        let state = self
+            .table_mutator
+            .get_mut()
+            .expect("table mutator cache poisoned");
+        state.segment.get_or_insert(permit);
+        let workspace_revision = state.workspace_revision;
+        state.insert(Entry {
+            object,
+            transaction,
+            snapshot,
+            workspace_revision,
+            selection: selected,
+        });
+        Ok(Some(result))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exhausted_restore_revision_remains_disabled() {
+        let mut state = TableMutatorState::default();
+        state.restore_revision = u64::MAX;
+        state.clear();
+        assert_eq!(state.restore_revision, 0);
+        state.clear();
+        assert_eq!(state.restore_revision, 0);
+    }
+
+    #[test]
+    fn suppression_survives_enable_until_workspace_reset() {
+        let state = TransactionState::default();
+        state.table_suppress_mutator();
+        state.table_set_mutator_enabled(true);
+        assert!(state.table_mutator_lock().suppressed);
+        state.table_reset_mutator_workspace();
+        assert!(!state.table_mutator_lock().suppressed);
+    }
+}

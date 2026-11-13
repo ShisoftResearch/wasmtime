@@ -1,10 +1,5 @@
-//! Mechanism checks for real compiled offset mutator polls and host boundaries.
-#![cfg(all(
-    feature = "transaction-address-offset",
-    feature = "cranelift",
-    feature = "wat",
-    unix
-))]
+//! Mechanism checks for compiled mutator polls and host boundaries.
+#![cfg(all(feature = "transaction", feature = "cranelift", feature = "wat", unix))]
 
 use crate::prelude::*;
 use crate::{
@@ -47,6 +42,9 @@ const GRAPH: &str = r#"
     (call $probe (i32.const 2))
     (local.get $before) (local.get $middle)
     (tstruct.get $N $value (local.get $node)))
+  (tfunc (export "host_error")
+    (drop (tstruct.get $N $value (tref.cast_read (tglobal.get $root))))
+    (call $probe (i32.const 3)))
   (tfunc (export "trap")
     (drop (tstruct.get $N $value (tref.cast_read (tglobal.get $root))))
     unreachable)
@@ -72,7 +70,7 @@ fn probe(mut caller: Caller<'_, Observations>, tag: i32) -> Result<()> {
             "probe must run inside the outer transaction"
         );
         assert!(
-            !state.direct_mutator_segment_active_for_test(),
+            !state.mutator_segment_active_for_test(),
             "HostCall retained a mutator segment"
         );
     }
@@ -90,9 +88,20 @@ fn probe(mut caller: Caller<'_, Observations>, tag: i32) -> Result<()> {
             "nested return lost the outer transaction"
         );
         assert!(
-            !state.direct_mutator_segment_active_for_test(),
+            !state.mutator_segment_active_for_test(),
             "nested ReturningFromWasm retained a segment"
         );
+    }
+    std::thread::sleep(std::time::Duration::from_millis(1));
+    assert!(
+        !caller
+            .as_context_mut()
+            .0
+            .transaction_state()
+            .mutator_segment_active_for_test()
+    );
+    if tag == 3 {
+        bail!("probe failure after reentry");
     }
     caller.data_mut().host_entries.push(tag);
     Ok(())
@@ -148,7 +157,7 @@ fn assert_outside(store: &Store<Observations>) -> Result<()> {
     let state = store.transaction_state();
     assert!(state.active_transaction().is_none());
     assert!(
-        !state.direct_mutator_segment_active_for_test(),
+        !state.mutator_segment_active_for_test(),
         "return/unwind retained a mutator segment"
     );
     let live = store
@@ -166,18 +175,25 @@ fn native_integer_backedges_produce_repeated_real_segment_handoffs() -> Result<(
     let (_directory, mut store, instance) = primed()?;
     assert_outside(&store)?;
     let integers = instance.get_typed_func::<i32, (i32, i32, i32, i32)>(&mut store, "integers")?;
-    let before = store.transaction_state().direct_mutator_handoffs_for_test();
+    let before = store.transaction_state().mutator_handoffs_for_test();
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let warm_before = store.transaction_state().table_mutator_warm_hits_for_test();
     assert_eq!(integers.call(&mut store, 0)?, (17, 17, 1, 0));
+    #[cfg(not(feature = "transaction-address-offset"))]
+    assert!(
+        store.transaction_state().table_mutator_warm_hits_for_test() > warm_before,
+        "reopened current mapped receiver never hit the table mutator cache"
+    );
     assert_outside(&store)?;
-    let short = store.transaction_state().direct_mutator_handoffs_for_test();
+    let short = store.transaction_state().mutator_handoffs_for_test();
     let short_delta = short - before;
     for _ in 0..2 {
-        let start = store.transaction_state().direct_mutator_handoffs_for_test();
+        let start = store.transaction_state().mutator_handoffs_for_test();
         assert_eq!(
             integers.call(&mut store, 4097)?,
             (17, 17, 1, 4097 * 4096 / 2)
         );
-        let end = store.transaction_state().direct_mutator_handoffs_for_test();
+        let end = store.transaction_state().mutator_handoffs_for_test();
         // Stronger than >0: entry/exit or one lazy suspension cannot satisfy
         // this. The integer-only body must repeatedly poll and regrant a live
         // segment. Do not couple the test to the exact budget constant (64).
@@ -197,6 +213,12 @@ fn host_entry_nested_return_trap_and_abort_clear_native_mutator_segments() -> Re
     let host = instance.get_typed_func::<(), (i32, i32, i32)>(&mut store, "host")?;
     assert_eq!(host.call(&mut store, ())?, (17, 17, 17));
     assert_eq!(store.data().host_entries, vec![1, 2]);
+    assert_outside(&store)?;
+    let error = instance
+        .get_typed_func::<(), ()>(&mut store, "host_error")?
+        .call(&mut store, ())
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("probe failure after reentry"));
     assert_outside(&store)?;
     let trap = instance
         .get_typed_func::<(), ()>(&mut store, "trap")?
@@ -225,5 +247,86 @@ fn host_entry_nested_return_trap_and_abort_clear_native_mutator_segments() -> Re
         17
     );
     assert_outside(&store)?;
+    Ok(())
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn dropped_async_host_callback_releases_mutator_segment() -> Result<()> {
+    use std::future::Future;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::task::Poll;
+
+    let directory = tempfile::tempdir()?;
+    let mut config = Config::new();
+    config
+        .wasm_gc(true)
+        .retain_wasm_bytecode(true)
+        .collector(Collector::Copying)
+        .async_support(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, GRAPH)?;
+    let reached = Arc::new(AtomicBool::new(false));
+
+    for create in [true, false] {
+        let mut store = Store::new(&engine, Observations::default());
+        let mut components =
+            TransactionComponentConfig::new(TransactionStorageConfig::FileBacked {
+                memory_path: directory.path().join("memory"),
+                log_path: directory.path().join("log"),
+                mode: if create {
+                    TransactionStorageMode::Create { log_blocks: 32 }
+                } else {
+                    TransactionStorageMode::Open
+                },
+            });
+        components.persistent_collector = [
+            TransactionPersistentCollector::RetainedGraph,
+            TransactionPersistentCollector::Reference,
+            TransactionPersistentCollector::ParallelSnapshot,
+        ]
+        .into_iter()
+        .find(|collector| collector.is_available())
+        .context("enable a transaction-gc-* collector")?;
+        store.configure_transaction_components(&module, &components)?;
+        let reached_callback = reached.clone();
+        let callback = Func::wrap_async(
+            &mut store,
+            move |mut caller: Caller<'_, Observations>, (_tag,): (i32,)| {
+                let reached = reached_callback.clone();
+                Box::new(async move {
+                    assert!(
+                        !caller
+                            .as_context_mut()
+                            .0
+                            .transaction_state()
+                            .mutator_segment_active_for_test()
+                    );
+                    reached.store(true, Ordering::SeqCst);
+                    std::future::pending::<()>().await;
+                    Ok(())
+                })
+            },
+        );
+        let instance = Instance::new_async(&mut store, &module, &[callback.into()]).await?;
+        if create {
+            instance
+                .get_typed_func::<(), ()>(&mut store, "seed")?
+                .call_async(&mut store, ())
+                .await?;
+        } else {
+            let host = instance.get_typed_func::<(), (i32, i32, i32)>(&mut store, "host")?;
+            let mut call = Box::pin(host.call_async(&mut store, ()));
+            std::future::poll_fn(|cx| {
+                assert!(matches!(call.as_mut().poll(cx), Poll::Pending));
+                Poll::Ready(())
+            })
+            .await;
+            assert!(reached.load(Ordering::SeqCst));
+            drop(call);
+            assert_outside(&store)?;
+        }
+    }
     Ok(())
 }

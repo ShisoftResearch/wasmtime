@@ -137,11 +137,11 @@ where
     if let Some(unwind) = unwind {
         // A successful ReturningFromHost user hook can precede an error from
         // the wrapped operation. No guest execution follows this result.
-        #[cfg(feature = "transaction-address-offset")]
+        #[cfg(feature = "transaction")]
         store
             .store_opaque()
             .transaction_state()
-            .set_direct_mutator_enabled(false);
+            .set_mutator_enabled(false);
         tls::with(|info| info.unwrap().record_unwind(unwind));
     }
     ret

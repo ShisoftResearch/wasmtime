@@ -16,7 +16,11 @@ use core::mem::size_of;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 mod cells;
+#[cfg(not(feature = "transaction-address-offset"))]
+mod table_borrowed;
 use cells::RecordCells;
+#[cfg(not(feature = "transaction-address-offset"))]
+pub(crate) use table_borrowed::TableBorrowedRecord;
 mod arena;
 use arena::{Allocation as ArenaAllocation, Arena as ObjectHeapRegion};
 #[cfg(test)]
@@ -460,6 +464,13 @@ impl Default for ObjectHeap {
 }
 
 impl ObjectHeap {
+    #[cfg(not(feature = "transaction-address-offset"))]
+    pub(crate) fn borrow_current_table_record(
+        &self,
+        handle: TxRecordHandle,
+    ) -> Result<Option<TableBorrowedRecord>> {
+        table_borrowed::borrow_current_record(self, handle)
+    }
     pub(crate) fn with_limits(limits: ObjectHeapLimits) -> Result<Self> {
         Self::with_generation_floor(limits, 1)
     }

@@ -151,7 +151,7 @@ mod transaction_direct_gc;
 mod transaction_gc_schedule;
 #[cfg(feature = "transaction-address-offset")]
 mod transaction_host_roots;
-#[cfg(all(test, feature = "transaction-address-offset", unix))]
+#[cfg(all(test, feature = "transaction", unix))]
 mod transaction_mutator_tests;
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) mod transaction_stack_roots;
@@ -1909,14 +1909,12 @@ impl<T> StoreInner<T> {
     pub fn call_hook(&mut self, s: CallHook) -> Result<()> {
         // Generic host events also surround internal libcalls. Only actual
         // user hooks or Wasm entry/exit require a mutator transition here.
-        #[cfg(feature = "transaction-address-offset")]
+        #[cfg(feature = "transaction")]
         let mutator_boundary = self.call_hook.is_some()
             || matches!(s, CallHook::CallingWasm | CallHook::ReturningFromWasm);
-        #[cfg(feature = "transaction-address-offset")]
+        #[cfg(feature = "transaction")]
         if mutator_boundary {
-            self.inner
-                .transaction_state
-                .set_direct_mutator_enabled(false);
+            self.inner.transaction_state.set_mutator_enabled(false);
         }
         let result = if self.inner.pkey.is_none() && self.call_hook.is_none() {
             Ok(())
@@ -1925,9 +1923,9 @@ impl<T> StoreInner<T> {
         };
         // A hook is arbitrary host code and may block. Enable only after it
         // succeeds, when control is heading back into the guest.
-        #[cfg(feature = "transaction-address-offset")]
+        #[cfg(feature = "transaction")]
         if mutator_boundary || result.is_err() {
-            self.inner.transaction_state.set_direct_mutator_enabled(
+            self.inner.transaction_state.set_mutator_enabled(
                 result.is_ok() && matches!(s, CallHook::CallingWasm | CallHook::ReturningFromHost),
             );
         }
