@@ -1,0 +1,6 @@
+{"case": "post_safe_permissive_mixed", "passed": true, "exit": 0, "counts": {"generated": 11690, "distinct": 6683, "queued": 0}}
+{"case": "post_bad_no_final_check", "passed": true, "exit": 12, "counts": {"generated": 58, "distinct": 41, "queued": 17}}
+{"case": "post_bad_raw_epoch", "passed": true, "exit": 12, "counts": {"generated": 90, "distinct": 62, "queued": 23}}
+{"case": "post_bad_wrong_expected_version", "passed": true, "exit": 12, "counts": {"generated": 394, "distinct": 251, "queued": 61}}
+{"case": "post_witness_change_after_recert", "passed": true, "exit": 12, "counts": {"generated": 199, "distinct": 129, "queued": 27}}
+{"case": "post_bad_early_decoder_error", "passed": true, "exit": 12, "counts": {"generated": 30, "distinct": 22, "queued": 9}}

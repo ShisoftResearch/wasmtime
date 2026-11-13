@@ -1,0 +1,4 @@
+{"case": "post_safe_permissive_mixed", "passed": true, "exit": 0, "counts": {"generated": 8466, "distinct": 4806, "queued": 0}}
+{"case": "post_witness_change_after_recert", "passed": true, "exit": 12, "counts": {"generated": 121, "distinct": 80, "queued": 21}}
+{"case": "frame_safe_child", "passed": true, "exit": 0, "counts": {"generated": 145, "distinct": 109, "queued": 0}}
+{"case": "frame_bad_adopt_raw", "passed": true, "exit": 12, "counts": {"generated": 13, "distinct": 12, "queued": 5}}

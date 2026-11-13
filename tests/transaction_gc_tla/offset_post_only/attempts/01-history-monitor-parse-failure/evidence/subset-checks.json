@@ -1,0 +1,266 @@
+{
+  "passed": true,
+  "full_run": false,
+  "base_commit": "b0d5b2f6e70e52067d2e4971d36dbd96c8b2e265",
+  "observed_commit": "b0d5b2f6e70e52067d2e4971d36dbd96c8b2e265",
+  "source_sha256": {
+    "check.py": "3f6520ba9c4710f4f283aa66a61ff7443678a4d811b464e843d114bdb030c46a",
+    "Frame.tla": "1e70a5272fbbf438b011833a609bd0269ac4f917cbf84ca30e63b0860149b11c",
+    "PostOnly.tla": "b64a6061ccea19a1736b2c5a9e548e6eae26c9311644b42e1bdebe7eee8d08fe",
+    "frame_bad_adopt_guard.cfg": "f54460762a862503226aa4f834bf5228e79ed8936d1e0de84f91b29b3f8b1567",
+    "frame_bad_adopt_nonce.cfg": "fc5924d1ad103eb578f8bbe2e676953768d5999694dc444009d815e91424cd85",
+    "frame_bad_adopt_raw.cfg": "e9965437a04837d4c859257366e8a73d76746727e2196fdd3261cd8b202cfea7",
+    "frame_bad_adopt_source.cfg": "0e537846b5ea823eccf64c2559ad8fae255fe7544ae2509fec908d46cda891e1",
+    "frame_bad_insertion_during_callback.cfg": "e21c8818a183c918d7ea9eec6f2c9848fae08e580f9fcfe61b30e56e106dde7f",
+    "frame_bad_keep_old_owner.cfg": "9c5843b04a2306304d9822a72902ebd3ac9d7c70588e22f03971e578ec148ff2",
+    "frame_bad_no_admission.cfg": "2265de6f2da446ceb4968f7f62995a09ccfb8d3c045fc03e212db846210a9579",
+    "frame_bad_old_generation.cfg": "7c5d26358179d9dbe36e3b9b18a69f566a97d92eafe0deb7f22c4723cd74e03e",
+    "frame_bad_wrong_identity_after_reclaim.cfg": "5dbd59ee3776f053308d56cf318427741ad20ac727fbaf3c973744e83545953d",
+    "frame_safe_boundary_abort.cfg": "a38d3bb9e8ff5c22c0f8f2422ca3127f16be85d1ff413bd7e6d83120528cb80c",
+    "frame_safe_boundary_host.cfg": "a8c97c92e81b7879b84f4358045d589256bfa596aea65b4a6fc7fe4bcf16282c",
+    "frame_safe_boundary_poll.cfg": "8b2664e1bdc62636338fe58a415b2708385940b78a4b7592d049459a9beb2cd8",
+    "frame_safe_boundary_source.cfg": "743e4381c867161db9c5bafe35138b5090b3f4d0aa01f15d416b59e6c5e98971",
+    "frame_safe_boundary_terminal.cfg": "a2ae3a7730d4a22af19eb5030a949de6eb7fb1d22672a0adce1a7979ebc9391e",
+    "frame_safe_boundary_workspace.cfg": "876877ff654316eceee858be698c47f204a9ffdead86f4bc79c8b6b503ffce40",
+    "frame_safe_child.cfg": "10c88ee1172c6f4f2c73b52b612fa8c5c4f8281fbd5faa5b2f268dcd29ded44d",
+    "frame_safe_foreign_guard.cfg": "1713e527361041f8301c2d64b94e3c2b31fe9965cc39fa83a8b09853c60c8c30",
+    "frame_safe_foreign_nonce.cfg": "4888ea59824d18c841c7d76ed3891c83bc5ce112f25c6688d48f21095ac97ba5",
+    "frame_safe_foreign_raw.cfg": "075791250faf6171cac4534ece20c316bc67b109b3a4d83a5df2021b9419ed9d",
+    "frame_safe_foreign_source.cfg": "94be2cb46ff760e788981d5df95a16063c34b3cfda80b7ddf471ebb9e972b257",
+    "frame_safe_identity.cfg": "8b2664e1bdc62636338fe58a415b2708385940b78a4b7592d049459a9beb2cd8",
+    "frame_witness_child_without_payload_permission.cfg": "6545a6b5d4ebef4ca8e0ab6dc37eb63c9588f44a25f2010aca960a73daf83ef1",
+    "frame_witness_foreign_refusal.cfg": "5fbf30f3814657d35c7437e1aacf6051b019a528e49c74ec608a3e3d6274642d",
+    "frame_witness_identity.cfg": "aeeb507f4431efb5467897cc3bcc812b33cf53a8d318cc7977e21ac468749119",
+    "frame_witness_reclaim_resume.cfg": "2d1a97332c6f3dd1043b8a546048bf0fb83ca6d8bf279f66ab6a7c91b94ace9c",
+    "frame_witness_two_identities.cfg": "c33e1ed1fde1054abb15459e0cb676b2261243b84f1d7dc394ac225c4494b5ed",
+    "post_bad_accept_failed_capture.cfg": "344fbeafa9d5d9379d048beab9c9a6ad168f49ce0fd78451e5a4c4d76f056d3c",
+    "post_bad_epoch_ABA.cfg": "4ed3ee321aeea27545286e29d402ed803b033e457962e7bba651c197095d2bdf",
+    "post_bad_ignored_cc.cfg": "a054165ce38469e16f849368def75b1e915689d1c20d4b2ca6fffba607e74647",
+    "post_bad_no_final_check.cfg": "7ed79f3b0a4986fbf3b4f758714d3959e4755126eaafb05d8f161de5c78b4ad2",
+    "post_bad_raw_epoch.cfg": "58d168f0a3970c8a5bf1d7336231bc57d40d09d94266811aa6adbe68f91925cb",
+    "post_bad_wrong_expected_version.cfg": "ae197bcfca386f43ce2c1d66e99c04c33d63ed8b45a1e4e6c149be4ba7141bb9",
+    "post_safe_exhaustion.cfg": "d72f2f715b62e403e36da3afd09330443839f0fa81ebb2b3335e4640b8b9c3de",
+    "post_safe_immediate_exhaustion.cfg": "021ca27a9d2275afac071336deab6fe0321e1d8e9e85a30e66b990277123b57b",
+    "post_safe_no_saved_witness.cfg": "a5f1b2cffeec080c5d57b5518b2bbbc59a06a06209ab5a3c21376277842b8db1",
+    "post_safe_permissive_abort.cfg": "a2e5041ae333ffdd6888d99e52d0489c82813d42d74b51fb091f211b5aadb03f",
+    "post_safe_permissive_commit.cfg": "3663aa8cd7b360defa9dc797400eb103dd33ad4bf7ef9507f19a7d3942992bc4",
+    "post_safe_permissive_mixed.cfg": "a51c8aa2a3c4d36d9a489478040524fa4254c8414645e7353d6df7fd43576294",
+    "post_safe_permissive_poison.cfg": "e10946b137a1556559e33b003244f18f2f1efd0df84e247f75bb4ebbb9c917c3",
+    "post_safe_permissive_revoke.cfg": "c987db23df588d670c55595643c5fc09b9ae7736783e6d7dd0dccaf2968ba9b2",
+    "post_safe_permissive_unrelated.cfg": "5d766b35574d6921ec8cad5f88f6d2f1f0d3fd1d176846c1093400c27fdc65aa",
+    "post_safe_tracked_abort.cfg": "85c86b4191de6df5b092fa90757ae4b01e515bce3bbc4cb2682508c3516abf5e",
+    "post_safe_tracked_commit.cfg": "a819d80ea6b349177cfc2ffc474889363e995bd96e51f8fa95914117b6841bc6",
+    "post_safe_tracked_mixed.cfg": "b3640d8cc6791b5fed45a30aaad606fd1e0fb88ce263e053cb82c46fa148a918",
+    "post_safe_tracked_poison.cfg": "1e045bc85560d468836ddf9fd6e8e1c67a795f4b3f7d0f9ea97858f144a838a4",
+    "post_safe_tracked_revoke.cfg": "dc797faf0d9ab23868e95ddceabbeacb24e9ebd5e1280fa216787dbe76885626",
+    "post_safe_tracked_unrelated.cfg": "aa4ad30fb09fdfb704a5fe96c9021d822f6a2d9fac2b4e357fcaf2ab1141416b",
+    "post_witness_change_after_recert.cfg": "abd15f6867fe46bb0249c27bb88696bcfef4175f328ac42be40a1329d5cafa35",
+    "post_witness_closed_gate_reject.cfg": "3ba31e003770277f53fa45735aaac6551beb2b59bf08e95747148a1262b60c81",
+    "post_witness_error.cfg": "0f4b39dc916a612feb4ccf739106bddef35472612f82dcea689790b1f6fa3eeb",
+    "post_witness_fallback.cfg": "a21516b8727d22c9a0e486c18631786b67299a1aa7f38fc98ef6ee4ec8105313",
+    "post_witness_fast.cfg": "9d3e906092a74a7ca3de3cbd864df1fbb0497ab3f77e8f418c4b6e42fc37dee2",
+    "post_witness_missing_saved_recert.cfg": "931f816e22569816255a57f99c25dbccae09beef3efda8b116b71e6493256cab",
+    "post_witness_pending_reject.cfg": "9799b2b70a7c71e5be0c863f5d794cd78b0506ed9b7dc7f877cee20799d344a0",
+    "post_witness_recert.cfg": "405854529e7ee4583f0bc0244ac0b5a52ace379f1352ad8f3ed55ca016ddf052",
+    "post_witness_revoked_reject.cfg": "9d8bc2c9a6f89e6e921a23cfa991af21c2da2748aad0f97a944b1bc0177add13",
+    "post_witness_second_recert.cfg": "b988ea373b8431ec47a00245326aa41a0d0c765eb5e9455bc1c8381befdef6c7",
+    "post_witness_two_reads.cfg": "c0726a0533ada8e4b76b4dd9907be579a8e1c9fb14529b6d80a460348b53d488",
+    "post_witness_version_reject.cfg": "684703dcb4bd1709aabd43fdc3462dfe6e68beb2889204f5f4509409a3a88ae2"
+  },
+  "sources_unchanged": true,
+  "production_sha256": {
+    "crates/wasmtime/src/runtime/transaction/region_runtime/atomic_read_witness.rs": "5ba042932851508a8c7cf1ae1b89d12a09881f902415b07dd0686e8644d31162",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "ae04539b3ffa1d6f39b4921723159f8257f924816ba67548275ec8efb6fa5253",
+    "crates/wasmtime/src/runtime/transaction/concurrency/optimistic_validation.rs": "77f5ec6a3f225ea97a64325b34f96763e52b6d7db68f574b44fb740b715b3939",
+    "crates/wasmtime/src/runtime/transaction/concurrency/lock_based.rs": "f025f7980bc190c4de7aa5ba308febb7e9827cd94b4a3d84b30ce74d0d80c044",
+    "crates/wasmtime/src/runtime/transaction/state/direct_mutator.rs": "d23a5e46fcc86b2404827734236ff54e54a5b20cd73ed15ef565233b19a76c26",
+    "crates/wasmtime/src/runtime/transaction/state/direct_chain_read.rs": "599542b0f0bc77d9043245dae18e9784a5e646487b3bebc0585df2c677b87d57",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_address/user_read/collective.rs": "243b7ce4deab2573bf3cf831fc75dd7764a26368f116cc9d8110f90e831cd658",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_address/user_read/borrowed.rs": "a829584c6e66cb3a1ad9e5852ed0f2a14b6ea3e16974eecccea4b54fb5d10608"
+  },
+  "production_inputs_unchanged": true,
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "jar_unchanged": true,
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "results": [
+    {
+      "case": "post_safe_permissive_mixed",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 8466,
+        "distinct": 4806,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-3x0v6_59",
+        "-config",
+        "post_safe_permissive_mixed.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_permissive_mixed.log",
+      "log_sha256": "1d2aeda9c3f6d98da696eddeacc83c154fa44b823017b235f3557664cb451d10"
+    },
+    {
+      "case": "post_witness_change_after_recert",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "revoke",
+        "InitialWitness": 0,
+        "MaxEpoch": 10,
+        "Policy": "permissive"
+      },
+      "kind": "witness",
+      "expected": "NoLateChangeReturnWitness",
+      "invariants": [
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoLateChangeReturnWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 121,
+        "distinct": 80,
+        "queued": 21
+      },
+      "errors": [
+        "Invariant NoLateChangeReturnWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-r3pd8211",
+        "-config",
+        "post_witness_change_after_recert.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_change_after_recert.log",
+      "log_sha256": "6aeb2d416092f8c907bd2dcb41652af11c64dea3018eebfc838c1fe875f32316"
+    },
+    {
+      "case": "frame_safe_child",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "child"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 145,
+        "distinct": 109,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-3gllpjo_",
+        "-config",
+        "frame_safe_child.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_child.log",
+      "log_sha256": "7d6a956eab5840bd4cb8f1f03ca6c1ddc52dc8d9c6773a31f1eb4d94692b9165"
+    },
+    {
+      "case": "frame_bad_adopt_raw",
+      "module": "Frame",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Foreign": "raw",
+        "Boundary": "poll",
+        "Operation": "identity"
+      },
+      "kind": "negative",
+      "expected": "FrameOwnerBound",
+      "invariants": [
+        "FrameOwnerBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant FrameOwnerBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-3ad3so8b",
+        "-config",
+        "frame_bad_adopt_raw.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_bad_adopt_raw.log",
+      "log_sha256": "8bf5f572a64f1e1e77c7c419a5aacafe28d7aa89dafc8104e8f80c0f7500ae05"
+    }
+  ]
+}

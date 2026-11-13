@@ -1,0 +1,369 @@
+{
+  "passed": true,
+  "full_run": false,
+  "base_commit": "b0d5b2f6e70e52067d2e4971d36dbd96c8b2e265",
+  "observed_commit": "b0d5b2f6e70e52067d2e4971d36dbd96c8b2e265",
+  "source_sha256": {
+    "check.py": "dfd74e339e60b3dce2f83ee3a718159dd223449cea750bfd3a16fa012d7a8715",
+    "Frame.tla": "8c22cdd62f00d2eb691e6fc9d910606fc3e101ca1c31b1a4bbaeeca3470ea0ed",
+    "PostOnly.tla": "3b6f09814e7a72b9586fae619cc143ef0f1c1856cc0220b0e1fba739653beb65",
+    "frame_bad_adopt_guard.cfg": "5af2960640c0f2cad03e6dce796ec5ed81cc264af58478652a856e880b456e82",
+    "frame_bad_adopt_nonce.cfg": "51888c49c4786dbadcd217a939a02a57462577fdca39c73a5eaa961ab2827dcf",
+    "frame_bad_adopt_raw.cfg": "20bc0098516c5aaefb4bd402f1347b1bc34a6c2d8d9ea119499b97abe7d573b8",
+    "frame_bad_adopt_source.cfg": "cde35bed7179df2a2c1cbd105911f5072134780ad21fc3fd063799d7f86f0de2",
+    "frame_bad_child_identity_compare.cfg": "1ef049c580b2e1e78e8f8628948f84b6e015cd64ac48158b773d02ff3228efd2",
+    "frame_bad_insertion_during_callback.cfg": "93e650548463d44cff757175e880b9b2199cfd38b4a52acbd7ba2e54baccd49d",
+    "frame_bad_keep_old_owner.cfg": "d6ba7d6817adf809a443973a3645c90ae7abf9ee91e11be1b6b5b261a7d23811",
+    "frame_bad_no_admission.cfg": "a10e1c09c418ae8a28b62cf8903d0ff73068c53827fbd71810575dc8546915ef",
+    "frame_bad_old_generation.cfg": "cdea16969f405fb300a8c3ad766b20a4d867479ddea5c8ae920570e583fd6fc8",
+    "frame_bad_wrong_identity_after_reclaim.cfg": "909c6803d696a168cf9b4a49e79596ab097f2635d40ca0e6fd742f125ec034f9",
+    "frame_safe_boundary_abort.cfg": "4de3015c046241494138a4fafd1268089b8c8fa59bf2e1243991411aa3b5b16f",
+    "frame_safe_boundary_host.cfg": "e7f22cf12adcf6cd98ce04c9a4472dc0eaa908b040ad4be6a590d2e44c044035",
+    "frame_safe_boundary_poll.cfg": "1ef5ab37dd5b457d57f32893dbe8113a806ed5a0573841fe2563640d63e30a54",
+    "frame_safe_boundary_source.cfg": "2aadbab54087f8fdeeeffc0598a217a6d7908425d6abf73932aacec269cf01f7",
+    "frame_safe_boundary_terminal.cfg": "f9db3b777c1df0a85fa7eb656ef4870d5396994af281aa25578f7a3eb693d6c8",
+    "frame_safe_boundary_workspace.cfg": "8e39ba26ea564042fa46e0216adaf1ded2b07eb7ee9b3dea740fe487b3e004a5",
+    "frame_safe_child.cfg": "b1c8a2a275bd4d39700feb8bf228f9d4fdaec3de7746474ab6c6310860ac7e24",
+    "frame_safe_child_mismatched_encoding.cfg": "98adce830f3e1bc1e6dd52921a9252c244ad13a55d8c19ba64a2e6c69e032341",
+    "frame_safe_foreign_guard.cfg": "1c735cb4792b1a55a0d9387f9be85f2689244f9142f57f5dc0e08a437239035a",
+    "frame_safe_foreign_nonce.cfg": "22e7869946f6a89afa2edd812da0e2c5494e1caf9ce6498c918a7527f7fd35b9",
+    "frame_safe_foreign_raw.cfg": "65ca2b12cd660ad8afd1ebb422c71411d796f6709d86a071e2101f89d3c8e55c",
+    "frame_safe_foreign_source.cfg": "b219d8bb027d0c5ee54970ce3c5b9377fa9ef94fec1444b9995f4a8745bfdad3",
+    "frame_safe_identity.cfg": "1ef5ab37dd5b457d57f32893dbe8113a806ed5a0573841fe2563640d63e30a54",
+    "frame_witness_child_identity_refusal.cfg": "82bb0cc9f7b06b9267544d00699bd543c3637dd178b16f47cd6728eeea7d713c",
+    "frame_witness_child_without_payload_permission.cfg": "7ee03a01a1e02a8d0dbac5b9f0def07dbd4e0c88c1acf83fe65a6e36c369e787",
+    "frame_witness_foreign_refusal.cfg": "bc4026765aee8a1f28bbb3e3f1afba1f3d8fe0da21c90079e748ff2994fdcc57",
+    "frame_witness_identity.cfg": "9cd6ce7ccae10c8367537b5dff27b89f25669bfbc884f6a96862923ae4ca315a",
+    "frame_witness_reclaim_resume.cfg": "eecb85b0a40c345c015cdfaf9fff15577c1f9cc778c5d26ba8fdfd5a514c8d52",
+    "frame_witness_two_identities.cfg": "f82ba690e0f8ccce1e4f3845be80a403725bfb30aa2a505c6981e053227c1238",
+    "post_bad_accept_failed_capture.cfg": "93d67389489f34db54c9f7d29e081769e4adbe8cf54e574622ec9fee8f462f05",
+    "post_bad_early_decoder_error.cfg": "c7801c814764a5ea4c1696a68f3ac7d10ebed6d0fdb7dceed0f40386c2956e03",
+    "post_bad_epoch_ABA.cfg": "7d5df5522635a8d4a1247fa2c217bb6a8ab44e5987eee94f0fc8ac9faed473fc",
+    "post_bad_ignored_cc.cfg": "02e1d7b0359d6708340c4d4e388405a9cf4d2073619b393beefc08848f1869f5",
+    "post_bad_no_final_check.cfg": "b804f9b9cdcd00fbde66116dbb7cd5f177cf7541006c389e090cfe0e8555db01",
+    "post_bad_raw_epoch.cfg": "c413f0d95ff984689a6a2ecc5df3c6b91c4127b4e43817e0a1fa78189af9a8b0",
+    "post_bad_wrong_expected_version.cfg": "2de55b45442831b8ff42cc46e64829e8a75aa5ad73d15a191d4a6ce8b0d1b719",
+    "post_safe_decoder_error.cfg": "889e2d95bd6830e30285ef1f92e8ce2d168090b59aca0d24e411666ed7cb254e",
+    "post_safe_decoder_error_tracked.cfg": "6182f722f2f414c0aa94398d30e7f17f2e2213712e240b9299e804944b702eba",
+    "post_safe_exhaustion.cfg": "1ccbc6321d69988102c5f4cc4d8f7d043fe801dcd10e5e8ad0000914544f3024",
+    "post_safe_immediate_exhaustion.cfg": "f7be368c41befb0c271b44d0a312de32a64b0f74446ee374032e0a98ae89a95c",
+    "post_safe_no_saved_witness.cfg": "65e692accf62c64fc5403af3b979ed7f9f8dd255ae574ae634deb47dc3fed4f1",
+    "post_safe_permissive_abort.cfg": "cc456d07c999e486c73716d72688563ccb41670afbd8ef515bbb1d48bdc97ad2",
+    "post_safe_permissive_commit.cfg": "bd9e0cc74b3f50ba3011404519fe00edb4e751f93898277c552e74f3122370ef",
+    "post_safe_permissive_mixed.cfg": "ecf166495247b737b9a9f802b03703fcbcabcc138d347307acd432c712f76257",
+    "post_safe_permissive_poison.cfg": "3d946fd6d6d89f337e6b2cd9a9a92fc7d02919af16d78ca9d71899577b402d7d",
+    "post_safe_permissive_revoke.cfg": "69bc9de5ef283a0dda596b1ff77240bf0d2e6352f6e208a417d4354220301368",
+    "post_safe_permissive_unrelated.cfg": "cd3a4069f33a1c21dd79ee0d72c0a62eb770c018184e09f38274b684dfde2ed5",
+    "post_safe_tracked_abort.cfg": "d5771cf3e4fbe5352199e2e7e7c55074834e93a472a4451d5ca8682ea20d68cb",
+    "post_safe_tracked_commit.cfg": "ccecce9da1dca149572447c8363a3edb0be8c8b40c176e00e66c0caeef4c37c0",
+    "post_safe_tracked_mixed.cfg": "ec5ec070e34ec782ac6de6b3eb7fb824194b164428e701bf1715d65e29ca9c15",
+    "post_safe_tracked_poison.cfg": "07e35d2ffec5518f199286ed27b93f54fe08ac448e28c0e5a8554586fe7cadac",
+    "post_safe_tracked_revoke.cfg": "be33905c8843b19bd3402ffc3217d9b6840b07aee25b600f35551eeb57a3d894",
+    "post_safe_tracked_unrelated.cfg": "6cc90e005931d09a759a5b3cb942ebd72e03843178e0906f7cec8ff1ca6615a7",
+    "post_witness_certified_decoder_error.cfg": "09e181b31fd4524dd45a7be8acc386ea8088d43ef32702b948766997328999e0",
+    "post_witness_change_after_recert.cfg": "2a48bb9da4957b2ca163c82a69de4b5c9b28675b7aac1ca381e890bf7bc08ab6",
+    "post_witness_closed_gate_reject.cfg": "11e3fb9f509953eaccb0c602acd882f5c861c9041c3505a1972ac86233ff1ac3",
+    "post_witness_error.cfg": "ca08ec46795a7a483f4e1c874809c853992f3ce53c6ed8c3b2a55dde499b2fec",
+    "post_witness_fallback.cfg": "8a317be0dd5b4549c4406ed38244f6bb8ca196744c82953c40f56a5b97504ac0",
+    "post_witness_fast.cfg": "088525852a097cd0a82fd99b80ff3f4e2d362c31c6a964749962ab41cdb80520",
+    "post_witness_missing_saved_recert.cfg": "a68412711bba62e1f5568359e612e55e19a3583ea0b859c34f75a441fe64f2be",
+    "post_witness_pending_reject.cfg": "2ef889a41920e829bab4a513ccd38fb053bd02961d41ad637930877b8e595b2b",
+    "post_witness_recert.cfg": "f9655122324059105d0b22a09a25da19a2a7a1e6e937d98dd04cc883bd998e25",
+    "post_witness_revoked_reject.cfg": "1b53a115213942dea2ae6efa617a6a6c4a829b7b9bcbec106d8120e12eea86e3",
+    "post_witness_second_recert.cfg": "dd9c2cab319bf74ed82f1723cad91344dbcb53bbf2ae8c0f9e190fd9881ca7c1",
+    "post_witness_two_reads.cfg": "d8998fd83cf72f98dab89bfb5f6d41df745f940b40314dd0cb06a4d9f56f0fda",
+    "post_witness_version_reject.cfg": "e0422f3971d717df288a671337e042f0d226bcdad9b8bee4497f74d87a2f02cc"
+  },
+  "sources_unchanged": true,
+  "production_sha256": {
+    "crates/wasmtime/src/runtime/transaction/region_runtime/atomic_read_witness.rs": "5ba042932851508a8c7cf1ae1b89d12a09881f902415b07dd0686e8644d31162",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "ae04539b3ffa1d6f39b4921723159f8257f924816ba67548275ec8efb6fa5253",
+    "crates/wasmtime/src/runtime/transaction/concurrency/optimistic_validation.rs": "77f5ec6a3f225ea97a64325b34f96763e52b6d7db68f574b44fb740b715b3939",
+    "crates/wasmtime/src/runtime/transaction/concurrency/lock_based.rs": "f025f7980bc190c4de7aa5ba308febb7e9827cd94b4a3d84b30ce74d0d80c044",
+    "crates/wasmtime/src/runtime/transaction/state/direct_mutator.rs": "d23a5e46fcc86b2404827734236ff54e54a5b20cd73ed15ef565233b19a76c26",
+    "crates/wasmtime/src/runtime/transaction/state/direct_chain_read.rs": "599542b0f0bc77d9043245dae18e9784a5e646487b3bebc0585df2c677b87d57",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_address/user_read/collective.rs": "243b7ce4deab2573bf3cf831fc75dd7764a26368f116cc9d8110f90e831cd658",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_address/user_read/borrowed.rs": "a829584c6e66cb3a1ad9e5852ed0f2a14b6ea3e16974eecccea4b54fb5d10608"
+  },
+  "production_inputs_unchanged": true,
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "jar_unchanged": true,
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "results": [
+    {
+      "case": "post_safe_permissive_mixed",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 11690,
+        "distinct": 6683,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-9_td9csp",
+        "-config",
+        "post_safe_permissive_mixed.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_permissive_mixed.log",
+      "log_sha256": "6dc942cd6288094da87cd8837f33f5ddbfe586d1811f63793fd9aa669833e11d"
+    },
+    {
+      "case": "post_bad_no_final_check",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "NoFinalCheck",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "negative",
+      "expected": "AcceptedHasLinearization",
+      "invariants": [
+        "AcceptedHasLinearization"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 58,
+        "distinct": 41,
+        "queued": 17
+      },
+      "errors": [
+        "Invariant AcceptedHasLinearization is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-g28ym4yc",
+        "-config",
+        "post_bad_no_final_check.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_bad_no_final_check.log",
+      "log_sha256": "f9aa129aaa3e028469d37e738eb4300b8633109e86ef57e24bac4f2b7b1d20af"
+    },
+    {
+      "case": "post_bad_raw_epoch",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "RawStamp",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "negative",
+      "expected": "AcceptedHasLinearization",
+      "invariants": [
+        "AcceptedHasLinearization"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 90,
+        "distinct": 62,
+        "queued": 23
+      },
+      "errors": [
+        "Invariant AcceptedHasLinearization is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-j9ypezup",
+        "-config",
+        "post_bad_raw_epoch.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_bad_raw_epoch.log",
+      "log_sha256": "b1ba0c221c5c7dc56f24ca3d7a34ebdb967366fdbe0b5b791b4d03ba3369ab1a"
+    },
+    {
+      "case": "post_bad_wrong_expected_version",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "WrongExpectedVersion",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "negative",
+      "expected": "AcceptedHasLinearization",
+      "invariants": [
+        "AcceptedHasLinearization"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 394,
+        "distinct": 251,
+        "queued": 61
+      },
+      "errors": [
+        "Invariant AcceptedHasLinearization is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-_4w9te_1",
+        "-config",
+        "post_bad_wrong_expected_version.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_bad_wrong_expected_version.log",
+      "log_sha256": "198a69487be8a7ff1b9e669320ef68493cdd44569a595af230485f1cf40e6143"
+    },
+    {
+      "case": "post_witness_change_after_recert",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "revoke",
+        "InitialWitness": 0,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoLateChangeReturnWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoLateChangeReturnWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 199,
+        "distinct": 129,
+        "queued": 27
+      },
+      "errors": [
+        "Invariant NoLateChangeReturnWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-feabsiv3",
+        "-config",
+        "post_witness_change_after_recert.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_change_after_recert.log",
+      "log_sha256": "a577fd2af63e92130d1af09edb992d64dce9c4fd4d1d2b1967deeecb706d6343"
+    },
+    {
+      "case": "post_bad_early_decoder_error",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "EarlyDecodeError",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "error"
+      },
+      "kind": "negative",
+      "expected": "AcceptedHasLinearization",
+      "invariants": [
+        "AcceptedHasLinearization"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 30,
+        "distinct": 22,
+        "queued": 9
+      },
+      "errors": [
+        "Invariant AcceptedHasLinearization is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-shby11r1",
+        "-config",
+        "post_bad_early_decoder_error.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_bad_early_decoder_error.log",
+      "log_sha256": "c7a70ebed5d51bb339301574020cea87b6efc9667fe47c01ccb0f37da853d5d7"
+    }
+  ]
+}

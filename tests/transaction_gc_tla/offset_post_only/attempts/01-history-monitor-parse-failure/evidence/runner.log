@@ -1,0 +1,986 @@
+{"case": "post_safe_permissive_commit", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 121 and seed 6597594285523890533 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95213] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:36)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:36)
+
+{"case": "post_safe_permissive_revoke", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 30 and seed -2549376331327688581 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95242] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:37)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:37)
+
+{"case": "post_safe_permissive_unrelated", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 95 and seed 3798211400780714204 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95294] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:37)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:37)
+
+{"case": "post_safe_permissive_abort", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 98 and seed 8456421491304992415 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95323] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:37)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:37)
+
+{"case": "post_safe_permissive_poison", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 69 and seed -300191314417351572 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95351] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:37)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:37)
+
+{"case": "post_safe_permissive_mixed", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 111 and seed -4005502344028208348 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95381] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:37)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:37)
+
+{"case": "post_safe_tracked_commit", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 39 and seed 7641547136131302308 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95418] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:37)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:37)
+
+{"case": "post_safe_tracked_revoke", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 48 and seed 1807392760533640365 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95448] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:37)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:37)
+
+{"case": "post_safe_tracked_unrelated", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 30 and seed -6859947224940443880 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95500] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:37)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:37)
+
+{"case": "post_safe_tracked_abort", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 52 and seed 873040407650097782 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95530] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:38)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:38)
+
+{"case": "post_safe_tracked_poison", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 93 and seed 868072445925117371 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95560] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:38)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:38)
+
+{"case": "post_safe_tracked_mixed", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 15 and seed 6930563192942387353 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95591] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:38)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:38)
+
+{"case": "post_safe_no_saved_witness", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 130 and seed -8935460632035536034 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95620] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:38)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:38)
+
+{"case": "post_safe_exhaustion", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 2 and seed -7171845684470117081 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95657] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:38)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:38)
+
+{"case": "post_safe_immediate_exhaustion", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 33 and seed -4353448371531379102 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95688] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:38)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:38)
+
+{"case": "post_bad_no_final_check", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 126 and seed -6035483649002097256 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95743] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:38)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:38)
+
+{"case": "post_bad_raw_epoch", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 44 and seed 7559190409754955580 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95772] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:38)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:38)
+
+{"case": "post_bad_wrong_expected_version", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 96 and seed 3136983249742882543 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95800] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:39)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:39)
+
+{"case": "post_bad_ignored_cc", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 107 and seed -3995624105713956617 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95828] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:39)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:39)
+
+{"case": "post_bad_accept_failed_capture", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 95 and seed -7440577545944378842 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95859] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:39)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:39)
+
+{"case": "post_bad_epoch_ABA", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 114 and seed 1134253205481679698 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95897] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:39)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:39)
+
+{"case": "post_witness_fast", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 38 and seed -1410987415253173634 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95926] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:39)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:39)
+
+{"case": "post_witness_recert", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 32 and seed 1223130809557322851 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 95987] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:39)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:39)
+
+{"case": "post_witness_missing_saved_recert", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 95 and seed -5234762698763512604 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 96016] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:39)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:39)
+
+{"case": "post_witness_second_recert", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 74 and seed 1992746904290592344 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 96044] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:39)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:39)
+
+{"case": "post_witness_change_after_recert", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 62 and seed -8613221495633498559 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 96073] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:40)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:40)
+
+{"case": "post_witness_two_reads", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 10 and seed 2916039958419144341 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 96102] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:40)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:40)
+
+{"case": "post_witness_revoked_reject", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 35 and seed 7408074105092070502 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 96141] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:40)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:40)
+
+{"case": "post_witness_pending_reject", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 5 and seed -7478617156455858717 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 96172] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:40)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:40)
+
+{"case": "post_witness_version_reject", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 107 and seed 7782408275000805999 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 96226] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:40)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:40)
+
+{"case": "post_witness_closed_gate_reject", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 14 and seed -1434747025216908112 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 96253] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:40)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:40)
+
+{"case": "post_witness_error", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 31 and seed -7687151597979666624 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 96282] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:40)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:40)
+
+{"case": "post_witness_fallback", "passed": false, "exit": 150, "counts": null}
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 66 and seed 8905920072835848145 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 96312] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/PostOnly.tla
+***Parse Error***
+Item at line 14, col 5 to line 14, col 20 of module PostOnly is not properly indented inside conjunction or  disjunction list item at line 13, col 9 to line 24, col 62 of module PostOnly
+
+Residual stack trace follows:
+AND-OR Junction starting at line 13, column 9.
+ExtendableExpr starting at line 13, column 9.
+Expression starting at line 13, column 9.
+Definition starting at line 13, column 1.
+Module body starting at line 3, column 1.
+
+
+Fatal errors while parsing TLA+ spec in file PostOnly
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module PostOnly
+
+Could not parse module PostOnly from file PostOnly.tla
+
+
+Starting... (2026-11-13 08:57:40)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-13 08:57:40)
+
+{"case": "frame_safe_identity", "passed": true, "exit": 0, "counts": {"generated": 103, "distinct": 81, "queued": 0}}
+{"case": "frame_safe_child", "passed": true, "exit": 0, "counts": {"generated": 146, "distinct": 111, "queued": 0}}
+{"case": "frame_safe_child_mismatched_encoding", "passed": true, "exit": 0, "counts": {"generated": 132, "distinct": 98, "queued": 0}}
+{"case": "frame_bad_child_identity_compare", "passed": true, "exit": 12, "counts": {"generated": 30, "distinct": 24, "queued": 5}}
+{"case": "frame_witness_child_identity_refusal", "passed": true, "exit": 12, "counts": {"generated": 11, "distinct": 10, "queued": 4}}
+{"case": "frame_safe_foreign_guard", "passed": true, "exit": 0, "counts": {"generated": 48, "distinct": 40, "queued": 0}}
+{"case": "frame_bad_adopt_guard", "passed": true, "exit": 12, "counts": {"generated": 13, "distinct": 12, "queued": 5}}
+{"case": "frame_safe_foreign_source", "passed": true, "exit": 0, "counts": {"generated": 48, "distinct": 40, "queued": 0}}
+{"case": "frame_bad_adopt_source", "passed": true, "exit": 12, "counts": {"generated": 13, "distinct": 12, "queued": 5}}
+{"case": "frame_safe_foreign_nonce", "passed": true, "exit": 0, "counts": {"generated": 48, "distinct": 40, "queued": 0}}
+{"case": "frame_bad_adopt_nonce", "passed": true, "exit": 12, "counts": {"generated": 13, "distinct": 12, "queued": 5}}
+{"case": "frame_safe_foreign_raw", "passed": true, "exit": 0, "counts": {"generated": 48, "distinct": 40, "queued": 0}}
+{"case": "frame_bad_adopt_raw", "passed": true, "exit": 12, "counts": {"generated": 13, "distinct": 12, "queued": 5}}
+{"case": "frame_safe_boundary_host", "passed": true, "exit": 0, "counts": {"generated": 103, "distinct": 81, "queued": 0}}
+{"case": "frame_safe_boundary_poll", "passed": true, "exit": 0, "counts": {"generated": 103, "distinct": 81, "queued": 0}}
+{"case": "frame_safe_boundary_workspace", "passed": true, "exit": 0, "counts": {"generated": 103, "distinct": 81, "queued": 0}}
+{"case": "frame_safe_boundary_terminal", "passed": true, "exit": 0, "counts": {"generated": 103, "distinct": 81, "queued": 0}}
+{"case": "frame_safe_boundary_abort", "passed": true, "exit": 0, "counts": {"generated": 103, "distinct": 81, "queued": 0}}
+{"case": "frame_safe_boundary_source", "passed": true, "exit": 0, "counts": {"generated": 103, "distinct": 81, "queued": 0}}
+{"case": "frame_bad_keep_old_owner", "passed": true, "exit": 12, "counts": {"generated": 29, "distinct": 24, "queued": 7}}
+{"case": "frame_bad_old_generation", "passed": true, "exit": 12, "counts": {"generated": 39, "distinct": 33, "queued": 11}}
+{"case": "frame_bad_wrong_identity_after_reclaim", "passed": true, "exit": 12, "counts": {"generated": 39, "distinct": 33, "queued": 11}}
+{"case": "frame_bad_no_admission", "passed": true, "exit": 12, "counts": {"generated": 20, "distinct": 17, "queued": 6}}
+{"case": "frame_bad_insertion_during_callback", "passed": true, "exit": 12, "counts": {"generated": 14, "distinct": 13, "queued": 6}}
+{"case": "frame_witness_identity", "passed": true, "exit": 12, "counts": {"generated": 13, "distinct": 12, "queued": 5}}
+{"case": "frame_witness_child_without_payload_permission", "passed": true, "exit": 12, "counts": {"generated": 30, "distinct": 24, "queued": 5}}
+{"case": "frame_witness_reclaim_resume", "passed": true, "exit": 12, "counts": {"generated": 65, "distinct": 53, "queued": 11}}
+{"case": "frame_witness_foreign_refusal", "passed": true, "exit": 12, "counts": {"generated": 2, "distinct": 2, "queued": 0}}
+{"case": "frame_witness_two_identities", "passed": true, "exit": 12, "counts": {"generated": 35, "distinct": 29, "queued": 9}}

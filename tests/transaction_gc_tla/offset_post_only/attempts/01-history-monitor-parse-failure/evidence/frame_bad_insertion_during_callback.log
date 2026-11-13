@@ -1,0 +1,161 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 84 and seed -7979771297475700205 with 1 worker on 32 cores with 981MB heap and 64MB offheap memory [pid: 97917] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/Frame.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Frame
+Starting... (2026-11-13 08:57:53)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 08:57:53.
+Error: Invariant ParentBorrowProtected is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ guard |-> TRUE,
+  raw |-> 1,
+  generation |-> 1,
+  phase |-> "adopt",
+  binding |-> [guard |-> 1, source |-> 1, nonce |-> 1],
+  frameBinding |-> [guard |-> 1, source |-> 1, nonce |-> 1],
+  frameRaw |-> 1,
+  frameGeneration |-> 1,
+  identity |-> 111,
+  cache |-> FALSE,
+  admission |-> TRUE,
+  closed |-> FALSE,
+  boundary |-> FALSE,
+  resumed |-> FALSE,
+  reclaimed |-> FALSE,
+  refreshed |-> FALSE,
+  attempted |-> FALSE,
+  reads |-> 0,
+  mapped |-> FALSE,
+  parentPin |-> TRUE,
+  insertDuringMapped |-> FALSE,
+  sampledAdmission |-> FALSE,
+  resultSound |-> TRUE,
+  resultBound |-> TRUE,
+  lifetime |-> TRUE,
+  admitted |-> TRUE,
+  childMatches |-> TRUE,
+  rejected |-> FALSE,
+  warm |-> FALSE,
+  warmChild |-> FALSE,
+  warmAfterReclaim |-> FALSE,
+  payloadPermission |-> FALSE,
+  selectedSnapshot |-> FALSE ]
+
+State 2: <Adopt line 23, col 10 to line 27, col 53 of module Frame>
+s = [ guard |-> TRUE,
+  raw |-> 1,
+  generation |-> 1,
+  phase |-> "idle",
+  binding |-> [guard |-> 1, source |-> 1, nonce |-> 1],
+  frameBinding |-> [guard |-> 1, source |-> 1, nonce |-> 1],
+  frameRaw |-> 1,
+  frameGeneration |-> 1,
+  identity |-> 111,
+  cache |-> TRUE,
+  admission |-> TRUE,
+  closed |-> FALSE,
+  boundary |-> FALSE,
+  resumed |-> FALSE,
+  reclaimed |-> FALSE,
+  refreshed |-> FALSE,
+  attempted |-> TRUE,
+  reads |-> 0,
+  mapped |-> FALSE,
+  parentPin |-> TRUE,
+  insertDuringMapped |-> FALSE,
+  sampledAdmission |-> FALSE,
+  resultSound |-> TRUE,
+  resultBound |-> TRUE,
+  lifetime |-> TRUE,
+  admitted |-> TRUE,
+  childMatches |-> TRUE,
+  rejected |-> FALSE,
+  warm |-> FALSE,
+  warmChild |-> FALSE,
+  warmAfterReclaim |-> FALSE,
+  payloadPermission |-> FALSE,
+  selectedSnapshot |-> FALSE ]
+
+State 3: <Begin line 47, col 10 to line 52, col 33 of module Frame>
+s = [ guard |-> TRUE,
+  raw |-> 1,
+  generation |-> 1,
+  phase |-> "bytes",
+  binding |-> [guard |-> 1, source |-> 1, nonce |-> 1],
+  frameBinding |-> [guard |-> 1, source |-> 1, nonce |-> 1],
+  frameRaw |-> 1,
+  frameGeneration |-> 1,
+  identity |-> 111,
+  cache |-> TRUE,
+  admission |-> TRUE,
+  closed |-> FALSE,
+  boundary |-> FALSE,
+  resumed |-> FALSE,
+  reclaimed |-> FALSE,
+  refreshed |-> FALSE,
+  attempted |-> TRUE,
+  reads |-> 0,
+  mapped |-> TRUE,
+  parentPin |-> TRUE,
+  insertDuringMapped |-> FALSE,
+  sampledAdmission |-> TRUE,
+  resultSound |-> TRUE,
+  resultBound |-> TRUE,
+  lifetime |-> TRUE,
+  admitted |-> TRUE,
+  childMatches |-> TRUE,
+  rejected |-> FALSE,
+  warm |-> FALSE,
+  warmChild |-> FALSE,
+  warmAfterReclaim |-> FALSE,
+  payloadPermission |-> FALSE,
+  selectedSnapshot |-> FALSE ]
+
+State 4: <BadInsertion line 74, col 17 to line 75, col 71 of module Frame>
+s = [ guard |-> TRUE,
+  raw |-> 1,
+  generation |-> 1,
+  phase |-> "bytes",
+  binding |-> [guard |-> 1, source |-> 1, nonce |-> 1],
+  frameBinding |-> [guard |-> 1, source |-> 1, nonce |-> 1],
+  frameRaw |-> 1,
+  frameGeneration |-> 1,
+  identity |-> 111,
+  cache |-> TRUE,
+  admission |-> TRUE,
+  closed |-> FALSE,
+  boundary |-> FALSE,
+  resumed |-> FALSE,
+  reclaimed |-> FALSE,
+  refreshed |-> FALSE,
+  attempted |-> TRUE,
+  reads |-> 0,
+  mapped |-> TRUE,
+  parentPin |-> FALSE,
+  insertDuringMapped |-> TRUE,
+  sampledAdmission |-> TRUE,
+  resultSound |-> TRUE,
+  resultBound |-> TRUE,
+  lifetime |-> TRUE,
+  admitted |-> TRUE,
+  childMatches |-> TRUE,
+  rejected |-> FALSE,
+  warm |-> FALSE,
+  warmChild |-> FALSE,
+  warmAfterReclaim |-> FALSE,
+  payloadPermission |-> FALSE,
+  selectedSnapshot |-> FALSE ]
+
+14 states generated, 13 distinct states found, 6 states left on queue.
+The depth of the complete state graph search is 4.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 3 and the 95th percentile is 3).
+Finished in 00s at (2026-11-13 08:57:53)

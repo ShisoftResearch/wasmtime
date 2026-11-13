@@ -1,0 +1,3169 @@
+{
+  "passed": true,
+  "full_run": true,
+  "base_commit": "b0d5b2f6e70e52067d2e4971d36dbd96c8b2e265",
+  "observed_commit": "b0d5b2f6e70e52067d2e4971d36dbd96c8b2e265",
+  "source_sha256": {
+    "check.py": "dfd74e339e60b3dce2f83ee3a718159dd223449cea750bfd3a16fa012d7a8715",
+    "Frame.tla": "8c22cdd62f00d2eb691e6fc9d910606fc3e101ca1c31b1a4bbaeeca3470ea0ed",
+    "PostOnly.tla": "3b6f09814e7a72b9586fae619cc143ef0f1c1856cc0220b0e1fba739653beb65",
+    "frame_bad_adopt_guard.cfg": "5af2960640c0f2cad03e6dce796ec5ed81cc264af58478652a856e880b456e82",
+    "frame_bad_adopt_nonce.cfg": "51888c49c4786dbadcd217a939a02a57462577fdca39c73a5eaa961ab2827dcf",
+    "frame_bad_adopt_raw.cfg": "20bc0098516c5aaefb4bd402f1347b1bc34a6c2d8d9ea119499b97abe7d573b8",
+    "frame_bad_adopt_source.cfg": "cde35bed7179df2a2c1cbd105911f5072134780ad21fc3fd063799d7f86f0de2",
+    "frame_bad_child_identity_compare.cfg": "1ef049c580b2e1e78e8f8628948f84b6e015cd64ac48158b773d02ff3228efd2",
+    "frame_bad_insertion_during_callback.cfg": "93e650548463d44cff757175e880b9b2199cfd38b4a52acbd7ba2e54baccd49d",
+    "frame_bad_keep_old_owner.cfg": "d6ba7d6817adf809a443973a3645c90ae7abf9ee91e11be1b6b5b261a7d23811",
+    "frame_bad_no_admission.cfg": "a10e1c09c418ae8a28b62cf8903d0ff73068c53827fbd71810575dc8546915ef",
+    "frame_bad_old_generation.cfg": "cdea16969f405fb300a8c3ad766b20a4d867479ddea5c8ae920570e583fd6fc8",
+    "frame_bad_wrong_identity_after_reclaim.cfg": "909c6803d696a168cf9b4a49e79596ab097f2635d40ca0e6fd742f125ec034f9",
+    "frame_safe_boundary_abort.cfg": "4de3015c046241494138a4fafd1268089b8c8fa59bf2e1243991411aa3b5b16f",
+    "frame_safe_boundary_host.cfg": "e7f22cf12adcf6cd98ce04c9a4472dc0eaa908b040ad4be6a590d2e44c044035",
+    "frame_safe_boundary_poll.cfg": "1ef5ab37dd5b457d57f32893dbe8113a806ed5a0573841fe2563640d63e30a54",
+    "frame_safe_boundary_source.cfg": "2aadbab54087f8fdeeeffc0598a217a6d7908425d6abf73932aacec269cf01f7",
+    "frame_safe_boundary_terminal.cfg": "f9db3b777c1df0a85fa7eb656ef4870d5396994af281aa25578f7a3eb693d6c8",
+    "frame_safe_boundary_workspace.cfg": "8e39ba26ea564042fa46e0216adaf1ded2b07eb7ee9b3dea740fe487b3e004a5",
+    "frame_safe_child.cfg": "b1c8a2a275bd4d39700feb8bf228f9d4fdaec3de7746474ab6c6310860ac7e24",
+    "frame_safe_child_mismatched_encoding.cfg": "98adce830f3e1bc1e6dd52921a9252c244ad13a55d8c19ba64a2e6c69e032341",
+    "frame_safe_foreign_guard.cfg": "1c735cb4792b1a55a0d9387f9be85f2689244f9142f57f5dc0e08a437239035a",
+    "frame_safe_foreign_nonce.cfg": "22e7869946f6a89afa2edd812da0e2c5494e1caf9ce6498c918a7527f7fd35b9",
+    "frame_safe_foreign_raw.cfg": "65ca2b12cd660ad8afd1ebb422c71411d796f6709d86a071e2101f89d3c8e55c",
+    "frame_safe_foreign_source.cfg": "b219d8bb027d0c5ee54970ce3c5b9377fa9ef94fec1444b9995f4a8745bfdad3",
+    "frame_safe_identity.cfg": "1ef5ab37dd5b457d57f32893dbe8113a806ed5a0573841fe2563640d63e30a54",
+    "frame_witness_child_identity_refusal.cfg": "82bb0cc9f7b06b9267544d00699bd543c3637dd178b16f47cd6728eeea7d713c",
+    "frame_witness_child_without_payload_permission.cfg": "7ee03a01a1e02a8d0dbac5b9f0def07dbd4e0c88c1acf83fe65a6e36c369e787",
+    "frame_witness_foreign_refusal.cfg": "bc4026765aee8a1f28bbb3e3f1afba1f3d8fe0da21c90079e748ff2994fdcc57",
+    "frame_witness_identity.cfg": "9cd6ce7ccae10c8367537b5dff27b89f25669bfbc884f6a96862923ae4ca315a",
+    "frame_witness_reclaim_resume.cfg": "eecb85b0a40c345c015cdfaf9fff15577c1f9cc778c5d26ba8fdfd5a514c8d52",
+    "frame_witness_two_identities.cfg": "f82ba690e0f8ccce1e4f3845be80a403725bfb30aa2a505c6981e053227c1238",
+    "post_bad_accept_failed_capture.cfg": "93d67389489f34db54c9f7d29e081769e4adbe8cf54e574622ec9fee8f462f05",
+    "post_bad_early_decoder_error.cfg": "c7801c814764a5ea4c1696a68f3ac7d10ebed6d0fdb7dceed0f40386c2956e03",
+    "post_bad_epoch_ABA.cfg": "7d5df5522635a8d4a1247fa2c217bb6a8ab44e5987eee94f0fc8ac9faed473fc",
+    "post_bad_ignored_cc.cfg": "02e1d7b0359d6708340c4d4e388405a9cf4d2073619b393beefc08848f1869f5",
+    "post_bad_no_final_check.cfg": "b804f9b9cdcd00fbde66116dbb7cd5f177cf7541006c389e090cfe0e8555db01",
+    "post_bad_raw_epoch.cfg": "c413f0d95ff984689a6a2ecc5df3c6b91c4127b4e43817e0a1fa78189af9a8b0",
+    "post_bad_wrong_expected_version.cfg": "2de55b45442831b8ff42cc46e64829e8a75aa5ad73d15a191d4a6ce8b0d1b719",
+    "post_safe_decoder_error.cfg": "889e2d95bd6830e30285ef1f92e8ce2d168090b59aca0d24e411666ed7cb254e",
+    "post_safe_decoder_error_tracked.cfg": "6182f722f2f414c0aa94398d30e7f17f2e2213712e240b9299e804944b702eba",
+    "post_safe_exhaustion.cfg": "1ccbc6321d69988102c5f4cc4d8f7d043fe801dcd10e5e8ad0000914544f3024",
+    "post_safe_immediate_exhaustion.cfg": "f7be368c41befb0c271b44d0a312de32a64b0f74446ee374032e0a98ae89a95c",
+    "post_safe_no_saved_witness.cfg": "65e692accf62c64fc5403af3b979ed7f9f8dd255ae574ae634deb47dc3fed4f1",
+    "post_safe_permissive_abort.cfg": "cc456d07c999e486c73716d72688563ccb41670afbd8ef515bbb1d48bdc97ad2",
+    "post_safe_permissive_commit.cfg": "bd9e0cc74b3f50ba3011404519fe00edb4e751f93898277c552e74f3122370ef",
+    "post_safe_permissive_mixed.cfg": "ecf166495247b737b9a9f802b03703fcbcabcc138d347307acd432c712f76257",
+    "post_safe_permissive_poison.cfg": "3d946fd6d6d89f337e6b2cd9a9a92fc7d02919af16d78ca9d71899577b402d7d",
+    "post_safe_permissive_revoke.cfg": "69bc9de5ef283a0dda596b1ff77240bf0d2e6352f6e208a417d4354220301368",
+    "post_safe_permissive_unrelated.cfg": "cd3a4069f33a1c21dd79ee0d72c0a62eb770c018184e09f38274b684dfde2ed5",
+    "post_safe_tracked_abort.cfg": "d5771cf3e4fbe5352199e2e7e7c55074834e93a472a4451d5ca8682ea20d68cb",
+    "post_safe_tracked_commit.cfg": "ccecce9da1dca149572447c8363a3edb0be8c8b40c176e00e66c0caeef4c37c0",
+    "post_safe_tracked_mixed.cfg": "ec5ec070e34ec782ac6de6b3eb7fb824194b164428e701bf1715d65e29ca9c15",
+    "post_safe_tracked_poison.cfg": "07e35d2ffec5518f199286ed27b93f54fe08ac448e28c0e5a8554586fe7cadac",
+    "post_safe_tracked_revoke.cfg": "be33905c8843b19bd3402ffc3217d9b6840b07aee25b600f35551eeb57a3d894",
+    "post_safe_tracked_unrelated.cfg": "6cc90e005931d09a759a5b3cb942ebd72e03843178e0906f7cec8ff1ca6615a7",
+    "post_witness_certified_decoder_error.cfg": "09e181b31fd4524dd45a7be8acc386ea8088d43ef32702b948766997328999e0",
+    "post_witness_change_after_recert.cfg": "2a48bb9da4957b2ca163c82a69de4b5c9b28675b7aac1ca381e890bf7bc08ab6",
+    "post_witness_closed_gate_reject.cfg": "11e3fb9f509953eaccb0c602acd882f5c861c9041c3505a1972ac86233ff1ac3",
+    "post_witness_error.cfg": "ca08ec46795a7a483f4e1c874809c853992f3ce53c6ed8c3b2a55dde499b2fec",
+    "post_witness_fallback.cfg": "8a317be0dd5b4549c4406ed38244f6bb8ca196744c82953c40f56a5b97504ac0",
+    "post_witness_fast.cfg": "088525852a097cd0a82fd99b80ff3f4e2d362c31c6a964749962ab41cdb80520",
+    "post_witness_missing_saved_recert.cfg": "a68412711bba62e1f5568359e612e55e19a3583ea0b859c34f75a441fe64f2be",
+    "post_witness_pending_reject.cfg": "2ef889a41920e829bab4a513ccd38fb053bd02961d41ad637930877b8e595b2b",
+    "post_witness_recert.cfg": "f9655122324059105d0b22a09a25da19a2a7a1e6e937d98dd04cc883bd998e25",
+    "post_witness_revoked_reject.cfg": "1b53a115213942dea2ae6efa617a6a6c4a829b7b9bcbec106d8120e12eea86e3",
+    "post_witness_second_recert.cfg": "dd9c2cab319bf74ed82f1723cad91344dbcb53bbf2ae8c0f9e190fd9881ca7c1",
+    "post_witness_two_reads.cfg": "d8998fd83cf72f98dab89bfb5f6d41df745f940b40314dd0cb06a4d9f56f0fda",
+    "post_witness_version_reject.cfg": "e0422f3971d717df288a671337e042f0d226bcdad9b8bee4497f74d87a2f02cc"
+  },
+  "sources_unchanged": true,
+  "production_sha256": {
+    "crates/wasmtime/src/runtime/transaction/region_runtime/atomic_read_witness.rs": "5ba042932851508a8c7cf1ae1b89d12a09881f902415b07dd0686e8644d31162",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "ae04539b3ffa1d6f39b4921723159f8257f924816ba67548275ec8efb6fa5253",
+    "crates/wasmtime/src/runtime/transaction/concurrency/optimistic_validation.rs": "77f5ec6a3f225ea97a64325b34f96763e52b6d7db68f574b44fb740b715b3939",
+    "crates/wasmtime/src/runtime/transaction/concurrency/lock_based.rs": "f025f7980bc190c4de7aa5ba308febb7e9827cd94b4a3d84b30ce74d0d80c044",
+    "crates/wasmtime/src/runtime/transaction/state/direct_mutator.rs": "d23a5e46fcc86b2404827734236ff54e54a5b20cd73ed15ef565233b19a76c26",
+    "crates/wasmtime/src/runtime/transaction/state/direct_chain_read.rs": "599542b0f0bc77d9043245dae18e9784a5e646487b3bebc0585df2c677b87d57",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_address/user_read/collective.rs": "243b7ce4deab2573bf3cf831fc75dd7764a26368f116cc9d8110f90e831cd658",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_address/user_read/borrowed.rs": "a829584c6e66cb3a1ad9e5852ed0f2a14b6ea3e16974eecccea4b54fb5d10608"
+  },
+  "production_inputs_unchanged": true,
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "jar_unchanged": true,
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "results": [
+    {
+      "case": "post_safe_permissive_commit",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 1880,
+        "distinct": 1088,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-_kyi1ifp",
+        "-config",
+        "post_safe_permissive_commit.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_permissive_commit.log",
+      "log_sha256": "ef658b2e91b96ae1e1d84f8214fbd93d61e53a052598205dba2e5b27269f6a1d"
+    },
+    {
+      "case": "post_safe_permissive_revoke",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "revoke",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 760,
+        "distinct": 448,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-9pdxqj89",
+        "-config",
+        "post_safe_permissive_revoke.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_permissive_revoke.log",
+      "log_sha256": "bd018bd7f4c31c4122c64696626a59b2cf7f25a1ee043ff4d5b4e10ec2c9316c"
+    },
+    {
+      "case": "post_safe_permissive_unrelated",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "unrelated",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 461,
+        "distinct": 265,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-c9uc7rvp",
+        "-config",
+        "post_safe_permissive_unrelated.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_permissive_unrelated.log",
+      "log_sha256": "a63e6cc8af0a4edddaaf24427cb578af0086a487b2686f285a2db85cc39551a8"
+    },
+    {
+      "case": "post_safe_permissive_abort",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "abort",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 760,
+        "distinct": 448,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-2x514_zw",
+        "-config",
+        "post_safe_permissive_abort.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_permissive_abort.log",
+      "log_sha256": "eb4d456dc9a62d7763763236d37a17a24867cac01bd94d59707d73433c567ec2"
+    },
+    {
+      "case": "post_safe_permissive_poison",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "poison",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 695,
+        "distinct": 388,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-3dnmym1o",
+        "-config",
+        "post_safe_permissive_poison.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_permissive_poison.log",
+      "log_sha256": "df614d44918eabc404ab4f31bde0a66f0f8e71a61e2f903737d5b651953fae14"
+    },
+    {
+      "case": "post_safe_permissive_mixed",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 11690,
+        "distinct": 6683,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-bxxzrvgf",
+        "-config",
+        "post_safe_permissive_mixed.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_permissive_mixed.log",
+      "log_sha256": "e0d5ea7dce7fe5ed77c9efe74eab396613c1959e8ee3663971b9d96ee2ba79fe"
+    },
+    {
+      "case": "post_safe_tracked_commit",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "tracked",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 1880,
+        "distinct": 1088,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-_71w6dhs",
+        "-config",
+        "post_safe_tracked_commit.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_tracked_commit.log",
+      "log_sha256": "e18e22e3f01ae8305552af5e5ca14a832a07d5b6a9c2e8cf7507d7e5849e3ce8"
+    },
+    {
+      "case": "post_safe_tracked_revoke",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "revoke",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "tracked",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 760,
+        "distinct": 448,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-p9a5_k7h",
+        "-config",
+        "post_safe_tracked_revoke.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_tracked_revoke.log",
+      "log_sha256": "14c86a267de61da4ecadde8fd630ca3f89193ce1c7911a190a3839c6552fc610"
+    },
+    {
+      "case": "post_safe_tracked_unrelated",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "unrelated",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "tracked",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 461,
+        "distinct": 265,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-lbdul_y9",
+        "-config",
+        "post_safe_tracked_unrelated.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_tracked_unrelated.log",
+      "log_sha256": "6c521e6f30e5294933b595929113adaf5333b54a9e1505159d07db3e63814957"
+    },
+    {
+      "case": "post_safe_tracked_abort",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "abort",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "tracked",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 760,
+        "distinct": 448,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-_uf50oke",
+        "-config",
+        "post_safe_tracked_abort.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_tracked_abort.log",
+      "log_sha256": "e1ca9b71462532410907f8a00f7c2e26ad5ee04181d4e3b29424c0258dc7f110"
+    },
+    {
+      "case": "post_safe_tracked_poison",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "poison",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "tracked",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 695,
+        "distinct": 388,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-n1wpuhfk",
+        "-config",
+        "post_safe_tracked_poison.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_tracked_poison.log",
+      "log_sha256": "d80bab0f38435846b678ebb7262881e51c9a680a3413a5ece55b26ee4205b3cc"
+    },
+    {
+      "case": "post_safe_tracked_mixed",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "tracked",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 11690,
+        "distinct": 6683,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-xqo1axzq",
+        "-config",
+        "post_safe_tracked_mixed.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_tracked_mixed.log",
+      "log_sha256": "c21e10f84670563e10de487679a640aed1498ba850ba1c5e5ddeeb142dfaf5e0"
+    },
+    {
+      "case": "post_safe_decoder_error",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "error"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 11690,
+        "distinct": 6683,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-za_0zm01",
+        "-config",
+        "post_safe_decoder_error.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_decoder_error.log",
+      "log_sha256": "2ec6aecf4e6b9089327f843d3b3d0f3bc547b20b4373fa497c9046dcb5169ef2"
+    },
+    {
+      "case": "post_safe_decoder_error_tracked",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "tracked",
+        "DecodeKind": "error"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 11690,
+        "distinct": 6683,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-9c0hn9f2",
+        "-config",
+        "post_safe_decoder_error_tracked.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_decoder_error_tracked.log",
+      "log_sha256": "9ccc46cd739c7248baa671fc7973ef7bdd36d8ea573312a51567287b3da02399"
+    },
+    {
+      "case": "post_bad_early_decoder_error",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "EarlyDecodeError",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "error"
+      },
+      "kind": "negative",
+      "expected": "AcceptedHasLinearization",
+      "invariants": [
+        "AcceptedHasLinearization"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 30,
+        "distinct": 22,
+        "queued": 9
+      },
+      "errors": [
+        "Invariant AcceptedHasLinearization is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-l8xfxkix",
+        "-config",
+        "post_bad_early_decoder_error.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_bad_early_decoder_error.log",
+      "log_sha256": "9dab0f198933be1d759215ee6188d86cc60443b6ccaa14d5390166279b27634b"
+    },
+    {
+      "case": "post_witness_certified_decoder_error",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "error"
+      },
+      "kind": "witness",
+      "expected": "NoDecodeErrorWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoDecodeErrorWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 68,
+        "distinct": 50,
+        "queued": 28
+      },
+      "errors": [
+        "Invariant NoDecodeErrorWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-il85wn3d",
+        "-config",
+        "post_witness_certified_decoder_error.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_certified_decoder_error.log",
+      "log_sha256": "ccd103476b8065c771b25e869c906bae5f911b47de6e6e9a1d643a221b84d476"
+    },
+    {
+      "case": "post_safe_no_saved_witness",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 0,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 13946,
+        "distinct": 8006,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-3k49z693",
+        "-config",
+        "post_safe_no_saved_witness.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_no_saved_witness.log",
+      "log_sha256": "13577a7c29b1d89745a4277b11a4e68b6d151ca00f4b7c7309e069ee4e3d3bc3"
+    },
+    {
+      "case": "post_safe_exhaustion",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 2,
+        "MaxEpoch": 4,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 11538,
+        "distinct": 6551,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-v6346me1",
+        "-config",
+        "post_safe_exhaustion.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_exhaustion.log",
+      "log_sha256": "6166008885c4c5be4e0ce7bb67bfe179ad2189d58002edf630e1194291935f47"
+    },
+    {
+      "case": "post_safe_immediate_exhaustion",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 2,
+        "MaxEpoch": 2,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 11538,
+        "distinct": 6551,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-wz19yeyq",
+        "-config",
+        "post_safe_immediate_exhaustion.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_safe_immediate_exhaustion.log",
+      "log_sha256": "362246ab74dab168d6a93eacaded158855694340e8d76c4ac10b321312748fd6"
+    },
+    {
+      "case": "post_bad_no_final_check",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "NoFinalCheck",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "negative",
+      "expected": "AcceptedHasLinearization",
+      "invariants": [
+        "AcceptedHasLinearization"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 58,
+        "distinct": 41,
+        "queued": 17
+      },
+      "errors": [
+        "Invariant AcceptedHasLinearization is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-wrbr03cz",
+        "-config",
+        "post_bad_no_final_check.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_bad_no_final_check.log",
+      "log_sha256": "c70549e4272220439fcfc9554b306e485ae9977e4e92a2256153889ebc3d46e9"
+    },
+    {
+      "case": "post_bad_raw_epoch",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "RawStamp",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "negative",
+      "expected": "AcceptedHasLinearization",
+      "invariants": [
+        "AcceptedHasLinearization"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 90,
+        "distinct": 62,
+        "queued": 23
+      },
+      "errors": [
+        "Invariant AcceptedHasLinearization is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-xhtsjevf",
+        "-config",
+        "post_bad_raw_epoch.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_bad_raw_epoch.log",
+      "log_sha256": "b53328c36f8a1bb65ecd8e8a8131aadf09bb038bedb71189b2d2fb0d002542e0"
+    },
+    {
+      "case": "post_bad_wrong_expected_version",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "WrongExpectedVersion",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "negative",
+      "expected": "AcceptedHasLinearization",
+      "invariants": [
+        "AcceptedHasLinearization"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 394,
+        "distinct": 251,
+        "queued": 61
+      },
+      "errors": [
+        "Invariant AcceptedHasLinearization is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-fnniii2u",
+        "-config",
+        "post_bad_wrong_expected_version.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_bad_wrong_expected_version.log",
+      "log_sha256": "6087a47bcb010957bea93accef74fed9f96bec37cc824ebc5a068a700077c093"
+    },
+    {
+      "case": "post_bad_ignored_cc",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "IgnoreCC",
+        "Change": "revoke",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "negative",
+      "expected": "AcceptedHasLinearization",
+      "invariants": [
+        "AcceptedHasLinearization"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 258,
+        "distinct": 160,
+        "queued": 35
+      },
+      "errors": [
+        "Invariant AcceptedHasLinearization is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-6zi6scaj",
+        "-config",
+        "post_bad_ignored_cc.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_bad_ignored_cc.log",
+      "log_sha256": "0bac6f1b4e6c6c56f6e4f93ed380f8e1e71b3841db114f10e87e389d0f69526e"
+    },
+    {
+      "case": "post_bad_accept_failed_capture",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "AcceptCaptureFailure",
+        "Change": "revoke",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "negative",
+      "expected": "AcceptedHasLinearization",
+      "invariants": [
+        "AcceptedHasLinearization"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 258,
+        "distinct": 160,
+        "queued": 35
+      },
+      "errors": [
+        "Invariant AcceptedHasLinearization is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-r_mrv_1b",
+        "-config",
+        "post_bad_accept_failed_capture.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_bad_accept_failed_capture.log",
+      "log_sha256": "babc7841f44dc5c82e08b2f3964fd500a639c450dbfe035eec217080d7aee37b"
+    },
+    {
+      "case": "post_bad_epoch_ABA",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "WrapEpoch",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 4,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "negative",
+      "expected": "AcceptedHasLinearization",
+      "invariants": [
+        "AcceptedHasLinearization"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 380,
+        "distinct": 244,
+        "queued": 62
+      },
+      "errors": [
+        "Invariant AcceptedHasLinearization is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-90df1bk4",
+        "-config",
+        "post_bad_epoch_ABA.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_bad_epoch_ABA.log",
+      "log_sha256": "70f9e3ad9a298b10975e3daaf0db93d076894648b8bfb04970adc59b1ec1d1c9"
+    },
+    {
+      "case": "post_witness_fast",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoFastWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoFastWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 68,
+        "distinct": 50,
+        "queued": 28
+      },
+      "errors": [
+        "Invariant NoFastWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-iqghxsv1",
+        "-config",
+        "post_witness_fast.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_fast.log",
+      "log_sha256": "b4c368c06e85b22206ad19201ac9af806599a1b9f2d766c57230c99fa5c8a607"
+    },
+    {
+      "case": "post_witness_recert",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "unrelated",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoRecertWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoRecertWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 185,
+        "distinct": 108,
+        "queued": 19
+      },
+      "errors": [
+        "Invariant NoRecertWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-zfuqarpb",
+        "-config",
+        "post_witness_recert.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_recert.log",
+      "log_sha256": "edffcae84e9214ad04d8a7f66ff6ce44f2664ff99b792eeba545a8193ea6ace6"
+    },
+    {
+      "case": "post_witness_missing_saved_recert",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 0,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoRecertWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoRecertWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 542,
+        "distinct": 370,
+        "queued": 177
+      },
+      "errors": [
+        "Invariant NoRecertWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-28r82jxo",
+        "-config",
+        "post_witness_missing_saved_recert.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_missing_saved_recert.log",
+      "log_sha256": "e9740fc8f33949f0f55e366ad21dd16a320358fb7ef6b6d19680a5deee6430a1"
+    },
+    {
+      "case": "post_witness_second_recert",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "unrelated",
+        "InitialWitness": 0,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoSecondRecertWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoSecondRecertWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 438,
+        "distinct": 256,
+        "queued": 18
+      },
+      "errors": [
+        "Invariant NoSecondRecertWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-19d5xza9",
+        "-config",
+        "post_witness_second_recert.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_second_recert.log",
+      "log_sha256": "a06135748d88f7375ed1fdfdd1d37a28a823a4c00134b2fa45db4156a2c30746"
+    },
+    {
+      "case": "post_witness_change_after_recert",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "revoke",
+        "InitialWitness": 0,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoLateChangeReturnWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoLateChangeReturnWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 199,
+        "distinct": 129,
+        "queued": 27
+      },
+      "errors": [
+        "Invariant NoLateChangeReturnWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-slbcejsr",
+        "-config",
+        "post_witness_change_after_recert.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_change_after_recert.log",
+      "log_sha256": "8da5a728206e805f663c0eb18ae21b20ad938e114f9919f3bdb9852fb4f92e4f"
+    },
+    {
+      "case": "post_witness_two_reads",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "mixed",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoTwoReadsWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoTwoReadsWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 612,
+        "distinct": 403,
+        "queued": 195
+      },
+      "errors": [
+        "Invariant NoTwoReadsWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-p1cyqa6m",
+        "-config",
+        "post_witness_two_reads.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_two_reads.log",
+      "log_sha256": "acfc9f37f02282f28ab99eb28fd831332b1627aa53181459b1089a6381c76177"
+    },
+    {
+      "case": "post_witness_revoked_reject",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "revoke",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoRevokedRejectWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoRevokedRejectWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 137,
+        "distinct": 89,
+        "queued": 28
+      },
+      "errors": [
+        "Invariant NoRevokedRejectWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-nebdcx56",
+        "-config",
+        "post_witness_revoked_reject.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_revoked_reject.log",
+      "log_sha256": "ed78a437b8f8905d40da595b42a2868e97b43156519b0c058acb7b32ea9ee36e"
+    },
+    {
+      "case": "post_witness_pending_reject",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoPendingRejectWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoPendingRejectWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 140,
+        "distinct": 93,
+        "queued": 32
+      },
+      "errors": [
+        "Invariant NoPendingRejectWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-_thlmjdb",
+        "-config",
+        "post_witness_pending_reject.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_pending_reject.log",
+      "log_sha256": "47d49e9e7a1c7f628cd938e3b707e921151f048ce333561f15481f728b17a035"
+    },
+    {
+      "case": "post_witness_version_reject",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoVersionRejectWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoVersionRejectWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 140,
+        "distinct": 93,
+        "queued": 32
+      },
+      "errors": [
+        "Invariant NoVersionRejectWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-hx8z63y5",
+        "-config",
+        "post_witness_version_reject.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_version_reject.log",
+      "log_sha256": "11241c7ef00dc998b7fad44fbd5b7f0c69502319adf2ca854091c3c89ba178e1"
+    },
+    {
+      "case": "post_witness_closed_gate_reject",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "unrelated",
+        "InitialWitness": 0,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoClosedGateRejectWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoClosedGateRejectWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 54,
+        "distinct": 35,
+        "queued": 9
+      },
+      "errors": [
+        "Invariant NoClosedGateRejectWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-18mqfnbc",
+        "-config",
+        "post_witness_closed_gate_reject.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_closed_gate_reject.log",
+      "log_sha256": "97c541f2f382ae229acedb15c18bb0ae80b708146b2b4f00b190e048d72ba3bf"
+    },
+    {
+      "case": "post_witness_error",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "revoke",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoErrorWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoErrorWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 258,
+        "distinct": 160,
+        "queued": 35
+      },
+      "errors": [
+        "Invariant NoErrorWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-wsqrl5ij",
+        "-config",
+        "post_witness_error.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_error.log",
+      "log_sha256": "6570043b492a4f1a5348627ad24303ac7275e38ceef130acfbef18153e437d08"
+    },
+    {
+      "case": "post_witness_fallback",
+      "module": "PostOnly",
+      "constants": {
+        "Fault": "None",
+        "Change": "commit",
+        "InitialWitness": 2,
+        "MaxEpoch": 10,
+        "Policy": "permissive",
+        "DecodeKind": "value"
+      },
+      "kind": "witness",
+      "expected": "NoFallbackWitness",
+      "invariants": [
+        "AcceptedHasLinearization",
+        "AcceptedValueCorrect",
+        "AcceptedAuthorityCorrect",
+        "NoEpochResurrection",
+        "NoFallbackWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 305,
+        "distinct": 195,
+        "queued": 53
+      },
+      "errors": [
+        "Invariant NoFallbackWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-kv23uye2",
+        "-config",
+        "post_witness_fallback.cfg",
+        "PostOnly.tla"
+      ],
+      "log": "post_witness_fallback.log",
+      "log_sha256": "2fe72a98bd3b25e8264c77b369292bf31808152db311ca07c2a1398905dfc7f6"
+    },
+    {
+      "case": "frame_safe_identity",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 103,
+        "distinct": 81,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-pss5filn",
+        "-config",
+        "frame_safe_identity.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_identity.log",
+      "log_sha256": "7aa2b91fbd1dfedcbf446bef801c5f40aead35427b527b33b1aa56fc539b50d6"
+    },
+    {
+      "case": "frame_safe_child",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "child",
+        "EncodedIdentity": 111
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 146,
+        "distinct": 111,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-9dxm8y5g",
+        "-config",
+        "frame_safe_child.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_child.log",
+      "log_sha256": "59cfe77a496eb17e9138314d85b8d2aa770ec513ed352cd62e3929df75e1af8c"
+    },
+    {
+      "case": "frame_safe_child_mismatched_encoding",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "child",
+        "EncodedIdentity": 999
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 132,
+        "distinct": 98,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-16w9837p",
+        "-config",
+        "frame_safe_child_mismatched_encoding.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_child_mismatched_encoding.log",
+      "log_sha256": "80667f6e1a342e3550b99f36cc67aa581a224da9e4131972714ff40a93e96df2"
+    },
+    {
+      "case": "frame_bad_child_identity_compare",
+      "module": "Frame",
+      "constants": {
+        "Fault": "SkipChildIdentity",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "child",
+        "EncodedIdentity": 999
+      },
+      "kind": "negative",
+      "expected": "ChildIdentityMatches",
+      "invariants": [
+        "ChildIdentityMatches"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 30,
+        "distinct": 24,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant ChildIdentityMatches is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-xs6awb_l",
+        "-config",
+        "frame_bad_child_identity_compare.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_bad_child_identity_compare.log",
+      "log_sha256": "eccf9e9b05d31cffc18c02459b019a6f6bbcd348a0e8ed41d190f971bb502a15"
+    },
+    {
+      "case": "frame_witness_child_identity_refusal",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "child",
+        "EncodedIdentity": 999
+      },
+      "kind": "witness",
+      "expected": "NoRefusalWitness",
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority",
+        "NoRefusalWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 11,
+        "distinct": 10,
+        "queued": 4
+      },
+      "errors": [
+        "Invariant NoRefusalWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-aeuetog6",
+        "-config",
+        "frame_witness_child_identity_refusal.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_witness_child_identity_refusal.log",
+      "log_sha256": "e854317cb1d4a8bfd2488389bd3b3fc33a6d61dc8376f429bca0eabfc66c9721"
+    },
+    {
+      "case": "frame_safe_foreign_guard",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "guard",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 48,
+        "distinct": 40,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-49iuu15s",
+        "-config",
+        "frame_safe_foreign_guard.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_foreign_guard.log",
+      "log_sha256": "fb225e5124efb85b55cab6abc872dff378eaa72b4ccdf15ff3c77cecb691ed68"
+    },
+    {
+      "case": "frame_bad_adopt_guard",
+      "module": "Frame",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Foreign": "guard",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "negative",
+      "expected": "FrameOwnerBound",
+      "invariants": [
+        "FrameOwnerBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant FrameOwnerBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-t9aroigc",
+        "-config",
+        "frame_bad_adopt_guard.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_bad_adopt_guard.log",
+      "log_sha256": "7dd91a7717f88d0c8036c0d293d7beb6829e4d31353f4e0ec4bbed4036d69bda"
+    },
+    {
+      "case": "frame_safe_foreign_source",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "source",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 48,
+        "distinct": 40,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-8t9xz94j",
+        "-config",
+        "frame_safe_foreign_source.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_foreign_source.log",
+      "log_sha256": "ad78e6c891a7e7bcffd5996a7fcdfb2acea54674ff80c70793e01b5e09ca2fa4"
+    },
+    {
+      "case": "frame_bad_adopt_source",
+      "module": "Frame",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Foreign": "source",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "negative",
+      "expected": "FrameOwnerBound",
+      "invariants": [
+        "FrameOwnerBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant FrameOwnerBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-z4pnxfqy",
+        "-config",
+        "frame_bad_adopt_source.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_bad_adopt_source.log",
+      "log_sha256": "d5d02be3eb673964110460cbec2b118ffaa59f36ec7fe9e682c45189829ced64"
+    },
+    {
+      "case": "frame_safe_foreign_nonce",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "nonce",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 48,
+        "distinct": 40,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-2c4v7h3k",
+        "-config",
+        "frame_safe_foreign_nonce.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_foreign_nonce.log",
+      "log_sha256": "bf19b08c71258be670a88603ee418f85e86590522e078ee272e3a0eec5215788"
+    },
+    {
+      "case": "frame_bad_adopt_nonce",
+      "module": "Frame",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Foreign": "nonce",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "negative",
+      "expected": "FrameOwnerBound",
+      "invariants": [
+        "FrameOwnerBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant FrameOwnerBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-cilcyxnw",
+        "-config",
+        "frame_bad_adopt_nonce.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_bad_adopt_nonce.log",
+      "log_sha256": "14fd816aa196dab1be276fb248e5bf9889b06d41df26804a11c773fe13d2411e"
+    },
+    {
+      "case": "frame_safe_foreign_raw",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "raw",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 48,
+        "distinct": 40,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-s6yjgktt",
+        "-config",
+        "frame_safe_foreign_raw.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_foreign_raw.log",
+      "log_sha256": "af9b8dfabf556aaf6e423ec8adefb410a4aecd97e8d3ff3db28ea310ca4d69fc"
+    },
+    {
+      "case": "frame_bad_adopt_raw",
+      "module": "Frame",
+      "constants": {
+        "Fault": "SkipAdoption",
+        "Foreign": "raw",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "negative",
+      "expected": "FrameOwnerBound",
+      "invariants": [
+        "FrameOwnerBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant FrameOwnerBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-r7kxhzec",
+        "-config",
+        "frame_bad_adopt_raw.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_bad_adopt_raw.log",
+      "log_sha256": "8c20a93a45b2825b44888c7d0e0907ad018e4cd50ac519ab358ce7ea06a0ad14"
+    },
+    {
+      "case": "frame_safe_boundary_host",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "host",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 103,
+        "distinct": 81,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-kb4echk8",
+        "-config",
+        "frame_safe_boundary_host.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_boundary_host.log",
+      "log_sha256": "2a7ba38e652ecc5a7b9ef884d521d1e38f762ba3c77bfd13103988620072fbbf"
+    },
+    {
+      "case": "frame_safe_boundary_poll",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 103,
+        "distinct": 81,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-z7zk5m0y",
+        "-config",
+        "frame_safe_boundary_poll.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_boundary_poll.log",
+      "log_sha256": "1d696005d1a7d95aa75342b3ae74658e50a3f3e24e0e0b10bc66937e2f2ec15d"
+    },
+    {
+      "case": "frame_safe_boundary_workspace",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "workspace",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 103,
+        "distinct": 81,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-lfalg69a",
+        "-config",
+        "frame_safe_boundary_workspace.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_boundary_workspace.log",
+      "log_sha256": "3522ed070a9b869c2bd8708c3cc3578778c717931097ab5ba031b5b70610b197"
+    },
+    {
+      "case": "frame_safe_boundary_terminal",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "terminal",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 103,
+        "distinct": 81,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-o5l0b_gc",
+        "-config",
+        "frame_safe_boundary_terminal.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_boundary_terminal.log",
+      "log_sha256": "bcb401fc376afc8170fdf928fd93305fb1b5469adf9b3ba901aeebbe15f46262"
+    },
+    {
+      "case": "frame_safe_boundary_abort",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "abort",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 103,
+        "distinct": 81,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-_vetw8zc",
+        "-config",
+        "frame_safe_boundary_abort.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_boundary_abort.log",
+      "log_sha256": "0bebdd653fb16217ec881e855d6c4f4dccf4aa55f94076e158e295bbe20c64b0"
+    },
+    {
+      "case": "frame_safe_boundary_source",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "source",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "safe",
+      "expected": null,
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 103,
+        "distinct": 81,
+        "queued": 0
+      },
+      "errors": [],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-xf2h6zx4",
+        "-config",
+        "frame_safe_boundary_source.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_safe_boundary_source.log",
+      "log_sha256": "e9f48f5dd2cdc4fd758dfb74584dfa7aca5cc2ef5e0e8387aa8c111436a81941"
+    },
+    {
+      "case": "frame_bad_keep_old_owner",
+      "module": "Frame",
+      "constants": {
+        "Fault": "KeepFrame",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "negative",
+      "expected": "FrameOwnerBound",
+      "invariants": [
+        "FrameOwnerBound"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 29,
+        "distinct": 24,
+        "queued": 7
+      },
+      "errors": [
+        "Invariant FrameOwnerBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-g8y4fh1i",
+        "-config",
+        "frame_bad_keep_old_owner.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_bad_keep_old_owner.log",
+      "log_sha256": "9b5738627f18f2e7402bc4b83cb9fd55f2e0b92cd85d979aa1031def521c1092"
+    },
+    {
+      "case": "frame_bad_old_generation",
+      "module": "Frame",
+      "constants": {
+        "Fault": "KeepFrame",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "negative",
+      "expected": "FrameLifetime",
+      "invariants": [
+        "FrameLifetime"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 39,
+        "distinct": 33,
+        "queued": 11
+      },
+      "errors": [
+        "Invariant FrameLifetime is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-0nvbulmm",
+        "-config",
+        "frame_bad_old_generation.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_bad_old_generation.log",
+      "log_sha256": "8764483feec6350923acb2b78beedd7f407371f0d67948cfbcf9f358bfc3e14d"
+    },
+    {
+      "case": "frame_bad_wrong_identity_after_reclaim",
+      "module": "Frame",
+      "constants": {
+        "Fault": "KeepFrame",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "negative",
+      "expected": "IdentityCorrect",
+      "invariants": [
+        "IdentityCorrect"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 39,
+        "distinct": 33,
+        "queued": 11
+      },
+      "errors": [
+        "Invariant IdentityCorrect is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-nn_l_a8v",
+        "-config",
+        "frame_bad_wrong_identity_after_reclaim.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_bad_wrong_identity_after_reclaim.log",
+      "log_sha256": "5f18c2b494d5147fa4e506cb5bfb6576ce318892179b974e361c1f172324ad80"
+    },
+    {
+      "case": "frame_bad_no_admission",
+      "module": "Frame",
+      "constants": {
+        "Fault": "SkipAdmission",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "negative",
+      "expected": "LiveAdmission",
+      "invariants": [
+        "LiveAdmission"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 20,
+        "distinct": 17,
+        "queued": 6
+      },
+      "errors": [
+        "Invariant LiveAdmission is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-ipbpz58a",
+        "-config",
+        "frame_bad_no_admission.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_bad_no_admission.log",
+      "log_sha256": "8a80399b33cd23a0fc3e35aaf3f13255a21fe7e82a4cf1ebb76bdece9fc4224f"
+    },
+    {
+      "case": "frame_bad_insertion_during_callback",
+      "module": "Frame",
+      "constants": {
+        "Fault": "InsertDuringMapped",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "child",
+        "EncodedIdentity": 111
+      },
+      "kind": "negative",
+      "expected": "ParentBorrowProtected",
+      "invariants": [
+        "ParentBorrowProtected"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 14,
+        "distinct": 13,
+        "queued": 6
+      },
+      "errors": [
+        "Invariant ParentBorrowProtected is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-hahr5kl3",
+        "-config",
+        "frame_bad_insertion_during_callback.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_bad_insertion_during_callback.log",
+      "log_sha256": "828f92e9edc37fd99fd501d0d709e0158672d42c2b739046aaa3b4542463e115"
+    },
+    {
+      "case": "frame_witness_identity",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "witness",
+      "expected": "NoWarmWitness",
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority",
+        "NoWarmWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 12,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant NoWarmWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-qi78rx9b",
+        "-config",
+        "frame_witness_identity.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_witness_identity.log",
+      "log_sha256": "c63b77dca8a67bd90c4a7cdd9f3a178ffa3cd662579e9b354d50bc7e765fcde4"
+    },
+    {
+      "case": "frame_witness_child_without_payload_permission",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "child",
+        "EncodedIdentity": 111
+      },
+      "kind": "witness",
+      "expected": "NoChildWitness",
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority",
+        "NoChildWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 30,
+        "distinct": 24,
+        "queued": 5
+      },
+      "errors": [
+        "Invariant NoChildWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-gq37sr55",
+        "-config",
+        "frame_witness_child_without_payload_permission.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_witness_child_without_payload_permission.log",
+      "log_sha256": "ffcbd440717827f0eb4d8fbe033c60cd9e5810e7e3958a89c59708239ae51fd9"
+    },
+    {
+      "case": "frame_witness_reclaim_resume",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "witness",
+      "expected": "NoReclaimResumeWitness",
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority",
+        "NoReclaimResumeWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 65,
+        "distinct": 53,
+        "queued": 11
+      },
+      "errors": [
+        "Invariant NoReclaimResumeWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-exg3t18c",
+        "-config",
+        "frame_witness_reclaim_resume.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_witness_reclaim_resume.log",
+      "log_sha256": "4a33cbd00c50fed71afc243b69d601883ecdc1b3d062945c22d7de8af5a710a8"
+    },
+    {
+      "case": "frame_witness_foreign_refusal",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "source",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "witness",
+      "expected": "NoRefusalWitness",
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority",
+        "NoRefusalWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 2,
+        "distinct": 2,
+        "queued": 0
+      },
+      "errors": [
+        "Invariant NoRefusalWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-gqmlr_bt",
+        "-config",
+        "frame_witness_foreign_refusal.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_witness_foreign_refusal.log",
+      "log_sha256": "4acfe8825df465fcf0eaaded0fcf33faad8f6b3d661a98efeb3c1597542c625a"
+    },
+    {
+      "case": "frame_witness_two_identities",
+      "module": "Frame",
+      "constants": {
+        "Fault": "None",
+        "Foreign": "none",
+        "Boundary": "poll",
+        "Operation": "identity",
+        "EncodedIdentity": 111
+      },
+      "kind": "witness",
+      "expected": "NoTwiceWitness",
+      "invariants": [
+        "ChildIdentityMatches",
+        "IdentityCorrect",
+        "FrameOwnerBound",
+        "FrameLifetime",
+        "LiveAdmission",
+        "ParentBorrowProtected",
+        "NoInventedPayloadAuthority",
+        "NoTwiceWitness"
+      ],
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 35,
+        "distinct": 29,
+        "queued": 9
+      },
+      "errors": [
+        "Invariant NoTwiceWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx1g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-offset-hoisted-comparison-20261113/post-only-model/evidence/tlc-c2v7bwm9",
+        "-config",
+        "frame_witness_two_identities.cfg",
+        "Frame.tla"
+      ],
+      "log": "frame_witness_two_identities.log",
+      "log_sha256": "b82e4b4393221cccf34af763178b859b00dadaf22594121e61686f738a02e584"
+    }
+  ]
+}
