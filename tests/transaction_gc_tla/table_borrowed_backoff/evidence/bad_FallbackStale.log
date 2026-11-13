@@ -1,0 +1,157 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 24 and seed -729507057907872981 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2067255] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/table-borrowed-reader-2026-11-12/tests/transaction_gc_tla/table_borrowed_backoff/Backoff.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Backoff
+Starting... (2026-11-13 00:25:44)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 00:25:44.
+Error: Invariant CorrectResults is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ tx |-> 1,
+  generation |-> 0,
+  epoch |-> 2,
+  value |-> 1,
+  backoff |-> <<FALSE, FALSE>>,
+  failed |-> {},
+  terminal |-> FALSE,
+  terminalSeen |-> FALSE,
+  enabled |-> TRUE,
+  boundaries |-> 0,
+  switches |-> 0,
+  status |-> "stable",
+  changed |-> FALSE,
+  repaired |-> FALSE,
+  permission |-> TRUE,
+  phase |-> "idle",
+  cache |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  candidate |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  guard |-> FALSE,
+  results |-> 0,
+  correct |-> TRUE,
+  eligibleRead |-> TRUE,
+  contextRead |-> TRUE,
+  fallbackRead |-> FALSE,
+  fallbackError |-> FALSE,
+  warmRead |-> FALSE,
+  newTxRead |-> FALSE,
+  returnedRead |-> FALSE,
+  failedAt |-> {},
+  boundaryRead |-> FALSE ]
+
+State 2: <Start line 26, col 10 to line 32, col 45 of module Backoff>
+s = [ tx |-> 1,
+  generation |-> 0,
+  epoch |-> 2,
+  value |-> 1,
+  backoff |-> <<FALSE, FALSE>>,
+  failed |-> {},
+  terminal |-> FALSE,
+  terminalSeen |-> FALSE,
+  enabled |-> TRUE,
+  boundaries |-> 0,
+  switches |-> 0,
+  status |-> "stable",
+  changed |-> FALSE,
+  repaired |-> FALSE,
+  permission |-> TRUE,
+  phase |-> "capture",
+  cache |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  candidate |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  guard |-> TRUE,
+  results |-> 0,
+  correct |-> TRUE,
+  eligibleRead |-> TRUE,
+  contextRead |-> TRUE,
+  fallbackRead |-> FALSE,
+  fallbackError |-> FALSE,
+  warmRead |-> FALSE,
+  newTxRead |-> FALSE,
+  returnedRead |-> FALSE,
+  failedAt |-> {},
+  boundaryRead |-> FALSE ]
+
+State 3: <Terminal line 106, col 13 to line 109, col 66 of module Backoff>
+s = [ tx |-> 1,
+  generation |-> 0,
+  epoch |-> 2,
+  value |-> 1,
+  backoff |-> <<FALSE, FALSE>>,
+  failed |-> {},
+  terminal |-> TRUE,
+  terminalSeen |-> TRUE,
+  enabled |-> TRUE,
+  boundaries |-> 0,
+  switches |-> 0,
+  status |-> "stable",
+  changed |-> FALSE,
+  repaired |-> FALSE,
+  permission |-> TRUE,
+  phase |-> "fallback",
+  cache |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  candidate |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  guard |-> FALSE,
+  results |-> 0,
+  correct |-> TRUE,
+  eligibleRead |-> TRUE,
+  contextRead |-> TRUE,
+  fallbackRead |-> FALSE,
+  fallbackError |-> FALSE,
+  warmRead |-> FALSE,
+  newTxRead |-> FALSE,
+  returnedRead |-> FALSE,
+  failedAt |-> {},
+  boundaryRead |-> FALSE ]
+
+State 4: <Fallback line 72, col 13 to line 78, col 68 of module Backoff>
+s = [ tx |-> 1,
+  generation |-> 0,
+  epoch |-> 2,
+  value |-> 1,
+  backoff |-> <<FALSE, FALSE>>,
+  failed |-> {},
+  terminal |-> TRUE,
+  terminalSeen |-> TRUE,
+  enabled |-> TRUE,
+  boundaries |-> 0,
+  switches |-> 0,
+  status |-> "stable",
+  changed |-> FALSE,
+  repaired |-> FALSE,
+  permission |-> TRUE,
+  phase |-> "idle",
+  cache |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  candidate |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  guard |-> FALSE,
+  results |-> 1,
+  correct |-> FALSE,
+  eligibleRead |-> TRUE,
+  contextRead |-> TRUE,
+  fallbackRead |-> FALSE,
+  fallbackError |-> FALSE,
+  warmRead |-> FALSE,
+  newTxRead |-> FALSE,
+  returnedRead |-> FALSE,
+  failedAt |-> {},
+  boundaryRead |-> FALSE ]
+
+32 states generated, 23 distinct states found, 13 states left on queue.
+The depth of the complete state graph search is 4.
+The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 5 and the 95th percentile is 5).
+Finished in 00s at (2026-11-13 00:25:44)

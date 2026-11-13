@@ -1,0 +1,913 @@
+{
+  "passed": true,
+  "sources_unchanged": true,
+  "source_sha256": {
+    "check.py": "f721795a118e2179e8d49c145675dade18e947ba0dedb4d48bab5221272e6cc0",
+    "Backoff.tla": "b4713148cc9c89d35ad72c3e6d04ff24227c3c79f3a00fbc99832dda8fee7958",
+    "bad_ClearTerminal.cfg": "bfea3dc5ccd54ec4bdd63c2265f4ab205fadf0c1d730ed7f5e77132de76cddf7",
+    "bad_FallbackStale.cfg": "5853416217836852479a2d26553078eebf24cb9cd0ba7658aedb4d4b580c0e63",
+    "bad_GlobalBackoff.cfg": "f7d07ac8122d7e0ab727d7c8710da34a4c8d2c026dbe2a4743f3964e8c76761b",
+    "bad_IgnoreDisabled.cfg": "55922b30b012c2e4ace28876b673a49a899029c767480463d2d2eccd39943068",
+    "bad_LateEligibility.cfg": "80c8b1cb40cc79c38d089609229fc209fa0e3070f21088010c57cde7b2653007",
+    "bad_ResetBoundary.cfg": "91e095b7daf4e9a01d19de58337a318f0bbcd3c2b91174b06da8972a4acecadd",
+    "bad_ResetSwitch.cfg": "3c4a06aca2f17da12985575a981d4e79cbfca63de9ce6ae00171174ada4ad5b5",
+    "bad_RestoreBoundary.cfg": "389b6aa6314c7f1b86a70838e3123896c231c56a1b9fe778a05dd2bbc616c92f",
+    "bad_RestoreSwitch.cfg": "aad385e8c75a29cfa872065606ba6c04dad9302e42f55cbed19f6d7114c3800b",
+    "bad_ReturnRejected.cfg": "df67f8741461e67d1f1c725597f6a8ce00aec21ddc5add566f25a1095b4fad08",
+    "safe_commit.cfg": "0da88c37d8b4a3917978a8b8a4d77d7f364494cc70bd9f87ac35325d86c2f890",
+    "safe_odd.cfg": "047eb4fd77d5756235d2a6962f46697fbde0ab4e1c9e02e3481e3ce5554daf37",
+    "safe_pending.cfg": "291522285e7b7584b59c5119eb7a34ecc0b66ab0a5ab2bb85f994242ff7a8bad",
+    "safe_policy_reject.cfg": "06c4b4bf46c30765b5a7fcdcfc727e4a57fe2862da5b2270f72612685ebb2091",
+    "safe_revoke.cfg": "e6e2c7a4f7228991358873a41f84ee7cc6dc79a2bcf19500d09a48828846b4c2",
+    "safe_unrelated.cfg": "e86f93beb230cbf0ab90caef9d582c82ffae148abd34e7b1a794521142910e18",
+    "safe_zero.cfg": "a6d14332f96a3b1eff79a838ec19f0f8b1e51b1fb66c633f5a17429491524044",
+    "witness_boundary_read.cfg": "c66a136aa7772f1dde54c5aa34b55fc23ed6c57ed673bac1fd17032d49ca42a6",
+    "witness_capture.cfg": "5e970078a423403043c98e24e3d53a741cb01f82ed1b933e67b92961a58e9b05",
+    "witness_cold_post.cfg": "352c0683f7ef4a7dc82b3329047a49d03ddf840aa7723f8e0c800164c16a2b7c",
+    "witness_cold_pre.cfg": "59a8641dbef410a4401852f1d57c86be8e72035c67b7de8385ad7840a3c4551a",
+    "witness_fallback.cfg": "2c00dc74b34b3b109182cbccfdd291941e1cfe1fabb59b2dfd1c99ad3d0fe45b",
+    "witness_fallback_error.cfg": "2e5bd9f39f915c6c6890d9372b1b8562cccf734f7fa2c0caaf5f5fab0f6bef01",
+    "witness_new_transaction.cfg": "db2d8270064819a12ec8fd56ae3b99fb6be2c0c19e17a37ec6d18cfd48f07c17",
+    "witness_pin.cfg": "95738dd720d43ffc5dc56a4d03dd3ec1c5612d82cb7e1ca318ea576ea3004e9a",
+    "witness_policy_error.cfg": "5c808fc19c52e16914ed99b6d3ecaf4de66c80c3a4a4b949f20deecb8b7265ac",
+    "witness_refresh.cfg": "2093a5be38ffc59fbde13655111839501129e249d94aa5113dc5d60748a4983f",
+    "witness_returned_transaction.cfg": "83b709c2046bf83a1a86479621ba54c74e98df3444a9827b1f49c9d332e7887d",
+    "witness_warm.cfg": "15c2697beeecf95dbdf0d62d3c699b44121af13963c596edb864a68324a5dc98",
+    "witness_warm_post.cfg": "6f4547ffdd4229c09473d7782fe9d82d6c013a45f14c7da4555c035da69b231d",
+    "witness_warm_pre.cfg": "5b59b3deb23b7777e60e5503c7062b812c921e212e0ea7596e72b4c2c6529ae9"
+  },
+  "base_commit": "b6f31214376ba6b2b15e6abf98680cd76aee2890",
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "results": [
+    {
+      "case": "safe_commit",
+      "module": "Backoff",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 2041,
+        "distinct": 1069,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-h2jpfr3p",
+        "-config",
+        "safe_commit.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "65736d93771b237ac5c747bd3a308f74dccad09b7c77c294323dc9a68d1cbc64"
+    },
+    {
+      "case": "safe_unrelated",
+      "module": "Backoff",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 2041,
+        "distinct": 1069,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-rnx6ey9j",
+        "-config",
+        "safe_unrelated.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "a38484043e1e993cd799e4da41cc5ebb0be4657f028f521a5bd302ab9bebd606"
+    },
+    {
+      "case": "safe_pending",
+      "module": "Backoff",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 5746,
+        "distinct": 2813,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-k2la2zld",
+        "-config",
+        "safe_pending.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "3cd7b750c225fc4d3ea18719d3f911e4d0fdde4987e9ff26034ff90fa7b1525d"
+    },
+    {
+      "case": "safe_odd",
+      "module": "Backoff",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 5746,
+        "distinct": 2813,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-efj__olh",
+        "-config",
+        "safe_odd.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "8ade7356b8a652a62172ce9eb7bc68c1b44c5db826ca20f93b533330696f36ef"
+    },
+    {
+      "case": "safe_zero",
+      "module": "Backoff",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 1859,
+        "distinct": 972,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-gp81e1iy",
+        "-config",
+        "safe_zero.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "45d442b2e71d8d7f690f13c75c961f6ab9c0cbafb47c9fa628b50c8890cc0c2a"
+    },
+    {
+      "case": "safe_revoke",
+      "module": "Backoff",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 1859,
+        "distinct": 972,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-gm31lnw9",
+        "-config",
+        "safe_revoke.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "4b29c2293f6d363c8216f96368d3a73f07f435effe88500209fa6ccb8a1fb4f9"
+    },
+    {
+      "case": "safe_policy_reject",
+      "module": "Backoff",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 1955,
+        "distinct": 1001,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-6jsgd6ba",
+        "-config",
+        "safe_policy_reject.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "0ac08baf659539d4dff14a2b297e42ace986802e7dfeffba9a385252df25d17a"
+    },
+    {
+      "case": "bad_ReturnRejected",
+      "module": "Backoff",
+      "expected": "CorrectResults",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 262,
+        "distinct": 151,
+        "queued": 48
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-b_sgnnz2",
+        "-config",
+        "bad_ReturnRejected.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "d25be650bcfd848eba70842726081566604a5500d8e9e5194e89912c24c0b284"
+    },
+    {
+      "case": "bad_FallbackStale",
+      "module": "Backoff",
+      "expected": "CorrectResults",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 32,
+        "distinct": 23,
+        "queued": 13
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-5d9z2ns4",
+        "-config",
+        "bad_FallbackStale.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "ba511ff32f953aea4b8cc745cb6e94d1e6bc59ddc3c1425c73503ac5a1557991"
+    },
+    {
+      "case": "bad_IgnoreDisabled",
+      "module": "Backoff",
+      "expected": "DisabledCannotRead",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 1047,
+        "distinct": 629,
+        "queued": 159
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-cryw29pk",
+        "-config",
+        "bad_IgnoreDisabled.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "5e410407a751f59b6be0a07fb22496a4c488c85bfa0ebfeae910c8860a0afe62"
+    },
+    {
+      "case": "bad_ResetBoundary",
+      "module": "Backoff",
+      "expected": "StickyBackoff",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 187,
+        "distinct": 107,
+        "queued": 37
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-c6huo794",
+        "-config",
+        "bad_ResetBoundary.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "7e58fe8b1a8de74e8c4153fe035ee85dd739d8f15a9b56681560c0c6a3eca06f"
+    },
+    {
+      "case": "bad_ResetSwitch",
+      "module": "Backoff",
+      "expected": "StickyBackoff",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 278,
+        "distinct": 164,
+        "queued": 55
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-o3uu_8rs",
+        "-config",
+        "bad_ResetSwitch.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "277cd4944406a0b5e1237475e1a22a2760c10fda5dde0c3fad43b0393fdb5770"
+    },
+    {
+      "case": "bad_GlobalBackoff",
+      "module": "Backoff",
+      "expected": "NoBackoffLeak",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 188,
+        "distinct": 108,
+        "queued": 38
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-iex333wk",
+        "-config",
+        "bad_GlobalBackoff.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "dad9960eee6f564eab020c6f99b4106fd416c1a645f385863e13117470851357"
+    },
+    {
+      "case": "bad_RestoreBoundary",
+      "module": "Backoff",
+      "expected": "FreshContext",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 726,
+        "distinct": 417,
+        "queued": 114
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-oxn4qs85",
+        "-config",
+        "bad_RestoreBoundary.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "5cd063a615aa1d452133fcdb2fa20fd4bd6cc7e97cffad62ced4dc53c3de9fad"
+    },
+    {
+      "case": "bad_RestoreSwitch",
+      "module": "Backoff",
+      "expected": "FreshContext",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 736,
+        "distinct": 423,
+        "queued": 117
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-vw341jkp",
+        "-config",
+        "bad_RestoreSwitch.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "346e69a2fd10ed0fc219583bd6f7f43f7e1a627796bf8556fa133f5999353dbc"
+    },
+    {
+      "case": "bad_ClearTerminal",
+      "module": "Backoff",
+      "expected": "TerminalPreserved",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 25,
+        "distinct": 19,
+        "queued": 12
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-ve4ntlu1",
+        "-config",
+        "bad_ClearTerminal.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "9bb2e634c54d78594539cb26cef0ee48994dbce8c1d863fdbedded71cc657521"
+    },
+    {
+      "case": "bad_LateEligibility",
+      "module": "Backoff",
+      "expected": "EarlyBypass",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 186,
+        "distinct": 106,
+        "queued": 36
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-5150h78r",
+        "-config",
+        "bad_LateEligibility.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "6f87f1c7c9d64054799936a6db457f7362179b4162b87beb78ca62c49a3d3a1d"
+    },
+    {
+      "case": "witness_warm",
+      "module": "Backoff",
+      "expected": "NoWarmWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 506,
+        "distinct": 293,
+        "queued": 83
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-n1fo5d8w",
+        "-config",
+        "witness_warm.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "a895d0808392ae1a0935c56da26224cd6808d6436a0cb4b93e8ae8f562fb1525"
+    },
+    {
+      "case": "witness_fallback",
+      "module": "Backoff",
+      "expected": "NoFallbackWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 122,
+        "distinct": 69,
+        "queued": 27
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-fm1mktwr",
+        "-config",
+        "witness_fallback.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "d302373e30af87d8c8101504eb9351383dfb68ddded18fdfa08053db19cab946"
+    },
+    {
+      "case": "witness_fallback_error",
+      "module": "Backoff",
+      "expected": "NoFallbackErrorWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 70,
+        "distinct": 42,
+        "queued": 20
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-t3qzph_4",
+        "-config",
+        "witness_fallback_error.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "c31b8e9737ef35434b6808b043cfa0300f83268100d1806c6746f8d509540564"
+    },
+    {
+      "case": "witness_policy_error",
+      "module": "Backoff",
+      "expected": "NoFallbackErrorWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 122,
+        "distinct": 69,
+        "queued": 27
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-1eyfgnjn",
+        "-config",
+        "witness_policy_error.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "7aa8fa7ef6a6dc6916479d77af1feabc6286c23480d321576663429135170201"
+    },
+    {
+      "case": "witness_new_transaction",
+      "module": "Backoff",
+      "expected": "NoNewTxWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 1288,
+        "distinct": 708,
+        "queued": 126
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-egw7jl97",
+        "-config",
+        "witness_new_transaction.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "b7a9cee7ac0ee1d5d0100abfeae02f0f99dc23f6cf073831388a7e729fc466be"
+    },
+    {
+      "case": "witness_returned_transaction",
+      "module": "Backoff",
+      "expected": "NoReturnedTxWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 177,
+        "distinct": 100,
+        "queued": 34
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-rmntjyvt",
+        "-config",
+        "witness_returned_transaction.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "aa84abddad647b86d6a833f02d0a8464d0037dba167b3ec27d9f250d9da654bc"
+    },
+    {
+      "case": "witness_boundary_read",
+      "module": "Backoff",
+      "expected": "NoBoundaryReadWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 317,
+        "distinct": 183,
+        "queued": 54
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-vxih_dgc",
+        "-config",
+        "witness_boundary_read.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "a4ced19d97ef210cf45e3fa2ab00b0303c840665dfce4ab0024a62693ac9003e"
+    },
+    {
+      "case": "witness_capture",
+      "module": "Backoff",
+      "expected": "NoCaptureFailureWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 31,
+        "distinct": 22,
+        "queued": 13
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-7ylrc_et",
+        "-config",
+        "witness_capture.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "a7425838e3c5184b507fb594928de56be7c6c366fdf919df2212e0d878f03243"
+    },
+    {
+      "case": "witness_refresh",
+      "module": "Backoff",
+      "expected": "NoRefreshFailureWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 68,
+        "distinct": 41,
+        "queued": 20
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-1xqm035o",
+        "-config",
+        "witness_refresh.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "3e7e43074bff260592e921cecb75fbd8f1d8403dcc6be18c352be76ec8cd9799"
+    },
+    {
+      "case": "witness_pin",
+      "module": "Backoff",
+      "expected": "NoPinFailureWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 120,
+        "distinct": 68,
+        "queued": 27
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-xi05mpwr",
+        "-config",
+        "witness_pin.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "b89b57db635c7250ee44246448d683d22aba5ac2c399777b5755b1d65ccf728d"
+    },
+    {
+      "case": "witness_cold_pre",
+      "module": "Backoff",
+      "expected": "NoColdPreFailureWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 182,
+        "distinct": 103,
+        "queued": 35
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-60f9au_y",
+        "-config",
+        "witness_cold_pre.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "fcc06e72e2165fc15f4f9de773da97db08943081e2b36b6fa5bae668cc059299"
+    },
+    {
+      "case": "witness_warm_pre",
+      "module": "Backoff",
+      "expected": "NoWarmPreFailureWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 509,
+        "distinct": 295,
+        "queued": 84
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-3kjfhs8c",
+        "-config",
+        "witness_warm_pre.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "9ace4f2ce6900da5dfb5483d50f549fabd6b6a7153a1b4b89196dfe51556fefa"
+    },
+    {
+      "case": "witness_cold_post",
+      "module": "Backoff",
+      "expected": "NoColdPostFailureWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 262,
+        "distinct": 151,
+        "queued": 48
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-myfl0ndz",
+        "-config",
+        "witness_cold_post.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "e13e0d24561dd1a59c462bb5178ef96e4651e52a2935e722809706b053aa208d"
+    },
+    {
+      "case": "witness_warm_post",
+      "module": "Backoff",
+      "expected": "NoWarmPostFailureWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 705,
+        "distinct": 402,
+        "queued": 107
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/table-backoff-tlc-xhyr2feu",
+        "-config",
+        "witness_warm_post.cfg",
+        "Backoff.tla"
+      ],
+      "log_sha256": "05f1c93d0115fe4381a91220d9540c2d7d8194b5168325944009a88c033bc1bc"
+    }
+  ],
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n"
+}

@@ -1,0 +1,293 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 33 and seed 7751618773064370103 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2068252] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/table-borrowed-reader-2026-11-12/tests/transaction_gc_tla/table_borrowed_backoff/Backoff.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Backoff
+Starting... (2026-11-13 00:25:52)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 00:25:52.
+Error: Invariant NoBoundaryReadWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ tx |-> 1,
+  generation |-> 0,
+  epoch |-> 2,
+  value |-> 1,
+  backoff |-> <<FALSE, FALSE>>,
+  failed |-> {},
+  terminal |-> FALSE,
+  terminalSeen |-> FALSE,
+  enabled |-> TRUE,
+  boundaries |-> 0,
+  switches |-> 0,
+  status |-> "stable",
+  changed |-> FALSE,
+  repaired |-> FALSE,
+  permission |-> TRUE,
+  phase |-> "idle",
+  cache |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  candidate |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  guard |-> FALSE,
+  results |-> 0,
+  correct |-> TRUE,
+  eligibleRead |-> TRUE,
+  contextRead |-> TRUE,
+  fallbackRead |-> FALSE,
+  fallbackError |-> FALSE,
+  warmRead |-> FALSE,
+  newTxRead |-> FALSE,
+  returnedRead |-> FALSE,
+  failedAt |-> {},
+  boundaryRead |-> FALSE ]
+
+State 2: <CrossBoundary line 91, col 18 to line 96, col 71 of module Backoff>
+s = [ tx |-> 1,
+  generation |-> 1,
+  epoch |-> 2,
+  value |-> 1,
+  backoff |-> <<FALSE, FALSE>>,
+  failed |-> {},
+  terminal |-> FALSE,
+  terminalSeen |-> FALSE,
+  enabled |-> TRUE,
+  boundaries |-> 1,
+  switches |-> 0,
+  status |-> "stable",
+  changed |-> FALSE,
+  repaired |-> FALSE,
+  permission |-> TRUE,
+  phase |-> "idle",
+  cache |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  candidate |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  guard |-> FALSE,
+  results |-> 0,
+  correct |-> TRUE,
+  eligibleRead |-> TRUE,
+  contextRead |-> TRUE,
+  fallbackRead |-> FALSE,
+  fallbackError |-> FALSE,
+  warmRead |-> FALSE,
+  newTxRead |-> FALSE,
+  returnedRead |-> FALSE,
+  failedAt |-> {},
+  boundaryRead |-> FALSE ]
+
+State 3: <Start line 26, col 10 to line 32, col 45 of module Backoff>
+s = [ tx |-> 1,
+  generation |-> 1,
+  epoch |-> 2,
+  value |-> 1,
+  backoff |-> <<FALSE, FALSE>>,
+  failed |-> {},
+  terminal |-> FALSE,
+  terminalSeen |-> FALSE,
+  enabled |-> TRUE,
+  boundaries |-> 1,
+  switches |-> 0,
+  status |-> "stable",
+  changed |-> FALSE,
+  repaired |-> FALSE,
+  permission |-> TRUE,
+  phase |-> "capture",
+  cache |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  candidate |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  guard |-> TRUE,
+  results |-> 0,
+  correct |-> TRUE,
+  eligibleRead |-> TRUE,
+  contextRead |-> TRUE,
+  fallbackRead |-> FALSE,
+  fallbackError |-> FALSE,
+  warmRead |-> FALSE,
+  newTxRead |-> FALSE,
+  returnedRead |-> FALSE,
+  failedAt |-> {},
+  boundaryRead |-> FALSE ]
+
+State 4: <Capture line 34, col 12 to line 37, col 30 of module Backoff>
+s = [ tx |-> 1,
+  generation |-> 1,
+  epoch |-> 2,
+  value |-> 1,
+  backoff |-> <<FALSE, FALSE>>,
+  failed |-> {},
+  terminal |-> FALSE,
+  terminalSeen |-> FALSE,
+  enabled |-> TRUE,
+  boundaries |-> 1,
+  switches |-> 0,
+  status |-> "stable",
+  changed |-> FALSE,
+  repaired |-> FALSE,
+  permission |-> TRUE,
+  phase |-> "refresh",
+  cache |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  candidate |->
+      [valid |-> TRUE, tx |-> 1, generation |-> 1, epoch |-> 2, value |-> 0],
+  guard |-> TRUE,
+  results |-> 0,
+  correct |-> TRUE,
+  eligibleRead |-> TRUE,
+  contextRead |-> TRUE,
+  fallbackRead |-> FALSE,
+  fallbackError |-> FALSE,
+  warmRead |-> FALSE,
+  newTxRead |-> FALSE,
+  returnedRead |-> FALSE,
+  failedAt |-> {},
+  boundaryRead |-> FALSE ]
+
+State 5: <Refresh line 38, col 12 to line 39, col 67 of module Backoff>
+s = [ tx |-> 1,
+  generation |-> 1,
+  epoch |-> 2,
+  value |-> 1,
+  backoff |-> <<FALSE, FALSE>>,
+  failed |-> {},
+  terminal |-> FALSE,
+  terminalSeen |-> FALSE,
+  enabled |-> TRUE,
+  boundaries |-> 1,
+  switches |-> 0,
+  status |-> "stable",
+  changed |-> FALSE,
+  repaired |-> FALSE,
+  permission |-> TRUE,
+  phase |-> "pin",
+  cache |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  candidate |->
+      [valid |-> TRUE, tx |-> 1, generation |-> 1, epoch |-> 2, value |-> 1],
+  guard |-> TRUE,
+  results |-> 0,
+  correct |-> TRUE,
+  eligibleRead |-> TRUE,
+  contextRead |-> TRUE,
+  fallbackRead |-> FALSE,
+  fallbackError |-> FALSE,
+  warmRead |-> FALSE,
+  newTxRead |-> FALSE,
+  returnedRead |-> FALSE,
+  failedAt |-> {},
+  boundaryRead |-> FALSE ]
+
+State 6: <Pin line 40, col 8 to line 41, col 42 of module Backoff>
+s = [ tx |-> 1,
+  generation |-> 1,
+  epoch |-> 2,
+  value |-> 1,
+  backoff |-> <<FALSE, FALSE>>,
+  failed |-> {},
+  terminal |-> FALSE,
+  terminalSeen |-> FALSE,
+  enabled |-> TRUE,
+  boundaries |-> 1,
+  switches |-> 0,
+  status |-> "stable",
+  changed |-> FALSE,
+  repaired |-> FALSE,
+  permission |-> TRUE,
+  phase |-> "coldPre",
+  cache |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  candidate |->
+      [valid |-> TRUE, tx |-> 1, generation |-> 1, epoch |-> 2, value |-> 1],
+  guard |-> TRUE,
+  results |-> 0,
+  correct |-> TRUE,
+  eligibleRead |-> TRUE,
+  contextRead |-> TRUE,
+  fallbackRead |-> FALSE,
+  fallbackError |-> FALSE,
+  warmRead |-> FALSE,
+  newTxRead |-> FALSE,
+  returnedRead |-> FALSE,
+  failedAt |-> {},
+  boundaryRead |-> FALSE ]
+
+State 7: <Pre line 42, col 8 to line 44, col 87 of module Backoff>
+s = [ tx |-> 1,
+  generation |-> 1,
+  epoch |-> 2,
+  value |-> 1,
+  backoff |-> <<FALSE, FALSE>>,
+  failed |-> {},
+  terminal |-> FALSE,
+  terminalSeen |-> FALSE,
+  enabled |-> TRUE,
+  boundaries |-> 1,
+  switches |-> 0,
+  status |-> "stable",
+  changed |-> FALSE,
+  repaired |-> FALSE,
+  permission |-> TRUE,
+  phase |-> "coldPost",
+  cache |->
+      [valid |-> FALSE, tx |-> 0, generation |-> 0, epoch |-> 0, value |-> 0],
+  candidate |->
+      [valid |-> TRUE, tx |-> 1, generation |-> 1, epoch |-> 2, value |-> 1],
+  guard |-> TRUE,
+  results |-> 0,
+  correct |-> TRUE,
+  eligibleRead |-> TRUE,
+  contextRead |-> TRUE,
+  fallbackRead |-> FALSE,
+  fallbackError |-> FALSE,
+  warmRead |-> FALSE,
+  newTxRead |-> FALSE,
+  returnedRead |-> FALSE,
+  failedAt |-> {},
+  boundaryRead |-> FALSE ]
+
+State 8: <Accept line 59, col 11 to line 68, col 47 of module Backoff>
+s = [ tx |-> 1,
+  generation |-> 1,
+  epoch |-> 2,
+  value |-> 1,
+  backoff |-> <<FALSE, FALSE>>,
+  failed |-> {},
+  terminal |-> FALSE,
+  terminalSeen |-> FALSE,
+  enabled |-> TRUE,
+  boundaries |-> 1,
+  switches |-> 0,
+  status |-> "stable",
+  changed |-> FALSE,
+  repaired |-> FALSE,
+  permission |-> TRUE,
+  phase |-> "idle",
+  cache |->
+      [valid |-> TRUE, tx |-> 1, generation |-> 1, epoch |-> 2, value |-> 1],
+  candidate |->
+      [valid |-> TRUE, tx |-> 1, generation |-> 1, epoch |-> 2, value |-> 1],
+  guard |-> TRUE,
+  results |-> 1,
+  correct |-> TRUE,
+  eligibleRead |-> TRUE,
+  contextRead |-> TRUE,
+  fallbackRead |-> FALSE,
+  fallbackError |-> FALSE,
+  warmRead |-> FALSE,
+  newTxRead |-> FALSE,
+  returnedRead |-> FALSE,
+  failedAt |-> {},
+  boundaryRead |-> TRUE ]
+
+317 states generated, 183 distinct states found, 54 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 5 and the 95th percentile is 3).
+Finished in 00s at (2026-11-13 00:25:52)
