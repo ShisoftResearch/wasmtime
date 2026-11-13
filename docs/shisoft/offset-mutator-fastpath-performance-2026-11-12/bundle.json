@@ -1,0 +1,81 @@
+{
+  "files": {
+    "REPORT.md": {
+      "bytes": 55040,
+      "sha256": "64832d16ad2e357c135011873f29ac6fce2de333284939c57481f0bf4eefdb40"
+    },
+    "REVIEW.md": {
+      "bytes": 1683,
+      "sha256": "09025e5e258d3b249a16bf66790e3fd7817903a199a4f14fc0752672f38659f1"
+    },
+    "SUMMARY.md": {
+      "bytes": 8722,
+      "sha256": "5841758dc1610d3757a38d3466ff0cdbd77307e5392a8b8987945c963f02531e"
+    },
+    "comparison.png": {
+      "bytes": 235763,
+      "sha256": "7c945ac4c67d90d247c3fd248ade2e3dc41c71b61904b57bd51800a3e9027ed5"
+    },
+    "comparison.svg": {
+      "bytes": 164085,
+      "sha256": "a77620186358acf04f62b2332b077f9a0a89aeb58fe26d4275b54746317c02ed"
+    },
+    "headline.json": {
+      "bytes": 907550,
+      "sha256": "e3fd6eda4bcca4abf8902f02313d053b4069325b9a31696d8dad8af951f9188c"
+    },
+    "inputs.json": {
+      "bytes": 137567,
+      "sha256": "54860d26c37f214179df6258694a988c9c16d8bb58746f64b813ea1c465f8d6c"
+    },
+    "native-evidence-index.json": {
+      "bytes": 8978001,
+      "sha256": "ad1b05808dab348d88aa19dbd9e28fd9ff13bd804881e92c460834180ff07cb1"
+    },
+    "native-evidence.tar.gz": {
+      "bytes": 6899014,
+      "sha256": "4d3daebda98970a3391df2dd176985f810a8283095783b313ae9e929ea340532"
+    },
+    "observations.csv": {
+      "bytes": 7065789,
+      "sha256": "73caba0845cdd7448a4a171bf40c2d557438d9bf8db1306d91737ff928e0cbf2"
+    },
+    "pairs.csv": {
+      "bytes": 7054080,
+      "sha256": "e65ea8631ea455204d949c674e375e94409184b612d5435de52b882750218219"
+    },
+    "pairwise_summary.csv": {
+      "bytes": 1370593,
+      "sha256": "d80b5f1c12941de430265b5536b98f9087ed38452e692cd5e7d8c508e214daad"
+    },
+    "pairwise_summary.json": {
+      "bytes": 4089664,
+      "sha256": "34b22eda695b95832604bf24ae8c19f2cf93b4115295b43a08d90506538c9ab6"
+    },
+    "report-inputs.json": {
+      "bytes": 595,
+      "sha256": "d453b6501ce23bb35407f0eab1d3f2bb33d79570201ed72659e4608e0e1830d0"
+    },
+    "scalar-plot-inputs.json": {
+      "bytes": 17279,
+      "sha256": "1518c67e273693b780dcb3c5a47064560117600bf3313356fd4f1e2dc97a8121"
+    },
+    "scalar-read-comparison.png": {
+      "bytes": 96529,
+      "sha256": "bee0a9e9f4328f4050f0ee27575ef61d74bb95c46e2e545938cf5bbd6f37041f"
+    },
+    "scalar-read-comparison.svg": {
+      "bytes": 100690,
+      "sha256": "edfc4a0617a81895ea4d0de623d6835e00646e9c282e7e20efca6d6f4198905b"
+    },
+    "summary.csv": {
+      "bytes": 993277,
+      "sha256": "e8d97ac2d2af1ce7fe0b171495b16e32c12ff71c5c51087fbc85ea8ea61b88d3"
+    },
+    "summary.json": {
+      "bytes": 2935182,
+      "sha256": "411278e4ca37eeb1443570b343d40235abea20562ebc240ea93e29439e0c2e42"
+    }
+  },
+  "schema": "offset-mutator-report-bundle-v1"
+}

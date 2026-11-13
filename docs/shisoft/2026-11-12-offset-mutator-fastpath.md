@@ -98,3 +98,23 @@ zero-update cases, both visibility modes and independent recovery checks. A new
 pre-cast child loop isolates repeated field reads without repeating casts.
 Source, common harness, compiler, sysroot and parser identities are recorded.
 Final results are added only after frozen native qualification and matched runs.
+
+## Final frozen result
+
+At `b66e224ffe`, qualification-v4 passes all nine profiles: **10,192 test
+invocations, zero failures, 98 existing ignored tests**. The plain embedding
+probe passes independently. All **324 matched comparison processes** pass.
+
+Pre-cast scalar repeat duration falls 38–60% versus the previous scoped reader;
+alias repeat duration falls 40–53%. Tables remain faster: pre-cast scalar reads
+take about 2.0–3.1 times table duration. Committed-update medians versus the old
+offset reader are broadly unchanged; this is not a write advantage over tables.
+First post-update reads are mixed: the two MVCC/64-update groups have 13.7%
+and 17.4% higher matched medians, with broad spreads. This tradeoff accompanies
+the warm-repeat improvements. Fresh matched profiles identify capability-cache
+lookup/copy work among the remaining costs. No new GC service, raw mmap loads, CC-policy proof, Optane
+performance claim or persistent-format change is implied.
+
+[Verified result summary and evidence](offset-mutator-fastpath-performance-2026-11-12/SUMMARY.md)
+contains the full source/configuration bindings, table comparisons, spreads,
+profile limitations and retained failed/interrupted attempts.
