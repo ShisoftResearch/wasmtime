@@ -72,11 +72,18 @@ def inventory_digest(inventory):
 
 
 def parser_identity(root):
-    require(not git(root, 'status', '--porcelain'), 'parser checkout is dirty')
+    # Dropbox creates this operational marker in the shared parser checkout.
+    # It is not a parser input; retain its hash separately and reject every
+    # other tracked or untracked change rather than alter the user's checkout.
+    dirty = git(root, 'status', '--porcelain', '--untracked-files=all').splitlines()
+    require(not [line for line in dirty if line != '?? .dropboxignore'],
+            'parser checkout has source changes')
     names = git(root, 'ls-files').splitlines()
     inventory = {name: sha(root / name) for name in names if (root / name).is_file()}
     return {'root': str(root), 'revision': git(root, 'rev-parse', 'HEAD'),
-            'tracked_files': len(inventory), 'tree_sha256': inventory_digest(inventory)}
+            'tracked_files': len(inventory), 'tree_sha256': inventory_digest(inventory),
+            'non_source_metadata': {'.dropboxignore': sha(root / '.dropboxignore')}
+                if '?? .dropboxignore' in dirty else {}}
 
 
 def driver_inputs(root):
