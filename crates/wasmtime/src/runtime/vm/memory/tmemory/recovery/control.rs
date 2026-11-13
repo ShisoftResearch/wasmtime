@@ -79,11 +79,10 @@ impl ControlSeal {
             "selected control bundle data stream mismatch"
         );
         let mut result = None;
-        with_publication_payload(
+        with_validated_publication_payload(
             view,
             &DataChunkIndex,
-            self.entry.data_block,
-            self.entry.data_offset,
+            self.entry,
             &mut |header, _, payload| {
                 // The selected seal has a fixed-size typed envelope. Check
                 // this before the GC decoder copies its payload into a Vec.
@@ -91,7 +90,6 @@ impl ControlSeal {
                     payload.len() == ControlEnvelope::ENCODED_LEN + 16,
                     "selected control envelope has invalid encoded length"
                 );
-                validate_gc_record_blocks(view, self.entry, payload.len())?;
                 let record =
                     RecoveredGcRecord::decode(header, payload, GC_CONTROL_STREAM, self.entry)?;
                 ensure!(

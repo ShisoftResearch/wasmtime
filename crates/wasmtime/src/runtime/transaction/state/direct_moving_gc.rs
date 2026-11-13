@@ -451,7 +451,8 @@ impl TransactionState {
             .map(|source| {
                 persist::direct_chain_format::metadata(&source.record)?
                     .context("moving native offset record lacks chain metadata")?;
-                let cell = 8;
+                let cell = persist::direct_chain_format::AUX_ALLOCATION_BYTES
+                    - persist::direct_chain_format::AUX_IMMUTABLE_BYTES;
                 source
                     .record
                     .len()

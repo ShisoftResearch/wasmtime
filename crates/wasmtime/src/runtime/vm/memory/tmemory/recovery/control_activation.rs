@@ -335,17 +335,11 @@ pub(crate) fn recover_selected(
                                             validate_entry_data_block(view, entry)?,
                                             "committed GC data generation or block kind mismatch"
                                         );
-                                        with_publication_payload(
+                                        with_validated_publication_payload(
                                             view,
                                             &DataChunkIndex,
-                                            entry.data_block,
-                                            entry.data_offset,
+                                            entry,
                                             &mut |header, _, payload| {
-                                                validate_gc_record_blocks(
-                                                    view,
-                                                    entry,
-                                                    payload.len(),
-                                                )?;
                                                 gc_records.push(RecoveredGcRecord::decode(
                                                     header,
                                                     payload,

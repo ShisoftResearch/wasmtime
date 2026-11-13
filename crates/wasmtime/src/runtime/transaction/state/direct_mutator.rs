@@ -401,8 +401,8 @@ impl TransactionState {
     /// Mutable cast/permission helpers reuse admitted identity without allocating
     /// a session or taking the cache mutex. Unadmitted references remain cold.
     pub(super) fn cached_direct_identity(&mut self, raw: u64) -> Result<Option<ObjectId>> {
-        let super::super::direct_address::DirectRef::Persistent(reference) =
-            super::super::direct_address::DirectRef::decode(raw)?
+        let Ok(super::super::direct_address::DirectRef::Persistent(reference)) =
+            super::super::direct_address::DirectRef::decode(raw)
         else {
             return Ok(None);
         };

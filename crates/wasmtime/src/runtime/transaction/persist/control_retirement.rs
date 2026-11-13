@@ -134,7 +134,7 @@ fn chunk_has_live_direct_member(
                 ensure!(outer.payload_len >= 32, "truncated direct retention object");
                 let inner = TxObjectHeader::read_from_prefix(&view.read(base + at + 24, 32)?)?;
                 len = super::gc_object_immutable_len(outer, inner)?
-                    .checked_add(8)
+                    .checked_add(super::direct_chain_format::AUX_RESERVED_BYTES)
                     .context("chain retention allocation overflow")?;
                 ensure!(
                     at.checked_add(len).is_some_and(|end| end <= tail),

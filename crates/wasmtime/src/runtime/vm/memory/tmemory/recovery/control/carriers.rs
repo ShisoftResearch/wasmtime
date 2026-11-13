@@ -180,13 +180,11 @@ impl CarrierScanCursor {
                 == (0x4000_0000 | GC_CARRIER_STREAM),
             "selected carrier data stream mismatch"
         );
-        with_publication_payload(
+        with_validated_publication_payload(
             view,
             &DataChunkIndex,
-            entry.data_block,
-            entry.data_offset,
+            entry,
             &mut |header, _, payload| {
-                validate_gc_record_blocks(view, entry, payload.len())?;
                 let record = RecoveredGcRecord::decode(header, payload, GC_CARRIER_STREAM, entry)?;
                 // Decode and validate the complete LP payload before retaining
                 // any frame, including when a later frame is malformed.

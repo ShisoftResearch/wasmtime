@@ -1107,8 +1107,10 @@ fn copy_fresh_cell_in_region<R: DurableRegionStorage>(
     budget: usize,
 ) -> Result<bool> {
     let cell_len = (copy.allocation_len - copy.source.len) as usize;
+    const RESERVED: usize = super::direct_chain_format::AUX_ALLOCATION_BYTES
+        - super::direct_chain_format::AUX_IMMUTABLE_BYTES;
     ensure!(
-        cell_len <= 8 && copy.cell_written <= cell_len,
+        cell_len <= RESERVED && copy.cell_written <= cell_len,
         "invalid GC cell copy cursor"
     );
     let count = budget.min(cell_len - copy.cell_written);
@@ -1123,7 +1125,7 @@ fn copy_fresh_cell_in_region<R: DurableRegionStorage>(
         log.region.gc_write_raw_copy(
             reservation,
             copy.written + copy.cell_written,
-            &[0; 8][..count],
+            &[0; RESERVED][..count],
         )?;
         copy.cell_written += count;
     }

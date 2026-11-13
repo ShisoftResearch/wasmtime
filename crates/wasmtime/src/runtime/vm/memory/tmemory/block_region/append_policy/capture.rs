@@ -255,17 +255,18 @@ mod forward_cell_admission_tests {
 
     #[test]
     fn captured_cell_hint_skips_but_wrong_owner_still_errors() -> Result<()> {
+        const CELL: usize = 8;
         let mapping = FileBackedMapping::new_temp(4096)?;
         let owner = Arc::new(StorageExecutionOwner::new());
         owner.claim(vec![mapping.backing_lifetime_pin()?])?;
-        mapping.store_rebuildable_forward_cell_with_owner(4, 1, &owner)?;
+        mapping.store_rebuildable_forward_cell_with_owner(CELL, 1, &owner)?;
         let native = &mapping.inner.native_exclusion;
         native.lock()?.capture = Some(Arc::new(CaptureIdentity::default()));
-        assert!(!mapping.try_replace_rebuildable_forward_cell_with_owner(4, 1, 2, &owner)?);
+        assert!(!mapping.try_replace_rebuildable_forward_cell_with_owner(CELL, 1, 2, &owner)?);
         let foreign = Arc::new(StorageExecutionOwner::new());
         assert!(
             mapping
-                .try_replace_rebuildable_forward_cell_with_owner(4, 1, 2, &foreign)
+                .try_replace_rebuildable_forward_cell_with_owner(CELL, 1, 2, &foreign)
                 .is_err()
         );
         // The callback must not run during capture, even without byte access.
@@ -275,10 +276,10 @@ mod forward_cell_admission_tests {
             })?,
             None
         );
-        assert_eq!(mapping.read(4, 8)?, 1u64.to_le_bytes());
+        assert_eq!(mapping.read(CELL, 8)?, 1u64.to_le_bytes());
         assert_eq!(native.lock()?.active, 0);
         native.lock()?.capture = None;
-        assert!(mapping.try_replace_rebuildable_forward_cell_with_owner(4, 1, 2, &owner)?);
+        assert!(mapping.try_replace_rebuildable_forward_cell_with_owner(CELL, 1, 2, &owner)?);
         Ok(())
     }
 
@@ -312,7 +313,7 @@ mod forward_cell_admission_tests {
         })
         .join();
         let error = mapping
-            .try_replace_rebuildable_forward_cell_with_owner(4, 1, 2, &owner)
+            .try_replace_rebuildable_forward_cell_with_owner(8, 1, 2, &owner)
             .unwrap_err();
         assert!(error.to_string().contains("native exclusion poisoned"));
         Ok(())

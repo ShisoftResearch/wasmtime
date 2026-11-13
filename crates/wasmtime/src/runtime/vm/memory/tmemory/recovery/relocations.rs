@@ -443,7 +443,8 @@ impl ObjectCandidate {
             crate::runtime::transaction::persist::gc_object_immutable_len(outer, inner)?;
         #[cfg(feature = "transaction-address-offset")]
         let allocation_len = encoded_len
-            .checked_add(8)
+            .checked_add(crate::runtime::transaction::persist::direct_chain_format::AUX_ALLOCATION_BYTES
+                - crate::runtime::transaction::persist::direct_chain_format::AUX_IMMUTABLE_BYTES)
             .context("retained bundle allocation overflow")?;
         #[cfg(not(feature = "transaction-address-offset"))]
         let allocation_len = encoded_len;

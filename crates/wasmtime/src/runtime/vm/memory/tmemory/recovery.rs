@@ -1651,6 +1651,7 @@ fn with_publication_payload_impl(
     data_chunk_index: &DataChunkIndex,
     data_block: u32,
     data_offset: u32,
+    entry: Option<TxLogEntry>,
     f: &mut dyn FnMut(TxDataRecordHeader, usize, &[u8]) -> Result<()>,
 ) -> Result<()> {
     let (record_offset, chunk_tail_offset) =
@@ -1677,6 +1678,11 @@ fn with_publication_payload_impl(
         payload_end <= chunk_tail_offset,
         "publication data record extends beyond data chunk tail"
     );
+    // Metadata validation may itself read this backing through a mapped
+    // backend. Complete it before exposing any payload slice.
+    if let Some(entry) = entry {
+        validate_gc_record_blocks(region, entry, payload_len)?;
+    }
     region.with_mapped_slice(payload_offset, payload_len, &mut |payload| {
         f(header, record_offset, payload)
     })
@@ -1689,7 +1695,25 @@ fn with_publication_payload(
     data_offset: u32,
     f: &mut dyn FnMut(TxDataRecordHeader, usize, &[u8]) -> Result<()>,
 ) -> Result<()> {
-    with_publication_payload_impl(region, data_chunk_index, data_block, data_offset, f)
+    with_publication_payload_impl(region, data_chunk_index, data_block, data_offset, None, f)
+}
+
+/// Resolve metadata before borrowing payload bytes, including for backends whose
+/// block metadata is itself mapped. Callbacks perform owned decoding only.
+fn with_validated_publication_payload(
+    region: &BlockRegionBackendView<'_>,
+    data_chunk_index: &DataChunkIndex,
+    entry: TxLogEntry,
+    f: &mut dyn FnMut(TxDataRecordHeader, usize, &[u8]) -> Result<()>,
+) -> Result<()> {
+    with_publication_payload_impl(
+        region,
+        data_chunk_index,
+        entry.data_block,
+        entry.data_offset,
+        Some(entry),
+        f,
+    )
 }
 
 fn with_publication_payload_from_source(
@@ -2257,13 +2281,11 @@ fn replay_stream(
                             replay.winners.push(winner);
                         }
                     } else if committed.role()? == TxLogEntryRole::Gc {
-                        with_publication_payload(
+                        with_validated_publication_payload(
                             region,
                             data_chunk_index,
-                            committed.data_block,
-                            committed.data_offset,
+                            committed,
                             &mut |header, _, payload| {
-                                validate_gc_record_blocks(region, committed, payload.len())?;
                                 replay.gc_records.push(RecoveredGcRecord::decode(
                                     header,
                                     payload,

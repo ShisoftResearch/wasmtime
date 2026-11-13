@@ -349,7 +349,10 @@ mod tests {
             };
             // Stale persisted cache data is never an input to the planner.
             region.write(
-                word.file_offset() as usize + allocation.len() - 8,
+                direct_chain_format::forward_cell_offset(
+                    word.file_offset() as usize + allocation.len()
+                        - direct_chain_format::AUX_ALLOCATION_BYTES,
+                )?,
                 &u64::MAX.to_le_bytes(),
             )?;
         }

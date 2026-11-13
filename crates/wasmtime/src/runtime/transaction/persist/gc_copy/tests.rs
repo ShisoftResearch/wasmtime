@@ -937,7 +937,8 @@ fn gc_copy_backend_crossblock_fixed_prefix_requires_both_generations_before_proo
     #[cfg(not(feature = "transaction-address-offset"))]
     let allocation = bytes;
     #[cfg(feature = "transaction-address-offset")]
-    let bytes = &allocation[..allocation.len() - 8];
+    let bytes = &allocation[..allocation.len()
+        - (direct_chain_format::AUX_ALLOCATION_BYTES - direct_chain_format::AUX_IMMUTABLE_BYTES)];
     #[cfg(not(feature = "transaction-address-offset"))]
     let bytes = allocation.as_slice();
     let offset = BLOCK_SIZE - 24; // Outer header ends at the block boundary.

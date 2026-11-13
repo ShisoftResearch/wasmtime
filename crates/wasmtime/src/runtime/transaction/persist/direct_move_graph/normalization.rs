@@ -220,7 +220,7 @@ pub(crate) fn normalize_graph(
             source
                 .reference
                 .len
-                .checked_add(8)
+                .checked_add(u32::try_from(direct_chain_format::AUX_RESERVED_BYTES)?)
                 .context("normalization allocation overflow")?,
         )?
         .0;

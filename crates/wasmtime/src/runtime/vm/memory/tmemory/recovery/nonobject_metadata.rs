@@ -611,13 +611,7 @@ fn decode_selected(
         "selected nonobject body missing or reused"
     );
     validate_committed_entry(view, &DataChunkIndex, entry)?;
-    with_publication_payload(
-        view,
-        &DataChunkIndex,
-        entry.data_block,
-        entry.data_offset,
-        &mut |_, _, payload| validate_gc_record_blocks(view, entry, payload.len()),
-    )?;
+    with_validated_publication_payload(view, &DataChunkIndex, entry, &mut |_, _, _| Ok(()))?;
     let winner = RecoveryWinner {
         logical_id: entry.logical_id,
         version,

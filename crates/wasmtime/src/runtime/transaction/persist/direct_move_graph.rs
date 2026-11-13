@@ -372,7 +372,7 @@ mod tests {
             },
         )
         .unwrap();
-        record.truncate(record.len() - 8);
+        record.truncate(record.len() - direct_chain_format::AUX_RESERVED_BYTES);
         let reference = GcObjectRecordRef {
             incarnation_high: scope().incarnation_high,
             incarnation_low: scope().incarnation_low,
@@ -485,8 +485,15 @@ mod tests {
             let mut allocation =
                 direct_chain_format::allocation_from_immutable(&graph.records[index]).unwrap();
             let len = graph.records[index].len();
-            assert_eq!(&allocation[len..], &[0; 8]);
-            allocation[len..].copy_from_slice(&raw(20, 1).to_le_bytes());
+            assert_eq!(
+                &allocation[len..],
+                &[0; direct_chain_format::AUX_RESERVED_BYTES]
+            );
+            let replacement = graph.replacements[index];
+            let start = replacement.block as usize * BLOCK_SIZE + replacement.offset as usize;
+            let aux_base = start + len - direct_chain_format::AUX_IMMUTABLE_BYTES;
+            let cell = direct_chain_format::forward_cell_offset(aux_base).unwrap() - start;
+            allocation[cell..cell + size_of::<u64>()].copy_from_slice(&raw(20, 1).to_le_bytes());
             assert_eq!(
                 crc32fast::hash(&allocation[..len]),
                 graph.replacements[index].checksum
