@@ -1,0 +1,2135 @@
+{
+  "passed": true,
+  "sources_unchanged": true,
+  "source_sha256": {
+    "check.py": "dab9fc26af2fd11d7765bed5e5f2bba2136400d8fdc38e7e9fab8adaa9948b3c",
+    "Admission.tla": "7ddcd28fa81cb2749d32fdb415ae9d40fa6ef0fd63649678b3a405c9287306a4",
+    "Authority.tla": "a7ada0df62043deed800463cff16bca6be57fa80c508e5a213635601bf4f396e",
+    "Borrowed.tla": "b5f63ab760f03106a042846c1102fc3411e9b68db54e6fe6456fd4836eb321a9",
+    "PinnedPayload.tla": "50cac5c49941d00220140249ec2e303d069d1e3a2585566f7e2e711a223ccff1",
+    "TableSelection.tla": "7ce4a5845edbc8284b496e23791db7e05f4cd3ac38877b9b770ea961cea493f1",
+    "admission_bad_cached_open.cfg": "d2654bd6ef70dff23a63f25e697c30279bf7748fe349f9d151891a1969c76663",
+    "admission_bad_late_pending.cfg": "cf5ed9b76e20e583b131146d3c1d6c41a0aa9680018ba52030ea12cf27c633e7",
+    "admission_bad_late_recovery.cfg": "9939aa2313767e58e2dee4d1a5bf4f1b43c4fede27a0b3a4669fc49673014d7e",
+    "admission_bad_late_retained.cfg": "7f2ad0e1bdc0abe2c81d5d5c1c17c2ae0acde5cfdc0f207fda41844b39151c11",
+    "admission_bad_live_repair.cfg": "34d3ec910709791d09a9d3dc5548b826511bf03f84d8a7e1a114a0558bcbcd45",
+    "admission_bad_poison.cfg": "b00b05aa066acf920c3e3d6fb3eccb6ace2895480576a2244de69407e2faedd7",
+    "admission_safe_pending.cfg": "0fe66f84ef36f1d226917e3a8a70f3924e5ff253d8bcf49db83cfcfab7ee2915",
+    "admission_safe_recovery.cfg": "2b05d2bd37ad22c00050a75e230d09d95072fe19811b4c2ab873454ce845ccbf",
+    "admission_safe_retained.cfg": "3e118e9f58bff734fed223ca65ae8d51dc1c4a316f76f2b7060fede9d2828e33",
+    "admission_witness_accept.cfg": "8a048c7aa97aa395d44704942eff367f85fde40c5eaacd4638d736ee37905072",
+    "admission_witness_inflight_finish.cfg": "c48eac5ab451424f129a9f3a10c13a57966617676e28551c1192a48aa591c5e5",
+    "admission_witness_reject.cfg": "af40a7ae9690202d87ca847e2409ede34c397cd9ff30cc07b098065adee0d368",
+    "admission_witness_reopen.cfg": "b17a8373297bdcb32d53a8c0b1559ce6bb777c8d79c5a8da0714c70ee531a1e6",
+    "authority_bad_backdated_commit.cfg": "ae6ea836125850a9365d7f9593f5a675ee3a605b89d7bb82d00b6870c3065e2d",
+    "authority_bad_late_witness.cfg": "671c754667be30c72c473be86d2a2503699912066b3dd42be859a2f2e342e6f6",
+    "authority_bad_no_odd.cfg": "41ba727518a1336f7bdd35fb7296b917e9db8ddb3b019b995f9fc455f0529867",
+    "authority_bad_pending_release.cfg": "35a1b1012aff6b9c5121c51dcd066aa0d213f582566859c5ed95be0424552d89",
+    "authority_bad_wrap.cfg": "2556d3396831e3eba29977aa0b88e25997ce8012aa29bdd0e4348917ef7935db",
+    "authority_safe_mvcc.cfg": "439071c8fd5762523fdb1d07c88685dc0c1532d3513a52b922c262f908a868a4",
+    "authority_safe_single.cfg": "b1fdac69e488e9b5fd4d6edadeda98ffaf5aabbbc36361f08bb33f80f336b419",
+    "authority_witness_factory.cfg": "a09def3a1d8c719aabd243790d52aecb99ee48c5677379efc9cae8c39a499550",
+    "authority_witness_hot_read.cfg": "2159652bfcb78e5a0be2124fe88e0b489e0ea40ec85849deb5f9733fd7ed8daf",
+    "authority_witness_snapshot_pending.cfg": "8e8b268f28667e785b6e4fe1799da748a6edd2ca10cdcafc3e02c2a19ed784b2",
+    "authority_witness_sticky_zero.cfg": "04512247554325b33a5f4e36c04a8680f34274273601c761772b62dd557edc23",
+    "authority_witness_unrelated_reject.cfg": "5ed5fa2b1c4c83faea80932abc998b1ce4252de94bc700864e805115dd5d5e74",
+    "borrow_bad_drop_guard.cfg": "1748752485f86d899309bade0e8cf61e521f9bb6fc51ad995ed0c95a6c3ce326",
+    "borrow_bad_escape.cfg": "81dc1bd62985bb0106c6616b9d3f71d239c740ccb73e6896c5789b754f73fbbc",
+    "borrow_bad_reentry.cfg": "15548fe410612549049030857c85e9c07d4c7604281a9f4d3400316174b6d738",
+    "borrow_bad_restore_error.cfg": "b112f716ed567f7134ee27075e0896893114a44a4699c2e20738f9803a880da9",
+    "borrow_bad_restore_stale.cfg": "5e091a79900fd24a96ddbb82f4d64ebe25a03bf019e3d36ea0812984ca23ef3b",
+    "borrow_bad_stale_view.cfg": "befe81b381a66e8ef803d019beebf2491f495a85d560a67ef623671025a8dedf",
+    "borrow_bad_yield_live_view.cfg": "77780370d6886a5ba633ce6d523e1ca6d23d7a4b05e73e52ba2f32e0b82dea3c",
+    "borrow_safe.cfg": "4e146ee29e8433510f36121d361e959a0337636da31ae594c8572ad8f0135d4d",
+    "borrow_safe_error.cfg": "6dd6120ff48db33c45a8027170d18fc5bd29f040553a6a3b63ecab86d58b5782",
+    "borrow_safe_panic.cfg": "7786fe1af430598f6b22cd47d7c76c8682a79be7ac747bf8e41d80a6b739df63",
+    "borrow_safe_trap.cfg": "1bb223c37e5249786132392ba1cfd6927d3480b3c588be089f494d481cfd97d2",
+    "borrow_witness_discard.cfg": "0b528204eff9ff2ada3863200c82585e0db76033e0f07b7f29fe6877687bac74",
+    "borrow_witness_read.cfg": "66eaf4d7284f1cd563e022e61107c6fbdb19a11661a89844c875dbcbb7ffadbf",
+    "borrow_witness_restore.cfg": "6289a0db52b798098b43bf120c6dd85436f2c3ca81fce42124ea10214d83cf39",
+    "pin_bad_aligned_reference.cfg": "d76d4841ddcb9215aed5abdfdee5e497c3b64fcfb31e615d9d049f0f5b43fd58",
+    "pin_bad_escape.cfg": "7e56ab6e3e5ce224b9f98bc172882ce18d5aacd7a3a377bf1fd677abc7390d9d",
+    "pin_bad_mutable_control.cfg": "b353e2776ca79de3b55e147ef6e4cb7f7e018030b4fa842324f759aaa79f209a",
+    "pin_bad_no_user.cfg": "a1093dbf6a42248a795a225dcf5b32de3da9646bd6aa225bc372f469e43697d0",
+    "pin_bad_payload_write.cfg": "7ab286d624fff0ffb60ca5d2bb9cf643ca69d94cb17e1f283abe2a79b9d7d47b",
+    "pin_bad_pending_payload.cfg": "3a9d5df923af450870a78897c0e8ad2ac83111c88ea9ca6fee35c4e072e7a1da",
+    "pin_bad_unmap_pinned.cfg": "0652813ef31f8d3848506d619673541d6ec8ed1443402f4edde7e48b4aa5b4fd",
+    "pin_bad_writer_pointer.cfg": "c8e2dc95cec8630488866f9a7189222bb54700bba70e1fb6351089c417044d01",
+    "pin_safe.cfg": "732db132b1543633e364a69e5b40d308bd88ad47f87ba8eaef436c275f5b72ea",
+    "pin_safe_extension.cfg": "ce280d2e8a73ea14912d10ad41bb36a00da5618757d30eec8019de70e626eeb5",
+    "pin_safe_object_bounds.cfg": "dd664db10e212cc14b06a2a9de3ead01cb5d27e452f964ad9d5cd61a915fb5e6",
+    "pin_safe_pending.cfg": "8c8b321d78c1c9b5e1fea86b486d6d6d6e1d719e04a0598215d69ee29348d523",
+    "pin_safe_reject_control.cfg": "b2d9f670e93ba0b778be15e5ada38555619a90e8425871cd87b4ccc5af0f3298",
+    "pin_witness_cache_replacement.cfg": "2677d5bbd7f3ac60531079a25c80dcf9b83c8fa1c49c855de633c92ae9a1a639",
+    "pin_witness_control_reject.cfg": "b5ac607cee697dfb20659cb30df6ca90a9fd7ff14dec3566151b45819975f363",
+    "pin_witness_extension.cfg": "327c224f0540a3e41cd4221719dc5eb0fe491a3cad24f763905b9d1e3307091a",
+    "pin_witness_read.cfg": "ac438b17724c606d85e198446bab2e282db01441e6bb646c144aa5fc30033093",
+    "pin_witness_remap.cfg": "0f5d305d4fa07f034af4479a8db2a6c308c8b8fb5db393a4d7d6ab5540920b33",
+    "table_bad_CurrentForHistory.cfg": "1b025fdb60974e9cc6262d8e29997d6749caf55994f100b686a36ed007cbea4f",
+    "table_bad_CurrentForMissing.cfg": "302c96000837b9745ed136aac80df9b63fb30259aca1d6846c8f2ac5d60820ba",
+    "table_bad_DropHistoryOwner.cfg": "8dc3aa99156389f95760303da1d011f810a9a63f04c0b76b2f77da30537a0d93",
+    "table_bad_GrantTarget.cfg": "f9d7a356f993f8c3f705f429f399aac6123b5d10faa05e7bf2ee3cf8aa60e186",
+    "table_bad_IgnoreBoundary.cfg": "372f8a75ba73cf80cf7340968820cab4e3c35f97f6245488c3b0ab63e234cea3",
+    "table_bad_IgnorePermission.cfg": "be3bd51f6e0cc92b7f6ccb732d82a2ec96f42e3b7712867233edcd1937f1ba6e",
+    "table_bad_IgnoreWorkspace.cfg": "ab251cdfc43ec73042fcc56c9f0d732eb604377af3fb28531e1936c9154f31fc",
+    "table_bad_RetargetOnMove.cfg": "4e8abf76ad2454e72f481f5df84db3c94f301429293e3501a7668ffe53ecddb3",
+    "table_bad_UnprotectedReuse.cfg": "4ed64f4c478623fb923cf3707f4550e720fca31de17834b520056d8fb01dfe40",
+    "table_safe_history.cfg": "82be0ad284d4b20e505128b6effe3ae426f383c19185994b9ac8f476ce32d5a0",
+    "table_safe_invisible.cfg": "ee9c3fc6abc2a005dc05085cb78ab8ee3918dd6c3f1a0c135338df00c252097b",
+    "table_safe_mvcc.cfg": "7c8dd099985b0d9635bc42b67d001952fb21f7cec162194a71b04ff30897c352",
+    "table_safe_single.cfg": "eac0f026d9451ebf7271adc4a6629e59781d6e355e406d250cb425a729631daa",
+    "table_witness_history.cfg": "d7bf597118aba933fd944a5bd9e2178191a9d9441378847e6df1afe2d1c694e2",
+    "table_witness_mapped.cfg": "3daf0e1983c614d78524517a846a2358dc4d6286b39a03d500ecc7211cd149c5",
+    "table_witness_relocation.cfg": "266678e376403300840e661e3d44844389c197ea0268ea90c941635fc6f265c0"
+  },
+  "base_commit": "71e68482eb",
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "results": [
+    {
+      "case": "borrow_safe",
+      "module": "Borrowed",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 11,
+        "distinct": 11,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-nc9ijymz",
+        "-config",
+        "borrow_safe.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "b60ee758c634d10f87f1e2091ebbdcfc00efaa36aa3f287b1f67b5b3095bff75"
+    },
+    {
+      "case": "borrow_safe_error",
+      "module": "Borrowed",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 22,
+        "distinct": 19,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-mzd4rvxk",
+        "-config",
+        "borrow_safe_error.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "ca53759ad1fb698fe3ac5ebb517f4ccdd8a07ef0b2f4b5130b01d2d164d0c00a"
+    },
+    {
+      "case": "borrow_safe_trap",
+      "module": "Borrowed",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 22,
+        "distinct": 19,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-jmextrvy",
+        "-config",
+        "borrow_safe_trap.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "6e0afc7f3736c14c157e72204653efdbb6c0d3b146ae13c433a3406fad38e0ff"
+    },
+    {
+      "case": "borrow_safe_panic",
+      "module": "Borrowed",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 16,
+        "distinct": 14,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-3ypa051w",
+        "-config",
+        "borrow_safe_panic.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "ac2678c0b8560e258e26d77112854063b64e922c5425e0ed9e0e863864033096"
+    },
+    {
+      "case": "borrow_bad_stale_view",
+      "module": "Borrowed",
+      "expected": "ReadsBorrowed",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 10,
+        "distinct": 9,
+        "queued": 1
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-n9jvcs1u",
+        "-config",
+        "borrow_bad_stale_view.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "74c096f63ead3c33e2ec51db55deb554cc6038cb12cae20b5d40831323402b8b"
+    },
+    {
+      "case": "borrow_bad_yield_live_view",
+      "module": "Borrowed",
+      "expected": "ReadsBorrowed",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 11,
+        "distinct": 10,
+        "queued": 1
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-krctiw68",
+        "-config",
+        "borrow_bad_yield_live_view.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "eaa6c6376085d2263a319864179318ce5c194e16d72211a95428f96d7734a286"
+    },
+    {
+      "case": "borrow_bad_restore_stale",
+      "module": "Borrowed",
+      "expected": "RestoredFresh",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 11,
+        "distinct": 11,
+        "queued": 1
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-5f_ehvxz",
+        "-config",
+        "borrow_bad_restore_stale.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "2a9b9b7a41f1b2c0ad5cef18bc5b8086e119b0337994523756ee0fc223b9f69c"
+    },
+    {
+      "case": "borrow_bad_restore_error",
+      "module": "Borrowed",
+      "expected": "RestoredFresh",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 11,
+        "distinct": 9,
+        "queued": 3
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-o0jlyy66",
+        "-config",
+        "borrow_bad_restore_error.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "4660874e8a5e38efa586ce8fa0a6d2bb4fed98ce23716b6106cca43322c1952a"
+    },
+    {
+      "case": "borrow_bad_escape",
+      "module": "Borrowed",
+      "expected": "NoMappedEscape",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 7,
+        "distinct": 7,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-uvgqc2gi",
+        "-config",
+        "borrow_bad_escape.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "7e4f69311bac2497c49e2a2782482598c235377b9a839b3102a133b6514d5328"
+    },
+    {
+      "case": "borrow_bad_reentry",
+      "module": "Borrowed",
+      "expected": "ExclusiveBorrow",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 8,
+        "distinct": 8,
+        "queued": 1
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-3wum8inv",
+        "-config",
+        "borrow_bad_reentry.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "0d4eb7c5008cb9cda3008a864e04ae92212ae3f1f350260e18259a199e25680d"
+    },
+    {
+      "case": "borrow_bad_drop_guard",
+      "module": "Borrowed",
+      "expected": "ReadsBorrowed",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 13,
+        "distinct": 12,
+        "queued": 2
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-_u2mmbd8",
+        "-config",
+        "borrow_bad_drop_guard.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "e2ef1baea206d45c576e671ef6ceeb94970a9ba04d5f11c3a0d7df0b58652510"
+    },
+    {
+      "case": "borrow_witness_read",
+      "module": "Borrowed",
+      "expected": "NoReadWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 7,
+        "distinct": 7,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-8_n88gzl",
+        "-config",
+        "borrow_witness_read.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "22728b39ee1b8d5bad62327a705cd6f0276b85447c872122b6cdd3d6c249e675"
+    },
+    {
+      "case": "borrow_witness_restore",
+      "module": "Borrowed",
+      "expected": "NoRestoreWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 10,
+        "distinct": 10,
+        "queued": 1
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-djsbqoyz",
+        "-config",
+        "borrow_witness_restore.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "4fd901c0540841342882a62069f030942b7b51a91a02069d47e96d7d0e46d246"
+    },
+    {
+      "case": "borrow_witness_discard",
+      "module": "Borrowed",
+      "expected": "NoDiscardWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 6,
+        "distinct": 6,
+        "queued": 2
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-6p2wv0y3",
+        "-config",
+        "borrow_witness_discard.cfg",
+        "Borrowed.tla"
+      ],
+      "log_sha256": "45c1f4fb19ec10a16986012d48a0947f506bfd462f2f0af4ce356f9239f7bbbf"
+    },
+    {
+      "case": "admission_safe_recovery",
+      "module": "Admission",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 302,
+        "distinct": 178,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-ujc8hekx",
+        "-config",
+        "admission_safe_recovery.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "889001807c29688645b91c1cc72b1b52868cd354770b0e11184564964ea48e4c"
+    },
+    {
+      "case": "admission_bad_late_recovery",
+      "module": "Admission",
+      "expected": "AcceptedUnderOpenGate",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 22,
+        "distinct": 17,
+        "queued": 8
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-xt6f_66w",
+        "-config",
+        "admission_bad_late_recovery.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "b0e79a619f848820dbe0b5502e5246e0117359d2a8cd9d8d2e03cc50a1d93b12"
+    },
+    {
+      "case": "admission_safe_pending",
+      "module": "Admission",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 302,
+        "distinct": 178,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-_7ph_x5h",
+        "-config",
+        "admission_safe_pending.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "01d42b001f2cef9f6f026d455887b8e0cb05fee85a12b28dcb09511711d60ec0"
+    },
+    {
+      "case": "admission_bad_late_pending",
+      "module": "Admission",
+      "expected": "AcceptedUnderOpenGate",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 22,
+        "distinct": 17,
+        "queued": 8
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-ywwz2irr",
+        "-config",
+        "admission_bad_late_pending.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "89a5896fd06fc1ef0b5a09f031eb5ab7f4bbc5d94680ceef4def8839c34e00bd"
+    },
+    {
+      "case": "admission_safe_retained",
+      "module": "Admission",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 302,
+        "distinct": 178,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-0j3fwrxp",
+        "-config",
+        "admission_safe_retained.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "e68f035af2f55faad62ef3b98af8a194107b3c23e3f207ac0fd8060567191855"
+    },
+    {
+      "case": "admission_bad_late_retained",
+      "module": "Admission",
+      "expected": "AcceptedUnderOpenGate",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 22,
+        "distinct": 17,
+        "queued": 8
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-7581qo97",
+        "-config",
+        "admission_bad_late_retained.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "392cedbf91a43d832e525f28bbe2f9a0198e49de6da64567d20b38ef97b935e1"
+    },
+    {
+      "case": "admission_bad_cached_open",
+      "module": "Admission",
+      "expected": "AcceptedUnderOpenGate",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 22,
+        "distinct": 17,
+        "queued": 8
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-28l53lpl",
+        "-config",
+        "admission_bad_cached_open.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "c2b8de32886f9c3aa858477513c4614a018384b545cad590f77b048cb7cd3e80"
+    },
+    {
+      "case": "admission_bad_poison",
+      "module": "Admission",
+      "expected": "AcceptedUnderOpenGate",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 11,
+        "distinct": 11,
+        "queued": 6
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-lhidzbcb",
+        "-config",
+        "admission_bad_poison.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "c36e6976fd1ba850e70941b8048dbb83eeed3f238511b82b01eec5784578c359"
+    },
+    {
+      "case": "admission_bad_live_repair",
+      "module": "Admission",
+      "expected": "NoRepairUnderOldGuard",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 27,
+        "distinct": 22,
+        "queued": 12
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-rz5k37ql",
+        "-config",
+        "admission_bad_live_repair.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "4ca545656f4a99a6259a98c09a46d771881cffae407a1e929e379473e3d6c8e5"
+    },
+    {
+      "case": "admission_witness_accept",
+      "module": "Admission",
+      "expected": "NoAcceptWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 2,
+        "distinct": 2,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-mlmfvcc8",
+        "-config",
+        "admission_witness_accept.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "655398131216b20e5febd4008dbd9949362a6a272291304c4060416ad0900115"
+    },
+    {
+      "case": "admission_witness_reject",
+      "module": "Admission",
+      "expected": "NoRejectWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 8,
+        "distinct": 8,
+        "queued": 4
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-a7lw0ndq",
+        "-config",
+        "admission_witness_reject.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "134b73b9d7bd820284c43d56d3ca789e8b2f7cdaa25e279b6076a64ebba06c9b"
+    },
+    {
+      "case": "admission_witness_inflight_finish",
+      "module": "Admission",
+      "expected": "NoInflightFinishWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 43,
+        "distinct": 32,
+        "queued": 15
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-dqk1qsnp",
+        "-config",
+        "admission_witness_inflight_finish.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "25c91e570a5cd52ffceb1eb5d150024add5d45ba8af18e9b900ae494615b91bf"
+    },
+    {
+      "case": "admission_witness_reopen",
+      "module": "Admission",
+      "expected": "NoReopenWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 164,
+        "distinct": 96,
+        "queued": 21
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-y0n964my",
+        "-config",
+        "admission_witness_reopen.cfg",
+        "Admission.tla"
+      ],
+      "log_sha256": "12efaffbde1494b9993913df5e8762979ae18ac8a6fc6a5b4ff40fe27cf5653c"
+    },
+    {
+      "case": "pin_safe",
+      "module": "PinnedPayload",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 489,
+        "distinct": 200,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-obnrjpef",
+        "-config",
+        "pin_safe.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "146e227c3602ff4671426d16bd356af81f03af089ccfcbb1503651b79feda526"
+    },
+    {
+      "case": "pin_safe_extension",
+      "module": "PinnedPayload",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 291,
+        "distinct": 112,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-boe29i5d",
+        "-config",
+        "pin_safe_extension.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "66c0453fcb495068cff0065063a732aacd59f69b9ed59fbea70db3157263e83e"
+    },
+    {
+      "case": "pin_safe_pending",
+      "module": "PinnedPayload",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 1297,
+        "distinct": 484,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-4hvxrad8",
+        "-config",
+        "pin_safe_pending.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "7a632faa6c4efce2785c88126112f61e70c3f754913c1c1d080a46997e35f8fa"
+    },
+    {
+      "case": "pin_safe_reject_control",
+      "module": "PinnedPayload",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 237,
+        "distinct": 84,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-6i6c3_40",
+        "-config",
+        "pin_safe_reject_control.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "36a72c8c3fef3f32fb44228119a2f8784279646437cc590be1ff5d3bc9f3cf06"
+    },
+    {
+      "case": "pin_safe_object_bounds",
+      "module": "PinnedPayload",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 291,
+        "distinct": 84,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-npcs6cf9",
+        "-config",
+        "pin_safe_object_bounds.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "f72367c46c1c0f4ea76e61675042624494e311f6a0f4638e64bb7b1e373b209f"
+    },
+    {
+      "case": "pin_bad_unmap_pinned",
+      "module": "PinnedPayload",
+      "expected": "ReadMapping",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 152,
+        "distinct": 78,
+        "queued": 31
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-v9ez0fr2",
+        "-config",
+        "pin_bad_unmap_pinned.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "68302bceee9a841b4bdf7993ceeeb950bcaee985293ecc580f1a2717f3f5eac7"
+    },
+    {
+      "case": "pin_bad_writer_pointer",
+      "module": "PinnedPayload",
+      "expected": "ReadMapping",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 89,
+        "distinct": 51,
+        "queued": 26
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-8y4k1oi4",
+        "-config",
+        "pin_bad_writer_pointer.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "81d1801343bd4a3b6a796d976d02cfa5b8d47edd661ed1032f5a5dd6ed3d3759"
+    },
+    {
+      "case": "pin_bad_no_user",
+      "module": "PinnedPayload",
+      "expected": "ReadLifetime",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 119,
+        "distinct": 61,
+        "queued": 29
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-_l9e24ji",
+        "-config",
+        "pin_bad_no_user.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "ba147fb84fcaf6b4e3b1b5d10c3defc2bc8a402b54731cd31394692a0978d44e"
+    },
+    {
+      "case": "pin_bad_mutable_control",
+      "module": "PinnedPayload",
+      "expected": "ReadImmutable",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 61,
+        "distinct": 39,
+        "queued": 25
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-v9kk8im7",
+        "-config",
+        "pin_bad_mutable_control.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "429ff76fa1cdbed1b005257daa4530f1da63b8a788500949abfce83480ecacd5"
+    },
+    {
+      "case": "pin_bad_pending_payload",
+      "module": "PinnedPayload",
+      "expected": "ReadImmutable",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 96,
+        "distinct": 56,
+        "queued": 37
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-1dscdzut",
+        "-config",
+        "pin_bad_pending_payload.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "0be0b141635b21e9f9d12dc0587b0a846979bb2be263e65fca4c6a3bf5a38f6c"
+    },
+    {
+      "case": "pin_bad_payload_write",
+      "module": "PinnedPayload",
+      "expected": "ReadImmutable",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 132,
+        "distinct": 71,
+        "queued": 37
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-w2rr8457",
+        "-config",
+        "pin_bad_payload_write.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "f9af096b1a060d3552dc3de3de0eb50dec5798142f84f684aec4dfed6379ba5f"
+    },
+    {
+      "case": "pin_bad_aligned_reference",
+      "module": "PinnedPayload",
+      "expected": "BytewiseAlignment",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 44,
+        "distinct": 29,
+        "queued": 17
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-au5frkw_",
+        "-config",
+        "pin_bad_aligned_reference.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "10d67c42dc01214bdc0fe71e2d3a9fd9afc79326c4b42e48f11cb21556cf28b5"
+    },
+    {
+      "case": "pin_bad_escape",
+      "module": "PinnedPayload",
+      "expected": "NoPointerEscape",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 44,
+        "distinct": 29,
+        "queued": 17
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-yfz6l0wr",
+        "-config",
+        "pin_bad_escape.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "00aa7114e074a060a9050256abdf7b97f05d30b55d1fa85e36e0ecbb497f6fc0"
+    },
+    {
+      "case": "pin_witness_read",
+      "module": "PinnedPayload",
+      "expected": "NoReadWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 44,
+        "distinct": 29,
+        "queued": 17
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-gvvhzb8t",
+        "-config",
+        "pin_witness_read.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "ebf22d6500e86a26fe06966b247cd5ea463e47ef14b4b768968c53ee12593ad3"
+    },
+    {
+      "case": "pin_witness_remap",
+      "module": "PinnedPayload",
+      "expected": "NoRemapReadWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 89,
+        "distinct": 51,
+        "queued": 26
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-w8_anw2y",
+        "-config",
+        "pin_witness_remap.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "49c2e964685dfaaa13fd48774b484af4938960f7c2d15974b1c7d73bacdd10da"
+    },
+    {
+      "case": "pin_witness_cache_replacement",
+      "module": "PinnedPayload",
+      "expected": "NoCacheReplaceReadWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 152,
+        "distinct": 78,
+        "queued": 31
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-rxegr47m",
+        "-config",
+        "pin_witness_cache_replacement.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "8ccad98aff6e3cd7b8cab4fa064fcb24502d425f641f8fafd42e25d6d6119062"
+    },
+    {
+      "case": "pin_witness_extension",
+      "module": "PinnedPayload",
+      "expected": "NoReadWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 232,
+        "distinct": 84,
+        "queued": 15
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-rwvcrja3",
+        "-config",
+        "pin_witness_extension.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "34ee154ede58edc6d2ddeb225c0e6bae2d321e505aefb23b601fa282487e9d56"
+    },
+    {
+      "case": "pin_witness_control_reject",
+      "module": "PinnedPayload",
+      "expected": "NoRejectWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 3,
+        "distinct": 3,
+        "queued": 1
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-3ofsgxtc",
+        "-config",
+        "pin_witness_control_reject.cfg",
+        "PinnedPayload.tla"
+      ],
+      "log_sha256": "96e9f3b795f922b0e31347ef9495ddf6daf4e081319f1fce91d48953c88cc227"
+    },
+    {
+      "case": "authority_safe_single",
+      "module": "Authority",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 35136,
+        "distinct": 17958,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-cps36c90",
+        "-config",
+        "authority_safe_single.cfg",
+        "Authority.tla"
+      ],
+      "log_sha256": "845d7e6b75be1cd54bd9cb5ff970f3952e7882615dc579b6cb53c77b7b0bedca"
+    },
+    {
+      "case": "authority_safe_mvcc",
+      "module": "Authority",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 20926,
+        "distinct": 9487,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-hcfmci03",
+        "-config",
+        "authority_safe_mvcc.cfg",
+        "Authority.tla"
+      ],
+      "log_sha256": "85d1784cda3e4836f144a13b4aadee65a64782e7b4a712a6e2fbef2b9318241d"
+    },
+    {
+      "case": "authority_bad_late_witness",
+      "module": "Authority",
+      "expected": "ReadsMatchPolicy",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 3728,
+        "distinct": 2486,
+        "queued": 902
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-t0nrc7g9",
+        "-config",
+        "authority_bad_late_witness.cfg",
+        "Authority.tla"
+      ],
+      "log_sha256": "c5edc2b72c37e1beb5fe79581958dd7091b9b395b0fd7fb76339148ce13eb5c4"
+    },
+    {
+      "case": "authority_bad_no_odd",
+      "module": "Authority",
+      "expected": "ReadsMatchPolicy",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 28,
+        "distinct": 22,
+        "queued": 11
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-tnh0hn5x",
+        "-config",
+        "authority_bad_no_odd.cfg",
+        "Authority.tla"
+      ],
+      "log_sha256": "fc532d9c6956d48d2e8bbf27e2715f936a18f2fc5150847c37a420b24168bfa8"
+    },
+    {
+      "case": "authority_bad_wrap",
+      "module": "Authority",
+      "expected": "ReadsMatchPolicy",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 6410,
+        "distinct": 3964,
+        "queued": 1203
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-vx3w8c4a",
+        "-config",
+        "authority_bad_wrap.cfg",
+        "Authority.tla"
+      ],
+      "log_sha256": "603e44029171e713311d76b57cc3605f8ae88931e42afc1f231b4a3aef92145d"
+    },
+    {
+      "case": "authority_bad_pending_release",
+      "module": "Authority",
+      "expected": "ReadsMatchPolicy",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 17886,
+        "distinct": 9168,
+        "queued": 3321
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-lbzvubva",
+        "-config",
+        "authority_bad_pending_release.cfg",
+        "Authority.tla"
+      ],
+      "log_sha256": "e382043f6c6756b84761cfc353319075b8a9471c72f90316e5daf71738a0cf83"
+    },
+    {
+      "case": "authority_bad_backdated_commit",
+      "module": "Authority",
+      "expected": "ReadsMatchPolicy",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 118,
+        "distinct": 85,
+        "queued": 38
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-65x77pq8",
+        "-config",
+        "authority_bad_backdated_commit.cfg",
+        "Authority.tla"
+      ],
+      "log_sha256": "d1e3c3e07c90f54185cf0a822f86bc4b4f99c975ed08865a73003eaa10b6fb54"
+    },
+    {
+      "case": "authority_witness_hot_read",
+      "module": "Authority",
+      "expected": "NoAcceptedWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 17,
+        "distinct": 16,
+        "queued": 10
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-gw8seo3r",
+        "-config",
+        "authority_witness_hot_read.cfg",
+        "Authority.tla"
+      ],
+      "log_sha256": "c6d59c5090eecb9adbd02e6f24cec9e2da95e3cf7343f6597b0821cfb99d2942"
+    },
+    {
+      "case": "authority_witness_factory",
+      "module": "Authority",
+      "expected": "NoFactoryWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 136,
+        "distinct": 108,
+        "queued": 52
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-belfmugn",
+        "-config",
+        "authority_witness_factory.cfg",
+        "Authority.tla"
+      ],
+      "log_sha256": "5a3f9966a0b6b739abd66a1694401e6c56e814f344cc4857a2ff181d4f64775c"
+    },
+    {
+      "case": "authority_witness_unrelated_reject",
+      "module": "Authority",
+      "expected": "NoUnrelatedRejectWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 51,
+        "distinct": 44,
+        "queued": 24
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-tmbsri26",
+        "-config",
+        "authority_witness_unrelated_reject.cfg",
+        "Authority.tla"
+      ],
+      "log_sha256": "8a2dba148947a32fb6b2f5b8f32ddec1ab05e6ad3d01a5df834829d7d8c749d3"
+    },
+    {
+      "case": "authority_witness_sticky_zero",
+      "module": "Authority",
+      "expected": "NoOverflowWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 2872,
+        "distinct": 1869,
+        "queued": 652
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-s_ksgnok",
+        "-config",
+        "authority_witness_sticky_zero.cfg",
+        "Authority.tla"
+      ],
+      "log_sha256": "1bb6c1267e3b29b195ea7d06812f02ad74a50a817f9129f36edd6df6c43018f0"
+    },
+    {
+      "case": "authority_witness_snapshot_pending",
+      "module": "Authority",
+      "expected": "NoSnapshotPendingWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 118,
+        "distinct": 85,
+        "queued": 38
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-16vsnsae",
+        "-config",
+        "authority_witness_snapshot_pending.cfg",
+        "Authority.tla"
+      ],
+      "log_sha256": "2ecdaf14d7a38fc30a3874abd95cacbbfb72ff2d33a68f285cfbc1098fe623ab"
+    },
+    {
+      "case": "table_safe_single",
+      "module": "TableSelection",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 242,
+        "distinct": 134,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-i7quvv3w",
+        "-config",
+        "table_safe_single.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "17396963e65ce2169c94097e7851deac9992602f8044d75af56d28378ff0b1a0"
+    },
+    {
+      "case": "table_safe_mvcc",
+      "module": "TableSelection",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 242,
+        "distinct": 134,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-tiqnvded",
+        "-config",
+        "table_safe_mvcc.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "0c36b6641b02a2f121011435d8bb81cf206946e0384941598e694949644e2b77"
+    },
+    {
+      "case": "table_safe_history",
+      "module": "TableSelection",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 242,
+        "distinct": 134,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-h69ywm95",
+        "-config",
+        "table_safe_history.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "4cd36b07e24a13b0c88503d27142a53763c0cca21f13be2f0d254f3003ee6ee8"
+    },
+    {
+      "case": "table_safe_invisible",
+      "module": "TableSelection",
+      "expected": null,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "generated": 127,
+        "distinct": 68,
+        "queued": 0
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-b_k5msp7",
+        "-config",
+        "table_safe_invisible.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "793ededefd65570da037ddad8590228c91a86a1ca3dc94e47711449889e529b1"
+    },
+    {
+      "case": "table_bad_CurrentForHistory",
+      "module": "TableSelection",
+      "expected": "SelectionCorrect",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 11,
+        "distinct": 11,
+        "queued": 8
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-36t_7fjt",
+        "-config",
+        "table_bad_CurrentForHistory.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "da3efbf983652401c96c5720ba23393800f7a58a6cfb73ae5347958fd80a9c6d"
+    },
+    {
+      "case": "table_bad_CurrentForMissing",
+      "module": "TableSelection",
+      "expected": "SelectionCorrect",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 11,
+        "distinct": 11,
+        "queued": 8
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-dos5k9ji",
+        "-config",
+        "table_bad_CurrentForMissing.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "4b790ee97631d1eaeec9b7c57171fceeef06a8623116538efd236b415c7b6178"
+    },
+    {
+      "case": "table_bad_IgnoreWorkspace",
+      "module": "TableSelection",
+      "expected": "ContextCorrect",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 35,
+        "distinct": 26,
+        "queued": 17
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-2cpqo0wb",
+        "-config",
+        "table_bad_IgnoreWorkspace.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "f6e7a65bbfb6ce184e0a282a4c06b49508f843328a6e0063d6969a47a7eaa26a"
+    },
+    {
+      "case": "table_bad_IgnoreBoundary",
+      "module": "TableSelection",
+      "expected": "ContextCorrect",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 38,
+        "distinct": 27,
+        "queued": 17
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-_lo249xl",
+        "-config",
+        "table_bad_IgnoreBoundary.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "5f6927e903bbf80f36ce982d0fb49db43a7582cade5cbc2d9ec33fa5ac142252"
+    },
+    {
+      "case": "table_bad_IgnorePermission",
+      "module": "TableSelection",
+      "expected": "ContextCorrect",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 41,
+        "distinct": 27,
+        "queued": 16
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-mh_yy29c",
+        "-config",
+        "table_bad_IgnorePermission.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "50af4148933734e07c1cb876d5a6d70cf0ce6c49c033223a87785cefac77aa82"
+    },
+    {
+      "case": "table_bad_UnprotectedReuse",
+      "module": "TableSelection",
+      "expected": "LifetimeCorrect",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 78,
+        "distinct": 53,
+        "queued": 31
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-gdkstjhp",
+        "-config",
+        "table_bad_UnprotectedReuse.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "d7e7ed213050d9ace3be86f226d08c7e905c11f9846c51af09f6304aa08ea7a1"
+    },
+    {
+      "case": "table_bad_RetargetOnMove",
+      "module": "TableSelection",
+      "expected": "LifetimeCorrect",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 29,
+        "distinct": 23,
+        "queued": 15
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-8wcyblh1",
+        "-config",
+        "table_bad_RetargetOnMove.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "5623044383cde7fe96954935f5ef067c98896d5b4ac32c510ec5451c10c82d9f"
+    },
+    {
+      "case": "table_bad_DropHistoryOwner",
+      "module": "TableSelection",
+      "expected": "LifetimeCorrect",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 48,
+        "distinct": 32,
+        "queued": 20
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-rww3lzde",
+        "-config",
+        "table_bad_DropHistoryOwner.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "50b4d8ac8a3e976acdcdc6520f0d7e8c57af27cf7529b7756b6f1ec0a366a725"
+    },
+    {
+      "case": "table_bad_GrantTarget",
+      "module": "TableSelection",
+      "expected": "ProjectionPermission",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 11,
+        "distinct": 11,
+        "queued": 8
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-7s07yplf",
+        "-config",
+        "table_bad_GrantTarget.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "90d34a1072e739a1453881955ca2c295a230b0d7fb71ad4a0e36ec69df5b4f3f"
+    },
+    {
+      "case": "table_witness_mapped",
+      "module": "TableSelection",
+      "expected": "NoReadWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 11,
+        "distinct": 11,
+        "queued": 8
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-ogreauts",
+        "-config",
+        "table_witness_mapped.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "938e6c27740b7b12651b3df741f304eb20034d59f3ed3a46673702be8f046309"
+    },
+    {
+      "case": "table_witness_history",
+      "module": "TableSelection",
+      "expected": "NoReadWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 11,
+        "distinct": 11,
+        "queued": 8
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-81cidpqy",
+        "-config",
+        "table_witness_history.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "dbac1e4e6b693e9b59ba8e643466f5dca9369e4f8d17960a2b86ad73fedbbddb"
+    },
+    {
+      "case": "table_witness_relocation",
+      "module": "TableSelection",
+      "expected": "NoRelocationReadWitness",
+      "passed": true,
+      "exit_code": 12,
+      "counts": {
+        "generated": 29,
+        "distinct": 23,
+        "queued": 15
+      },
+      "command": [
+        "java",
+        "-XX:+UseParallelGC",
+        "-Xmx2g",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-metadir",
+        "/tmp/borrowed-view-tlc-d3w3krs6",
+        "-config",
+        "table_witness_relocation.cfg",
+        "TableSelection.tla"
+      ],
+      "log_sha256": "e11779867f7e85837528b056cb08c149b6024fa2561fa5bf7d673aaaf63ec9f2"
+    }
+  ],
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n"
+}

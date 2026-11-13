@@ -1,0 +1,137 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 112 and seed -1606288628086840239 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 1414040] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/table-borrowed-reader-2026-11-12/tests/transaction_gc_tla/table_borrowed_view/TableSelection.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module TableSelection
+Starting... (2026-11-12 23:26:02)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 23:26:02.
+Error: Invariant ContextCorrect is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ phase |-> "cold",
+  selected |-> 0,
+  kind |-> "none",
+  current |-> 2,
+  location |-> 1,
+  pinned |-> 0,
+  cachedLocation |-> 0,
+  oldLive |-> TRUE,
+  guard |-> TRUE,
+  owner |-> FALSE,
+  permission |-> TRUE,
+  workspace |-> 0,
+  cachedWorkspace |-> 0,
+  revision |-> 0,
+  cachedRevision |-> 0,
+  moved |-> FALSE,
+  reused |-> FALSE,
+  boundary |-> FALSE,
+  staged |-> FALSE,
+  revoked |-> FALSE,
+  dropped |-> FALSE,
+  read |-> FALSE,
+  selectionOK |-> TRUE,
+  lifetimeOK |-> TRUE,
+  contextOK |-> TRUE,
+  targetPermission |-> FALSE,
+  readAfterMove |-> FALSE ]
+
+State 2: <Select line 16, col 11 to line 24, col 41 of module TableSelection>
+s = [ phase |-> "warm",
+  selected |-> 2,
+  kind |-> "mapped",
+  current |-> 2,
+  location |-> 1,
+  pinned |-> 1,
+  cachedLocation |-> 1,
+  oldLive |-> TRUE,
+  guard |-> TRUE,
+  owner |-> FALSE,
+  permission |-> TRUE,
+  workspace |-> 0,
+  cachedWorkspace |-> 0,
+  revision |-> 0,
+  cachedRevision |-> 0,
+  moved |-> FALSE,
+  reused |-> FALSE,
+  boundary |-> FALSE,
+  staged |-> FALSE,
+  revoked |-> FALSE,
+  dropped |-> FALSE,
+  read |-> FALSE,
+  selectionOK |-> TRUE,
+  lifetimeOK |-> TRUE,
+  contextOK |-> TRUE,
+  targetPermission |-> FALSE,
+  readAfterMove |-> FALSE ]
+
+State 3: <Revoke line 35, col 11 to line 36, col 61 of module TableSelection>
+s = [ phase |-> "warm",
+  selected |-> 2,
+  kind |-> "mapped",
+  current |-> 2,
+  location |-> 1,
+  pinned |-> 1,
+  cachedLocation |-> 1,
+  oldLive |-> TRUE,
+  guard |-> TRUE,
+  owner |-> FALSE,
+  permission |-> FALSE,
+  workspace |-> 0,
+  cachedWorkspace |-> 0,
+  revision |-> 0,
+  cachedRevision |-> 0,
+  moved |-> FALSE,
+  reused |-> FALSE,
+  boundary |-> FALSE,
+  staged |-> FALSE,
+  revoked |-> TRUE,
+  dropped |-> FALSE,
+  read |-> FALSE,
+  selectionOK |-> TRUE,
+  lifetimeOK |-> TRUE,
+  contextOK |-> TRUE,
+  targetPermission |-> FALSE,
+  readAfterMove |-> FALSE ]
+
+State 4: <Read line 39, col 9 to line 51, col 35 of module TableSelection>
+s = [ phase |-> "warm",
+  selected |-> 2,
+  kind |-> "mapped",
+  current |-> 2,
+  location |-> 1,
+  pinned |-> 1,
+  cachedLocation |-> 1,
+  oldLive |-> TRUE,
+  guard |-> TRUE,
+  owner |-> FALSE,
+  permission |-> FALSE,
+  workspace |-> 0,
+  cachedWorkspace |-> 0,
+  revision |-> 0,
+  cachedRevision |-> 0,
+  moved |-> FALSE,
+  reused |-> FALSE,
+  boundary |-> FALSE,
+  staged |-> FALSE,
+  revoked |-> TRUE,
+  dropped |-> FALSE,
+  read |-> TRUE,
+  selectionOK |-> TRUE,
+  lifetimeOK |-> TRUE,
+  contextOK |-> FALSE,
+  targetPermission |-> FALSE,
+  readAfterMove |-> FALSE ]
+
+41 states generated, 27 distinct states found, 16 states left on queue.
+The depth of the complete state graph search is 4.
+The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 5 and the 95th percentile is 5).
+Finished in 00s at (2026-11-12 23:26:02)

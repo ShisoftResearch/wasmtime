@@ -1,0 +1,148 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 17 and seed 8633802956449000673 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 1411813] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/table-borrowed-reader-2026-11-12/tests/transaction_gc_tla/table_borrowed_view/PinnedPayload.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module PinnedPayload
+Starting... (2026-11-12 23:25:44)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 23:25:44.
+Error: Invariant ReadMapping is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ payload |-> 17,
+  guard |-> TRUE,
+  generation |-> 1,
+  certifiedGeneration |-> 0,
+  writerMap |-> 1,
+  cachedMap |-> 1,
+  cachedPrefix |-> 16,
+  pinMap |-> 1,
+  pinPrefix |-> 16,
+  pinAlive |-> TRUE,
+  mappedPrefix |-> 16,
+  publishedPrefix |-> 16,
+  committed |-> TRUE,
+  authenticated |-> FALSE,
+  remapped |-> FALSE,
+  cacheReplaced |-> FALSE,
+  controlChanged |-> FALSE,
+  callback |-> FALSE,
+  escaped |-> FALSE,
+  reads |-> <<>>,
+  rejected |-> FALSE,
+  reused |-> FALSE ]
+
+State 2: <GrowWriter line 14, col 15 to line 15, col 78 of module PinnedPayload>
+s = [ payload |-> 17,
+  guard |-> TRUE,
+  generation |-> 1,
+  certifiedGeneration |-> 0,
+  writerMap |-> 2,
+  cachedMap |-> 1,
+  cachedPrefix |-> 16,
+  pinMap |-> 1,
+  pinPrefix |-> 16,
+  pinAlive |-> TRUE,
+  mappedPrefix |-> 32,
+  publishedPrefix |-> 16,
+  committed |-> TRUE,
+  authenticated |-> FALSE,
+  remapped |-> TRUE,
+  cacheReplaced |-> FALSE,
+  controlChanged |-> FALSE,
+  callback |-> FALSE,
+  escaped |-> FALSE,
+  reads |-> <<>>,
+  rejected |-> FALSE,
+  reused |-> FALSE ]
+
+State 3: <Authenticate line 27, col 17 to line 31, col 83 of module PinnedPayload>
+s = [ payload |-> 17,
+  guard |-> TRUE,
+  generation |-> 1,
+  certifiedGeneration |-> 1,
+  writerMap |-> 2,
+  cachedMap |-> 1,
+  cachedPrefix |-> 16,
+  pinMap |-> 1,
+  pinPrefix |-> 16,
+  pinAlive |-> TRUE,
+  mappedPrefix |-> 32,
+  publishedPrefix |-> 16,
+  committed |-> TRUE,
+  authenticated |-> TRUE,
+  remapped |-> TRUE,
+  cacheReplaced |-> FALSE,
+  controlChanged |-> FALSE,
+  callback |-> FALSE,
+  escaped |-> FALSE,
+  reads |-> <<>>,
+  rejected |-> FALSE,
+  reused |-> FALSE ]
+
+State 4: <BeginCallback line 36, col 18 to line 38, col 40 of module PinnedPayload>
+s = [ payload |-> 17,
+  guard |-> TRUE,
+  generation |-> 1,
+  certifiedGeneration |-> 1,
+  writerMap |-> 2,
+  cachedMap |-> 1,
+  cachedPrefix |-> 16,
+  pinMap |-> 1,
+  pinPrefix |-> 16,
+  pinAlive |-> TRUE,
+  mappedPrefix |-> 32,
+  publishedPrefix |-> 16,
+  committed |-> TRUE,
+  authenticated |-> TRUE,
+  remapped |-> TRUE,
+  cacheReplaced |-> FALSE,
+  controlChanged |-> FALSE,
+  callback |-> TRUE,
+  escaped |-> FALSE,
+  reads |-> <<>>,
+  rejected |-> FALSE,
+  reused |-> FALSE ]
+
+State 5: <Decode line 39, col 11 to line 47, col 64 of module PinnedPayload>
+s = [ payload |-> 17,
+  guard |-> TRUE,
+  generation |-> 1,
+  certifiedGeneration |-> 1,
+  writerMap |-> 2,
+  cachedMap |-> 1,
+  cachedPrefix |-> 16,
+  pinMap |-> 1,
+  pinPrefix |-> 16,
+  pinAlive |-> TRUE,
+  mappedPrefix |-> 32,
+  publishedPrefix |-> 16,
+  committed |-> TRUE,
+  authenticated |-> TRUE,
+  remapped |-> TRUE,
+  cacheReplaced |-> FALSE,
+  controlChanged |-> FALSE,
+  callback |-> FALSE,
+  escaped |-> FALSE,
+  reads |->
+      << [ remapped |-> TRUE,
+           lifetime |-> TRUE,
+           mapped |-> FALSE,
+           immutable |-> TRUE,
+           bounds |-> TRUE,
+           aligned |-> TRUE,
+           replaced |-> FALSE ] >>,
+  rejected |-> FALSE,
+  reused |-> FALSE ]
+
+89 states generated, 51 distinct states found, 26 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 5 and the 95th percentile is 4).
+Finished in 00s at (2026-11-12 23:25:44)

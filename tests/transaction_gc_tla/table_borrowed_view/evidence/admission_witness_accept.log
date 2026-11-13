@@ -1,0 +1,54 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 52 and seed -6329138138501670282 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 1411117] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/table-borrowed-reader-2026-11-12/tests/transaction_gc_tla/table_borrowed_view/Admission.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Admission
+Starting... (2026-11-12 23:25:39)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 23:25:39.
+Error: Invariant NoAcceptWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ recovery |-> FALSE,
+  atomicOpen |-> TRUE,
+  pending |-> FALSE,
+  retainedOpen |-> FALSE,
+  poisoned |-> FALSE,
+  guard |-> TRUE,
+  epoch |-> 1,
+  viewEpoch |-> 1,
+  writer |-> "idle",
+  phase |-> "ready",
+  reads |-> <<>>,
+  count |-> 0,
+  accepted |-> FALSE,
+  inflightAfterClose |-> FALSE,
+  repaired |-> FALSE ]
+
+State 2: <StartRead line 12, col 14 to line 17, col 79 of module Admission>
+s = [ recovery |-> FALSE,
+  atomicOpen |-> TRUE,
+  pending |-> FALSE,
+  retainedOpen |-> FALSE,
+  poisoned |-> FALSE,
+  guard |-> TRUE,
+  epoch |-> 1,
+  viewEpoch |-> 1,
+  writer |-> "idle",
+  phase |-> "reading",
+  reads |-> <<[accepted |-> TRUE, valid |-> TRUE]>>,
+  count |-> 0,
+  accepted |-> TRUE,
+  inflightAfterClose |-> FALSE,
+  repaired |-> FALSE ]
+
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+Finished in 00s at (2026-11-12 23:25:39)
