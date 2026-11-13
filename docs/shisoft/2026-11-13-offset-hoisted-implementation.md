@@ -59,6 +59,24 @@ and certification on cache misses and after execution-boundary invalidation.
 Warm projections reuse those facts. The recorded check reductions do not claim
 to have implemented an acquisition-free dereference path on every access.
 
+A read barrier is allowed, with the explicit cost target **no more addressing
+and barrier overhead than the current optimized, amortized object-table path**.
+The intended common path is mapped-address calculation, the necessary atomic
+forwarding/version observation, and the selected field load. Per-dereference
+scope acquisition, mapping pinning, source leases, mutexes, Arc ownership changes
+and repeated allocation/block-proof validation do not belong on that common
+path. Uncommon resolution or repair work needs a separate slow path; its
+frequency and cost must remain visible in results.
+
+Evaluate the target in two ways: compare addressing/barrier work using equivalent
+value representations and visibility rules, and compare the complete field-read
+path including decoding, transaction checks, polls and slow paths. Use the current
+optimized table reader as the control. A cheap isolated barrier cannot establish
+end-to-end parity by excluding costs paid by the actual offset implementation.
+Model checking establishes safety obligations and which observations can be
+removed; profiling and matched measurements establish cost. The current measured
+offset/table warm-read gap means this performance target remains unmet.
+
 GC and the storage mapping must make direct loads safe: a reader must not lose
 its mapping or encounter a reclaimed/reused chain node while following links.
 A possible approach is stable mappings with mutator epochs and deferred reuse,
