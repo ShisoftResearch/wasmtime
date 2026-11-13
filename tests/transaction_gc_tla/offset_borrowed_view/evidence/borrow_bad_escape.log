@@ -1,0 +1,101 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 6 and seed -4879597726913194817 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 22962] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-borrowed-reader-2026-11-12/tests/transaction_gc_tla/offset_borrowed_view/Borrowed.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Borrowed
+Starting... (2026-11-12 20:53:24)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 20:53:24.
+Error: Invariant NoMappedEscape is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ ok |-> TRUE,
+  phase |-> "idle",
+  slot |-> TRUE,
+  detached |-> FALSE,
+  guard |-> TRUE,
+  borrowed |-> FALSE,
+  secondBorrow |-> FALSE,
+  mapped |-> FALSE,
+  revision |-> 1,
+  captured |-> 0,
+  invalidated |-> FALSE,
+  restored |-> FALSE,
+  escaped |-> FALSE,
+  reads |-> <<>> ]
+
+State 2: <Take line 11, col 9 to line 13, col 51 of module Borrowed>
+s = [ ok |-> TRUE,
+  phase |-> "taken",
+  slot |-> FALSE,
+  detached |-> TRUE,
+  guard |-> TRUE,
+  borrowed |-> FALSE,
+  secondBorrow |-> FALSE,
+  mapped |-> FALSE,
+  revision |-> 1,
+  captured |-> 1,
+  invalidated |-> FALSE,
+  restored |-> FALSE,
+  escaped |-> FALSE,
+  reads |-> <<>> ]
+
+State 3: <Borrow line 18, col 11 to line 20, col 58 of module Borrowed>
+s = [ ok |-> TRUE,
+  phase |-> "view",
+  slot |-> FALSE,
+  detached |-> TRUE,
+  guard |-> TRUE,
+  borrowed |-> TRUE,
+  secondBorrow |-> FALSE,
+  mapped |-> FALSE,
+  revision |-> 1,
+  captured |-> 1,
+  invalidated |-> FALSE,
+  restored |-> FALSE,
+  escaped |-> FALSE,
+  reads |-> <<>> ]
+
+State 4: <Map line 24, col 8 to line 25, col 59 of module Borrowed>
+s = [ ok |-> TRUE,
+  phase |-> "mapping",
+  slot |-> FALSE,
+  detached |-> TRUE,
+  guard |-> TRUE,
+  borrowed |-> TRUE,
+  secondBorrow |-> FALSE,
+  mapped |-> TRUE,
+  revision |-> 1,
+  captured |-> 1,
+  invalidated |-> FALSE,
+  restored |-> FALSE,
+  escaped |-> FALSE,
+  reads |-> <<>> ]
+
+State 5: <Decode line 26, col 11 to line 30, col 53 of module Borrowed>
+s = [ ok |-> TRUE,
+  phase |-> "decoded",
+  slot |-> FALSE,
+  detached |-> TRUE,
+  guard |-> TRUE,
+  borrowed |-> TRUE,
+  secondBorrow |-> FALSE,
+  mapped |-> TRUE,
+  revision |-> 1,
+  captured |-> 1,
+  invalidated |-> FALSE,
+  restored |-> FALSE,
+  escaped |-> TRUE,
+  reads |-> <<[valid |-> TRUE]>> ]
+
+7 states generated, 7 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 2 and the 95th percentile is 2).
+Finished in 00s at (2026-11-12 20:53:24)

@@ -1,0 +1,118 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 126 and seed 6425083957596559347 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 26848] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-borrowed-reader-2026-11-12/tests/transaction_gc_tla/offset_borrowed_view/Authority.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Authority
+Starting... (2026-11-12 20:53:46)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 20:53:46.
+Error: Invariant ReadsMatchPolicy is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ epoch |-> 2,
+  owner |-> "none",
+  kind |-> "none",
+  changes |-> 0,
+  version |-> 1,
+  decision |-> "pending",
+  decisionTimestamp |-> 2,
+  writerStep |-> "idle",
+  phase |-> "ready",
+  reads |-> <<>>,
+  count |-> 0,
+  witness |-> 2,
+  body |-> 1,
+  pre |-> 0,
+  allowed |-> FALSE,
+  cold |-> "idle",
+  coldVersion |-> 0,
+  coldBody |-> 0,
+  future |-> 0,
+  zeroSeen |-> FALSE,
+  unrelated |-> FALSE,
+  rejectedUnrelated |-> FALSE ]
+
+State 2: <BeginOther line 20, col 18 to line 23, col 51 of module Authority>
+s = [ epoch |-> 2,
+  owner |-> "other",
+  kind |-> "write",
+  changes |-> 1,
+  version |-> 1,
+  decision |-> "pending",
+  decisionTimestamp |-> 2,
+  writerStep |-> "locked",
+  phase |-> "ready",
+  reads |-> <<>>,
+  count |-> 0,
+  witness |-> 2,
+  body |-> 1,
+  pre |-> 0,
+  allowed |-> FALSE,
+  cold |-> "idle",
+  coldVersion |-> 0,
+  coldBody |-> 0,
+  future |-> 0,
+  zeroSeen |-> FALSE,
+  unrelated |-> FALSE,
+  rejectedUnrelated |-> FALSE ]
+
+State 3: <PreRead line 57, col 12 to line 59, col 67 of module Authority>
+s = [ epoch |-> 2,
+  owner |-> "other",
+  kind |-> "write",
+  changes |-> 1,
+  version |-> 1,
+  decision |-> "pending",
+  decisionTimestamp |-> 2,
+  writerStep |-> "locked",
+  phase |-> "decoded",
+  reads |-> <<>>,
+  count |-> 0,
+  witness |-> 2,
+  body |-> 1,
+  pre |-> 2,
+  allowed |-> TRUE,
+  cold |-> "idle",
+  coldVersion |-> 0,
+  coldBody |-> 0,
+  future |-> 0,
+  zeroSeen |-> FALSE,
+  unrelated |-> FALSE,
+  rejectedUnrelated |-> FALSE ]
+
+State 4: <PostRead line 60, col 13 to line 67, col 65 of module Authority>
+s = [ epoch |-> 2,
+  owner |-> "other",
+  kind |-> "write",
+  changes |-> 1,
+  version |-> 1,
+  decision |-> "pending",
+  decisionTimestamp |-> 2,
+  writerStep |-> "locked",
+  phase |-> "ready",
+  reads |->
+      <<[body |-> 1, accepted |-> TRUE, valid |-> FALSE, mvcc |-> FALSE]>>,
+  count |-> 1,
+  witness |-> 2,
+  body |-> 1,
+  pre |-> 2,
+  allowed |-> TRUE,
+  cold |-> "idle",
+  coldVersion |-> 0,
+  coldBody |-> 0,
+  future |-> 0,
+  zeroSeen |-> FALSE,
+  unrelated |-> FALSE,
+  rejectedUnrelated |-> FALSE ]
+
+28 states generated, 22 distinct states found, 11 states left on queue.
+The depth of the complete state graph search is 4.
+The average outdegree of the complete state graph is 2 (minimum is 1, the maximum 4 and the 95th percentile is 4).
+Finished in 00s at (2026-11-12 20:53:46)

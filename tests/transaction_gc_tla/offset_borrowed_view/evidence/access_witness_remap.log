@@ -1,0 +1,72 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 40 and seed -2768636497536373961 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 151014] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-borrowed-reader-2026-11-12/tests/transaction_gc_tla/offset_borrowed_view/AtomicAccess.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module AtomicAccess
+Starting... (2026-11-12 21:09:10)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 21:09:11.
+Error: Invariant NoRemapAtomicWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ users |-> 1,
+  hostPin |-> TRUE,
+  generation |-> 1,
+  observed |-> 1,
+  atomicLoads |-> 0,
+  atomicWriters |-> 0,
+  broadRead |-> FALSE,
+  broadWrite |-> FALSE,
+  reused |-> FALSE,
+  remapped |-> FALSE,
+  aliasAlive |-> TRUE,
+  rejected |-> FALSE,
+  accessed |-> FALSE,
+  layoutOK |-> TRUE,
+  writableOK |-> TRUE ]
+
+State 2: <BeginLoad line 15, col 14 to line 20, col 30 of module AtomicAccess>
+s = [ users |-> 1,
+  hostPin |-> TRUE,
+  generation |-> 1,
+  observed |-> 1,
+  atomicLoads |-> 1,
+  atomicWriters |-> 0,
+  broadRead |-> FALSE,
+  broadWrite |-> FALSE,
+  reused |-> FALSE,
+  remapped |-> FALSE,
+  aliasAlive |-> TRUE,
+  rejected |-> FALSE,
+  accessed |-> TRUE,
+  layoutOK |-> TRUE,
+  writableOK |-> TRUE ]
+
+State 3: <RemapWriter line 44, col 16 to line 46, col 65 of module AtomicAccess>
+s = [ users |-> 1,
+  hostPin |-> TRUE,
+  generation |-> 1,
+  observed |-> 1,
+  atomicLoads |-> 1,
+  atomicWriters |-> 0,
+  broadRead |-> FALSE,
+  broadWrite |-> FALSE,
+  reused |-> FALSE,
+  remapped |-> TRUE,
+  aliasAlive |-> TRUE,
+  rejected |-> FALSE,
+  accessed |-> TRUE,
+  layoutOK |-> TRUE,
+  writableOK |-> TRUE ]
+
+12 states generated, 12 distinct states found, 9 states left on queue.
+The depth of the complete state graph search is 3.
+The average outdegree of the complete state graph is 6 (minimum is 6, the maximum 6 and the 95th percentile is 6).
+Finished in 00s at (2026-11-12 21:09:11)

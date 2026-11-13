@@ -1,0 +1,441 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 21 and seed -4536389087874169492 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 148501] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-borrowed-reader-2026-11-12/tests/transaction_gc_tla/offset_borrowed_view/AtomicChain.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module AtomicChain
+Starting... (2026-11-12 21:08:54)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 21:08:54.
+Error: Invariant AcquireSeesPublication is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ reader |-> "load",
+  forward |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 0 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  pred |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 0 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  history |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 0 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  initialized |->
+      ( 0 :> TRUE @@
+        1 :> TRUE @@
+        2 :> FALSE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> TRUE ),
+  certified |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> FALSE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  rank |-> (0 :> 0 @@ 1 :> 1 @@ 2 :> 0 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  released |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> FALSE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  published |-> {1},
+  tailRank |-> 1,
+  decision |->
+      ( 0 :> "pending" @@
+        1 :> "committed" @@
+        2 :> "pending" @@
+        3 :> "pending" @@
+        4 :> "pending" @@
+        5 :> "pending" ),
+  stage |-> <<"prepare", "prepare">>,
+  source |-> <<1, 1>>,
+  candidate |-> <<2, 3>>,
+  owner |-> 0,
+  lp |-> {},
+  retried |-> FALSE,
+  loaded |-> FALSE,
+  hops |-> <<>>,
+  quarantined |-> FALSE,
+  usedQuarantine |-> FALSE,
+  failedPrepared |-> FALSE,
+  cursor |-> 1,
+  next |-> 0,
+  visible |-> TRUE,
+  steps |-> 0,
+  returned |-> FALSE,
+  result |-> 0,
+  hintExpected |-> <<0, 0>>,
+  hintTarget |-> <<0, 0>>,
+  captured |-> {},
+  shortened |-> {},
+  lostCAS |-> FALSE,
+  rollback |-> FALSE ]
+
+State 2: <Next line 105, col 10 to line 105, col 35 of module AtomicChain>
+s = [ reader |-> "load",
+  forward |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 0 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  pred |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 1 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  history |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 1 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  initialized |->
+      ( 0 :> TRUE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> TRUE ),
+  certified |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> FALSE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  rank |-> (0 :> 0 @@ 1 :> 1 @@ 2 :> 0 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  released |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> FALSE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  published |-> {1},
+  tailRank |-> 1,
+  decision |->
+      ( 0 :> "pending" @@
+        1 :> "committed" @@
+        2 :> "pending" @@
+        3 :> "pending" @@
+        4 :> "pending" @@
+        5 :> "pending" ),
+  stage |-> <<"prepared", "prepare">>,
+  source |-> <<1, 1>>,
+  candidate |-> <<2, 3>>,
+  owner |-> 0,
+  lp |-> {},
+  retried |-> FALSE,
+  loaded |-> FALSE,
+  hops |-> <<>>,
+  quarantined |-> FALSE,
+  usedQuarantine |-> FALSE,
+  failedPrepared |-> FALSE,
+  cursor |-> 1,
+  next |-> 0,
+  visible |-> TRUE,
+  steps |-> 0,
+  returned |-> FALSE,
+  result |-> 0,
+  hintExpected |-> <<0, 0>>,
+  hintTarget |-> <<0, 0>>,
+  captured |-> {},
+  shortened |-> {},
+  lostCAS |-> FALSE,
+  rollback |-> FALSE ]
+
+State 3: <Next line 105, col 10 to line 105, col 35 of module AtomicChain>
+s = [ reader |-> "load",
+  forward |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 0 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  pred |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 1 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  history |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 1 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  initialized |->
+      ( 0 :> TRUE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> TRUE ),
+  certified |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> FALSE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  rank |-> (0 :> 0 @@ 1 :> 1 @@ 2 :> 0 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  released |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> FALSE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  published |-> {1},
+  tailRank |-> 1,
+  decision |->
+      ( 0 :> "pending" @@
+        1 :> "committed" @@
+        2 :> "pending" @@
+        3 :> "pending" @@
+        4 :> "pending" @@
+        5 :> "pending" ),
+  stage |-> <<"prepared", "prepare">>,
+  source |-> <<1, 1>>,
+  candidate |-> <<2, 3>>,
+  owner |-> 1,
+  lp |-> {},
+  retried |-> FALSE,
+  loaded |-> FALSE,
+  hops |-> <<>>,
+  quarantined |-> FALSE,
+  usedQuarantine |-> FALSE,
+  failedPrepared |-> FALSE,
+  cursor |-> 1,
+  next |-> 0,
+  visible |-> TRUE,
+  steps |-> 0,
+  returned |-> FALSE,
+  result |-> 0,
+  hintExpected |-> <<0, 0>>,
+  hintTarget |-> <<0, 0>>,
+  captured |-> {},
+  shortened |-> {},
+  lostCAS |-> FALSE,
+  rollback |-> FALSE ]
+
+State 4: <Next line 105, col 10 to line 105, col 35 of module AtomicChain>
+s = [ reader |-> "load",
+  forward |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 0 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  pred |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 1 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  history |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 1 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  initialized |->
+      ( 0 :> TRUE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> TRUE ),
+  certified |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  rank |-> (0 :> 0 @@ 1 :> 1 @@ 2 :> 2 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  released |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> FALSE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  published |-> {1},
+  tailRank |-> 2,
+  decision |->
+      ( 0 :> "pending" @@
+        1 :> "committed" @@
+        2 :> "pending" @@
+        3 :> "pending" @@
+        4 :> "pending" @@
+        5 :> "pending" ),
+  stage |-> <<"registered", "prepare">>,
+  source |-> <<1, 1>>,
+  candidate |-> <<2, 3>>,
+  owner |-> 1,
+  lp |-> {},
+  retried |-> FALSE,
+  loaded |-> FALSE,
+  hops |-> <<>>,
+  quarantined |-> FALSE,
+  usedQuarantine |-> FALSE,
+  failedPrepared |-> FALSE,
+  cursor |-> 1,
+  next |-> 0,
+  visible |-> TRUE,
+  steps |-> 0,
+  returned |-> FALSE,
+  result |-> 0,
+  hintExpected |-> <<0, 0>>,
+  hintTarget |-> <<0, 0>>,
+  captured |-> {},
+  shortened |-> {},
+  lostCAS |-> FALSE,
+  rollback |-> FALSE ]
+
+State 5: <Next line 105, col 10 to line 105, col 35 of module AtomicChain>
+s = [ reader |-> "load",
+  forward |-> (0 :> 0 @@ 1 :> 2 @@ 2 :> 0 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  pred |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 1 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  history |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 1 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  initialized |->
+      ( 0 :> TRUE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> TRUE ),
+  certified |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  rank |-> (0 :> 0 @@ 1 :> 1 @@ 2 :> 2 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  released |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  published |-> {1, 2},
+  tailRank |-> 2,
+  decision |->
+      ( 0 :> "pending" @@
+        1 :> "committed" @@
+        2 :> "pending" @@
+        3 :> "pending" @@
+        4 :> "pending" @@
+        5 :> "pending" ),
+  stage |-> <<"installed", "prepare">>,
+  source |-> <<1, 1>>,
+  candidate |-> <<2, 3>>,
+  owner |-> 1,
+  lp |-> {},
+  retried |-> FALSE,
+  loaded |-> FALSE,
+  hops |-> <<>>,
+  quarantined |-> FALSE,
+  usedQuarantine |-> FALSE,
+  failedPrepared |-> FALSE,
+  cursor |-> 1,
+  next |-> 0,
+  visible |-> TRUE,
+  steps |-> 0,
+  returned |-> FALSE,
+  result |-> 0,
+  hintExpected |-> <<0, 0>>,
+  hintTarget |-> <<0, 0>>,
+  captured |-> {},
+  shortened |-> {},
+  lostCAS |-> FALSE,
+  rollback |-> FALSE ]
+
+State 6: <Next line 105, col 10 to line 105, col 35 of module AtomicChain>
+s = [ reader |-> "authenticate",
+  forward |-> (0 :> 0 @@ 1 :> 2 @@ 2 :> 0 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  pred |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 1 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  history |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 1 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  initialized |->
+      ( 0 :> TRUE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> TRUE ),
+  certified |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  rank |-> (0 :> 0 @@ 1 :> 1 @@ 2 :> 2 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  released |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  published |-> {1, 2},
+  tailRank |-> 2,
+  decision |->
+      ( 0 :> "pending" @@
+        1 :> "committed" @@
+        2 :> "pending" @@
+        3 :> "pending" @@
+        4 :> "pending" @@
+        5 :> "pending" ),
+  stage |-> <<"installed", "prepare">>,
+  source |-> <<1, 1>>,
+  candidate |-> <<2, 3>>,
+  owner |-> 1,
+  lp |-> {},
+  retried |-> FALSE,
+  loaded |-> TRUE,
+  hops |-> <<>>,
+  quarantined |-> FALSE,
+  usedQuarantine |-> FALSE,
+  failedPrepared |-> FALSE,
+  cursor |-> 1,
+  next |-> 2,
+  visible |-> FALSE,
+  steps |-> 0,
+  returned |-> FALSE,
+  result |-> 0,
+  hintExpected |-> <<0, 0>>,
+  hintTarget |-> <<0, 0>>,
+  captured |-> {},
+  shortened |-> {},
+  lostCAS |-> FALSE,
+  rollback |-> FALSE ]
+
+State 7: <Next line 105, col 10 to line 105, col 35 of module AtomicChain>
+s = [ reader |-> "load",
+  forward |-> (0 :> 0 @@ 1 :> 2 @@ 2 :> 0 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  pred |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 1 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  history |-> (0 :> 0 @@ 1 :> 0 @@ 2 :> 1 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  initialized |->
+      ( 0 :> TRUE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> TRUE ),
+  certified |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  rank |-> (0 :> 0 @@ 1 :> 1 @@ 2 :> 2 @@ 3 :> 0 @@ 4 :> 0 @@ 5 :> 0),
+  released |->
+      ( 0 :> FALSE @@
+        1 :> TRUE @@
+        2 :> TRUE @@
+        3 :> FALSE @@
+        4 :> FALSE @@
+        5 :> FALSE ),
+  published |-> {1, 2},
+  tailRank |-> 2,
+  decision |->
+      ( 0 :> "pending" @@
+        1 :> "committed" @@
+        2 :> "pending" @@
+        3 :> "pending" @@
+        4 :> "pending" @@
+        5 :> "pending" ),
+  stage |-> <<"installed", "prepare">>,
+  source |-> <<1, 1>>,
+  candidate |-> <<2, 3>>,
+  owner |-> 1,
+  lp |-> {},
+  retried |-> FALSE,
+  loaded |-> TRUE,
+  hops |-> <<[valid |-> FALSE]>>,
+  quarantined |-> FALSE,
+  usedQuarantine |-> FALSE,
+  failedPrepared |-> FALSE,
+  cursor |-> 2,
+  next |-> 2,
+  visible |-> FALSE,
+  steps |-> 1,
+  returned |-> FALSE,
+  result |-> 0,
+  hintExpected |-> <<0, 0>>,
+  hintTarget |-> <<0, 0>>,
+  captured |-> {},
+  shortened |-> {},
+  lostCAS |-> FALSE,
+  rollback |-> FALSE ]
+
+130 states generated, 76 distinct states found, 31 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 4 and the 95th percentile is 4).
+Finished in 00s at (2026-11-12 21:08:54)

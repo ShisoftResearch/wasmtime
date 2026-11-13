@@ -1,0 +1,68 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 24 and seed 7539222300834767364 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 26424] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-borrowed-reader-2026-11-12/tests/transaction_gc_tla/offset_borrowed_view/PinnedPayload.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module PinnedPayload
+Starting... (2026-11-12 20:53:44)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 20:53:44.
+Error: Invariant NoRejectWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ guard |-> TRUE,
+  generation |-> 1,
+  certifiedGeneration |-> 0,
+  writerMap |-> 1,
+  cachedMap |-> 1,
+  cachedPrefix |-> 16,
+  pinMap |-> 1,
+  pinPrefix |-> 16,
+  pinAlive |-> TRUE,
+  mappedPrefix |-> 16,
+  publishedPrefix |-> 16,
+  committed |-> TRUE,
+  authenticated |-> FALSE,
+  remapped |-> FALSE,
+  cacheReplaced |-> FALSE,
+  controlChanged |-> FALSE,
+  payload |-> 17,
+  callback |-> FALSE,
+  escaped |-> FALSE,
+  reads |-> <<>>,
+  rejected |-> FALSE,
+  reused |-> FALSE ]
+
+State 2: <Reject line 32, col 11 to line 35, col 40 of module PinnedPayload>
+s = [ guard |-> TRUE,
+  generation |-> 1,
+  certifiedGeneration |-> 0,
+  writerMap |-> 1,
+  cachedMap |-> 1,
+  cachedPrefix |-> 16,
+  pinMap |-> 1,
+  pinPrefix |-> 16,
+  pinAlive |-> TRUE,
+  mappedPrefix |-> 16,
+  publishedPrefix |-> 16,
+  committed |-> TRUE,
+  authenticated |-> FALSE,
+  remapped |-> FALSE,
+  cacheReplaced |-> FALSE,
+  controlChanged |-> FALSE,
+  payload |-> 17,
+  callback |-> FALSE,
+  escaped |-> FALSE,
+  reads |-> <<>>,
+  rejected |-> TRUE,
+  reused |-> FALSE ]
+
+3 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+Finished in 00s at (2026-11-12 20:53:44)

@@ -1,0 +1,54 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 97 and seed -6851473530667353417 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 151338] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-borrowed-reader-2026-11-12/tests/transaction_gc_tla/offset_borrowed_view/AtomicRecovery.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module AtomicRecovery
+Starting... (2026-11-12 21:09:12)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 21:09:12.
+Error: Invariant AdmissionAfterRepair is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ mode |-> "live",
+  open |-> TRUE,
+  published |-> {1},
+  durable |-> {1},
+  lp |-> {1},
+  committed |-> {1},
+  forward |-> <<0, 0, 0, 0>>,
+  selected |-> {1},
+  repaired |-> FALSE ]
+
+State 2: <Crash line 23, col 10 to line 25, col 23 of module AtomicRecovery>
+s = [ mode |-> "crashed",
+  open |-> FALSE,
+  published |-> {1},
+  durable |-> {1},
+  lp |-> {1},
+  committed |-> {1},
+  forward |-> <<4, 0, 0, 0>>,
+  selected |-> {1},
+  repaired |-> FALSE ]
+
+State 3: <Open line 35, col 9 to line 36, col 32 of module AtomicRecovery>
+s = [ mode |-> "crashed",
+  open |-> TRUE,
+  published |-> {1},
+  durable |-> {1},
+  lp |-> {1},
+  committed |-> {1},
+  forward |-> <<4, 0, 0, 0>>,
+  selected |-> {1},
+  repaired |-> FALSE ]
+
+8 states generated, 8 distinct states found, 4 states left on queue.
+The depth of the complete state graph search is 3.
+The average outdegree of the complete state graph is 3 (minimum is 2, the maximum 3 and the 95th percentile is 3).
+Finished in 00s at (2026-11-12 21:09:12)
