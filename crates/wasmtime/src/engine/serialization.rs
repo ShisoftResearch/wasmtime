@@ -38,9 +38,10 @@ use wasmtime_environ::{FlagValue, ObjectKind, OperatorCostStrategy, Tunables, ob
 
 // The mutator poll changes builtin indices in transaction builds; its shared
 // VMStoreContext budget changes native field offsets in every build. Keep the
-// three compilation modes distinct and reject every earlier layout.
+// three compilation modes distinct. Offset mode additionally fences the
+// borrowed-cache owner layout and TXCHAIN2 runtime from previous offset builds.
 pub(crate) const VERSION: u8 = if cfg!(feature = "transaction-address-offset") {
-    6
+    9
 } else if cfg!(feature = "transaction") {
     7
 } else {
@@ -588,7 +589,7 @@ mod test {
             assert_eq!(bytes[offset], VERSION);
             // SAFETY: this artifact was produced by this engine immediately above.
             unsafe { Module::deserialize(&engine, &bytes)? };
-            for tag in 0..=8 {
+            for tag in 0..=9 {
                 if tag == VERSION {
                     continue;
                 }

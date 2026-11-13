@@ -1465,7 +1465,9 @@ mod chain_bundle_tests {
         );
         let view = log.region.view();
         let absolute = reference.block as usize * BLOCK_SIZE + reference.offset as usize;
-        let cell = absolute + reference.len as usize;
+        let cell = super::direct_chain_format::forward_cell_offset(
+            absolute + reference.len as usize - AUX_IMMUTABLE_BYTES,
+        )?;
         let mapped = view.mapped_region_source().unwrap();
         let before = read_gc_object_ref_in_view(&view, log.storage_incarnation, reference, false)?;
         let mut validation = GcObjectValidation::from_reference(reference, false)?;
@@ -1517,9 +1519,12 @@ mod chain_bundle_tests {
     {
         let (_directory, mut log, location) = fixture(2)?;
         let reference = describe_in_region(&log, location)?;
-        let cell = reference.block as usize * BLOCK_SIZE
-            + reference.offset as usize
-            + reference.len as usize;
+        let cell = super::direct_chain_format::forward_cell_offset(
+            reference.block as usize * BLOCK_SIZE
+                + reference.offset as usize
+                + reference.len as usize
+                - AUX_IMMUTABLE_BYTES,
+        )?;
         log.region
             .view()
             .mapped_region_source()
@@ -1537,9 +1542,12 @@ mod chain_bundle_tests {
         assert_eq!(proof.reference().len, reference.len);
         assert_eq!(proof.reference().checksum, reference.checksum);
         assert_eq!(source.location.record_len, location.record_len);
-        let destination_cell = proof.reference().block as usize * BLOCK_SIZE
-            + proof.reference().offset as usize
-            + proof.reference().len as usize;
+        let destination_cell = super::direct_chain_format::forward_cell_offset(
+            proof.reference().block as usize * BLOCK_SIZE
+                + proof.reference().offset as usize
+                + proof.reference().len as usize
+                - AUX_IMMUTABLE_BYTES,
+        )?;
         assert_eq!(log.region.view().read(destination_cell, 8)?, [0; 8]);
         assert_eq!(
             validate(&log, proof.reference())?.reference(),

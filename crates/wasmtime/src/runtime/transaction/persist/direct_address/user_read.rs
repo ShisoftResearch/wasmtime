@@ -16,11 +16,56 @@ use crate::runtime::vm::block_region::{
 use core::cell::{Cell, OnceCell, RefCell};
 use std::sync::Mutex;
 
+#[cfg(test)]
+pub(crate) mod mechanisms {
+    use core::cell::Cell;
+
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+    pub(crate) struct Snapshot {
+        pub(crate) sessions: u64,
+        pub(crate) records: u64,
+        pub(crate) header_checks: u64,
+        pub(crate) frame_exports: u64,
+        pub(crate) mapped_copies: u64,
+    }
+
+    std::thread_local! {
+        static COUNTS: Cell<Snapshot> = Cell::new(Snapshot::default());
+    }
+
+    fn note(update: impl FnOnce(&mut Snapshot)) {
+        COUNTS.with(|counts| {
+            let mut value = counts.get();
+            update(&mut value);
+            counts.set(value);
+        });
+    }
+
+    pub(crate) fn snapshot() -> Snapshot {
+        COUNTS.with(Cell::get)
+    }
+    pub(super) fn session() {
+        note(|s| s.sessions += 1);
+    }
+    pub(super) fn record() {
+        note(|s| s.records += 1);
+    }
+    pub(super) fn header_check() {
+        note(|s| s.header_checks += 1);
+    }
+    pub(super) fn frame_export() {
+        note(|s| s.frame_exports += 1);
+    }
+    pub(crate) fn mapped_copy() {
+        note(|s| s.mapped_copies += 1);
+    }
+}
+
 mod collective;
 use collective::{CollectiveBinding, SelectionProof};
 pub(crate) use collective::{
-    DirectCollectiveFacts, DirectFrameFacts, DirectSelectedFacts, DirectSelectionKey,
-    DirectSelectionOutcome,
+    DirectBorrowedRead, DirectBorrowedView, DirectCollectiveFacts, DirectFrameFacts,
+    DirectSelectedFacts, DirectSelectionKey, DirectSelectionOutcome,
 };
 
 #[derive(Clone, Debug)]
@@ -130,6 +175,8 @@ impl DirectUserAddressSpace {
             .storage_execution_owner()?
             .validate(&self.0.key)?;
         let geometry = Geometry::read(&self.0)?;
+        #[cfg(test)]
+        mechanisms::session();
         Ok(DirectUserReadScope {
             session: Arc::new(ReadSession {
                 descriptor: self.clone(),
@@ -341,6 +388,8 @@ impl<'a> DirectUserReadScope<'a> {
             .context("direct tail offset overflow")?;
         // Private provisional framing: callers never receive a record until
         // its exact complete allocation has replaced this chunk-tail bound.
+        #[cfg(test)]
+        mechanisms::record();
         let mut record = DirectUserRecord {
             session: self.session.clone(),
             reference,
@@ -395,6 +444,8 @@ impl<'a> DirectUserReadScope<'a> {
             .checked_add(OUTER_BYTES)
             .context("direct object header offset overflow")?;
         let header = TxObjectHeader::read_from_prefix(&record.read_exact::<32>(inner_at)?)?;
+        #[cfg(test)]
+        mechanisms::header_check();
         ensure!(
             header.flags & DIRECT_OBJECT_RECORD_FLAG != 0 && header.flags & CHAIN_RECORD_FLAG != 0,
             "persistent object requires the direct-offset chain format"
@@ -674,13 +725,23 @@ impl DirectUserRecord<'_> {
 
     pub(crate) fn forward_cell_offset(&self) -> Result<usize> {
         self.version_metadata()?;
-        self.end
-            .checked_sub(8)
-            .context("direct forward cell offset underflow")
+        let aux_base = self
+            .end
+            .checked_sub(AUX_ALLOCATION_BYTES)
+            .context("direct auxiliary offset underflow")?;
+        direct_chain_format::forward_cell_offset(aux_base)
     }
 
     pub(crate) fn successor(&self) -> Result<u64> {
-        let raw = u64::from_le_bytes(self.read_exact::<8>(self.forward_cell_offset()?)?);
+        let at = self.forward_cell_offset()?;
+        self.validate_range(at, 8)?;
+        let raw = self
+            .session
+            .descriptor
+            .0
+            .source
+            .load_rebuildable_forward_cell(at)?;
+        self.copied(8);
         ensure!(
             matches!(
                 DirectRef::decode_durable(raw)?,

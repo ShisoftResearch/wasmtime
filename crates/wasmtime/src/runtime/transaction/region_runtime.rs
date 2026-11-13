@@ -5,8 +5,15 @@ use crate::runtime::vm::block_region::{
     StreamReplayKind, ValidatedControlBundle, is_application_log_stream,
 };
 mod allocator_capture;
+#[cfg(feature = "transaction-address-offset")]
+mod atomic_read_witness;
 mod control_authority;
 pub(crate) use allocator_capture::DurableStreamAllocatorHeader;
+#[cfg(all(
+    feature = "transaction-address-offset",
+    not(feature = "transaction-mvcc")
+))]
+use atomic_read_witness::AuthorityGuard;
 mod source_leases;
 pub(crate) use control_authority::PreparedControlRuntimeAuthority;
 #[cfg(feature = "transaction-address-offset")]
@@ -482,6 +489,13 @@ struct TransactionRegionRuntimeInner {
     log_segments: Mutex<DurableLogSegmentRegistry>,
     deferred_linear_undo_cleanup: Mutex<BTreeMap<u32, DeferredLinearUndoCleanup>>,
     lock_authority: Mutex<LockAuthorityState>,
+    #[cfg(all(
+        feature = "transaction-address-offset",
+        not(feature = "transaction-mvcc")
+    ))]
+    authority_epoch: AtomicU64,
+    #[cfg(feature = "transaction-address-offset")]
+    user_admission_open: std::sync::atomic::AtomicBool,
     persistent_metadata: Mutex<PersistentMetadataState>,
     object_directory: Mutex<PersistentObjectDirectoryState>,
     file_backed_storage: Mutex<Option<SharedFileBackedStorageConfig>>,
@@ -816,6 +830,13 @@ impl Default for TransactionRegionRuntimeInner {
             log_segments: Mutex::new(DurableLogSegmentRegistry::default()),
             deferred_linear_undo_cleanup: Mutex::new(BTreeMap::new()),
             lock_authority: Mutex::new(LockAuthorityState::default()),
+            #[cfg(all(
+                feature = "transaction-address-offset",
+                not(feature = "transaction-mvcc")
+            ))]
+            authority_epoch: AtomicU64::new(2),
+            #[cfg(feature = "transaction-address-offset")]
+            user_admission_open: std::sync::atomic::AtomicBool::new(true),
             persistent_metadata: Mutex::new(PersistentMetadataState::default()),
             object_directory: Mutex::new(PersistentObjectDirectoryState::default()),
             file_backed_storage: Mutex::new(None),
@@ -1008,11 +1029,27 @@ impl TransactionRegionRuntime {
         f()
     }
 
+    #[cfg(not(all(
+        feature = "transaction-address-offset",
+        not(feature = "transaction-mvcc")
+    )))]
     fn lock_authority(&self) -> Result<MutexGuard<'_, LockAuthorityState>> {
         self.0
             .lock_authority
             .lock()
             .map_err(|_| crate::format_err!("transaction lock authority lock poisoned"))
+    }
+
+    #[cfg(all(
+        feature = "transaction-address-offset",
+        not(feature = "transaction-mvcc")
+    ))]
+    fn lock_authority(&self) -> Result<AuthorityGuard<'_>> {
+        let guard = self.0.lock_authority.lock().map_err(|_| {
+            self.0.authority_epoch.store(0, Ordering::Release);
+            crate::format_err!("transaction lock authority lock poisoned")
+        })?;
+        Ok(AuthorityGuard::new(guard, &self.0.authority_epoch))
     }
 
     fn lock_persistent_metadata(&self) -> Result<MutexGuard<'_, PersistentMetadataState>> {
@@ -1786,6 +1823,8 @@ impl TransactionRegionRuntime {
             inner.active_user_commits == 0,
             "user transaction commit is active"
         );
+        #[cfg(feature = "transaction-address-offset")]
+        self.close_user_admission_fast();
         inner.gc_active = true;
         Ok(PersistentGcRegionPermit {
             runtime: self.clone(),
@@ -1810,10 +1849,14 @@ impl TransactionRegionRuntime {
             pending || admission.capture_session.upgrade().is_none(),
             "resumable capture must be resolved and released before user admission"
         );
+        #[cfg(feature = "transaction-address-offset")]
+        self.close_user_admission_fast();
         admission.durable_gc_pending = pending;
         if !pending {
             admission.retained_phase = None;
         }
+        #[cfg(feature = "transaction-address-offset")]
+        self.publish_user_admission_fast(&admission);
         Ok(())
     }
 
@@ -1826,7 +1869,11 @@ impl TransactionRegionRuntime {
                 && state.active_user_commits == 0,
             "retained view transition requires exclusive pending GC"
         );
+        #[cfg(feature = "transaction-address-offset")]
+        self.close_user_admission_fast();
         state.retained_phase = Some(phase);
+        #[cfg(feature = "transaction-address-offset")]
+        self.publish_user_admission_fast(&state);
         Ok(())
     }
 
@@ -1838,6 +1885,8 @@ impl TransactionRegionRuntime {
             "retained maintenance latch requires GC admission"
         );
         if state.retained_phase == Some(RetainedGcAdmission::OpenTrace) {
+            #[cfg(feature = "transaction-address-offset")]
+            self.close_user_admission_fast();
             state.retained_phase = Some(RetainedGcAdmission::ExclusiveTrace);
         }
         Ok(())
@@ -1978,6 +2027,7 @@ impl TransactionRegionRuntime {
     pub(crate) fn quarantine_direct_chain_publications(&self) -> Result<()> {
         {
             let mut state = self.lock_gc_state()?;
+            self.close_user_admission_fast();
             state.direct_chain_recovery_required = true;
             self.0.direct_chain_publication_changed.notify_all();
         }
@@ -2118,6 +2168,8 @@ impl TransactionRegionRuntime {
             "user transaction commit is active"
         );
         let policy = self.lock_persistent_gc_policy()?.clone();
+        #[cfg(feature = "transaction-address-offset")]
+        self.close_user_admission_fast();
         gc_state.gc_active = true;
         Ok(PersistentGcRegionAdmission {
             _permit: PersistentGcRegionPermit {
@@ -3897,7 +3949,7 @@ impl TransactionRegionRuntime {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<TransactionConflictAction> {
-        let mut runtime = match self.0.lock_authority.try_lock() {
+        let runtime = match self.0.lock_authority.try_lock() {
             Ok(runtime) => runtime,
             Err(TryLockError::WouldBlock) => {
                 bail!("transaction lock authority lock was unexpectedly held")
@@ -3906,6 +3958,16 @@ impl TransactionRegionRuntime {
                 bail!("transaction lock authority lock poisoned")
             }
         };
+        #[cfg(all(
+            feature = "transaction-address-offset",
+            not(feature = "transaction-mvcc")
+        ))]
+        let mut runtime = AuthorityGuard::new(runtime, &self.0.authority_epoch);
+        #[cfg(not(all(
+            feature = "transaction-address-offset",
+            not(feature = "transaction-mvcc")
+        )))]
+        let mut runtime = runtime;
         Self::check_terminal_owner_conflict(&runtime, transaction, granule, true)?;
         let action =
             runtime
@@ -3921,7 +3983,7 @@ impl TransactionRegionRuntime {
     pub(crate) fn poison_lock_authority_for_test(&self) {
         let runtime = self.clone();
         let _ = std::thread::spawn(move || {
-            let _guard = runtime.0.lock_authority.lock().unwrap();
+            let _guard = runtime.lock_authority().unwrap();
             panic!("poison transaction lock authority");
         })
         .join();
@@ -3961,7 +4023,11 @@ impl Drop for PersistentGcRegionPermit {
         let Ok(mut inner) = self.runtime.0.gc_state.lock() else {
             return;
         };
+        // GC entry closed the mirror before canonical mutation. Reopening is
+        // derived under the same mutex, never inferred from permit drop alone.
         inner.gc_active = false;
+        #[cfg(feature = "transaction-address-offset")]
+        self.runtime.publish_user_admission_fast(&inner);
     }
 }
 

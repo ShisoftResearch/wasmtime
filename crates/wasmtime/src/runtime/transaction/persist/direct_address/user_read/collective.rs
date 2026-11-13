@@ -7,6 +7,10 @@
 use super::*;
 use std::sync::Weak;
 
+#[path = "borrowed.rs"]
+mod borrowed;
+pub(crate) use borrowed::{DirectBorrowedRead, DirectBorrowedView};
+
 #[derive(Debug)]
 pub(super) struct CollectiveBinding {
     descriptor: DirectUserAddressSpace,
@@ -40,6 +44,10 @@ impl DirectSelectionKey {
 
     pub(crate) fn snapshot(&self) -> u64 {
         self.snapshot
+    }
+
+    pub(crate) fn read_version(&self) -> u64 {
+        self.read_version
     }
 }
 
@@ -116,6 +124,8 @@ impl DirectUserAddressSpace {
             "collective direct scope has a foreign guard, source or segment"
         );
         self.0.runtime.validate_user_admission(guard)?;
+        #[cfg(test)]
+        mechanisms::session();
         Ok(DirectUserReadScope {
             session: Arc::new(ReadSession {
                 descriptor: self.clone(),
@@ -128,6 +138,24 @@ impl DirectUserAddressSpace {
 }
 
 impl DirectFrameFacts {
+    /// Cached framing identifies a physical receiver only while its exact
+    /// collective guard/source/nonce binding remains admitted. No scope,
+    /// certificate clone, metadata callback or mapping pointer is constructed.
+    pub(crate) fn checked_identity(
+        &self,
+        collective: &DirectCollectiveFacts,
+        permit: &Arc<UserTransactionRegionPermit>,
+        nonce: u64,
+        original: PersistentDirectRef,
+    ) -> Result<ObjectId> {
+        check_borrowed_binding(&self.binding, collective, permit, nonce)?;
+        ensure!(
+            self.reference == original,
+            "direct receiver facts change original reference"
+        );
+        Ok(self.identity())
+    }
+
     pub(crate) fn reference(&self) -> PersistentDirectRef {
         self.reference
     }
@@ -149,6 +177,26 @@ impl DirectFrameFacts {
     pub(crate) fn type_layout_id(&self) -> TypeLayoutId {
         TypeLayoutId::new(self.header.type_layout_id).unwrap()
     }
+}
+
+fn check_borrowed_binding(
+    binding: &Arc<CollectiveBinding>,
+    collective: &DirectCollectiveFacts,
+    permit: &Arc<UserTransactionRegionPermit>,
+    nonce: u64,
+) -> Result<()> {
+    ensure!(
+        Arc::ptr_eq(binding, &collective.binding)
+            && binding.nonce == nonce
+            && core::ptr::eq(binding.guard.as_ptr(), Arc::as_ptr(permit)),
+        "borrowed direct view has a foreign guard, source or segment"
+    );
+    binding
+        .descriptor
+        .0
+        .runtime
+        .validate_user_admission_fast(permit)?;
+    Ok(())
 }
 
 impl DirectSelectedFacts {
@@ -185,6 +233,8 @@ impl<'a> DirectUserReadScope<'a> {
 
     pub(crate) fn attach_frame(&self, facts: &DirectFrameFacts) -> Result<DirectUserRecord<'a>> {
         self.check_collective_binding(&facts.binding)?;
+        #[cfg(test)]
+        mechanisms::record();
         let metadata = OnceCell::new();
         if let Some(value) = facts.metadata {
             let _ = metadata.set(value);
@@ -263,6 +313,8 @@ impl<'a> DirectUserReadScope<'a> {
 
 impl DirectUserRecord<'_> {
     pub(crate) fn frame_facts(&self) -> Result<DirectFrameFacts> {
+        #[cfg(test)]
+        mechanisms::frame_export();
         let binding = self
             .session
             .collective
@@ -328,16 +380,24 @@ mod tests {
     };
     use crate::runtime::transaction::region_runtime::RegionStoreAttachment;
 
-    struct Fixture {
+    pub(super) struct Fixture {
         _directory: tempfile::TempDir,
         _attachment: RegionStoreAttachment,
-        runtime: TransactionRegionRuntime,
-        reader: DirectUserAddressSpace,
-        words: Vec<PersistentDirectRef>,
+        pub(super) runtime: TransactionRegionRuntime,
+        pub(super) reader: DirectUserAddressSpace,
+        pub(super) words: Vec<PersistentDirectRef>,
     }
 
     impl Fixture {
-        fn new(length: u32) -> Result<Self> {
+        pub(super) fn new(length: u32) -> Result<Self> {
+            Self::new_shape(length, None)
+        }
+
+        pub(super) fn array(elements: usize) -> Result<Self> {
+            Self::new_shape(1, Some(elements))
+        }
+
+        fn new_shape(length: u32, array_elements: Option<usize>) -> Result<Self> {
             let directory = tempfile::tempdir()?;
             let runtime = TransactionRegionRuntime::default();
             let attachment = runtime.attach_store_for_test();
@@ -355,19 +415,19 @@ mod tests {
             let object = ObjectId { object_index: 7 };
             let publication_admission = runtime.begin_direct_chain_publication(false)?;
             for transaction in 1..=length {
-                let body = encode_object_record_for_test(
-                    7,
-                    transaction,
-                    101,
-                    &ObjectPayload::Struct(vec![ObjectValue::I32(transaction as i32)]),
-                )?;
-                let publication = PendingPublication::persistent_object(
-                    PackedGranuleDomain::TStruct,
-                    7,
-                    transaction,
-                    101,
-                    body,
-                )?;
+                let (domain, payload) = match array_elements {
+                    Some(elements) => (
+                        PackedGranuleDomain::TArray,
+                        ObjectPayload::Array(vec![ObjectValue::I32(transaction as i32); elements]),
+                    ),
+                    None => (
+                        PackedGranuleDomain::TStruct,
+                        ObjectPayload::Struct(vec![ObjectValue::I32(transaction as i32)]),
+                    ),
+                };
+                let body = encode_object_record_for_test(7, transaction, 101, &payload)?;
+                let publication =
+                    PendingPublication::persistent_object(domain, 7, transaction, 101, body)?;
                 let target = log.prepare_publication_target(&runtime)?;
                 let segment = runtime.acquire_log_segment()?;
                 let binding = target.bind(&runtime, segment, transaction)?.1;
@@ -435,7 +495,16 @@ mod tests {
             })
         }
 
-        fn live_leases(&self) -> Result<usize> {
+        pub(super) fn native(
+            &self,
+        ) -> Result<crate::runtime::vm::block_region::FileBackedMemoryBlockRegion> {
+            crate::runtime::vm::block_region::FileBackedMemoryBlockRegion::open_with_execution_owner(
+                &self._directory.path().join("collective"),
+                Some(self.runtime.storage_execution_owner()?),
+            )
+        }
+
+        pub(super) fn live_leases(&self) -> Result<usize> {
             Ok(self
                 .runtime
                 .source_lease_usage()?

@@ -138,6 +138,8 @@ impl PreparedRecoveredRuntimeInstall {
                 && !admission.direct_reference_relocation_active,
             "recovery installation requires old publication/relocation owners to unwind"
         );
+        #[cfg(feature = "transaction-address-offset")]
+        self.runtime.close_user_admission_fast();
         let mut authority = self.runtime.lock_authority()?;
         let mut metadata = self.runtime.lock_persistent_metadata()?;
         let mut directory = self.runtime.lock_object_directory()?;
@@ -199,6 +201,8 @@ impl PreparedRecoveredRuntimeInstall {
         drop(directory);
         drop(metadata);
         drop(authority);
+        #[cfg(feature = "transaction-address-offset")]
+        self.runtime.publish_user_admission_fast(&admission);
         drop(admission);
         // Closing old mappings or dropping local states must occur outside all
         // shared locks. The caller likewise receives displaced local state.

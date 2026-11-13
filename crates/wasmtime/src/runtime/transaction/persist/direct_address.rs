@@ -581,16 +581,32 @@ impl PinnedPersistentRecord {
 
     pub(crate) fn forward_cell_offset(&self) -> Result<usize> {
         self.version_metadata()?;
-        usize::try_from(self.reference.file_offset())?
+        let aux_base = usize::try_from(self.reference.file_offset())?
             .checked_add(OUTER_BYTES)
             .and_then(|n| n.checked_add(self.header().record_len as usize))
-            .and_then(|n| n.checked_add(super::direct_chain_format::AUX_IMMUTABLE_BYTES))
-            .context("direct forward-cell offset overflow")
+            .context("direct auxiliary offset overflow")?;
+        super::direct_chain_format::forward_cell_offset(aux_base)
     }
 
-    pub(crate) fn successor(&self) -> Result<u64> {
-        let bytes = self.read_absolute(self.forward_cell_offset()?, 8)?;
-        let raw = u64::from_le_bytes(bytes.try_into().unwrap());
+    fn successor_at(&self, offset: usize) -> Result<u64> {
+        // Keep all strict extent/span/backing checks, but never create a byte
+        // slice overlapping the live atomic word. Native mapping code pins the
+        // current base under its mapping lock for the duration of the Acquire.
+        self.validate_read_range(offset, 8)?;
+        let raw = self.space.0.source.load_rebuildable_forward_cell(offset)?;
+        #[cfg(test)]
+        {
+            self.space
+                .0
+                .counters
+                .record_ranges
+                .fetch_add(1, Ordering::Relaxed);
+            self.space
+                .0
+                .counters
+                .record_bytes
+                .fetch_add(8, Ordering::Relaxed);
+        }
         ensure!(
             matches!(
                 DirectRef::decode_durable(raw)?,
@@ -601,24 +617,37 @@ impl PinnedPersistentRecord {
         Ok(raw)
     }
 
+    pub(crate) fn successor(&self) -> Result<u64> {
+        self.successor_at(self.forward_cell_offset()?)
+    }
+
+    /// Append publication changes only a null tail, after target bytes and
+    /// registry membership were authenticated under the publication gate.
+    /// An unexpected CAS failure is not rank rollback or a benign shortcut
+    /// miss: it must reach the caller's partial-install quarantine path.
     pub(crate) fn install_successor(&self, raw: u64) -> Result<()> {
         ensure!(
-            matches!(
-                DirectRef::decode_durable(raw)?,
-                DirectRef::Null | DirectRef::Persistent(_)
-            ),
-            "invalid direct successor target"
+            matches!(DirectRef::decode_durable(raw)?, DirectRef::Persistent(_)),
+            "invalid direct append successor target"
         );
-        let previous = self.successor()?;
+        let offset = self.forward_cell_offset()?;
+        let previous = self.successor_at(offset)?;
+        if previous == raw {
+            return Ok(());
+        }
         ensure!(
-            previous == 0 || previous == raw,
+            previous == 0,
             "direct version already has another successor"
         );
         let owner = self.space.0.runtime.storage_execution_owner()?;
-        self.space
-            .0
-            .source
-            .store_rebuildable_forward_cell_with_owner(self.forward_cell_offset()?, raw, &owner)
+        ensure!(
+            self.space
+                .0
+                .source
+                .compare_exchange_rebuildable_forward_cell_with_owner(offset, 0, raw, &owner,)?,
+            "direct append successor CAS failed after registration"
+        );
+        Ok(())
     }
 
     pub(crate) fn reference(&self) -> PersistentDirectRef {
@@ -695,7 +724,7 @@ impl PinnedPersistentRecord {
         Ok(())
     }
 
-    fn read_absolute(&self, absolute: usize, len: usize) -> Result<Vec<u8>> {
+    fn validate_read_range(&self, absolute: usize, len: usize) -> Result<()> {
         self.validate_extent(absolute, len)?;
         if len != 0 {
             let view = self.space.view();
@@ -723,6 +752,11 @@ impl PinnedPersistentRecord {
             key == self.space.0.storage_key && local == absolute,
             "direct range changed backing"
         );
+        Ok(())
+    }
+
+    fn read_absolute(&self, absolute: usize, len: usize) -> Result<Vec<u8>> {
+        self.validate_read_range(absolute, len)?;
         let mut result = None;
         self.space
             .0
@@ -1053,6 +1087,28 @@ mod tests {
         ) -> Result<()> {
             self.observe()?;
             self.source.with_mapped_slice(offset, len, callback)
+        }
+
+        fn load_rebuildable_forward_cell(&self, offset: usize) -> Result<u64> {
+            self.observe()?;
+            self.source.load_rebuildable_forward_cell(offset)
+        }
+
+        fn compare_exchange_rebuildable_forward_cell_with_owner(
+            &self,
+            offset: usize,
+            expected: u64,
+            replacement: u64,
+            owner: &Arc<crate::runtime::vm::block_region::StorageExecutionOwner>,
+        ) -> Result<bool> {
+            self.observe()?;
+            self.source
+                .compare_exchange_rebuildable_forward_cell_with_owner(
+                    offset,
+                    expected,
+                    replacement,
+                    owner,
+                )
         }
 
         fn try_replace_rebuildable_forward_cell_with_owner(
@@ -1646,6 +1702,8 @@ mod tests {
                 .unwrap();
             assert_eq!(record.identity(), ObjectId { object_index: id });
             assert_eq!(record.reference().file_offset(), offset);
+            assert_eq!(record.forward_cell_offset().unwrap() % 8, 0);
+            assert_eq!(record.successor().unwrap(), 0);
             assert_eq!(
                 record.read(ObjectRead::StructField(0)).unwrap(),
                 DirectObjectReadResult::Value(DirectObjectValue::Value(ObjectValue::I32(

@@ -8,7 +8,8 @@ use crate::runtime::transaction::object_value::{
     OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED, OBJECT_VALUE_ABI_TAG_REF, ObjectValueAbi,
 };
 use crate::runtime::transaction::persist::direct_address::user_read::{
-    DirectSelectionOutcome, DirectUserReadScope, DirectUserRecord,
+    DirectBorrowedRead, DirectSelectionKey, DirectSelectionOutcome, DirectUserReadScope,
+    DirectUserRecord,
 };
 
 // Bound only the managed mechanism. Longer histories retain the normal leased
@@ -181,6 +182,9 @@ impl TransactionState {
         reference: crate::runtime::transaction::direct_address::PersistentDirectRef,
         request: ObjectRead,
     ) -> Result<ManagedDirectRead> {
+        if let Some(value) = self.try_borrowed_direct_read(raw, reference, request)? {
+            return Ok(value);
+        }
         let Some(grant) = self.direct_mutator_grant()? else {
             return Ok(ManagedDirectRead::Unavailable);
         };
@@ -252,6 +256,21 @@ impl TransactionState {
             }
             self.cache_frame(raw, anchor_facts);
             self.cache_selected(raw, key, record.selected_facts()?);
+            #[cfg(not(feature = "transaction-mvcc"))]
+            let witness = self
+                .shared_region_runtime
+                .as_ref()
+                .context("direct read requires shared runtime")?
+                .capture_direct_read_witness(
+                    self.active_transaction_required()?,
+                    granule,
+                    version,
+                )?;
+            #[cfg(feature = "transaction-mvcc")]
+            let witness = None;
+            if let Some(view) = record.into_borrowed_view()? {
+                self.cache_borrowed(raw, view, witness);
+            }
             return Ok(ManagedDirectRead::Value(result.0, result.1));
         }
         let after = self.current_object_version_for_granule(granule, objects)?;
@@ -271,6 +290,114 @@ impl TransactionState {
             }
         }
         bail!("direct object is not visible at transaction snapshot")
+    }
+
+    /// Reuse a selected immutable body within its admitted execution segment.
+    /// This path borrows every capability; it creates no session or encoded
+    /// value buffer, and does not clone/re-publish receiver facts.
+    fn try_borrowed_direct_read(
+        &mut self,
+        raw: u64,
+        reference: crate::runtime::transaction::direct_address::PersistentDirectRef,
+        request: ObjectRead,
+    ) -> Result<Option<ManagedDirectRead>> {
+        self.with_direct_receiver_cache(|state, cache, workspace| {
+            let Some(grant) = &cache.segment else {
+                return Ok(None);
+            };
+            let Some(receiver) = cache.receivers.iter_mut().find(|r| r.raw == raw) else {
+                return Ok(None);
+            };
+            let Some(view) = receiver.borrowed.as_mut() else {
+                return Ok(None);
+            };
+            // This private view was minted from the selected frame. Its read
+            // validates binding/admission once; do not repeat that check through
+            // the anchor facts before every primitive load.
+            let object = view.identity();
+            if state.staged_objects.contains_key(&object) {
+                return Ok(Some(ManagedDirectRead::Staged(object)));
+            }
+            let granule = GranuleId::Object { object_id: object };
+            ensure!(
+                state.owns_granule_read(granule),
+                "transactional object read permission was not acquired"
+            );
+            let key = DirectSelectionKey::new(
+                state.active_transaction_required()?.0,
+                state.direct_read_snapshot()?,
+                workspace,
+                view.key().read_version(),
+            );
+            if view.key() != key {
+                return Ok(None);
+            }
+            #[cfg(not(feature = "transaction-mvcc"))]
+            let runtime = state
+                .shared_region_runtime
+                .as_ref()
+                .context("direct read requires shared runtime")?;
+            #[cfg(not(feature = "transaction-mvcc"))]
+            {
+                if !receiver
+                    .read_witness
+                    .is_some_and(|w| runtime.validate_direct_read_witness(w))
+                {
+                    receiver.read_witness = runtime.capture_direct_read_witness(
+                        state.active_transaction_required()?,
+                        granule,
+                        key.read_version(),
+                    )?;
+                }
+                if receiver.read_witness.is_none() {
+                    return Ok(None);
+                }
+            }
+            let value = match view.read(
+                &grant.collective,
+                &grant.guard,
+                grant.nonce,
+                reference,
+                key,
+                request,
+            )? {
+                DirectBorrowedRead::Value(value) => value,
+                DirectBorrowedRead::ColdRequired => return Ok(None),
+            };
+            #[cfg(not(feature = "transaction-mvcc"))]
+            if !receiver
+                .read_witness
+                .is_some_and(|w| runtime.validate_direct_read_witness(w))
+            {
+                return Ok(None);
+            }
+            match value {
+                DirectObjectReadResult::Value(DirectObjectValue::Value(value)) => Ok(Some(
+                    ManagedDirectRead::Value(ObjectReadResult::Value(value), None),
+                )),
+                DirectObjectReadResult::Value(value) => {
+                    // A reference-valued field still has to admit its target.
+                    // Scalar reads never construct this cold scope.
+                    let scope = grant.space.collective_scope(
+                        &grant.guard,
+                        &grant.collective,
+                        grant.nonce,
+                    )?;
+                    let (value, abi) = project_direct_chain_value(&scope, value)?;
+                    Ok(Some(ManagedDirectRead::Value(
+                        ObjectReadResult::Value(value),
+                        abi,
+                    )))
+                }
+                DirectObjectReadResult::Len(length) => Ok(Some(ManagedDirectRead::Value(
+                    ObjectReadResult::Len(length),
+                    None,
+                ))),
+                DirectObjectReadResult::Payload(_) => {
+                    bail!("borrowed direct path requires scalar or length request")
+                }
+            }
+        })
     }
 }
 

@@ -233,7 +233,10 @@ fn inventory(view: &BlockRegionBackendView<'_>) -> Result<BTreeMap<u64, Scanned>
                 );
                 let immutable_len = direct_chain_format::immutable_record_len(outer, inner)?;
                 allocation_len = immutable_len
-                    .checked_add(8)
+                    .checked_add(
+                        direct_chain_format::AUX_ALLOCATION_BYTES
+                            - direct_chain_format::AUX_IMMUTABLE_BYTES,
+                    )
                     .context("chain allocation length overflow")?;
                 ensure!(allocation_len % 4 == 0, "unaligned chain object allocation");
                 if allocation_len > end - at {
@@ -259,9 +262,7 @@ fn inventory(view: &BlockRegionBackendView<'_>) -> Result<BTreeMap<u64, Scanned>
                     );
                 }
                 let raw = PersistentDirectRef::new(u64::try_from(at)?, meta.generation)?.as_raw();
-                let cell_offset = at
-                    .checked_add(immutable_len)
-                    .context("chain cell offset overflow")?;
+                let cell_offset = direct_chain_format::forward_cell_offset(aux_at)?;
                 let scanned = Scanned {
                     version: RecoveredDirectChainVersion {
                         raw,

@@ -141,6 +141,7 @@ impl TransactionRegionRuntime {
                 && admission.capture_session.upgrade().is_none(),
             "direct-chain repair requires exclusive recovery admission"
         );
+        self.close_user_admission_fast();
         admission.durable_gc_pending = true;
         admission.direct_chain_recovery_required = true;
         admission.retained_phase = None;

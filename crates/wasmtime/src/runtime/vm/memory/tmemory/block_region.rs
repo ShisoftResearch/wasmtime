@@ -42,6 +42,8 @@ pub(crate) use mapping_io_fault::{
 
 mod execution_owner;
 pub(crate) use execution_owner::{StorageExecutionOwner, check_storage_execution_owner};
+mod immutable_read;
+pub(crate) use immutable_read::{ImmutableMappedRange, StableReadRange};
 mod append_policy;
 pub(crate) use append_policy::NativeMutationGuard;
 pub(crate) use append_policy::{
@@ -345,6 +347,9 @@ struct FileBackedMappingInner {
     unlink_on_drop: AtomicBool,
     fixed_window: Option<MappedAddressWindow>,
     memory: RwLock<SendSyncPtr<[u8]>>,
+    // Cold acquisitions share an independent mapping generation. Warm payload
+    // decoding borrows its pin without taking either of these mapping locks.
+    immutable_read: std::sync::Mutex<Option<Arc<immutable_read::ReadOnlyMapping>>>,
 }
 
 impl FileBackedMapping {
@@ -636,7 +641,7 @@ impl FileBackedMapping {
             .store(unlink_on_drop, AtomicOrdering::Relaxed);
     }
 
-    /// Borrows mapped bytes under backing-wide read exclusion in offset mode.
+    /// Borrows mapped bytes under exclusive backing-byte exclusion in offset mode.
     /// Callbacks must finish before reentering mapped access to this backing;
     /// in particular, they cannot wait for a writer that needs this borrow.
     pub(crate) fn with_mapped_slice(
@@ -652,15 +657,15 @@ impl FileBackedMapping {
             offset,
             len,
         );
-        // Every byte-slice reader participates, including broad recovery scans
-        // through independently opened aliases. The local lock still pins this
-        // mapping's pointer against remaps for the complete callback.
+        // Broad non-atomic scans must exclude shared-lock atomic cell writers,
+        // including writers through independently opened aliases. The local
+        // lock still pins this mapping against remaps for the whole callback.
         #[cfg(feature = "transaction-address-offset")]
         let _bytes = self
             .inner
             .native_exclusion
             .mapping_bytes()
-            .read()
+            .write()
             .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
         let memory = self.inner.memory.read();
         let end = offset
@@ -670,10 +675,15 @@ impl FileBackedMapping {
             end <= memory.len(),
             "file-backed mapping read range out of bounds"
         );
-        let slice = unsafe { memory.as_ref() };
+        // SAFETY: bounds and the local remap lock protect the exact range;
+        // backing-wide exclusion prevents atomic writes to any included cells.
+        // Never construct a reference to the entire mapping prefix.
+        let slice = unsafe {
+            core::slice::from_raw_parts(memory.as_non_null().cast::<u8>().as_ptr().add(offset), len)
+        };
         #[cfg(test)]
         measurement.success(0);
-        f(&slice[offset..end])
+        f(slice)
     }
 
     pub(crate) fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
@@ -704,7 +714,7 @@ impl FileBackedMapping {
             .mapping_bytes()
             .write()
             .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
-        let mut memory = self.inner.memory.write();
+        let memory = self.inner.memory.write();
         let end = offset
             .checked_add(bytes.len())
             .context("file-backed mapping write range overflow")?;
@@ -714,8 +724,16 @@ impl FileBackedMapping {
         );
         #[cfg(test)]
         mapping_io_fault::before(self, MappingIoFaultKind::Write)?;
-        let slice = unsafe { memory.as_mut() };
-        slice[offset..end].copy_from_slice(bytes);
+        // SAFETY: bounds, exclusive backing access and the remap lock protect
+        // only the destination bytes. Do not form a broad mutable prefix that
+        // could overlap independently borrowed immutable payloads elsewhere.
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                bytes.as_ptr(),
+                memory.as_non_null().cast::<u8>().as_ptr().add(offset),
+                bytes.len(),
+            );
+        }
         #[cfg(test)]
         measurement.success(0);
         #[cfg(test)]
@@ -970,38 +988,90 @@ impl DurableMappedBytes for FileBackedMapping {
 }
 
 impl FileBackedMapping {
+    /// RW cell access, distinct from the read-only immutable payload alias.
+    /// The caller has authenticated an exact live cell (or quiescent storage).
+    /// Shared backing exclusion permits atomic accessors to overlap, while
+    /// broad non-atomic byte scans/copies take it exclusively.
     #[cfg(feature = "transaction-address-offset")]
-    fn store_rebuildable_forward_cell_bytes(&self, offset: usize, value: u64) -> Result<()> {
-        let bytes = value.to_le_bytes();
-        #[cfg(test)]
-        let measurement = io_measurement::attempt(
-            &self.inner.measurement,
-            io_measurement::Kind::Write,
-            offset,
-            bytes.len(),
-        );
-        // Both trait entry points retain native mutation admission before
-        // acquiring the common backing-byte lock and this mapping's local lock.
+    fn with_atomic_forward_cell<R>(
+        &self,
+        offset: usize,
+        access: impl FnOnce(&AtomicU64) -> R,
+    ) -> Result<R> {
         let _bytes = self
             .inner
             .native_exclusion
             .mapping_bytes()
-            .write()
+            .read()
             .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
-        let mut memory = self.inner.memory.write();
+        let memory = self.inner.memory.read();
         let end = offset
-            .checked_add(bytes.len())
+            .checked_add(size_of::<u64>())
             .context("rebuildable forward cell range overflow")?;
         ensure!(
             end <= memory.len(),
             "rebuildable forward cell range out of bounds"
         );
-        // SAFETY: all mapped slices of this backing borrow under the common
-        // byte-access lock, including independent opens. The local write lock
-        // also excludes this mapping's remaps until the copy ends.
-        // Byte copying needs no u64 alignment, including at four-aligned cells.
-        let slice = unsafe { memory.as_mut() };
-        slice[offset..end].copy_from_slice(&bytes);
+        // SAFETY: only compute a raw address inside the locked RW allocation;
+        // no overlapping byte slice or whole-prefix reference is constructed.
+        let pointer =
+            unsafe { memory.as_non_null().cast::<u8>().as_ptr().add(offset) }.cast::<u64>();
+        ensure!(
+            pointer as usize % core::mem::align_of::<AtomicU64>() == 0,
+            "rebuildable forward cell is not atomically aligned"
+        );
+        // SAFETY: this pointer is aligned, initialized and read/write-valid in
+        // the actual writer allocation, which the remap guard keeps alive.
+        // All overlapping accesses are atomic under shared backing exclusion,
+        // or non-atomic under exclusive exclusion. The callback cannot return
+        // a reference tied to this temporary AtomicU64 view.
+        let cell = unsafe { AtomicU64::from_ptr(pointer) };
+        Ok(access(cell))
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    fn compare_exchange_forward_cell_bytes(
+        &self,
+        offset: usize,
+        expected: u64,
+        replacement: u64,
+    ) -> Result<bool> {
+        let changed = self.with_atomic_forward_cell(offset, |cell| {
+            cell.compare_exchange(
+                expected.to_le(),
+                replacement.to_le(),
+                AtomicOrdering::AcqRel,
+                AtomicOrdering::Acquire,
+            )
+            .is_ok()
+        })?;
+        #[cfg(test)]
+        if changed {
+            io_measurement::attempt(
+                &self.inner.measurement,
+                io_measurement::Kind::Write,
+                offset,
+                8,
+            )
+            .success(0);
+        }
+        Ok(changed)
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    fn store_rebuildable_forward_cell_bytes(&self, offset: usize, value: u64) -> Result<()> {
+        #[cfg(test)]
+        let measurement = io_measurement::attempt(
+            &self.inner.measurement,
+            io_measurement::Kind::Write,
+            offset,
+            8,
+        );
+        // Every cell store is atomic and strictly aligned. Canonical live
+        // append must use CAS rather than this initialization/repair primitive.
+        self.with_atomic_forward_cell(offset, |cell| {
+            cell.store(value.to_le(), AtomicOrdering::Release);
+        })?;
         #[cfg(test)]
         measurement.success(0);
         Ok(())
@@ -1009,6 +1079,51 @@ impl FileBackedMapping {
 }
 
 impl MappedRegionSource for FileBackedMapping {
+    fn pin_immutable_range(
+        &self,
+        offset: usize,
+        len: usize,
+    ) -> Result<Option<ImmutableMappedRange>> {
+        FileBackedMapping::pin_immutable_range(self, offset, len)
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    fn load_rebuildable_forward_cell(&self, offset: usize) -> Result<u64> {
+        let value = self.with_atomic_forward_cell(offset, |cell| {
+            u64::from_le(cell.load(AtomicOrdering::Acquire))
+        })?;
+        #[cfg(test)]
+        io_measurement::attempt(
+            &self.inner.measurement,
+            io_measurement::Kind::Read,
+            offset,
+            8,
+        )
+        .success(0);
+        Ok(value)
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    fn compare_exchange_rebuildable_forward_cell_with_owner(
+        &self,
+        offset: usize,
+        expected: u64,
+        replacement: u64,
+        owner: &Arc<StorageExecutionOwner>,
+    ) -> Result<bool> {
+        owner.validate(&self.storage_coordination_key()?)?;
+        let _mutation = self
+            .inner
+            .native_exclusion
+            .begin_mutation(&Some(owner.clone()))?;
+        ensure!(replacement != 0, "atomic forward cell replacement is null");
+        ensure!(
+            expected != replacement,
+            "atomic forward cell replacement is unchanged"
+        );
+        self.compare_exchange_forward_cell_bytes(offset, expected, replacement)
+    }
+
     #[cfg(feature = "transaction-address-offset")]
     fn try_replace_rebuildable_forward_cell_with_owner(
         &self,
@@ -1022,43 +1137,12 @@ impl MappedRegionSource for FileBackedMapping {
             .inner
             .native_exclusion
             .try_with_mutation(&Some(owner.clone()), || {
-                let _bytes = self
-                    .inner
-                    .native_exclusion
-                    .mapping_bytes()
-                    .write()
-                    .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
-                let mut memory = self.inner.memory.write();
-                let end = offset
-                    .checked_add(8)
-                    .context("rebuildable forward cell range overflow")?;
-                ensure!(
-                    end <= memory.len(),
-                    "rebuildable forward cell range out of bounds"
-                );
-                // SAFETY: backing-wide byte exclusion covers independent opens;
-                // the local lock pins the pointer. Byte copies allow four-byte
-                // alignment without overlapping atomic and non-atomic accesses.
-                let slice = unsafe { memory.as_mut() };
-                let current = u64::from_le_bytes(slice[offset..end].try_into().unwrap());
-                if expected == 0
-                    || replacement == 0
-                    || expected == replacement
-                    || current != expected
-                {
+                if expected == 0 || replacement == 0 || expected == replacement {
+                    // Validate bounds/alignment even for a no-op hint.
+                    self.with_atomic_forward_cell(offset, |_| ())?;
                     return Ok(false);
                 }
-                #[cfg(test)]
-                let measurement = io_measurement::attempt(
-                    &self.inner.measurement,
-                    io_measurement::Kind::Write,
-                    offset,
-                    8,
-                );
-                slice[offset..end].copy_from_slice(&replacement.to_le_bytes());
-                #[cfg(test)]
-                measurement.success(0);
-                Ok(true)
+                self.compare_exchange_forward_cell_bytes(offset, expected, replacement)
             })?
             .unwrap_or(false))
     }
@@ -1718,6 +1802,7 @@ fn finish_existing_file_backed_mapping(file: File, path: PathBuf) -> Result<File
             unlink_on_drop: AtomicBool::new(false),
             fixed_window: None,
             memory: RwLock::new(memory),
+            immutable_read: std::sync::Mutex::new(None),
         }),
     })
 }
@@ -1750,6 +1835,7 @@ fn finish_existing_file_backed_mapping_in_window(
             unlink_on_drop: AtomicBool::new(false),
             fixed_window: Some(window),
             memory: RwLock::new(memory),
+            immutable_read: std::sync::Mutex::new(None),
         }),
     })
 }
@@ -1810,6 +1896,7 @@ fn finish_file_backed_mapping_with_execution_owner(
             unlink_on_drop: AtomicBool::new(unlink_on_drop),
             fixed_window: None,
             memory: RwLock::new(memory),
+            immutable_read: std::sync::Mutex::new(None),
         }),
     })
 }
@@ -1885,6 +1972,7 @@ fn finish_file_backed_mapping_in_window_with_execution_owner(
             unlink_on_drop: AtomicBool::new(unlink_on_drop),
             fixed_window: Some(window),
             memory: RwLock::new(memory),
+            immutable_read: std::sync::Mutex::new(None),
         }),
     })
 }
@@ -2534,13 +2622,69 @@ pub(crate) const LINE_FREE: u8 = 0;
 pub(crate) const LINE_MARKED: u8 = 1;
 
 pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
+    /// Optionally pin a bounded range in an independently owned native mapping.
+    /// This cold acquisition preserves an address, not payload immutability or
+    /// source liveness. Only a reader retaining actual User admission and a
+    /// committed immutable payload certificate may invoke the unsafe decoder.
+    /// Composite sources must translate a range into one physical backing;
+    /// unsupported sources return None and retain the locked read fallback.
+    fn pin_immutable_range(
+        &self,
+        _offset: usize,
+        _len: usize,
+    ) -> Result<Option<ImmutableMappedRange>> {
+        Ok(None)
+    }
+
+    /// Acquire-load an authenticated, aligned live forwarding cell from a
+    /// writable native allocation. Unsupported native sources retain their
+    /// existing protected byte-callback read as the strict cold fallback.
+    /// Callers must first reject old frame formats, validate the exact cell
+    /// extent/alignment and retain actual User/source lifetime protection.
+    /// A loaded word is a rebuildable hint, never commit/membership authority.
+    #[cfg(feature = "transaction-address-offset")]
+    fn load_rebuildable_forward_cell(&self, offset: usize) -> Result<u64> {
+        ensure!(
+            offset % core::mem::align_of::<AtomicU64>() == 0,
+            "rebuildable forward cell is not atomically aligned"
+        );
+        let mut value = None;
+        self.with_mapped_slice(offset, 8, &mut |bytes| {
+            let bytes: [u8; 8] = bytes
+                .try_into()
+                .map_err(|_| crate::format_err!("forward cell callback extent mismatch"))?;
+            value = Some(u64::from_le_bytes(bytes));
+            Ok(())
+        })?;
+        value.context("forward cell source did not invoke read callback")
+    }
+
+    /// AcqRel-success / Acquire-failure CAS on an authenticated aligned cell.
+    /// Expected zero is canonical append; a nonzero expected value may shorten
+    /// only to an authenticated descendant. Replacement must be nonzero and
+    /// changed. The caller retains exact-cell, actual source-lifetime, frame
+    /// format and publication-admission proofs, and initializes the target
+    /// body/membership before attempting release publication. A losing append
+    /// must reprepare its immutable predecessor instead of editing a live node.
+    /// This emits no flush/fence and does not grant arbitrary write authority.
+    #[cfg(feature = "transaction-address-offset")]
+    fn compare_exchange_rebuildable_forward_cell_with_owner(
+        &self,
+        _offset: usize,
+        _expected: u64,
+        _replacement: u64,
+        _owner: &Arc<StorageExecutionOwner>,
+    ) -> Result<bool> {
+        bail!("mapped source does not support atomic forward cell compare-exchange")
+    }
+
     /// Optionally replace a nonzero rebuildable successor if it still equals
     /// `expected`. Unsupported sources, active capture, a mismatch, or an
     /// unchanged/null word return false without writing. Actual admission and
     /// storage errors propagate. This has the same source-lease, exact-cell and
     /// publication-admission obligations as the unconditional cell store.
-    /// Comparison and replacement share backing-wide byte exclusion; callers
-    /// must release mapped-slice callbacks first. No flush or fence is issued.
+    /// Cells use aligned atomic CAS under shared backing-byte exclusion. Callers must
+    /// release mapped-slice callbacks first. No flush or fence is issued.
     #[cfg(feature = "transaction-address-offset")]
     fn try_replace_rebuildable_forward_cell_with_owner(
         &self,
@@ -2561,10 +2705,11 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     /// for arbitrary offsets or make the cell durable authority. There is no
     /// flush/fence, append LP, version increment, or dirty persistence tracking.
     ///
-    /// Runtime atomicity is provided by the mapping's shared read/write lock,
-    /// not a raw AtomicU64; four-byte-aligned cells are supported. Call only
-    /// after releasing mapped-slice callbacks: their immutable borrows hold the
-    /// read lock and cannot overlap the exclusive byte copy.
+    /// Aligned addresses use a Release atomic store under shared backing-byte
+    /// exclusion. Canonical live append uses CAS instead; this unconditional
+    /// primitive is for initialization/repair. Unaligned cells are rejected.
+    /// Call only after releasing mapped-slice callbacks: their byte
+    /// borrows hold exclusive exclusion and cannot overlap any cell write.
     #[cfg(feature = "transaction-address-offset")]
     fn store_rebuildable_forward_cell(&self, _offset: usize, _value: u64) -> Result<()> {
         bail!("mapped source does not support rebuildable forward cell stores")
@@ -10822,7 +10967,8 @@ mod tests {
                 )?)?;
             assert_ne!(inner.flags & direct_chain_format::CHAIN_RECORD_FLAG, 0);
             let immutable_len = direct_chain_format::immutable_record_len(outer, inner)?;
-            let allocation = region.read(at, immutable_len + 8)?;
+            let allocation =
+                region.read(at, immutable_len + direct_chain_format::AUX_RESERVED_BYTES)?;
             let metadata = direct_chain_format::metadata(&allocation)?.unwrap();
             assert_eq!(metadata.predecessor, previous);
             assert!(metadata.timestamp > previous_timestamp);
@@ -10833,7 +10979,10 @@ mod tests {
                     transaction: stream,
                 }
             );
-            assert_eq!(&allocation[immutable_len..], &[0; 8]);
+            assert_eq!(
+                &allocation[immutable_len..],
+                &[0; direct_chain_format::AUX_RESERVED_BYTES]
+            );
             previous = source.raw;
             previous_timestamp = metadata.timestamp;
         }

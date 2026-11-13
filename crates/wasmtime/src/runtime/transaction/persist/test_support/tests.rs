@@ -102,10 +102,18 @@ fn stored_chain_metadata(
                 size_of::<TxObjectHeader>(),
             )?)?;
             let immutable_len = direct_chain_format::immutable_record_len(outer, inner)?;
-            let allocation = view.read(offset, immutable_len + 8)?;
+            let allocation = view.read(
+                offset,
+                immutable_len + direct_chain_format::AUX_ALLOCATION_BYTES
+                    - direct_chain_format::AUX_IMMUTABLE_BYTES,
+            )?;
             let metadata = direct_chain_format::metadata(&allocation)?
                 .context("fixture omitted native chain metadata")?;
-            assert_eq!(&allocation[immutable_len..], &[0; 8]);
+            assert_eq!(
+                &allocation[immutable_len..],
+                &[0; direct_chain_format::AUX_ALLOCATION_BYTES
+                    - direct_chain_format::AUX_IMMUTABLE_BYTES]
+            );
             Ok(metadata)
         })
 }

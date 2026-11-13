@@ -2,6 +2,8 @@
 use super::*;
 
 fn copy_into(source: &dyn MappedRegionSource, offset: usize, output: &mut [u8]) -> Result<()> {
+    #[cfg(test)]
+    super::user_read::mechanisms::mapped_copy();
     let mut called = false;
     let mut invalid = false;
     source.with_mapped_slice(offset, output.len(), &mut |bytes| {

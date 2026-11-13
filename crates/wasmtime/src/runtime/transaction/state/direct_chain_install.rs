@@ -172,19 +172,29 @@ impl PreparedDirectChainInstall {
                     "recovered cell owner is not an object publication"
                 );
                 let immutable = persist::gc_object_immutable_len(outer, inner)?;
-                ensure!(
-                    at.checked_add(immutable) == Some(cell),
-                    "recovered cell is not adjacent to its immutable bundle"
-                );
-                let aux_at = cell
+                let immutable_end = at
+                    .checked_add(immutable)
+                    .context("recovered immutable bundle overflow")?;
+                let aux_at = immutable_end
                     .checked_sub(direct_chain_format::AUX_IMMUTABLE_BYTES)
                     .context("recovered auxiliary offset underflow")?;
+                ensure!(
+                    direct_chain_format::forward_cell_offset(aux_at)? == cell,
+                    "recovered cell is not aligned in its auxiliary bundle"
+                );
+                let allocation_end = aux_at
+                    .checked_add(direct_chain_format::AUX_ALLOCATION_BYTES)
+                    .context("recovered auxiliary allocation overflow")?;
+                ensure!(
+                    allocation_end <= self.bytes_len,
+                    "recovered auxiliary allocation exceeds storage"
+                );
                 direct_chain_format::metadata_from_aux(
                     outer,
                     &view.read(aux_at, direct_chain_format::AUX_IMMUTABLE_BYTES)?,
                 )?;
                 let first = u32::try_from(at / BLOCK_SIZE)?;
-                let last = u32::try_from((cell + 7) / BLOCK_SIZE)?;
+                let last = u32::try_from((allocation_end - 1) / BLOCK_SIZE)?;
                 let meta = view.block_meta(first)?;
                 ensure!(
                     meta.is_active_or_sealed()?
@@ -209,7 +219,10 @@ impl PreparedDirectChainInstall {
                     .and_then(|n| n.checked_mul(BLOCK_SIZE))
                     .and_then(|n| n.checked_add(header.tail_in_block as usize))
                     .context("recovered cell durable tail overflow")?;
-                ensure!(cell + 8 <= tail, "recovered cell exceeds durable tail");
+                ensure!(
+                    allocation_end <= tail,
+                    "recovered auxiliary allocation exceeds durable tail"
+                );
                 ensure!(
                     self.source.storage_coordination_key_for_range(cell, 8)?
                         == Some((self.pin.key().clone(), cell)),

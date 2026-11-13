@@ -4,7 +4,7 @@ use std::sync::TryLockError;
 use std::sync::mpsc::{self, TryRecvError};
 use std::time::Duration;
 
-const CELL: usize = 60; // Four-aligned and crossing a cache-line boundary.
+const CELL: usize = 64; // The live forwarding cell is eight-byte aligned.
 const BEFORE: u64 = 0x1111_2222_3333_4444;
 const AFTER: u64 = 0xaaaa_bbbb_cccc_dddd;
 
@@ -76,7 +76,7 @@ fn independent_broad_scan_excludes_an_owned_byte_writer() -> Result<()> {
     let mut writer = Some(writer);
 
     // Use a broad metadata scan, not merely an eight-byte cell reader. This
-    // callback must retain the shared lock for its entire borrowed slice.
+    // callback must retain exclusive byte exclusion for its entire borrowed slice.
     source.with_mapped_slice(0, 128, &mut |bytes| {
         assert_eq!(&bytes[CELL..CELL + 8], &BEFORE.to_le_bytes());
         let mut writer = writer.take().unwrap();

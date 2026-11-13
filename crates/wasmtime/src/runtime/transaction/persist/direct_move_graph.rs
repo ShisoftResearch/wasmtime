@@ -257,7 +257,10 @@ fn source_allocation_location(
     source: &DirectMoveGraphSource,
 ) -> Result<(u64, u64, u64)> {
     let (raw, start, end) = reference_location(scope, region_bytes, source.reference)?;
-    let cell = 8;
+    let cell = u64::try_from(
+        super::direct_chain_format::AUX_ALLOCATION_BYTES
+            - super::direct_chain_format::AUX_IMMUTABLE_BYTES,
+    )?;
     let end = end
         .checked_add(cell)
         .context("moving allocation end overflow")?;
@@ -752,7 +755,11 @@ mod tests {
             );
         }
         let adjacent = DurableDataRecordPointer {
-            data_offset: 28 + old[0].reference.len + 8,
+            data_offset: 28
+                + old[0].reference.len
+                + (super::super::direct_chain_format::AUX_ALLOCATION_BYTES
+                    - super::super::direct_chain_format::AUX_IMMUTABLE_BYTES)
+                    as u32,
             ..pointer(16)
         };
         normalize_graph(

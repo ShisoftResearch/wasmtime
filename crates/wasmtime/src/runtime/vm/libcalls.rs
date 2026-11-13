@@ -6012,9 +6012,9 @@ fn transaction_tstruct_get(
     field: u32,
 ) -> Result<*mut u8> {
     let began = begin_transaction_constructor_boundary(store)?;
-    let result = transaction_tstruct_get_bytes_impl(store, instance, gc_ref, field);
+    let result = transaction_tstruct_get_abi_impl(store, instance, gc_ref, field);
     let finish = finish_transaction_constructor_boundary(store, began, &result);
-    let bytes = combine_operation_and_cleanup_results(
+    let abi = combine_operation_and_cleanup_results(
         result,
         finish,
         "failed to finish transaction constructor boundary",
@@ -6022,15 +6022,15 @@ fn transaction_tstruct_get(
     Ok(store
         .store_opaque_mut()
         .transaction_state_mut()
-        .set_scratch(bytes))
+        .set_scratch_slice(&object_value_abi_array(abi)))
 }
 
-fn transaction_tstruct_get_bytes_impl(
+fn transaction_tstruct_get_abi_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
     gc_ref: TransactionRefBits,
     field: u32,
-) -> Result<Vec<u8>> {
+) -> Result<ObjectValueAbi> {
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let field = usize::try_from(field).context("transactional struct field index overflow")?;
@@ -6046,7 +6046,7 @@ fn transaction_tstruct_get_bytes_impl(
     };
     #[cfg(feature = "transaction-address-offset")]
     if let Some((_, Some(abi))) = &direct {
-        return Ok(object_value_abi_bytes(*abi));
+        return Ok(*abi);
     }
     let value = {
         #[cfg(feature = "transaction-address-offset")]
@@ -6072,7 +6072,7 @@ fn transaction_tstruct_get_bytes_impl(
             store.transaction_durable_refs_state_and_object_table_mut();
         live_transaction_abi_from_object_value(durable_refs, state, object_table, &value)?
     };
-    Ok(object_value_abi_bytes(abi))
+    Ok(abi)
 }
 
 fn transaction_tarray_new(
@@ -6951,9 +6951,9 @@ fn transaction_tarray_get(
     index: u32,
 ) -> Result<*mut u8> {
     let began = begin_transaction_constructor_boundary(store)?;
-    let result = transaction_tarray_get_bytes_impl(store, instance, gc_ref, index);
+    let result = transaction_tarray_get_abi_impl(store, instance, gc_ref, index);
     let finish = finish_transaction_constructor_boundary(store, began, &result);
-    let bytes = combine_operation_and_cleanup_results(
+    let abi = combine_operation_and_cleanup_results(
         result,
         finish,
         "failed to finish transaction constructor boundary",
@@ -6961,15 +6961,15 @@ fn transaction_tarray_get(
     Ok(store
         .store_opaque_mut()
         .transaction_state_mut()
-        .set_scratch(bytes))
+        .set_scratch_slice(&object_value_abi_array(abi)))
 }
 
-fn transaction_tarray_get_bytes_impl(
+fn transaction_tarray_get_abi_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
     gc_ref: TransactionRefBits,
     index: u32,
-) -> Result<Vec<u8>> {
+) -> Result<ObjectValueAbi> {
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let index = usize::try_from(index).context("transactional array index overflow")?;
@@ -6985,7 +6985,7 @@ fn transaction_tarray_get_bytes_impl(
     };
     #[cfg(feature = "transaction-address-offset")]
     if let Some((_, Some(abi))) = &direct {
-        return Ok(object_value_abi_bytes(*abi));
+        return Ok(*abi);
     }
     let value = {
         #[cfg(feature = "transaction-address-offset")]
@@ -7011,7 +7011,7 @@ fn transaction_tarray_get_bytes_impl(
             store.transaction_durable_refs_state_and_object_table_mut();
         live_transaction_abi_from_object_value(durable_refs, state, object_table, &value)?
     };
-    Ok(object_value_abi_bytes(abi))
+    Ok(abi)
 }
 
 fn transaction_tarray_len(
@@ -7401,13 +7401,17 @@ fn live_ref_value_from_raw(
     )))
 }
 
-fn object_value_abi_bytes(abi: ObjectValueAbi) -> Vec<u8> {
+fn object_value_abi_array(abi: ObjectValueAbi) -> [u8; core::mem::size_of::<ObjectValueAbi>()] {
     let (tag, low, high) = abi.as_parts();
-    let mut bytes = vec![0; core::mem::size_of::<ObjectValueAbi>()];
+    let mut bytes = [0; core::mem::size_of::<ObjectValueAbi>()];
     bytes[0..4].copy_from_slice(&tag.to_ne_bytes());
     bytes[8..16].copy_from_slice(&low.to_ne_bytes());
     bytes[16..24].copy_from_slice(&high.to_ne_bytes());
     bytes
+}
+
+fn object_value_abi_bytes(abi: ObjectValueAbi) -> Vec<u8> {
+    object_value_abi_array(abi).to_vec()
 }
 
 fn checked_tmemory_effective_address(addr: u64, offset: u64) -> Result<u64> {
@@ -7467,11 +7471,11 @@ fn abort_active_transaction_on_error<T>(store: &mut dyn VMStore, result: &Result
 
 fn begin_transaction_constructor_boundary(store: &mut dyn VMStore) -> Result<bool> {
     let store = store.store_opaque_mut();
-    let region = store.transaction_region_runtime().clone();
-    let state = store.transaction_state_mut();
-    if state.active_transaction().is_some() {
+    if store.transaction_state_mut().active_transaction().is_some() {
         return Ok(false);
     }
+    let region = store.transaction_region_runtime().clone();
+    let state = store.transaction_state_mut();
     state.begin_with_region_runtime(&region)?;
     Ok(true)
 }

@@ -4523,6 +4523,15 @@ impl TransactionState {
         self.scratch.as_mut_ptr()
     }
 
+    /// Scalar results reuse the Store-owned ABI buffer. The returned pointer has
+    /// the same lifetime as set_scratch: until the next scratch operation.
+    pub(crate) fn set_scratch_slice(&mut self, bytes: &[u8]) -> *mut u8 {
+        debug_assert!(self.pending_memory_store.is_none());
+        self.scratch.clear();
+        self.scratch.extend_from_slice(bytes);
+        self.scratch.as_mut_ptr()
+    }
+
     pub(crate) fn set_memory_store_scratch(
         &mut self,
         instance: InstanceId,
@@ -4815,7 +4824,12 @@ impl TransactionState {
         object_table: &mut ObjectTable,
         handle: TransactionRefBits,
     ) -> Result<bool> {
-        let Some(object_id) = self.known_object_id_for_transaction_ref_handle(object_table, handle)
+        #[cfg(feature = "transaction-address-offset")]
+        let cached = self.cached_direct_identity(handle)?;
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let cached = None;
+        let Some(object_id) = cached
+            .or_else(|| self.known_object_id_for_transaction_ref_handle(object_table, handle))
         else {
             return Ok(false);
         };
@@ -4830,7 +4844,12 @@ impl TransactionState {
         object_table: &mut ObjectTable,
         handle: TransactionRefBits,
     ) -> Result<bool> {
-        let Some(object_id) = self.known_object_id_for_transaction_ref_handle(object_table, handle)
+        #[cfg(feature = "transaction-address-offset")]
+        let cached = self.cached_direct_identity(handle)?;
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let cached = None;
+        let Some(object_id) = cached
+            .or_else(|| self.known_object_id_for_transaction_ref_handle(object_table, handle))
         else {
             return Ok(false);
         };
