@@ -1,0 +1,138 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 95 and seed 1108350418844970052 with 1 worker on 32 cores with 736MB heap and 64MB offheap memory [pid: 953794] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-barrier-redesign-2026-11-13/tests/transaction_gc_tla/offset_direct_barrier/Lifetime.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Lifetime
+Starting... (2026-11-13 12:08:17)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 12:08:18.
+Error: Invariant NoTwoReadersWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ pc |-> <<"idle", "idle">>,
+  old |-> "live",
+  copies |-> FALSE,
+  gate |-> TRUE,
+  phase |-> "idle",
+  started |-> FALSE,
+  copiesDurable |-> FALSE,
+  bundle |-> FALSE,
+  selected |-> FALSE,
+  installed |-> FALSE,
+  refs |->
+      [ root |-> <<1, 2>>,
+        heap |-> <<1, 2>>,
+        host |-> <<1, 2>>,
+        workspace |-> <<1, 2>>,
+        stack |-> <<1, 2>>,
+        E |-> <<1, 2>> ],
+  ptr |-> <<0, 0>>,
+  map |-> 1,
+  enteredMap |-> <<1, 1>>,
+  reads |-> <<0, 0>>,
+  boundary |-> <<FALSE, FALSE>>,
+  afterReuse |-> <<FALSE, FALSE>>,
+  chosen |-> <<"root", "root">>,
+  futureDomains |-> {},
+  crash |-> FALSE,
+  recovered |-> FALSE,
+  memorySafe |-> TRUE,
+  mappingSafe |-> TRUE,
+  identitySafe |-> TRUE,
+  resolvable |-> TRUE,
+  futureDone |-> FALSE,
+  twoReaders |-> FALSE,
+  boundaryDone |-> FALSE,
+  recoveredRead |-> FALSE,
+  eRead |-> FALSE,
+  drained |-> FALSE ]
+
+State 2: <Enter line 29, col 16 to line 36, col 31 of module Lifetime>
+s = [ pc |-> <<"address", "idle">>,
+  old |-> "live",
+  copies |-> FALSE,
+  gate |-> TRUE,
+  phase |-> "idle",
+  started |-> FALSE,
+  copiesDurable |-> FALSE,
+  bundle |-> FALSE,
+  selected |-> FALSE,
+  installed |-> FALSE,
+  refs |->
+      [ root |-> <<1, 2>>,
+        heap |-> <<1, 2>>,
+        host |-> <<1, 2>>,
+        workspace |-> <<1, 2>>,
+        stack |-> <<1, 2>>,
+        E |-> <<1, 2>> ],
+  ptr |-> <<1, 0>>,
+  map |-> 1,
+  enteredMap |-> <<1, 1>>,
+  reads |-> <<0, 0>>,
+  boundary |-> <<FALSE, FALSE>>,
+  afterReuse |-> <<FALSE, FALSE>>,
+  chosen |-> <<"root", "root">>,
+  futureDomains |-> {},
+  crash |-> FALSE,
+  recovered |-> FALSE,
+  memorySafe |-> TRUE,
+  mappingSafe |-> TRUE,
+  identitySafe |-> TRUE,
+  resolvable |-> TRUE,
+  futureDone |-> FALSE,
+  twoReaders |-> FALSE,
+  boundaryDone |-> FALSE,
+  recoveredRead |-> FALSE,
+  eRead |-> FALSE,
+  drained |-> FALSE ]
+
+State 3: <Enter line 29, col 16 to line 36, col 31 of module Lifetime>
+s = [ pc |-> <<"address", "address">>,
+  old |-> "live",
+  copies |-> FALSE,
+  gate |-> TRUE,
+  phase |-> "idle",
+  started |-> FALSE,
+  copiesDurable |-> FALSE,
+  bundle |-> FALSE,
+  selected |-> FALSE,
+  installed |-> FALSE,
+  refs |->
+      [ root |-> <<1, 2>>,
+        heap |-> <<1, 2>>,
+        host |-> <<1, 2>>,
+        workspace |-> <<1, 2>>,
+        stack |-> <<1, 2>>,
+        E |-> <<1, 2>> ],
+  ptr |-> <<1, 2>>,
+  map |-> 1,
+  enteredMap |-> <<1, 1>>,
+  reads |-> <<0, 0>>,
+  boundary |-> <<FALSE, FALSE>>,
+  afterReuse |-> <<FALSE, FALSE>>,
+  chosen |-> <<"root", "root">>,
+  futureDomains |-> {},
+  crash |-> FALSE,
+  recovered |-> FALSE,
+  memorySafe |-> TRUE,
+  mappingSafe |-> TRUE,
+  identitySafe |-> TRUE,
+  resolvable |-> TRUE,
+  futureDone |-> FALSE,
+  twoReaders |-> TRUE,
+  boundaryDone |-> FALSE,
+  recoveredRead |-> FALSE,
+  eRead |-> FALSE,
+  drained |-> FALSE ]
+
+16 states generated, 16 distinct states found, 13 states left on queue.
+The depth of the complete state graph search is 3.
+The average outdegree of the complete state graph is 14 (minimum is 14, the maximum 14 and the 95th percentile is 14).
+Finished in 00s at (2026-11-13 12:08:18)

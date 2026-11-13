@@ -1,0 +1,25 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 92 and seed 7122453170526378186 with 1 worker on 32 cores with 736MB heap and 64MB offheap memory [pid: 953884] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-barrier-redesign-2026-11-13/tests/transaction_gc_tla/offset_direct_barrier/Publication.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Publication
+Starting... (2026-11-13 12:08:18)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 12:08:18.
+Progress(26) at 2026-11-13 12:08:21: 623,690 states generated (623,690 s/min), 224,565 distinct states found (224,565 ds/min), 29,078 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 7.7E-8
+  based on the actual fingerprints:  val = 1.9E-8
+2532516 states generated, 845290 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 62.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 8 and the 95th percentile is 3).
+Finished in 12s at (2026-11-13 12:08:30)
