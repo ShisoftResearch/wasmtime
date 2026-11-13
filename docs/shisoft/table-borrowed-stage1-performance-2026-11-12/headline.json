@@ -1,0 +1,88 @@
+{
+  "runtime_source": "b6f31214376ba6b2b15e6abf98680cd76aee2890",
+  "native_passes": 10382,
+  "policy_passes": 63,
+  "ignored": 98,
+  "metrics": {
+    "warm_precast_scalar_batch": {
+      "baseline-table": {
+        "min_paired_median_ratio": 0.24718695828975448,
+        "max_paired_median_ratio": 0.27846332926812034
+      },
+      "final-offset": {
+        "min_paired_median_ratio": 0.39581702696660803,
+        "max_paired_median_ratio": 0.5978898342213863
+      }
+    },
+    "warm_alias_batch": {
+      "baseline-table": {
+        "min_paired_median_ratio": 0.7144692273138473,
+        "max_paired_median_ratio": 1.4888368683123558
+      },
+      "final-offset": {
+        "min_paired_median_ratio": 0.3363101663260581,
+        "max_paired_median_ratio": 1.404108720411612
+      }
+    },
+    "first_post_update_alias": {
+      "baseline-table": {
+        "min_paired_median_ratio": 0.8102271817053146,
+        "max_paired_median_ratio": 1.4523060322547297
+      },
+      "final-offset": {
+        "min_paired_median_ratio": 0.1653849386478653,
+        "max_paired_median_ratio": 0.7685944296782453
+      }
+    },
+    "committed_updates_native_total": {
+      "baseline-table": {
+        "min_paired_median_ratio": 0.9834851903670798,
+        "max_paired_median_ratio": 1.0853021450352478
+      },
+      "final-offset": {
+        "min_paired_median_ratio": 0.7978084168815828,
+        "max_paired_median_ratio": 0.8749954021062267
+      }
+    },
+    "pre_gc_recovery_open_total": {
+      "baseline-table": {
+        "min_paired_median_ratio": 0.8075474850297975,
+        "max_paired_median_ratio": 1.0484369036199992
+      },
+      "final-offset": {
+        "min_paired_median_ratio": 0.3079276878390541,
+        "max_paired_median_ratio": 0.9151311544393398
+      }
+    },
+    "post_gc_recovery_open_total": {
+      "baseline-table": {
+        "min_paired_median_ratio": 0.9691753563786616,
+        "max_paired_median_ratio": 1.034303025018416
+      },
+      "final-offset": {
+        "min_paired_median_ratio": 0.6482306406496011,
+        "max_paired_median_ratio": 1.8260648713171124
+      }
+    },
+    "reopened_warm_precast_scalar_batch": {
+      "baseline-table": {
+        "min_paired_median_ratio": 0.2454466827994427,
+        "max_paired_median_ratio": 0.2688448170891499
+      },
+      "final-offset": {
+        "min_paired_median_ratio": 0.5647307199670248,
+        "max_paired_median_ratio": 0.6710730669627532
+      }
+    },
+    "gc_native_total": {
+      "baseline-table": {
+        "min_paired_median_ratio": 0.941194996397392,
+        "max_paired_median_ratio": 1.020965805116112
+      },
+      "final-offset": {
+        "min_paired_median_ratio": 1.0719517059451635,
+        "max_paired_median_ratio": 1.7498288615358226
+      }
+    }
+  }
+}

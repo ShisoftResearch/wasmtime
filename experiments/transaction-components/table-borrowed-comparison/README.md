@@ -60,6 +60,20 @@ the build target is inside the build evidence directory. All six binaries are
 copied to `build/bin` and hashed. The builder requires both table library
 qualification cases to pass; the parent may run a broader qualification matrix.
 
+Supplemental checks for all six nondefault single-version concurrency policies,
+plus the borrowed path under optimistic MVCC:
+
+```sh
+python3 "$CANDIDATE/experiments/transaction-components/table-borrowed-comparison/check_policies.py" \
+  --target-dir "$EVIDENCE/qualification-target" \
+  --output "$EVIDENCE/policy-checks"
+```
+
+These focused checks do not replace the full language suites for each policy.
+The measured driver fixes the retained-graph collector and lock-based
+concurrency policy; it compares addressing/read implementations and visibility,
+not every component combination.
+
 ## Result contract
 
 `analysis/pairs.json` contains matched within-trial ratios and medians for each
