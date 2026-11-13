@@ -1,8 +1,12 @@
 #![cfg(all(feature = "transaction", unix))]
 
+#[path = "transaction_test_support/storage_snapshot.rs"]
+mod storage_snapshot;
+use storage_snapshot::inspect_quiescent_log_snapshot;
+
 use wasmtime::_internal::transaction_persistence::{
     create_checked_module_storage_for_test, module_fingerprint_bytes_for_test,
-    open_checked_module_storage_for_test, reopen_and_recover_file_backed_region,
+    open_checked_module_storage_for_test,
 };
 use wasmtime::{Config, Engine, Instance, Module, Store, TransactionModuleNamespace};
 
@@ -106,7 +110,7 @@ fn checked_module_reopen_preserves_live_graph_and_subsequent_commits() -> wasmti
     instance
         .get_typed_func::<i32, ()>(&mut store, "write")?
         .call(&mut store, 42)?;
-    let before = reopen_and_recover_file_backed_region(&log_path)?.root_object_ids;
+    let before = inspect_quiescent_log_snapshot(&log_path)?.root_object_ids;
     drop(store);
     drop(module);
     drop(first_engine);
@@ -147,7 +151,7 @@ fn checked_module_reopen_preserves_live_graph_and_subsequent_commits() -> wasmti
         drop(store);
         drop(unrelated);
         assert_eq!(
-            reopen_and_recover_file_backed_region(&log_path)?.root_object_ids,
+            inspect_quiescent_log_snapshot(&log_path)?.root_object_ids,
             before
         );
     }
@@ -469,7 +473,7 @@ fn checked_module_publishes_nested_constant_objects_with_the_root() -> wasmtime:
             .get_typed_func::<i32, ()>(&mut store, "write")?
             .call(&mut store, 42)?;
         drop(store);
-        let recovered = reopen_and_recover_file_backed_region(&log_path)?;
+        let recovered = inspect_quiescent_log_snapshot(&log_path)?;
         if let Some(expected) = &root_ids {
             assert_eq!(&recovered.root_object_ids, expected);
         } else {

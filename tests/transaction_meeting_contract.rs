@@ -1,6 +1,9 @@
 #![cfg(all(feature = "transaction", unix))]
 
-use wasmtime::_internal::transaction_persistence::reopen_and_recover_file_backed_region;
+#[path = "transaction_test_support/storage_snapshot.rs"]
+mod storage_snapshot;
+use storage_snapshot::inspect_quiescent_log_snapshot;
+
 use wasmtime::{
     Caller, Collector, Config, Engine, ExternRef, Func, Instance, Module, RootScope, Store,
 };
@@ -375,9 +378,7 @@ fn meeting_local_only_escape_is_volatile_until_root_attachment() -> wasmtime::Re
         store.create_transaction_storage(&module, &memory, &log, 64)?;
         let instance = Instance::new(&mut store, &module, &[])?;
         assert_eq!(
-            reopen_and_recover_file_backed_region(&log)?
-                .object_winners
-                .len(),
+            inspect_quiescent_log_snapshot(&log)?.object_winners.len(),
             1
         );
         assert_eq!(
@@ -398,9 +399,7 @@ fn meeting_local_only_escape_is_volatile_until_root_attachment() -> wasmtime::Re
         store.gc(None)?;
         assert_eq!(read_result.call(&mut store, returned)?, 40);
         assert_eq!(
-            reopen_and_recover_file_backed_region(&log)?
-                .object_winners
-                .len(),
+            inspect_quiescent_log_snapshot(&log)?.object_winners.len(),
             1,
             "local-only escape must not publish durable object records"
         );
@@ -413,9 +412,7 @@ fn meeting_local_only_escape_is_volatile_until_root_attachment() -> wasmtime::Re
         store.gc(None)?;
         assert_eq!(snapshot.call(&mut store, ())?, (11, 20, 1));
         assert_eq!(
-            reopen_and_recover_file_backed_region(&log)?
-                .object_winners
-                .len(),
+            inspect_quiescent_log_snapshot(&log)?.object_winners.len(),
             1
         );
         instance
@@ -427,9 +424,7 @@ fn meeting_local_only_escape_is_volatile_until_root_attachment() -> wasmtime::Re
             .get_typed_func::<(), ()>(&mut store, "abort_publish")?
             .call(&mut store, ())?;
         assert_eq!(
-            reopen_and_recover_file_backed_region(&log)?
-                .object_winners
-                .len(),
+            inspect_quiescent_log_snapshot(&log)?.object_winners.len(),
             1
         );
         instance
@@ -437,16 +432,12 @@ fn meeting_local_only_escape_is_volatile_until_root_attachment() -> wasmtime::Re
             .call(&mut store, ())?;
         assert_eq!(snapshot.call(&mut store, ())?, (11, 30, 1));
         assert_eq!(
-            reopen_and_recover_file_backed_region(&log)?
-                .object_winners
-                .len(),
+            inspect_quiescent_log_snapshot(&log)?.object_winners.len(),
             3
         );
         assert_eq!(read_result.call(&mut store, returned)?, 40);
         assert_eq!(
-            reopen_and_recover_file_backed_region(&log)?
-                .object_winners
-                .len(),
+            inspect_quiescent_log_snapshot(&log)?.object_winners.len(),
             3
         );
         drop(store);

@@ -1,8 +1,12 @@
 #![cfg(all(feature = "transaction", unix))]
 
+#[path = "transaction_test_support/storage_snapshot.rs"]
+mod storage_snapshot;
+use storage_snapshot::inspect_quiescent_log_snapshot;
+
 use wasmtime::_internal::transaction_persistence::{
     create_checked_module_storage_for_test, module_fingerprint_bytes_for_test,
-    open_checked_module_storage_for_test, reopen_and_recover_file_backed_region,
+    open_checked_module_storage_for_test,
 };
 use wasmtime::{
     ArrayRef, ArrayRefPre, ArrayType, Caller, Collector, Config, Engine, ExternRef, FieldType,
@@ -231,7 +235,7 @@ fn retaining_a_reference_in_host_gc_does_not_make_a_durable_root() -> wasmtime::
         );
         drop(store);
         assert!(
-            reopen_and_recover_file_backed_region(&log_path)?
+            inspect_quiescent_log_snapshot(&log_path)?
                 .root_object_ids
                 .is_empty()
         );
@@ -399,7 +403,7 @@ fn host_callback_capture_retains_fresh_graph_without_persisting_it() -> wasmtime
                 assert_eq!(captured.read(&mut store, read)?, 42);
                 let read_child = instance.get_func(&mut store, "read_child").unwrap();
                 assert_eq!(captured.read(&mut store, read_child)?, 7);
-                let recovered = reopen_and_recover_file_backed_region(&log)?;
+                let recovered = inspect_quiescent_log_snapshot(&log)?;
                 assert!(recovered.root_object_ids.is_empty());
                 assert!(recovered.object_winners.is_empty());
                 assert!(
@@ -422,7 +426,7 @@ fn host_callback_capture_retains_fresh_graph_without_persisting_it() -> wasmtime
                 let recaptured = store.data().as_ref().unwrap().clone();
                 assert_eq!(recaptured.read(&mut store, read)?, 42);
                 assert!(
-                    reopen_and_recover_file_backed_region(&log)?
+                    inspect_quiescent_log_snapshot(&log)?
                         .object_winners
                         .is_empty()
                 );
@@ -431,9 +435,7 @@ fn host_callback_capture_retains_fresh_graph_without_persisting_it() -> wasmtime
                 store.gc(None)?;
                 assert_eq!(captured.read(&mut store, read)?, 42);
                 assert_eq!(
-                    reopen_and_recover_file_backed_region(&log)?
-                        .object_winners
-                        .len(),
+                    inspect_quiescent_log_snapshot(&log)?.object_winners.len(),
                     2
                 );
                 drop(store);
@@ -558,7 +560,7 @@ fn host_callback_capture_retains_externalized_native_identity() -> wasmtime::Res
             assert!(read.call(&mut store, reference).is_err());
             let reference = TransactionExternRef::new(object.to_rooted(&mut store));
             assert_eq!(read.call(&mut store, reference)?, 42);
-            let recovered = reopen_and_recover_file_backed_region(&log)?;
+            let recovered = inspect_quiescent_log_snapshot(&log)?;
             assert!(recovered.root_object_ids.is_empty());
             assert!(recovered.object_winners.is_empty());
         }
@@ -683,7 +685,7 @@ fn supported_aliases_survive_host_gc_abort_and_checked_reopen() -> wasmtime::Res
                     .is_err()
             );
             drop(store);
-            let recovered = reopen_and_recover_file_backed_region(&log_path)?;
+            let recovered = inspect_quiescent_log_snapshot(&log_path)?;
             assert_eq!(recovered.root_object_ids.len(), 1);
             if let Some(expected) = &roots {
                 assert_eq!(&recovered.root_object_ids, expected);
