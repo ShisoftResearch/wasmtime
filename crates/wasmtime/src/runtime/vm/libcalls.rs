@@ -417,6 +417,7 @@ fn transaction_claim_tfunc_tail(store: &mut dyn VMStore, _instance: InstanceId) 
 /// Independent stopped-mutator boundary: no physical reference argument has
 /// been copied into this Rust frame, and no operation-local guard is retained.
 fn transaction_mutator_poll(store: &mut dyn VMStore, _instance: InstanceId) -> Result<()> {
+    crate::runtime::transaction::read_cost_event!(MutatorPoll);
     {
         let store = store.store_opaque_mut();
         let state = store.transaction_state_mut();
@@ -3306,6 +3307,7 @@ fn transaction_tref_cast_read_impl(
     instance: InstanceId,
     ref_handle: TransactionRefBits,
 ) -> Result<()> {
+    crate::runtime::transaction::read_cost_event!(CastRead);
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let store = store.store_opaque_mut();
@@ -3337,6 +3339,7 @@ fn transaction_tref_cast_write_impl(
     instance: InstanceId,
     ref_handle: TransactionRefBits,
 ) -> Result<()> {
+    crate::runtime::transaction::read_cost_event!(CastWrite);
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let store = store.store_opaque_mut();
@@ -6028,6 +6031,7 @@ fn transaction_tstruct_get_abi_impl(
     gc_ref: TransactionRefBits,
     field: u32,
 ) -> Result<ObjectValueAbi> {
+    crate::runtime::transaction::read_cost_event!(StructGet);
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let field = usize::try_from(field).context("transactional struct field index overflow")?;
@@ -6967,6 +6971,7 @@ fn transaction_tarray_get_abi_impl(
     gc_ref: TransactionRefBits,
     index: u32,
 ) -> Result<ObjectValueAbi> {
+    crate::runtime::transaction::read_cost_event!(ArrayGet);
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let index = usize::try_from(index).context("transactional array index overflow")?;
@@ -7035,6 +7040,7 @@ fn transaction_tarray_len_bytes_impl(
     instance: InstanceId,
     gc_ref: TransactionRefBits,
 ) -> Result<Vec<u8>> {
+    crate::runtime::transaction::read_cost_event!(ArrayLen);
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let len = {
@@ -7399,6 +7405,7 @@ fn live_ref_value_from_raw(
 }
 
 fn object_value_abi_array(abi: ObjectValueAbi) -> [u8; core::mem::size_of::<ObjectValueAbi>()] {
+    crate::runtime::transaction::read_cost_event!(ScratchValue);
     let (tag, low, high) = abi.as_parts();
     let mut bytes = [0; core::mem::size_of::<ObjectValueAbi>()];
     bytes[0..4].copy_from_slice(&tag.to_ne_bytes());
@@ -7425,6 +7432,7 @@ fn flush_pending_tmemory_store(store: &mut dyn VMStore, _instance: InstanceId) -
     else {
         return Ok(());
     };
+    crate::runtime::transaction::read_cost_event!(PendingMemoryFlush);
     let memory_index = TMemoryIndex::from_u32(memory);
     let snapshot =
         collect_tmemory_snapshot(store, owner, owner_instance_key, memory_index, addr, len)?;

@@ -178,6 +178,9 @@ transaction = [
   "wasmtime-cranelift?/transaction",
 ]
 transaction-mvcc = ["transaction"]
+# Diagnostic-only thread-local read mechanism counts and batched component kernels.
+transaction-read-cost = ["transaction"]
+transaction-read-counts = ["transaction-read-cost"]
 transaction-address-offset = [
   "transaction",
   "wasmtime-environ/transaction-address-offset",

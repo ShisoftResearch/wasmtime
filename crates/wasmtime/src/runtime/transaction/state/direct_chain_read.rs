@@ -34,7 +34,9 @@ impl TransactionState {
         raw: u64,
         request: ObjectRead,
     ) -> Result<Option<(ObjectValue, Option<ObjectValueAbi>)>> {
+        crate::runtime::transaction::read_cost_event!(DirectRequest);
         let DirectRef::Persistent(reference) = DirectRef::decode(raw)? else {
+            crate::runtime::transaction::read_cost_event!(DirectNonPersistent);
             return Ok(None);
         };
         if matches!(
@@ -50,6 +52,7 @@ impl TransactionState {
             }
         }
         // The leased slow path may navigate an arbitrarily long history.
+        crate::runtime::transaction::read_cost_event!(StrictFallback);
         self.suspend_direct_mutator_segment()?;
         let runtime = self
             .shared_region_runtime
@@ -139,6 +142,7 @@ impl TransactionState {
         raw: u64,
     ) -> Result<Option<usize>> {
         let DirectRef::Persistent(reference) = DirectRef::decode(raw)? else {
+            crate::runtime::transaction::read_cost_event!(DirectNonPersistent);
             return Ok(None);
         };
         match self.try_managed_direct_read(objects, raw, reference, ObjectRead::ArrayLen)? {
@@ -148,6 +152,7 @@ impl TransactionState {
             }
             ManagedDirectRead::Unavailable => {}
         }
+        crate::runtime::transaction::read_cost_event!(StrictFallback);
         self.suspend_direct_mutator_segment()?;
         let runtime = self
             .shared_region_runtime
@@ -185,6 +190,7 @@ impl TransactionState {
         if let Some(value) = self.try_borrowed_direct_read(raw, request)? {
             return Ok(value);
         }
+        crate::runtime::transaction::read_cost_event!(ManagedCold);
         let Some(grant) = self.direct_mutator_grant()? else {
             return Ok(ManagedDirectRead::Unavailable);
         };
@@ -192,8 +198,14 @@ impl TransactionState {
             .space
             .collective_scope(&grant.guard, &grant.collective, grant.nonce)?;
         let initial = match self.cached_frame(raw) {
-            Some(facts) => scope.attach_frame(&facts)?,
-            None => scope.resolve(reference)?,
+            Some(facts) => {
+                crate::runtime::transaction::read_cost_event!(FrameHit);
+                scope.attach_frame(&facts)?
+            }
+            None => {
+                crate::runtime::transaction::read_cost_event!(FrameMiss);
+                scope.resolve(reference)?
+            }
         };
         ensure!(
             initial.reference() == reference,
@@ -202,6 +214,7 @@ impl TransactionState {
         let object = initial.identity();
         // Persistent facts never shadow the transaction's own staged payload.
         if self.staged_objects.contains_key(&object) {
+            crate::runtime::transaction::read_cost_event!(StagedRead);
             return Ok(ManagedDirectRead::Staged(object));
         }
         let granule = GranuleId::Object { object_id: object };
@@ -215,8 +228,10 @@ impl TransactionState {
         // The anchor stays distinct from the snapshot-selected physical frame.
         let anchor_facts = initial.frame_facts()?;
         let selected = if let Some(facts) = self.cached_selected(raw, key) {
+            crate::runtime::transaction::read_cost_event!(SelectedHit);
             Some(scope.attach_selected(&facts, reference, &key)?)
         } else {
+            crate::runtime::transaction::read_cost_event!(SelectionMiss);
             match scope.select_version_from_keyed_bounded(
                 initial,
                 &key,
@@ -224,6 +239,7 @@ impl TransactionState {
             )? {
                 DirectSelectionOutcome::Selected(selected) => selected,
                 DirectSelectionOutcome::StrictFallback => {
+                    crate::runtime::transaction::read_cost_event!(LongNavigationFallback);
                     self.suspend_direct_mutator_segment()?;
                     return Ok(ManagedDirectRead::Unavailable);
                 }
@@ -309,6 +325,7 @@ impl TransactionState {
         raw: u64,
         request: ObjectRead,
     ) -> Result<Option<ManagedDirectRead>> {
+        crate::runtime::transaction::read_cost_event!(BorrowedAttempt);
         if self.terminal_commit_active {
             self.invalidate_direct_mutator();
             return Ok(None);
@@ -333,6 +350,7 @@ impl TransactionState {
             .expect("direct mutator cache poisoned")
             .borrow_read_cache()
         else {
+            crate::runtime::transaction::read_cost_event!(BorrowedNoOwner);
             return Ok(None);
         };
         let workspace = owner.workspace();
@@ -345,16 +363,20 @@ impl TransactionState {
                 .as_ref()
                 .expect("borrowed cache retains its guard");
             let Some(receiver) = cache.receivers.iter_mut().find(|r| r.raw == raw) else {
+                crate::runtime::transaction::read_cost_event!(BorrowedNoReceiver);
                 return Ok(None);
             };
             let Some(view) = receiver.borrowed.as_ref() else {
+                crate::runtime::transaction::read_cost_event!(BorrowedNoView);
                 return Ok(None);
             };
             let object = view.identity();
             if staged.contains_key(&object) {
+                crate::runtime::transaction::read_cost_event!(StagedRead);
                 return Ok(Some(ManagedDirectRead::Staged(object)));
             }
             let granule = GranuleId::Object { object_id: object };
+            crate::runtime::transaction::read_cost_event!(ReadPermissionCheck);
             ensure!(
                 permissions.contains(&granule),
                 "transactional object read permission was not acquired"
@@ -362,6 +384,7 @@ impl TransactionState {
             let key =
                 DirectSelectionKey::new(transaction.0, snapshot, workspace, view.read_version());
             if view.key() != key {
+                crate::runtime::transaction::read_cost_event!(BorrowedWrongKey);
                 return Ok(None);
             }
             runtime.validate_user_admission_fast(&grant.guard)?;
@@ -405,10 +428,15 @@ impl TransactionState {
                     let mut discovered = None;
                     let (value, abi) = project_admitted_direct_value(value, |child, identity| {
                         let is_staged = staged.contains_key(&identity);
+                        crate::runtime::transaction::read_cost_event!(
+                            ChildStaged,
+                            u64::from(is_staged)
+                        );
                         if !is_staged {
                             if let Some(target) =
                                 cache.receivers.iter().find(|r| r.raw == child.as_raw())
                             {
+                                crate::runtime::transaction::read_cost_event!(ChildCacheHit);
                                 ensure!(
                                     target.frame.identity() == identity,
                                     "direct child cache changes cached identity"
@@ -422,6 +450,7 @@ impl TransactionState {
                                 &grant.collective,
                                 grant.nonce,
                             )?;
+                            crate::runtime::transaction::read_cost_event!(ChildResolve);
                             let record = scope.resolve_with_cached_identity(child, identity)?;
                             if is_staged {
                                 None
@@ -451,6 +480,9 @@ impl TransactionState {
                 }
             }
         })();
+        if matches!(&result, Ok(Some(ManagedDirectRead::Value(..)))) {
+            crate::runtime::transaction::read_cost_event!(BorrowedHit);
+        }
         if result.is_ok() {
             owner.complete();
         }

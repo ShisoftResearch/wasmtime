@@ -497,6 +497,11 @@ mod config;
 mod engine;
 mod profiling_agent;
 
+/// Diagnostic read-mechanism counts and standalone component kernels.
+#[cfg(feature = "transaction-read-cost")]
+#[doc(hidden)]
+pub use crate::runtime::transaction::read_cost as transaction_read_cost;
+
 pub use crate::config::*;
 pub use crate::engine::*;
 

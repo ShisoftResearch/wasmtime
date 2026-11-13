@@ -92,6 +92,7 @@ impl DirectUserAddressSpace {
         guard: &Arc<UserTransactionRegionPermit>,
         nonce: u64,
     ) -> Result<Option<DirectCollectiveFacts>> {
+        crate::runtime::transaction::read_cost_event!(CollectiveBegin);
         if !self.0.runtime.ensure_collective_source_admission(guard)? {
             return Ok(None);
         }

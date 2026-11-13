@@ -253,6 +253,7 @@ impl ReadSession<'_> {
         }
         // Refresh outside the geometry mutex and all byte callbacks. Remapping
         // precedes publication; only the header's capacity authorizes a target.
+        crate::runtime::transaction::read_cost_event!(GeometryRefresh);
         let fresh = Geometry::read(&self.descriptor.0)?;
         ensure!(
             fresh.header.num_blocks >= old.header.num_blocks
@@ -277,6 +278,7 @@ impl ReadSession<'_> {
     }
 
     fn block_meta(&self, block: u32) -> Result<DirectBlockMeta> {
+        crate::runtime::transaction::read_cost_event!(BlockProof);
         let end = (block as usize)
             .checked_add(1)
             .and_then(|n| n.checked_mul(BLOCK_SIZE))
@@ -312,6 +314,7 @@ impl<'a> DirectUserReadScope<'a> {
     }
 
     pub(crate) fn resolve(&self, reference: PersistentDirectRef) -> Result<DirectUserRecord<'a>> {
+        crate::runtime::transaction::read_cost_event!(FrameResolve);
         let start =
             usize::try_from(reference.file_offset()).context("direct offset exceeds usize")?;
         self.session.geometry_for(
@@ -341,6 +344,7 @@ impl<'a> DirectUserReadScope<'a> {
         let protection = if self.session.collective.is_some() {
             RecordSourceProtection::Collective(key)
         } else {
+            crate::runtime::transaction::read_cost_event!(SourceLease);
             RecordSourceProtection::Leased(
                 descriptor
                     .runtime
@@ -526,6 +530,7 @@ impl<'a> DirectUserReadScope<'a> {
                 certificate.position.ordinal().is_some(),
                 "detached E member cannot navigate a current chain"
             );
+            crate::runtime::transaction::read_cost_event!(OutcomeCheck);
             match certificate.outcome.state() {
                 CommitState::Committed(timestamp) => {
                     ensure!(
@@ -546,6 +551,7 @@ impl<'a> DirectUserReadScope<'a> {
             if !take_navigation_step(budget) {
                 return Ok(DirectSelectionOutcome::StrictFallback);
             }
+            crate::runtime::transaction::read_cost_event!(PredecessorHop);
             let predecessor = self.resolve_with_cached_identity(previous, identity)?;
             ensure!(
                 certificate
@@ -585,6 +591,7 @@ impl<'a> DirectUserReadScope<'a> {
             return Ok(None);
         }
         let identity = anchor.identity();
+        crate::runtime::transaction::read_cost_event!(ForwardHop);
         let mut record = self.resolve_with_cached_identity(first, identity)?;
         ensure!(
             record
@@ -599,6 +606,7 @@ impl<'a> DirectUserReadScope<'a> {
                 ensure!(raw == 0, "non-object direct successor");
                 let target = record.reference().as_raw();
                 if target != observed {
+                    crate::runtime::transaction::read_cost_event!(ShortcutAttempt);
                     // Admission freezes the certificate epoch. Keep source
                     // and tail protection through the optional native CAS:
                     // independent leases or this scope's collective guard.
@@ -637,6 +645,7 @@ impl<'a> DirectUserReadScope<'a> {
             if !take_navigation_step(budget) {
                 return Ok(None);
             }
+            crate::runtime::transaction::read_cost_event!(ForwardHop);
             let successor = self.resolve_with_cached_identity(next, identity)?;
             ensure!(
                 successor
@@ -708,6 +717,7 @@ impl DirectUserRecord<'_> {
         if let Some(certificate) = self.certificate.get() {
             return Ok(certificate);
         }
+        crate::runtime::transaction::read_cost_event!(CertificateLookup);
         let certificate = self
             .session
             .descriptor
@@ -733,6 +743,7 @@ impl DirectUserRecord<'_> {
     }
 
     pub(crate) fn successor(&self) -> Result<u64> {
+        crate::runtime::transaction::read_cost_event!(ForwardLoad);
         let at = self.forward_cell_offset()?;
         self.validate_range(at, 8)?;
         let raw = self
@@ -771,6 +782,7 @@ impl DirectUserRecord<'_> {
             .context("direct range overflow")?
             / BLOCK_SIZE;
         for block in absolute / BLOCK_SIZE..=last {
+            crate::runtime::transaction::read_cost_event!(RangeBlockCheck);
             let block = u32::try_from(block)?;
             if self.blocks.borrow().contains(&Some(block)) {
                 continue;

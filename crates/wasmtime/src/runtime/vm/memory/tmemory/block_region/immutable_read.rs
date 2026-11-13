@@ -29,6 +29,7 @@ pub(super) struct ReadOnlyMapping {
 impl ReadOnlyMapping {
     #[cfg(unix)]
     fn new(file: &File, len: usize, key: StorageCoordinationKey) -> Result<Self> {
+        crate::runtime::transaction::read_cost_event!(MappingGeneration);
         ensure!(
             len <= isize::MAX as usize,
             "immutable mapping prefix exceeds Rust slice size limit"
@@ -204,6 +205,7 @@ impl FileBackedMapping {
         offset: usize,
         len: usize,
     ) -> Result<Option<ImmutableMappedRange>> {
+        crate::runtime::transaction::read_cost_event!(ImmutablePin);
         #[cfg(unix)]
         {
             // Read the writer's published prefix once, under its remap lock.

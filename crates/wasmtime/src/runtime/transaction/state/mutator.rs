@@ -3,6 +3,8 @@ use super::*;
 
 impl TransactionState {
     pub(crate) fn set_mutator_enabled(&self, enabled: bool) -> bool {
+        crate::runtime::transaction::read_cost_event!(MutatorEnable, u64::from(enabled));
+        crate::runtime::transaction::read_cost_event!(MutatorDisable, u64::from(!enabled));
         #[cfg(feature = "transaction-address-offset")]
         return self.set_direct_mutator_enabled(enabled);
         #[cfg(not(feature = "transaction-address-offset"))]

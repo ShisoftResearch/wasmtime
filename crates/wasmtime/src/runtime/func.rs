@@ -55,6 +55,7 @@ struct HostTransactionMutatorGuard {
 #[cfg(feature = "transaction")]
 impl HostTransactionMutatorGuard {
     fn new(store: &mut StoreOpaque) -> Self {
+        crate::runtime::transaction::read_cost_event!(HostBoundary);
         store.transaction_state().set_mutator_enabled(false);
         Self {
             store: NonNull::from(store),

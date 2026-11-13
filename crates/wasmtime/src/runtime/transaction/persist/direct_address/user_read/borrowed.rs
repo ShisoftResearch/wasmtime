@@ -153,6 +153,7 @@ impl DirectBorrowedView {
     /// Cold construction certified shape and every block of this exact immutable
     /// mapping; callers cannot replace those facts or its backing allocation.
     pub(crate) unsafe fn read_admitted(&self, request: ObjectRead) -> Result<DirectBorrowedRead> {
+        crate::runtime::transaction::read_cost_event!(BorrowedProjection);
         let index = match request {
             ObjectRead::Payload => return Ok(DirectBorrowedRead::ColdRequired),
             ObjectRead::ArrayLen => {
@@ -192,6 +193,7 @@ impl DirectBorrowedView {
                 .fetch_add(VALUE_BYTES as u64, Ordering::Relaxed);
         }
         let result = result?;
+        crate::runtime::transaction::read_cost_event!(EncodedBytes, VALUE_BYTES);
         #[cfg(test)]
         self.selected
             .frame

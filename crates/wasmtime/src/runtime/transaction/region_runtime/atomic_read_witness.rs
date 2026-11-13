@@ -88,6 +88,7 @@ impl TransactionRegionRuntime {
         &self,
         permit: &UserTransactionRegionPermit,
     ) -> Result<()> {
+        crate::runtime::transaction::read_cost_event!(LiveAdmissionCheck);
         ensure!(
             self.same_instance(&permit.runtime),
             "source admission belongs to another runtime"
@@ -109,10 +110,12 @@ impl TransactionRegionRuntime {
         granule: GranuleId,
         expected_version: u64,
     ) -> Result<Option<u64>> {
+        crate::runtime::transaction::read_cost_event!(CanonicalCapture);
         if !matches!(granule, GranuleId::Object { .. })
             || !self.0.user_admission_open.load(Ordering::Acquire)
             || self.0.gc_state.is_poisoned()
         {
+            crate::runtime::transaction::read_cost_event!(CanonicalRefused);
             return Ok(None);
         }
         let authority = self.lock_authority()?;
@@ -125,6 +128,7 @@ impl TransactionRegionRuntime {
                 .contains(&transaction)
             || authority.future_even == 0
         {
+            crate::runtime::transaction::read_cost_event!(CanonicalRefused);
             return Ok(None);
         }
         let current = authority
@@ -133,12 +137,14 @@ impl TransactionRegionRuntime {
             .copied()
             .unwrap_or(0);
         if current != expected_version {
+            crate::runtime::transaction::read_cost_event!(CanonicalRefused);
             return Ok(None);
         }
         Self::check_terminal_owner_conflict(&authority, transaction, granule, false)?;
         authority
             .concurrency
             .validate_read(transaction, granule, current)?;
+        crate::runtime::transaction::read_cost_event!(CanonicalAccepted);
         Ok(Some(authority.future_even))
     }
 
@@ -146,10 +152,13 @@ impl TransactionRegionRuntime {
     /// or permission to retain a selected value across a context change.
     #[cfg(not(feature = "transaction-mvcc"))]
     pub(crate) fn validate_object_read_witness(&self, witness: u64) -> bool {
-        witness != 0
+        crate::runtime::transaction::read_cost_event!(WitnessCheck);
+        let valid = witness != 0
             && witness % 2 == 0
             && self.0.authority_epoch.load(Ordering::Acquire) == witness
-            && !self.0.lock_authority.is_poisoned()
+            && !self.0.lock_authority.is_poisoned();
+        crate::runtime::transaction::read_cost_event!(WitnessValid, u64::from(valid));
+        valid
     }
 }
 

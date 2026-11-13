@@ -2640,6 +2640,7 @@ impl TransactionState {
     }
 
     pub(crate) fn owns_granule_read(&self, granule: GranuleId) -> bool {
+        crate::runtime::transaction::read_cost_event!(ReadPermissionCheck);
         self.read_granules.contains(&granule)
     }
 
@@ -8681,6 +8682,7 @@ impl TransactionState {
     }
 
     pub(super) fn ensure_active(&self) -> Result<()> {
+        crate::runtime::transaction::read_cost_event!(ActiveCheck);
         self.ensure_publication_outcome_known()?;
         ensure!(
             self.active.is_some(),

@@ -230,6 +230,7 @@ impl TransactionState {
         object: ObjectId,
         request: ObjectRead,
     ) -> Result<Option<ObjectReadResult>> {
+        crate::runtime::transaction::read_cost_event!(TableRequest);
         if matches!(request, ObjectRead::Payload) {
             return Ok(None);
         }
@@ -283,8 +284,12 @@ impl TransactionState {
                 }) {
                     let result = match &entry.selection {
                         #[cfg(feature = "transaction-mvcc")]
-                        TableSelection::Historical(payload) => request.project(payload)?,
+                        TableSelection::Historical(payload) => {
+                            crate::runtime::transaction::read_cost_event!(TableHitHistorical);
+                            request.project(payload)?
+                        }
                         TableSelection::Current { record, witness } => {
+                            crate::runtime::transaction::read_cost_event!(TableHitCurrent);
                             #[cfg(not(feature = "transaction-mvcc"))]
                             if !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
                                 state.back_off();
@@ -313,6 +318,7 @@ impl TransactionState {
             }
         }
 
+        crate::runtime::transaction::read_cost_event!(TableMiss);
         // Cold selection. Start real User admission before inspecting a source;
         // refuse all outstanding retirement/quarantine intents.
         let permit = runtime.begin_user_transaction_region()?;

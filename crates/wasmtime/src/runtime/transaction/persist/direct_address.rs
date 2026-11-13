@@ -861,6 +861,7 @@ pub(crate) enum DirectObjectReadResult {
 }
 
 fn decode_direct_value(bytes: &[u8]) -> Result<DirectObjectValue> {
+    crate::runtime::transaction::read_cost_event!(DirectDecode);
     ensure!(
         bytes.len() == VALUE_BYTES,
         "invalid direct object value size"
@@ -880,6 +881,14 @@ fn decode_direct_value(bytes: &[u8]) -> Result<DirectObjectValue> {
     ))
 }
 
+#[cfg(feature = "transaction-read-cost")]
+pub(crate) fn read_cost_decode(bytes: &[u8]) -> Result<u64> {
+    match decode_direct_value(bytes)? {
+        DirectObjectValue::Value(ObjectValue::I64(value)) => Ok(value as u64),
+        _ => bail!("read-cost scalar kernel got a non-scalar"),
+    }
+}
+
 /// Strict direct root slot, preserving the physical word for live-root binding.
 /// There is no eight-byte legacy root decoder in the offset build.
 pub(crate) fn decode_direct_root_slot(bytes: &[u8]) -> Result<DirectObjectValue> {
@@ -894,6 +903,7 @@ pub(crate) fn decode_direct_root_slot(bytes: &[u8]) -> Result<DirectObjectValue>
 }
 
 fn decode_direct_reference_words(low: u64, high: u64) -> Result<DirectObjectValue> {
+    crate::runtime::transaction::read_cost_event!(ReferenceDecode);
     let reference = DirectRef::decode_durable(low)?;
     let identity = match reference {
         DirectRef::Persistent(_) => {

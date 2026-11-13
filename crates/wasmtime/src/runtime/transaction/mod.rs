@@ -8,6 +8,25 @@ use alloc::vec::Vec;
 use core::mem;
 use std::path::Path;
 
+#[cfg(feature = "transaction-read-cost")]
+pub mod read_cost;
+
+// Completely absent from ordinary builds. Counter-enabled executions are
+// separate diagnostic observations, never the primary latency measurement.
+macro_rules! read_cost_event {
+    ($name:ident) => {
+        $crate::runtime::transaction::read_cost_event!($name, 1)
+    };
+    ($name:ident, $amount:expr) => {{
+        #[cfg(feature = "transaction-read-counts")]
+        $crate::runtime::transaction::read_cost::event(
+            $crate::runtime::transaction::read_cost::Counter::$name,
+            $amount as u64,
+        );
+    }};
+}
+pub(crate) use read_cost_event;
+
 #[cfg(all(test, target_os = "linux"))]
 mod allocation_measurement;
 #[cfg(test)]

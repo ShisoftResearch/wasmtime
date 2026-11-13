@@ -1776,6 +1776,7 @@ impl TransactionRegionRuntime {
     }
 
     pub(crate) fn begin_user_transaction_region(&self) -> Result<UserTransactionRegionPermit> {
+        crate::runtime::transaction::read_cost_event!(UserAdmission);
         let mut inner = self.lock_gc_state()?;
         ensure!(!inner.gc_active, "persistent GC is active");
         ensure!(

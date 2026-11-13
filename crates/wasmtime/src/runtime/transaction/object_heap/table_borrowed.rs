@@ -64,6 +64,7 @@ impl TableBorrowedRecord {
     /// Caller retains actual User admission, current-record identity and a
     /// committed immutable installed-record certificate for the whole decode.
     pub(crate) unsafe fn read(&self, request: ObjectRead) -> Result<ObjectReadResult> {
+        crate::runtime::transaction::read_cost_event!(TableDecode);
         let projection = project_object_record(self.header, self.array_length, request)?;
         match projection {
             ObjectRecordProjection::Value { offset } => {

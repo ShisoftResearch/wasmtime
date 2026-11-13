@@ -2144,6 +2144,14 @@ fn decode_trace_slot(bytes: &[u8], strict_ref: bool) -> Result<Option<ObjectId>>
     }
 }
 
+#[cfg(feature = "transaction-read-cost")]
+pub(crate) fn read_cost_decode(bytes: &[u8]) -> Result<u64> {
+    match decode_object_value(bytes)? {
+        ObjectValue::I64(value) => Ok(value as u64),
+        _ => bail!("read-cost table kernel got a non-scalar"),
+    }
+}
+
 fn decode_object_value(bytes: &[u8]) -> Result<ObjectValue> {
     ensure!(
         bytes.len() == OBJECT_VALUE_RECORD_LEN,

@@ -793,9 +793,11 @@ impl DirectReceiverCache {
             borrowed: None,
             read_witness: None,
         };
+        crate::runtime::transaction::read_cost_event!(ReceiverInsert);
         if self.receivers.len() < RECEIVER_CAPACITY {
             self.receivers.push(receiver);
         } else {
+            crate::runtime::transaction::read_cost_event!(ReceiverEviction);
             self.receivers[self.next_receiver] = receiver;
             self.next_receiver = (self.next_receiver + 1) % RECEIVER_CAPACITY;
         }
@@ -813,6 +815,11 @@ pub(super) struct DirectMutatorGrant {
 
 impl DirectMutatorState {
     fn clear(&mut self) {
+        crate::runtime::transaction::read_cost_event!(CacheClear);
+        crate::runtime::transaction::read_cost_event!(
+            CacheClearWithOwner,
+            u64::from(self.cache.segment.is_some())
+        );
         // Discard every dependent capability before dropping admission.
         self.cache.receivers.clear();
         self.cache.next_receiver = 0;
@@ -891,6 +898,7 @@ impl TransactionState {
     }
 
     pub(crate) fn suspend_direct_mutator_segment(&self) -> Result<bool> {
+        crate::runtime::transaction::read_cost_event!(SegmentSuspend);
         let mut state = self.direct_mutator_cache();
         let had_segment = state.cache.segment.is_some();
         #[cfg(test)]
@@ -902,6 +910,7 @@ impl TransactionState {
     }
 
     pub(crate) fn resume_direct_mutator_segment(&self) -> Result<()> {
+        crate::runtime::transaction::read_cost_event!(SegmentResume);
         // Called only at the independent no-argument poll, before Wasm resumes.
         let _ = self.direct_mutator_grant()?;
         Ok(())
@@ -917,6 +926,7 @@ impl TransactionState {
     }
 
     pub(super) fn bump_direct_mutator_workspace(&self) {
+        crate::runtime::transaction::read_cost_event!(WorkspaceInvalidate);
         let mut state = self.direct_mutator_cache();
         state.clear();
         // No capabilities survive this change, so wrap cannot create reuse.
@@ -933,6 +943,7 @@ impl TransactionState {
             return Ok(None);
         }
         if let Some(segment) = &state.cache.segment {
+            crate::runtime::transaction::read_cost_event!(SegmentReuse);
             return Ok(Some(segment.clone()));
         }
         let Some(runtime) = self.shared_region_runtime.as_ref() else {
@@ -955,6 +966,7 @@ impl TransactionState {
             collective,
             nonce: state.nonce,
         };
+        crate::runtime::transaction::read_cost_event!(SegmentCreate);
         state.cache.segment = Some(grant.clone());
         Ok(Some(grant))
     }
@@ -1046,6 +1058,7 @@ impl TransactionState {
         view: DirectBorrowedView,
         witness: Option<u64>,
     ) -> Result<()> {
+        crate::runtime::transaction::read_cost_event!(BorrowedAdoption);
         let super::super::direct_address::DirectRef::Persistent(original) =
             super::super::direct_address::DirectRef::decode(raw)?
         else {
@@ -1093,6 +1106,7 @@ impl TransactionState {
         let result = (|| {
             let cache = owner.cache();
             let Some(receiver) = cache.receivers.iter().find(|receiver| receiver.raw == raw) else {
+                crate::runtime::transaction::read_cost_event!(IdentityCacheMiss);
                 return Ok(None);
             };
             let runtime = runtime?;
@@ -1101,6 +1115,7 @@ impl TransactionState {
                 .as_ref()
                 .expect("borrowed cache retains its guard");
             runtime.validate_user_admission_fast(&grant.guard)?;
+            crate::runtime::transaction::read_cost_event!(IdentityCacheHit);
             Ok(Some(receiver.frame.identity()))
         })();
         if result.is_ok() {
