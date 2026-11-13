@@ -16,6 +16,67 @@ is to amortize translation and protection within a bounded execution interval.
 The existing object table remains the resolver; table references gain no
 forwarding chain or persistent-format compatibility layer.
 
+## How table lookup is amortized
+
+A field projection first checks transaction-staged and transaction-local values.
+For a persistent object, `read_table_object_request` then tries a small cache
+owned by `TransactionState`. A warm hit returns before the ordinary resident-table
+refresh and visible-version selection. The table continues to resolve objects
+on misses; the selected body is reused between misses.
+
+The cache has **eight entries**, keyed by ObjectId, transaction, snapshot and
+workspace revision. Each entry holds either an existing decoded MVCC payload
+through an Arc, or an authenticated pinned mapping of a current committed record.
+The actual User permit stays live for the execution segment. Field index is not
+part of the key: projections of several fields of one object reuse the same body.
+
+| Access | Work performed |
+| --- | --- |
+| First eligible projection / cache miss | Refresh and resolve the resident slot, validate existing permission/visibility, select the body, retain protection and cache the selection. |
+| Matching projection before invalidation | Search the eight-entry cache, check current context/permission/admission, and project directly from the selected body. |
+| Eviction, invalidation or ineligible path | Select again or use the canonical reader, preserving its checks and errors. |
+
+A warm hit still performs a bounded linear cache search and live checks. It avoids
+repeating the main object-table resolution/refresh, MVCC selection and cold
+mapping acquisition where required. Exclusive `Mutex::get_mut` access avoids locking the cache
+mutex on that path. An MVCC historical hit borrows its existing payload without
+cloning its Arc for each field; a current mapped hit still decodes the requested
+serialized value. Single-version table reads retain their witness checks before
+and after decoding. These details describe the table reader; the newer offset
+post-only protocol does not change it.
+
+For `n` eligible projections of one object in the same valid segment, with no
+eviction, the approximate average is:
+
+```text
+(first-read cost + (n - 1) * warm-hit cost) / n
+```
+
+Thus eight such projections pay one cold selection and seven cache hits. This is
+amortization of the selection/protection cost; the full per-read cost does not
+fall to zero. The count restarts whenever the cached selection is invalidated.
+
+Polls, host transitions, suspension, trap/unwind, workspace changes and transaction
+completion discard selections. Insertion beyond eight entries replaces entries
+in a ring. Full-payload requests, unsupported mapping pins and other ineligible
+cases keep the canonical path. In single-version mode, failed authority-witness
+capture or validation clears the cache and backs off for that transaction;
+ordinary cache clears do not reset this backoff, while a new transaction does.
+Consequently reuse depends on locality and execution boundaries, rather than
+lasting for an entire transaction unconditionally. Safety polls bound execution
+work between handoffs, not a guaranteed wall-clock interval or fixed hit count.
+
+This also explains the comparison with offsets: repeated field accesses do not
+pay a main table lookup every time. Both readers reuse a selected body, and the
+remaining comparison includes cold reacquisition and representation costs.
+Table MVCC can project an already-decoded RAM payload; offsets decode physical
+record bytes. The benchmark's checked loops include polls and reacquisition,
+and have not isolated the time attributable to each mechanism.
+
+Source: [priority and dispatch](../../crates/wasmtime/src/runtime/transaction/state.rs),
+[cache, cold selection and boundaries](../../crates/wasmtime/src/runtime/transaction/state/table_mutator.rs),
+[current mapped projection](../../crates/wasmtime/src/runtime/transaction/object_heap/table_borrowed.rs).
+
 ## Integration decisions
 
 - Preserve source priority: transaction-owned staged and local values precede

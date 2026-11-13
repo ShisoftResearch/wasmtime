@@ -40,6 +40,33 @@ change. Offset serialization tag 9 and table tag 11 remain valid. No decoded
 persistent payload cache, address directory, compatibility layer or changes to
 original Wasmtime GC were introduced.
 
+## Comparison and direct-reference requirement
+
+The [table lookup amortization explanation](2026-11-12-table-borrowed-implementation.md#how-table-lookup-is-amortized)
+describes the eight-entry selected-body cache, per-hit work and invalidation
+boundaries. A repeated table field read can reuse its selected body, so the
+comparison includes more than the cost of resolving an ObjectId.
+
+The intended direct-reference path is **read through the mapped offset and chase
+the forwarding/version chain, without acquiring an object-access scope for each
+dereference**. Select the appropriate committed version before exposing its field
+result. Moving links and MVCC visibility still need their publication and
+selection rules; the reference's physical address should locate the record.
+
+This is a design requirement beyond the implementation measured above. The
+current offset reader still performs cold scope/version selection, mapping pinning
+and certification on cache misses and after execution-boundary invalidation.
+Warm projections reuse those facts. The recorded check reductions do not claim
+to have implemented an acquisition-free dereference path on every access.
+
+GC and the storage mapping must make direct loads safe: a reader must not lose
+its mapping or encounter a reclaimed/reused chain node while following links.
+A possible approach is stable mappings with mutator epochs and deferred reuse,
+managed at execution boundaries. This needs a separate model-checked design;
+replacing explicit per-object acquisition does not by itself establish those
+lifetime guarantees. Transaction permissions and snapshot semantics remain
+separate language obligations.
+
 ## Tradeoffs to measure
 
 Whole-payload block validation moves work to cold acquisition and is linear in
