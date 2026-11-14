@@ -1,0 +1,49 @@
+{
+  "recorded_utc": "2026-11-11T22:07:40.721448+00:00",
+  "status": "applied-source-go-native-and-performance-pending",
+  "worktree": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-boxed-cycle-2026-11-11",
+  "base": "5e6e10d3899cb68f033c8d435ad3d4d98a7d9ec5",
+  "box_commit": "ea80459287f651a26a438b3e09497d0d551d7272",
+  "combined_commit": "1ed85ae1ec7c7e51a879b9b8dc802f33c3f6c92d",
+  "state_sha256": "5a947b1b7ac4df88e71d8d9191596dab73161e205669a9e2ac2e10a4d87edb4a",
+  "box_diff": "one production file, 6 insertions / 6 deletions: Box import, Option<Box<RuntimePagedGc>>, exactly two constructors; all branches and instrumentation unchanged",
+  "known_benchmark_cherry_pick": {
+    "original": "e02ca4a590505e22be490334f53b34f4093475d9",
+    "all_42_paths_byte_identical": true,
+    "runner_sha256": "8be970d3457771dd7812d87cf4cd2bbda401cc05ab1b93474cd93bb9752478a5",
+    "workload_sha256": "35e93d8080d7e5d0cdccbd1d6f8c9f5b8b02f79e53238df9c7f12fcd95cf85f0",
+    "benchmark_module_cfg": "#[cfg(test)] in transaction/mod.rs, excluded from release GC-comparison binary"
+  },
+  "model_receipt": "/home/shisoft/.cache/wasmtime-gc-box-cycle-model-20261111/receipt.json",
+  "model_receipt_sha256": "d7f350a03ad9c132f7b5935dc90a178d430711d7cd7138cc1240dfe6ce63f0fb",
+  "smoke_plan": {
+    "profile": "canonical all-offset-mvcc, all three collectors, moving disabled",
+    "existing_tests": [
+      "runtime::transaction::state::parallel_snapshot::tests::parallel_gc_dropping_store_joins_workers_before_reopen",
+      "runtime::transaction::durable_gc_integration_tests::pending_publication::durable_gc_public_dropped_publication_reopens_and_retries_with_original_owner",
+      "runtime::transaction::state::reference::tests::reference_reopen_retraces_real_graph_after_acknowledged_partial_import"
+    ],
+    "bin_tests": "unchanged five GC comparison measurement tests",
+    "followup": "one canonical unfiltered full12 on combined source; no extra GC matrix"
+  },
+  "comparison_plan": {
+    "comparator": "unchanged cost study 5e6/c84 binaries, identical 28 timing fields and 9 residuals",
+    "scope": "same 2 builds + 5 remote tests + 36 diagnostic cases after actual local gates and operator review",
+    "match": "unchanged fresh data, 4096 nodes, 64 application commits, budgets, placement; two counterbalanced rounds; no required equality of worker-dependent poll counts or transaction split",
+    "observe": [
+      "total GC plus all application transactions",
+      "longest closed-window wall/API/outside times",
+      "take and restore spans plus remaining operation residual",
+      "initial snapshot peak and components",
+      "per-case correctness/reopen/source/binary identity"
+    ],
+    "not_claimed": [
+      "type size is copied bytes",
+      "all measured take/restore time is removable",
+      "initial 130ms snapshot is fixed",
+      "full70 or PMem qualification"
+    ]
+  },
+  "native_tests_run_by_reviewer": false,
+  "performance_benefit_measured": false
+}
