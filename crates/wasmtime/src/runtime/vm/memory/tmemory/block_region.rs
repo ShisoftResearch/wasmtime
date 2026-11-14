@@ -342,6 +342,33 @@ impl Clone for FileBackedMapping {
     }
 }
 
+/// Mapping requirement, retained across aliases and every subsequent remap.
+/// SyncDax has no fallback: the kernel must accept the DAX fault-metadata
+/// persistence contract on the actual writable mapping, not just an inode bit.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum FileMappingPolicy {
+    Shared,
+    SyncDax,
+}
+impl FileMappingPolicy {
+    #[cfg(unix)]
+    fn flags(self) -> Result<rustix::mm::MapFlags> {
+        match self {
+            Self::Shared => Ok(rustix::mm::MapFlags::SHARED),
+            Self::SyncDax => {
+                #[cfg(target_os = "linux")]
+                {
+                    Ok(rustix::mm::MapFlags::SHARED_VALIDATE | rustix::mm::MapFlags::SYNC)
+                }
+                #[cfg(not(target_os = "linux"))]
+                {
+                    bail!("strict MAP_SYNC PMEM mappings require Linux")
+                }
+            }
+        }
+    }
+}
+
 #[derive(Debug)]
 struct FileBackedMappingInner {
     native_exclusion: Arc<append_policy::NativeExclusion>,
@@ -351,6 +378,7 @@ struct FileBackedMappingInner {
     path: PathBuf,
     unlink_on_drop: AtomicBool,
     fixed_window: Option<MappedAddressWindow>,
+    mapping_policy: FileMappingPolicy,
     memory: RwLock<SendSyncPtr<[u8]>>,
     // Cold acquisitions share an independent mapping generation. Warm payload
     // decoding borrows its pin without taking either of these mapping locks.
@@ -922,24 +950,30 @@ impl FileBackedMapping {
                         self.inner.path.display()
                     )
                 })?;
-                let new_memory =
-                    match unsafe { map_shared_file_in_window(&self.inner.file, new_len, window) } {
-                        Ok(new_memory) => new_memory,
-                        Err(error) => {
-                            return restore_file_backed_len_after_mmap_error(
-                                error,
-                                old_len,
-                                |old_len_u64| {
-                                    self.inner.file.set_len(old_len_u64).with_context(|| {
-                                        format!(
-                                            "failed to restore file-backed tmemory length for {}",
-                                            self.inner.path.display()
-                                        )
-                                    })
-                                },
-                            );
-                        }
-                    };
+                let new_memory = match unsafe {
+                    map_shared_file_in_window(
+                        &self.inner.file,
+                        new_len,
+                        window,
+                        self.inner.mapping_policy,
+                    )
+                } {
+                    Ok(new_memory) => new_memory,
+                    Err(error) => {
+                        return restore_file_backed_len_after_mmap_error(
+                            error,
+                            old_len,
+                            |old_len_u64| {
+                                self.inner.file.set_len(old_len_u64).with_context(|| {
+                                    format!(
+                                        "failed to restore file-backed tmemory length for {}",
+                                        self.inner.path.display()
+                                    )
+                                })
+                            },
+                        );
+                    }
+                };
                 *memory = new_memory;
                 drop(memory);
                 return self.fence_all();
@@ -954,7 +988,9 @@ impl FileBackedMapping {
                         self.inner.path.display()
                     )
                 })?;
-            let new_memory = match unsafe { map_shared_file(&self.inner.file, new_len) } {
+            let new_memory = match unsafe {
+                map_shared_file(&self.inner.file, new_len, self.inner.mapping_policy)
+            } {
                 Ok(new_memory) => new_memory,
                 Err(error) => {
                     return restore_file_backed_len_after_mmap_error(
@@ -1314,6 +1350,7 @@ impl DaxPmemMapping {
                 len,
                 true,
                 requested,
+                FileMappingPolicy::SyncDax,
             )?;
             #[cfg(test)]
             mapping.inner.measurement.exclude_dax();
@@ -1355,6 +1392,7 @@ impl DaxPmemMapping {
             len,
             true,
             Some(owner),
+            FileMappingPolicy::SyncDax,
         )?;
         #[cfg(test)]
         mapping.inner.measurement.exclude_dax();
@@ -1433,6 +1471,7 @@ impl DaxPmemMapping {
             true,
             window,
             requested,
+            FileMappingPolicy::SyncDax,
         )?;
         #[cfg(test)]
         mapping.inner.measurement.exclude_dax();
@@ -1671,7 +1710,7 @@ fn create_fsdax_file_backed_mapping(path: PathBuf, len: usize) -> Result<FileBac
         cleanup_created_file_path(&file, &path);
         return Err(error);
     }
-    finish_file_backed_mapping(file, path, len, true)
+    finish_file_backed_mapping(file, path, len, true, FileMappingPolicy::SyncDax)
 }
 
 #[cfg(target_os = "linux")]
@@ -1685,7 +1724,7 @@ fn create_fsdax_file_backed_mapping_in_window(
         cleanup_created_file_path(&file, &path);
         return Err(error);
     }
-    finish_file_backed_mapping_in_window(file, path, len, true, window)
+    finish_file_backed_mapping_in_window(file, path, len, true, window, FileMappingPolicy::SyncDax)
 }
 
 #[cfg(not(unix))]
@@ -1697,7 +1736,7 @@ fn create_fsdax_file_backed_mapping(_path: PathBuf, _len: usize) -> Result<FileB
 fn open_existing_fsdax_file_backed_mapping(path: PathBuf) -> Result<FileBackedMapping> {
     let file = open_file_read_write_no_follow(&path)?;
     ensure_fsdax_file(&file, &path)?;
-    finish_existing_file_backed_mapping(file, path)
+    finish_existing_file_backed_mapping(file, path, FileMappingPolicy::SyncDax)
 }
 
 #[cfg(target_os = "linux")]
@@ -1707,7 +1746,7 @@ fn open_existing_fsdax_file_backed_mapping_in_window(
 ) -> Result<FileBackedMapping> {
     let file = open_file_read_write_no_follow(&path)?;
     ensure_fsdax_file(&file, &path)?;
-    finish_existing_file_backed_mapping_in_window(file, path, window)
+    finish_existing_file_backed_mapping_in_window(file, path, window, FileMappingPolicy::SyncDax)
 }
 
 #[cfg(not(unix))]
@@ -1785,6 +1824,7 @@ fn new_file_backed_mapping_with_execution_owner(
         len,
         unlink_on_drop,
         requested_owner,
+        FileMappingPolicy::Shared,
     )
 }
 
@@ -1831,6 +1871,7 @@ fn new_file_backed_mapping_in_window_with_execution_owner(
         unlink_on_drop,
         window,
         requested_owner,
+        FileMappingPolicy::Shared,
     )
 }
 
@@ -1870,6 +1911,7 @@ fn new_temp_file_backed_mapping_with_execution_owner(
                     len,
                     true,
                     requested_owner,
+                    FileMappingPolicy::Shared,
                 )?;
                 std::fs::remove_file(mapping.path()).with_context(|| {
                     format!(
@@ -1907,7 +1949,7 @@ fn open_existing_file_backed_mapping(path: PathBuf) -> Result<FileBackedMapping>
                 path.display()
             )
         })?;
-    finish_existing_file_backed_mapping(file, path)
+    finish_existing_file_backed_mapping(file, path, FileMappingPolicy::Shared)
 }
 
 #[cfg(target_os = "linux")]
@@ -1925,11 +1967,15 @@ fn open_existing_file_backed_mapping_in_window(
                 path.display()
             )
         })?;
-    finish_existing_file_backed_mapping_in_window(file, path, window)
+    finish_existing_file_backed_mapping_in_window(file, path, window, FileMappingPolicy::Shared)
 }
 
 #[cfg(unix)]
-fn finish_existing_file_backed_mapping(file: File, path: PathBuf) -> Result<FileBackedMapping> {
+fn finish_existing_file_backed_mapping(
+    file: File,
+    path: PathBuf,
+    mapping_policy: FileMappingPolicy,
+) -> Result<FileBackedMapping> {
     let native_exclusion =
         append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
     let len = usize::try_from(
@@ -1938,7 +1984,7 @@ fn finish_existing_file_backed_mapping(file: File, path: PathBuf) -> Result<File
             .len(),
     )
     .context("file-backed tmemory file length overflow")?;
-    let memory = unsafe { map_shared_file(&file, len)? };
+    let memory = unsafe { map_shared_file(&file, len, mapping_policy)? };
     Ok(FileBackedMapping {
         requested_owner: std::sync::Mutex::new(None),
         preparation_writer: std::sync::Mutex::new(None),
@@ -1950,6 +1996,7 @@ fn finish_existing_file_backed_mapping(file: File, path: PathBuf) -> Result<File
             path,
             unlink_on_drop: AtomicBool::new(false),
             fixed_window: None,
+            mapping_policy,
             memory: RwLock::new(memory),
             immutable_read: std::sync::Mutex::new(None),
         }),
@@ -1961,6 +2008,7 @@ fn finish_existing_file_backed_mapping_in_window(
     file: File,
     path: PathBuf,
     window: MappedAddressWindow,
+    mapping_policy: FileMappingPolicy,
 ) -> Result<FileBackedMapping> {
     let native_exclusion =
         append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
@@ -1971,7 +2019,7 @@ fn finish_existing_file_backed_mapping_in_window(
     )
     .context("file-backed tmemory file length overflow")?;
     validate_mapped_address_window(window, len)?;
-    let memory = unsafe { map_new_shared_file_in_window(&file, len, window)? };
+    let memory = unsafe { map_new_shared_file_in_window(&file, len, window, mapping_policy)? };
     Ok(FileBackedMapping {
         requested_owner: std::sync::Mutex::new(None),
         preparation_writer: std::sync::Mutex::new(None),
@@ -1983,6 +2031,7 @@ fn finish_existing_file_backed_mapping_in_window(
             path,
             unlink_on_drop: AtomicBool::new(false),
             fixed_window: Some(window),
+            mapping_policy,
             memory: RwLock::new(memory),
             immutable_read: std::sync::Mutex::new(None),
         }),
@@ -1995,8 +2044,16 @@ fn finish_file_backed_mapping(
     path: PathBuf,
     len: usize,
     unlink_on_drop: bool,
+    mapping_policy: FileMappingPolicy,
 ) -> Result<FileBackedMapping> {
-    finish_file_backed_mapping_with_execution_owner(file, path, len, unlink_on_drop, None)
+    finish_file_backed_mapping_with_execution_owner(
+        file,
+        path,
+        len,
+        unlink_on_drop,
+        None,
+        mapping_policy,
+    )
 }
 
 #[cfg(unix)]
@@ -2006,6 +2063,7 @@ fn finish_file_backed_mapping_with_execution_owner(
     len: usize,
     unlink_on_drop: bool,
     requested_owner: Option<Arc<StorageExecutionOwner>>,
+    mapping_policy: FileMappingPolicy,
 ) -> Result<FileBackedMapping> {
     let native_exclusion =
         append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
@@ -2024,7 +2082,7 @@ fn finish_file_backed_mapping_with_execution_owner(
         }
         return Err(error);
     }
-    let memory = match unsafe { map_shared_file(&file, len) } {
+    let memory = match unsafe { map_shared_file(&file, len, mapping_policy) } {
         Ok(memory) => memory,
         Err(error) => {
             if unlink_on_drop {
@@ -2044,6 +2102,7 @@ fn finish_file_backed_mapping_with_execution_owner(
             path,
             unlink_on_drop: AtomicBool::new(unlink_on_drop),
             fixed_window: None,
+            mapping_policy,
             memory: RwLock::new(memory),
             immutable_read: std::sync::Mutex::new(None),
         }),
@@ -2057,6 +2116,7 @@ fn finish_file_backed_mapping_in_window(
     len: usize,
     unlink_on_drop: bool,
     window: MappedAddressWindow,
+    mapping_policy: FileMappingPolicy,
 ) -> Result<FileBackedMapping> {
     finish_file_backed_mapping_in_window_with_execution_owner(
         file,
@@ -2065,6 +2125,7 @@ fn finish_file_backed_mapping_in_window(
         unlink_on_drop,
         window,
         None,
+        mapping_policy,
     )
 }
 
@@ -2076,6 +2137,7 @@ fn finish_file_backed_mapping_in_window_with_execution_owner(
     unlink_on_drop: bool,
     window: MappedAddressWindow,
     requested_owner: Option<Arc<StorageExecutionOwner>>,
+    mapping_policy: FileMappingPolicy,
 ) -> Result<FileBackedMapping> {
     let native_exclusion =
         append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
@@ -2100,7 +2162,8 @@ fn finish_file_backed_mapping_in_window_with_execution_owner(
         }
         return Err(error);
     }
-    let memory = match unsafe { map_new_shared_file_in_window(&file, len, window) } {
+    let memory = match unsafe { map_new_shared_file_in_window(&file, len, window, mapping_policy) }
+    {
         Ok(memory) => memory,
         Err(error) => {
             if unlink_on_drop {
@@ -2120,6 +2183,7 @@ fn finish_file_backed_mapping_in_window_with_execution_owner(
             path,
             unlink_on_drop: AtomicBool::new(unlink_on_drop),
             fixed_window: Some(window),
+            mapping_policy,
             memory: RwLock::new(memory),
             immutable_read: std::sync::Mutex::new(None),
         }),
@@ -2163,11 +2227,16 @@ fn cleanup_created_file_path_impl(file: &File, path: &Path) -> Result<()> {
 }
 
 #[cfg(unix)]
-unsafe fn map_shared_file(file: &File, len: usize) -> Result<SendSyncPtr<[u8]>> {
+unsafe fn map_shared_file(
+    file: &File,
+    len: usize,
+    mapping_policy: FileMappingPolicy,
+) -> Result<SendSyncPtr<[u8]>> {
     #[cfg(test)]
     if take_file_backed_mmap_failure_for_test() {
         bail!("injected file-backed mmap failure");
     }
+    let flags = mapping_policy.flags()?;
     if len == 0 {
         return Ok(empty_mapping_memory());
     }
@@ -2176,11 +2245,13 @@ unsafe fn map_shared_file(file: &File, len: usize) -> Result<SendSyncPtr<[u8]>> 
             core::ptr::null_mut(),
             len,
             rustix::mm::ProtFlags::READ | rustix::mm::ProtFlags::WRITE,
-            rustix::mm::MapFlags::SHARED,
+            flags,
             file,
             0,
         )
-        .context("failed to mmap shared file-backed tmemory region")?
+        .with_context(|| {
+            format!("failed to mmap shared file-backed tmemory region ({mapping_policy:?})")
+        })?
     };
     let slice = core::ptr::slice_from_raw_parts_mut(ptr.cast::<u8>(), len);
     Ok(SendSyncPtr::new(NonNull::new(slice).unwrap()))
@@ -2239,12 +2310,13 @@ unsafe fn map_new_shared_file_in_window(
     file: &File,
     len: usize,
     window: MappedAddressWindow,
+    mapping_policy: FileMappingPolicy,
 ) -> Result<SendSyncPtr<[u8]>> {
     validate_mapped_address_window(window, len)?;
     if let Err(error) = unsafe { reserve_mapped_window(window) } {
         return Err(error);
     }
-    match unsafe { map_shared_file_in_window(file, len, window) } {
+    match unsafe { map_shared_file_in_window(file, len, window, mapping_policy) } {
         Ok(memory) => Ok(memory),
         Err(error) => {
             let _ = unsafe { unmap_mapped_window(window) };
@@ -2284,6 +2356,7 @@ unsafe fn map_shared_file_in_window(
     file: &File,
     len: usize,
     window: MappedAddressWindow,
+    mapping_policy: FileMappingPolicy,
 ) -> Result<SendSyncPtr<[u8]>> {
     use std::os::fd::AsRawFd;
 
@@ -2292,6 +2365,7 @@ unsafe fn map_shared_file_in_window(
     if take_file_backed_mmap_failure_for_test() {
         bail!("injected file-backed mmap failure");
     }
+    let flags = mapping_policy.flags()?.bits() as libc::c_int | libc::MAP_FIXED;
     if len == 0 {
         return Ok(empty_mapping_memory());
     }
@@ -2300,7 +2374,7 @@ unsafe fn map_shared_file_in_window(
             window.base as *mut libc::c_void,
             len,
             libc::PROT_READ | libc::PROT_WRITE,
-            libc::MAP_SHARED | libc::MAP_FIXED,
+            flags,
             file.as_raw_fd(),
             0,
         )
@@ -10404,6 +10478,139 @@ mod tests {
 
         assert_eq!(mapping.read(32, 4).unwrap(), vec![9, 8, 7, 6]);
         assert_eq!(std::fs::metadata(path).unwrap().len(), 8192);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn map_sync_non_dax_file() -> File {
+        use std::os::fd::FromRawFd;
+        // memfd is shmem, independent of TMPDIR (which may itself be fsdax).
+        let fd = unsafe {
+            libc::memfd_create(
+                b"tmemory-map-sync-test\0".as_ptr().cast(),
+                libc::MFD_CLOEXEC,
+            )
+        };
+        assert!(fd >= 0, "{}", std::io::Error::last_os_error());
+        unsafe { File::from_raw_fd(fd) }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn map_sync_ordinary_file_rejects_without_shared_fallback() {
+        let file = map_sync_non_dax_file();
+        let len = rustix::param::page_size();
+        file.set_len(len as u64).unwrap();
+        let ordinary = unsafe { map_shared_file(&file, len, FileMappingPolicy::Shared) }.unwrap();
+        unsafe { unmap_shared_file(ordinary) }.unwrap();
+        let error = unsafe { map_shared_file(&file, len, FileMappingPolicy::SyncDax) }.unwrap_err();
+        assert!(error.to_string().contains("SyncDax"), "{error:?}");
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn map_sync_remap_retains_policy_and_rolls_back_length() {
+        let file = map_sync_non_dax_file();
+        let observer = file.try_clone().unwrap();
+        // Empty mappings defer the kernel check, but MUST retain the requirement
+        // for the first nonempty map. This tests a real MAP_SYNC rejection.
+        let mut mapping = finish_file_backed_mapping(
+            file,
+            PathBuf::from("memfd-map-sync"),
+            0,
+            false,
+            FileMappingPolicy::SyncDax,
+        )
+        .unwrap();
+        let alias = mapping.clone();
+        assert!(mapping.remap_len(rustix::param::page_size()).is_err());
+        assert_eq!(mapping.len(), 0);
+        assert_eq!(observer.metadata().unwrap().len(), 0);
+        assert_eq!(alias.inner.mapping_policy, FileMappingPolicy::SyncDax);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn map_sync_fixed_window_rejects_and_releases_reservation() {
+        let _guard = file_backed_temp_test_lock()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let file = map_sync_non_dax_file();
+        let len = rustix::param::page_size();
+        file.set_len(len as u64).unwrap();
+        for _ in 0..32 {
+            let window = MappedAddressWindow {
+                base: reserve_test_window(len * 2),
+                reserved_len: len * 2,
+            };
+            let error = unsafe {
+                map_new_shared_file_in_window(&file, len, window, FileMappingPolicy::SyncDax)
+            }
+            .unwrap_err();
+            if error.to_string().contains("failed to reserve") {
+                continue;
+            }
+            assert!(
+                error.to_string().contains("failed to mmap fixed shared"),
+                "{error:?}"
+            );
+            // A racing unrelated mmap may take the just-freed address; retry.
+            if unsafe { reserve_mapped_window(window) }.is_err() {
+                continue;
+            }
+            unsafe { unmap_mapped_window(window) }.unwrap();
+            return;
+        }
+        panic!("could not observe released failed MAP_SYNC fixed window");
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn map_sync_fixed_remap_retains_policy_and_rolls_back_length() {
+        let _guard = file_backed_temp_test_lock()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let file = map_sync_non_dax_file();
+        let observer = file.try_clone().unwrap();
+        let len = rustix::param::page_size();
+        for _ in 0..32 {
+            let window = MappedAddressWindow {
+                base: reserve_test_window(len * 2),
+                reserved_len: len * 2,
+            };
+            let mut mapping = match finish_file_backed_mapping_in_window(
+                file.try_clone().unwrap(),
+                PathBuf::from("memfd-fixed-map-sync"),
+                0,
+                false,
+                window,
+                FileMappingPolicy::SyncDax,
+            ) {
+                Ok(mapping) => mapping,
+                Err(error) if error.to_string().contains("failed to reserve") => continue,
+                Err(error) => panic!("{error:?}"),
+            };
+            assert!(mapping.remap_len(len).is_err());
+            assert_eq!(mapping.len(), 0);
+            assert_eq!(observer.metadata().unwrap().len(), 0);
+            assert_eq!(mapping.inner.mapping_policy, FileMappingPolicy::SyncDax);
+            assert!(unsafe { reserve_mapped_window(window) }.is_err());
+            return;
+        }
+        panic!("could not reserve MAP_SYNC fixed-remap test window");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn map_sync_research_profile_keeps_shared_mapping() {
+        let mut mapping = DaxPmemMapping::new_research_temp(4096).unwrap();
+        assert_eq!(
+            mapping.mapping.inner.mapping_policy,
+            FileMappingPolicy::Shared
+        );
+        mapping.write(0, b"research").unwrap();
+        mapping.flush(0, 8).unwrap();
+        mapping.fence().unwrap();
+        assert_eq!(mapping.read(0, 8).unwrap(), b"research");
     }
 
     #[cfg(all(test, target_os = "linux"))]

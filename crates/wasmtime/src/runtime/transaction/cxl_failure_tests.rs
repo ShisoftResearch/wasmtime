@@ -333,6 +333,48 @@ fn cxl_native_guest_fixture() -> Result<()> {
         }
         _ => "FileBacked",
     };
+    if backend != "file" {
+        let canonical_log = std::fs::canonicalize(directory.join("log"))?;
+        let canonical_log = canonical_log
+            .to_str()
+            .context("native log path must be UTF-8")?;
+        let smaps = std::fs::read_to_string("/proc/self/smaps")
+            .context("read actual native fixture VMAs")?;
+        let mut matching = false;
+        let mut mapping = String::new();
+        let mut count = 0;
+        for line in smaps.lines() {
+            let fields: Vec<_> = line.split_whitespace().collect();
+            let header = fields
+                .first()
+                .and_then(|field| field.split_once('-'))
+                .is_some_and(|(start, end)| {
+                    !start.is_empty()
+                        && !end.is_empty()
+                        && start.bytes().all(|b| b.is_ascii_hexdigit())
+                        && end.bytes().all(|b| b.is_ascii_hexdigit())
+                });
+            if header {
+                matching = fields.len() >= 6
+                    && fields[1].starts_with("rw")
+                    && fields[5..].join(" ") == canonical_log;
+                mapping = line.to_owned();
+            } else if matching && line.starts_with("VmFlags:") {
+                ensure!(
+                    fields.contains(&"sf") && fields.contains(&"sh"),
+                    "actual native log VMA lacks VM_SYNC/shared: {mapping}; {line}"
+                );
+                count += 1;
+                println!("NATIVE_LOG_VMA path={canonical_log} mapping={mapping} flags={line}");
+                matching = false;
+            }
+        }
+        ensure!(
+            count > 0,
+            "no writable actual native log VMA found in self smaps"
+        );
+        println!("NATIVE_MAP_SYNC_VERIFIED backend={backend} mappings={count}");
+    }
     println!("BACKEND_VERIFIED backend={backend} cleanup={cleanup_label}");
     println!("READY action={action} backend={backend}");
     std::io::stdout().flush()?;
