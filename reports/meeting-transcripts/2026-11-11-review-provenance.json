@@ -1,0 +1,19 @@
+{
+  "primary_transcript_unedited": true,
+  "source_video_sha256": "d191009370184ce041f4c61c644c40c595c4a642e403f00d7667d442955b71c5",
+  "source_audio_sha256": "a47f252ecc367b078e42bc1a88df4fb1ed0384010661709dd74dddd40bdca475",
+  "review_interval_seconds": [
+    1210.0,
+    1280.0
+  ],
+  "review_method": "separate nonbatched large-v3 CUDA float16 no-VAD review; automatic, not manual; primary transcript unchanged",
+  "review_script_sha256": "fca551454bc6dfff49993f491cc2cf216f91967e389a4a3a4acf6bbc60002c75",
+  "review_json_sha256": "d4e52f633d8085590accd07a2f43021261eeebceb9141204bcb95c41d1c147a0",
+  "review_text_sha256": "bdca25aa17e6ea5430a8acc777af80642cf2ff3830047fcde69f6816f01db162",
+  "recovered_primary_omission_seconds": [
+    1225.72,
+    1257.78
+  ],
+  "source_video_unchanged_during_primary_asr": true,
+  "full_manual_audio_verification": false
+}

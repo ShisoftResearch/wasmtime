@@ -1,0 +1,11 @@
+Focused automatic GPU review of 00:20:10–00:21:20
+Separate large-v3 CUDA FP16 decode without VAD; primary transcript unchanged.
+This recovers wording omitted around 00:20:25–00:20:50.
+
+[00:20:10.000 --> 00:20:17.060] cache line yeah it was changed from value x to value y let's say and if you want to
+[00:20:18.780 --> 00:20:24.620] simulate that right of y not getting written out you can just stick value x back in
+[00:20:25.720 --> 00:20:32.880] when when doing your crash test yeah so you can stick some old values back in if you have
+[00:20:32.880 --> 00:20:42.360] them to hand you can stick some of them back in um flush the cash and then go through your
+[00:20:43.020 --> 00:20:50.360] restore mechanism so you're making it look as if certain things didn't make it out
+[00:20:55.460 --> 00:20:57.780] does that make sense yeah
+[00:20:57.780 --> 00:21:16.920] Yeah, well, if you tested this with sort of short enough transactions, you could maybe not exhaustively, but pretty thoroughly test.
