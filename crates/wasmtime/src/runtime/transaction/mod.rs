@@ -589,3 +589,12 @@ fn tmemory_granule_backing_range(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(
+    test,
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat",
+    target_os = "linux"
+))]
+mod cxl_failure_tests;

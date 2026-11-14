@@ -520,7 +520,11 @@ fn retirement_later_conflict_prevents_all_repair_writes_and_allocator_reset() {
             }
             _ => unreachable!(),
         }
-        image.write_block_meta(start + 3, bad).unwrap();
+        // Deliberate corrupt image: the TRG5 writer now rejects live-body
+        // mutation. Bypass it explicitly to retain this preflight-negative test.
+        let offset = image.block_meta_offset(start + 3).unwrap();
+        image.write(offset, &bad.as_bytes()).unwrap();
+        image.block_metas[start + 3] = bad;
         image.flush_block_meta_range(start, 4).unwrap();
         image.fence().unwrap();
         let before = image.block_metas.clone();

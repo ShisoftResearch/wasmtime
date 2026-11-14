@@ -395,7 +395,7 @@ fn raw_copy_reservation_dax_preserves_live_claim_and_consumes_finish() {
     );
 }
 
-/// Fresh allocation has exactly the initializer and Active-metadata barriers;
+/// Fresh allocation fences the initializer, descriptor body and Active gate;
 /// a reopened existing tail retains its separate reservation barrier.
 #[test]
 fn raw_copy_fresh_reservation_io_keeps_allocator_order_and_existing_tail_flush() {
@@ -409,16 +409,22 @@ fn raw_copy_fresh_reservation_io_keeps_allocator_order_and_existing_tail_flush()
         original_meta = region.current_block_meta(extent.chunk).unwrap();
         let counters = io_measurement::snapshot();
         let written = (size_of::<DataChunkHeader>() + BlockMeta::BYTE_LEN) as u64;
-        assert_eq!(counters.write_attempted_calls, 2);
-        assert_eq!(counters.write_successful_calls, 2);
+        assert_eq!(counters.write_attempted_calls, 3);
+        assert_eq!(counters.write_successful_calls, 3);
         assert_eq!(counters.write_attempted_bytes, written);
         assert_eq!(counters.write_successful_bytes, written);
-        assert_eq!(counters.flush_attempted_calls, 2);
-        assert_eq!(counters.flush_successful_calls, 2);
-        assert_eq!(counters.flush_attempted_requested_bytes, written);
-        assert_eq!(counters.flush_successful_requested_bytes, written);
-        assert_eq!(counters.fence_data_attempted_calls, 2);
-        assert_eq!(counters.fence_data_successful_calls, 2);
+        assert_eq!(counters.flush_attempted_calls, 3);
+        assert_eq!(counters.flush_successful_calls, 3);
+        assert_eq!(
+            counters.flush_attempted_requested_bytes,
+            written + BlockMeta::BYTE_LEN as u64
+        );
+        assert_eq!(
+            counters.flush_successful_requested_bytes,
+            written + BlockMeta::BYTE_LEN as u64
+        );
+        assert_eq!(counters.fence_data_attempted_calls, 3);
+        assert_eq!(counters.fence_data_successful_calls, 3);
         assert!(!counters.counter_overflowed);
         drop(token);
     }

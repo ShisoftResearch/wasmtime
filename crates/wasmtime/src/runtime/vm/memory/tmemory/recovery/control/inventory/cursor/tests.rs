@@ -1,7 +1,5 @@
 use super::*;
-use crate::runtime::vm::block_region::{
-    FileBackedMemoryBlockRegion, MappedGcReadBackend, PersistentGcRegion,
-};
+use crate::runtime::vm::block_region::{FileBackedMemoryBlockRegion, MappedGcReadBackend};
 
 fn fixture() -> (tempfile::TempDir, FileBackedMemoryBlockRegion) {
     let directory = tempfile::tempdir().unwrap();
@@ -123,7 +121,9 @@ fn physical_cursor_late_extent_corruption_and_duplicate_sequence_poison_result()
                 .unwrap();
             let mut meta = region.view().block_meta(first + 2).unwrap();
             meta.generation += 1;
-            PersistentGcRegion::gc_write_block_meta(&mut region, first as usize + 2, meta).unwrap();
+            region
+                .corrupt_block_meta_for_test(first as usize + 2, meta)
+                .unwrap();
         }
         let mut cursor = PhysicalInventoryCursor::new(0);
         let budget = ReadBudget {
@@ -195,7 +195,9 @@ fn log_only_matches_bootstrap_without_reading_data_or_unrelated_log_headers() {
     region.write(data as usize * BLOCK_SIZE, &[0; 4]).unwrap();
     let mut meta = region.view().block_meta(data + 1).unwrap();
     meta.generation += 1;
-    PersistentGcRegion::gc_write_block_meta(&mut region, data as usize + 1, meta).unwrap();
+    region
+        .corrupt_block_meta_for_test(data as usize + 1, meta)
+        .unwrap();
     assert!(PhysicalInventory::scan(&region.view(), 3).is_err());
     let expected = attempts::inventory(&region.view(), 3).unwrap();
     assert_eq!(expected.streams.len(), 2);
@@ -258,7 +260,9 @@ fn log_only_matches_bootstrap_rejection_of_matching_header_and_metadata_faults()
             5 => {
                 let mut meta = region.view().block_meta(block).unwrap();
                 meta.chunk_start += 1;
-                PersistentGcRegion::gc_write_block_meta(&mut region, block as usize, meta).unwrap();
+                region
+                    .corrupt_block_meta_for_test(block as usize, meta)
+                    .unwrap();
             }
             _ => {
                 // Every metadata descriptor must be decoded, including a free

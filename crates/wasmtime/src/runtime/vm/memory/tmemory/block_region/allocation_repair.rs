@@ -1,12 +1,13 @@
 //! Complete interrupted framed allocation only after global, read-only preflight.
 //!
 //! This requires every relevant writer to fence a fresh empty header before any
-//! new Active metadata cell. A coherent cell is old-or-new; this does not assume
-//! atomic persistence of an extent or authorize repair of arbitrary byte tears.
+//! new Active metadata gate. TRG5 body staging is fenced before the aligned
+//! eight-byte gate; Free ignores the staged body. No 32-byte atomicity is assumed.
+//! Retired reuse gates Free at the next generation BEFORE replacing old framing.
 //! Bare linear-payload allocation has no framed header and is never repaired.
-//! Reuse accepts one independently coherent old Retired identity at exactly the
-//! same extent and generation new-minus-one. Its kind/owner may differ from the
-//! new allocation; all remaining old cells must agree, and old logs are singleton.
+//! Activation repair accepts only new Active and same-generation Free cells.
+//! Previous-generation Retired/new Active mixtures are impossible in TRG5 and
+//! are rejected rather than accepted through an older-format repair path.
 use super::*;
 
 #[derive(Debug)]
@@ -72,19 +73,6 @@ fn canonical_free(meta: BlockMeta, generation: u32) -> bool {
         generation,
         ..BlockMeta::free()
     }
-}
-fn previous_retired(meta: BlockMeta, active: BlockMeta) -> bool {
-    meta.state == BlockState::Retired as u8
-        && matches!(
-            meta.kind(),
-            Ok(BlockKind::Log | BlockKind::ObjectData | BlockKind::LinearUndo)
-        )
-        && (meta.kind != BlockKind::Log as u8 || meta.chunk_blocks == 1)
-        && meta.reserved0 == 0
-        && meta.reserved1 == 0
-        && meta.generation.checked_add(1) == Some(active.generation)
-        && meta.chunk_start == active.chunk_start
-        && meta.chunk_blocks == active.chunk_blocks
 }
 fn empty_header(view: &BlockRegionBackendView<'_>, active: BlockMeta) -> Result<()> {
     match active.kind()? {
@@ -208,19 +196,11 @@ pub(super) fn plan(
         let fresh = spans
             .iter()
             .all(|&m| m == new || canonical_free(m, new.generation));
-        // Derive the old identity solely from remaining Retired cells. Never
-        // infer its owner/kind from the new header, or accept several individually
-        // plausible old identities inside the same claimed extent.
-        let old = spans
-            .iter()
-            .copied()
-            .find(|m| m.state == BlockState::Retired as u8);
-        let reused = old.is_some_and(|old| {
-            previous_retired(old, new) && spans.iter().all(|&m| m == new || m == old)
-        });
+        // TRG5 requires every old Retired gate to become durable Free at
+        // the new generation before any new Active gate is written.
         ensure!(
-            fresh || reused,
-            "allocation repair span is not exact new Active plus one reusable identity"
+            fresh,
+            "allocation repair requires exact new Active plus same-generation Free"
         );
         empty_header(view, new)?;
         for block in start..end {
@@ -346,15 +326,7 @@ mod tests {
             for reused in [false, true] {
                 for mask in 0u8..8 {
                     let mut f = Fixture::new(kind, if reused { 3 } else { 0 });
-                    let base = if reused {
-                        BlockMeta {
-                            state: BlockState::Retired as u8,
-                            generation: 2,
-                            ..f.active
-                        }
-                    } else {
-                        BlockMeta::free()
-                    };
+                    let base = free_at_generation(f.active.generation);
                     for span in 0..3 {
                         f.metas[f.start + span] = if mask & (1 << span) != 0 {
                             f.active
@@ -410,12 +382,7 @@ mod tests {
     fn allocation_repair_rejects_conflicts_without_returning_early_actions() {
         for fault in 0..9 {
             let mut f = Fixture::new(BlockKind::ObjectData, 3);
-            let old = BlockMeta {
-                state: BlockState::Retired as u8,
-                generation: 2,
-                ..f.active
-            };
-            f.metas[f.start..f.start + 3].fill(old);
+            f.metas[f.start..f.start + 3].fill(free_at_generation(3));
             f.metas[f.start] = f.active;
             let bad = &mut f.metas[f.start + 2];
             match fault {
@@ -427,9 +394,9 @@ mod tests {
                 5 => bad.reserved1 = 1,
                 6 => {
                     *bad = BlockMeta {
-                        generation: 3,
-                        ..BlockMeta::free()
-                    }
+                        owner_thread: f.active.owner_thread ^ 1,
+                        ..f.active
+                    };
                 }
                 7 => {
                     *bad = BlockMeta {
@@ -569,11 +536,7 @@ mod tests {
     #[test]
     fn allocation_repair_retry_each_repair_prefix_is_monotone_and_idempotent() {
         let mut f = Fixture::new(BlockKind::ObjectData, 4);
-        f.metas[f.start..f.start + 3].fill(BlockMeta {
-            state: BlockState::Retired as u8,
-            generation: 3,
-            ..f.active
-        });
+        f.metas[f.start..f.start + 3].fill(free_at_generation(f.active.generation));
         f.metas[f.start + 2] = f.active;
         let first = f.plan().unwrap();
         let expected = first.projected_metas().to_vec();
@@ -590,7 +553,7 @@ mod tests {
     }
 
     #[test]
-    fn allocation_repair_cross_identity_all_legal_geometries_masks_and_retries() {
+    fn allocation_repair_old_retired_new_active_mixtures_reject() {
         for count in [1u32, 3] {
             for old_kind in [BlockKind::Log, BlockKind::ObjectData, BlockKind::LinearUndo] {
                 if old_kind == BlockKind::Log && count != 1 {
@@ -623,6 +586,13 @@ mod tests {
                                     old
                                 };
                             }
+                            if mask != 0 && mask != (1u8 << count) - 1 {
+                                assert!(
+                                    f.plan().is_err(),
+                                    "accepted obsolete Retired/Active mixture"
+                                );
+                                continue;
+                            }
                             let result = f.plan().unwrap();
                             if mask == 0 {
                                 assert!(result.extents().is_empty());
@@ -654,7 +624,7 @@ mod tests {
     }
 
     #[test]
-    fn allocation_repair_cross_identity_requires_one_old_identity_and_no_hybrid() {
+    fn allocation_repair_rejects_conflicting_previous_generation_mixtures() {
         for fault in 0..8 {
             let mut f = Fixture::new(BlockKind::ObjectData, 3);
             let old = BlockMeta {

@@ -1,15 +1,10 @@
-//! Cross-identity image matrix, linked after the independent 138-check gate.
-//! Child of `crash_matrix`, reusing its actual-file ImageSeed helper.
-//!
-//! The 21 legal combinations match the finite gate: singleton log/data/undo
-//! old/new kinds, old base stream 7 or 8, new base stream 7, excluding an
-//! identical owner/kind pair (15); three-span data/undo pairs similarly (6).
-//! Role-tagged physical owners follow each actual kind. All two/eight persisted
-//! Active-cell subsets yield 78 complete fsync'ed image cases, each reopened
-//! twice. They are coherent-record image cuts, not syscall/byte-tear injection.
-//! Any remaining Retired cells must have one exact old identity at new-gen-1;
-//! their kind and owner may differ from the new allocation. No hidden old/new
-//! intent is persisted, and retained selected authority must remain usable.
+//! TRG5 activation matrix across old inactive descriptor body contents.
+//! All old Retired gates must already be durable Free at the new generation.
+//! Free decoding ignores those inactive bodies; only new Active identities
+//! anchor activation repair. These 78 synthetic images exercise decoding and
+//! repair, not reachable writer cuts: once Active is durable, its entire staged
+//! extent body must already be durable too. Each image is reopened twice while
+//! preserving selected recovery authority. Actual word cuts are tested separately.
 use super::*;
 
 fn owner(kind: BlockKind, base: u32) -> u32 {
@@ -50,7 +45,7 @@ fn empty_header(seed: &ImageSeed, bytes: &mut [u8], at: usize, count: usize, kin
 }
 
 #[test]
-fn allocation_cross_identity_images_all_21_legal_combinations_resume() -> Result<()> {
+fn allocation_staged_free_bodies_all_21_combinations_resume() -> Result<()> {
     let mut combinations = 0;
     let mut images = 0;
     let mut failures = Vec::new();
@@ -102,7 +97,12 @@ fn allocation_cross_identity_images_all_21_legal_combinations_resume() -> Result
                                 if mask & (1 << span) != 0 {
                                     new
                                 } else {
-                                    retired
+                                    BlockMeta {
+                                        state: BlockState::Free as u8,
+                                        kind: BlockKind::Free as u8,
+                                        generation: new.generation,
+                                        ..retired
+                                    }
                                 },
                             )?;
                         }
@@ -113,7 +113,11 @@ fn allocation_cross_identity_images_all_21_legal_combinations_resume() -> Result
                                 for span in seed.start..seed.start + count {
                                     ensure!(
                                         image.current_block_meta(span as u32)?
-                                            == if mask == 0 { retired } else { new },
+                                            == if mask == 0 {
+                                                free_at_generation(new.generation)
+                                            } else {
+                                                new
+                                            },
                                         "wrong completed owner/kind/generation or head/count"
                                     );
                                 }
@@ -123,7 +127,7 @@ fn allocation_cross_identity_images_all_21_legal_combinations_resume() -> Result
                                         .context("retained seal disappeared")?
                                         .id()
                                         == seed.selected,
-                                    "cross-identity repair changed retained authority"
+                                    "activation repair changed retained authority"
                                 );
                                 Ok(())
                             })();
@@ -148,13 +152,7 @@ fn allocation_cross_identity_images_all_21_legal_combinations_resume() -> Result
 
 #[test]
 fn allocation_cross_identity_conflicts_reject_before_any_earlier_repair_io() -> Result<()> {
-    for conflict in [
-        "old-owners",
-        "old-kinds",
-        "old-log-three",
-        "free-owner",
-        "free-kind",
-    ] {
+    for conflict in ["old-owners", "old-kinds", "old-log-three", "free-kind"] {
         let seed = ImageSeed::new(8)?;
         let mut bytes = seed.bytes.clone();
         let first = BlockMeta::active(
@@ -216,13 +214,6 @@ fn allocation_cross_identity_conflicts_reject_before_any_earlier_repair_io() -> 
                 };
                 (bad, bad)
             }
-            "free-owner" => (
-                free,
-                BlockMeta {
-                    owner_thread: 8,
-                    ..free
-                },
-            ),
             "free-kind" => (
                 free,
                 BlockMeta {

@@ -2,6 +2,9 @@
 
 #![allow(dead_code)]
 
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) mod persistence_sim;
+
 pub(crate) use super::recovery::committed_scan::{CommittedStreamCursor, RecoveryLogIndex};
 pub(crate) use super::recovery::control::PhysicalStream as ControlPhysicalStream;
 pub(crate) use super::recovery::control::capture_nonobjects::CapturedNonobjects;
@@ -745,6 +748,49 @@ impl FileBackedMapping {
         let _mutation = self.native_mutation_guard()?;
         self.flush_bytes(offset, len)
     }
+    /// Publish one naturally aligned persistence authority word. This is not a
+    /// forward cell: zero and every other bit pattern are valid metadata gates.
+    fn store_atomic_word(&mut self, offset: usize, bytes: [u8; 8]) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
+        #[cfg(feature = "transaction-address-offset")]
+        let _bytes = self
+            .inner
+            .native_exclusion
+            .mapping_bytes()
+            .write()
+            .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
+        let memory = self.inner.memory.write();
+        ensure!(
+            offset.checked_add(8).is_some_and(|end| end <= memory.len()),
+            "atomic metadata word out of bounds"
+        );
+        let pointer =
+            unsafe { memory.as_non_null().cast::<u8>().as_ptr().add(offset) }.cast::<u64>();
+        ensure!(
+            pointer as usize % core::mem::align_of::<AtomicU64>() == 0,
+            "atomic metadata word is unaligned"
+        );
+        #[cfg(test)]
+        let measurement = io_measurement::attempt(
+            &self.inner.measurement,
+            io_measurement::Kind::Write,
+            offset,
+            8,
+        );
+        #[cfg(test)]
+        mapping_io_fault::before(self, MappingIoFaultKind::Write)?;
+        // SAFETY: the mapping lock pins/excludes local byte access, backing
+        // exclusion excludes broad alias access under the native storage
+        // contract, and the word is aligned and in bounds. No byte slice aliases
+        // this temporary AtomicU64 view. Native endian preserves encoded bytes.
+        unsafe { AtomicU64::from_ptr(pointer) }
+            .store(u64::from_ne_bytes(bytes), AtomicOrdering::Release);
+        #[cfg(test)]
+        measurement.success(0);
+        #[cfg(test)]
+        mapping_io_fault::after(self, MappingIoFaultKind::Write)?;
+        Ok(())
+    }
     fn flush_bytes(&self, offset: usize, len: usize) -> Result<()> {
         #[cfg(test)]
         let mut measurement = io_measurement::attempt(
@@ -761,6 +807,10 @@ impl FileBackedMapping {
             end <= memory.len(),
             "file-backed mapping flush range out of bounds"
         );
+        #[cfg(all(test, target_os = "linux"))]
+        if let Some(result) = persistence_sim::flush(self, *memory, offset, len) {
+            return result;
+        }
         if len == 0 {
             #[cfg(test)]
             measurement.success(0);
@@ -790,6 +840,10 @@ impl FileBackedMapping {
         self.fence_data_bytes()
     }
     fn fence_data_bytes(&self) -> Result<()> {
+        #[cfg(all(test, target_os = "linux"))]
+        if let Some(result) = persistence_sim::fence(self, persistence_sim::Event::FenceData) {
+            return result;
+        }
         #[cfg(test)]
         let measurement = io_measurement::attempt(
             &self.inner.measurement,
@@ -817,6 +871,10 @@ impl FileBackedMapping {
         self.fence_all_bytes()
     }
     fn fence_all_bytes(&self) -> Result<()> {
+        #[cfg(all(test, target_os = "linux"))]
+        if let Some(result) = persistence_sim::fence(self, persistence_sim::Event::FenceAll) {
+            return result;
+        }
         #[cfg(test)]
         let measurement = io_measurement::attempt(
             &self.inner.measurement,
@@ -840,6 +898,8 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn remap_len(&mut self, new_len: usize) -> Result<()> {
+        #[cfg(all(test, target_os = "linux"))]
+        persistence_sim::reject_resize(self)?;
         let _mutation = self.native_mutation_guard()?;
         #[cfg(unix)]
         {
@@ -947,6 +1007,7 @@ pub(crate) trait DurableMappedBytes: core::fmt::Debug {
     }
     fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>>;
     fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()>;
+    fn store_atomic_word(&mut self, offset: usize, bytes: [u8; 8]) -> Result<()>;
     fn flush(&self, offset: usize, len: usize) -> Result<()>;
     fn fence(&self) -> Result<()>;
     fn remap_len(&mut self, new_len: usize) -> Result<()>;
@@ -972,6 +1033,10 @@ impl DurableMappedBytes for FileBackedMapping {
 
     fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
         FileBackedMapping::write(self, offset, bytes)
+    }
+
+    fn store_atomic_word(&mut self, offset: usize, bytes: [u8; 8]) -> Result<()> {
+        FileBackedMapping::store_atomic_word(self, offset, bytes)
     }
 
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
@@ -1430,6 +1495,10 @@ impl DurableMappedBytes for DaxPmemMapping {
 
     fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
         self.mapping.write(offset, bytes)
+    }
+
+    fn store_atomic_word(&mut self, offset: usize, bytes: [u8; 8]) -> Result<()> {
+        self.mapping.store_atomic_word(offset, bytes)
     }
 
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
@@ -3639,6 +3708,93 @@ fn next_chunk_generation(generation: u32) -> Result<u32> {
     Ok(generation + 1)
 }
 
+// TRG5 metadata persistence. The first aligned word is the only authority
+// gate; bytes 8..32 are mutable only while that gate is durably Free.
+fn block_meta_gate(meta: BlockMeta) -> [u8; 8] {
+    meta.as_bytes()[..8].try_into().unwrap()
+}
+fn free_at_generation(generation: u32) -> BlockMeta {
+    BlockMeta {
+        generation,
+        ..BlockMeta::free()
+    }
+}
+fn stage_block_meta_body(
+    mapping: &mut impl DurableMappedBytes,
+    table: usize,
+    start: usize,
+    count: usize,
+    meta: BlockMeta,
+) -> Result<()> {
+    let bytes = meta.as_bytes();
+    for block in start..start + count {
+        mapping.write(table + block * BlockMeta::BYTE_LEN + 8, &bytes[8..])?;
+    }
+    mapping.flush(
+        table + start * BlockMeta::BYTE_LEN,
+        count * BlockMeta::BYTE_LEN,
+    )?;
+    mapping.fence()
+}
+fn prepare_retired_reuse(
+    mapping: &mut impl DurableMappedBytes,
+    metas: &mut [BlockMeta],
+    table: usize,
+    start: usize,
+    count: usize,
+    generation: u32,
+) -> Result<()> {
+    let mut changed = false;
+    for block in start..start + count {
+        if metas[block].state()? == BlockState::Retired {
+            ensure!(
+                metas[block].generation.checked_add(1) == Some(generation),
+                "retired reuse generation mismatch"
+            );
+            let free = free_at_generation(generation);
+            mapping
+                .store_atomic_word(table + block * BlockMeta::BYTE_LEN, block_meta_gate(free))?;
+            metas[block] = free;
+            changed = true;
+        }
+    }
+    if changed {
+        // This fence MUST precede replacement of even the old empty header.
+        mapping.flush(
+            table + start * BlockMeta::BYTE_LEN,
+            count * BlockMeta::BYTE_LEN,
+        )?;
+        mapping.fence()?;
+    }
+    Ok(())
+}
+fn write_persistent_block_meta(
+    mapping: &mut impl DurableMappedBytes,
+    metas: &mut [BlockMeta],
+    table: usize,
+    block: usize,
+    meta: BlockMeta,
+) -> Result<()> {
+    let offset = table + block * BlockMeta::BYTE_LEN;
+    if meta.state()? != BlockState::Free {
+        let bytes = meta.as_bytes();
+        if mapping.read(offset + 8, 24)? != bytes[8..] {
+            ensure!(
+                metas[block].state()? == BlockState::Free,
+                "cannot change live metadata body; stage through durable Free first"
+            );
+            // Non-batched initialization/repair still obeys the same protocol.
+            // Normal chunk allocation stages the whole extent in one fence.
+            stage_block_meta_body(mapping, table, block, 1, meta)?;
+        }
+    }
+    // Free never clears body bytes: those stores could persist while the old
+    // Active/Retired gate is still durable. Seal/retire also change only gate.
+    mapping.store_atomic_word(offset, block_meta_gate(meta))?;
+    metas[block] = meta;
+    Ok(())
+}
+
 fn reusable_chunk_generation(
     block_metas: &[BlockMeta],
     start: usize,
@@ -5229,9 +5385,19 @@ impl DaxPmemBlockRegion {
                 }
                 // Persist fresh EMPTY framing before ANY new Active span.
                 // Failed initialization keeps its RAM reservation until rebuild.
+                let table = self.block_table_offset();
+                prepare_retired_reuse(
+                    &mut self.mapping,
+                    &mut self.block_metas,
+                    table,
+                    start,
+                    block_count,
+                    generation,
+                )?;
                 initialize(self, chunk_start)?;
                 let meta =
                     BlockMeta::active(kind, generation, owner_thread, chunk_start, chunk_blocks);
+                stage_block_meta_body(&mut self.mapping, table, start, block_count, meta)?;
                 for block in start..end {
                     self.write_block_meta(block, meta)?;
                 }
@@ -5984,6 +6150,14 @@ impl DaxPmemBlockRegion {
             return Ok(None);
         }
 
+        // TRG5's allocation gate protects inactive bodies. Extending an
+        // already-live unframed payload needs a separate growth protocol; fail
+        // before remapping, header writes, or any metadata mutation in real PMEM.
+        ensure!(
+            old_payload_block_count == 0
+                || self.mapping.persist.mode() == PersistenceMode::ResearchPretendDaxPmem,
+            "durable DAX live payload growth requires a crash-safe growth protocol"
+        );
         let new_block_count = dax_pmem_region_blocks_for_payload(new_payload_block_count)?;
         ensure!(
             block_table_block_count(old_block_count)? == block_table_block_count(new_block_count)?
@@ -6042,6 +6216,12 @@ impl DaxPmemBlockRegion {
             chunk_blocks,
         );
         for block in payload_start..payload_end {
+            if old_payload_block_count > 0 {
+                // ResearchPretendDaxPmem explicitly makes no power-loss claim.
+                // Preserve that volatile-only API's existing growth behavior.
+                let offset = self.block_meta_offset(block)?;
+                self.mapping.write(offset + 8, &meta.as_bytes()[8..])?;
+            }
             self.write_block_meta(block, meta)?;
         }
 
@@ -6187,8 +6367,13 @@ impl DaxPmemBlockRegion {
         );
         self.gc_validate_live_copy_before_rebuild()?;
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
-        let allocation_plan =
-            allocation_repair::plan(&self.view(), &self.block_metas, reserved_metadata_blocks)?;
+        let reuse_free_plan =
+            retirement_repair::plan_reuse_free(&self.block_metas, reserved_metadata_blocks)?;
+        let allocation_plan = allocation_repair::plan(
+            &self.view(),
+            reuse_free_plan.projected_metas(),
+            reserved_metadata_blocks,
+        )?;
         let retirement_plan =
             retirement_repair::plan(allocation_plan.projected_metas(), reserved_metadata_blocks)?;
         let free_runs = retirement_repair::free_runs(
@@ -6210,6 +6395,7 @@ impl DaxPmemBlockRegion {
             };
             self.prepare_policy_refresh_from(&BlockRegionBackendView::new(&projection))?
         };
+        retirement_repair::apply_reuse_free(self, &reuse_free_plan)?;
         apply_allocation_repair(self, &allocation_plan)?;
         retirement_repair::apply_for_rebuild(self, &retirement_plan, &free_runs)?;
         self.reset_recovered_state();
@@ -6414,9 +6600,8 @@ impl DaxPmemBlockRegion {
 
     fn write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
-        let offset = self.block_meta_offset(block)?;
-        self.block_metas[block] = meta;
-        self.write(offset, &meta.as_bytes())
+        let table = self.block_table_offset();
+        write_persistent_block_meta(&mut self.mapping, &mut self.block_metas, table, block, meta)
     }
 
     fn flush_block_meta_range(&self, start: usize, count: usize) -> Result<()> {
@@ -7088,9 +7273,19 @@ impl FileBackedMemoryBlockRegion {
                 }
                 // Persist fresh EMPTY framing before ANY new Active span.
                 // Failed initialization keeps its RAM reservation until rebuild.
+                let table = self.block_table_offset();
+                prepare_retired_reuse(
+                    &mut self.mapping,
+                    &mut self.block_metas,
+                    table,
+                    start,
+                    block_count,
+                    generation,
+                )?;
                 initialize(self, chunk_start)?;
                 let meta =
                     BlockMeta::active(kind, generation, owner_thread, chunk_start, chunk_blocks);
+                stage_block_meta_body(&mut self.mapping, table, start, block_count, meta)?;
                 for block in start..end {
                     self.write_block_meta(block, meta)?;
                 }
@@ -7629,9 +7824,8 @@ impl FileBackedMemoryBlockRegion {
                 io_measurement::WriteClass::Allocator
             });
         let _mutation = self.native_mutation_guard()?;
-        let offset = self.block_meta_offset(block)?;
-        self.block_metas[block] = meta;
-        self.write(offset, &meta.as_bytes())
+        let table = self.block_table_offset();
+        write_persistent_block_meta(&mut self.mapping, &mut self.block_metas, table, block, meta)
     }
 
     fn flush_block_meta_range(&self, start: usize, count: usize) -> Result<()> {
@@ -7721,6 +7915,19 @@ impl FileBackedMemoryBlockRegion {
             start_block: old_block_count,
             block_count: additional_blocks,
         }))
+    }
+
+    /// Deliberately bypass the checked metadata publisher for corrupt-image tests.
+    #[cfg(test)]
+    pub(crate) fn corrupt_block_meta_for_test(
+        &mut self,
+        block: usize,
+        meta: BlockMeta,
+    ) -> Result<()> {
+        let offset = self.block_meta_offset(block)?;
+        self.write(offset, &meta.as_bytes())?;
+        self.block_metas[block] = meta;
+        Ok(())
     }
 
     #[cfg(test)]
@@ -7841,8 +8048,13 @@ impl FileBackedMemoryBlockRegion {
         );
         self.gc_validate_live_copy_before_rebuild()?;
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
-        let allocation_plan =
-            allocation_repair::plan(&self.view(), &self.block_metas, reserved_metadata_blocks)?;
+        let reuse_free_plan =
+            retirement_repair::plan_reuse_free(&self.block_metas, reserved_metadata_blocks)?;
+        let allocation_plan = allocation_repair::plan(
+            &self.view(),
+            reuse_free_plan.projected_metas(),
+            reserved_metadata_blocks,
+        )?;
         let retirement_plan =
             retirement_repair::plan(allocation_plan.projected_metas(), reserved_metadata_blocks)?;
         let free_runs = retirement_repair::free_runs(
@@ -7864,6 +8076,7 @@ impl FileBackedMemoryBlockRegion {
             };
             self.prepare_policy_refresh_from(&BlockRegionBackendView::new(&projection))?
         };
+        retirement_repair::apply_reuse_free(self, &reuse_free_plan)?;
         apply_allocation_repair(self, &allocation_plan)?;
         retirement_repair::apply_for_rebuild(self, &retirement_plan, &free_runs)?;
         self.reset_recovered_state();

@@ -20,6 +20,9 @@ const GRAPH: &str = r#"(module
     (tstruct.set $N $v (tref.cast_write (tglobal.get $root)) (local.get 0))
     (tstruct.set $N $next (tref.cast_write (tglobal.get $root))
       (tstruct.new $N (local.get 0) (tref.null $N))))
+  (tfunc (export "replace_root") (param i32)
+    (tglobal.set $root
+      (tstruct.new $N (local.get 0) (tref.null $N))))
   (tfunc (export "value") (result i32)
     (tstruct.get $N $v (tref.cast_read (tglobal.get $root))))
   (tfunc (export "increment")
@@ -567,13 +570,18 @@ fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> 
     let lease = runtime.acquire_source_lease(key, &user)?;
     drop(user);
     let expected = if cfg!(feature = "transaction-address-offset") {
-        // In-place offset GC keeps current records where they are. Publish a
-        // fresh cohort so the pinned chunk is a physical retirement candidate.
+        // Updating the same identity leaves its old offset as a forwarding
+        // anchor. Detach that graph entirely so the lease, rather than a live
+        // reference, is what prevents retirement of the old physical source.
         instance
-            .get_typed_func::<i32, ()>(&mut store, "write")?
+            .get_typed_func::<i32, ()>(&mut store, "replace_root")?
             .call(&mut store, 57)?;
+        let (_, replacement_root) = runtime
+            .next_persistent_root(None)?
+            .context("replacement root missing")?;
+        assert_ne!(replacement_root, root);
         let current = runtime
-            .persistent_object_directory_entry(root)?
+            .persistent_object_directory_entry(replacement_root)?
             .context("replacement source missing")?;
         let current = store
             .transaction_state()

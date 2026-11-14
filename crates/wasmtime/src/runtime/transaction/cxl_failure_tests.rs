@@ -1,0 +1,289 @@
+//! Tight in-process production-log integration. Every cold reopen follows drop
+//! of the Store and restoration of instantiated scratch files from independent shadows.
+//! This is a serialized fixed-capacity profile, not a CPU or process simulator.
+use crate::prelude::*;
+use crate::runtime::vm::block_region::persistence_sim::{Controller, Event, Failure};
+use crate::{Config, Engine, Instance, Module, Store, TransactionPersistentGcConfig};
+
+const PROGRAM: &str = r#"(module
+  (type $N (tstruct (field (mut i32))))
+  (type $A (tarray (mut (tref null $N))))
+  (pglobal $root (mut (tref null $N)) (tref.null $N))
+  (pglobal $garbage (mut (tref null $A)) (tref.null $A))
+  (tfunc (export "seed")
+    (local $a (tref null $A)) (local $i i32)
+    (tglobal.set $root (tstruct.new $N (i32.const 41)))
+    (local.set $a (tarray.new $A (tref.null $N) (i32.const 4096)))
+    (loop $fill
+      (tarray.set $A (tref.cast_write (local.get $a)) (local.get $i)
+        (tstruct.new $N (local.get $i)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $fill (i32.lt_u (local.get $i) (i32.const 4096))))
+    (tglobal.set $garbage (local.get $a)))
+  (tfunc (export "prune") (tglobal.set $garbage (tref.null $A)))
+  (tfunc (export "set")
+    (tstruct.set $N 0 (tref.cast_write (tglobal.get $root)) (i32.const 42)))
+  (tfunc (export "value") (result i32)
+    (tstruct.get $N 0 (tref.cast_read (tglobal.get $root)))))"#;
+
+fn module() -> Result<(Engine, Module)> {
+    let mut config = Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, PROGRAM)?;
+    Ok((engine, module))
+}
+
+#[cfg(not(feature = "transaction-gc-parallel"))]
+fn exercise(gc: bool, cut: Option<(usize, Failure)>, must_publish: bool) -> Result<usize> {
+    let (engine, module) = module()?;
+    let directory = tempfile::tempdir()?;
+    let memory = directory.path().join("memory");
+    let log = directory.path().join("log");
+    {
+        let mut store = Store::new(&engine, ());
+        store.create_transaction_storage(&module, &memory, &log, 256)?;
+        let instance = Instance::new(&mut store, &module, &[])?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "seed")?
+            .call(&mut store, ())?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "prune")?
+            .call(&mut store, ())?;
+    }
+    // SAFETY: this test exclusively owns these temp files, all Store activity
+    // is on this thread, and seed creation/checkpointing has completed.
+    // Object-only module does not instantiate a linear tmemory file.
+    let shadow_memory = if memory.exists() {
+        Some(unsafe { Controller::attach(&memory)? })
+    } else {
+        None
+    };
+    let shadow_log = unsafe { Controller::attach(&log)? };
+    let files = || -> Result<std::collections::BTreeMap<std::path::PathBuf, u64>> {
+        std::fs::read_dir(directory.path())?
+            .map(|entry| {
+                let entry = entry?;
+                Ok((entry.path(), entry.metadata()?.len()))
+            })
+            .collect()
+    };
+    let fixed_files = files()?;
+    let events;
+    {
+        let mut store = Store::new(&engine, ());
+        store.open_transaction_storage(&module, &memory, &log)?;
+        let instance = Instance::new(&mut store, &module, &[])?;
+        if let Some((event, timing)) = cut {
+            shadow_log.arm(event, timing);
+        } else {
+            shadow_log.arm(usize::MAX, Failure::Before);
+        }
+        let result = if gc {
+            store
+                .transaction_persistent_gc(TransactionPersistentGcConfig::default())
+                .map(|report| {
+                    assert!(report.complete);
+                    assert!(
+                        !report.reclaimed_chunks.is_empty(),
+                        "fixture must exercise real retirement"
+                    );
+                })
+        } else {
+            instance
+                .get_typed_func::<(), ()>(&mut store, "set")?
+                .call(&mut store, ())
+        };
+        events = shadow_log.events();
+        let trace = shadow_log.trace();
+        assert_eq!(
+            files()?,
+            fixed_files,
+            "profile cannot simulate file creation or growth"
+        );
+        if cut.is_none() {
+            let flushes = trace
+                .iter()
+                .filter(|e| matches!(e, Event::Flush { .. }))
+                .count();
+            eprintln!(
+                "serialized production profile gc={gc}: {events} events, {flushes} flushes, {} fences",
+                events - flushes
+            );
+            assert!(flushes > 0 && flushes < events);
+            assert!(
+                matches!(trace.last(), Some(Event::FenceData | Event::FenceAll)),
+                "publication baseline must end with a fence"
+            );
+        }
+        if cut.is_some() {
+            assert!(
+                result.is_err(),
+                "cut was not reached: {cut:?}, events={events}"
+            );
+            // A cut may preserve an arbitrary subset of outstanding words.
+            if shadow_log.pending_words() > 0 {
+                shadow_log.drain_word(0)?;
+            }
+        } else {
+            result?;
+        }
+    }
+    for _ in 0..2 {
+        if let Some(shadow) = &shadow_memory {
+            shadow.restore()?;
+        }
+        shadow_log.restore()?;
+        let mut store = Store::new(&engine, ());
+        store.open_transaction_storage(&module, &memory, &log)?;
+        assert!(
+            store
+                .transaction_persistent_gc(TransactionPersistentGcConfig::default())?
+                .complete
+        );
+        let instance = Instance::new(&mut store, &module, &[])?;
+        let value = instance
+            .get_typed_func::<(), i32>(&mut store, "value")?
+            .call(&mut store, ())?;
+        if gc {
+            assert_eq!(value, 41);
+        } else if cut.is_none() || must_publish {
+            assert_eq!(value, 42);
+        } else {
+            assert!([41, 42].contains(&value), "torn committed value: {value}");
+        }
+    }
+    Ok(events)
+}
+
+#[test]
+#[cfg(not(feature = "transaction-gc-parallel"))]
+fn cxl_failure_production_commit_cold_recovery() -> Result<()> {
+    let events = exercise(false, None, false)?;
+    assert!(events >= 2);
+    for event in 1..=events {
+        for timing in [Failure::Before, Failure::After] {
+            exercise(
+                false,
+                Some((event, timing)),
+                event == events && matches!(timing, Failure::After),
+            )
+            .with_context(|| format!("commit cut event={event} timing={timing:?} of {events}"))?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[cfg(not(feature = "transaction-gc-parallel"))]
+fn cxl_failure_production_gc_retirement_cold_recovery() -> Result<()> {
+    let events = exercise(true, None, false)?;
+    assert!(events >= 2);
+    // Middle GC cuts may retain process-global mapping pins after Store drop;
+    // restore correctly rejects those live aliases. They require process
+    // isolation and are deliberately not claimed by this in-process profile.
+    // Deliberately bounded first integration; most intermediate events remain
+    // uncovered here. Successful baseline must retire actual production chunks.
+    for event in [1, 2, events.saturating_sub(1), events] {
+        for timing in [Failure::Before, Failure::After] {
+            exercise(true, Some((event, timing)), false)
+                .with_context(|| format!("GC cut event={event} timing={timing:?} of {events}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// Native guest entry point: no persistence_sim registration or fault injection.
+/// QEMU/host owns persistence and cuts. The checked Store API selects the real
+/// file-backed log (msync + fdatasync/fsync); place its files on the guest's
+/// intended mounted storage. This helper does not select a devdax backend.
+///
+/// Required: CXL_GUEST_STORE_DIR, CXL_GUEST_ACTION=seed|update|read|gc.
+/// Optional: CXL_GUEST_HOLD=1 keeps the Store alive after ACK until host kill;
+/// absent or 0 returns normally. An absent storage directory env is a safe no-op.
+#[test]
+#[ignore = "explicit native guest fixture; requires CXL_GUEST_STORE_DIR and CXL_GUEST_ACTION"]
+fn cxl_native_guest_fixture() -> Result<()> {
+    use std::io::Write;
+    let Some(directory) = std::env::var_os("CXL_GUEST_STORE_DIR") else {
+        eprintln!("SKIP cxl_native_guest_fixture: CXL_GUEST_STORE_DIR is unset");
+        return Ok(());
+    };
+    let directory = std::path::PathBuf::from(directory);
+    ensure!(
+        directory.is_absolute(),
+        "CXL_GUEST_STORE_DIR must be absolute"
+    );
+    let action = std::env::var("CXL_GUEST_ACTION").context("CXL_GUEST_ACTION is required")?;
+    ensure!(
+        ["seed", "update", "read", "gc"].contains(&action.as_str()),
+        "unknown CXL_GUEST_ACTION {action}"
+    );
+    let hold = match std::env::var("CXL_GUEST_HOLD") {
+        Err(std::env::VarError::NotPresent) => false,
+        Ok(value) if value == "0" => false,
+        Ok(value) if value == "1" => true,
+        _ => bail!("CXL_GUEST_HOLD must be absent, 0, or 1"),
+    };
+    if action == "seed" {
+        std::fs::create_dir_all(&directory)?;
+    }
+    let memory = directory.join("memory");
+    let log = directory.join("log");
+    let (engine, module) = module()?;
+    let mut store = Store::new(&engine, ());
+    if action == "seed" {
+        store.create_transaction_storage(&module, &memory, &log, 256)?;
+    } else {
+        store.open_transaction_storage(&module, &memory, &log)?;
+    }
+    println!("READY action={action} backend=file-backed");
+    std::io::stdout().flush()?;
+    // GC can resume an interrupted cycle before Instance creation is admitted.
+    if action == "gc" {
+        let report = store.transaction_persistent_gc(TransactionPersistentGcConfig::default())?;
+        ensure!(report.complete, "native guest GC did not complete");
+        println!(
+            "GC complete=true reclaimed_chunks={}",
+            report.reclaimed_chunks.len()
+        );
+    }
+    let instance = Instance::new(&mut store, &module, &[])?;
+    if action == "seed" {
+        instance
+            .get_typed_func::<(), ()>(&mut store, "seed")?
+            .call(&mut store, ())?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "prune")?
+            .call(&mut store, ())?;
+    } else if action == "update" {
+        instance
+            .get_typed_func::<(), ()>(&mut store, "set")?
+            .call(&mut store, ())?;
+    }
+    let value = instance
+        .get_typed_func::<(), i32>(&mut store, "value")?
+        .call(&mut store, ())?;
+    if action == "seed" {
+        ensure!(value == 41, "seed value mismatch: {value}");
+    }
+    if action == "update" {
+        ensure!(value == 42, "updated value mismatch: {value}");
+    }
+    println!("ACK action={action} value={value}");
+    std::io::stdout().flush()?;
+    if hold {
+        // Keep mappings/Store live for an explicitly requested external kill.
+        loop {
+            std::thread::park_timeout(std::time::Duration::from_secs(1));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[cfg(not(feature = "transaction-gc-parallel"))]
+fn cxl_failure_commit_previous_event19_reproducer() -> Result<()> {
+    exercise(false, Some((19, Failure::After)), false)?;
+    Ok(())
+}

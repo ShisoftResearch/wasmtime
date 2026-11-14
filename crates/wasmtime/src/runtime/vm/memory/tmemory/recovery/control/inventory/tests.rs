@@ -1,6 +1,6 @@
 use super::*;
 use crate::runtime::transaction::{GC_COPY_STREAM, GC_RELOCATION_STREAM, PAGED_GC_STREAM};
-use crate::runtime::vm::block_region::{FileBackedMemoryBlockRegion, PersistentGcRegion};
+use crate::runtime::vm::block_region::FileBackedMemoryBlockRegion;
 
 fn fixture() -> (tempfile::TempDir, FileBackedMemoryBlockRegion) {
     let dir = tempfile::tempdir().unwrap();
@@ -112,7 +112,8 @@ fn inventory_checks_every_extent_span_before_returning() {
             4 => meta.reserved0 = 1,
             _ => unreachable!(),
         }
-        PersistentGcRegion::gc_write_block_meta(&mut r, block as usize + 1, meta).unwrap();
+        r.corrupt_block_meta_for_test(block as usize + 1, meta)
+            .unwrap();
         assert!(
             PhysicalInventory::scan(&r.view(), 0).is_err(),
             "case {corruption}"
@@ -126,7 +127,7 @@ fn inventory_rejects_owner_mismatch_and_sequence_exhaustion() {
     let b = r.alloc_log_block(7, 0).unwrap();
     let mut m = r.view().block_meta(b).unwrap();
     m.owner_thread = 8;
-    PersistentGcRegion::gc_write_block_meta(&mut r, b as usize, m).unwrap();
+    r.corrupt_block_meta_for_test(b as usize, m).unwrap();
     assert!(PhysicalInventory::scan(&r.view(), 0).is_err());
     for data in [false, true] {
         let (_dir, mut r) = fixture();
@@ -454,6 +455,6 @@ fn capture_strict_cursor_rechecks_owner_after_inventory_capture() {
     let inventory = PhysicalInventory::scan(&r.view(), 0).unwrap();
     let mut meta = r.view().block_meta(block).unwrap();
     meta.owner_thread = 8;
-    PersistentGcRegion::gc_write_block_meta(&mut r, block as usize, meta).unwrap();
+    r.corrupt_block_meta_for_test(block as usize, meta).unwrap();
     assert!(inventory.untrimmed_boundary(&r.view(), 7).is_err());
 }

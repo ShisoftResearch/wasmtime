@@ -1,8 +1,8 @@
 //! Finish authorized, interrupted whole-extent retirement before reuse.
 //!
 //! A Retired marker is evidence of the preceding retirement authority check,
-//! not a new commit authority. Metadata-record persistence is assumed atomic;
-//! coherent forged metadata is outside this recovery protocol.
+//! not a new commit authority. Only the first aligned eight-byte gate is atomic;
+//! occupied body bytes precede that gate; coherent forgery remains out of scope.
 //!
 //! Rebuild/refresh scans the loaded metadata, flushes observed Retired extents
 //! and Free runs, then fences before allocator reset. Reads through another
@@ -10,6 +10,109 @@
 //! These barriers add refresh cost but no new records; only differing retired
 //! spans incur metadata writes. Orphan-cleanup stores retain their generation.
 use super::*;
+
+/// Interrupted Retired(g) -> Free(g+1) conversion. The allocator checked the
+/// retired extent before ANY Free gate, and must fence ALL gates before changing
+/// old headers/bodies. A surviving retired anchor therefore authenticates only
+/// exact matching Retired spans plus canonical Free spans at precisely g+1.
+#[derive(Debug)]
+pub(super) struct ReuseFreePlan {
+    projected: Vec<BlockMeta>,
+    extents: Vec<BlockMeta>,
+}
+impl ReuseFreePlan {
+    pub(super) fn projected_metas(&self) -> &[BlockMeta] {
+        &self.projected
+    }
+}
+pub(super) fn plan_reuse_free(metas: &[BlockMeta], reserved: usize) -> Result<ReuseFreePlan> {
+    let mut result = ReuseFreePlan {
+        projected: metas.to_vec(),
+        extents: Vec::new(),
+    };
+    let mut anchors = BTreeMap::new();
+    for (index, &meta) in metas.iter().enumerate().skip(reserved) {
+        if meta.state()? != BlockState::Retired {
+            continue;
+        }
+        let start = meta.chunk_start as usize;
+        let end = start
+            .checked_add(meta.chunk_blocks as usize)
+            .context("reuse Free extent overflow")?;
+        ensure!(
+            meta.chunk_blocks > 0
+                && start >= reserved
+                && start <= index
+                && index < end
+                && end <= metas.len(),
+            "reuse Free invalid retired anchor"
+        );
+        if let Some(previous) = anchors.insert(start, meta) {
+            ensure!(previous == meta, "reuse Free conflicting retired anchors");
+        }
+    }
+    for (start, retired) in anchors {
+        let end = start + retired.chunk_blocks as usize;
+        if !metas[start..end]
+            .iter()
+            .any(|m| m.state == BlockState::Free as u8)
+        {
+            continue;
+        }
+        ensure!(
+            matches!(
+                retired.kind()?,
+                BlockKind::Log | BlockKind::ObjectData | BlockKind::LinearUndo
+            ) && (retired.kind != BlockKind::Log as u8 || retired.chunk_blocks == 1),
+            "reuse Free invalid retired kind"
+        );
+        let generation = retired
+            .generation
+            .checked_add(1)
+            .context("reuse Free generation exhausted")?;
+        let free = free_at_generation(generation);
+        ensure!(
+            metas[start..end].iter().all(|&m| m == retired || m == free),
+            "reuse Free span identity or generation mismatch"
+        );
+        ensure!(
+            result.extents.iter().all(|old: &BlockMeta| {
+                let a = old.chunk_start as usize;
+                let b = a + old.chunk_blocks as usize;
+                end <= a || start >= b
+            }),
+            "reuse Free overlapping extents"
+        );
+        result.projected[start..end].fill(free);
+        result.extents.push(retired);
+    }
+    Ok(result)
+}
+pub(super) fn apply_reuse_free(
+    region: &mut impl PersistentGcRegion,
+    plan: &ReuseFreePlan,
+) -> Result<()> {
+    for &retired in &plan.extents {
+        let start = retired.chunk_start as usize;
+        let count = retired.chunk_blocks as usize;
+        let free = free_at_generation(
+            retired
+                .generation
+                .checked_add(1)
+                .context("reuse Free generation exhausted")?,
+        );
+        for block in start..start + count {
+            if region.gc_block_meta_at(block)? != free {
+                region.gc_write_block_meta(block, free)?;
+            }
+        }
+        region.gc_flush_block_meta_range(start, count)?;
+    }
+    if !plan.extents.is_empty() {
+        region.gc_fence()?;
+    }
+    Ok(())
+}
 
 /// Preflight every anchored extent before the caller may mutate ANY metadata.
 /// Anchors may occur in a suffix: persistence need not follow write order.

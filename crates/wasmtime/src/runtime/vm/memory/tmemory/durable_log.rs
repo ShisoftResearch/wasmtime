@@ -6,10 +6,13 @@ use crate::prelude::*;
 
 pub(crate) const NO_NEXT_BLOCK: u32 = u32::MAX;
 // GCRL2 transactional storage. Earlier region images are unsupported.
-// TRG4 requires durable empty allocation headers before Active metadata, and
+// TRG5 adds an atomic eight-byte metadata gate: Free ignores staged body bytes.
+// Body persistence precedes Active; Retired reuse durably gates Free at g+1
+// before modifying the old header/body. TRG4 assumed atomic 32-byte metadata.
+// It also requires durable empty allocation headers before Active metadata, and
 // durable LP contents before a larger entry count exposes a reused slot.
 // Older images do not establish those recovery premises and are rejected.
-pub(crate) const REGION_MAGIC: u32 = 0x5452_4734;
+pub(crate) const REGION_MAGIC: u32 = 0x5452_4735;
 pub(crate) const LOG_BLOCK_MAGIC: u32 = 0x544c_4f47;
 pub(crate) const DATA_CHUNK_MAGIC: u32 = 0x5444_4154;
 
@@ -159,6 +162,19 @@ impl BlockMeta {
             meta.reserved0 == 0,
             "durable block metadata reserved0 must be zero"
         );
+        // Free is an inactive gate, not an assertion about the body. The body
+        // can contain any old/new mixture while allocation is being staged.
+        // Preserve generation from the atomic gate; never reset it on recovery.
+        if meta.state()? == BlockState::Free {
+            ensure!(
+                meta.kind()? == BlockKind::Free,
+                "durable free block metadata must use free kind"
+            );
+            return Ok(Self {
+                generation: meta.generation,
+                ..Self::free()
+            });
+        }
         ensure!(
             bytes[20..24] == [0; 4],
             "durable block metadata padding must be zero"
@@ -995,7 +1011,7 @@ mod tests {
 
     #[test]
     fn block_meta_rejects_nonzero_padding_bytes() {
-        let mut bytes = BlockMeta::free().as_bytes();
+        let mut bytes = BlockMeta::active(BlockKind::Log, 0, 0, 4, 1).as_bytes();
         bytes[20] = 1;
 
         let err = BlockMeta::from_bytes(bytes).unwrap_err().to_string();
@@ -1024,15 +1040,21 @@ mod tests {
     }
 
     #[test]
-    fn block_meta_rejects_free_with_chunk_blocks() {
-        let mut meta = BlockMeta::free();
-        meta.chunk_blocks = 1;
-
-        let err = BlockMeta::from_bytes(meta.as_bytes())
-            .unwrap_err()
-            .to_string();
-
-        assert!(err.contains("durable free block metadata must have zero chunk blocks"));
+    fn block_meta_free_gate_ignores_staged_body_and_preserves_generation() {
+        let mut bytes = BlockMeta {
+            generation: 19,
+            ..BlockMeta::free()
+        }
+        .as_bytes();
+        bytes[8..].fill(0xff);
+        let decoded = BlockMeta::from_bytes(bytes).unwrap();
+        assert_eq!(
+            decoded,
+            BlockMeta {
+                generation: 19,
+                ..BlockMeta::free()
+            }
+        );
     }
 
     #[test]

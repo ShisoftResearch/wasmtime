@@ -168,16 +168,18 @@ fn allocation_crash_fresh_three_span_subsets_require_repair() -> Result<()> {
         seed.start as u32,
         3,
     );
-    // The header fence precedes every metadata write. Exhaust all independent
-    // persisted subsets (including suffix-only) of three issued span writes.
+    // Header and all descriptor bodies have passed their fences. Exhaust
+    // independent eight-byte Active gate subsets, including suffix-only cuts.
     let mut failures = Vec::new();
     for mask in 0u8..8 {
         let mut bytes = seed.bytes.clone();
         let at = seed.start * BLOCK_SIZE;
         bytes[at..at + size_of::<DataChunkHeader>()].copy_from_slice(&header.as_bytes());
         for span in 0..3 {
-            if mask & (1 << span) != 0 {
-                seed.metadata(&mut bytes, span, active)?;
+            seed.metadata(&mut bytes, span, active)?;
+            if mask & (1 << span) == 0 {
+                let at = seed.image.block_meta_offset(seed.start + span)?;
+                bytes[at..at + 8].copy_from_slice(&BlockMeta::free().as_bytes()[..8]);
             }
         }
         let path = seed.persist(&format!("fresh-{mask:03b}"), &bytes)?;
@@ -204,16 +206,6 @@ fn allocation_crash_fresh_three_span_subsets_require_repair() -> Result<()> {
 fn allocation_crash_reused_three_span_subsets_require_repair() -> Result<()> {
     let seed = ImageSeed::new(3)?;
     let header = seed.empty_data_header(3);
-    let retired = BlockMeta {
-        state: BlockState::Retired as u8,
-        ..BlockMeta::active(
-            BlockKind::ObjectData,
-            2,
-            header.stream_id,
-            seed.start as u32,
-            3,
-        )
-    };
     let active = BlockMeta::active(
         BlockKind::ObjectData,
         3,
@@ -221,23 +213,20 @@ fn allocation_crash_reused_three_span_subsets_require_repair() -> Result<()> {
         seed.start as u32,
         3,
     );
-    // These retired markers are a test premise: prior authorized retirement of
-    // this now-empty scratch extent, never retirement of retained authority.
+    // Authorized Retired(2)->Free(3), replacement header and descriptor-body
+    // fences have completed. Only the new Active(3) gates can be partial now;
+    // old Retired(2)/new Active(3) mixtures cannot be produced by TRG5.
     let mut failures = Vec::new();
     for mask in 0u8..8 {
         let mut bytes = seed.bytes.clone();
         let at = seed.start * BLOCK_SIZE;
         bytes[at..at + size_of::<DataChunkHeader>()].copy_from_slice(&header.as_bytes());
         for span in 0..3 {
-            seed.metadata(
-                &mut bytes,
-                span,
-                if mask & (1 << span) != 0 {
-                    active
-                } else {
-                    retired
-                },
-            )?;
+            seed.metadata(&mut bytes, span, active)?;
+            if mask & (1 << span) == 0 {
+                let at = seed.image.block_meta_offset(seed.start + span)?;
+                bytes[at..at + 8].copy_from_slice(&free_at_generation(3).as_bytes()[..8]);
+            }
         }
         let path = seed.persist(&format!("reused-{mask:03b}"), &bytes)?;
         let result = seed.recovered_id(&path);
