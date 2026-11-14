@@ -11,7 +11,7 @@ NUMA_NODE=int(os.environ.get('WASMTIME_READ_COST_NUMA_NODE','0'))
 assert CPU>=0 and NUMA_NODE>=0,'CPU and NUMA node must be nonnegative'
 DATA=Path(os.environ['WASMTIME_READ_COST_DATA']).expanduser().resolve() if 'WASMTIME_READ_COST_DATA' in os.environ else None
 BUILD=Path(os.environ.get('WASMTIME_READ_COST_BUILD',str(C/'build-v5/build.json'))).expanduser().resolve()
-def placed(args):return ['numactl',f'--physcpubind={CPU}',f'--membind={NUMA_NODE}',*args]
+def placed(args):return ['numactl','--all',f'--physcpubind={CPU}',f'--membind={NUMA_NODE}',*args]
 def data_path(campaign,name):return DATA/campaign.name/name if DATA is not None else campaign/'stores'/name
 def optional_text(path):
  try:return Path(path).read_text().strip()

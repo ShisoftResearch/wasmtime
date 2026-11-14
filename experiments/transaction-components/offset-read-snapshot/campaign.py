@@ -29,7 +29,7 @@ DATA = Path(os.environ['WASMTIME_READ_COST_DATA']).expanduser().resolve() if 'WA
 
 
 def placed(args):
-    return ['numactl',f'--physcpubind={CPU}',f'--membind={NUMA_NODE}',*args]
+    return ['numactl','--all',f'--physcpubind={CPU}',f'--membind={NUMA_NODE}',*args]
 
 
 def data_path(base, folder):
