@@ -13,11 +13,13 @@ value=
 fixture=
 fixture_hold=0
 backend=
+store_dir=/mnt/cxl/store
 for arg in $(cat /proc/cmdline); do
     case "$arg" in
         cxl.mode=*) mode=${arg#*=};;
         cxl.fresh=1) fresh=1;;
         cxl.hold=1) hold=1;;
+        cxl.store_dir=*) store_dir=${arg#*=};;
         cxl.backend=*) backend=${arg#*=};;
         cxl.fixture=*) fixture=${arg#*=};;
         cxl.fixture_hold=1) fixture_hold=1;;
@@ -68,17 +70,19 @@ if [ -n "$fixture" ]; then
     [ -x /fixture ] || fail missing-fixture
     case "$fixture" in seed|update|read|gc) ;; *) fail invalid-fixture-action;; esac
     [ "$mode" != prepare ] || /word prepare /mnt/word $value || fail word-baseline
+    case "$store_dir" in /mnt/cxl/*) ;; *) fail invalid-fixture-store-dir;; esac
+    case "$store_dir" in *..*) fail unsafe-fixture-store-dir;; esac
     if [ "$fixture" != seed ]; then
-        if [ -e /mnt/cxl/store/memory ]; then
-            /word check /mnt/cxl/store/memory || fail fixture-memory-dax
+        if [ -e "$store_dir/memory" ]; then
+            /word check "$store_dir/memory" || fail fixture-memory-dax
         fi
-        /word check /mnt/cxl/store/log || fail fixture-log-dax
+        /word check "$store_dir/log" || fail fixture-log-dax
     fi
     if [ -n "$backend" ]; then
         case "$backend" in cxl|optane|file) ;; *) fail invalid-backend;; esac
         export CXL_GUEST_BACKEND=$backend
     fi
-    export CXL_GUEST_STORE_DIR=/mnt/cxl/store
+    export CXL_GUEST_STORE_DIR=$store_dir
     export CXL_GUEST_ACTION=$fixture
     export CXL_GUEST_HOLD=$fixture_hold
     /fixture --ignored --exact runtime::transaction::cxl_failure_tests::cxl_native_guest_fixture --nocapture || fail fixture
