@@ -6,6 +6,57 @@ use crate::{
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
+#[test]
+fn batch_final_publication_keeps_children_owned_and_wakes_sleepers() {
+    let queue = MarkQueue::default();
+    queue.publish_batch(&mut vec![1], false);
+    assert_eq!(queue.claim(), Some(1));
+    let (send, receive) = std::sync::mpsc::channel();
+    thread::scope(|scope| {
+        let queue = &queue;
+        scope.spawn(move || {
+            let claimed = queue.claim();
+            send.send(claimed).unwrap();
+            if claimed.is_some() {
+                queue.publish_batch(&mut vec![], true);
+            }
+        });
+        assert!(receive.recv_timeout(Duration::from_millis(20)).is_err());
+        queue.publish_batch(&mut vec![3, 2, 3, 2], true);
+        assert_eq!(
+            receive.recv_timeout(Duration::from_secs(5)).unwrap(),
+            Some(2)
+        );
+    });
+    assert_eq!(queue.claim(), Some(3));
+    queue.publish_batch(&mut vec![], true);
+    assert_eq!(queue.claim(), None);
+    let state = queue.state.lock().unwrap();
+    assert_eq!(state.seen, BTreeSet::from([1, 2, 3]));
+    assert_eq!(state.active, 0);
+}
+
+#[test]
+fn empty_final_batch_and_cancellation_wake_waiting_workers() {
+    for cancel in [false, true] {
+        let queue = MarkQueue::default();
+        queue.discover(1);
+        assert_eq!(queue.claim(), Some(1));
+        let (send, receive) = std::sync::mpsc::channel();
+        thread::scope(|scope| {
+            let queue = &queue;
+            scope.spawn(move || send.send(queue.claim()).unwrap());
+            assert!(receive.recv_timeout(Duration::from_millis(20)).is_err());
+            if cancel {
+                queue.cancel();
+            } else {
+                queue.publish_batch(&mut vec![], true);
+            }
+            assert_eq!(receive.recv_timeout(Duration::from_secs(5)).unwrap(), None);
+        });
+    }
+}
+
 thread_local! {
     static PROBE: RefCell<Option<Arc<WorkerProbe>>> = const { RefCell::new(None) };
 }
