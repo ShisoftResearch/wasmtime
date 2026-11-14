@@ -6,6 +6,7 @@ import socket
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 from sim.region import Fault, PowerCut, Region, StorageError
 from sim.server import NativeHandler, REQUEST, RESPONSE, TCPServer, receive
@@ -255,13 +256,68 @@ class PersistenceTests(unittest.TestCase):
             r.compare_exchange(1, 0, 1)
         with self.assertRaises(ValueError):
             r.arm(Fault('cas', timing='during'))
+        other = Region(self.root / 'other-capacity', 128)
+        other.close()
         with self.assertRaises(ValueError):
-            Region(self.root / 'durable', 128)
+            Region(self.root / 'other-capacity', 64)
         request = r.writeback(0)
         with self.assertRaises(ValueError):
             r.drain(request, [0, 0])
         r.store(3, b'')
         self.assertEqual(r.versions, {})
+
+    def test_shadow_io_error_cannot_be_cleared_by_restart(self):
+        r = self.region
+        r.store(0, u64(10))
+        r.writeback(0)
+        with mock.patch('sim.region.os.pwrite', side_effect=OSError('host shadow I/O error')):
+            with self.assertRaises(StorageError):
+                r.fence()
+        self.assertTrue(r.status()['poisoned'])
+        with self.assertRaises(StorageError):
+            r.restart()
+        r.power_cut()
+        with self.assertRaises(StorageError):
+            r.restart()
+        with self.assertRaises(StorageError):
+            r.read(0, 8)
+
+    def test_failed_constructor_releases_image_and_trace_resources(self):
+        path = self.root / 'constructor-image'
+        with self.assertRaises(FileNotFoundError):
+            Region(path, 64, trace=self.root / 'missing-parent' / 'trace')
+        reopened = Region(path, 64)
+        reopened.close()
+        trace = mock.Mock()
+        trace.write.side_effect = OSError('trace write failed')
+        trace.close.side_effect = OSError('trace close failed')
+        with mock.patch('pathlib.Path.open', return_value=trace):
+            with self.assertRaises(OSError):
+                Region(path, 64, trace=self.root / 'trace-failure')
+        trace.close.assert_called_once()
+        reopened = Region(path, 64)
+        reopened.close()
+        for operation in ['ftruncate', 'fsync', 'pread']:
+            failed = self.root / f'constructor-{operation}'
+            with mock.patch('sim.region.os.' + operation, side_effect=OSError('initialization failed')):
+                with self.assertRaises(OSError):
+                    Region(failed, 64)
+            # ftruncate may have failed before sizing the file; constructor
+            # failure must nevertheless release the inode's exclusive lock.
+            from sim import region as implementation
+            import os
+            fd = os.open(failed, os.O_RDWR)
+            try:
+                implementation.fcntl.flock(fd, implementation.fcntl.LOCK_EX | implementation.fcntl.LOCK_NB)
+            finally:
+                os.close(fd)
+
+    def test_shadow_requires_exclusive_backing_ownership_even_via_alias(self):
+        alias = self.root / 'alias'
+        alias.hardlink_to(self.root / 'durable')
+        for path in [self.root / 'durable', alias]:
+            with self.assertRaisesRegex(StorageError, 'exclusive ownership'):
+                Region(path, 256)
 
     def test_cold_reopen_discards_pending_snapshots(self):
         r = self.region

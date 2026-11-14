@@ -4,6 +4,7 @@ Visible memory, writeback snapshots, and durable media are separate. This is
 an explicit functional model; transport timing is not a hardware prediction.
 """
 from dataclasses import dataclass
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -56,40 +57,53 @@ class Region:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fresh = not self.path.exists()
         self.fd = os.open(self.path, os.O_RDWR | (os.O_CREAT | os.O_EXCL if fresh else 0), 0o600)
-        if fresh:
-            os.ftruncate(self.fd, size)
-            os.fsync(self.fd)
-            parent = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        self.trace = None
+        try:
             try:
-                os.fsync(parent)
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as error:
+                raise StorageError('durable image already in use; exclusive ownership required') from error
+            if fresh:
+                os.ftruncate(self.fd, size)
+                os.fsync(self.fd)
+                parent = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(parent)
+                finally:
+                    os.close(parent)
+            elif os.fstat(self.fd).st_size != size:
+                raise ValueError('existing durable image has different capacity')
+            self.size = size
+            self.durable = bytearray(os.pread(self.fd, size, 0))
+            if len(self.durable) != size:
+                raise StorageError('short durable image read')
+            self.visible = self.durable.copy()
+            self.versions = {}
+            self.durable_versions = {}
+            self.sequence = 0
+            self.request_sequence = 0
+            self.pending = {}
+            self.epoch = 0
+            self.alive = True
+            self.poisoned = False
+            self.lock = threading.RLock()
+            self.rng = random.Random(seed)
+            self.seed = seed
+            self.fault = None
+            self.fault_seen = 0
+            self.events = 0
+            self.counters = {}
+            self.trace_path = Path(trace) if trace else None
+            self.trace = self.trace_path.open('a', buffering=1) if self.trace_path else None
+            self._record('open', seed=seed, size=size, fresh=fresh)
+        except BaseException:
+            try:
+                if self.trace:
+                    self.trace.close()
             finally:
-                os.close(parent)
-        elif os.fstat(self.fd).st_size != size:
-            os.close(self.fd)
-            raise ValueError('existing durable image has different capacity')
-        self.size = size
-        self.durable = bytearray(os.pread(self.fd, size, 0))
-        if len(self.durable) != size:
-            os.close(self.fd)
-            raise StorageError('short durable image read')
-        self.visible = self.durable.copy()
-        self.versions = {}
-        self.durable_versions = {}
-        self.sequence = 0
-        self.request_sequence = 0
-        self.pending = {}
-        self.epoch = 0
-        self.alive = True
-        self.lock = threading.RLock()
-        self.rng = random.Random(seed)
-        self.seed = seed
-        self.fault = None
-        self.fault_seen = 0
-        self.events = 0
-        self.counters = {}
-        self.trace_path = Path(trace) if trace else None
-        self.trace = self.trace_path.open('a', buffering=1) if self.trace_path else None
-        self._record('open', seed=seed, size=size, fresh=fresh)
+                os.close(self.fd)
+                self.fd = None
+            raise
 
     def close(self):
         with self.lock:
@@ -108,6 +122,8 @@ class Region:
                                              operation=operation, **fields), sort_keys=True) + '\n')
 
     def _check(self, offset=0, size=0, epoch=None):
+        if self.poisoned:
+            raise StorageError('durable shadow I/O failed; abort experiment and validate image offline')
         if not self.alive or (epoch is not None and epoch != self.epoch):
             raise PowerCut('stale execution epoch: guest must cold restart')
         if offset < 0 or size < 0 or offset + size > self.size:
@@ -223,6 +239,7 @@ class Region:
                     os.fdatasync(self.fd)
                 except OSError as error:
                     self.alive = False
+                    self.poisoned = True
                     raise StorageError('durable shadow I/O failed; completion uncertain') from error
                 self.durable[word:word + UNIT] = data
             self.durable_versions[word] = version
@@ -291,6 +308,8 @@ class Region:
     def restart(self):
         """Caller guarantees all guest CPU/process state was discarded first."""
         with self.lock:
+            if self.poisoned:
+                raise StorageError('poisoned durable shadow cannot restart; validate image offline')
             if self.alive:
                 raise ValueError('restart requires a stopped execution epoch')
             self.visible[:] = self.durable
@@ -300,7 +319,7 @@ class Region:
 
     def status(self):
         with self.lock:
-            return dict(size=self.size, epoch=self.epoch, alive=self.alive, seed=self.seed,
+            return dict(size=self.size, epoch=self.epoch, alive=self.alive, poisoned=self.poisoned, seed=self.seed,
                         events=self.events, counters=self.counters.copy(),
                         pending={str(k): dict(owner=r.owner, words=list(r.words))
                                  for k, r in self.pending.items()})
