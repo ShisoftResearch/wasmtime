@@ -1,0 +1,270 @@
+{
+  "checkpoint": "15aac94081",
+  "format": "TRG5",
+  "scope": "checked FileBacked on native strict CXL fsdax; one update ACK-boundary cut/cold-read",
+  "source_identity": {
+    "commit": "15aac940818a0867b1edee4d93f08b28bf84ac97",
+    "diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "exact_source_to_binary_claim": false,
+    "note": "Coordinator recorded two unit-test import formatting changes committed after compilation; frozen ELF hash identifies the executed artifact."
+  },
+  "excluded": [
+    "Rust native CLWB backend qualification",
+    "initial provisioning durability",
+    "GC cuts",
+    "pre-TRG5 seed/images/initrd"
+  ],
+  "unstripped_binary_sha256": "a2d3a789eb1a6fa2baff554b10780bf6922f8a2a17a81cf99299b2d837889673",
+  "artifacts": {
+    "fixture": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-trg5/fixture",
+      "sha256": "5222308b45ae96fd92c40d259e1340416fad5168d1988df7586cd87cef2e3be3",
+      "bytes": 116313160
+    },
+    "initramfs.cpio.gz": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-trg5/initramfs.cpio.gz",
+      "sha256": "26a96f2751d6d7e5d008be7a16700c8e563f7bebe5d67329f077f5b99a732266",
+      "bytes": 51962724
+    },
+    "vmlinuz": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-trg5/vmlinuz",
+      "sha256": "0d449df05d7862a78de4923fc08e9f8502492bdde93cd4e5e8d19937076c271a",
+      "bytes": 17347072
+    }
+  },
+  "filesystem_baseline": {
+    "source": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/run-kg892ofj",
+    "application_files": "none; only raw word baseline"
+  },
+  "stock_seed_run": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/seed5-axho0a43/seed",
+  "stock_seed": {
+    "passed": true,
+    "ack": 41
+  },
+  "qemu": {
+    "path": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/build/qemu-system-x86_64",
+    "sha256": "20879fa71f6f6703741b91e10f2064171c3f0ac8b698957bc6ee5dd3fbe87d7a",
+    "frozen": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-trg5/qemu-system-x86_64"
+  },
+  "strict_run": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq",
+  "report": {
+    "scope": "actual Wasmtime production file-backed store on strict CXL fsdax; imported filesystem baseline",
+    "baseline": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/seed5-axho0a43/seed",
+    "application_seed_stock_imported": true,
+    "recovery_mount": "rw,dax=always; journal/log repair permitted",
+    "actions": {
+      "update": {
+        "ack": 42,
+        "cold_recovered": 42,
+        "passed": true,
+        "before_cut_counters": {
+          "open": 1,
+          "fence": 96,
+          "read": 2096503,
+          "store-unit": 1063541,
+          "store": 1063541,
+          "writeback": 425984,
+          "persist-unit": 3407872
+        },
+        "after_recovery_counters": {
+          "open": 1,
+          "fence": 134,
+          "read": 3919278,
+          "store-unit": 2125944,
+          "store": 2125944,
+          "writeback": 491520,
+          "persist-unit": 3932160,
+          "powercut": 1,
+          "restart": 1
+        },
+        "durable_sha256_after_cut": "37b66fef9d49963a2a1187e433bc342392366b2c5f0ebf760cc16ee2b99ffd44"
+      }
+    },
+    "passed": true
+  },
+  "passed": true,
+  "finished_at": "2026-11-14T04:14:44.205228+00:00",
+  "build_profile": {
+    "cargo_features": [
+      "transaction",
+      "transaction-address-offset"
+    ],
+    "profile": "test unoptimized + debuginfo; stripped COPY packaged",
+    "backend": "actual production checked FileBacked on ext4 fsdax",
+    "source_checkpoint": "15aac940818a0867b1edee4d93f08b28bf84ac97",
+    "exact_source_caveat": "two UNIT import-formatting changes were committed after this compile; executed artifacts are identified by ELF/initramfs hashes"
+  },
+  "launches": {
+    "stock_seed": {
+      "metadata": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/seed5-axho0a43/seed/launch.json",
+      "command": [
+        "qemu-system-x86_64",
+        "-machine",
+        "q35,cxl=on",
+        "-accel",
+        "tcg,thread=single",
+        "-cpu",
+        "max,hypervisor=off",
+        "-m",
+        "1G",
+        "-smp",
+        "1",
+        "-display",
+        "none",
+        "-chardev",
+        "socket,id=console,path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/seed5-axho0a43/seed/console.sock,server=on,wait=off,logfile=/home/shisoft/.cache/wasmtime-cxl-failures/guest/seed5-axho0a43/seed/serial.log",
+        "-serial",
+        "chardev:console",
+        "-monitor",
+        "none",
+        "-no-reboot",
+        "-kernel",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-trg5/vmlinuz",
+        "-initrd",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-trg5/initramfs.cpio.gz",
+        "-append",
+        "console=ttyS0 rdinit=/init panic=-1 cxl.mode=fenced cxl.fixture=seed",
+        "-object",
+        "memory-backend-file,id=pmem,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/seed5-axho0a43/pmem,size=512M,share=on",
+        "-object",
+        "memory-backend-file,id=lsa,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/seed5-axho0a43/lsa,size=2M,share=on",
+        "-device",
+        "pxb-cxl,bus_nr=12,bus=pcie.0,id=cxl.1",
+        "-device",
+        "cxl-rp,port=0,bus=cxl.1,id=root_port13,chassis=0,slot=2",
+        "-device",
+        "cxl-type3,bus=root_port13,persistent-memdev=pmem,lsa=lsa,id=cxl-pmem0,sn=1",
+        "-M",
+        "cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=1G",
+        "-qmp",
+        "unix:/home/shisoft/.cache/wasmtime-cxl-failures/guest/seed5-axho0a43/seed/qmp.sock,server=on,wait=off"
+      ],
+      "ack": "ACK action=seed value=41",
+      "qemu_sha256": "0cd4112a8f0cb891eb7c10e8df38c9dfeec8c7389bb22db6aa425f0d6fe733dc",
+      "artifact_hashes": {
+        "kernel": "0d449df05d7862a78de4923fc08e9f8502492bdde93cd4e5e8d19937076c271a",
+        "initrd": "26a96f2751d6d7e5d008be7a16700c8e563f7bebe5d67329f077f5b99a732266"
+      }
+    },
+    "strict_update": {
+      "metadata": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update/launch.json",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/build/qemu-system-x86_64",
+        "-machine",
+        "q35,cxl=on",
+        "-accel",
+        "tcg,thread=single",
+        "-cpu",
+        "max,hypervisor=off",
+        "-m",
+        "1G",
+        "-smp",
+        "1",
+        "-display",
+        "none",
+        "-chardev",
+        "socket,id=console,path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update/console.sock,server=on,wait=off,logfile=/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update/serial.log",
+        "-serial",
+        "chardev:console",
+        "-monitor",
+        "none",
+        "-no-reboot",
+        "-kernel",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-trg5/vmlinuz",
+        "-initrd",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-trg5/initramfs.cpio.gz",
+        "-append",
+        "console=ttyS0 rdinit=/init panic=-1 cxl.mode=fenced cxl.hold=1 cxl.fixture=update cxl.fixture_hold=1",
+        "-object",
+        "memory-backend-file,id=pmem,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/pmem,size=512M,share=on",
+        "-object",
+        "memory-backend-file,id=lsa,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/lsa,size=2M,share=on",
+        "-device",
+        "pxb-cxl,bus_nr=12,bus=pcie.0,id=cxl.1",
+        "-device",
+        "cxl-rp,port=0,bus=cxl.1,id=root_port13,chassis=0,slot=2",
+        "-device",
+        "cxl-type3,bus=root_port13,persistent-memdev=pmem,lsa=lsa,id=cxl-pmem0,sn=1",
+        "-M",
+        "cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=1G",
+        "-qmp",
+        "unix:/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update/qmp.sock,server=on,wait=off"
+      ],
+      "ack": "ACK action=update value=42",
+      "qemu_sha256": "20879fa71f6f6703741b91e10f2064171c3f0ac8b698957bc6ee5dd3fbe87d7a",
+      "artifact_hashes": {
+        "kernel": "0d449df05d7862a78de4923fc08e9f8502492bdde93cd4e5e8d19937076c271a",
+        "initrd": "26a96f2751d6d7e5d008be7a16700c8e563f7bebe5d67329f077f5b99a732266"
+      }
+    },
+    "strict_recovery": {
+      "metadata": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update-recover/launch.json",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/build/qemu-system-x86_64",
+        "-machine",
+        "q35,cxl=on",
+        "-accel",
+        "tcg,thread=single",
+        "-cpu",
+        "max,hypervisor=off",
+        "-m",
+        "1G",
+        "-smp",
+        "1",
+        "-display",
+        "none",
+        "-chardev",
+        "socket,id=console,path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update-recover/console.sock,server=on,wait=off,logfile=/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update-recover/serial.log",
+        "-serial",
+        "chardev:console",
+        "-monitor",
+        "none",
+        "-no-reboot",
+        "-kernel",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-trg5/vmlinuz",
+        "-initrd",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-trg5/initramfs.cpio.gz",
+        "-append",
+        "console=ttyS0 rdinit=/init panic=-1 cxl.mode=recover cxl.fixture=read",
+        "-object",
+        "memory-backend-file,id=pmem,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/pmem,size=512M,share=on",
+        "-object",
+        "memory-backend-file,id=lsa,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/lsa,size=2M,share=on",
+        "-device",
+        "pxb-cxl,bus_nr=12,bus=pcie.0,id=cxl.1",
+        "-device",
+        "cxl-rp,port=0,bus=cxl.1,id=root_port13,chassis=0,slot=2",
+        "-device",
+        "cxl-type3,bus=root_port13,persistent-memdev=pmem,lsa=lsa,id=cxl-pmem0,sn=1",
+        "-M",
+        "cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=1G",
+        "-qmp",
+        "unix:/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update-recover/qmp.sock,server=on,wait=off"
+      ],
+      "ack": "ACK action=read value=42",
+      "qemu_sha256": "20879fa71f6f6703741b91e10f2064171c3f0ac8b698957bc6ee5dd3fbe87d7a",
+      "artifact_hashes": {
+        "kernel": "0d449df05d7862a78de4923fc08e9f8502492bdde93cd4e5e8d19937076c271a",
+        "initrd": "26a96f2751d6d7e5d008be7a16700c8e563f7bebe5d67329f077f5b99a732266"
+      }
+    }
+  },
+  "evidence_file_sha256": {
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/seed5-axho0a43/seed/launch.json": "efec6b7d47bab84ec759c443812b79b9c0d0d96a7775b1b71be81bff7e5e0327",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/seed5-axho0a43/seed/serial.log": "c4407dc582bf23566cea8396766042f029c19181cb3bbd9cad2549ae7b46b699",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update/launch.json": "cd1b55ee5812cc8650cfe3ff08d2fad04ee568837a5849bd07290943f656e76f",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update/serial.log": "41b51e2d018aa116d783d78fea8623b305ceaa2b45d159a970c50d6613ef44b8",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update-recover/launch.json": "fbb590c1b923fd7a39a68a8e0e367805dd891069fbde8288cb78b37b9b5f3856",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update-recover/serial.log": "9ca4dbbbcc79b5c86c941ed76db1d98c308238231412af38760f6989bbbb2d30",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update-before-cut.json": "74b4e4ade379300bb8dada300b3b8f26dea360e7a16bf04463a23d5286b33973",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update-powercut.json": "ccb49817c44ef776ef878d351d7f84a5ca66b1febb33309206731666fe7273fb",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update-restart.json": "c4b327fc5bcee99f5cde6ea87770c66248bff949df455e7d0a0f4dfda0c89e3b",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/update-after-recovery.json": "5d7487df51ad005bfb779fcc8c048ff431acfdf8daf64be276a888366e586a9a",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-5mu2ambq/report.json": "9576cd2d0d5671f02be9d38ef4664597db1fc66543df9c968bff6a2c31ce7aad"
+  },
+  "qualified_boundary": "production update ACK42, QMP stop, QEMU SIGKILL+reap, service powercut/restart, fresh CPU/process RW recovery read42",
+  "recovery_mount": "rw,dax=always; ext4 replay and production log repairs permitted",
+  "provisioning": "New stock TRG5 seed41 imported into separate service durable+durable.lsa; initial provisioning durability excluded",
+  "pre_trg5_checkpoint_unchanged": true,
+  "cached_runner_sha256": "65eb97d3fce278f1cf68d2ddaa2473770bc05a6e99ca9763082659dcb26eb4d6"
+}

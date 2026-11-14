@@ -1,5 +1,9 @@
 # CXLMemSim storage feasibility
 
+Implementation follow-up: [failure-simulation results](2026-11-13-cxl-failure-simulation-results.md).
+The assessment below records the original upstream source review; the working
+experiment uses our qualified QEMU patch and independent persistence service.
+
 ## Decision
 
 We can explore simulated CXL persistent memory as another storage configuration.

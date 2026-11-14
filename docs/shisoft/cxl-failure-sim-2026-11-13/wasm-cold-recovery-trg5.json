@@ -1,0 +1,35 @@
+{
+  "scope": "actual Wasmtime production file-backed store on strict CXL fsdax; imported filesystem baseline",
+  "baseline": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/seed5-axho0a43/seed",
+  "application_seed_stock_imported": true,
+  "recovery_mount": "rw,dax=always; journal/log repair permitted",
+  "actions": {
+    "update": {
+      "ack": 42,
+      "cold_recovered": 42,
+      "passed": true,
+      "before_cut_counters": {
+        "open": 1,
+        "fence": 96,
+        "read": 2096503,
+        "store-unit": 1063541,
+        "store": 1063541,
+        "writeback": 425984,
+        "persist-unit": 3407872
+      },
+      "after_recovery_counters": {
+        "open": 1,
+        "fence": 134,
+        "read": 3919278,
+        "store-unit": 2125944,
+        "store": 2125944,
+        "writeback": 491520,
+        "persist-unit": 3932160,
+        "powercut": 1,
+        "restart": 1
+      },
+      "durable_sha256_after_cut": "37b66fef9d49963a2a1187e433bc342392366b2c5f0ebf760cc16ee2b99ffd44"
+    }
+  },
+  "passed": true
+}

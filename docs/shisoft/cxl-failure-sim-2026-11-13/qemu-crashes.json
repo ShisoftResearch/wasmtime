@@ -1,0 +1,93 @@
+[
+  {
+    "case": "unflushed",
+    "passed": true,
+    "durable": [
+      72623859790382856,
+      0
+    ],
+    "expected": [
+      72623859790382856,
+      0
+    ],
+    "recovery_new_process": true
+  },
+  {
+    "case": "clwb-undrained",
+    "passed": true,
+    "durable": [
+      72623859790382856,
+      0
+    ],
+    "expected": [
+      72623859790382856,
+      0
+    ],
+    "recovery_new_process": true
+  },
+  {
+    "case": "clwb-drained",
+    "passed": true,
+    "durable": [
+      12302652060662169617,
+      1234550347077110971
+    ],
+    "expected": [
+      12302652060662169617,
+      1234550347077110971
+    ],
+    "recovery_new_process": true
+  },
+  {
+    "case": "fenced",
+    "passed": true,
+    "durable": [
+      12302652060662169617,
+      1234550347077110971
+    ],
+    "expected": [
+      12302652060662169617,
+      1234550347077110971
+    ],
+    "recovery_new_process": true
+  },
+  {
+    "case": "fence-before",
+    "passed": true,
+    "durable": [
+      72623859790382856,
+      0
+    ],
+    "expected": [
+      72623859790382856,
+      0
+    ],
+    "recovery_new_process": true
+  },
+  {
+    "case": "fence-during",
+    "passed": true,
+    "durable": [
+      12302652060662169617,
+      0
+    ],
+    "expected": [
+      12302652060662169617,
+      0
+    ],
+    "recovery_new_process": true
+  },
+  {
+    "case": "fence-after",
+    "passed": true,
+    "durable": [
+      12302652060662169617,
+      1234550347077110971
+    ],
+    "expected": [
+      12302652060662169617,
+      1234550347077110971
+    ],
+    "recovery_new_process": true
+  }
+]

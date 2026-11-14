@@ -1,0 +1,29 @@
+{
+  "runtime_commit": "15aac94081",
+  "profiles": [
+    {
+      "name": "offset-full",
+      "passed": 2584,
+      "failed": 0,
+      "ignored": 21,
+      "log": "/home/shisoft/.cache/wasmtime-cxl-failures/full-offset-units-green.log",
+      "log_sha256": "b8e5d023f9a1c5afecd53ba192e2e06d32fc1ec4f2d428283906e338b4937e45"
+    },
+    {
+      "name": "table-cxl",
+      "passed": 3,
+      "failed": 0,
+      "ignored": 1,
+      "log": "/home/shisoft/.cache/wasmtime-cxl-failures/table-cxl-final.log",
+      "log_sha256": "0f1071615770592fffa91d426d641ba43a41a4399a4e76b685982f6005942217"
+    },
+    {
+      "name": "allocation-cut-fixtures",
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/home/shisoft/.cache/wasmtime-cxl-failures/allocation-cuts-final.log",
+      "log_sha256": "9c15bc0ea24ed6740d143244fa2c7186d9ebe39d9e6d8a5ff987762f3f4eefc8"
+    }
+  ]
+}

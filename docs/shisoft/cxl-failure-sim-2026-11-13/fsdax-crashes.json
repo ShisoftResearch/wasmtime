@@ -1,0 +1,99 @@
+{
+  "scope": "strict-native fsdax, independent durable shadow, stock-imported baseline",
+  "baseline": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/run-kg892ofj",
+  "cases": {
+    "dirty": {
+      "passed": true,
+      "value": [
+        "RECOVER_VALUE=0x1111111111111111"
+      ],
+      "service_evidence": {
+        "counts": {
+          "open": 1,
+          "fence": 22,
+          "read": 468998,
+          "store-unit": 4609,
+          "store": 4609,
+          "powercut": 1,
+          "restart": 1
+        },
+        "writeback_count": 0,
+        "fence_count": 22,
+        "persisted_eight_byte_units": 0,
+        "durable_word_offset": 35975168,
+        "durable_word": "0x1111111111111111",
+        "expected": "0x1111111111111111",
+        "workload_store_event": {
+          "data": "2222222222222222",
+          "epoch": 0,
+          "event": 309263,
+          "offset": 35975168,
+          "operation": "store-unit",
+          "version": 4609
+        },
+        "writebacks": [],
+        "recovery_counts": {
+          "restart": 1,
+          "fence": 10,
+          "read": 168963
+        },
+        "recovery_writes": 0,
+        "recovery_mount": "ro,noload,dax=always",
+        "durable_sha256": "5eaf4db6776bf214f315de923608abd3f5c525e059d4cb004c6ae90fc73870ce"
+      }
+    },
+    "fenced": {
+      "passed": true,
+      "value": [
+        "RECOVER_VALUE=0x2222222222222222"
+      ],
+      "service_evidence": {
+        "counts": {
+          "open": 1,
+          "fence": 23,
+          "read": 468998,
+          "store-unit": 4609,
+          "store": 4609,
+          "writeback": 1,
+          "persist-unit": 8,
+          "powercut": 1,
+          "restart": 1
+        },
+        "writeback_count": 1,
+        "fence_count": 23,
+        "persisted_eight_byte_units": 8,
+        "durable_word_offset": 35975168,
+        "durable_word": "0x2222222222222222",
+        "expected": "0x2222222222222222",
+        "workload_store_event": {
+          "data": "2222222222222222",
+          "epoch": 0,
+          "event": 309263,
+          "offset": 35975168,
+          "operation": "store-unit",
+          "version": 4609
+        },
+        "writebacks": [
+          {
+            "epoch": 0,
+            "event": 309265,
+            "offset": 35975168,
+            "operation": "writeback",
+            "owner": 0,
+            "request": 1,
+            "size": 64
+          }
+        ],
+        "recovery_counts": {
+          "restart": 1,
+          "fence": 10,
+          "read": 168963
+        },
+        "recovery_writes": 0,
+        "recovery_mount": "ro,noload,dax=always",
+        "durable_sha256": "f362baf4e15bfbd4370227d3f6bef867da1b749927631f00cd8dc87515ca48bb"
+      }
+    }
+  },
+  "passed": true
+}

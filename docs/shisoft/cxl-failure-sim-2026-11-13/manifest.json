@@ -1,0 +1,50 @@
+[
+  {
+    "file": "fsdax-crashes.json",
+    "sha256": "ed38e4fa33e230b1bce586bac126ebf336bc4ca98dac3796c0d4a38edbaa0994"
+  },
+  {
+    "file": "guest-pre-trg5-manifest.json",
+    "sha256": "35d4fd99e29912a77c35e426f1b1f9a59c1840ba36d57c9260041a6b12e8e20d"
+  },
+  {
+    "file": "guest-trg5-manifest.json",
+    "sha256": "95e8cb264eb819e54e4ec58d41526793ea9fb6e9dd077202ee147946a806ad1c"
+  },
+  {
+    "file": "native-final-service-counts.json",
+    "sha256": "5a1a1e2a1fec69c826452b298c66f7c8cf1ed2f66d9a65c79f3f0e59e6adb805"
+  },
+  {
+    "file": "native-final-service.json",
+    "sha256": "08997a0ac3ac9a84a63be21ed29ac8fb82ab994aa9c15a35a7cd31022f0c5d21"
+  },
+  {
+    "file": "python-tests.txt",
+    "sha256": "18cd308cb17637df1cc6c7302ca31f06436e57cdc31fa45347de1513360ede9e"
+  },
+  {
+    "file": "qemu-crashes.json",
+    "sha256": "379ac84d27cbdf5bb642366e5471636286409aa0b239469366e2febdc118d861"
+  },
+  {
+    "file": "qemu-qualification.json",
+    "sha256": "e091b6b05794cc9b40cfd5d36db67fa7142dbc4cad3f34c1d7462f5f0683b224"
+  },
+  {
+    "file": "rust-validation.json",
+    "sha256": "309b298fa601c7fb1f7826ae9da78420b5bf5446892b7818f199a85f1e9851f5"
+  },
+  {
+    "file": "summary.json",
+    "sha256": "e88875432d3b107701396b2e4cf7c6ca0e5c41059df37860c8080f157507b76b"
+  },
+  {
+    "file": "wasm-cold-recovery-pre-trg5.json",
+    "sha256": "543144f18ae264ec9e422507f4ab041c460f521998db3d452995dfd9fae928ce"
+  },
+  {
+    "file": "wasm-cold-recovery-trg5.json",
+    "sha256": "ec8871e0dbe4200615840f7d356b46c869dab5976f9b403c974d4223df59620f"
+  }
+]

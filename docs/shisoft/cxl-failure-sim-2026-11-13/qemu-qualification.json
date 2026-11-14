@@ -1,0 +1,74 @@
+[
+  {
+    "case": "smp",
+    "passed": true,
+    "artifact": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-yih63xps",
+    "expected_reason": "CXL_PERSIST_STRICT=1 requires single-vCPU TCG, one Type3 device, explicit TCP, fixed capacity, no GFAM",
+    "observed_reason": "qemu-system-x86_64: -device cxl-type3,bus=root_port13,persistent-memdev=pmem,lsa=lsa,id=cxl-pmem0,sn=1: CXL_PERSIST_STRICT=1 requires single-vCPU TCG, one Type3 device, explicit TCP, fixed capacity, no GFAM",
+    "returncode": 1,
+    "log": "smp.log"
+  },
+  {
+    "case": "kvm",
+    "passed": true,
+    "artifact": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-obhdvkk8",
+    "expected_reason": "invalid accelerator kvm",
+    "observed_reason": "qemu-system-x86_64: -accel kvm: invalid accelerator kvm",
+    "returncode": 1,
+    "log": "kvm.log"
+  },
+  {
+    "case": "shm",
+    "passed": true,
+    "artifact": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-gd5w140p",
+    "expected_reason": "CXL_PERSIST_STRICT=1 requires single-vCPU TCG, one Type3 device, explicit TCP, fixed capacity, no GFAM",
+    "observed_reason": "qemu-system-x86_64: -device cxl-type3,bus=root_port13,persistent-memdev=pmem,lsa=lsa,id=cxl-pmem0,sn=1: CXL_PERSIST_STRICT=1 requires single-vCPU TCG, one Type3 device, explicit TCP, fixed capacity, no GFAM",
+    "returncode": 1,
+    "log": "shm.log"
+  },
+  {
+    "case": "read-disconnect",
+    "passed": true,
+    "artifact": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-ppl865x0",
+    "expected_reason": "RPC failed closed op=0 dpa=0x0 transport=-1 status=0",
+    "observed_reason": "qemu-system-x86_64: CXL persistence: RPC failed closed op=0 dpa=0x0 transport=-1 status=0",
+    "returncode": 1,
+    "log": "read-disconnect.log"
+  },
+  {
+    "case": "write-disconnect",
+    "passed": true,
+    "artifact": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-r511rwjj",
+    "expected_reason": "RPC failed closed op=1 dpa=0x0 transport=-1 status=0",
+    "observed_reason": "qemu-system-x86_64: CXL persistence: RPC failed closed op=1 dpa=0x0 transport=-1 status=0",
+    "returncode": 1,
+    "log": "write-disconnect.log"
+  },
+  {
+    "case": "read-error",
+    "passed": true,
+    "artifact": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-z57h_hy5",
+    "expected_reason": "RPC failed closed op=0 dpa=0x0 transport=0 status=1",
+    "observed_reason": "qemu-system-x86_64: CXL persistence: RPC failed closed op=0 dpa=0x0 transport=0 status=1",
+    "returncode": 1,
+    "log": "read-error.log"
+  },
+  {
+    "case": "write-error",
+    "passed": true,
+    "artifact": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-cu47nit_",
+    "expected_reason": "RPC failed closed op=1 dpa=0x0 transport=0 status=1",
+    "observed_reason": "qemu-system-x86_64: CXL persistence: RPC failed closed op=1 dpa=0x0 transport=0 status=1",
+    "returncode": 1,
+    "log": "write-error.log"
+  },
+  {
+    "case": "writeback-error",
+    "passed": true,
+    "artifact": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-2klbhfo0",
+    "expected_reason": "RPC failed closed op=14 dpa=0x0 transport=0 status=1",
+    "observed_reason": "qemu-system-x86_64: CXL persistence: RPC failed closed op=14 dpa=0x0 transport=0 status=1",
+    "returncode": 1,
+    "log": "writeback-error.log"
+  }
+]

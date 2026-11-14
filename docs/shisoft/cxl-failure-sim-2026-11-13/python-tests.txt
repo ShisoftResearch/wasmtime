@@ -1,0 +1,29 @@
+test_native_wire_writeback_fence_cas_error_and_stale_connection (test_sim.NativeProtocolTests.test_native_wire_writeback_fence_cas_error_and_stale_connection) ... ok
+test_before_and_lost_ack_fence_errors (test_sim.PersistenceTests.test_before_and_lost_ack_fence_errors) ... ok
+test_cas_is_linearizable (test_sim.PersistenceTests.test_cas_is_linearizable) ... ok
+test_cas_lost_ack_is_not_rollback (test_sim.PersistenceTests.test_cas_lost_ack_is_not_rollback) ... ok
+test_cold_reopen_discards_pending_snapshots (test_sim.PersistenceTests.test_cold_reopen_discards_pending_snapshots) ... ok
+test_during_fence_error_allows_partial_completion (test_sim.PersistenceTests.test_during_fence_error_allows_partial_completion) ... ok
+test_equal_bytes_advance_stamp_to_block_aba_resurrection (test_sim.PersistenceTests.test_equal_bytes_advance_stamp_to_block_aba_resurrection) ... ok
+test_errors_bounds_capacity_and_word_selection (test_sim.PersistenceTests.test_errors_bounds_capacity_and_word_selection) ... ok
+test_every_subset_of_eight_word_line (test_sim.PersistenceTests.test_every_subset_of_eight_word_line) ... ok
+test_eviction_can_persist_unflushed_data (test_sim.PersistenceTests.test_eviction_can_persist_unflushed_data) ... ok
+test_failed_constructor_releases_image_and_trace_resources (test_sim.PersistenceTests.test_failed_constructor_releases_image_and_trace_resources) ... ok
+test_fault_powercut_invalidates_epoch_and_requests (test_sim.PersistenceTests.test_fault_powercut_invalidates_epoch_and_requests) ... ok
+test_fence_does_not_writeback_dirty_memory (test_sim.PersistenceTests.test_fence_does_not_writeback_dirty_memory) ... ok
+test_fence_ownership_and_supersession (test_sim.PersistenceTests.test_fence_ownership_and_supersession) ... ok
+test_old_snapshot_never_resurrects_after_newer_persistence (test_sim.PersistenceTests.test_old_snapshot_never_resurrects_after_newer_persistence) ... ok
+test_partial_line_preserves_whole_words (test_sim.PersistenceTests.test_partial_line_preserves_whole_words) ... ok
+test_repeated_failure_during_recovery_keeps_durable_data (test_sim.PersistenceTests.test_repeated_failure_during_recovery_keeps_durable_data) ... ok
+test_reproducible_random_schedule (test_sim.PersistenceTests.test_reproducible_random_schedule) ... ok
+test_shadow_io_error_cannot_be_cleared_by_restart (test_sim.PersistenceTests.test_shadow_io_error_cannot_be_cleared_by_restart) ... ok
+test_shadow_requires_exclusive_backing_ownership_even_via_alias (test_sim.PersistenceTests.test_shadow_requires_exclusive_backing_ownership_even_via_alias) ... ok
+test_snapshots_keep_flush_then_overwrite_cut (test_sim.PersistenceTests.test_snapshots_keep_flush_then_overwrite_cut) ... ok
+test_transaction_protocol_seeded_crashes_and_lost_ack (test_sim.PersistenceTests.test_transaction_protocol_seeded_crashes_and_lost_ack) ... ok
+test_unflushed_write_lost_but_fenced_write_survives (test_sim.PersistenceTests.test_unflushed_write_lost_but_fenced_write_survives) ... ok
+test_unreachable_fault_cut_is_not_silently_reported_successful (test_sim.PersistenceTests.test_unreachable_fault_cut_is_not_silently_reported_successful) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 0.540s
+
+OK

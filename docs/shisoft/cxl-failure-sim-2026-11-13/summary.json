@@ -1,0 +1,33 @@
+{
+  "runtime_commit": "15aac94081",
+  "branch": "research/cxl-failure-sim-2026-11-13",
+  "tests": {
+    "offset_unit": {
+      "passed": 2584,
+      "failed": 0,
+      "ignored": 21
+    },
+    "table_cxl": {
+      "passed": 3,
+      "failed": 0,
+      "ignored": 1
+    },
+    "python": {
+      "passed": 24,
+      "failed": 0
+    },
+    "tla": {
+      "safety": 5,
+      "expected_negative_controls": 14,
+      "reachability_witnesses": 8
+    },
+    "native_crash_reboots": 7,
+    "native_fail_closed_checks": 8,
+    "native_fsdax_cuts": 2,
+    "native_trg5_wasm": {
+      "acknowledged": 42,
+      "cold_recovered": 42
+    }
+  },
+  "scope": "one-vCPU functional CXL persistence simulator; DAX storage; no calibrated timing claim"
+}

@@ -1,0 +1,250 @@
+{
+  "frozen_at": "2026-11-14T03:53:07.325273+00:00",
+  "checkpoint": "pre-TRG5 metadata publication fix; TRG4 fixture/baseline",
+  "source_identity": {
+    "base_commit": "3bd0c7033e7c1c1fcad68fa126c05479b782b58c",
+    "exact_dirty_rust_source_snapshot_recorded": false,
+    "limitation": "base commit is not the exact uncommitted Rust source; frozen ELF and initrd identify the executed artifacts",
+    "worker_confirmation": "Rust worker confirmed TRG5 edits began after this fixture packaging"
+  },
+  "rust_profile": {
+    "command": "CARGO_TARGET_DIR=/home/shisoft/Dropbox/Code/Research/wasmtime/target cargo test -p wasmtime --lib --features transaction,transaction-address-offset cxl_native_guest_fixture -- --ignored --nocapture",
+    "backend": "checked FileBacked production storage on Linux ext4 fsdax",
+    "not_qualified": [
+      "Rust native CLWB backend",
+      "subsequent TRG5 metadata fix",
+      "initial provisioning persistence",
+      "GC cut",
+      "torn commit schedule"
+    ],
+    "binary_build_id": "aa921db88b4962cc8f3b703138879467753aec60",
+    "seed_log_blocks": 256
+  },
+  "execution_profile": {
+    "qemu_fork_pin": "d986b2f591c00cbf4e676863ba8199523ceda3f0",
+    "vcpus": 1,
+    "acceleration": "tcg,thread=single",
+    "kernel": "7.0.0-43-generic",
+    "namespace": "fsdax,map=mem",
+    "service_capacity": 536870912,
+    "env": {
+      "CXL_PERSIST_STRICT": "1",
+      "CXL_TRANSPORT_MODE": "tcp",
+      "CXL_MEMSIM_HOST": "127.0.0.1",
+      "CXL_MEMSIM_PORT": "36969"
+    },
+    "transport": "TCP native op0 read, op1 store, op14 writeback, op5 fence",
+    "qemu_firmware_path": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/qemu-cxl-type2-d986b2f591c00cbf4e676863ba8199523ceda3f0/pc-bios"
+  },
+  "artifacts": {
+    "fixture": {
+      "sha256": "0b3a6bbca5a0fd9c1f73a147d5f4761b8223d3b3037fe76ffaf3e705ae087b96",
+      "bytes": 116263528,
+      "original": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/root/fixture",
+      "frozen": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-pre-trg5/fixture"
+    },
+    "initramfs.cpio.gz": {
+      "sha256": "6e1536a466d591f40f81d1d5f2d228759f0cd76a9d17b41ddb7500964316f0fe",
+      "bytes": 52077815,
+      "original": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/initramfs.cpio.gz",
+      "frozen": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-pre-trg5/initramfs.cpio.gz"
+    },
+    "vmlinuz": {
+      "sha256": "0d449df05d7862a78de4923fc08e9f8502492bdde93cd4e5e8d19937076c271a",
+      "bytes": 17347072,
+      "original": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/root/boot/vmlinuz-7.0.0-43-generic",
+      "frozen": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-pre-trg5/vmlinuz"
+    },
+    "qemu-system-x86_64": {
+      "sha256": "20879fa71f6f6703741b91e10f2064171c3f0ac8b698957bc6ee5dd3fbe87d7a",
+      "bytes": 83764376,
+      "original": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/build/qemu-system-x86_64",
+      "frozen": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/frozen-pre-trg5/qemu-system-x86_64"
+    }
+  },
+  "positive_evidence": {
+    "raw_fsdax": {
+      "directory": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-cuts-d3nndx8k",
+      "report_sha256": "10b4353ad931869aadaceccfcf950154e3cba047e0179aa719a4daacab608891",
+      "report": {
+        "scope": "strict-native fsdax, independent durable shadow, stock-imported baseline",
+        "baseline": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/run-kg892ofj",
+        "cases": {
+          "dirty": {
+            "passed": true,
+            "value": [
+              "RECOVER_VALUE=0x1111111111111111"
+            ],
+            "service_evidence": {
+              "counts": {
+                "open": 1,
+                "fence": 22,
+                "read": 468998,
+                "store-unit": 4609,
+                "store": 4609,
+                "powercut": 1,
+                "restart": 1
+              },
+              "writeback_count": 0,
+              "fence_count": 22,
+              "persisted_eight_byte_units": 0,
+              "durable_word_offset": 35975168,
+              "durable_word": "0x1111111111111111",
+              "expected": "0x1111111111111111",
+              "workload_store_event": {
+                "data": "2222222222222222",
+                "epoch": 0,
+                "event": 309263,
+                "offset": 35975168,
+                "operation": "store-unit",
+                "version": 4609
+              },
+              "writebacks": [],
+              "recovery_counts": {
+                "restart": 1,
+                "fence": 10,
+                "read": 168963
+              },
+              "recovery_writes": 0,
+              "recovery_mount": "ro,noload,dax=always",
+              "durable_sha256": "5eaf4db6776bf214f315de923608abd3f5c525e059d4cb004c6ae90fc73870ce"
+            }
+          },
+          "fenced": {
+            "passed": true,
+            "value": [
+              "RECOVER_VALUE=0x2222222222222222"
+            ],
+            "service_evidence": {
+              "counts": {
+                "open": 1,
+                "fence": 23,
+                "read": 468998,
+                "store-unit": 4609,
+                "store": 4609,
+                "writeback": 1,
+                "persist-unit": 8,
+                "powercut": 1,
+                "restart": 1
+              },
+              "writeback_count": 1,
+              "fence_count": 23,
+              "persisted_eight_byte_units": 8,
+              "durable_word_offset": 35975168,
+              "durable_word": "0x2222222222222222",
+              "expected": "0x2222222222222222",
+              "workload_store_event": {
+                "data": "2222222222222222",
+                "epoch": 0,
+                "event": 309263,
+                "offset": 35975168,
+                "operation": "store-unit",
+                "version": 4609
+              },
+              "writebacks": [
+                {
+                  "epoch": 0,
+                  "event": 309265,
+                  "offset": 35975168,
+                  "operation": "writeback",
+                  "owner": 0,
+                  "request": 1,
+                  "size": 64
+                }
+              ],
+              "recovery_counts": {
+                "restart": 1,
+                "fence": 10,
+                "read": 168963
+              },
+              "recovery_writes": 0,
+              "recovery_mount": "ro,noload,dax=always",
+              "durable_sha256": "f362baf4e15bfbd4370227d3f6bef867da1b749927631f00cd8dc87515ca48bb"
+            }
+          }
+        },
+        "passed": true
+      }
+    },
+    "production_filebacked": {
+      "directory": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-cuts-vyi9u6zb",
+      "report_sha256": "728760300112807fa2d78ebb60cc2d29efe62019aa72e1b0940e22aa6a00e8ab",
+      "report": {
+        "scope": "actual Wasmtime production file-backed store on strict CXL fsdax; imported filesystem baseline",
+        "baseline": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-bootstrap-bdbo3hgv/seed",
+        "application_seed_stock_imported": true,
+        "recovery_mount": "rw,dax=always; journal/log repair permitted",
+        "actions": {
+          "update": {
+            "ack": 42,
+            "cold_recovered": 42,
+            "passed": true,
+            "before_cut_counters": {
+              "open": 1,
+              "fence": 88,
+              "read": 2100591,
+              "store-unit": 1063547,
+              "store": 1063547,
+              "writeback": 360448,
+              "persist-unit": 2883584
+            },
+            "durable_sha256_after_cut": "e752e63ab6679b46f28e94d7ca92a33a92638d600baf029fb7906d3e87c084d9"
+          }
+        },
+        "passed": true
+      }
+    }
+  },
+  "baseline": {
+    "filesystem": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/run-kg892ofj",
+    "application": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-bootstrap-bdbo3hgv/seed",
+    "qualification": "clean stock guest filesystem and seed41 imported as preexisting durable baseline; strict update ACK42/cold-read42 qualified"
+  },
+  "excluded_attempts": {
+    "native-cuts-rzu5nw0n": "map=dev metadata RPC flood; explicitly stopped before proof",
+    "native-cuts-8d3cjc_b": "ENOSPC interrupted recovery",
+    "fixture-cuts-v2vmwnol": "native initial provisioning stopped before seed ACK due volume",
+    "fixture-cuts-36eg_f2x": "overstrict preflight wrongly required absent optional memory file; no runtime persistence result",
+    "cuts-44uu4yxu": "stock-only controller test, not persistence proof"
+  },
+  "guest_source_sha256": {
+    "native_cycle.py": "88e0bcb18559f5598cfd790c23c4071e9519e15679307dd49a8d93ab186d4787",
+    "word.c": "3526ffb1419b11fcb6c1d1adc5fbd53de8efcbac6246024d80e4e76d9dfea2ad",
+    "probe.c": "67a8a90cdcc2877fe03fa60182b0ba665fd35c4240ddc0bea734e81e68551849",
+    "fixture_cycle.py": "091ee4308235f2946321d7da8a02077c45316d8b397139efd0332ce84222a571",
+    "controller.py": "b125e619186a7cfcb8b4945b70742aa2446a9ba5b0e593d995f5edbfb90eabea",
+    "qmp.py": "aa21b0aba99b35fc80f26a40a34934202a6afd2d63d0db4872a043549a3deb03",
+    "freeze.py": "517474da9866cf1792ce0897d24f4c84b48c95af960f9a41ed5ceb92d0c1ad5e",
+    "evidence.py": "64a52fffb4435f20ec3ab3ede1028a796f79fc1361d6f98496b10073eae5b494",
+    "init": "778963069e6a0fff3492eb91d7fa1ae56fc2c90c8226e42db342132010852458",
+    "setup.py": "0116fd0dc8a0d8ad97e420ace8e830a89db42174bcd0669444f3a7eef3361c45",
+    "README.md": "947942cda29435134c1a276b43dd39374092d2b8b9c6e4faade62c172eec1d29"
+  },
+  "baseline_image_sha256": {
+    "filesystem": {
+      "pmem": "5eaf4db6776bf214f315de923608abd3f5c525e059d4cb004c6ae90fc73870ce",
+      "lsa": "0816f7c36aa5c80ffec444fa49ba35d7e49214aeb0ddfacaf4245f73ebc405f6"
+    },
+    "application": {
+      "pmem": "3faf684165ef06408bf1f2150ecf7a4a7f190e7273d32be92c2690297b5629ce",
+      "lsa": "0816f7c36aa5c80ffec444fa49ba35d7e49214aeb0ddfacaf4245f73ebc405f6"
+    }
+  },
+  "proof_file_sha256": {
+    "native-cuts-d3nndx8k/report.json": "10b4353ad931869aadaceccfcf950154e3cba047e0179aa719a4daacab608891",
+    "native-cuts-d3nndx8k/fenced/recover/launch.json": "b6d4add7938f628c518aaf7d2d996c7d48129be550e2a457053ffb500de678c6",
+    "native-cuts-d3nndx8k/fenced/recover/serial.log": "a4eef432d8762d2d0caef7f9e76bb0e611f7e021d32323137286defca3118018",
+    "native-cuts-d3nndx8k/fenced/fenced/launch.json": "c8e84e0cd06a1589c09f5677cebad7b7ed6d512c112fae1837c44090e40b30c5",
+    "native-cuts-d3nndx8k/fenced/fenced/serial.log": "b7ff83a5bc02359da301f173629fece9482fee915c63e040af28217ee4838acd",
+    "native-cuts-d3nndx8k/dirty/dirty/launch.json": "f294a75ff1c0c9bfc3e14f101b2245db2af8dda48293e99f6f4e62a35fa36ce7",
+    "native-cuts-d3nndx8k/dirty/dirty/serial.log": "c632c76d1de508bf3c5d159a1d20fdbe13aef5ba47146dd95486c340aea40961",
+    "native-cuts-d3nndx8k/dirty/recover/launch.json": "e09e88bc662872ce7c264f2d4d599a3a222d7e5031a71b6afdf7fc223e7f1a6f",
+    "native-cuts-d3nndx8k/dirty/recover/serial.log": "e5e6d31f3219aef61283765393f2d2cc4ec34e77a711c48856ec5d39fd41d06a",
+    "fixture-cuts-vyi9u6zb/report.json": "728760300112807fa2d78ebb60cc2d29efe62019aa72e1b0940e22aa6a00e8ab",
+    "fixture-cuts-vyi9u6zb/update-before-cut.json": "3c13fd2b1736d67b2205eb9caccd4f16480f3f2567a8f649ff0901fb4a24af89",
+    "fixture-cuts-vyi9u6zb/update-recover/launch.json": "6cf41ff49da76c4719e2f836fb43ac8bc3dfe5404e5d185df1b9eb9fc5b4e8f5",
+    "fixture-cuts-vyi9u6zb/update-recover/serial.log": "370df8b41fa45750b1b2fb22ed42e7a517ccdfa95a88f3d14d6e68f106d148ac",
+    "fixture-cuts-vyi9u6zb/update/launch.json": "9848f7d6450dd1cef0b6beb304ab5007c84deac44c20c80529ae2f8498d2f48d",
+    "fixture-cuts-vyi9u6zb/update/serial.log": "f31eb909c2a54a48aef8b1a75ff10a6590873297fd2d5a5900a24ba6b905d3f8"
+  }
+}
