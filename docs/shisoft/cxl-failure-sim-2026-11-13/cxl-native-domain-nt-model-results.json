@@ -1,0 +1,305 @@
+{
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "model_sha256": "82d478265a572e39636c42e8450a9a1b0e3c5d6859dbbd83ebd80d6c9d6777ee",
+  "results": [
+    {
+      "case": "safe",
+      "expected": null,
+      "exit": 0,
+      "passed": true,
+      "seconds": 0.64,
+      "states": [
+        "10171",
+        "8126",
+        "0"
+      ],
+      "config_sha256": "72bf9b5b7b88697cacf981b461679705ddfc9c5e5090617c76f9e77439c11da5"
+    },
+    {
+      "case": "safe-unavailable-health",
+      "expected": null,
+      "exit": 0,
+      "passed": true,
+      "seconds": 0.61,
+      "states": [
+        "4399",
+        "2736",
+        "0"
+      ],
+      "config_sha256": "bb0d62eacbd8ec31682b0a8077c125d2303df3ebe858b236638e38a33256e65e"
+    },
+    {
+      "case": "safe-unqualified",
+      "expected": null,
+      "exit": 0,
+      "passed": true,
+      "seconds": 0.62,
+      "states": [
+        "5659",
+        "3996",
+        "0"
+      ],
+      "config_sha256": "8f393d563500da82bdab2ddeb5d68f6a9056265e5d3a53856773ce1b8edc242a"
+    },
+    {
+      "case": "bad-data-fence",
+      "expected": "ProtectedOrder",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.57,
+      "states": [
+        "129",
+        "100",
+        "62"
+      ],
+      "config_sha256": "08b8d28257297175ed5b451f908af3bb84f1349144219f494ec8f881cbceaad5"
+    },
+    {
+      "case": "bad-fence-ack",
+      "expected": "FenceSound",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.58,
+      "states": [
+        "248",
+        "192",
+        "103"
+      ],
+      "config_sha256": "ef0ed5a8a85f6da5be6dd05a01c46fb306106ac86b8cf9ed56824b8c7d144883"
+    },
+    {
+      "case": "bad-gpf-complete",
+      "expected": "CleanGPFPreserves",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.57,
+      "states": [
+        "107",
+        "80",
+        "50"
+      ],
+      "config_sha256": "118fdc0e739de9f7b2839257ab8a5c55a9e3efeadedeee26db5c8df31250c6b1"
+    },
+    {
+      "case": "bad-shutdown-clean",
+      "expected": "CleanGPFPreserves",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.57,
+      "states": [
+        "103",
+        "80",
+        "50"
+      ],
+      "config_sha256": "4cfefe3fd9e6402ed0cd3cba4dbd6e4477f292e5cc0c3e948f3c5c2af1b221b6"
+    },
+    {
+      "case": "bad-ignore-dsc",
+      "expected": "AdmissionHealth",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.56,
+      "states": [
+        "161",
+        "126",
+        "69"
+      ],
+      "config_sha256": "a4ba9e6792eab0ce7074121b69fec2fadea16b0e1f172eb2125879dca45da063"
+    },
+    {
+      "case": "bad-missing-health",
+      "expected": "AdmissionHealth",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.56,
+      "states": [
+        "65",
+        "54",
+        "34"
+      ],
+      "config_sha256": "80dc9f50c80b31294eeb7ca2754d9bee806e4d8e170ef131a2c39e2b1c74fa58"
+    },
+    {
+      "case": "bad-rebaseline",
+      "expected": "AdmissionHealth",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.58,
+      "states": [
+        "161",
+        "126",
+        "69"
+      ],
+      "config_sha256": "94e5a5d45da161721d07425b6109915648fdbf97d44c1296a392b184b2da2c46"
+    },
+    {
+      "case": "bad-sysfs-only",
+      "expected": "AdmissionHealth",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.56,
+      "states": [
+        "74",
+        "63",
+        "43"
+      ],
+      "config_sha256": "220c1ede5e615fb7c6675ce75c11b2949339ca8ae48bc093d9d08793c538710e"
+    },
+    {
+      "case": "witness-buffered-ack",
+      "expected": "NoBufferedAck",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.57,
+      "states": [
+        "493",
+        "367",
+        "173"
+      ],
+      "config_sha256": "63449100bfe60749d18ec98d11ae2ba4fd309a191a5acad4fa8f8d450a8d6e8d"
+    },
+    {
+      "case": "witness-power",
+      "expected": "NoGoodPower",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.62,
+      "states": [
+        "4640",
+        "3135",
+        "784"
+      ],
+      "config_sha256": "4f64614029330bde5670916c6e850e5b8684844149f8f0a4854a3dcb9ff55d13"
+    },
+    {
+      "case": "witness-shutdown",
+      "expected": "NoGoodShutdown",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.61,
+      "states": [
+        "4637",
+        "3132",
+        "783"
+      ],
+      "config_sha256": "45ec45b0d8e65df06e2556a47b3ada6d009aa85cb1fc1832eefdb8437255081d"
+    },
+    {
+      "case": "witness-failed-reject",
+      "expected": "NoFailedReject",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.59,
+      "states": [
+        "3524",
+        "2379",
+        "707"
+      ],
+      "config_sha256": "699f8a07b317884157f196556c850202f707bdf04e08e5b8f5f08bdecd7b393a"
+    },
+    {
+      "case": "witness-missing-reject",
+      "expected": "NoMissingReject",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.57,
+      "states": [
+        "156",
+        "121",
+        "66"
+      ],
+      "config_sha256": "9addb3e02e2dada621733b3656ea55a6ff9edf93c5defb9c539b324632a83101"
+    },
+    {
+      "case": "witness-cache-loss",
+      "expected": "NoCacheLoss",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.56,
+      "states": [
+        "103",
+        "83",
+        "51"
+      ],
+      "config_sha256": "20ad51917c8642ffc9e7f40cb0f0c0bc6cfade3c9ee75968d6f41c3526266a7c"
+    },
+    {
+      "case": "witness-repeat",
+      "expected": "NoRepeat",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.65,
+      "states": [
+        "7346",
+        "5461",
+        "730"
+      ],
+      "config_sha256": "05c1a1664b8091de0c52b3a67cff68f55d9f3182d2913978cba451098498ed89"
+    },
+    {
+      "case": "bad-nt-fence",
+      "expected": "FenceSound",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.58,
+      "states": [
+        "248",
+        "192",
+        "103"
+      ],
+      "config_sha256": "14164e281bdb1450f22ffd6bcef047876a6b61048d74b1c28dedf5a68542409a"
+    },
+    {
+      "case": "witness-nt-buffered-ack",
+      "expected": "NoNTBufferedAck",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.58,
+      "states": [
+        "493",
+        "367",
+        "173"
+      ],
+      "config_sha256": "732d4188b830965510c73c65fb94ab86a4b530a90529ea7c64166edb06e5b53b"
+    },
+    {
+      "case": "witness-nt-recovery",
+      "expected": "NoNTRecovery",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.63,
+      "states": [
+        "4640",
+        "3135",
+        "784"
+      ],
+      "config_sha256": "13b3f09096914ecca34cc7c32b4ee06ab32c8e8db0e86df5d83a911808019ff9"
+    },
+    {
+      "case": "witness-nt-pending-loss",
+      "expected": "NoNTPendingLoss",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.55,
+      "states": [
+        "123",
+        "98",
+        "58"
+      ],
+      "config_sha256": "09b02ee1798adccadfae43c433eacb8f44344cd346b6f5c3eea50a34e9232a98"
+    },
+    {
+      "case": "witness-nt-leaves-cached",
+      "expected": "NoNTFenceLeavesCached",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.57,
+      "states": [
+        "642",
+        "482",
+        "215"
+      ],
+      "config_sha256": "fc3d0d0ce8514d3c358cfd6c8c1a104bdbc2932da568e1a58a671fe3ca3ade5b"
+    }
+  ]
+}

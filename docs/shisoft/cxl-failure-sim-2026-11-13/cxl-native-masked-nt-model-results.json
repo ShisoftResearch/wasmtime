@@ -1,0 +1,97 @@
+{
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "model_sha256": "1a001355fcdd005dfbe13cb9653b9b849953036db31c6538766f5a676604d713",
+  "results": [
+    {
+      "case": "safe",
+      "expected": null,
+      "exit": 0,
+      "passed": true,
+      "seconds": 0.57,
+      "states": [
+        "49",
+        "43",
+        "0"
+      ],
+      "config_sha256": "aa1be411c849c3ec2413fe36e92644e7b80c9a05f7dc578b28f1815d241592ba"
+    },
+    {
+      "case": "bad-word-counter",
+      "expected": "FenceComplete",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.58,
+      "states": [
+        "37",
+        "31",
+        "7"
+      ],
+      "config_sha256": "88eaefe53eb9d02cf09b7e04868ab9ec4b990d4dbe8ecea83369ec927a0e38fe"
+    },
+    {
+      "case": "bad-unmasked-nt",
+      "expected": "NoUnrequestedPromotion",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.55,
+      "states": [
+        "14",
+        "13",
+        "5"
+      ],
+      "config_sha256": "95ce1158dccfc6d5351bd0b58b48b0caae33615de5dcbdd40aa75d04547a194d"
+    },
+    {
+      "case": "bad-stale-wb",
+      "expected": "NoResurrection",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.55,
+      "states": [
+        "24",
+        "20",
+        "7"
+      ],
+      "config_sha256": "1126e1c433a2637a7a8de8296da8efe58d2edc25a1e1f8c404b524dcdafe3d23"
+    },
+    {
+      "case": "witness-reverse",
+      "expected": "NoReverseWitness",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.57,
+      "states": [
+        "37",
+        "31",
+        "7"
+      ],
+      "config_sha256": "9cc0df3a123816943900a0cb921911ab3a63c72686d6e9020b64049e593a62c9"
+    },
+    {
+      "case": "witness-stale-wb",
+      "expected": "NoStaleWBWitness",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.56,
+      "states": [
+        "48",
+        "42",
+        "5"
+      ],
+      "config_sha256": "75253987149adb5c0510b171c4d596b86f954b3e090cee09e6bb98d8f61943ac"
+    },
+    {
+      "case": "witness-cached-neighbor",
+      "expected": "NoNeighborWitness",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.56,
+      "states": [
+        "25",
+        "21",
+        "7"
+      ],
+      "config_sha256": "6dd05e92907baf014f97c73eb890b152d5dada98d371ef73ad73c36fe2643b1e"
+    }
+  ]
+}
