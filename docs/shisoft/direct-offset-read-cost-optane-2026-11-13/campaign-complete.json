@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "finished": 1794621146.7506618,
+  "data_base": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/offset-read-cost-i8s6et5f",
+  "count": 723,
+  "main_qualified_cases": 723,
+  "main_smoke_cases": 105,
+  "pilot_cases": 2,
+  "snapshot_cases": 182,
+  "metadata_sha256": "11a4c81979baba8dc35663cfef172d883e9161bcc548be6f81f4b39c8a908be7"
+}

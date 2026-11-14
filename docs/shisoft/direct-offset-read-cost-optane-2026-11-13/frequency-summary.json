@@ -1,0 +1,953 @@
+{
+  "schema": "frequency-optane-summary-v1",
+  "ok": true,
+  "observations": 48,
+  "groups": [
+    {
+      "variant": "offset-mvcc-bare",
+      "mode": "duration",
+      "perf_stat": false,
+      "timing_role": "uninstrumented",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 141.57915616918493,
+          "min": 141.42440040023237,
+          "max": 142.28991812246818,
+          "range": 0.8655177222358077
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 2004162821,
+          "min": 2001972133,
+          "max": 2014224208,
+          "range": 12252075
+        },
+        "gets": {
+          "n": 3,
+          "median": 14155776,
+          "min": 14155776,
+          "max": 14155776,
+          "range": 0
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 216,
+          "min": 216,
+          "max": 216,
+          "range": 0
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 3.148489495011745,
+          "min": 3.14710097599891,
+          "max": 3.1966158080031164,
+          "range": 0.049514832004206255
+        }
+      }
+    },
+    {
+      "variant": "offset-mvcc-bare",
+      "mode": "duration",
+      "perf_stat": true,
+      "timing_role": "perf-observed",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 142.13540197301793,
+          "min": 141.93244870503744,
+          "max": 142.58846600850424,
+          "range": 0.6560173034667969
+        },
+        "cycles_per_get": {
+          "n": 3,
+          "median": 512.4136347594084,
+          "min": 512.2792837354872,
+          "max": 512.8425238573992,
+          "range": 0.5632401219120311
+        },
+        "instructions_per_get": {
+          "n": 3,
+          "median": 1151.3321307853416,
+          "min": 1151.3305750952827,
+          "max": 1151.673397982562,
+          "range": 0.34282288727922605
+        },
+        "cycles_per_ref_cycle": {
+          "n": 3,
+          "median": 1.6418303172263975,
+          "min": 1.6380978471552563,
+          "max": 1.6435391935609192,
+          "range": 0.00544134640566285
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 2012036912,
+          "min": 2009163951,
+          "max": 2018450385,
+          "range": 9286434
+        },
+        "gets": {
+          "n": 3,
+          "median": 14155776,
+          "min": 14155776,
+          "max": 14155776,
+          "range": 0
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 216,
+          "min": 216,
+          "max": 216,
+          "range": 0
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 3.222431827976834,
+          "min": 3.2217717339808587,
+          "max": 3.2226661610184237,
+          "range": 0.0008944270375650376
+        }
+      }
+    },
+    {
+      "variant": "offset-mvcc-bare",
+      "mode": "fixed",
+      "perf_stat": false,
+      "timing_role": "uninstrumented",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 233.92091369628906,
+          "min": 232.4369010925293,
+          "max": 237.3013515472412,
+          "range": 4.864450454711914
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 245283856,
+          "min": 243727756,
+          "max": 248828502,
+          "range": 5100746
+        },
+        "gets": {
+          "n": 3,
+          "median": 1048576,
+          "min": 1048576,
+          "max": 1048576,
+          "range": 0
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 16,
+          "min": 16,
+          "max": 16,
+          "range": 0
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 1.2279389119939879,
+          "min": 1.2178032519877888,
+          "max": 1.230318451009225,
+          "range": 0.012515199021436274
+        }
+      }
+    },
+    {
+      "variant": "offset-mvcc-bare",
+      "mode": "fixed",
+      "perf_stat": true,
+      "timing_role": "perf-observed",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 233.23159790039062,
+          "min": 232.3495578765869,
+          "max": 234.15731239318848,
+          "range": 1.8077545166015625
+        },
+        "cycles_per_get": {
+          "n": 3,
+          "median": 511.55027294158936,
+          "min": 509.9692192077637,
+          "max": 513.9455118179321,
+          "range": 3.976292610168457
+        },
+        "instructions_per_get": {
+          "n": 3,
+          "median": 1151.706727027893,
+          "min": 1151.331286430359,
+          "max": 1151.7076873779297,
+          "range": 0.3764009475708008
+        },
+        "cycles_per_ref_cycle": {
+          "n": 3,
+          "median": 0.999941051624655,
+          "min": 0.9992468958964225,
+          "max": 0.9999689475951637,
+          "range": 0.0007220516987412884
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 244561056,
+          "min": 243636170,
+          "max": 245531738,
+          "range": 1895568
+        },
+        "gets": {
+          "n": 3,
+          "median": 1048576,
+          "min": 1048576,
+          "max": 1048576,
+          "range": 0
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 16,
+          "min": 16,
+          "max": 16,
+          "range": 0
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 1.4301072179805487,
+          "min": 1.4174931439920329,
+          "max": 1.449934135976946,
+          "range": 0.032440991984913126
+        }
+      }
+    },
+    {
+      "variant": "offset-single-bare",
+      "mode": "duration",
+      "perf_stat": false,
+      "timing_role": "uninstrumented",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 153.41562255859375,
+          "min": 153.2316993713379,
+          "max": 153.58542922973632,
+          "range": 0.35372985839842386
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 2010849248,
+          "min": 2008438530,
+          "max": 2013074938,
+          "range": 4636408
+        },
+        "gets": {
+          "n": 3,
+          "median": 13107200,
+          "min": 13107200,
+          "max": 13107200,
+          "range": 0
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 200,
+          "min": 200,
+          "max": 200,
+          "range": 0
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 3.152065525006037,
+          "min": 3.1395919529895764,
+          "max": 3.152533747983398,
+          "range": 0.012941794993821532
+        }
+      }
+    },
+    {
+      "variant": "offset-single-bare",
+      "mode": "duration",
+      "perf_stat": true,
+      "timing_role": "perf-observed",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 151.91708815331552,
+          "min": 150.23253938263537,
+          "max": 152.22316697064568,
+          "range": 1.9906275880103124
+        },
+        "cycles_per_get": {
+          "n": 3,
+          "median": 548.0890805861529,
+          "min": 545.4198897118662,
+          "max": 548.5482895047057,
+          "range": 3.1283997928395593
+        },
+        "instructions_per_get": {
+          "n": 3,
+          "median": 1205.4457930022595,
+          "min": 1205.0404645882402,
+          "max": 1205.4458232206457,
+          "range": 0.40535863240552317
+        },
+        "cycles_per_ref_cycle": {
+          "n": 3,
+          "median": 1.64332607343101,
+          "min": 1.641517062611983,
+          "max": 1.6533737687494454,
+          "range": 0.01185670613746237
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 2031031811,
+          "min": 2008510499,
+          "max": 2035123884,
+          "range": 26613385
+        },
+        "gets": {
+          "n": 3,
+          "median": 13369344,
+          "min": 13369344,
+          "max": 13369344,
+          "range": 0
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 204,
+          "min": 204,
+          "max": 204,
+          "range": 0
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 3.2170536469784565,
+          "min": 3.215705936017912,
+          "max": 3.2415545340045355,
+          "range": 0.025848597986623645
+        }
+      }
+    },
+    {
+      "variant": "offset-single-bare",
+      "mode": "fixed",
+      "perf_stat": false,
+      "timing_role": "uninstrumented",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 250.0001573562622,
+          "min": 249.55020141601562,
+          "max": 259.34051418304443,
+          "range": 9.790312767028809
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 262144165,
+          "min": 261672352,
+          "max": 271938239,
+          "range": 10265887
+        },
+        "gets": {
+          "n": 3,
+          "median": 1048576,
+          "min": 1048576,
+          "max": 1048576,
+          "range": 0
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 16,
+          "min": 16,
+          "max": 16,
+          "range": 0
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 1.2921558209927753,
+          "min": 1.27276093600085,
+          "max": 1.4421056279970799,
+          "range": 0.1693446919962298
+        }
+      }
+    },
+    {
+      "variant": "offset-single-bare",
+      "mode": "fixed",
+      "perf_stat": true,
+      "timing_role": "perf-observed",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 250.0956392288208,
+          "min": 248.86088848114014,
+          "max": 250.46440982818604,
+          "range": 1.6035213470458984
+        },
+        "cycles_per_get": {
+          "n": 3,
+          "median": 548.538348197937,
+          "min": 545.7503871917725,
+          "max": 549.442741394043,
+          "range": 3.692354202270508
+        },
+        "instructions_per_get": {
+          "n": 3,
+          "median": 1205.4472484588623,
+          "min": 1205.0405025482178,
+          "max": 1205.4477052688599,
+          "range": 0.40720272064208984
+        },
+        "cycles_per_ref_cycle": {
+          "n": 3,
+          "median": 0.9994057385679914,
+          "min": 0.999140540536237,
+          "max": 0.9994900858114757,
+          "range": 0.00034954527523867185
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 262244285,
+          "min": 260949555,
+          "max": 262630969,
+          "range": 1681414
+        },
+        "gets": {
+          "n": 3,
+          "median": 1048576,
+          "min": 1048576,
+          "max": 1048576,
+          "range": 0
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 16,
+          "min": 16,
+          "max": 16,
+          "range": 0
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 1.4565398169797845,
+          "min": 1.4481616530101746,
+          "max": 1.4657508930249605,
+          "range": 0.0175892400147859
+        }
+      }
+    },
+    {
+      "variant": "table-mvcc-bare",
+      "mode": "duration",
+      "perf_stat": false,
+      "timing_role": "uninstrumented",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 81.34827163371634,
+          "min": 80.8730703253495,
+          "max": 81.62612346892661,
+          "range": 0.7530531435771053
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 2011393060,
+          "min": 2004546364,
+          "max": 2014037064,
+          "range": 9490700
+        },
+        "gets": {
+          "n": 3,
+          "median": 24641536,
+          "min": 24641536,
+          "max": 24903680,
+          "range": 262144
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 376,
+          "min": 376,
+          "max": 380,
+          "range": 4
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 3.3118910470220726,
+          "min": 3.2931615870038513,
+          "max": 3.3622852039989084,
+          "range": 0.06912361699505709
+        }
+      }
+    },
+    {
+      "variant": "table-mvcc-bare",
+      "mode": "duration",
+      "perf_stat": true,
+      "timing_role": "perf-observed",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 82.45190470705751,
+          "min": 81.57289253397191,
+          "max": 89.28137229209723,
+          "range": 7.708479758125321
+        },
+        "cycles_per_get": {
+          "n": 3,
+          "median": 312.0174721748598,
+          "min": 305.9964268867006,
+          "max": 336.19414262993394,
+          "range": 30.197715743233346
+        },
+        "instructions_per_get": {
+          "n": 3,
+          "median": 892.6188980670686,
+          "min": 892.6188880756337,
+          "max": 892.6189308610074,
+          "range": 4.2785373693732254e-05
+        },
+        "cycles_per_ref_cycle": {
+          "n": 3,
+          "median": 1.7149359534495079,
+          "min": 1.7082198244103208,
+          "max": 1.723027134728832,
+          "range": 0.014807310318511124
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 2010127306,
+          "min": 2010081368,
+          "max": 2012793541,
+          "range": 2712173
+        },
+        "gets": {
+          "n": 3,
+          "median": 24379392,
+          "min": 22544384,
+          "max": 24641536,
+          "range": 2097152
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 372,
+          "min": 344,
+          "max": 376,
+          "range": 32
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 3.3858005040092394,
+          "min": 3.3729553269804455,
+          "max": 3.395383970986586,
+          "range": 0.02242864400614053
+        }
+      }
+    },
+    {
+      "variant": "table-mvcc-bare",
+      "mode": "fixed",
+      "perf_stat": false,
+      "timing_role": "uninstrumented",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 139.5448760986328,
+          "min": 139.53167629241943,
+          "max": 139.68571376800537,
+          "range": 0.1540374755859375
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 146323408,
+          "min": 146309567,
+          "max": 146471087,
+          "range": 161520
+        },
+        "gets": {
+          "n": 3,
+          "median": 1048576,
+          "min": 1048576,
+          "max": 1048576,
+          "range": 0
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 16,
+          "min": 16,
+          "max": 16,
+          "range": 0
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 1.4434058050101157,
+          "min": 1.4406524509831797,
+          "max": 1.450594549998641,
+          "range": 0.009942099015461281
+        }
+      }
+    },
+    {
+      "variant": "table-mvcc-bare",
+      "mode": "fixed",
+      "perf_stat": true,
+      "timing_role": "perf-observed",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 141.2015838623047,
+          "min": 139.75485801696777,
+          "max": 141.7942771911621,
+          "range": 2.039419174194336
+        },
+        "cycles_per_get": {
+          "n": 3,
+          "median": 309.45007705688477,
+          "min": 306.06458568573,
+          "max": 310.7257785797119,
+          "range": 4.661192893981934
+        },
+        "instructions_per_get": {
+          "n": 3,
+          "median": 892.623218536377,
+          "min": 892.6231889724731,
+          "max": 892.6232194900513,
+          "range": 3.0517578125e-05
+        },
+        "cycles_per_ref_cycle": {
+          "n": 3,
+          "median": 0.9986292196389218,
+          "min": 0.9982023665980886,
+          "max": 0.9987277194731881,
+          "range": 0.0005253528750994718
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 148060592,
+          "min": 146543590,
+          "max": 148682076,
+          "range": 2138486
+        },
+        "gets": {
+          "n": 3,
+          "median": 1048576,
+          "min": 1048576,
+          "max": 1048576,
+          "range": 0
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 16,
+          "min": 16,
+          "max": 16,
+          "range": 0
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 1.519690463988809,
+          "min": 1.4726098039827775,
+          "max": 1.5404527770006098,
+          "range": 0.06784297301783226
+        }
+      }
+    },
+    {
+      "variant": "table-single-bare",
+      "mode": "duration",
+      "perf_stat": false,
+      "timing_role": "uninstrumented",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 122.23554078359453,
+          "min": 121.92373154655336,
+          "max": 123.34238643030966,
+          "range": 1.4186548837563038
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 2013579205,
+          "min": 2004674926,
+          "max": 2018728757,
+          "range": 14053831
+        },
+        "gets": {
+          "n": 3,
+          "median": 16515072,
+          "min": 16252928,
+          "max": 16515072,
+          "range": 262144
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 252,
+          "min": 248,
+          "max": 252,
+          "range": 4
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 3.0721822380146477,
+          "min": 3.0605670640070457,
+          "max": 3.109569658001419,
+          "range": 0.049002593994373456
+        }
+      }
+    },
+    {
+      "variant": "table-single-bare",
+      "mode": "duration",
+      "perf_stat": true,
+      "timing_role": "perf-observed",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 123.325746228618,
+          "min": 121.75859342302594,
+          "max": 123.66580544748614,
+          "range": 1.9072120244601933
+        },
+        "cycles_per_get": {
+          "n": 3,
+          "median": 429.48738612825906,
+          "min": 429.017395634805,
+          "max": 430.7412109990274,
+          "range": 1.7238153642223892
+        },
+        "instructions_per_get": {
+          "n": 3,
+          "median": 1081.910991976338,
+          "min": 1081.9108221871513,
+          "max": 1081.910992283975,
+          "range": 0.00017009682369462098
+        },
+        "cycles_per_ref_cycle": {
+          "n": 3,
+          "median": 1.5862822906127583,
+          "min": 1.5843169653176483,
+          "max": 1.6064978590577264,
+          "range": 0.022180893740078034
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 2009931432,
+          "min": 2004404474,
+          "max": 2010851937,
+          "range": 6447463
+        },
+        "gets": {
+          "n": 3,
+          "median": 16252928,
+          "min": 16252928,
+          "max": 16515072,
+          "range": 262144
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 248,
+          "min": 248,
+          "max": 252,
+          "range": 4
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 3.1346508160058875,
+          "min": 3.093927146983333,
+          "max": 3.147055059002014,
+          "range": 0.053127912018680945
+        }
+      }
+    },
+    {
+      "variant": "table-single-bare",
+      "mode": "fixed",
+      "perf_stat": false,
+      "timing_role": "uninstrumented",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 195.76588249206543,
+          "min": 195.6905755996704,
+          "max": 195.8871555328369,
+          "range": 0.1965799331665039
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 205275406,
+          "min": 205196441,
+          "max": 205402570,
+          "range": 206129
+        },
+        "gets": {
+          "n": 3,
+          "median": 1048576,
+          "min": 1048576,
+          "max": 1048576,
+          "range": 0
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 16,
+          "min": 16,
+          "max": 16,
+          "range": 0
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 1.1309642609849107,
+          "min": 1.1281037439766806,
+          "max": 1.1403784919821192,
+          "range": 0.012274748005438596
+        }
+      }
+    },
+    {
+      "variant": "table-single-bare",
+      "mode": "fixed",
+      "perf_stat": true,
+      "timing_role": "perf-observed",
+      "repetitions": [
+        1,
+        2,
+        3
+      ],
+      "metrics": {
+        "wall_ns_per_get": {
+          "n": 3,
+          "median": 196.155987739563,
+          "min": 195.851900100708,
+          "max": 196.39377784729004,
+          "range": 0.5418777465820312
+        },
+        "cycles_per_get": {
+          "n": 3,
+          "median": 430.4748640060425,
+          "min": 429.5912256240845,
+          "max": 431.025128364563,
+          "range": 1.4339027404785156
+        },
+        "instructions_per_get": {
+          "n": 3,
+          "median": 1081.912145614624,
+          "min": 1081.9121446609497,
+          "max": 1081.912145614624,
+          "range": 9.5367431640625e-07
+        },
+        "cycles_per_ref_cycle": {
+          "n": 3,
+          "median": 0.9999617792721216,
+          "min": 0.9992501659371914,
+          "max": 0.9999988191928195,
+          "range": 0.0007486532556281178
+        },
+        "elapsed_ns": {
+          "n": 3,
+          "median": 205684461,
+          "min": 205365602,
+          "max": 205933802,
+          "range": 568200
+        },
+        "gets": {
+          "n": 3,
+          "median": 1048576,
+          "min": 1048576,
+          "max": 1048576,
+          "range": 0
+        },
+        "transaction_calls": {
+          "n": 3,
+          "median": 16,
+          "min": 16,
+          "max": 16,
+          "range": 0
+        },
+        "process_wall_seconds": {
+          "n": 3,
+          "median": 1.152086452988442,
+          "min": 1.1519538319844287,
+          "max": 1.1547568870009854,
+          "range": 0.0028030550165567547
+        }
+      }
+    }
+  ],
+  "frequency_ratio_is_heuristic": true,
+  "reference_base_frequency_verified": false,
+  "interpretation": [
+    "No Hz/GHz is inferred from cycles/ref-cycles without a verified reference base.",
+    "No-perf and perf-stat groups are separate, with identical JIT map setting and no capture_jit.",
+    "Fixed and duration modes use actual native calls/gets, not a shared assumed denominator.",
+    "wall_ns_per_get is native read_elapsed_ns/gets, excluding seed/history/warmup/ready setup.",
+    "Perf control and native clock boundaries differ slightly; raw evidence retains both scopes.",
+    "Descriptive three-repeat medians/ranges, not confidence intervals; no additive attribution."
+  ]
+}

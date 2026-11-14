@@ -1,0 +1,7035 @@
+{
+  "campaign_complete": true,
+  "completion_present": true,
+  "errors": [],
+  "groups": [
+    {
+      "binary_sha256": "707d2d6eb07d119b3958095f249096873a6299c0aa0cdda5cb79aa1d2a46767a",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536,
+        "phase": "recover",
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536,\"phase\":\"recover\",\"temperature\":\"first\"}",
+      "counter_group": null,
+      "kind": "counts",
+      "mechanism_counts": {
+        "ActiveCheck": {
+          "max": 1114444,
+          "median": 1114444,
+          "min": 1114444,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayGet": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayLen": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BlockProof": {
+          "max": 49344,
+          "median": 49344,
+          "min": 49344,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAdoption": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAttempt": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedHit": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoReceiver": {
+          "max": 16384,
+          "median": 16384,
+          "min": 16384,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoView": {
+          "max": 15,
+          "median": 15,
+          "min": 15,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedProjection": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedWrongKey": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClear": {
+          "max": 16577,
+          "median": 16577,
+          "min": 16577,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClearWithOwner": {
+          "max": 16401,
+          "median": 16401,
+          "min": 16401,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalAccepted": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalCapture": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalRefused": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CastRead": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "CastWrite": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CertificateLookup": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "ChildCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildStaged": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CollectiveBegin": {
+          "max": 16401,
+          "median": 16401,
+          "min": 16401,
+          "n": 1,
+          "range": 0
+        },
+        "DirectDecode": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "DirectNonPersistent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectRequest": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "EncodedBytes": {
+          "max": 20643540,
+          "median": 20643540,
+          "min": 20643540,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardLoad": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "FrameHit": {
+          "max": 15,
+          "median": 15,
+          "min": 15,
+          "n": 1,
+          "range": 0
+        },
+        "FrameMiss": {
+          "max": 16384,
+          "median": 16384,
+          "min": 16384,
+          "n": 1,
+          "range": 0
+        },
+        "FrameResolve": {
+          "max": 16448,
+          "median": 16448,
+          "min": 16448,
+          "n": 1,
+          "range": 0
+        },
+        "GeometryRefresh": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "HostBoundary": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheHit": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ImmutablePin": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "LiveAdmissionCheck": {
+          "max": 1065007,
+          "median": 1065007,
+          "min": 1065007,
+          "n": 1,
+          "range": 0
+        },
+        "LongNavigationFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ManagedCold": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "MappingGeneration": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorDisable": {
+          "max": 80,
+          "median": 80,
+          "min": 80,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorEnable": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorPoll": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "OutcomeCheck": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "PendingMemoryFlush": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PredecessorHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "RangeBlockCheck": {
+          "max": 98524,
+          "median": 98524,
+          "min": 98524,
+          "n": 1,
+          "range": 0
+        },
+        "ReadPermissionCheck": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverEviction": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverInsert": {
+          "max": 16400,
+          "median": 16400,
+          "min": 16400,
+          "n": 1,
+          "range": 0
+        },
+        "ReferenceDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ScratchValue": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentCreate": {
+          "max": 16401,
+          "median": 16401,
+          "min": 16401,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentResume": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentReuse": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentSuspend": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "SelectedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectionMiss": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "ShortcutAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SourceLease": {
+          "max": 48,
+          "median": 48,
+          "min": 48,
+          "n": 1,
+          "range": 0
+        },
+        "StagedRead": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StrictFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StructGet": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "TableDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitCurrent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitHistorical": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableRequest": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "UserAdmission": {
+          "max": 16465,
+          "median": 16465,
+          "min": 16465,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessValid": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WorkspaceInvalidate": {
+          "max": 32,
+          "median": 32,
+          "min": 32,
+          "n": 1,
+          "range": 0
+        }
+      },
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 294938850,
+          "median": 294938850,
+          "min": 294938850,
+          "n": 1,
+          "range": 0
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 281.2756061553955,
+          "median": 281.2756061553955,
+          "min": 281.2756061553955,
+          "n": 1,
+          "range": 0.0
+        },
+        "ns_per_iteration": {
+          "max": 281.2756061553955,
+          "median": 281.2756061553955,
+          "min": 281.2756061553955,
+          "n": 1,
+          "range": 0.0
+        }
+      },
+      "observations": 1,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1
+      ],
+      "timing_role": "diagnostic; TLS counting enabled",
+      "variant": "offset-mvcc-observe"
+    },
+    {
+      "binary_sha256": "707d2d6eb07d119b3958095f249096873a6299c0aa0cdda5cb79aa1d2a46767a",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536}",
+      "counter_group": null,
+      "kind": "counts",
+      "mechanism_counts": {
+        "ActiveCheck": {
+          "max": 1114444,
+          "median": 1114444,
+          "min": 1114444,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayGet": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayLen": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BlockProof": {
+          "max": 49408,
+          "median": 49408,
+          "min": 49408,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAdoption": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAttempt": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedHit": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoReceiver": {
+          "max": 16384,
+          "median": 16384,
+          "min": 16384,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoView": {
+          "max": 15,
+          "median": 15,
+          "min": 15,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedProjection": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedWrongKey": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClear": {
+          "max": 16577,
+          "median": 16577,
+          "min": 16577,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClearWithOwner": {
+          "max": 16401,
+          "median": 16401,
+          "min": 16401,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalAccepted": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalCapture": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalRefused": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CastRead": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "CastWrite": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CertificateLookup": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "ChildCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildStaged": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CollectiveBegin": {
+          "max": 16401,
+          "median": 16401,
+          "min": 16401,
+          "n": 1,
+          "range": 0
+        },
+        "DirectDecode": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "DirectNonPersistent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectRequest": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "EncodedBytes": {
+          "max": 20643540,
+          "median": 20643540,
+          "min": 20643540,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardLoad": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "FrameHit": {
+          "max": 15,
+          "median": 15,
+          "min": 15,
+          "n": 1,
+          "range": 0
+        },
+        "FrameMiss": {
+          "max": 16384,
+          "median": 16384,
+          "min": 16384,
+          "n": 1,
+          "range": 0
+        },
+        "FrameResolve": {
+          "max": 16464,
+          "median": 16464,
+          "min": 16464,
+          "n": 1,
+          "range": 0
+        },
+        "GeometryRefresh": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "HostBoundary": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheHit": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ImmutablePin": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "LiveAdmissionCheck": {
+          "max": 1065007,
+          "median": 1065007,
+          "min": 1065007,
+          "n": 1,
+          "range": 0
+        },
+        "LongNavigationFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ManagedCold": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "MappingGeneration": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorDisable": {
+          "max": 80,
+          "median": 80,
+          "min": 80,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorEnable": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorPoll": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "OutcomeCheck": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "PendingMemoryFlush": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PredecessorHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "RangeBlockCheck": {
+          "max": 98556,
+          "median": 98556,
+          "min": 98556,
+          "n": 1,
+          "range": 0
+        },
+        "ReadPermissionCheck": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverEviction": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverInsert": {
+          "max": 16400,
+          "median": 16400,
+          "min": 16400,
+          "n": 1,
+          "range": 0
+        },
+        "ReferenceDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ScratchValue": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentCreate": {
+          "max": 16401,
+          "median": 16401,
+          "min": 16401,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentResume": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentReuse": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentSuspend": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "SelectedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectionMiss": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "ShortcutAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SourceLease": {
+          "max": 64,
+          "median": 64,
+          "min": 64,
+          "n": 1,
+          "range": 0
+        },
+        "StagedRead": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StrictFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StructGet": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "TableDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitCurrent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitHistorical": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableRequest": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "UserAdmission": {
+          "max": 16481,
+          "median": 16481,
+          "min": 16481,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessValid": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WorkspaceInvalidate": {
+          "max": 32,
+          "median": 32,
+          "min": 32,
+          "n": 1,
+          "range": 0
+        }
+      },
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 294258727,
+          "median": 294258727,
+          "min": 294258727,
+          "n": 1,
+          "range": 0
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 280.62699031829834,
+          "median": 280.62699031829834,
+          "min": 280.62699031829834,
+          "n": 1,
+          "range": 0.0
+        },
+        "ns_per_iteration": {
+          "max": 280.62699031829834,
+          "median": 280.62699031829834,
+          "min": 280.62699031829834,
+          "n": 1,
+          "range": 0.0
+        }
+      },
+      "observations": 1,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1
+      ],
+      "timing_role": "diagnostic; TLS counting enabled",
+      "variant": "offset-mvcc-observe"
+    },
+    {
+      "binary_sha256": "707d2d6eb07d119b3958095f249096873a6299c0aa0cdda5cb79aa1d2a46767a",
+      "cohort": {
+        "calls": 8,
+        "case": "scalar_cast",
+        "history": 64,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"scalar_cast\",\"history\":64,\"iterations\":32768}",
+      "counter_group": null,
+      "kind": "counts",
+      "mechanism_counts": {
+        "ActiveCheck": {
+          "max": 1065104,
+          "median": 1065104,
+          "min": 1065104,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayGet": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayLen": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BlockProof": {
+          "max": 1060960,
+          "median": 1060960,
+          "min": 1060960,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAdoption": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAttempt": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedHit": {
+          "max": 258040,
+          "median": 258040,
+          "min": 258040,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoReceiver": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoView": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedProjection": {
+          "max": 258040,
+          "median": 258040,
+          "min": 258040,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedWrongKey": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClear": {
+          "max": 4192,
+          "median": 4192,
+          "min": 4192,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClearWithOwner": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalAccepted": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalCapture": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalRefused": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CastRead": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "CastWrite": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CertificateLookup": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "ChildCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildStaged": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CollectiveBegin": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "DirectDecode": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "DirectNonPersistent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectRequest": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "EncodedBytes": {
+          "max": 5160800,
+          "median": 5160800,
+          "min": 5160800,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardLoad": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "FrameHit": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "FrameMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameResolve": {
+          "max": 266272,
+          "median": 266272,
+          "min": 266272,
+          "n": 1,
+          "range": 0
+        },
+        "GeometryRefresh": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "HostBoundary": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheHit": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ImmutablePin": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "LiveAdmissionCheck": {
+          "max": 790536,
+          "median": 790536,
+          "min": 790536,
+          "n": 1,
+          "range": 0
+        },
+        "LongNavigationFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ManagedCold": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "MappingGeneration": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorDisable": {
+          "max": 40,
+          "median": 40,
+          "min": 40,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorEnable": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorPoll": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 1,
+          "range": 0
+        },
+        "OutcomeCheck": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "PendingMemoryFlush": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PredecessorHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "RangeBlockCheck": {
+          "max": 548976,
+          "median": 548976,
+          "min": 548976,
+          "n": 1,
+          "range": 0
+        },
+        "ReadPermissionCheck": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverEviction": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverInsert": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "ReferenceDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ScratchValue": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentCreate": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentResume": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentReuse": {
+          "max": 266240,
+          "median": 266240,
+          "min": 266240,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentSuspend": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 1,
+          "range": 0
+        },
+        "SelectedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectionMiss": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "ShortcutAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SourceLease": {
+          "max": 262168,
+          "median": 262168,
+          "min": 262168,
+          "n": 1,
+          "range": 0
+        },
+        "StagedRead": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StrictFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StructGet": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "TableDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitCurrent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitHistorical": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableRequest": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "UserAdmission": {
+          "max": 266280,
+          "median": 266280,
+          "min": 266280,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessValid": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WorkspaceInvalidate": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        }
+      },
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 604255304,
+          "median": 604255304,
+          "min": 604255304,
+          "n": 1,
+          "range": 0
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 2305.051055908203,
+          "median": 2305.051055908203,
+          "min": 2305.051055908203,
+          "n": 1,
+          "range": 0.0
+        },
+        "ns_per_iteration": {
+          "max": 2305.051055908203,
+          "median": 2305.051055908203,
+          "min": 2305.051055908203,
+          "n": 1,
+          "range": 0.0
+        }
+      },
+      "observations": 1,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1
+      ],
+      "timing_role": "diagnostic; TLS counting enabled",
+      "variant": "offset-mvcc-observe"
+    },
+    {
+      "binary_sha256": "75493ac24e24cead37a35be094c65f12d8e75a3afa252d3b3b42598cb9cfe9e1",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536,
+        "phase": "recover",
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536,\"phase\":\"recover\",\"temperature\":\"first\"}",
+      "counter_group": null,
+      "kind": "counts",
+      "mechanism_counts": {
+        "ActiveCheck": {
+          "max": 1081694,
+          "median": 1081694,
+          "min": 1081694,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayGet": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayLen": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BlockProof": {
+          "max": 49344,
+          "median": 49344,
+          "min": 49344,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAdoption": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAttempt": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedHit": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoReceiver": {
+          "max": 16384,
+          "median": 16384,
+          "min": 16384,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoView": {
+          "max": 15,
+          "median": 15,
+          "min": 15,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedProjection": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedWrongKey": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClear": {
+          "max": 16577,
+          "median": 16577,
+          "min": 16577,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClearWithOwner": {
+          "max": 16401,
+          "median": 16401,
+          "min": 16401,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalAccepted": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalCapture": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalRefused": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CastRead": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "CastWrite": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CertificateLookup": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "ChildCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildStaged": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CollectiveBegin": {
+          "max": 16401,
+          "median": 16401,
+          "min": 16401,
+          "n": 1,
+          "range": 0
+        },
+        "DirectDecode": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "DirectNonPersistent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectRequest": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "EncodedBytes": {
+          "max": 20643540,
+          "median": 20643540,
+          "min": 20643540,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardLoad": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "FrameHit": {
+          "max": 15,
+          "median": 15,
+          "min": 15,
+          "n": 1,
+          "range": 0
+        },
+        "FrameMiss": {
+          "max": 16384,
+          "median": 16384,
+          "min": 16384,
+          "n": 1,
+          "range": 0
+        },
+        "FrameResolve": {
+          "max": 16448,
+          "median": 16448,
+          "min": 16448,
+          "n": 1,
+          "range": 0
+        },
+        "GeometryRefresh": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "HostBoundary": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheHit": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ImmutablePin": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "LiveAdmissionCheck": {
+          "max": 1065007,
+          "median": 1065007,
+          "min": 1065007,
+          "n": 1,
+          "range": 0
+        },
+        "LongNavigationFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ManagedCold": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "MappingGeneration": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorDisable": {
+          "max": 80,
+          "median": 80,
+          "min": 80,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorEnable": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorPoll": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "OutcomeCheck": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "PendingMemoryFlush": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PredecessorHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "RangeBlockCheck": {
+          "max": 98524,
+          "median": 98524,
+          "min": 98524,
+          "n": 1,
+          "range": 0
+        },
+        "ReadPermissionCheck": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverEviction": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverInsert": {
+          "max": 16400,
+          "median": 16400,
+          "min": 16400,
+          "n": 1,
+          "range": 0
+        },
+        "ReferenceDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ScratchValue": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentCreate": {
+          "max": 16401,
+          "median": 16401,
+          "min": 16401,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentResume": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentReuse": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentSuspend": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "SelectedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectionMiss": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "ShortcutAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SourceLease": {
+          "max": 48,
+          "median": 48,
+          "min": 48,
+          "n": 1,
+          "range": 0
+        },
+        "StagedRead": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StrictFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StructGet": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "TableDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitCurrent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitHistorical": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableRequest": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "UserAdmission": {
+          "max": 16465,
+          "median": 16465,
+          "min": 16465,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessCheck": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessValid": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "WorkspaceInvalidate": {
+          "max": 32,
+          "median": 32,
+          "min": 32,
+          "n": 1,
+          "range": 0
+        }
+      },
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 308101330,
+          "median": 308101330,
+          "min": 308101330,
+          "n": 1,
+          "range": 0
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 293.82832527160645,
+          "median": 293.82832527160645,
+          "min": 293.82832527160645,
+          "n": 1,
+          "range": 0.0
+        },
+        "ns_per_iteration": {
+          "max": 293.82832527160645,
+          "median": 293.82832527160645,
+          "min": 293.82832527160645,
+          "n": 1,
+          "range": 0.0
+        }
+      },
+      "observations": 1,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1
+      ],
+      "timing_role": "diagnostic; TLS counting enabled",
+      "variant": "offset-single-observe"
+    },
+    {
+      "binary_sha256": "75493ac24e24cead37a35be094c65f12d8e75a3afa252d3b3b42598cb9cfe9e1",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536}",
+      "counter_group": null,
+      "kind": "counts",
+      "mechanism_counts": {
+        "ActiveCheck": {
+          "max": 1081694,
+          "median": 1081694,
+          "min": 1081694,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayGet": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayLen": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BlockProof": {
+          "max": 98541,
+          "median": 98541,
+          "min": 98541,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAdoption": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAttempt": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedHit": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoReceiver": {
+          "max": 16384,
+          "median": 16384,
+          "min": 16384,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoView": {
+          "max": 15,
+          "median": 15,
+          "min": 15,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedProjection": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedWrongKey": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClear": {
+          "max": 16577,
+          "median": 16577,
+          "min": 16577,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClearWithOwner": {
+          "max": 16401,
+          "median": 16401,
+          "min": 16401,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalAccepted": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalCapture": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalRefused": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CastRead": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "CastWrite": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CertificateLookup": {
+          "max": 32798,
+          "median": 32798,
+          "min": 32798,
+          "n": 1,
+          "range": 0
+        },
+        "ChildCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildStaged": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CollectiveBegin": {
+          "max": 16401,
+          "median": 16401,
+          "min": 16401,
+          "n": 1,
+          "range": 0
+        },
+        "DirectDecode": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "DirectNonPersistent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectRequest": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "EncodedBytes": {
+          "max": 20643540,
+          "median": 20643540,
+          "min": 20643540,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardHop": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardLoad": {
+          "max": 32798,
+          "median": 32798,
+          "min": 32798,
+          "n": 1,
+          "range": 0
+        },
+        "FrameHit": {
+          "max": 15,
+          "median": 15,
+          "min": 15,
+          "n": 1,
+          "range": 0
+        },
+        "FrameMiss": {
+          "max": 16384,
+          "median": 16384,
+          "min": 16384,
+          "n": 1,
+          "range": 0
+        },
+        "FrameResolve": {
+          "max": 32847,
+          "median": 32847,
+          "min": 32847,
+          "n": 1,
+          "range": 0
+        },
+        "GeometryRefresh": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "HostBoundary": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheHit": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ImmutablePin": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "LiveAdmissionCheck": {
+          "max": 1065007,
+          "median": 1065007,
+          "min": 1065007,
+          "n": 1,
+          "range": 0
+        },
+        "LongNavigationFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ManagedCold": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "MappingGeneration": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorDisable": {
+          "max": 80,
+          "median": 80,
+          "min": 80,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorEnable": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorPoll": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "OutcomeCheck": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "PendingMemoryFlush": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PredecessorHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "RangeBlockCheck": {
+          "max": 164120,
+          "median": 164120,
+          "min": 164120,
+          "n": 1,
+          "range": 0
+        },
+        "ReadPermissionCheck": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverEviction": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverInsert": {
+          "max": 16400,
+          "median": 16400,
+          "min": 16400,
+          "n": 1,
+          "range": 0
+        },
+        "ReferenceDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ScratchValue": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentCreate": {
+          "max": 16401,
+          "median": 16401,
+          "min": 16401,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentResume": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentReuse": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentSuspend": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "SelectedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectionMiss": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "ShortcutAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SourceLease": {
+          "max": 48,
+          "median": 48,
+          "min": 48,
+          "n": 1,
+          "range": 0
+        },
+        "StagedRead": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StrictFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StructGet": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "TableDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitCurrent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitHistorical": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableRequest": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "UserAdmission": {
+          "max": 16465,
+          "median": 16465,
+          "min": 16465,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessCheck": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessValid": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "WorkspaceInvalidate": {
+          "max": 32,
+          "median": 32,
+          "min": 32,
+          "n": 1,
+          "range": 0
+        }
+      },
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 323723083,
+          "median": 323723083,
+          "min": 323723083,
+          "n": 1,
+          "range": 0
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 308.72638988494873,
+          "median": 308.72638988494873,
+          "min": 308.72638988494873,
+          "n": 1,
+          "range": 0.0
+        },
+        "ns_per_iteration": {
+          "max": 308.72638988494873,
+          "median": 308.72638988494873,
+          "min": 308.72638988494873,
+          "n": 1,
+          "range": 0.0
+        }
+      },
+      "observations": 1,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1
+      ],
+      "timing_role": "diagnostic; TLS counting enabled",
+      "variant": "offset-single-observe"
+    },
+    {
+      "binary_sha256": "75493ac24e24cead37a35be094c65f12d8e75a3afa252d3b3b42598cb9cfe9e1",
+      "cohort": {
+        "calls": 8,
+        "case": "scalar_cast",
+        "history": 64,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"scalar_cast\",\"history\":64,\"iterations\":32768}",
+      "counter_group": null,
+      "kind": "counts",
+      "mechanism_counts": {
+        "ActiveCheck": {
+          "max": 1056920,
+          "median": 1056920,
+          "min": 1056920,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayGet": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayLen": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BlockProof": {
+          "max": 24696,
+          "median": 24696,
+          "min": 24696,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAdoption": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAttempt": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedHit": {
+          "max": 258040,
+          "median": 258040,
+          "min": 258040,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoReceiver": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoView": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedProjection": {
+          "max": 258040,
+          "median": 258040,
+          "min": 258040,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedWrongKey": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClear": {
+          "max": 4192,
+          "median": 4192,
+          "min": 4192,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClearWithOwner": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalAccepted": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalCapture": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalRefused": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CastRead": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "CastWrite": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CertificateLookup": {
+          "max": 8208,
+          "median": 8208,
+          "min": 8208,
+          "n": 1,
+          "range": 0
+        },
+        "ChildCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildStaged": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CollectiveBegin": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "DirectDecode": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "DirectNonPersistent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectRequest": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "EncodedBytes": {
+          "max": 5160800,
+          "median": 5160800,
+          "min": 5160800,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardHop": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardLoad": {
+          "max": 8208,
+          "median": 8208,
+          "min": 8208,
+          "n": 1,
+          "range": 0
+        },
+        "FrameHit": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "FrameMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameResolve": {
+          "max": 8232,
+          "median": 8232,
+          "min": 8232,
+          "n": 1,
+          "range": 0
+        },
+        "GeometryRefresh": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "HostBoundary": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheHit": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ImmutablePin": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "LiveAdmissionCheck": {
+          "max": 790536,
+          "median": 790536,
+          "min": 790536,
+          "n": 1,
+          "range": 0
+        },
+        "LongNavigationFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ManagedCold": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "MappingGeneration": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorDisable": {
+          "max": 40,
+          "median": 40,
+          "min": 40,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorEnable": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorPoll": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 1,
+          "range": 0
+        },
+        "OutcomeCheck": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "PendingMemoryFlush": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PredecessorHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "RangeBlockCheck": {
+          "max": 41104,
+          "median": 41104,
+          "min": 41104,
+          "n": 1,
+          "range": 0
+        },
+        "ReadPermissionCheck": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverEviction": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverInsert": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "ReferenceDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ScratchValue": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentCreate": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentResume": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentReuse": {
+          "max": 266240,
+          "median": 266240,
+          "min": 266240,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentSuspend": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 1,
+          "range": 0
+        },
+        "SelectedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectionMiss": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "ShortcutAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SourceLease": {
+          "max": 24,
+          "median": 24,
+          "min": 24,
+          "n": 1,
+          "range": 0
+        },
+        "StagedRead": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StrictFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StructGet": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "TableDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitCurrent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitHistorical": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableRequest": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "UserAdmission": {
+          "max": 4136,
+          "median": 4136,
+          "min": 4136,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessCheck": {
+          "max": 258040,
+          "median": 258040,
+          "min": 258040,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessValid": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WorkspaceInvalidate": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        }
+      },
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 439757952,
+          "median": 439757952,
+          "min": 439757952,
+          "n": 1,
+          "range": 0
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 1677.54345703125,
+          "median": 1677.54345703125,
+          "min": 1677.54345703125,
+          "n": 1,
+          "range": 0.0
+        },
+        "ns_per_iteration": {
+          "max": 1677.54345703125,
+          "median": 1677.54345703125,
+          "min": 1677.54345703125,
+          "n": 1,
+          "range": 0.0
+        }
+      },
+      "observations": 1,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1
+      ],
+      "timing_role": "diagnostic; TLS counting enabled",
+      "variant": "offset-single-observe"
+    },
+    {
+      "binary_sha256": "8d3f92cbaad8f51d25b1e88fca50936eacc4c3550be70915b7c5992d8cf529e3",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536,
+        "phase": "recover",
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536,\"phase\":\"recover\",\"temperature\":\"first\"}",
+      "counter_group": null,
+      "kind": "counts",
+      "mechanism_counts": {
+        "ActiveCheck": {
+          "max": 1065167,
+          "median": 1065167,
+          "min": 1065167,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayGet": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayLen": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BlockProof": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAdoption": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoReceiver": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoView": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedProjection": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedWrongKey": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClear": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClearWithOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalAccepted": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalCapture": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalRefused": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CastRead": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "CastWrite": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CertificateLookup": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildStaged": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CollectiveBegin": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectNonPersistent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectRequest": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "EncodedBytes": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardLoad": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "GeometryRefresh": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "HostBoundary": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ImmutablePin": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "LiveAdmissionCheck": {
+          "max": 1048560,
+          "median": 1048560,
+          "min": 1048560,
+          "n": 1,
+          "range": 0
+        },
+        "LongNavigationFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ManagedCold": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MappingGeneration": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorDisable": {
+          "max": 80,
+          "median": 80,
+          "min": 80,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorEnable": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorPoll": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "OutcomeCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PendingMemoryFlush": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PredecessorHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "RangeBlockCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReadPermissionCheck": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverEviction": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverInsert": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReferenceDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ScratchValue": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentCreate": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentResume": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentReuse": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentSuspend": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectionMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ShortcutAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SourceLease": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StagedRead": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StrictFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StructGet": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "TableDecode": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitCurrent": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitHistorical": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableMiss": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "TableRequest": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "UserAdmission": {
+          "max": 32799,
+          "median": 32799,
+          "min": 32799,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessValid": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WorkspaceInvalidate": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        }
+      },
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 233119570,
+          "median": 233119570,
+          "min": 233119570,
+          "n": 1,
+          "range": 0
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 222.32014656066895,
+          "median": 222.32014656066895,
+          "min": 222.32014656066895,
+          "n": 1,
+          "range": 0.0
+        },
+        "ns_per_iteration": {
+          "max": 222.32014656066895,
+          "median": 222.32014656066895,
+          "min": 222.32014656066895,
+          "n": 1,
+          "range": 0.0
+        }
+      },
+      "observations": 1,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1
+      ],
+      "timing_role": "diagnostic; TLS counting enabled",
+      "variant": "table-mvcc-observe"
+    },
+    {
+      "binary_sha256": "8d3f92cbaad8f51d25b1e88fca50936eacc4c3550be70915b7c5992d8cf529e3",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536}",
+      "counter_group": null,
+      "kind": "counts",
+      "mechanism_counts": {
+        "ActiveCheck": {
+          "max": 1065167,
+          "median": 1065167,
+          "min": 1065167,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayGet": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayLen": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BlockProof": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAdoption": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoReceiver": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoView": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedProjection": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedWrongKey": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClear": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClearWithOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalAccepted": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalCapture": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalRefused": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CastRead": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "CastWrite": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CertificateLookup": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildStaged": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CollectiveBegin": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectNonPersistent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectRequest": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "EncodedBytes": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardLoad": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "GeometryRefresh": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "HostBoundary": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ImmutablePin": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "LiveAdmissionCheck": {
+          "max": 1048560,
+          "median": 1048560,
+          "min": 1048560,
+          "n": 1,
+          "range": 0
+        },
+        "LongNavigationFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ManagedCold": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MappingGeneration": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorDisable": {
+          "max": 80,
+          "median": 80,
+          "min": 80,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorEnable": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorPoll": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "OutcomeCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PendingMemoryFlush": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PredecessorHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "RangeBlockCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReadPermissionCheck": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverEviction": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverInsert": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReferenceDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ScratchValue": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentCreate": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentResume": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentReuse": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentSuspend": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectionMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ShortcutAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SourceLease": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StagedRead": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StrictFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StructGet": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "TableDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitCurrent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitHistorical": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "TableMiss": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "TableRequest": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "UserAdmission": {
+          "max": 32799,
+          "median": 32799,
+          "min": 32799,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessValid": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WorkspaceInvalidate": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        }
+      },
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 178278122,
+          "median": 178278122,
+          "min": 178278122,
+          "n": 1,
+          "range": 0
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 170.01926612854004,
+          "median": 170.01926612854004,
+          "min": 170.01926612854004,
+          "n": 1,
+          "range": 0.0
+        },
+        "ns_per_iteration": {
+          "max": 170.01926612854004,
+          "median": 170.01926612854004,
+          "min": 170.01926612854004,
+          "n": 1,
+          "range": 0.0
+        }
+      },
+      "observations": 1,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1
+      ],
+      "timing_role": "diagnostic; TLS counting enabled",
+      "variant": "table-mvcc-observe"
+    },
+    {
+      "binary_sha256": "8d3f92cbaad8f51d25b1e88fca50936eacc4c3550be70915b7c5992d8cf529e3",
+      "cohort": {
+        "calls": 8,
+        "case": "scalar_cast",
+        "history": 64,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"scalar_cast\",\"history\":64,\"iterations\":32768}",
+      "counter_group": null,
+      "kind": "counts",
+      "mechanism_counts": {
+        "ActiveCheck": {
+          "max": 1052752,
+          "median": 1052752,
+          "min": 1052752,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayGet": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayLen": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BlockProof": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAdoption": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoReceiver": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoView": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedProjection": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedWrongKey": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClear": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClearWithOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalAccepted": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalCapture": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalRefused": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CastRead": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "CastWrite": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CertificateLookup": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildStaged": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CollectiveBegin": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectNonPersistent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectRequest": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "EncodedBytes": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardLoad": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "GeometryRefresh": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "HostBoundary": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ImmutablePin": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "LiveAdmissionCheck": {
+          "max": 262136,
+          "median": 262136,
+          "min": 262136,
+          "n": 1,
+          "range": 0
+        },
+        "LongNavigationFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ManagedCold": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MappingGeneration": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorDisable": {
+          "max": 40,
+          "median": 40,
+          "min": 40,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorEnable": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorPoll": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 1,
+          "range": 0
+        },
+        "OutcomeCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PendingMemoryFlush": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PredecessorHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "RangeBlockCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReadPermissionCheck": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverEviction": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverInsert": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReferenceDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ScratchValue": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentCreate": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentResume": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentReuse": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentSuspend": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectionMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ShortcutAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SourceLease": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StagedRead": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StrictFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StructGet": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "TableDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitCurrent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitHistorical": {
+          "max": 258040,
+          "median": 258040,
+          "min": 258040,
+          "n": 1,
+          "range": 0
+        },
+        "TableMiss": {
+          "max": 4104,
+          "median": 4104,
+          "min": 4104,
+          "n": 1,
+          "range": 0
+        },
+        "TableRequest": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "UserAdmission": {
+          "max": 8208,
+          "median": 8208,
+          "min": 8208,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessValid": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "WorkspaceInvalidate": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        }
+      },
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 234498249,
+          "median": 234498249,
+          "min": 234498249,
+          "n": 1,
+          "range": 0
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 894.5398292541504,
+          "median": 894.5398292541504,
+          "min": 894.5398292541504,
+          "n": 1,
+          "range": 0.0
+        },
+        "ns_per_iteration": {
+          "max": 894.5398292541504,
+          "median": 894.5398292541504,
+          "min": 894.5398292541504,
+          "n": 1,
+          "range": 0.0
+        }
+      },
+      "observations": 1,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1
+      ],
+      "timing_role": "diagnostic; TLS counting enabled",
+      "variant": "table-mvcc-observe"
+    },
+    {
+      "binary_sha256": "1e289a1fa80d481cf741c3c59838d4e21b5b3721093b16a3cef6b9e77a7b6c66",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536,
+        "phase": "recover",
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536,\"phase\":\"recover\",\"temperature\":\"first\"}",
+      "counter_group": null,
+      "kind": "counts",
+      "mechanism_counts": {
+        "ActiveCheck": {
+          "max": 1048800,
+          "median": 1048800,
+          "min": 1048800,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayGet": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayLen": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BlockProof": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAdoption": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoReceiver": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoView": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedProjection": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedWrongKey": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClear": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClearWithOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalAccepted": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalCapture": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalRefused": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CastRead": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "CastWrite": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CertificateLookup": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildStaged": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CollectiveBegin": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectNonPersistent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectRequest": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "EncodedBytes": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardLoad": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "GeometryRefresh": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "HostBoundary": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ImmutablePin": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "LiveAdmissionCheck": {
+          "max": 1048560,
+          "median": 1048560,
+          "min": 1048560,
+          "n": 1,
+          "range": 0
+        },
+        "LongNavigationFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ManagedCold": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MappingGeneration": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorDisable": {
+          "max": 80,
+          "median": 80,
+          "min": 80,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorEnable": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorPoll": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "OutcomeCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PendingMemoryFlush": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PredecessorHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "RangeBlockCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReadPermissionCheck": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverEviction": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverInsert": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReferenceDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ScratchValue": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentCreate": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentResume": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentReuse": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentSuspend": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectionMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ShortcutAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SourceLease": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StagedRead": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StrictFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StructGet": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "TableDecode": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitCurrent": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitHistorical": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableMiss": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "TableRequest": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "UserAdmission": {
+          "max": 32799,
+          "median": 32799,
+          "min": 32799,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessCheck": {
+          "max": 2129950,
+          "median": 2129950,
+          "min": 2129950,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessValid": {
+          "max": 2129950,
+          "median": 2129950,
+          "min": 2129950,
+          "n": 1,
+          "range": 0
+        },
+        "WorkspaceInvalidate": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        }
+      },
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 259527725,
+          "median": 259527725,
+          "min": 259527725,
+          "n": 1,
+          "range": 0
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 247.50492572784424,
+          "median": 247.50492572784424,
+          "min": 247.50492572784424,
+          "n": 1,
+          "range": 0.0
+        },
+        "ns_per_iteration": {
+          "max": 247.50492572784424,
+          "median": 247.50492572784424,
+          "min": 247.50492572784424,
+          "n": 1,
+          "range": 0.0
+        }
+      },
+      "observations": 1,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1
+      ],
+      "timing_role": "diagnostic; TLS counting enabled",
+      "variant": "table-single-observe"
+    },
+    {
+      "binary_sha256": "1e289a1fa80d481cf741c3c59838d4e21b5b3721093b16a3cef6b9e77a7b6c66",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536}",
+      "counter_group": null,
+      "kind": "counts",
+      "mechanism_counts": {
+        "ActiveCheck": {
+          "max": 1048800,
+          "median": 1048800,
+          "min": 1048800,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayGet": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayLen": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BlockProof": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAdoption": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoReceiver": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoView": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedProjection": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedWrongKey": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClear": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClearWithOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalAccepted": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalCapture": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalRefused": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CastRead": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "CastWrite": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CertificateLookup": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildStaged": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CollectiveBegin": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectNonPersistent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectRequest": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "EncodedBytes": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardLoad": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "GeometryRefresh": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "HostBoundary": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ImmutablePin": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "LiveAdmissionCheck": {
+          "max": 1048560,
+          "median": 1048560,
+          "min": 1048560,
+          "n": 1,
+          "range": 0
+        },
+        "LongNavigationFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ManagedCold": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MappingGeneration": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorDisable": {
+          "max": 80,
+          "median": 80,
+          "min": 80,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorEnable": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorPoll": {
+          "max": 16385,
+          "median": 16385,
+          "min": 16385,
+          "n": 1,
+          "range": 0
+        },
+        "OutcomeCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PendingMemoryFlush": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PredecessorHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "RangeBlockCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReadPermissionCheck": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverEviction": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverInsert": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReferenceDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ScratchValue": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentCreate": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentResume": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentReuse": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentSuspend": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectionMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ShortcutAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SourceLease": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StagedRead": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StrictFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StructGet": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "TableDecode": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitCurrent": {
+          "max": 1032177,
+          "median": 1032177,
+          "min": 1032177,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitHistorical": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableMiss": {
+          "max": 16399,
+          "median": 16399,
+          "min": 16399,
+          "n": 1,
+          "range": 0
+        },
+        "TableRequest": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "UserAdmission": {
+          "max": 32799,
+          "median": 32799,
+          "min": 32799,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessCheck": {
+          "max": 2129950,
+          "median": 2129950,
+          "min": 2129950,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessValid": {
+          "max": 2129950,
+          "median": 2129950,
+          "min": 2129950,
+          "n": 1,
+          "range": 0
+        },
+        "WorkspaceInvalidate": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        }
+      },
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 256816478,
+          "median": 256816478,
+          "min": 256816478,
+          "n": 1,
+          "range": 0
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 1,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 244.91927909851074,
+          "median": 244.91927909851074,
+          "min": 244.91927909851074,
+          "n": 1,
+          "range": 0.0
+        },
+        "ns_per_iteration": {
+          "max": 244.91927909851074,
+          "median": 244.91927909851074,
+          "min": 244.91927909851074,
+          "n": 1,
+          "range": 0.0
+        }
+      },
+      "observations": 1,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1
+      ],
+      "timing_role": "diagnostic; TLS counting enabled",
+      "variant": "table-single-observe"
+    },
+    {
+      "binary_sha256": "1e289a1fa80d481cf741c3c59838d4e21b5b3721093b16a3cef6b9e77a7b6c66",
+      "cohort": {
+        "calls": 8,
+        "case": "scalar_cast",
+        "history": 64,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"scalar_cast\",\"history\":64,\"iterations\":32768}",
+      "counter_group": null,
+      "kind": "counts",
+      "mechanism_counts": {
+        "ActiveCheck": {
+          "max": 1048672,
+          "median": 1048672,
+          "min": 1048672,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayGet": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ArrayLen": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BlockProof": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAdoption": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoReceiver": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedNoView": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedProjection": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "BorrowedWrongKey": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClear": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CacheClearWithOwner": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalAccepted": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalCapture": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "CanonicalRefused": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CastRead": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "CastWrite": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CertificateLookup": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ChildStaged": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "CollectiveBegin": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectNonPersistent": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "DirectRequest": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "EncodedBytes": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ForwardLoad": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "FrameResolve": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "GeometryRefresh": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "HostBoundary": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "IdentityCacheMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ImmutablePin": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "LiveAdmissionCheck": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "LongNavigationFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ManagedCold": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MappingGeneration": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorDisable": {
+          "max": 40,
+          "median": 40,
+          "min": 40,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorEnable": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "MutatorPoll": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 1,
+          "range": 0
+        },
+        "OutcomeCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PendingMemoryFlush": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "PredecessorHop": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "RangeBlockCheck": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReadPermissionCheck": {
+          "max": 262152,
+          "median": 262152,
+          "min": 262152,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverEviction": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReceiverInsert": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ReferenceDecode": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ScratchValue": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentCreate": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentResume": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentReuse": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SegmentSuspend": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectedHit": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SelectionMiss": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "ShortcutAttempt": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "SourceLease": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StagedRead": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StrictFallback": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "StructGet": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "TableDecode": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitCurrent": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "TableHitHistorical": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        },
+        "TableMiss": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "TableRequest": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "UserAdmission": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessCheck": {
+          "max": 40,
+          "median": 40,
+          "min": 40,
+          "n": 1,
+          "range": 0
+        },
+        "WitnessValid": {
+          "max": 32,
+          "median": 32,
+          "min": 32,
+          "n": 1,
+          "range": 0
+        },
+        "WorkspaceInvalidate": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 1,
+          "range": 0
+        }
+      },
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 1,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 465322048,
+          "median": 465322048,
+          "min": 465322048,
+          "n": 1,
+          "range": 0
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 1,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 1775.062744140625,
+          "median": 1775.062744140625,
+          "min": 1775.062744140625,
+          "n": 1,
+          "range": 0.0
+        },
+        "ns_per_iteration": {
+          "max": 1775.062744140625,
+          "median": 1775.062744140625,
+          "min": 1775.062744140625,
+          "n": 1,
+          "range": 0.0
+        }
+      },
+      "observations": 1,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1
+      ],
+      "timing_role": "diagnostic; TLS counting enabled",
+      "variant": "table-single-observe"
+    }
+  ],
+  "interpretation": [
+    "group medians and ranges are descriptive, not confidence intervals",
+    "counts-run elapsed times are diagnostics, not primary timing",
+    "perf-reported values are not further rescaled; check multiplex flag and raw availability",
+    "kernel throughput and endpoint timings are separate; no additive costs inferred",
+    "empty and kernel cases have zero gets and null ns_per_get",
+    "campaign_complete requires completion.json and exact receipt coverage"
+  ],
+  "observations_validated": 12,
+  "ok": true,
+  "receipts_discovered": 12,
+  "schema": "offset-read-cost-summary-v1"
+}

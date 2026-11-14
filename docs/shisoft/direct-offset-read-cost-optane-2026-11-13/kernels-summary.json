@@ -1,0 +1,712 @@
+{
+  "campaign_complete": true,
+  "completion_present": true,
+  "errors": [],
+  "groups": [
+    {
+      "binary_sha256": "6a6c6f52910a99aa26e1fd8bf84e4faefc44d176dc1937592dc2bf88056f978d",
+      "cohort": {
+        "calls": 4,
+        "iterations": 10000000,
+        "kernel": "abi_decode"
+      },
+      "cohort_key": "{\"calls\":4,\"iterations\":10000000,\"kernel\":\"abi_decode\"}",
+      "counter_group": null,
+      "kind": "kernel",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 7,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 930135005,
+          "median": 914189010,
+          "min": 908270916,
+          "n": 7,
+          "range": 21864089
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 7,
+          "range": 0
+        },
+        "iterations": {
+          "max": 40000000,
+          "median": 40000000,
+          "min": 40000000,
+          "n": 7,
+          "range": 0
+        },
+        "kernel_elapsed_ns": {
+          "max": 930125240,
+          "median": 914178970,
+          "min": 908262838,
+          "n": 7,
+          "range": 21862402
+        },
+        "kernel_ns_per_iteration": {
+          "max": 23.253131,
+          "median": 22.85447425,
+          "min": 22.70657095,
+          "n": 7,
+          "range": 0.5465600500000001
+        },
+        "ns_per_iteration": {
+          "max": 23.253375125,
+          "median": 22.85472525,
+          "min": 22.7067729,
+          "n": 7,
+          "range": 0.5466022250000009
+        }
+      },
+      "observations": 7,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "timing_role": "standalone kernel throughput; not additive endpoint cost",
+      "variant": "offset-single-kernels"
+    },
+    {
+      "binary_sha256": "6a6c6f52910a99aa26e1fd8bf84e4faefc44d176dc1937592dc2bf88056f978d",
+      "cohort": {
+        "calls": 4,
+        "iterations": 10000000,
+        "kernel": "decoded_projection"
+      },
+      "cohort_key": "{\"calls\":4,\"iterations\":10000000,\"kernel\":\"decoded_projection\"}",
+      "counter_group": null,
+      "kind": "kernel",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 7,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 381152674,
+          "median": 379521424,
+          "min": 376387726,
+          "n": 7,
+          "range": 4764948
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 7,
+          "range": 0
+        },
+        "iterations": {
+          "max": 40000000,
+          "median": 40000000,
+          "min": 40000000,
+          "n": 7,
+          "range": 0
+        },
+        "kernel_elapsed_ns": {
+          "max": 381142779,
+          "median": 379511426,
+          "min": 376377852,
+          "n": 7,
+          "range": 4764927
+        },
+        "kernel_ns_per_iteration": {
+          "max": 9.528569475,
+          "median": 9.48778565,
+          "min": 9.4094463,
+          "n": 7,
+          "range": 0.11912317499999858
+        },
+        "ns_per_iteration": {
+          "max": 9.52881685,
+          "median": 9.4880356,
+          "min": 9.40969315,
+          "n": 7,
+          "range": 0.11912369999999939
+        }
+      },
+      "observations": 7,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "timing_role": "standalone kernel throughput; not additive endpoint cost",
+      "variant": "offset-single-kernels"
+    },
+    {
+      "binary_sha256": "6a6c6f52910a99aa26e1fd8bf84e4faefc44d176dc1937592dc2bf88056f978d",
+      "cohort": {
+        "calls": 4,
+        "iterations": 10000000,
+        "kernel": "direct_decode"
+      },
+      "cohort_key": "{\"calls\":4,\"iterations\":10000000,\"kernel\":\"direct_decode\"}",
+      "counter_group": null,
+      "kind": "kernel",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 7,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 1259908349,
+          "median": 1247091540,
+          "min": 1241111998,
+          "n": 7,
+          "range": 18796351
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 7,
+          "range": 0
+        },
+        "iterations": {
+          "max": 40000000,
+          "median": 40000000,
+          "min": 40000000,
+          "n": 7,
+          "range": 0
+        },
+        "kernel_elapsed_ns": {
+          "max": 1259898143,
+          "median": 1247083937,
+          "min": 1241101936,
+          "n": 7,
+          "range": 18796207
+        },
+        "kernel_ns_per_iteration": {
+          "max": 31.497453575,
+          "median": 31.177098425,
+          "min": 31.0275484,
+          "n": 7,
+          "range": 0.46990517500000095
+        },
+        "ns_per_iteration": {
+          "max": 31.497708725,
+          "median": 31.1772885,
+          "min": 31.02779995,
+          "n": 7,
+          "range": 0.4699087750000004
+        }
+      },
+      "observations": 7,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "timing_role": "standalone kernel throughput; not additive endpoint cost",
+      "variant": "offset-single-kernels"
+    },
+    {
+      "binary_sha256": "6a6c6f52910a99aa26e1fd8bf84e4faefc44d176dc1937592dc2bf88056f978d",
+      "cohort": {
+        "calls": 4,
+        "iterations": 10000000,
+        "kernel": "raw_i64"
+      },
+      "cohort_key": "{\"calls\":4,\"iterations\":10000000,\"kernel\":\"raw_i64\"}",
+      "counter_group": null,
+      "kind": "kernel",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 7,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 106848143,
+          "median": 105786704,
+          "min": 104686084,
+          "n": 7,
+          "range": 2162059
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 7,
+          "range": 0
+        },
+        "iterations": {
+          "max": 40000000,
+          "median": 40000000,
+          "min": 40000000,
+          "n": 7,
+          "range": 0
+        },
+        "kernel_elapsed_ns": {
+          "max": 106833541,
+          "median": 105772795,
+          "min": 104673982,
+          "n": 7,
+          "range": 2159559
+        },
+        "kernel_ns_per_iteration": {
+          "max": 2.670838525,
+          "median": 2.644319875,
+          "min": 2.61684955,
+          "n": 7,
+          "range": 0.05398897500000022
+        },
+        "ns_per_iteration": {
+          "max": 2.671203575,
+          "median": 2.6446676,
+          "min": 2.6171521,
+          "n": 7,
+          "range": 0.05405147499999963
+        }
+      },
+      "observations": 7,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "timing_role": "standalone kernel throughput; not additive endpoint cost",
+      "variant": "offset-single-kernels"
+    },
+    {
+      "binary_sha256": "6a6c6f52910a99aa26e1fd8bf84e4faefc44d176dc1937592dc2bf88056f978d",
+      "cohort": {
+        "calls": 4,
+        "iterations": 10000000,
+        "kernel": "table_decode"
+      },
+      "cohort_key": "{\"calls\":4,\"iterations\":10000000,\"kernel\":\"table_decode\"}",
+      "counter_group": null,
+      "kind": "kernel",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 7,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 993563512,
+          "median": 939764034,
+          "min": 920074022,
+          "n": 7,
+          "range": 73489490
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 7,
+          "range": 0
+        },
+        "iterations": {
+          "max": 40000000,
+          "median": 40000000,
+          "min": 40000000,
+          "n": 7,
+          "range": 0
+        },
+        "kernel_elapsed_ns": {
+          "max": 993553529,
+          "median": 939755681,
+          "min": 920065407,
+          "n": 7,
+          "range": 73488122
+        },
+        "kernel_ns_per_iteration": {
+          "max": 24.838838225,
+          "median": 23.493892025,
+          "min": 23.001635175,
+          "n": 7,
+          "range": 1.8372030499999994
+        },
+        "ns_per_iteration": {
+          "max": 24.8390878,
+          "median": 23.49410085,
+          "min": 23.00185055,
+          "n": 7,
+          "range": 1.8372372500000012
+        }
+      },
+      "observations": 7,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "timing_role": "standalone kernel throughput; not additive endpoint cost",
+      "variant": "offset-single-kernels"
+    },
+    {
+      "binary_sha256": "f8e59e034aa13843a249defbde6f7940d5b88d83c006ec4c955a60fcc3af0751",
+      "cohort": {
+        "calls": 4,
+        "iterations": 10000000,
+        "kernel": "abi_decode"
+      },
+      "cohort_key": "{\"calls\":4,\"iterations\":10000000,\"kernel\":\"abi_decode\"}",
+      "counter_group": null,
+      "kind": "kernel",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 7,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 887374082,
+          "median": 867121376,
+          "min": 856101780,
+          "n": 7,
+          "range": 31272302
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 7,
+          "range": 0
+        },
+        "iterations": {
+          "max": 40000000,
+          "median": 40000000,
+          "min": 40000000,
+          "n": 7,
+          "range": 0
+        },
+        "kernel_elapsed_ns": {
+          "max": 887365248,
+          "median": 867113056,
+          "min": 856093280,
+          "n": 7,
+          "range": 31271968
+        },
+        "kernel_ns_per_iteration": {
+          "max": 22.1841312,
+          "median": 21.6778264,
+          "min": 21.402332,
+          "n": 7,
+          "range": 0.7817991999999983
+        },
+        "ns_per_iteration": {
+          "max": 22.18435205,
+          "median": 21.6780344,
+          "min": 21.4025445,
+          "n": 7,
+          "range": 0.7818075499999999
+        }
+      },
+      "observations": 7,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "timing_role": "standalone kernel throughput; not additive endpoint cost",
+      "variant": "table-single-kernels"
+    },
+    {
+      "binary_sha256": "f8e59e034aa13843a249defbde6f7940d5b88d83c006ec4c955a60fcc3af0751",
+      "cohort": {
+        "calls": 4,
+        "iterations": 10000000,
+        "kernel": "decoded_projection"
+      },
+      "cohort_key": "{\"calls\":4,\"iterations\":10000000,\"kernel\":\"decoded_projection\"}",
+      "counter_group": null,
+      "kind": "kernel",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 7,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 453287684,
+          "median": 452042930,
+          "min": 451184299,
+          "n": 7,
+          "range": 2103385
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 7,
+          "range": 0
+        },
+        "iterations": {
+          "max": 40000000,
+          "median": 40000000,
+          "min": 40000000,
+          "n": 7,
+          "range": 0
+        },
+        "kernel_elapsed_ns": {
+          "max": 453278392,
+          "median": 452031654,
+          "min": 451174512,
+          "n": 7,
+          "range": 2103880
+        },
+        "kernel_ns_per_iteration": {
+          "max": 11.3319598,
+          "median": 11.30079135,
+          "min": 11.2793628,
+          "n": 7,
+          "range": 0.05259700000000045
+        },
+        "ns_per_iteration": {
+          "max": 11.3321921,
+          "median": 11.30107325,
+          "min": 11.279607475,
+          "n": 7,
+          "range": 0.05258462499999972
+        }
+      },
+      "observations": 7,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "timing_role": "standalone kernel throughput; not additive endpoint cost",
+      "variant": "table-single-kernels"
+    },
+    {
+      "binary_sha256": "f8e59e034aa13843a249defbde6f7940d5b88d83c006ec4c955a60fcc3af0751",
+      "cohort": {
+        "calls": 4,
+        "iterations": 10000000,
+        "kernel": "raw_i64"
+      },
+      "cohort_key": "{\"calls\":4,\"iterations\":10000000,\"kernel\":\"raw_i64\"}",
+      "counter_group": null,
+      "kind": "kernel",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 7,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 89952998,
+          "median": 87581328,
+          "min": 86055785,
+          "n": 7,
+          "range": 3897213
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 7,
+          "range": 0
+        },
+        "iterations": {
+          "max": 40000000,
+          "median": 40000000,
+          "min": 40000000,
+          "n": 7,
+          "range": 0
+        },
+        "kernel_elapsed_ns": {
+          "max": 89939958,
+          "median": 87568504,
+          "min": 86042682,
+          "n": 7,
+          "range": 3897276
+        },
+        "kernel_ns_per_iteration": {
+          "max": 2.24849895,
+          "median": 2.1892126,
+          "min": 2.15106705,
+          "n": 7,
+          "range": 0.09743190000000013
+        },
+        "ns_per_iteration": {
+          "max": 2.24882495,
+          "median": 2.1895332,
+          "min": 2.151394625,
+          "n": 7,
+          "range": 0.09743032499999993
+        }
+      },
+      "observations": 7,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "timing_role": "standalone kernel throughput; not additive endpoint cost",
+      "variant": "table-single-kernels"
+    },
+    {
+      "binary_sha256": "f8e59e034aa13843a249defbde6f7940d5b88d83c006ec4c955a60fcc3af0751",
+      "cohort": {
+        "calls": 4,
+        "iterations": 10000000,
+        "kernel": "table_decode"
+      },
+      "cohort_key": "{\"calls\":4,\"iterations\":10000000,\"kernel\":\"table_decode\"}",
+      "counter_group": null,
+      "kind": "kernel",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 7,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 888167260,
+          "median": 871454498,
+          "min": 856958435,
+          "n": 7,
+          "range": 31208825
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 7,
+          "range": 0
+        },
+        "iterations": {
+          "max": 40000000,
+          "median": 40000000,
+          "min": 40000000,
+          "n": 7,
+          "range": 0
+        },
+        "kernel_elapsed_ns": {
+          "max": 888157449,
+          "median": 871445887,
+          "min": 856950172,
+          "n": 7,
+          "range": 31207277
+        },
+        "kernel_ns_per_iteration": {
+          "max": 22.203936225,
+          "median": 21.786147175,
+          "min": 21.4237543,
+          "n": 7,
+          "range": 0.7801819250000008
+        },
+        "ns_per_iteration": {
+          "max": 22.2041815,
+          "median": 21.78636245,
+          "min": 21.423960875,
+          "n": 7,
+          "range": 0.7802206250000019
+        }
+      },
+      "observations": 7,
+      "perf_multiplexed_observations": 0,
+      "profile_sampling": null,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "timing_role": "standalone kernel throughput; not additive endpoint cost",
+      "variant": "table-single-kernels"
+    }
+  ],
+  "interpretation": [
+    "group medians and ranges are descriptive, not confidence intervals",
+    "counts-run elapsed times are diagnostics, not primary timing",
+    "perf-reported values are not further rescaled; check multiplex flag and raw availability",
+    "kernel throughput and endpoint timings are separate; no additive costs inferred",
+    "empty and kernel cases have zero gets and null ns_per_get",
+    "campaign_complete requires completion.json and exact receipt coverage"
+  ],
+  "observations_validated": 63,
+  "ok": true,
+  "receipts_discovered": 63,
+  "schema": "offset-read-cost-summary-v1"
+}

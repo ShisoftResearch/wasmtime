@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "host": "shisoft-selene",
+  "main_qualified_cases": 723,
+  "main_campaigns": {
+    "smoke-v1": 105,
+    "pilot-v1": 2,
+    "timing-v1": 380,
+    "counts-v1": 76,
+    "hardware-v1": 120,
+    "kernels-v1": 63,
+    "perturbation-v1": 72,
+    "counts-matched-v1": 12
+  },
+  "snapshot_cases": 182,
+  "frequency_diagnostic_cases": 48,
+  "final_binary_hashes": 12,
+  "compiled_source_files": 4453,
+  "verified_raw_hashes": 9817,
+  "unmultiplexed_event_rows": 500,
+  "profiles": 36,
+  "profile_samples": 121162,
+  "lost_throttled": 0,
+  "verified_numa_placements": 1060,
+  "verified_optane_case_placements": 988,
+  "source_commit": "969209e770b93249c3f44f55bd35e1ad6634f7c4",
+  "runtime_source_inventory_sha256": "4f6ca6001a0e8d389b6585b7068d1145a13dbed867b317856e5fd72a89398df0",
+  "build_sha256": "d52478daab2784def93b416bcf631af1a838ce4980daadaed1958fe11f8c66c9",
+  "backend": "Checked FileBacked on Optane XFS fsdax, not native CLWB/SFENCE backend",
+  "effective_file_dax": true
+}

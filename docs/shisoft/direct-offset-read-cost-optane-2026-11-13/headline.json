@@ -1,0 +1,163 @@
+{
+  "scalar": {
+    "single": {
+      "fresh": {
+        "offset": {
+          "max": 267.1849031448364,
+          "median": 251.03310012817383,
+          "min": 248.98751640319824,
+          "n": 5,
+          "range": 18.197386741638184
+        },
+        "table": {
+          "max": 196.23155689239502,
+          "median": 195.68043041229248,
+          "min": 195.56164455413818,
+          "n": 5,
+          "range": 0.6699123382568359
+        }
+      },
+      "recover": {
+        "offset": {
+          "max": 247.16936874389648,
+          "median": 234.3715353012085,
+          "min": 232.2376365661621,
+          "n": 5,
+          "range": 14.931732177734375
+        },
+        "table": {
+          "max": 193.1321268081665,
+          "median": 192.4355230331421,
+          "min": 192.19945335388184,
+          "n": 5,
+          "range": 0.932673454284668
+        }
+      }
+    },
+    "mvcc": {
+      "fresh": {
+        "offset": {
+          "max": 234.2372751235962,
+          "median": 233.11192512512207,
+          "min": 232.25422477722168,
+          "n": 5,
+          "range": 1.9830503463745117
+        },
+        "table": {
+          "max": 141.31046676635742,
+          "median": 139.53524684906006,
+          "min": 139.5063018798828,
+          "n": 5,
+          "range": 1.8041648864746094
+        }
+      },
+      "recover": {
+        "offset": {
+          "max": 235.34660530090332,
+          "median": 232.80745220184326,
+          "min": 231.924711227417,
+          "n": 5,
+          "range": 3.421894073486328
+        },
+        "table": {
+          "max": 194.49456405639648,
+          "median": 194.18749904632568,
+          "min": 192.53080081939697,
+          "n": 5,
+          "range": 1.9637632369995117
+        }
+      }
+    }
+  },
+  "helpers": {
+    "admission": {
+      "max": 4.6614926,
+      "median": 4.64827675,
+      "min": 4.6348797,
+      "n": 5,
+      "range": 0.02661289999999994
+    },
+    "resolve": {
+      "max": 1387.19475,
+      "median": 1383.46395,
+      "min": 1374.4054,
+      "n": 5,
+      "range": 12.789350000000013
+    },
+    "project": {
+      "max": 221.239305,
+      "median": 220.345325,
+      "min": 219.28633,
+      "n": 5,
+      "range": 1.9529750000000092
+    }
+  },
+  "kernels": {
+    "abi_decode": {
+      "max": 23.253131,
+      "median": 22.85447425,
+      "min": 22.70657095,
+      "n": 7,
+      "range": 0.5465600500000001
+    },
+    "decoded_projection": {
+      "max": 9.528569475,
+      "median": 9.48778565,
+      "min": 9.4094463,
+      "n": 7,
+      "range": 0.11912317499999858
+    },
+    "direct_decode": {
+      "max": 31.497453575,
+      "median": 31.177098425,
+      "min": 31.0275484,
+      "n": 7,
+      "range": 0.46990517500000095
+    },
+    "raw_i64": {
+      "max": 2.670838525,
+      "median": 2.644319875,
+      "min": 2.61684955,
+      "n": 7,
+      "range": 0.05398897500000022
+    },
+    "table_decode": {
+      "max": 24.838838225,
+      "median": 23.493892025,
+      "min": 23.001635175,
+      "n": 7,
+      "range": 1.8372030499999994
+    }
+  },
+  "verification": {
+    "ok": true,
+    "host": "shisoft-selene",
+    "main_qualified_cases": 723,
+    "main_campaigns": {
+      "smoke-v1": 105,
+      "pilot-v1": 2,
+      "timing-v1": 380,
+      "counts-v1": 76,
+      "hardware-v1": 120,
+      "kernels-v1": 63,
+      "perturbation-v1": 72,
+      "counts-matched-v1": 12
+    },
+    "snapshot_cases": 182,
+    "frequency_diagnostic_cases": 48,
+    "final_binary_hashes": 12,
+    "compiled_source_files": 4453,
+    "verified_raw_hashes": 9817,
+    "unmultiplexed_event_rows": 500,
+    "profiles": 36,
+    "profile_samples": 121162,
+    "lost_throttled": 0,
+    "verified_numa_placements": 1060,
+    "verified_optane_case_placements": 988,
+    "source_commit": "969209e770b93249c3f44f55bd35e1ad6634f7c4",
+    "runtime_source_inventory_sha256": "4f6ca6001a0e8d389b6585b7068d1145a13dbed867b317856e5fd72a89398df0",
+    "build_sha256": "d52478daab2784def93b416bcf631af1a838ce4980daadaed1958fe11f8c66c9",
+    "backend": "Checked FileBacked on Optane XFS fsdax, not native CLWB/SFENCE backend",
+    "effective_file_dax": true
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "schema": "frequency-optane-inputs-v1",
+  "build_path": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/build.json",
+  "source_commit": "969209e770b93249c3f44f55bd35e1ad6634f7c4",
+  "metadata_sha256": {
+    "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/build.json": "d52478daab2784def93b416bcf631af1a838ce4980daadaed1958fe11f8c66c9",
+    "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/sources.json": "4f6ca6001a0e8d389b6585b7068d1145a13dbed867b317856e5fd72a89398df0",
+    "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-cost/measure.py": "355a3264a76e6a93432891f0931aacfd16e99938f0dc4c62968b64aec81e1e33",
+    "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-cost/validate.py": "8a8f499c16b3c5105431dc4f41818c891b6db51b1b9b268fa208fcc5fcd977bb",
+    "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/frequency_optane.py": "c29ced7be4d05b67584060ab955206c5a8d4bafc98571a3ba795684e6b844d2d",
+    "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/campaign-start.json": "11a4c81979baba8dc35663cfef172d883e9161bcc548be6f81f4b39c8a908be7",
+    "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/campaign-complete.json": "a5522edaab603110d4d6488f4c62dccbd55718ea5c7c30652c74441b5e6eecba",
+    "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/snapshot-v1/summary.json": "d1e7f0e8f05f3c0f3c4b9c7dc3bb5d6c1a76fcc05d1dcf32d4d8643caae62e5f"
+  },
+  "prerequisites": [
+    {
+      "path": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/campaign-complete.json",
+      "sha256": "a5522edaab603110d4d6488f4c62dccbd55718ea5c7c30652c74441b5e6eecba",
+      "count": 723
+    },
+    {
+      "path": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/snapshot-v1/summary.json",
+      "sha256": "d1e7f0e8f05f3c0f3c4b9c7dc3bb5d6c1a76fcc05d1dcf32d4d8643caae62e5f",
+      "count": 182
+    }
+  ],
+  "data_base": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/offset-read-cost-i8s6et5f",
+  "campaign_start_data_match": {
+    "method": "campaign-start data-base path ancestry",
+    "paths": [
+      "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/offset-read-cost-i8s6et5f"
+    ]
+  },
+  "native_cpu": 14,
+  "numa_node": 0,
+  "orchestrator_cpu": 2,
+  "binary_sha256": {
+    "offset-single-bare": "3b6a20fa8dcc9a0a78477fe0429514f222edf560edbcc065349bf762c3ee33c3",
+    "table-single-bare": "7ef8a35e759ab72741135c3b2872e5fe9356dd6255fab0d4e335dccf9e7795ec",
+    "offset-mvcc-bare": "e626b4f3f40aaabf717f389cc14db906d4ab4fb5f40869508384607296f3280b",
+    "table-mvcc-bare": "c6b3b66fd2dc4871d358d2f8dc20bea0a3fc818be4951ae2d6a30c973c721b1f"
+  },
+  "jit_perf_all_cases": true,
+  "capture_jit_all_cases": false,
+  "frequency_ratio_is_heuristic": true,
+  "reference_base_frequency_verified": false
+}

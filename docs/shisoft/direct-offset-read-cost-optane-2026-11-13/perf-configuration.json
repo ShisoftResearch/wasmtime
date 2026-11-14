@@ -1,0 +1,14 @@
+{
+  "checked": 1794618602.1572433,
+  "uid": 1000,
+  "active": "2",
+  "boot_settings": [
+    {
+      "path": "/etc/sysctl.d/99-perf.conf",
+      "line": "kernel.perf_event_paranoid = 2"
+    }
+  ],
+  "user_changed_setting": true,
+  "agent_changed_host_setting": false,
+  "reboot_tested": false
+}

@@ -1,0 +1,325 @@
+{
+  "base_commit": "969209e770b93249c3f44f55bd35e1ad6634f7c4",
+  "parser_commit": "048b5f89b4a1801ce24a7c2b470cc15d48d9ec2c",
+  "sources_path": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/sources.json",
+  "rustc": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)\nbinary: rustc\ncommit-hash: 5db7f4be8a36c1b8ae19299469e2be2b0f052c21\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.0\n",
+  "cargo": "cargo 1.100.0-nightly (e8cb624d5 2026-08-22)\n",
+  "target_dir": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target",
+  "source_sha256": "4f6ca6001a0e8d389b6585b7068d1145a13dbed867b317856e5fd72a89398df0",
+  "build_script_sha256": "ed9b711177c56fa3a34aa93c06f4037d43d08e3f0b2e73b21c794d9b891d2088",
+  "environment": {
+    "CARGO_BUILD_JOBS": "16",
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_PROFILE_RELEASE_DEBUG": "line-tables-only",
+    "RUSTFLAGS": null,
+    "CARGO_ENCODED_RUSTFLAGS": null,
+    "RUSTC_WRAPPER": null
+  },
+  "artifacts": [
+    {
+      "label": "offset-single-bare",
+      "addressing": "offset",
+      "visibility": "single",
+      "mode": "bare",
+      "features": [
+        "offset"
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-cost/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target",
+        "--features",
+        "offset"
+      ],
+      "elapsed_seconds": 83.88115684801596,
+      "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/bin/offset-single-bare",
+      "binary_sha256": "3b6a20fa8dcc9a0a78477fe0429514f222edf560edbcc065349bf762c3ee33c3",
+      "log_sha256": "bd035135b459ecd3fdfbba34e422bd0c8deadd1dd59e3b1d57ef26105150488b"
+    },
+    {
+      "label": "offset-mvcc-bare",
+      "addressing": "offset",
+      "visibility": "mvcc",
+      "mode": "bare",
+      "features": [
+        "offset",
+        "mvcc"
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-cost/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target",
+        "--features",
+        "offset,mvcc"
+      ],
+      "elapsed_seconds": 49.10283734599943,
+      "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/bin/offset-mvcc-bare",
+      "binary_sha256": "e626b4f3f40aaabf717f389cc14db906d4ab4fb5f40869508384607296f3280b",
+      "log_sha256": "e208d180276751aaf069b13e8e9f3957992841b738a488b70eb6e309e12488a0"
+    },
+    {
+      "label": "table-single-bare",
+      "addressing": "table",
+      "visibility": "single",
+      "mode": "bare",
+      "features": [
+        "table"
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-cost/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target",
+        "--features",
+        "table"
+      ],
+      "elapsed_seconds": 55.27310272399336,
+      "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/bin/table-single-bare",
+      "binary_sha256": "7ef8a35e759ab72741135c3b2872e5fe9356dd6255fab0d4e335dccf9e7795ec",
+      "log_sha256": "aa6096dde483137e9bcbe683cda9cf4be5ff54eb68fe634ff392f7257175584d"
+    },
+    {
+      "label": "table-mvcc-bare",
+      "addressing": "table",
+      "visibility": "mvcc",
+      "mode": "bare",
+      "features": [
+        "table",
+        "mvcc"
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-cost/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target",
+        "--features",
+        "table,mvcc"
+      ],
+      "elapsed_seconds": 43.92824270497658,
+      "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/bin/table-mvcc-bare",
+      "binary_sha256": "c6b3b66fd2dc4871d358d2f8dc20bea0a3fc818be4951ae2d6a30c973c721b1f",
+      "log_sha256": "0e1f59224982f08f2a23be82b562a67c429a15ac8b89d166a442d82a488e3d05"
+    },
+    {
+      "label": "offset-single-observe",
+      "addressing": "offset",
+      "visibility": "single",
+      "mode": "observe",
+      "features": [
+        "offset",
+        "observe"
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-cost/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target",
+        "--features",
+        "offset,observe"
+      ],
+      "elapsed_seconds": 46.192972315999214,
+      "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/bin/offset-single-observe",
+      "binary_sha256": "75493ac24e24cead37a35be094c65f12d8e75a3afa252d3b3b42598cb9cfe9e1",
+      "log_sha256": "2f4d743c5978c3d2d8b09d0558b4e7b6a94e1a8168345565e884a5dad77c37c2"
+    },
+    {
+      "label": "offset-mvcc-observe",
+      "addressing": "offset",
+      "visibility": "mvcc",
+      "mode": "observe",
+      "features": [
+        "offset",
+        "mvcc",
+        "observe"
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-cost/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target",
+        "--features",
+        "offset,mvcc,observe"
+      ],
+      "elapsed_seconds": 48.622187859000405,
+      "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/bin/offset-mvcc-observe",
+      "binary_sha256": "707d2d6eb07d119b3958095f249096873a6299c0aa0cdda5cb79aa1d2a46767a",
+      "log_sha256": "2912803798eaa8b6df983a134d321acc66e45dae998a63ec21a78e96f8919025"
+    },
+    {
+      "label": "table-single-observe",
+      "addressing": "table",
+      "visibility": "single",
+      "mode": "observe",
+      "features": [
+        "table",
+        "observe"
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-cost/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target",
+        "--features",
+        "table,observe"
+      ],
+      "elapsed_seconds": 41.7341055739962,
+      "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/bin/table-single-observe",
+      "binary_sha256": "1e289a1fa80d481cf741c3c59838d4e21b5b3721093b16a3cef6b9e77a7b6c66",
+      "log_sha256": "9621e1d37b6bd000f5ba344a0faeb737d008e9db775b9da2e05b4d72d89fed67"
+    },
+    {
+      "label": "table-mvcc-observe",
+      "addressing": "table",
+      "visibility": "mvcc",
+      "mode": "observe",
+      "features": [
+        "table",
+        "mvcc",
+        "observe"
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-cost/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target",
+        "--features",
+        "table,mvcc,observe"
+      ],
+      "elapsed_seconds": 44.63937885599444,
+      "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/bin/table-mvcc-observe",
+      "binary_sha256": "8d3f92cbaad8f51d25b1e88fca50936eacc4c3550be70915b7c5992d8cf529e3",
+      "log_sha256": "8305fd2dea6869bf50222b64ae0ed2dd6f7e36f4f44f138f35f96579d45d0abd"
+    },
+    {
+      "label": "offset-single-kernels",
+      "addressing": "offset",
+      "visibility": "single",
+      "mode": "kernels",
+      "features": [
+        "offset",
+        "kernels"
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-cost/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target",
+        "--features",
+        "offset,kernels"
+      ],
+      "elapsed_seconds": 45.91206440801034,
+      "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/bin/offset-single-kernels",
+      "binary_sha256": "6a6c6f52910a99aa26e1fd8bf84e4faefc44d176dc1937592dc2bf88056f978d",
+      "log_sha256": "a660890410ef70395b3fc3087f6e0881fe58ed84641cb6f9f738ec9e02d11499"
+    },
+    {
+      "label": "table-single-kernels",
+      "addressing": "table",
+      "visibility": "single",
+      "mode": "kernels",
+      "features": [
+        "table",
+        "kernels"
+      ],
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--no-default-features",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-cost/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target",
+        "--features",
+        "table,kernels"
+      ],
+      "elapsed_seconds": 41.097973602998536,
+      "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/build-v5/bin/table-single-kernels",
+      "binary_sha256": "f8e59e034aa13843a249defbde6f7940d5b88d83c006ec4c955a60fcc3af0751",
+      "log_sha256": "af4a3a73810c1ddafaa96a5775c2e10ce6dd2993445299585446a87a76596d82"
+    }
+  ],
+  "complete": true,
+  "snapshot_build": {
+    "bare": {
+      "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/snapshot-v1/build-v2/snapshot-bare",
+      "sha256": "b6832bc868af82ab5d585e4497fda4b1ff00cfff2662e1e4df5177841960ffdb",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-snapshot/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target"
+      ],
+      "log_sha256": "7ae37eebc9d6a913530dbc09c839b07deba656c693e3b8f87a4db89a6c85dfab"
+    },
+    "observe": {
+      "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/snapshot-v1/build-v2/snapshot-observe",
+      "sha256": "f05652f37a86c7d3756a5ad1864736637f7a1dfc5aad12b24f910b5ad5436ec6",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/src/experiments/transaction-components/offset-read-snapshot/Cargo.toml",
+        "--target-dir",
+        "/home/shisoft/.cache/wasmtime-offset-read-cost-optane-20261113/target",
+        "--features",
+        "observe"
+      ],
+      "log_sha256": "1292c07dd4df1cf551e99bfce0352975600b0d63dac29ecba32a10ebfcb44194"
+    }
+  }
+}
