@@ -1,0 +1,136 @@
+{
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "model_sha256": "a7124781f0ac94d402c92ffebb4d1d095bf0c9161763a3b7c4929f3114dcda27",
+  "results": [
+    {
+      "case": "fresh",
+      "expected": null,
+      "exit": 0,
+      "passed": true,
+      "seconds": 0.6,
+      "states": [
+        "216",
+        "131",
+        "0"
+      ],
+      "config_sha256": "d40c87718db3defba5a380dd4204184616501d71e0619060d3f5ba046b13922d"
+    },
+    {
+      "case": "reuse",
+      "expected": null,
+      "exit": 0,
+      "passed": true,
+      "seconds": 0.6,
+      "states": [
+        "260",
+        "158",
+        "0"
+      ],
+      "config_sha256": "289082fac09983696d25c3b3b3a459fcb44e72ce80d6af6712e025e39bdf2fdd"
+    },
+    {
+      "case": "bad-body-fence",
+      "expected": "Identity",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.59,
+      "states": [
+        "85",
+        "54",
+        "22"
+      ],
+      "config_sha256": "01b47b1f91f7f833c7fd350d201baa647facc0e694ab69b8682163f3e0d0296e"
+    },
+    {
+      "case": "bad-free-fence",
+      "expected": "Identity",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.58,
+      "states": [
+        "97",
+        "56",
+        "12"
+      ],
+      "config_sha256": "e9612f546b750a176617d27412442922451b3a661c1692f2a6889fa31894c0e5"
+    },
+    {
+      "case": "bad-free-clear",
+      "expected": "Identity",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.61,
+      "states": [
+        "199",
+        "127",
+        "6"
+      ],
+      "config_sha256": "5658bfa8f3e1d6228fc82f790501fb09a51f0d0e6e455b02a85ff9ec5df199f1"
+    },
+    {
+      "case": "bad-generation",
+      "expected": "FreeGeneration",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.62,
+      "states": [
+        "6",
+        "6",
+        "3"
+      ],
+      "config_sha256": "ad4d972dee4120a15bfcd8d792c4e2cf28d20f2a914db41c49c8de1eeee9273c"
+    },
+    {
+      "case": "bad-publish",
+      "expected": "Publication",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.62,
+      "states": [
+        "161",
+        "103",
+        "3"
+      ],
+      "config_sha256": "2c43d27ceeccf5d0727debb5290f2fc6bb919165a37cec02a461b824b7270aa7"
+    },
+    {
+      "case": "bad-free-decode",
+      "expected": "FreeDecode",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.59,
+      "states": [
+        "18",
+        "15",
+        "4"
+      ],
+      "config_sha256": "6cd29369cae4d823fbbae86ea84949830850a219444d3976c8b650bd16fed1bc"
+    },
+    {
+      "case": "witness-publish",
+      "expected": "NoPublishWitness",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.61,
+      "states": [
+        "220",
+        "139",
+        "4"
+      ],
+      "config_sha256": "615768b76c827f82a43aeebe3c67d8a485de3f173ed4a1aa2d35784d9ce9af79"
+    },
+    {
+      "case": "witness-repeat",
+      "expected": "NoRepeatWitness",
+      "exit": 12,
+      "passed": true,
+      "seconds": 0.63,
+      "states": [
+        "52",
+        "34",
+        "3"
+      ],
+      "config_sha256": "5272e3441b1e543beadaa41e3dd70659314a40628f6780d039e8a36b3b76aeff"
+    }
+  ]
+}

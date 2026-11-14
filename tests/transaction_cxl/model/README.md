@@ -46,3 +46,25 @@ The native QEMU transport remains single-vCPU even though the abstract model
 covers two contexts. Model results establish bounded design properties;
 production tests and actual instruction-route qualification provide separate
 implementation evidence.
+
+## Metadata failure discovered by the implementation tests
+
+The first exhaustive production commit sweep failed after event 19 of 25:
+only the first eight bytes of a 32-byte BlockMeta descriptor had persisted.
+That published Active state with a stale chunk address. The test retained this
+cut; the fix changes the storage format to TRG5 rather than assuming atomic
+cache-line or descriptor writes. Older research images are rejected.
+
+`Metadata.tla` checks the replacement protocol on two spans with two body words
+per span and two crashes. Persist the empty header, stage/fence descriptor
+bodies, then publish/fence aligned eight-byte gates before references. Reuse
+first converts authorized Retired(g) gates to durable Free(g+1) across the whole
+extent before overwriting old framing. Ordinary authorized free preserves the
+current generation and changes only the gate. Free decoding ignores inactive
+body bytes. Interrupted reuse conversion is completed after global preflight.
+
+Ten checks cover fresh allocation/reuse safety, six deliberate ordering/decoder/
+generation mistakes, and publication/repeated-recovery witnesses. The model
+assumes retirement authorization, atomic gates and coherent persistence. It does
+not prove the complete production allocator or GC; matching implementation
+regressions are required. Run `python3 tests/transaction_cxl/model/metadata-run.py`.

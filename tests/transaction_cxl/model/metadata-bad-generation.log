@@ -1,0 +1,97 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 0 and seed 20261113 with 1 worker on 32 cores with 512MB heap and 64MB offheap memory [pid: 3311488] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/metadata-bad-generation-6kc4dor2/Metadata.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/metadata-bad-generation-6kc4dor2/Integers.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/metadata-bad-generation-6kc4dor2/FiniteSets.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/metadata-bad-generation-6kc4dor2/TLC.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/metadata-bad-generation-6kc4dor2/Naturals.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/metadata-bad-generation-6kc4dor2/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Metadata
+Starting... (2026-11-13 22:49:07)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 22:49:08.
+Error: Invariant FreeGeneration is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ v |->
+      ( <<0, "header">> :> 1 @@
+        <<1, "gate">> :> <<3, 1>> @@
+        <<1, "ownerStart">> :> 1 @@
+        <<1, "count">> :> 1 @@
+        <<2, "gate">> :> <<3, 1>> @@
+        <<2, "ownerStart">> :> 1 @@
+        <<2, "count">> :> 1 ),
+  d |->
+      ( <<0, "header">> :> 1 @@
+        <<1, "gate">> :> <<3, 1>> @@
+        <<1, "ownerStart">> :> 1 @@
+        <<1, "count">> :> 1 @@
+        <<2, "gate">> :> <<3, 1>> @@
+        <<2, "ownerStart">> :> 1 @@
+        <<2, "count">> :> 1 ),
+  pc |-> "invalidate",
+  done |-> {},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 2: <Invalidate line 31, col 18 to line 33, col 80 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 1 @@
+        <<1, "gate">> :> <<0, 1>> @@
+        <<1, "ownerStart">> :> 1 @@
+        <<1, "count">> :> 1 @@
+        <<2, "gate">> :> <<3, 1>> @@
+        <<2, "ownerStart">> :> 1 @@
+        <<2, "count">> :> 1 ),
+  d |->
+      ( <<0, "header">> :> 1 @@
+        <<1, "gate">> :> <<3, 1>> @@
+        <<1, "ownerStart">> :> 1 @@
+        <<1, "count">> :> 1 @@
+        <<2, "gate">> :> <<3, 1>> @@
+        <<2, "ownerStart">> :> 1 @@
+        <<2, "count">> :> 1 ),
+  pc |-> "invalidate",
+  done |-> {1},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 3: <Persist line 64, col 15 to line 65, col 35 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 1 @@
+        <<1, "gate">> :> <<0, 1>> @@
+        <<1, "ownerStart">> :> 1 @@
+        <<1, "count">> :> 1 @@
+        <<2, "gate">> :> <<3, 1>> @@
+        <<2, "ownerStart">> :> 1 @@
+        <<2, "count">> :> 1 ),
+  d |->
+      ( <<0, "header">> :> 1 @@
+        <<1, "gate">> :> <<0, 1>> @@
+        <<1, "ownerStart">> :> 1 @@
+        <<1, "count">> :> 1 @@
+        <<2, "gate">> :> <<3, 1>> @@
+        <<2, "ownerStart">> :> 1 @@
+        <<2, "count">> :> 1 ),
+  pc |-> "invalidate",
+  done |-> {1},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+6 states generated, 6 distinct states found, 3 states left on queue.
+The depth of the complete state graph search is 3.
+The average outdegree of the complete state graph is 3 (minimum is 3, the maximum 3 and the 95th percentile is 3).
+Finished in 00s at (2026-11-13 22:49:08)

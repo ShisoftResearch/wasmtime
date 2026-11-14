@@ -1,0 +1,361 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 0 and seed 20261113 with 1 worker on 32 cores with 512MB heap and 64MB offheap memory [pid: 3311574] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/metadata-bad-publish-wf3_3f89/Metadata.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/metadata-bad-publish-wf3_3f89/Integers.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/metadata-bad-publish-wf3_3f89/FiniteSets.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/metadata-bad-publish-wf3_3f89/TLC.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/metadata-bad-publish-wf3_3f89/Naturals.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/metadata-bad-publish-wf3_3f89/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Metadata
+Starting... (2026-11-13 22:49:08)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 22:49:08.
+Error: Invariant Publication is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ v |->
+      ( <<0, "header">> :> -1 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> -1 @@
+        <<1, "count">> :> -1 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  d |->
+      ( <<0, "header">> :> -1 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> -1 @@
+        <<1, "count">> :> -1 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  pc |-> "header",
+  done |-> {},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 2: <Header line 38, col 11 to line 39, col 67 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> -1 @@
+        <<1, "count">> :> -1 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  d |->
+      ( <<0, "header">> :> -1 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> -1 @@
+        <<1, "count">> :> -1 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  pc |-> "headerFence",
+  done |-> {},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 3: <Persist line 64, col 15 to line 65, col 35 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> -1 @@
+        <<1, "count">> :> -1 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  d |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> -1 @@
+        <<1, "count">> :> -1 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  pc |-> "headerFence",
+  done |-> {},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 4: <HeaderFence line 40, col 16 to line 41, col 33 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> -1 @@
+        <<1, "count">> :> -1 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  d |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> -1 @@
+        <<1, "count">> :> -1 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  pc |-> "body",
+  done |-> {},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 5: <Body line 42, col 12 to line 44, col 52 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  d |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> -1 @@
+        <<1, "count">> :> -1 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  pc |-> "body",
+  done |-> {1},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 6: <Body line 42, col 12 to line 44, col 52 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  d |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> -1 @@
+        <<1, "count">> :> -1 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  pc |-> "body",
+  done |-> {1, 2},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 7: <Persist line 64, col 15 to line 65, col 35 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  d |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> -1 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  pc |-> "body",
+  done |-> {1, 2},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 8: <Persist line 64, col 15 to line 65, col 35 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  d |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> -1 @@
+        <<2, "count">> :> -1 ),
+  pc |-> "body",
+  done |-> {1, 2},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 9: <Persist line 64, col 15 to line 65, col 35 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  d |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> -1 ),
+  pc |-> "body",
+  done |-> {1, 2},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 10: <Persist line 64, col 15 to line 65, col 35 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  d |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  pc |-> "body",
+  done |-> {1, 2},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 11: <BodyFence line 45, col 14 to line 48, col 50 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  d |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  pc |-> "activate",
+  done |-> {},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 12: <Activate line 49, col 16 to line 50, col 72 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<1, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  d |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  pc |-> "activate",
+  done |-> {1},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 13: <Activate line 49, col 16 to line 50, col 72 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<1, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<1, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  d |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  pc |-> "activate",
+  done |-> {1, 2},
+  crashes |-> 0,
+  published |-> FALSE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+State 14: <Publish line 51, col 12 to line 53, col 58 of module Metadata>
+s = [ v |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<1, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<1, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  d |->
+      ( <<0, "header">> :> 0 @@
+        <<1, "gate">> :> <<0, 0>> @@
+        <<1, "ownerStart">> :> 0 @@
+        <<1, "count">> :> 0 @@
+        <<2, "gate">> :> <<0, 0>> @@
+        <<2, "ownerStart">> :> 0 @@
+        <<2, "count">> :> 0 ),
+  pc |-> "published",
+  done |-> {1, 2},
+  crashes |-> 0,
+  published |-> TRUE,
+  recovered |-> FALSE,
+  repairedFree |-> FALSE ]
+
+161 states generated, 103 distinct states found, 3 states left on queue.
+The depth of the complete state graph search is 14.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 4 and the 95th percentile is 2).
+Finished in 00s at (2026-11-13 22:49:08)
