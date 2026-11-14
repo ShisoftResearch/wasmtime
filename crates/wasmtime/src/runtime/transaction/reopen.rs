@@ -16,9 +16,9 @@ use super::wasmtime_layout::{
 use super::{ObjectTable, PERSISTENT_OBJECT_ABI_SLOT_SIZE, WasmtimePersistentFieldLayout};
 
 #[cfg(feature = "transaction-address-offset")]
-const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v5-offset-chain64\0";
+const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v7-offset-chain64-health\0";
 #[cfg(not(feature = "transaction-address-offset"))]
-const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v4-object-table\0";
+const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v6-object-table-health\0";
 const MODULE_LAYOUT_ID_BASE: u32 = 0x4000_0000;
 
 pub(crate) fn module_fingerprint_bytes(bytecode: &[u8]) -> u64 {
@@ -38,6 +38,7 @@ pub(crate) fn module_fingerprint_bytes(bytecode: &[u8]) -> u64 {
 pub(crate) struct CheckedModule {
     wasm: Vec<u8>,
     pub(crate) collector: TransactionPersistentCollector,
+    pub(crate) storage_backend: super::storage::PersistentStorageBackend,
     pub(crate) instance: Option<InstanceId>,
     pub(crate) ready: bool,
 }
@@ -48,7 +49,27 @@ impl CheckedModule {
         module: &Module,
         collector: TransactionPersistentCollector,
     ) -> Result<Self> {
+        Self::with_storage_backend(
+            engine,
+            module,
+            collector,
+            super::storage::PersistentStorageBackend::FileBacked,
+        )
+    }
+
+    pub(crate) fn with_storage_backend(
+        engine: &Engine,
+        module: &Module,
+        collector: TransactionPersistentCollector,
+        storage_backend: super::storage::PersistentStorageBackend,
+    ) -> Result<Self> {
+        storage_backend.validate_available()?;
         collector.validate()?;
+        ensure!(
+            storage_backend == super::storage::PersistentStorageBackend::FileBacked
+                || module.env_module().tmemories.is_empty(),
+            "native persistent object storage does not support transactional linear memory"
+        );
         ensure!(
             Engine::same(engine, module.engine()),
             "cross-engine persistent module"
@@ -83,6 +104,7 @@ impl CheckedModule {
         Ok(Self {
             wasm,
             collector,
+            storage_backend,
             instance: None,
             ready: false,
         })
@@ -150,6 +172,11 @@ impl CheckedModule {
     }
 
     pub(crate) fn create_manifest(&self, log_path: &Path) -> Result<()> {
+        // Capture once, before creating even the manifest. A missing CXL health
+        // counter must not leave a new file or manufacture a baseline on reopen.
+        let identity = self.storage_backend.create_recovery_identity(log_path)?;
+        let identity_len =
+            u32::try_from(identity.len()).context("persistent recovery identity is too large")?;
         let path = Self::manifest_path(log_path);
         let mut manifest = std::fs::OpenOptions::new()
             .write(true)
@@ -157,7 +184,9 @@ impl CheckedModule {
             .open(&path)
             .with_context(|| format!("failed to create module manifest {}", path.display()))?;
         manifest.write_all(MANIFEST_MAGIC)?;
-        manifest.write_all(&[self.collector.recovery_format()])?;
+        manifest.write_all(&[self.storage_backend.tag(), self.collector.recovery_format()])?;
+        manifest.write_all(&identity_len.to_le_bytes())?;
+        manifest.write_all(&identity)?;
         manifest.write_all(&self.wasm)?;
         manifest.sync_all()?;
         let parent = path
@@ -172,9 +201,31 @@ impl CheckedModule {
         let path = Self::manifest_path(log_path);
         let manifest = std::fs::read(&path)
             .with_context(|| format!("failed to read module manifest {}", path.display()))?;
-        let (&format, wasm) = manifest
+        self.verify_manifest_image(&manifest, |identity| {
+            self.storage_backend
+                .verify_recovery_identity(log_path, identity)
+        })
+    }
+
+    // Pure manifest validation shared by the real backend verifier and parser
+    // tests. Production always supplies the selected backend's strict verifier;
+    // no test health source is installed in a runtime or storage backend.
+    fn verify_manifest_image(
+        &self,
+        manifest: &[u8],
+        verify_identity: impl FnOnce(&[u8]) -> Result<()>,
+    ) -> Result<()> {
+        let (&backend, payload) = manifest
             .strip_prefix(MANIFEST_MAGIC)
             .and_then(<[u8]>::split_first)
+            .context("invalid persistent module manifest")?;
+        ensure!(
+            backend == self.storage_backend.tag(),
+            "persistent storage backend mismatch: storage uses {backend}, selected backend {:?}",
+            self.storage_backend
+        );
+        let (&format, payload) = payload
+            .split_first()
             .context("invalid persistent module manifest")?;
         let expected = self.collector.recovery_format();
         ensure!(
@@ -182,7 +233,21 @@ impl CheckedModule {
             "persistent GC recovery format mismatch: storage uses {format}, selected collector {:?} requires {expected}",
             self.collector
         );
+        let length = payload
+            .get(..4)
+            .context("truncated persistent recovery identity length")?;
+        let length = usize::try_from(u32::from_le_bytes(length.try_into().unwrap()))
+            .context("persistent recovery identity length overflow")?;
+        let payload = &payload[4..];
+        let identity = payload
+            .get(..length)
+            .context("truncated persistent recovery identity")?;
+        let wasm = &payload[length..];
         ensure!(wasm == self.wasm, "persistent module fingerprint mismatch");
+        // Backend type and manifest/module structure have already been checked.
+        // Health verification is read-only and must succeed before any log open,
+        // repair, pending-cohort adoption, or transition to ready.
+        verify_identity(identity)?;
         Ok(())
     }
 
@@ -301,4 +366,95 @@ pub(crate) fn bind_module_types(
     object_table.checked_module_layouts = runtime_layouts.clone();
     object_table.checked_module_type_indices = module_layouts;
     Ok(runtime_layouts)
+}
+
+#[cfg(test)]
+mod manifest_tests {
+    use super::*;
+    use crate::runtime::transaction::storage::PersistentStorageBackend;
+
+    fn checked() -> CheckedModule {
+        // A parser fixture only: no fake health implementation or mapped backend.
+        CheckedModule {
+            wasm: b"exact-wasm-fixture".to_vec(),
+            collector: TransactionPersistentCollector::default(),
+            storage_backend: PersistentStorageBackend::CxlPmem,
+            instance: None,
+            ready: false,
+        }
+    }
+    fn image(checked: &CheckedModule, baseline: &[u8]) -> Vec<u8> {
+        let mut bytes = MANIFEST_MAGIC.to_vec();
+        bytes.extend([
+            checked.storage_backend.tag(),
+            checked.collector.recovery_format(),
+        ]);
+        bytes.extend(u32::try_from(baseline.len()).unwrap().to_le_bytes());
+        bytes.extend(baseline);
+        bytes.extend(&checked.wasm);
+        bytes
+    }
+    #[test]
+    fn recovery_identity_lengths_and_module_binding_reject_before_health() {
+        let checked = checked();
+        let valid = image(&checked, b"saved-device-and-counts");
+        let length_at = MANIFEST_MAGIC.len() + 2;
+        let mut cases = Vec::new();
+        cases.push(valid[..length_at + 3].to_vec());
+        let mut too_long = valid.clone();
+        too_long[length_at..length_at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        cases.push(too_long);
+        let mut too_short = valid.clone();
+        too_short[length_at..length_at + 4].copy_from_slice(&0u32.to_le_bytes());
+        cases.push(too_short);
+        let mut truncated = valid.clone();
+        truncated.pop();
+        cases.push(truncated);
+        for bytes in cases {
+            assert!(
+                checked
+                    .verify_manifest_image(&bytes, |_| panic!(
+                        "invalid manifest reached health query"
+                    ))
+                    .is_err()
+            );
+        }
+        assert!(!checked.ready);
+    }
+    #[test]
+    fn backend_mismatch_rejects_before_health_even_with_unusable_identity() {
+        let checked = checked();
+        let mut bytes = image(&checked, &[]);
+        bytes[MANIFEST_MAGIC.len()] = PersistentStorageBackend::FileBacked.tag();
+        let error = checked
+            .verify_manifest_image(&bytes, |_| panic!("wrong backend reached health query"))
+            .unwrap_err();
+        assert!(error.to_string().contains("storage backend mismatch"));
+    }
+    #[test]
+    fn saved_baseline_is_forwarded_unchanged_and_health_errors_are_fail_closed() {
+        let checked = checked();
+        let baseline = b"namespace-uuid/device-ids/dsc=7";
+        let bytes = image(&checked, baseline);
+        let original = bytes.clone();
+        checked
+            .verify_manifest_image(&bytes, |saved| {
+                ensure!(saved == baseline, "saved recovery identity changed");
+                Ok(())
+            })
+            .unwrap();
+        // Exercise the manifest/health boundary. Actual DSC decoding and device
+        // comparison are tested by the native topology owner, not faked here.
+        for failure in ["dirty shutdown count changed", "health count unavailable"] {
+            let error = checked
+                .verify_manifest_image(&bytes, |saved| {
+                    assert_eq!(saved, baseline);
+                    bail!("{failure}")
+                })
+                .unwrap_err();
+            assert!(error.to_string().contains(failure));
+            assert_eq!(bytes, original);
+            assert!(!checked.ready);
+        }
+    }
 }

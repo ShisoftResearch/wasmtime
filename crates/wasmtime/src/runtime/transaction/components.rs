@@ -74,7 +74,7 @@ impl TransactionBuildComponents {
     }
 }
 
-/// File-store lifecycle operation; this is not a second storage implementation.
+/// Persistent-store lifecycle operation, independent of the selected backend.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TransactionStorageMode {
     /// Create fresh storage without overwriting an existing store.
@@ -88,8 +88,8 @@ pub enum TransactionStorageMode {
 
 /// Storage choices exposed by the checked Wasmtime embedding adapter.
 ///
-/// The internal DAX research backend is intentionally not advertised by this
-/// interface: it does not yet have the checked public setup path used here.
+/// Native PMEM choices support checked persistent object roots. Transactional
+/// linear memory is rejected for these choices before storage is touched.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TransactionStorageConfig {
     /// Process-local storage. No persistent GC schedule or recovery contract.
@@ -104,13 +104,65 @@ pub enum TransactionStorageConfig {
         /// Explicit creation or recovery.
         mode: TransactionStorageMode,
     },
+    /// Native Optane PMEM object log. Requires `transaction-storage-optane` and
+    /// a platform-validated fsdax path; ordinary filesystems are rejected.
+    OptanePmem {
+        /// Reserved linear-memory path; modules containing tmemory are unsupported.
+        memory_path: PathBuf,
+        /// Native persistent object, transaction and GC log path.
+        log_path: PathBuf,
+        /// Explicit creation or recovery.
+        mode: TransactionStorageMode,
+    },
+    /// Native CXL PMEM object log. Requires `transaction-storage-cxl` and a
+    /// platform-validated CXL fsdax path with supported persistence semantics.
+    CxlPmem {
+        /// Reserved linear-memory path; modules containing tmemory are unsupported.
+        memory_path: PathBuf,
+        /// Native persistent object, transaction and GC log path.
+        log_path: PathBuf,
+        /// Explicit creation or recovery.
+        mode: TransactionStorageMode,
+    },
+}
+
+impl TransactionStorageConfig {
+    pub(crate) fn persistent_parts(
+        &self,
+    ) -> Option<(
+        super::storage::PersistentStorageBackend,
+        &std::path::Path,
+        &std::path::Path,
+        TransactionStorageMode,
+    )> {
+        use super::storage::PersistentStorageBackend as Backend;
+        let (backend, memory_path, log_path, mode) = match self {
+            Self::Volatile => return None,
+            Self::FileBacked {
+                memory_path,
+                log_path,
+                mode,
+            } => (Backend::FileBacked, memory_path, log_path, mode),
+            Self::OptanePmem {
+                memory_path,
+                log_path,
+                mode,
+            } => (Backend::OptanePmem, memory_path, log_path, mode),
+            Self::CxlPmem {
+                memory_path,
+                log_path,
+                mode,
+            } => (Backend::CxlPmem, memory_path, log_path, mode),
+        };
+        Some((backend, memory_path.as_path(), log_path.as_path(), *mode))
+    }
 }
 
 /// Explicit composition of the components supported by the Wasmtime adapter.
 ///
 /// Pass this to [`crate::Store::configure_transaction_components`] before
 /// instantiation. Build choices must match the linked library. Storage is
-/// selected during setup. Checked file storage binds its collector and recovery
+/// selected during setup. Checked persistent storage binds its backend, collector and recovery
 /// format when created and verifies that binding before reopening.
 /// Collector selection is dormant for volatile storage, whose object reclamation
 /// remains available through [`crate::Store::transaction_gc`].
@@ -120,7 +172,7 @@ pub struct TransactionComponentConfig {
     pub build: TransactionBuildComponents,
     /// Storage and its explicit lifecycle operation.
     pub storage: TransactionStorageConfig,
-    /// The persistent collector implementation for checked file storage.
+    /// The persistent collector implementation for checked persistent storage.
     pub persistent_collector: TransactionPersistentCollector,
     /// Optional process-local automatic maintenance. None selects manual calls.
     /// The schedule is reapplied on reopen; the durable cycle mode and progress
@@ -143,19 +195,17 @@ impl TransactionComponentConfig {
     /// Module, path and storage integrity checks belong to the setup operation.
     pub fn validate(&self) -> Result<()> {
         self.build.validate()?;
-        match self.storage {
-            TransactionStorageConfig::Volatile => ensure!(
-                self.automatic_gc.is_none(),
-                "automatic persistent GC requires checked file-backed storage"
-            ),
-            TransactionStorageConfig::FileBacked {
-                mode: TransactionStorageMode::Create { log_blocks },
-                ..
-            } => ensure!(log_blocks > 0, "transaction log capacity must be nonzero"),
-            TransactionStorageConfig::FileBacked { .. } => {}
-        }
-        if matches!(self.storage, TransactionStorageConfig::FileBacked { .. }) {
+        if let Some((backend, _, _, mode)) = self.storage.persistent_parts() {
+            backend.validate_available()?;
+            if let TransactionStorageMode::Create { log_blocks } = mode {
+                ensure!(log_blocks > 0, "transaction log capacity must be nonzero");
+            }
             self.persistent_collector.validate()?;
+        } else {
+            ensure!(
+                self.automatic_gc.is_none(),
+                "automatic persistent GC requires checked persistent storage"
+            );
         }
         if let Some(schedule) = self.automatic_gc {
             schedule.validate(self.persistent_collector)?;

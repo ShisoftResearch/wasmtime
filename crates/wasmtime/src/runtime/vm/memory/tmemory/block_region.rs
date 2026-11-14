@@ -190,6 +190,8 @@ pub(crate) const LINE_MARK_SIZE: usize = size_of::<LineMark>();
 pub(crate) enum PersistenceMode {
     ResearchPretendDaxPmem,
     RequireDaxPmem,
+    /// CXL PMEM with a protected memory-controller persistence domain.
+    RequireCxlPmem,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1331,6 +1333,84 @@ impl DaxPmemMapping {
             bail!("DAX PMEM fsdax mappings are unsupported on this target")
         }
     }
+    #[cfg(target_os = "linux")]
+    fn new_qualified_pmem_path(
+        path: PathBuf,
+        len: usize,
+        owner: Arc<StorageExecutionOwner>,
+        backend: crate::runtime::transaction::storage::PersistentStorageBackend,
+    ) -> Result<Self> {
+        let persist = PersistEngine::for_mode(backend.persistence_mode()?)?;
+        let file = create_file_read_write_no_follow(&path)?;
+        if let Err(error) =
+            ensure_fsdax_file(&file, &path).and_then(|()| backend.validate_mapping(&file, &path))
+        {
+            cleanup_created_file_path(&file, &path);
+            return Err(error);
+        }
+        owner.claim(vec![StorageBackingPin::from_file(&file, &path)?])?;
+        let mapping = finish_file_backed_mapping_with_execution_owner(
+            file,
+            path.clone(),
+            len,
+            true,
+            Some(owner),
+        )?;
+        #[cfg(test)]
+        mapping.inner.measurement.exclude_dax();
+        // File/namespace setup is separate from the mapped-data persistence
+        // path. Subsequent data flush/fence uses this policy's native engine.
+        mapping.fence_all()?;
+        sync_parent_dir(&path)?;
+        mapping.set_unlink_on_drop(false);
+        Ok(Self {
+            mapping,
+            persist,
+            require_fsdax: true,
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    fn open_qualified_pmem_path(
+        path: PathBuf,
+        owner: Arc<StorageExecutionOwner>,
+        backend: crate::runtime::transaction::storage::PersistentStorageBackend,
+    ) -> Result<Self> {
+        let persist = PersistEngine::for_mode(backend.persistence_mode()?)?;
+        let mut mapping = open_existing_fsdax_file_backed_mapping(path.clone())?;
+        backend.validate_mapping(&mapping.inner.file, &path)?;
+        owner.claim(vec![mapping.backing_lifetime_pin()?])?;
+        mapping = mapping.with_execution_owner(Some(owner))?;
+        #[cfg(test)]
+        mapping.inner.measurement.exclude_dax();
+        Ok(Self {
+            mapping,
+            persist,
+            require_fsdax: true,
+        })
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn new_qualified_pmem_path(
+        path: PathBuf,
+        len: usize,
+        owner: Arc<StorageExecutionOwner>,
+        backend: crate::runtime::transaction::storage::PersistentStorageBackend,
+    ) -> Result<Self> {
+        let _ = (path, len, owner, backend);
+        bail!("native PMEM requires Linux fsdax")
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn open_qualified_pmem_path(
+        path: PathBuf,
+        owner: Arc<StorageExecutionOwner>,
+        backend: crate::runtime::transaction::storage::PersistentStorageBackend,
+    ) -> Result<Self> {
+        let _ = (path, owner, backend);
+        bail!("native PMEM requires Linux fsdax")
+    }
+
     #[cfg(target_os = "linux")]
     fn new_fsdax_path_in_window_with_execution_owner(
         path: PathBuf,
@@ -2486,6 +2566,13 @@ impl PersistEngine {
         let flush_kind = match mode {
             PersistenceMode::ResearchPretendDaxPmem => PersistFlushKind::NoopResearch,
             PersistenceMode::RequireDaxPmem => hardware_flush_kind()?,
+            PersistenceMode::RequireCxlPmem => {
+                ensure!(
+                    cfg!(feature = "transaction-storage-cxl"),
+                    "CXL PMEM persistence requires transaction-storage-cxl"
+                );
+                hardware_flush_kind()?
+            }
         };
         Ok(Self { mode, flush_kind })
     }
@@ -4950,6 +5037,49 @@ pub(crate) struct DaxPmemBlockRegion {
 }
 
 impl DaxPmemBlockRegion {
+    /// Shared DAX allocator layout, qualified by a dedicated native media
+    /// policy. The public capacity is the total block count, matching file logs.
+    pub(crate) fn create_persistent_log_for_execution(
+        path: PathBuf,
+        num_blocks: usize,
+        owner: Arc<StorageExecutionOwner>,
+        backend: crate::runtime::transaction::storage::PersistentStorageBackend,
+    ) -> Result<Self> {
+        ensure!(
+            num_blocks > reserved_metadata_blocks(num_blocks)?,
+            "persistent memory log has no data capacity"
+        );
+        let len = num_blocks
+            .checked_mul(BLOCK_SIZE)
+            .context("PMEM log size overflow")?;
+        let mapping = DaxPmemMapping::new_qualified_pmem_path(path, len, owner, backend)?;
+        let mut region = Self::with_mapping(mapping, num_blocks)?;
+        region.initialize_region_image()?;
+        Ok(region)
+    }
+    pub(crate) fn open_persistent_log_for_execution(
+        path: PathBuf,
+        owner: Arc<StorageExecutionOwner>,
+        backend: crate::runtime::transaction::storage::PersistentStorageBackend,
+    ) -> Result<Self> {
+        let mapping = DaxPmemMapping::open_qualified_pmem_path(path, owner, backend)?;
+        ensure!(
+            mapping.len() % BLOCK_SIZE == 0,
+            "PMEM log is not block aligned"
+        );
+        let count = mapping.len() / BLOCK_SIZE;
+        ensure!(
+            count > reserved_metadata_blocks(count)?,
+            "PMEM log has no data capacity"
+        );
+        let mut region = Self::with_mapping(mapping, count)?;
+        region.load_region_image()?;
+        Ok(region)
+    }
+    pub(crate) fn persistence_mode(&self) -> PersistenceMode {
+        self.mapping.persist.mode()
+    }
+
     pub(crate) fn new_research_with_execution_owner(
         payload_blocks: usize,
         requested: Option<Arc<StorageExecutionOwner>>,

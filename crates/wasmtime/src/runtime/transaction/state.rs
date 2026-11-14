@@ -2156,7 +2156,8 @@ impl TransactionState {
     ) -> Result<()> {
         if let Some(runtime) = self.shared_region_runtime.clone() {
             return runtime.with_no_deferred_cleanup_during_storage_creation(|| {
-                self.durable_log = TxDurableLog::create_file_backed_for_execution(
+                self.durable_log = TxDurableLog::create_persistent_for_execution(
+                    shared.storage_backend(),
                     shared.tx_log_path(),
                     shared.tx_log_blocks(),
                     Some(shared.durable_log_allocator_lock()),
@@ -2165,6 +2166,10 @@ impl TransactionState {
                 self.ensure_publication_allocator_initialized()
             });
         }
+        ensure!(
+            shared.storage_backend() == super::storage::PersistentStorageBackend::FileBacked,
+            "native persistent storage requires an execution runtime"
+        );
         let durable_log = TxDurableLog::create_file_backed_with_allocator_lock(
             shared.tx_log_path(),
             shared.tx_log_blocks(),
@@ -2182,7 +2187,8 @@ impl TransactionState {
             .as_ref()
             .context("storage transition requires its execution runtime")?
             .storage_execution_owner()?;
-        self.durable_log = TxDurableLog::create_file_backed_for_execution(
+        self.durable_log = TxDurableLog::create_persistent_for_execution(
+            shared.storage_backend(),
             shared.tx_log_path(),
             shared.tx_log_blocks(),
             Some(shared.durable_log_allocator_lock()),
@@ -2205,12 +2211,17 @@ impl TransactionState {
         shared: &crate::runtime::transaction::region_runtime::SharedFileBackedStorageConfig,
     ) -> Result<()> {
         let durable_log = if let Some(runtime) = &self.shared_region_runtime {
-            TxDurableLog::open_file_backed_with_allocator_lock_for_execution(
+            TxDurableLog::open_persistent_for_execution(
+                shared.storage_backend(),
                 shared.tx_log_path(),
-                shared.durable_log_allocator_lock(),
+                Some(shared.durable_log_allocator_lock()),
                 runtime.storage_execution_owner()?,
             )?
         } else {
+            ensure!(
+                shared.storage_backend() == super::storage::PersistentStorageBackend::FileBacked,
+                "native persistent storage requires an execution runtime"
+            );
             TxDurableLog::open_file_backed_with_allocator_lock(
                 shared.tx_log_path(),
                 shared.durable_log_allocator_lock(),
@@ -2269,7 +2280,8 @@ impl TransactionState {
         let output = if let Some(log) = adopted {
             log.recover_owned_transition_for_runtime(&runtime, permit, prepare)?
         } else {
-            TxDurableLog::open_file_backed_transition_for_runtime(
+            TxDurableLog::open_persistent_transition_for_runtime(
+                shared.storage_backend(),
                 shared.tx_log_path(),
                 shared.durable_log_allocator_lock(),
                 &runtime,

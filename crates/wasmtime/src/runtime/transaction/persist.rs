@@ -281,6 +281,7 @@ pub(crate) enum DurableLogCleanupIdentity {
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum DurableLogCleanupBackend {
     DaxPmem,
+    CxlPmem,
     DaxPmemRegions,
     FileBackedRegions,
 }
@@ -1533,6 +1534,159 @@ impl TxDurableLog {
             FileBackedMemoryBlockRegion::create_for_test(path, num_blocks)
         })?;
         Ok(Self::from_file_backed_backend(backend))
+    }
+
+    pub(crate) fn create_persistent_for_execution(
+        backend_kind: super::storage::PersistentStorageBackend,
+        path: &Path,
+        num_blocks: u32,
+        preferred: Option<Arc<Mutex<()>>>,
+        owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
+        use super::storage::PersistentStorageBackend as Kind;
+        backend_kind.validate_available()?;
+        if backend_kind == Kind::FileBacked {
+            return Self::create_file_backed_for_execution(path, num_blocks, preferred, owner);
+        }
+        let backend = create_bound_file_backed_region(path, preferred, || {
+            DaxPmemBlockRegion::create_persistent_log_for_execution(
+                path.to_path_buf(),
+                num_blocks as usize,
+                owner,
+                backend_kind,
+            )
+        })?;
+        Ok(Self::from_native_pmem_backend(backend, backend_kind))
+    }
+
+    fn from_native_pmem_backend(
+        backend: DurableRegionLog<DaxPmemBlockRegion>,
+        kind: super::storage::PersistentStorageBackend,
+    ) -> Self {
+        let incarnation = backend.storage_incarnation;
+        let identity = match kind {
+            super::storage::PersistentStorageBackend::CxlPmem => DurableLogCleanupBackend::CxlPmem,
+            super::storage::PersistentStorageBackend::OptanePmem => {
+                DurableLogCleanupBackend::DaxPmem
+            }
+            super::storage::PersistentStorageBackend::FileBacked => {
+                unreachable!("native PMEM backend")
+            }
+        };
+        let mut log = Self::with_backend(backend);
+        log.cleanup_identity = DurableLogCleanupIdentity::reopenable_path(identity, incarnation);
+        log
+    }
+
+    fn open_bound_native_pmem(
+        kind: super::storage::PersistentStorageBackend,
+        path: &Path,
+        preferred: Option<Arc<Mutex<()>>>,
+        owner: Arc<StorageExecutionOwner>,
+    ) -> Result<DurableRegionLog<DaxPmemBlockRegion>> {
+        kind.validate_available()?;
+        for _ in 0..STORAGE_BIND_RETRY_LIMIT {
+            let key =
+                crate::runtime::vm::block_region::file_backed_region_storage_coordination_key(
+                    path,
+                )?;
+            let lock = shared_allocator_lock_for_storage(key.clone(), preferred.clone())?;
+            let guard = lock
+                .lock()
+                .map_err(|_| crate::format_err!("shared PMEM operation lock poisoned"))?;
+            if crate::runtime::vm::block_region::file_backed_region_storage_coordination_key(path)?
+                != key
+            {
+                continue;
+            }
+            // Recovery may repair allocation metadata: acquire the shared
+            // operation lock BEFORE opening/refreshing this native region.
+            let region = DaxPmemBlockRegion::open_persistent_log_for_execution(
+                path.to_path_buf(),
+                owner.clone(),
+                kind,
+            )?;
+            if region.storage_coordination_key()? != key {
+                continue;
+            }
+            let incarnation = region.storage_incarnation()?;
+            drop(guard);
+            return Ok(DurableRegionLog::new_bound(region, incarnation, lock));
+        }
+        bail!("PMEM storage identity changed repeatedly during open")
+    }
+
+    pub(crate) fn open_persistent_for_execution(
+        kind: super::storage::PersistentStorageBackend,
+        path: &Path,
+        preferred: Option<Arc<Mutex<()>>>,
+        owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
+        if kind == super::storage::PersistentStorageBackend::FileBacked {
+            let backend =
+                open_bound_file_backed_region_with_execution_owner(path, preferred, Some(owner))?;
+            let mut log = Self::from_file_backed_backend(backend);
+            log.restore_control_writer_authority()?;
+            return Ok(log);
+        }
+        let backend = Self::open_bound_native_pmem(kind, path, preferred, owner)?;
+        let mut log = Self::from_native_pmem_backend(backend, kind);
+        log.restore_control_writer_authority()?;
+        Ok(log)
+    }
+
+    pub(crate) fn open_persistent_transition_for_runtime<T>(
+        kind: super::storage::PersistentStorageBackend,
+        path: &Path,
+        lock: Arc<Mutex<()>>,
+        runtime: &super::TransactionRegionRuntime,
+        transition: impl FnOnce(
+            Self,
+            &crate::runtime::vm::RecoveredRegion,
+            Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
+            u32,
+            GcPageReader,
+        ) -> Result<T>,
+    ) -> Result<T> {
+        if kind == super::storage::PersistentStorageBackend::FileBacked {
+            return Self::open_file_backed_transition_for_runtime(path, lock, runtime, transition);
+        }
+        let mut backend = Self::open_bound_native_pmem(
+            kind,
+            path,
+            Some(lock),
+            runtime.storage_execution_owner()?,
+        )?;
+        let reader = GcPageReader::from_region_view(&backend.region.view())?;
+        crate::runtime::vm::block_region::restore_control_cohort(
+            &reader,
+            vec![ControlRegionWriter::Dax(&mut backend.region)],
+        )?;
+        publication_binding::bootstrap_region_metadata(
+            runtime,
+            backend.publication_bootstrap_regions()?,
+            GcPageReader::from_region_view(&backend.region.view())?,
+        )?;
+        let operation = backend
+            .shared_allocator_lock
+            .clone()
+            .context("PMEM log lacks operation lock")?;
+        let _guard = operation
+            .lock()
+            .map_err(|_| crate::format_err!("shared PMEM operation lock poisoned"))?;
+        backend.ensure_storage_incarnation()?;
+        backend.region.refresh_from_image()?;
+        let recovered =
+            crate::runtime::vm::block_region::recover_dax_pmem_region_snapshot(&backend.region)?;
+        let source = backend
+            .region
+            .view()
+            .mapped_region_source()
+            .context("PMEM log lacks mapped source")?;
+        let blocks = backend.mapped_block_len()?;
+        let reader = GcPageReader::from_region_view(&backend.region.view())?;
+        let log = Self::from_native_pmem_backend(backend, kind);
+        transition(log, &recovered, source, blocks, reader)
     }
 
     pub(crate) fn create_file_backed_for_execution(

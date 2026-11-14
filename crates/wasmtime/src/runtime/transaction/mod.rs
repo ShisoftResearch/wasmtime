@@ -96,6 +96,7 @@ pub(crate) mod reopen;
 mod retained_view;
 pub(crate) use retained_view::SourcePreparation;
 mod state;
+pub(crate) mod storage;
 #[cfg(test)]
 mod trace_measurement;
 pub(crate) mod type_layout;

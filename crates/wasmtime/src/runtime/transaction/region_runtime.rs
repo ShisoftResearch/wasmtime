@@ -1,4 +1,5 @@
 use super::persist::gc_control::ControlScope;
+use super::storage::PersistentStorageBackend;
 use crate::prelude::*;
 use crate::runtime::vm::block_region::{
     AppendPolicyRevision, AppendPolicySlot, SelectedStreamReplay, StorageExecutionOwner,
@@ -385,6 +386,7 @@ impl PersistentGcRegionAdmission {
 
 #[derive(Clone, Debug)]
 pub(crate) struct SharedFileBackedStorageConfig {
+    storage_backend: PersistentStorageBackend,
     tmemory_file_backing: TMemoryFileBacking,
     tx_log_path: PathBuf,
     tx_log_blocks: u32,
@@ -402,6 +404,7 @@ impl SharedFileBackedStorageConfig {
         tx_log_blocks: u32,
     ) -> Self {
         Self {
+            storage_backend: PersistentStorageBackend::FileBacked,
             tmemory_file_backing,
             tx_log_path,
             tx_log_blocks,
@@ -411,7 +414,24 @@ impl SharedFileBackedStorageConfig {
         }
     }
 
+    pub(crate) fn storage_backend(&self) -> PersistentStorageBackend {
+        self.storage_backend
+    }
+
     pub(crate) fn transaction_config(&self) -> Result<TransactionConfig> {
+        if self.storage_backend != PersistentStorageBackend::FileBacked {
+            // Checked native storage rejects tmemory modules. Keep the dormant
+            // linear configuration native as well; never substitute file I/O.
+            return match &self.tmemory_file_backing {
+                TMemoryFileBacking::Path(path) => {
+                    TransactionConfig::with_dax_pmem_fsdax_path(path.clone())
+                }
+                TMemoryFileBacking::ExistingPath(path) => {
+                    TransactionConfig::with_dax_pmem_existing_fsdax_path(path.clone())
+                }
+                _ => bail!("native object storage has no supported linear-memory configuration"),
+            };
+        }
         match &self.tmemory_file_backing {
             TMemoryFileBacking::Temp => TransactionConfig::with_file_backed_tmemory_temp(),
             TMemoryFileBacking::Path(path) => {
@@ -2253,7 +2273,25 @@ impl TransactionRegionRuntime {
         tx_log_blocks: u32,
         transition: impl FnOnce(&SharedFileBackedStorageConfig) -> Result<T>,
     ) -> Result<T> {
+        self.transition_to_created_persistent_storage(
+            PersistentStorageBackend::FileBacked,
+            tmemory_path,
+            tx_log_path,
+            tx_log_blocks,
+            transition,
+        )
+    }
+
+    pub(crate) fn transition_to_created_persistent_storage<T>(
+        &self,
+        storage_backend: PersistentStorageBackend,
+        tmemory_path: &Path,
+        tx_log_path: &Path,
+        tx_log_blocks: u32,
+        transition: impl FnOnce(&SharedFileBackedStorageConfig) -> Result<T>,
+    ) -> Result<T> {
         self.transition_file_backed_storage(
+            storage_backend,
             TMemoryFileBacking::Path(tmemory_path.to_path_buf()),
             tx_log_path,
             tx_log_blocks,
@@ -2268,7 +2306,25 @@ impl TransactionRegionRuntime {
         tx_log_blocks: u32,
         transition: impl FnOnce(&SharedFileBackedStorageConfig) -> Result<T>,
     ) -> Result<T> {
+        self.transition_to_opened_persistent_storage(
+            PersistentStorageBackend::FileBacked,
+            tmemory_path,
+            tx_log_path,
+            tx_log_blocks,
+            transition,
+        )
+    }
+
+    pub(crate) fn transition_to_opened_persistent_storage<T>(
+        &self,
+        storage_backend: PersistentStorageBackend,
+        tmemory_path: &Path,
+        tx_log_path: &Path,
+        tx_log_blocks: u32,
+        transition: impl FnOnce(&SharedFileBackedStorageConfig) -> Result<T>,
+    ) -> Result<T> {
         self.transition_file_backed_storage(
+            storage_backend,
             TMemoryFileBacking::ExistingPath(tmemory_path.to_path_buf()),
             tx_log_path,
             tx_log_blocks,
@@ -2278,6 +2334,7 @@ impl TransactionRegionRuntime {
 
     fn transition_file_backed_storage<T>(
         &self,
+        storage_backend: PersistentStorageBackend,
         tmemory_file_backing: TMemoryFileBacking,
         tx_log_path: &Path,
         tx_log_blocks: u32,
@@ -2285,12 +2342,20 @@ impl TransactionRegionRuntime {
     ) -> Result<T> {
         self.with_no_deferred_cleanup_during_storage_creation(|| {
             let mut runtime = self.lock_file_backed_storage()?;
-            let shared = SharedFileBackedStorageConfig::new(
+            storage_backend.validate_available()?;
+            if let Some(existing) = runtime.as_ref() {
+                ensure!(
+                    existing.storage_backend == storage_backend,
+                    "shared persistent storage backend changed"
+                );
+            }
+            let mut shared = SharedFileBackedStorageConfig::new(
                 tmemory_file_backing,
                 tx_log_path.to_path_buf(),
                 tx_log_blocks,
             )
             .with_reused_locks_from(runtime.as_ref());
+            shared.storage_backend = storage_backend;
             let output = transition(&shared)?;
             *runtime = Some(shared);
             self.0
@@ -2311,6 +2376,26 @@ impl TransactionRegionRuntime {
         tx_log_blocks: u32,
         transition: impl FnOnce(&SharedFileBackedStorageConfig) -> Result<(T, Option<u64>)>,
     ) -> Result<T> {
+        self.transition_to_recovered_persistent_storage(
+            PersistentStorageBackend::FileBacked,
+            permit,
+            tmemory_path,
+            tx_log_path,
+            tx_log_blocks,
+            transition,
+        )
+    }
+
+    pub(crate) fn transition_to_recovered_persistent_storage<T>(
+        &self,
+        storage_backend: PersistentStorageBackend,
+        permit: &PersistentGcRegionPermit,
+        tmemory_path: &Path,
+        tx_log_path: &Path,
+        tx_log_blocks: u32,
+        transition: impl FnOnce(&SharedFileBackedStorageConfig) -> Result<(T, Option<u64>)>,
+    ) -> Result<T> {
+        storage_backend.validate_available()?;
         self.validate_capture_admission(permit)?;
         let cleanup = self.lock_deferred_linear_undo_cleanup()?;
         ensure!(
@@ -2319,12 +2404,19 @@ impl TransactionRegionRuntime {
         );
         {
             let mut current = self.lock_file_backed_storage()?;
+            if let Some(existing) = current.as_ref() {
+                ensure!(
+                    existing.storage_backend == storage_backend,
+                    "shared persistent storage backend changed"
+                );
+            }
             let mut shared = SharedFileBackedStorageConfig::new(
                 TMemoryFileBacking::ExistingPath(tmemory_path.to_path_buf()),
                 tx_log_path.to_path_buf(),
                 tx_log_blocks,
             )
             .with_reused_locks_from(current.as_ref());
+            shared.storage_backend = storage_backend;
             let (output, pages) = transition(&shared)?;
             if let Some(pages) = pages {
                 shared.record_tmemory_pages(pages);

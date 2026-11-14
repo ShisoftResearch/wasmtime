@@ -33,12 +33,17 @@ impl TxDurableLog {
                 };
                 log
             }
-            PendingNativeRegion::Dax(_) => {
+            PendingNativeRegion::Dax(first) => {
+                let mode = first.persistence_mode();
                 let mut bound = Vec::with_capacity(count);
                 for region in regions {
                     let PendingNativeRegion::Dax(region) = region else {
                         bail!("mixed retained File/DAX cohort is unsupported");
                     };
+                    ensure!(
+                        region.persistence_mode() == mode,
+                        "mixed retained PMEM policies are unsupported"
+                    );
                     let backend = bind_region_allocator_lock(region, None)?;
                     incarnations.push(backend.storage_incarnation()?);
                     bound.push(backend);
@@ -46,7 +51,10 @@ impl TxDurableLog {
                 let mut log =
                     Self::with_backend(MultiRegionDurableLogBackend::from_bound_regions(bound)?);
                 log.cleanup_identity = DurableLogCleanupIdentity::reopenable_regions(
-                    if count == 1 {
+                    if mode == crate::runtime::vm::block_region::PersistenceMode::RequireCxlPmem {
+                        ensure!(count == 1, "CXL PMEM currently supports one region");
+                        DurableLogCleanupBackend::CxlPmem
+                    } else if count == 1 {
                         DurableLogCleanupBackend::DaxPmem
                     } else {
                         DurableLogCleanupBackend::DaxPmemRegions

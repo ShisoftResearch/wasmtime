@@ -82,6 +82,8 @@ use crate::fiber;
 use crate::module::{RegisterBreakpointState, RegisteredModuleId};
 use crate::prelude::*;
 #[cfg(feature = "transaction")]
+use crate::runtime::transaction::storage::PersistentStorageBackend;
+#[cfg(feature = "transaction")]
 use crate::runtime::transaction::{DurableFuncIdentity, ObjectId};
 use crate::runtime::transaction::{
     DurableReferenceRegistry, ObjectTable, TMemoryBackend, TransactionConfig,
@@ -974,7 +976,7 @@ impl<T> Store<T> {
         module: &Module,
         config: &crate::TransactionComponentConfig,
     ) -> Result<()> {
-        use crate::{TransactionStorageConfig, TransactionStorageMode};
+        use crate::TransactionStorageMode;
 
         config.validate()?;
         ensure!(
@@ -982,32 +984,30 @@ impl<T> Store<T> {
             "cross-engine transaction module"
         );
         self.ensure_transaction_storage_unconfigured()?;
-        match &config.storage {
-            TransactionStorageConfig::Volatile => ensure!(
+        if let Some((backend, memory_path, log_path, mode)) = config.storage.persistent_parts() {
+            match mode {
+                TransactionStorageMode::Create { log_blocks } => self
+                    .create_transaction_storage_with_backend(
+                        module,
+                        memory_path,
+                        log_path,
+                        log_blocks,
+                        config.persistent_collector,
+                        backend,
+                    )?,
+                TransactionStorageMode::Open => self.open_transaction_storage_with_backend(
+                    module,
+                    memory_path,
+                    log_path,
+                    config.persistent_collector,
+                    backend,
+                )?,
+            }
+        } else {
+            ensure!(
                 self.inner.transaction_config.is_vmemory_only(),
                 "volatile component setup requires a fresh volatile Store"
-            ),
-            TransactionStorageConfig::FileBacked {
-                memory_path,
-                log_path,
-                mode: TransactionStorageMode::Create { log_blocks },
-            } => self.create_transaction_storage_with_collector(
-                module,
-                memory_path,
-                log_path,
-                *log_blocks,
-                config.persistent_collector,
-            )?,
-            TransactionStorageConfig::FileBacked {
-                memory_path,
-                log_path,
-                mode: TransactionStorageMode::Open,
-            } => self.open_transaction_storage_with_collector(
-                module,
-                memory_path,
-                log_path,
-                config.persistent_collector,
-            )?,
+            );
         }
         if let Some(schedule) = config.automatic_gc {
             self.set_transaction_persistent_gc_schedule(Some(schedule))?;
@@ -1074,7 +1074,33 @@ impl<T> Store<T> {
         tx_log_blocks: u32,
         collector: crate::TransactionPersistentCollector,
     ) -> Result<()> {
+        self.create_transaction_storage_with_backend(
+            module,
+            memory_path,
+            log_path,
+            tx_log_blocks,
+            collector,
+            PersistentStorageBackend::FileBacked,
+        )
+    }
+
+    #[cfg(feature = "transaction")]
+    fn create_transaction_storage_with_backend(
+        &mut self,
+        module: &Module,
+        memory_path: &Path,
+        log_path: &Path,
+        tx_log_blocks: u32,
+        collector: crate::TransactionPersistentCollector,
+        storage_backend: PersistentStorageBackend,
+    ) -> Result<()> {
         self.ensure_transaction_storage_unconfigured()?;
+        let checked = crate::runtime::transaction::reopen::CheckedModule::with_storage_backend(
+            self.engine(),
+            module,
+            collector,
+            storage_backend,
+        )?;
         let (tmemory_path, tx_log_path) =
             crate::runtime::transaction::reopen::CheckedModule::validated_storage_paths(
                 memory_path,
@@ -1088,18 +1114,15 @@ impl<T> Store<T> {
             !tmemory_path.exists() && !tx_log_path.exists(),
             "fresh checked module storage must not overwrite existing files"
         );
-        let checked = crate::runtime::transaction::reopen::CheckedModule::new(
-            self.engine(),
-            module,
-            collector,
-        )?;
+        storage_backend.preflight_path(&tx_log_path)?;
         self.inner.transaction_checked_module = Some(checked);
         self.inner
             .transaction_checked_module
             .as_ref()
             .unwrap()
             .create_manifest(&tx_log_path)?;
-        self.transaction_create_file_backed_storage_for_test(
+        self.inner.transaction_create_persistent_storage(
+            storage_backend,
             tmemory_path,
             tx_log_path,
             tx_log_blocks,
@@ -1154,20 +1177,44 @@ impl<T> Store<T> {
         log_path: &Path,
         collector: crate::TransactionPersistentCollector,
     ) -> Result<()> {
+        self.open_transaction_storage_with_backend(
+            module,
+            memory_path,
+            log_path,
+            collector,
+            PersistentStorageBackend::FileBacked,
+        )
+    }
+
+    #[cfg(feature = "transaction")]
+    fn open_transaction_storage_with_backend(
+        &mut self,
+        module: &Module,
+        memory_path: &Path,
+        log_path: &Path,
+        collector: crate::TransactionPersistentCollector,
+        storage_backend: PersistentStorageBackend,
+    ) -> Result<()> {
         self.ensure_transaction_storage_unconfigured()?;
+        let checked = crate::runtime::transaction::reopen::CheckedModule::with_storage_backend(
+            self.engine(),
+            module,
+            collector,
+            storage_backend,
+        )?;
         let (tmemory_path, tx_log_path) =
             crate::runtime::transaction::reopen::CheckedModule::validated_storage_paths(
                 memory_path,
                 log_path,
             )?;
-        let checked = crate::runtime::transaction::reopen::CheckedModule::new(
-            self.engine(),
-            module,
-            collector,
-        )?;
         checked.verify_manifest(&tx_log_path)?;
+        storage_backend.preflight_path(&tx_log_path)?;
         self.inner.transaction_checked_module = Some(checked);
-        self.transaction_open_file_backed_storage_for_test(tmemory_path, tx_log_path)?;
+        self.inner.transaction_open_persistent_storage(
+            storage_backend,
+            tmemory_path,
+            tx_log_path,
+        )?;
         self.inner
             .transaction_checked_module
             .as_mut()
@@ -1226,9 +1273,13 @@ impl<T> Store<T> {
         let log = runtime.with_shared_file_backed_tmemory_commit_read_lock(|| {
             if let Some(shared) = runtime.shared_file_backed_storage_for_store_adoption()? {
                 config = shared.transaction_config()?;
-                return crate::runtime::transaction::TxDurableLog::open_file_backed_with_allocator_lock_for_execution(
-                    shared.tx_log_path(), shared.durable_log_allocator_lock(), runtime.storage_execution_owner()?,
-                ).map(Some);
+                return crate::runtime::transaction::TxDurableLog::open_persistent_for_execution(
+                    shared.storage_backend(),
+                    shared.tx_log_path(),
+                    Some(shared.durable_log_allocator_lock()),
+                    runtime.storage_execution_owner()?,
+                )
+                .map(Some);
             }
             Ok(None)
         })?;
@@ -2153,11 +2204,33 @@ impl StoreOpaque {
         tx_log_path: PathBuf,
         tx_log_blocks: u32,
     ) -> Result<()> {
-        let config = TransactionConfig::with_file_backed_tmemory_path(tmemory_path.clone())?;
+        self.transaction_create_persistent_storage(
+            PersistentStorageBackend::FileBacked,
+            tmemory_path,
+            tx_log_path,
+            tx_log_blocks,
+        )
+    }
+
+    #[cfg(feature = "transaction")]
+    pub(crate) fn transaction_create_persistent_storage(
+        &mut self,
+        storage_backend: PersistentStorageBackend,
+        tmemory_path: PathBuf,
+        tx_log_path: PathBuf,
+        tx_log_blocks: u32,
+    ) -> Result<()> {
+        storage_backend.validate_available()?;
+        let config = if storage_backend == PersistentStorageBackend::FileBacked {
+            TransactionConfig::with_file_backed_tmemory_path(tmemory_path.clone())?
+        } else {
+            TransactionConfig::with_dax_pmem_fsdax_path(tmemory_path.clone())?
+        };
         let runtime = self.transaction_region_runtime.clone();
         self.transaction_state
             .set_shared_region_runtime(Some(runtime.clone()));
-        runtime.transition_to_created_file_backed_storage(
+        runtime.transition_to_created_persistent_storage(
+            storage_backend,
             &tmemory_path,
             &tx_log_path,
             tx_log_blocks,
@@ -2185,8 +2258,26 @@ impl StoreOpaque {
         tmemory_path: PathBuf,
         tx_log_path: PathBuf,
     ) -> Result<()> {
-        let config =
-            TransactionConfig::with_file_backed_tmemory_existing_path(tmemory_path.clone())?;
+        self.transaction_open_persistent_storage(
+            PersistentStorageBackend::FileBacked,
+            tmemory_path,
+            tx_log_path,
+        )
+    }
+
+    #[cfg(feature = "transaction")]
+    pub(crate) fn transaction_open_persistent_storage(
+        &mut self,
+        storage_backend: PersistentStorageBackend,
+        tmemory_path: PathBuf,
+        tx_log_path: PathBuf,
+    ) -> Result<()> {
+        storage_backend.validate_available()?;
+        let config = if storage_backend == PersistentStorageBackend::FileBacked {
+            TransactionConfig::with_file_backed_tmemory_existing_path(tmemory_path.clone())?
+        } else {
+            TransactionConfig::with_dax_pmem_existing_fsdax_path(tmemory_path.clone())?
+        };
         let checked_reopen = self.transaction_checked_module.is_some();
         let collector = self.selected_persistent_collector();
         let tx_log_blocks = u32::try_from(
@@ -2215,6 +2306,10 @@ impl StoreOpaque {
             let previous = original
                 .shared_file_backed_storage()?
                 .context("pending Store recovery lacks its original storage configuration")?;
+            ensure!(
+                previous.storage_backend() == storage_backend,
+                "pending persistent storage backend changed"
+            );
             let expected = previous
                 .transaction_config()?
                 .durable_linear_backing_paths();
@@ -2283,7 +2378,8 @@ impl StoreOpaque {
         } else {
             None
         };
-        runtime.transition_to_recovered_file_backed_storage(
+        runtime.transition_to_recovered_persistent_storage(
+            storage_backend,
             &recovery_admission,
             &tmemory_path,
             &tx_log_path,
@@ -2450,8 +2546,10 @@ impl StoreOpaque {
             .shared_file_backed_storage_for_store_adoption()?
             .context("shared file-backed storage config was not recorded")?;
         let owner = self.transaction_region_runtime.storage_execution_owner()?;
-        let log = crate::runtime::transaction::TxDurableLog::open_file_backed_for_execution(
+        let log = crate::runtime::transaction::TxDurableLog::open_persistent_for_execution(
+            shared.storage_backend(),
             shared.tx_log_path(),
+            Some(shared.durable_log_allocator_lock()),
             owner.clone(),
         )?;
         log.bootstrap_publication_allocator(&self.transaction_region_runtime)?;

@@ -177,6 +177,8 @@ transaction = [
   "wasmtime-environ/transaction",
   "wasmtime-cranelift?/transaction",
 ]
+transaction-storage-optane = ["transaction"]
+transaction-storage-cxl = ["transaction"]
 transaction-mvcc = ["transaction"]
 # Diagnostic-only thread-local read mechanism counts and batched component kernels.
 transaction-read-cost = ["transaction"]

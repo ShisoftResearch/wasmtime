@@ -417,7 +417,9 @@ fn reject_incompatible_gc_format(
     let path = directory.join("log.module");
     let original = std::fs::read(&path)?;
     let mut incompatible = original.clone();
-    let tag = incompatible.len() - module.wasm_bytecode().unwrap().len() - 1;
+    // Manifest header: magic\0, backend tag, collector tag, identity length.
+    // Identity bytes are variable-sized and precede the exact Wasm bytes.
+    let tag = incompatible.iter().position(|byte| *byte == 0).unwrap() + 2;
     assert_eq!(
         incompatible[tag],
         profile.persistent_collector.recovery_format()
