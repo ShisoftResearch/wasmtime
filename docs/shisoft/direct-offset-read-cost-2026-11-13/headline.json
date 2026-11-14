@@ -1,0 +1,1522 @@
+{
+  "scope": "Current implemented runtime, file-backed NVMe, CPU14; lock-based CC, retained collector idle; default reader algorithms unchanged",
+  "scalar": {
+    "single": {
+      "fresh": {
+        "offset": {
+          "max": 84.10394477844238,
+          "median": 82.93715476989746,
+          "min": 82.51283645629883,
+          "n": 5,
+          "range": 1.5911083221435547
+        },
+        "table": {
+          "max": 57.232412338256836,
+          "median": 54.59970188140869,
+          "min": 52.72922420501709,
+          "n": 5,
+          "range": 4.503188133239746
+        }
+      },
+      "recover": {
+        "offset": {
+          "max": 77.4524154663086,
+          "median": 76.83175563812256,
+          "min": 76.28868675231934,
+          "n": 5,
+          "range": 1.1637287139892578
+        },
+        "table": {
+          "max": 55.286041259765625,
+          "median": 53.27730083465576,
+          "min": 52.25493335723877,
+          "n": 5,
+          "range": 3.0311079025268555
+        }
+      }
+    },
+    "mvcc": {
+      "fresh": {
+        "offset": {
+          "max": 79.57402420043945,
+          "median": 79.2799882888794,
+          "min": 78.80090045928955,
+          "n": 5,
+          "range": 0.7731237411499023
+        },
+        "table": {
+          "max": 35.627323150634766,
+          "median": 35.10449028015137,
+          "min": 34.818607330322266,
+          "n": 5,
+          "range": 0.8087158203125
+        }
+      },
+      "recover": {
+        "offset": {
+          "max": 83.355149269104,
+          "median": 78.93974685668945,
+          "min": 78.2623233795166,
+          "n": 5,
+          "range": 5.092825889587402
+        },
+        "table": {
+          "max": 55.252530097961426,
+          "median": 54.27390766143799,
+          "min": 54.25636959075928,
+          "n": 5,
+          "range": 0.9961605072021484
+        }
+      }
+    }
+  },
+  "kernels_same_offset_build": {
+    "abi_decode": {
+      "max": 11.93682295,
+      "median": 11.83336905,
+      "min": 11.81833935,
+      "n": 7,
+      "range": 0.11848359999999936
+    },
+    "decoded_projection": {
+      "max": 2.293107125,
+      "median": 2.2813019,
+      "min": 2.2612589,
+      "n": 7,
+      "range": 0.03184822500000006
+    },
+    "direct_decode": {
+      "max": 17.4855771,
+      "median": 17.019717025,
+      "min": 16.9872178,
+      "n": 7,
+      "range": 0.4983593000000006
+    },
+    "raw_i64": {
+      "max": 0.392848125,
+      "median": 0.38574315,
+      "min": 0.38295115,
+      "n": 7,
+      "range": 0.009896974999999975
+    },
+    "table_decode": {
+      "max": 12.2756439,
+      "median": 12.22362895,
+      "min": 12.205579975,
+      "n": 7,
+      "range": 0.07006392500000125
+    }
+  },
+  "endpoints": 380,
+  "main_campaign_counts": {
+    "timing": 380,
+    "counts": 76,
+    "hardware": 120,
+    "kernels": 63,
+    "perturbation": 72,
+    "matched_counts": 12
+  },
+  "profiles": {
+    "configurations": 36,
+    "samples": 189955,
+    "period": 2000003,
+    "precise_ip": false,
+    "loss": 0,
+    "throttle": 0
+  },
+  "build": {
+    "base_commit": "a6f10abbb5aa8707e5cf5899819cd31f852f492b",
+    "parser_commit": "048b5f89b4a1801ce24a7c2b470cc15d48d9ec2c",
+    "rustc": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)\nbinary: rustc\ncommit-hash: 5db7f4be8a36c1b8ae19299469e2be2b0f052c21\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.0\n",
+    "cargo": "cargo 1.100.0-nightly (e8cb624d5 2026-08-22)\n",
+    "target_dir": "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+    "source_sha256": "3c01feb8a23ece2ff5bebae881c543bc134d9b37e7231d424cafa8cb4842010c",
+    "build_script_sha256": "968e495fcb5316008d6ca494ff9ceba4786bfb6e142a8f6b8d882adf62c1438e",
+    "environment": {
+      "CARGO_BUILD_JOBS": "8",
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_PROFILE_RELEASE_DEBUG": "line-tables-only",
+      "RUSTFLAGS": null,
+      "CARGO_ENCODED_RUSTFLAGS": null,
+      "RUSTC_WRAPPER": null
+    },
+    "artifacts": [
+      {
+        "label": "offset-single-bare",
+        "addressing": "offset",
+        "visibility": "single",
+        "mode": "bare",
+        "features": [
+          "offset"
+        ],
+        "command": [
+          "cargo",
+          "build",
+          "--release",
+          "--offline",
+          "--locked",
+          "--no-default-features",
+          "--manifest-path",
+          "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13/experiments/transaction-components/offset-read-cost/Cargo.toml",
+          "--target-dir",
+          "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+          "--features",
+          "offset"
+        ],
+        "elapsed_seconds": 1.4744570227339864,
+        "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-20261113/build-v5/bin/offset-single-bare",
+        "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+        "log_sha256": "0ec7270ddbd9c11eeada8cc0392035aa943665935fc74022d43eba0f90ac63ea"
+      },
+      {
+        "label": "offset-mvcc-bare",
+        "addressing": "offset",
+        "visibility": "mvcc",
+        "mode": "bare",
+        "features": [
+          "offset",
+          "mvcc"
+        ],
+        "command": [
+          "cargo",
+          "build",
+          "--release",
+          "--offline",
+          "--locked",
+          "--no-default-features",
+          "--manifest-path",
+          "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13/experiments/transaction-components/offset-read-cost/Cargo.toml",
+          "--target-dir",
+          "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+          "--features",
+          "offset,mvcc"
+        ],
+        "elapsed_seconds": 1.5536875100806355,
+        "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-20261113/build-v5/bin/offset-mvcc-bare",
+        "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+        "log_sha256": "48bc9a4b0441b3627ad20bdac31bcc33ab6fec91e975e88d1b5eb73554783f45"
+      },
+      {
+        "label": "table-single-bare",
+        "addressing": "table",
+        "visibility": "single",
+        "mode": "bare",
+        "features": [
+          "table"
+        ],
+        "command": [
+          "cargo",
+          "build",
+          "--release",
+          "--offline",
+          "--locked",
+          "--no-default-features",
+          "--manifest-path",
+          "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13/experiments/transaction-components/offset-read-cost/Cargo.toml",
+          "--target-dir",
+          "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+          "--features",
+          "table"
+        ],
+        "elapsed_seconds": 1.4509512959048152,
+        "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-20261113/build-v5/bin/table-single-bare",
+        "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+        "log_sha256": "47e6e68805ca4e7bde8db3a47531af149805a48fe53264de991ddf4cb5cdcb1e"
+      },
+      {
+        "label": "table-mvcc-bare",
+        "addressing": "table",
+        "visibility": "mvcc",
+        "mode": "bare",
+        "features": [
+          "table",
+          "mvcc"
+        ],
+        "command": [
+          "cargo",
+          "build",
+          "--release",
+          "--offline",
+          "--locked",
+          "--no-default-features",
+          "--manifest-path",
+          "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13/experiments/transaction-components/offset-read-cost/Cargo.toml",
+          "--target-dir",
+          "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+          "--features",
+          "table,mvcc"
+        ],
+        "elapsed_seconds": 1.5801517236977816,
+        "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-20261113/build-v5/bin/table-mvcc-bare",
+        "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+        "log_sha256": "37949bd134a18174e38394f3971eee1020548e1ce9d345ad6385d49872bbd12d"
+      },
+      {
+        "label": "offset-single-observe",
+        "addressing": "offset",
+        "visibility": "single",
+        "mode": "observe",
+        "features": [
+          "offset",
+          "observe"
+        ],
+        "command": [
+          "cargo",
+          "build",
+          "--release",
+          "--offline",
+          "--locked",
+          "--no-default-features",
+          "--manifest-path",
+          "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13/experiments/transaction-components/offset-read-cost/Cargo.toml",
+          "--target-dir",
+          "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+          "--features",
+          "offset,observe"
+        ],
+        "elapsed_seconds": 1.5051787858828902,
+        "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-20261113/build-v5/bin/offset-single-observe",
+        "binary_sha256": "9f7212ba97ae5187a1e57661ba6afd0c7a8dc6108779710cedbe7aa07cc5f4a9",
+        "log_sha256": "f5173389689d1eff37c42d794b2f1d785d6e4febe4b64db0fcec26a2ba5bcc71"
+      },
+      {
+        "label": "offset-mvcc-observe",
+        "addressing": "offset",
+        "visibility": "mvcc",
+        "mode": "observe",
+        "features": [
+          "offset",
+          "mvcc",
+          "observe"
+        ],
+        "command": [
+          "cargo",
+          "build",
+          "--release",
+          "--offline",
+          "--locked",
+          "--no-default-features",
+          "--manifest-path",
+          "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13/experiments/transaction-components/offset-read-cost/Cargo.toml",
+          "--target-dir",
+          "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+          "--features",
+          "offset,mvcc,observe"
+        ],
+        "elapsed_seconds": 1.5919352238997817,
+        "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-20261113/build-v5/bin/offset-mvcc-observe",
+        "binary_sha256": "a4bb7da0194d4b2aaa7039d7f8b0bb0678b610c390b4d0ea8f2aefb074b8d642",
+        "log_sha256": "7a62101c98388055bef66ba6d805b4d53dbefb7eb0bbd5ba07408d317e156459"
+      },
+      {
+        "label": "table-single-observe",
+        "addressing": "table",
+        "visibility": "single",
+        "mode": "observe",
+        "features": [
+          "table",
+          "observe"
+        ],
+        "command": [
+          "cargo",
+          "build",
+          "--release",
+          "--offline",
+          "--locked",
+          "--no-default-features",
+          "--manifest-path",
+          "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13/experiments/transaction-components/offset-read-cost/Cargo.toml",
+          "--target-dir",
+          "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+          "--features",
+          "table,observe"
+        ],
+        "elapsed_seconds": 1.446208800189197,
+        "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-20261113/build-v5/bin/table-single-observe",
+        "binary_sha256": "d2264aecade8128d68f36c42eb8623edfc3a6ed9e7a79589a0ab7b8f3b289409",
+        "log_sha256": "18ea1ab8c6c281e3746fd6e2138c92658f0d41924c10f588fe2214586a6da042"
+      },
+      {
+        "label": "table-mvcc-observe",
+        "addressing": "table",
+        "visibility": "mvcc",
+        "mode": "observe",
+        "features": [
+          "table",
+          "mvcc",
+          "observe"
+        ],
+        "command": [
+          "cargo",
+          "build",
+          "--release",
+          "--offline",
+          "--locked",
+          "--no-default-features",
+          "--manifest-path",
+          "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13/experiments/transaction-components/offset-read-cost/Cargo.toml",
+          "--target-dir",
+          "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+          "--features",
+          "table,mvcc,observe"
+        ],
+        "elapsed_seconds": 1.5822713933885098,
+        "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-20261113/build-v5/bin/table-mvcc-observe",
+        "binary_sha256": "7c2e9871fad7c22cd543495a065c875c11eb1bcd4c54ee9c2f1760582dd16795",
+        "log_sha256": "2df91ab13bf784ef0f33d429aaf7d3286fa77058190784507caffd01a33f3f27"
+      },
+      {
+        "label": "offset-single-kernels",
+        "addressing": "offset",
+        "visibility": "single",
+        "mode": "kernels",
+        "features": [
+          "offset",
+          "kernels"
+        ],
+        "command": [
+          "cargo",
+          "build",
+          "--release",
+          "--offline",
+          "--locked",
+          "--no-default-features",
+          "--manifest-path",
+          "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13/experiments/transaction-components/offset-read-cost/Cargo.toml",
+          "--target-dir",
+          "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+          "--features",
+          "offset,kernels"
+        ],
+        "elapsed_seconds": 1.5120610389858484,
+        "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-20261113/build-v5/bin/offset-single-kernels",
+        "binary_sha256": "242728248b7aafbd7ba729b5b7448c250b146a36e3105cfcdac01ee930c00194",
+        "log_sha256": "8962284f08a1c17bace4c72ce426301c361d9c78e0f8a0d8ef93837b30f5c1fc"
+      },
+      {
+        "label": "table-single-kernels",
+        "addressing": "table",
+        "visibility": "single",
+        "mode": "kernels",
+        "features": [
+          "table",
+          "kernels"
+        ],
+        "command": [
+          "cargo",
+          "build",
+          "--release",
+          "--offline",
+          "--locked",
+          "--no-default-features",
+          "--manifest-path",
+          "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13/experiments/transaction-components/offset-read-cost/Cargo.toml",
+          "--target-dir",
+          "/home/shisoft/.cache/wasmtime-table-borrowed-comparison-20261112/build-v1/target",
+          "--features",
+          "table,kernels"
+        ],
+        "elapsed_seconds": 1.537100275978446,
+        "binary": "/home/shisoft/.cache/wasmtime-offset-read-cost-20261113/build-v5/bin/table-single-kernels",
+        "binary_sha256": "a10c7d67c6d869ee0795e29cfc429c10bca6ef30f6b2e2db3741c8b2c69741b3",
+        "log_sha256": "f8ea0fb0f9d7112fe68b10449b27ab1eada836d9f7d2047db7d70e8ad6c259ad"
+      }
+    ],
+    "complete": true
+  },
+  "snapshot": {
+    "provenance": {
+      "binary_sha256": {
+        "bare": "e6379a2faa052b2e0819c545ef65396d4ff2c4085557fbdbba16240bf389cbe6",
+        "observe": "d8c0fab62ac21a4255535442f3c1784e04533660ba9896d4f5289bd4cd43ecdb"
+      },
+      "commit": "69536461fd362ea8424bbf4fa213ad33927c1051",
+      "freeze_manifest": "freeze.json",
+      "native_cpu": 14,
+      "orchestrator_cpu": 2,
+      "parser_revision": "048b5f89b4a1801ce24a7c2b470cc15d48d9ec2c",
+      "sources_and_binaries_rechecked": true
+    },
+    "validation": {
+      "counts_cohorts": 32,
+      "fifo_ack_nul_check": true,
+      "negative_oracle_cases": 320,
+      "smoke_cases": 80,
+      "timing_observations": 70
+    },
+    "scope": "separate physical helper kernels; batch setup outside batch timers/counters; outer includes setup",
+    "additive_cost_claim": false,
+    "timing": [
+      {
+        "batch_elapsed_ns": {
+          "max": 5204136,
+          "median": 4936196,
+          "min": 4579096,
+          "n": 5,
+          "range": 625040
+        },
+        "cohort": {
+          "calls": 2,
+          "history": 8,
+          "iterations": 10000,
+          "observe": false,
+          "operation": "resolve",
+          "selection": "current",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 260.2068,
+          "median": 246.8098,
+          "min": 228.9548,
+          "n": 5,
+          "range": 31.25199999999998
+        },
+        "outer_elapsed_ns": {
+          "max": 5205556,
+          "median": 4937366,
+          "min": 4579776,
+          "n": 5,
+          "range": 625780
+        },
+        "outer_ns_per_operation": {
+          "max": 260.2778,
+          "median": 246.8683,
+          "min": 228.9888,
+          "n": 5,
+          "range": 31.289000000000016
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 5367885,
+          "median": 4903665,
+          "min": 4507906,
+          "n": 5,
+          "range": 859979
+        },
+        "cohort": {
+          "calls": 2,
+          "history": 8,
+          "iterations": 10000,
+          "observe": false,
+          "operation": "resolve",
+          "selection": "old",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 268.39425,
+          "median": 245.18325,
+          "min": 225.3953,
+          "n": 5,
+          "range": 42.99895000000001
+        },
+        "outer_elapsed_ns": {
+          "max": 5368995,
+          "median": 4904595,
+          "min": 4509186,
+          "n": 5,
+          "range": 859809
+        },
+        "outer_ns_per_operation": {
+          "max": 268.44975,
+          "median": 245.22975,
+          "min": 225.4593,
+          "n": 5,
+          "range": 42.99044999999998
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 9769652,
+          "median": 8927162,
+          "min": 8531363,
+          "n": 5,
+          "range": 1238289
+        },
+        "cohort": {
+          "calls": 2,
+          "history": 8,
+          "iterations": 100000,
+          "observe": false,
+          "operation": "project",
+          "selection": "current",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 48.84826,
+          "median": 44.63581,
+          "min": 42.656815,
+          "n": 5,
+          "range": 6.191445000000002
+        },
+        "outer_elapsed_ns": {
+          "max": 9773862,
+          "median": 8931372,
+          "min": 8534483,
+          "n": 5,
+          "range": 1239379
+        },
+        "outer_ns_per_operation": {
+          "max": 48.86931,
+          "median": 44.65686,
+          "min": 42.672415,
+          "n": 5,
+          "range": 6.196894999999998
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 9553212,
+          "median": 9129483,
+          "min": 8530182,
+          "n": 5,
+          "range": 1023030
+        },
+        "cohort": {
+          "calls": 2,
+          "history": 8,
+          "iterations": 100000,
+          "observe": false,
+          "operation": "project",
+          "selection": "old",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 47.76606,
+          "median": 45.647415,
+          "min": 42.65091,
+          "n": 5,
+          "range": 5.11515
+        },
+        "outer_elapsed_ns": {
+          "max": 9562252,
+          "median": 9141873,
+          "min": 8538122,
+          "n": 5,
+          "range": 1024130
+        },
+        "outer_ns_per_operation": {
+          "max": 47.81126,
+          "median": 45.709365,
+          "min": 42.69061,
+          "n": 5,
+          "range": 5.120649999999998
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 23289650,
+          "median": 21391912,
+          "min": 21255602,
+          "n": 5,
+          "range": 2034048
+        },
+        "cohort": {
+          "calls": 2,
+          "history": 8,
+          "iterations": 10000000,
+          "observe": false,
+          "operation": "admission",
+          "selection": "current",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 1.1644825,
+          "median": 1.0695956,
+          "min": 1.0627801,
+          "n": 5,
+          "range": 0.10170240000000019
+        },
+        "outer_elapsed_ns": {
+          "max": 23290360,
+          "median": 21392512,
+          "min": 21256892,
+          "n": 5,
+          "range": 2033468
+        },
+        "outer_ns_per_operation": {
+          "max": 1.164518,
+          "median": 1.0696256,
+          "min": 1.0628446,
+          "n": 5,
+          "range": 0.10167339999999991
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 22900660,
+          "median": 21159392,
+          "min": 20799152,
+          "n": 5,
+          "range": 2101508
+        },
+        "cohort": {
+          "calls": 2,
+          "history": 8,
+          "iterations": 10000000,
+          "observe": false,
+          "operation": "admission",
+          "selection": "old",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 1.145033,
+          "median": 1.0579696,
+          "min": 1.0399576,
+          "n": 5,
+          "range": 0.10507540000000004
+        },
+        "outer_elapsed_ns": {
+          "max": 22901450,
+          "median": 21160042,
+          "min": 20799892,
+          "n": 5,
+          "range": 2101558
+        },
+        "outer_ns_per_operation": {
+          "max": 1.1450725,
+          "median": 1.0580021,
+          "min": 1.0399946,
+          "n": 5,
+          "range": 0.10507789999999995
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 2171888,
+          "median": 2039088,
+          "min": 1625028,
+          "n": 5,
+          "range": 546860
+        },
+        "cohort": {
+          "calls": 4,
+          "history": 0,
+          "iterations": 1000,
+          "observe": false,
+          "operation": "select",
+          "selection": "current",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 542.972,
+          "median": 509.772,
+          "min": 406.257,
+          "n": 5,
+          "range": 136.71499999999997
+        },
+        "outer_elapsed_ns": {
+          "max": 2173978,
+          "median": 2040558,
+          "min": 1625878,
+          "n": 5,
+          "range": 548100
+        },
+        "outer_ns_per_operation": {
+          "max": 543.4945,
+          "median": 510.1395,
+          "min": 406.4695,
+          "n": 5,
+          "range": 137.02500000000003
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 2078848,
+          "median": 1623899,
+          "min": 1575999,
+          "n": 5,
+          "range": 502849
+        },
+        "cohort": {
+          "calls": 4,
+          "history": 0,
+          "iterations": 1000,
+          "observe": false,
+          "operation": "select",
+          "selection": "old",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 519.712,
+          "median": 405.97475,
+          "min": 393.99975,
+          "n": 5,
+          "range": 125.71224999999998
+        },
+        "outer_elapsed_ns": {
+          "max": 2080188,
+          "median": 1624869,
+          "min": 1577139,
+          "n": 5,
+          "range": 503049
+        },
+        "outer_ns_per_operation": {
+          "max": 520.047,
+          "median": 406.21725,
+          "min": 394.28475,
+          "n": 5,
+          "range": 125.76225000000005
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 3243617,
+          "median": 2890828,
+          "min": 2853417,
+          "n": 5,
+          "range": 390200
+        },
+        "cohort": {
+          "calls": 4,
+          "history": 1,
+          "iterations": 1000,
+          "observe": false,
+          "operation": "select",
+          "selection": "current",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 810.90425,
+          "median": 722.707,
+          "min": 713.35425,
+          "n": 5,
+          "range": 97.55000000000007
+        },
+        "outer_elapsed_ns": {
+          "max": 3244887,
+          "median": 2891868,
+          "min": 2854347,
+          "n": 5,
+          "range": 390540
+        },
+        "outer_ns_per_operation": {
+          "max": 811.22175,
+          "median": 722.967,
+          "min": 713.58675,
+          "n": 5,
+          "range": 97.63499999999999
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 4821186,
+          "median": 4198487,
+          "min": 4088077,
+          "n": 5,
+          "range": 733109
+        },
+        "cohort": {
+          "calls": 4,
+          "history": 1,
+          "iterations": 1000,
+          "observe": false,
+          "operation": "select",
+          "selection": "old",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 1205.2965,
+          "median": 1049.62175,
+          "min": 1022.01925,
+          "n": 5,
+          "range": 183.27724999999987
+        },
+        "outer_elapsed_ns": {
+          "max": 4822396,
+          "median": 4200087,
+          "min": 4089287,
+          "n": 5,
+          "range": 733109
+        },
+        "outer_ns_per_operation": {
+          "max": 1205.599,
+          "median": 1050.02175,
+          "min": 1022.32175,
+          "n": 5,
+          "range": 183.27724999999998
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 3572357,
+          "median": 3451147,
+          "min": 2920347,
+          "n": 5,
+          "range": 652010
+        },
+        "cohort": {
+          "calls": 4,
+          "history": 64,
+          "iterations": 1000,
+          "observe": false,
+          "operation": "select",
+          "selection": "current",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 893.08925,
+          "median": 862.78675,
+          "min": 730.08675,
+          "n": 5,
+          "range": 163.00249999999994
+        },
+        "outer_elapsed_ns": {
+          "max": 3573627,
+          "median": 3452907,
+          "min": 2921497,
+          "n": 5,
+          "range": 652130
+        },
+        "outer_ns_per_operation": {
+          "max": 893.40675,
+          "median": 863.22675,
+          "min": 730.37425,
+          "n": 5,
+          "range": 163.03250000000003
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 86667646,
+          "median": 85787076,
+          "min": 84978737,
+          "n": 5,
+          "range": 1688909
+        },
+        "cohort": {
+          "calls": 4,
+          "history": 64,
+          "iterations": 1000,
+          "observe": false,
+          "operation": "select",
+          "selection": "old",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 21666.9115,
+          "median": 21446.769,
+          "min": 21244.68425,
+          "n": 5,
+          "range": 422.2272499999999
+        },
+        "outer_elapsed_ns": {
+          "max": 86669916,
+          "median": 85788986,
+          "min": 84980417,
+          "n": 5,
+          "range": 1689499
+        },
+        "outer_ns_per_operation": {
+          "max": 21667.479,
+          "median": 21447.2465,
+          "min": 21245.10425,
+          "n": 5,
+          "range": 422.37474999999904
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 3410687,
+          "median": 3358498,
+          "min": 3206208,
+          "n": 5,
+          "range": 204479
+        },
+        "cohort": {
+          "calls": 4,
+          "history": 8,
+          "iterations": 1000,
+          "observe": false,
+          "operation": "select",
+          "selection": "current",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 852.67175,
+          "median": 839.6245,
+          "min": 801.552,
+          "n": 5,
+          "range": 51.119749999999954
+        },
+        "outer_elapsed_ns": {
+          "max": 3411877,
+          "median": 3359578,
+          "min": 3207358,
+          "n": 5,
+          "range": 204519
+        },
+        "outer_ns_per_operation": {
+          "max": 852.96925,
+          "median": 839.8945,
+          "min": 801.8395,
+          "n": 5,
+          "range": 51.129749999999945
+        },
+        "variant": "offset-mvcc-bare"
+      },
+      {
+        "batch_elapsed_ns": {
+          "max": 14188767,
+          "median": 13394809,
+          "min": 13086688,
+          "n": 5,
+          "range": 1102079
+        },
+        "cohort": {
+          "calls": 4,
+          "history": 8,
+          "iterations": 1000,
+          "observe": false,
+          "operation": "select",
+          "selection": "old",
+          "warmup": true
+        },
+        "kind": "timing",
+        "mechanism_counts": null,
+        "ns_per_operation": {
+          "max": 3547.19175,
+          "median": 3348.70225,
+          "min": 3271.672,
+          "n": 5,
+          "range": 275.51974999999993
+        },
+        "outer_elapsed_ns": {
+          "max": 14189897,
+          "median": 13396129,
+          "min": 13088088,
+          "n": 5,
+          "range": 1101809
+        },
+        "outer_ns_per_operation": {
+          "max": 3547.47425,
+          "median": 3349.03225,
+          "min": 3272.022,
+          "n": 5,
+          "range": 275.4522500000003
+        },
+        "variant": "offset-mvcc-bare"
+      }
+    ],
+    "counter_audit": [
+      {
+        "counts": {
+          "CertificateLookup": 20,
+          "DirectDecode": 20,
+          "ForwardHop": 0,
+          "FrameResolve": 20,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 20,
+          "PredecessorHop": 0
+        },
+        "history": 0,
+        "operation": "select",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 20,
+          "DirectDecode": 20,
+          "ForwardHop": 0,
+          "FrameResolve": 20,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 20,
+          "PredecessorHop": 0
+        },
+        "history": 0,
+        "operation": "select",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 60,
+          "DirectDecode": 20,
+          "ForwardHop": 20,
+          "FrameResolve": 60,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 40,
+          "PredecessorHop": 20
+        },
+        "history": 1,
+        "operation": "select",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 40,
+          "DirectDecode": 20,
+          "ForwardHop": 20,
+          "FrameResolve": 40,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 20,
+          "PredecessorHop": 0
+        },
+        "history": 1,
+        "operation": "select",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 200,
+          "DirectDecode": 20,
+          "ForwardHop": 20,
+          "FrameResolve": 200,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 180,
+          "PredecessorHop": 160
+        },
+        "history": 8,
+        "operation": "select",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 40,
+          "DirectDecode": 20,
+          "ForwardHop": 20,
+          "FrameResolve": 40,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 20,
+          "PredecessorHop": 0
+        },
+        "history": 8,
+        "operation": "select",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 1320,
+          "DirectDecode": 20,
+          "ForwardHop": 20,
+          "FrameResolve": 1320,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 1300,
+          "PredecessorHop": 1280
+        },
+        "history": 64,
+        "operation": "select",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 40,
+          "DirectDecode": 20,
+          "ForwardHop": 20,
+          "FrameResolve": 40,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 20,
+          "PredecessorHop": 0
+        },
+        "history": 64,
+        "operation": "select",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 20,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 0,
+        "operation": "admission",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 20,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 0,
+        "operation": "admission",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 20,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 1,
+        "operation": "admission",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 20,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 1,
+        "operation": "admission",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 20,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 8,
+        "operation": "admission",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 20,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 8,
+        "operation": "admission",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 20,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 64,
+        "operation": "admission",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 20,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 64,
+        "operation": "admission",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 20,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 0,
+        "operation": "resolve",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 20,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 0,
+        "operation": "resolve",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 20,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 1,
+        "operation": "resolve",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 20,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 1,
+        "operation": "resolve",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 20,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 8,
+        "operation": "resolve",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 20,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 8,
+        "operation": "resolve",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 20,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 64,
+        "operation": "resolve",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 0,
+          "ForwardHop": 0,
+          "FrameResolve": 20,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 64,
+        "operation": "resolve",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 20,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 0,
+        "operation": "project",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 20,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 0,
+        "operation": "project",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 20,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 1,
+        "operation": "project",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 20,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 1,
+        "operation": "project",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 20,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 8,
+        "operation": "project",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 20,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 8,
+        "operation": "project",
+        "operations": 20,
+        "selection": "current"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 20,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 64,
+        "operation": "project",
+        "operations": 20,
+        "selection": "old"
+      },
+      {
+        "counts": {
+          "CertificateLookup": 0,
+          "DirectDecode": 20,
+          "ForwardHop": 0,
+          "FrameResolve": 0,
+          "LiveAdmissionCheck": 0,
+          "OutcomeCheck": 0,
+          "PredecessorHop": 0
+        },
+        "history": 64,
+        "operation": "project",
+        "operations": 20,
+        "selection": "current"
+      }
+    ]
+  }
+}

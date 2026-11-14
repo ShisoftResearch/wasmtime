@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "main_qualified_measurement_processes": 723,
+  "main_total_measurement_processes": 751,
+  "discarded_multiplexed_memory_cases": 28,
+  "main_campaigns": {
+    "timing-v1": 380,
+    "counts-v1": 76,
+    "hardware-qualified-v1": 120,
+    "kernels-v1": 63,
+    "perturbation-v1": 72,
+    "counts-matched-v1": 12
+  },
+  "main_binary_hashes": 10,
+  "verified_raw_hashes": 9350,
+  "unmultiplexed_hardware_event_rows": 420,
+  "profile_configurations": 36,
+  "profile_samples": 189955,
+  "lost_or_throttled": 0,
+  "snapshot_native_cases": 182,
+  "snapshot_binary_hashes": 2,
+  "snapshot_source_files": 11,
+  "snapshot_validation": {
+    "smoke_cases": 80,
+    "negative_oracle_cases": 320,
+    "timing_observations": 70,
+    "counts_cohorts": 32,
+    "fifo_ack_nul_check": true
+  },
+  "main_smoke_v4_cases": 105,
+  "exact_main_source_commit": {
+    "ok": true,
+    "source_commit": "ed16ca0ee0a2cc18774887c4924a7c3a4896d219",
+    "files": 2354,
+    "manifest_sha256": "3c01feb8a23ece2ff5bebae881c543bc134d9b37e7231d424cafa8cb4842010c"
+  },
+  "claims": "Raw/native oracles, counts, hashes and sampling contracts. Not a proof of exact additive phase costs."
+}

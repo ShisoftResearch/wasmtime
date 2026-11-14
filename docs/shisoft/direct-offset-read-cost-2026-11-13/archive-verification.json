@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "archive": "native-evidence.tar.gz",
+  "archive_bytes": 33381949,
+  "archive_sha256": "22a5383feedb42cc88121ae1eb2a2a0bc22a3036b0b86852042f39e7970c2443",
+  "indexed_files": 41356,
+  "verified_members": 41357,
+  "logical_indexed_bytes": 969087033,
+  "index_sha256": "9c5de934193f0febc4a32d2739e2ae0006489884c2ebeea8eaa77e5a877f5f2c",
+  "executable_and_storage_images_external": true
+}

@@ -1,0 +1,753 @@
+variant,case,history,phase,sampling,category,share,samples,sampled_weight
+offset-single-bare,scalar_precast,64,fresh,flat,Direct cached-read orchestration (combined),0.27541169789892106,5283,2910004365
+offset-single-bare,scalar_precast,64,fresh,flat,Builtin dispatch / return marshalling,0.22089721749006247,5283,2334003501
+offset-single-bare,scalar_precast,64,fresh,flat,Value codec / ABI validation,0.1608934317622563,5283,1700002550
+offset-single-bare,scalar_precast,64,fresh,flat,Mapped-source access / locking,0.07912171114896839,5283,836001254
+offset-single-bare,scalar_precast,64,fresh,flat,Cold frame / geometry / block certification,0.04258943781942078,5283,450000675
+offset-single-bare,scalar_precast,64,fresh,flat,CC / semantic version authority,0.034639409426462237,5283,366000549
+offset-single-bare,scalar_precast,64,fresh,flat,Other transaction coordination / helpers,0.03198939996214272,5283,338000507
+offset-single-bare,scalar_precast,64,fresh,flat,Direct cache / segment management,0.024607230740109787,5283,260000390
+offset-single-bare,scalar_precast,64,fresh,flat,Cold view / framing / adoption,0.02082150293393905,5283,220000330
+offset-single-bare,scalar_precast,64,fresh,flat,Copy / allocation / generic container helpers,0.019117925421162217,5283,202000303
+offset-single-bare,scalar_precast,64,fresh,flat,Selected-record source reads / projection,0.015710770395608555,5283,166000249
+offset-single-bare,scalar_precast,64,fresh,flat,Borrowed projection / bounds / result construction,0.01552148400530002,5283,164000246
+offset-single-bare,scalar_precast,64,fresh,flat,Publication registry / chain certificates,0.013628620102214651,5283,144000216
+offset-single-bare,scalar_precast,64,fresh,flat,Source admission / lifetime coordination,0.013250047321597578,5283,140000210
+offset-single-bare,scalar_precast,64,fresh,flat,Forward-cell native access / locking,0.010410751466969525,5283,110000165
+offset-single-bare,scalar_precast,64,fresh,flat,Other runtime / Rust helpers,0.006057164489873178,5283,64000096
+offset-single-bare,scalar_precast,64,fresh,flat,Mapping pin / range primitives,0.004542873367404884,5283,48000072
+offset-single-bare,scalar_precast,64,fresh,flat,Direct dispatch / result transport,0.0037857278061707365,5283,40000060
+offset-single-bare,scalar_precast,64,fresh,flat,Reference word decode,0.0028392958546280523,5283,30000045
+offset-single-bare,scalar_precast,64,fresh,flat,Guest loop / typed ABI / poll checks,0.002082150293393905,5283,22000033
+offset-single-bare,scalar_precast,64,fresh,flat,Shared builtin entry / trap bridge,0.0009464319515426841,5283,10000015
+offset-single-bare,scalar_precast,64,fresh,flat,Kernel / other execution mode,0.0007571455612341472,5283,8000012
+offset-single-bare,scalar_precast,64,fresh,flat,Transaction context / TLS,0.0003785727806170736,5283,4000006
+offset-single-bare,scalar_precast,64,fresh,stack,Direct cached-read orchestration (combined),0.2675604229607251,5296,2834004251
+offset-single-bare,scalar_precast,64,fresh,stack,Builtin dispatch / return marshalling,0.23867069486404835,5296,2528003792
+offset-single-bare,scalar_precast,64,fresh,stack,Value codec / ABI validation,0.17919184290030213,5296,1898002847
+offset-single-bare,scalar_precast,64,fresh,stack,Mapped-source access / locking,0.06986404833836858,5296,740001110
+offset-single-bare,scalar_precast,64,fresh,stack,Cold frame / geometry / block certification,0.0402190332326284,5296,426000639
+offset-single-bare,scalar_precast,64,fresh,stack,CC / semantic version authority,0.0368202416918429,5296,390000585
+offset-single-bare,scalar_precast,64,fresh,stack,Other transaction coordination / helpers,0.028512084592145014,5296,302000453
+offset-single-bare,scalar_precast,64,fresh,stack,Direct cache / segment management,0.023225075528700907,5296,246000369
+offset-single-bare,scalar_precast,64,fresh,stack,Cold view / framing / adoption,0.023036253776435044,5296,244000366
+offset-single-bare,scalar_precast,64,fresh,stack,Copy / allocation / generic container helpers,0.02058157099697885,5296,218000327
+offset-single-bare,scalar_precast,64,fresh,stack,Selected-record source reads / projection,0.015672205438066467,5296,166000249
+offset-single-bare,scalar_precast,64,fresh,stack,Publication registry / chain certificates,0.0145392749244713,5296,154000231
+offset-single-bare,scalar_precast,64,fresh,stack,Source admission / lifetime coordination,0.011329305135951661,5296,120000180
+offset-single-bare,scalar_precast,64,fresh,stack,Forward-cell native access / locking,0.009818731117824773,5296,104000156
+offset-single-bare,scalar_precast,64,fresh,stack,Borrowed projection / bounds / result construction,0.006231117824773414,5296,66000099
+offset-single-bare,scalar_precast,64,fresh,stack,Other runtime / Rust helpers,0.005098187311178248,5296,54000081
+offset-single-bare,scalar_precast,64,fresh,stack,Mapping pin / range primitives,0.0035876132930513596,5296,38000057
+offset-single-bare,scalar_precast,64,fresh,stack,Direct dispatch / result transport,0.0026435045317220545,5296,28000042
+offset-single-bare,scalar_precast,64,fresh,stack,Reference word decode,0.0018882175226586104,5296,20000030
+offset-single-bare,scalar_precast,64,fresh,stack,Physical version / forward-chain selection,0.0013217522658610272,5296,14000021
+offset-single-bare,scalar_precast,64,fresh,stack,Permission casts / acquisition,0.00018882175226586103,5296,2000003
+table-single-bare,scalar_precast,64,fresh,flat,Table / local read orchestration (combined),0.3083365055196041,5254,3240004860
+table-single-bare,scalar_precast,64,fresh,flat,Table mapped projection / bounds,0.2689379520365436,5254,2826004239
+table-single-bare,scalar_precast,64,fresh,flat,Other transaction coordination / helpers,0.1229539398553483,5254,1292001938
+table-single-bare,scalar_precast,64,fresh,flat,Value codec / ABI validation,0.07670346402740769,5254,806001209
+table-single-bare,scalar_precast,64,fresh,flat,Builtin dispatch / return marshalling,0.07042253521126761,5254,740001110
+table-single-bare,scalar_precast,64,fresh,flat,Reference identity resolution,0.03597259231062048,5254,378000567
+table-single-bare,scalar_precast,64,fresh,flat,CC / semantic version authority,0.02436239055957366,5254,256000384
+table-single-bare,scalar_precast,64,fresh,flat,Source admission / lifetime coordination,0.02169775409212029,5254,228000342
+table-single-bare,scalar_precast,64,fresh,flat,Mapped-source access / locking,0.01712980586220023,5254,180000270
+table-single-bare,scalar_precast,64,fresh,flat,Other runtime / Rust helpers,0.014655500570993529,5254,154000231
+table-single-bare,scalar_precast,64,fresh,flat,Transaction context / TLS,0.01199086410354016,5254,126000189
+table-single-bare,scalar_precast,64,fresh,flat,Mapping pin / range primitives,0.00951655881233346,5254,100000150
+table-single-bare,scalar_precast,64,fresh,flat,Table cache / segment management,0.006661591168633422,5254,70000105
+table-single-bare,scalar_precast,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0059002664636467455,5254,62000093
+table-single-bare,scalar_precast,64,fresh,flat,Shared builtin entry / trap bridge,0.004567948229920061,5254,48000072
+table-single-bare,scalar_precast,64,fresh,flat,Kernel / other execution mode,0.00019033117624666921,5254,2000003
+table-single-bare,scalar_precast,64,fresh,stack,Table / local read orchestration (combined),0.28913829180140765,5257,3040004560
+table-single-bare,scalar_precast,64,fresh,stack,Table mapped projection / bounds,0.2782956058588549,5257,2926004389
+table-single-bare,scalar_precast,64,fresh,stack,Other transaction coordination / helpers,0.14437892334030816,5257,1518002277
+table-single-bare,scalar_precast,64,fresh,stack,Value codec / ABI validation,0.07704013696024349,5257,810001215
+table-single-bare,scalar_precast,64,fresh,stack,Builtin dispatch / return marshalling,0.06486589309492105,5257,682001023
+table-single-bare,scalar_precast,64,fresh,stack,Reference identity resolution,0.033669393190032336,5257,354000531
+table-single-bare,scalar_precast,64,fresh,stack,CC / semantic version authority,0.027582271257371123,5257,290000435
+table-single-bare,scalar_precast,64,fresh,stack,Mapped-source access / locking,0.02035381396233593,5257,214000321
+table-single-bare,scalar_precast,64,fresh,stack,Source admission / lifetime coordination,0.019973368841544607,5257,210000315
+table-single-bare,scalar_precast,64,fresh,stack,Guest loop / typed ABI / poll checks,0.01236446642571809,5257,130000195
+table-single-bare,scalar_precast,64,fresh,stack,Transaction context / TLS,0.00913068289899182,5257,96000144
+table-single-bare,scalar_precast,64,fresh,stack,Table cache / segment management,0.0068480121742438655,5257,72000108
+table-single-bare,scalar_precast,64,fresh,stack,Other runtime / Rust helpers,0.005326231691078562,5257,56000084
+table-single-bare,scalar_precast,64,fresh,stack,Mapping pin / range primitives,0.005326231691078562,5257,56000084
+table-single-bare,scalar_precast,64,fresh,stack,Shared builtin entry / trap bridge,0.005136009130682899,5257,54000081
+table-single-bare,scalar_precast,64,fresh,stack,Poll and segment handoff,0.00038044512079132587,5257,4000006
+table-single-bare,scalar_precast,64,fresh,stack,Kernel / other execution mode,0.00019022256039566293,5257,2000003
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Direct cached-read orchestration (combined),0.27625354777672656,5285,2920004380
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Builtin dispatch / return marshalling,0.2607379375591296,5285,2756004134
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Value codec / ABI validation,0.21494796594134344,5285,2272003408
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Mapped-source access / locking,0.053169347209082306,5285,562000843
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Other transaction coordination / helpers,0.0380321665089877,5285,402000603
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Direct cache / segment management,0.031598864711447495,5285,334000501
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Cold view / framing / adoption,0.02384105960264901,5285,252000378
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Cold frame / geometry / block certification,0.02043519394512772,5285,216000324
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Copy / allocation / generic container helpers,0.017596972563859982,5285,186000279
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Source admission / lifetime coordination,0.015137180700094607,5285,160000240
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Selected-record source reads / projection,0.011920529801324504,5285,126000189
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Direct dispatch / result transport,0.006811731315042573,5285,72000108
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Mapping pin / range primitives,0.00586565752128666,5285,62000093
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Publication registry / chain certificates,0.00510879848628193,5285,54000081
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Transaction context / TLS,0.003973509933774834,5285,42000063
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Forward-cell native access / locking,0.0034058656575212867,5285,36000054
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Other runtime / Rust helpers,0.003216650898770104,5285,34000051
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Borrowed projection / bounds / result construction,0.002838221381267739,5285,30000045
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Reference word decode,0.001892147587511826,5285,20000030
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Physical version / forward-chain selection,0.001892147587511826,5285,20000030
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Kernel / other execution mode,0.0005676442762535478,5285,6000009
+offset-mvcc-bare,scalar_precast,64,fresh,flat,CC / semantic version authority,0.0003784295175023652,5285,4000006
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Reference identity resolution,0.0001892147587511826,5285,2000003
+offset-mvcc-bare,scalar_precast,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0001892147587511826,5285,2000003
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Direct cached-read orchestration (combined),0.3180003801558639,5261,3346005019
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Builtin dispatch / return marshalling,0.24938224672115566,5261,2624003936
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Value codec / ABI validation,0.17791294430716595,5261,1872002808
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Mapped-source access / locking,0.04656909332826459,5261,490000735
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Other transaction coordination / helpers,0.038015586390420075,5261,400000600
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Direct cache / segment management,0.03098270290819236,5261,326000489
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Copy / allocation / generic container helpers,0.024520053221820947,5261,258000387
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Cold view / framing / adoption,0.023189507698156243,5261,244000366
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Cold frame / geometry / block certification,0.01957802699106634,5261,206000309
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Source admission / lifetime coordination,0.015586390420072229,5261,164000246
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Selected-record source reads / projection,0.013685611100551226,5261,144000216
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Borrowed projection / bounds / result construction,0.011594753849078121,5261,122000183
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Forward-cell native access / locking,0.006272571754419312,5261,66000099
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Publication registry / chain certificates,0.006272571754419312,5261,66000099
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Direct dispatch / result transport,0.006082493822467212,5261,64000096
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Mapping pin / range primitives,0.0038015586390420073,5261,40000060
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Other runtime / Rust helpers,0.002661091047329405,5261,28000042
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Physical version / forward-chain selection,0.0022809351834252043,5261,24000036
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Reference word decode,0.001520623455616803,5261,16000024
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Transaction context / TLS,0.0013305455236647026,5261,14000021
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Kernel / other execution mode,0.00019007793195210037,5261,2000003
+offset-mvcc-bare,scalar_precast,64,fresh,stack,Shared builtin entry / trap bridge,0.00019007793195210037,5261,2000003
+offset-mvcc-bare,scalar_precast,64,fresh,stack,MVCC visibility coordinator,0.00019007793195210037,5261,2000003
+offset-mvcc-bare,scalar_precast,64,fresh,stack,CC / semantic version authority,0.00019007793195210037,5261,2000003
+table-mvcc-bare,scalar_precast,64,fresh,flat,Table / local read orchestration (combined),0.5388770982056724,5183,5586008379
+table-mvcc-bare,scalar_precast,64,fresh,flat,Builtin dispatch / return marshalling,0.3262589234034343,5183,3382005073
+table-mvcc-bare,scalar_precast,64,fresh,flat,Other transaction coordination / helpers,0.06174030484275516,5183,640000960
+table-mvcc-bare,scalar_precast,64,fresh,flat,Source admission / lifetime coordination,0.022573798958132357,5183,234000351
+table-mvcc-bare,scalar_precast,64,fresh,flat,Mapped-source access / locking,0.010225737989581324,5183,106000159
+table-mvcc-bare,scalar_precast,64,fresh,flat,Other runtime / Rust helpers,0.009068107273779664,5183,94000141
+table-mvcc-bare,scalar_precast,64,fresh,flat,Table cache / segment management,0.006945784294809956,5183,72000108
+table-mvcc-bare,scalar_precast,64,fresh,flat,Reference identity resolution,0.005788153579008296,5183,60000090
+table-mvcc-bare,scalar_precast,64,fresh,flat,Transaction context / TLS,0.0052093382211074665,5183,54000081
+table-mvcc-bare,scalar_precast,64,fresh,flat,Table mapped projection / bounds,0.0040517075053058075,5183,42000063
+table-mvcc-bare,scalar_precast,64,fresh,flat,MVCC visibility coordinator,0.003279953694771368,5183,34000051
+table-mvcc-bare,scalar_precast,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0023152614316033185,5183,24000036
+table-mvcc-bare,scalar_precast,64,fresh,flat,Value codec / ABI validation,0.0011576307158016593,5183,12000018
+table-mvcc-bare,scalar_precast,64,fresh,flat,CC / semantic version authority,0.0011576307158016593,5183,12000018
+table-mvcc-bare,scalar_precast,64,fresh,flat,Decoded RAM value projection,0.0005788153579008296,5183,6000009
+table-mvcc-bare,scalar_precast,64,fresh,flat,Kernel / other execution mode,0.0005788153579008296,5183,6000009
+table-mvcc-bare,scalar_precast,64,fresh,flat,Copy / allocation / generic container helpers,0.00019293845263360988,5183,2000003
+table-mvcc-bare,scalar_precast,64,fresh,stack,Table / local read orchestration (combined),0.522595596755504,5178,5412008118
+table-mvcc-bare,scalar_precast,64,fresh,stack,Builtin dispatch / return marshalling,0.3472383159521051,5178,3596005394
+table-mvcc-bare,scalar_precast,64,fresh,stack,Other transaction coordination / helpers,0.051564310544611816,5178,534000801
+table-mvcc-bare,scalar_precast,64,fresh,stack,Source admission / lifetime coordination,0.023754345307068367,5178,246000369
+table-mvcc-bare,scalar_precast,64,fresh,stack,Reference identity resolution,0.01313248358439552,5178,136000204
+table-mvcc-bare,scalar_precast,64,fresh,stack,Mapped-source access / locking,0.011780610274237158,5178,122000183
+table-mvcc-bare,scalar_precast,64,fresh,stack,Table cache / segment management,0.007531865585168019,5178,78000117
+table-mvcc-bare,scalar_precast,64,fresh,stack,Other runtime / Rust helpers,0.005407493240633449,5178,56000084
+table-mvcc-bare,scalar_precast,64,fresh,stack,Table mapped projection / bounds,0.005214368482039398,5178,54000081
+table-mvcc-bare,scalar_precast,64,fresh,stack,MVCC visibility coordinator,0.003089996137504828,5178,32000048
+table-mvcc-bare,scalar_precast,64,fresh,stack,Transaction context / TLS,0.0028968713789107765,5178,30000045
+table-mvcc-bare,scalar_precast,64,fresh,stack,Value codec / ABI validation,0.0019312475859405175,5178,20000030
+table-mvcc-bare,scalar_precast,64,fresh,stack,Guest loop / typed ABI / poll checks,0.0017381228273464658,5178,18000027
+table-mvcc-bare,scalar_precast,64,fresh,stack,CC / semantic version authority,0.000772499034376207,5178,8000012
+table-mvcc-bare,scalar_precast,64,fresh,stack,Decoded RAM value projection,0.0005793742757821553,5178,6000009
+table-mvcc-bare,scalar_precast,64,fresh,stack,Shared builtin entry / trap bridge,0.0003862495171881035,5178,4000006
+table-mvcc-bare,scalar_precast,64,fresh,stack,Copy / allocation / generic container helpers,0.00019312475859405175,5178,2000003
+table-mvcc-bare,scalar_precast,64,fresh,stack,Kernel / other execution mode,0.00019312475859405175,5178,2000003
+offset-single-bare,scalar_cast,64,fresh,flat,CC / semantic version authority,0.2798872180451128,5320,2978004467
+offset-single-bare,scalar_cast,64,fresh,flat,Direct cache / segment management,0.16146616541353384,5320,1718002577
+offset-single-bare,scalar_cast,64,fresh,flat,Other transaction coordination / helpers,0.13233082706766916,5320,1408002112
+offset-single-bare,scalar_cast,64,fresh,flat,Permission casts / acquisition,0.06447368421052632,5320,686001029
+offset-single-bare,scalar_cast,64,fresh,flat,Cold view / framing / adoption,0.06221804511278196,5320,662000993
+offset-single-bare,scalar_cast,64,fresh,flat,Mapped-source access / locking,0.056766917293233084,5320,604000906
+offset-single-bare,scalar_cast,64,fresh,flat,Selected-record source reads / projection,0.04906015037593985,5320,522000783
+offset-single-bare,scalar_cast,64,fresh,flat,Value codec / ABI validation,0.043233082706766915,5320,460000690
+offset-single-bare,scalar_cast,64,fresh,flat,Other runtime / Rust helpers,0.041353383458646614,5320,440000660
+offset-single-bare,scalar_cast,64,fresh,flat,Direct cached-read orchestration (combined),0.036466165413533834,5320,388000582
+offset-single-bare,scalar_cast,64,fresh,flat,Source admission / lifetime coordination,0.01992481203007519,5320,212000318
+offset-single-bare,scalar_cast,64,fresh,flat,Copy / allocation / generic container helpers,0.016353383458646616,5320,174000261
+offset-single-bare,scalar_cast,64,fresh,flat,Builtin dispatch / return marshalling,0.011842105263157895,5320,126000189
+offset-single-bare,scalar_cast,64,fresh,flat,Reference identity resolution,0.008082706766917294,5320,86000129
+offset-single-bare,scalar_cast,64,fresh,flat,Cold frame / geometry / block certification,0.005451127819548872,5320,58000087
+offset-single-bare,scalar_cast,64,fresh,flat,Reference word decode,0.002631578947368421,5320,28000042
+offset-single-bare,scalar_cast,64,fresh,flat,Borrowed projection / bounds / result construction,0.002443609022556391,5320,26000039
+offset-single-bare,scalar_cast,64,fresh,flat,Publication registry / chain certificates,0.0020676691729323306,5320,22000033
+offset-single-bare,scalar_cast,64,fresh,flat,Shared builtin entry / trap bridge,0.0009398496240601503,5320,10000015
+offset-single-bare,scalar_cast,64,fresh,flat,Forward-cell native access / locking,0.0009398496240601503,5320,10000015
+offset-single-bare,scalar_cast,64,fresh,flat,Physical version / forward-chain selection,0.0005639097744360903,5320,6000009
+offset-single-bare,scalar_cast,64,fresh,flat,Direct dispatch / result transport,0.0005639097744360903,5320,6000009
+offset-single-bare,scalar_cast,64,fresh,flat,Transaction context / TLS,0.00037593984962406017,5320,4000006
+offset-single-bare,scalar_cast,64,fresh,flat,Mapping pin / range primitives,0.00037593984962406017,5320,4000006
+offset-single-bare,scalar_cast,64,fresh,flat,Guest loop / typed ABI / poll checks,0.00018796992481203009,5320,2000003
+table-single-bare,scalar_cast,64,fresh,flat,CC / semantic version authority,0.3317036479879654,5318,3528005292
+table-single-bare,scalar_cast,64,fresh,flat,Other transaction coordination / helpers,0.29616397141782624,5318,3150004725
+table-single-bare,scalar_cast,64,fresh,flat,Mapped-source access / locking,0.18898081985708914,5318,2010003015
+table-single-bare,scalar_cast,64,fresh,flat,Permission casts / acquisition,0.07728469349379466,5318,822001233
+table-single-bare,scalar_cast,64,fresh,flat,Other runtime / Rust helpers,0.05791650996615269,5318,616000924
+table-single-bare,scalar_cast,64,fresh,flat,Builtin dispatch / return marshalling,0.027265889432117336,5318,290000435
+table-single-bare,scalar_cast,64,fresh,flat,Reference identity resolution,0.007333584054155698,5318,78000117
+table-single-bare,scalar_cast,64,fresh,flat,Value codec / ABI validation,0.007145543437382475,5318,76000114
+table-single-bare,scalar_cast,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0028206092515983454,5318,30000045
+table-single-bare,scalar_cast,64,fresh,flat,Table / local read orchestration (combined),0.0013162843174125611,5318,14000021
+table-single-bare,scalar_cast,64,fresh,flat,Copy / allocation / generic container helpers,0.000752162467092892,5318,8000012
+table-single-bare,scalar_cast,64,fresh,flat,Shared builtin entry / trap bridge,0.0005641218503196691,5318,6000009
+table-single-bare,scalar_cast,64,fresh,flat,Kernel / other execution mode,0.000376081233546446,5318,4000006
+table-single-bare,scalar_cast,64,fresh,flat,Transaction context / TLS,0.000376081233546446,5318,4000006
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Mapped-source access / locking,0.2095774647887324,5325,2232003348
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Other transaction coordination / helpers,0.1752112676056338,5325,1866002799
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Source admission / lifetime coordination,0.15868544600938966,5325,1690002535
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Cold frame / geometry / block certification,0.10591549295774648,5325,1128001692
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Direct cache / segment management,0.07436619718309859,5325,792001188
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Selected-record source reads / projection,0.06723004694835681,5325,716001074
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Other runtime / Rust helpers,0.04037558685446009,5325,430000645
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Cold view / framing / adoption,0.03755868544600939,5325,400000600
+offset-mvcc-bare,scalar_cast,64,fresh,flat,MVCC visibility coordinator,0.03230046948356807,5325,344000516
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Value codec / ABI validation,0.030985915492957747,5325,330000495
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Builtin dispatch / return marshalling,0.024788732394366197,5325,264000396
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Direct cached-read orchestration (combined),0.01539906103286385,5325,164000246
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Copy / allocation / generic container helpers,0.014835680751173709,5325,158000237
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Reference identity resolution,0.003568075117370892,5325,38000057
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Transaction context / TLS,0.0022535211267605635,5325,24000036
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Borrowed projection / bounds / result construction,0.0016901408450704226,5325,18000027
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0013145539906103286,5325,14000021
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Reference word decode,0.0011267605633802818,5325,12000018
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Direct dispatch / result transport,0.0009389671361502347,5325,10000015
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Publication registry / chain certificates,0.0007511737089201878,5325,8000012
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Physical version / forward-chain selection,0.0005633802816901409,5325,6000009
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Mapping pin / range primitives,0.00018779342723004695,5325,2000003
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Forward-cell native access / locking,0.00018779342723004695,5325,2000003
+offset-mvcc-bare,scalar_cast,64,fresh,flat,Kernel / other execution mode,0.00018779342723004695,5325,2000003
+table-mvcc-bare,scalar_cast,64,fresh,flat,Other transaction coordination / helpers,0.4237862250658638,5314,4504006756
+table-mvcc-bare,scalar_cast,64,fresh,flat,Mapped-source access / locking,0.20097854723372224,5314,2136003204
+table-mvcc-bare,scalar_cast,64,fresh,flat,Other runtime / Rust helpers,0.16371847948814452,5314,1740002610
+table-mvcc-bare,scalar_cast,64,fresh,flat,MVCC visibility coordinator,0.09936018065487391,5314,1056001584
+table-mvcc-bare,scalar_cast,64,fresh,flat,Table / local read orchestration (combined),0.04685735792246895,5314,498000747
+table-mvcc-bare,scalar_cast,64,fresh,flat,Builtin dispatch / return marshalling,0.041211893112532934,5314,438000657
+table-mvcc-bare,scalar_cast,64,fresh,flat,Copy / allocation / generic container helpers,0.004704554008280015,5314,50000075
+table-mvcc-bare,scalar_cast,64,fresh,flat,Source admission / lifetime coordination,0.0041400075272864136,5314,44000066
+table-mvcc-bare,scalar_cast,64,fresh,flat,Reference identity resolution,0.003951825366955213,5314,42000063
+table-mvcc-bare,scalar_cast,64,fresh,flat,Guest loop / typed ABI / poll checks,0.003387278885961611,5314,36000054
+table-mvcc-bare,scalar_cast,64,fresh,flat,Decoded RAM value projection,0.0020700037636432068,5314,22000033
+table-mvcc-bare,scalar_cast,64,fresh,flat,Shared builtin entry / trap bridge,0.001881821603312006,5314,20000030
+table-mvcc-bare,scalar_cast,64,fresh,flat,Transaction context / TLS,0.000940910801656003,5314,10000015
+table-mvcc-bare,scalar_cast,64,fresh,flat,CC / semantic version authority,0.000940910801656003,5314,10000015
+table-mvcc-bare,scalar_cast,64,fresh,flat,Table cache / segment management,0.0007527286413248024,5314,8000012
+table-mvcc-bare,scalar_cast,64,fresh,flat,Value codec / ABI validation,0.0003763643206624012,5314,4000006
+table-mvcc-bare,scalar_cast,64,fresh,flat,Permission casts / acquisition,0.0003763643206624012,5314,4000006
+table-mvcc-bare,scalar_cast,64,fresh,flat,Kernel / other execution mode,0.0003763643206624012,5314,4000006
+table-mvcc-bare,scalar_cast,64,fresh,flat,Poll and segment handoff,0.0001881821603312006,5314,2000003
+offset-single-bare,alias,64,fresh,flat,CC / semantic version authority,0.1870761115297664,5308,1986002979
+offset-single-bare,alias,64,fresh,flat,Mapped-source access / locking,0.15373021853805577,5308,1632002448
+offset-single-bare,alias,64,fresh,flat,Other transaction coordination / helpers,0.11906556141672947,5308,1264001896
+offset-single-bare,alias,64,fresh,flat,Direct cache / segment management,0.10474755086661643,5308,1112001668
+offset-single-bare,alias,64,fresh,flat,Cold frame / geometry / block certification,0.08082140165787491,5308,858001287
+offset-single-bare,alias,64,fresh,flat,Cold view / framing / adoption,0.06801055011303693,5308,722001083
+offset-single-bare,alias,64,fresh,flat,Selected-record source reads / projection,0.0514318010550113,5308,546000819
+offset-single-bare,alias,64,fresh,flat,Copy / allocation / generic container helpers,0.050678221552373774,5308,538000807
+offset-single-bare,alias,64,fresh,flat,Permission casts / acquisition,0.035229841748304444,5308,374000561
+offset-single-bare,alias,64,fresh,flat,Direct cached-read orchestration (combined),0.03014318010550113,5308,320000480
+offset-single-bare,alias,64,fresh,flat,Publication registry / chain certificates,0.029577995478522984,5308,314000471
+offset-single-bare,alias,64,fresh,flat,Forward-cell native access / locking,0.01733232856066315,5308,184000276
+offset-single-bare,alias,64,fresh,flat,Source admission / lifetime coordination,0.013752825923134891,5308,146000219
+offset-single-bare,alias,64,fresh,flat,Other runtime / Rust helpers,0.01186887716654107,5308,126000189
+offset-single-bare,alias,64,fresh,flat,Value codec / ABI validation,0.011115297663903541,5308,118000177
+offset-single-bare,alias,64,fresh,flat,Mapping pin / range primitives,0.008100979653353428,5308,86000129
+offset-single-bare,alias,64,fresh,flat,Builtin dispatch / return marshalling,0.007159005275056519,5308,76000114
+offset-single-bare,alias,64,fresh,flat,Reference word decode,0.00546345139412208,5308,58000087
+offset-single-bare,alias,64,fresh,flat,Reference identity resolution,0.00452147701582517,5308,48000072
+offset-single-bare,alias,64,fresh,flat,Borrowed projection / bounds / result construction,0.0035795026375282594,5308,38000057
+offset-single-bare,alias,64,fresh,flat,Reference value decode / identity,0.002260738507912585,5308,24000036
+offset-single-bare,alias,64,fresh,flat,Physical version / forward-chain selection,0.0018839487565938207,5308,20000030
+offset-single-bare,alias,64,fresh,flat,Shared builtin entry / trap bridge,0.0013187641296156744,5308,14000021
+offset-single-bare,alias,64,fresh,flat,Direct dispatch / result transport,0.00037678975131876413,5308,4000006
+offset-single-bare,alias,64,fresh,flat,Transaction context / TLS,0.00037678975131876413,5308,4000006
+offset-single-bare,alias,64,fresh,flat,Kernel / other execution mode,0.00018839487565938207,5308,2000003
+offset-single-bare,alias,64,fresh,flat,Guest loop / typed ABI / poll checks,0.00018839487565938207,5308,2000003
+offset-single-bare,alias,64,fresh,stack,CC / semantic version authority,0.18380826571051143,5299,1948002922
+offset-single-bare,alias,64,fresh,stack,Mapped-source access / locking,0.15568975278354408,5299,1650002475
+offset-single-bare,alias,64,fresh,stack,Other transaction coordination / helpers,0.11417248537459898,5299,1210001815
+offset-single-bare,alias,64,fresh,stack,Direct cache / segment management,0.11190790715229289,5299,1186001779
+offset-single-bare,alias,64,fresh,stack,Cold frame / geometry / block certification,0.07869409322513682,5299,834001251
+offset-single-bare,alias,64,fresh,stack,Cold view / framing / adoption,0.06925835063219475,5299,734001101
+offset-single-bare,alias,64,fresh,stack,Copy / allocation / generic container helpers,0.0498207208907341,5299,528000792
+offset-single-bare,alias,64,fresh,stack,Selected-record source reads / projection,0.046235138705416116,5299,490000735
+offset-single-bare,alias,64,fresh,stack,Permission casts / acquisition,0.03944140403849783,5299,418000627
+offset-single-bare,alias,64,fresh,stack,Direct cached-read orchestration (combined),0.03057180600113229,5299,324000486
+offset-single-bare,alias,64,fresh,stack,Publication registry / chain certificates,0.02679750896395546,5299,284000426
+offset-single-bare,alias,64,fresh,stack,Forward-cell native access / locking,0.018682770334025288,5299,198000297
+offset-single-bare,alias,64,fresh,stack,Source admission / lifetime coordination,0.01755048122287224,5299,186000279
+offset-single-bare,alias,64,fresh,stack,Other runtime / Rust helpers,0.01302132477826005,5299,138000207
+offset-single-bare,alias,64,fresh,stack,Mapping pin / range primitives,0.010190602000377429,5299,108000162
+offset-single-bare,alias,64,fresh,stack,Value codec / ABI validation,0.008680883185506699,5299,92000138
+offset-single-bare,alias,64,fresh,stack,Reference identity resolution,0.004717871296471032,5299,50000075
+offset-single-bare,alias,64,fresh,stack,Borrowed projection / bounds / result construction,0.004717871296471032,5299,50000075
+offset-single-bare,alias,64,fresh,stack,Builtin dispatch / return marshalling,0.004529156444612191,5299,48000072
+offset-single-bare,alias,64,fresh,stack,Reference word decode,0.003963011889035667,5299,42000063
+offset-single-bare,alias,64,fresh,stack,Shared builtin entry / trap bridge,0.0018871485185884128,5299,20000030
+offset-single-bare,alias,64,fresh,stack,Guest loop / typed ABI / poll checks,0.0015097188148707303,5299,16000024
+offset-single-bare,alias,64,fresh,stack,Reference value decode / identity,0.001321003963011889,5299,14000021
+offset-single-bare,alias,64,fresh,stack,Transaction context / TLS,0.0009435742592942064,5299,10000015
+offset-single-bare,alias,64,fresh,stack,Physical version / forward-chain selection,0.0007548594074353652,5299,8000012
+offset-single-bare,alias,64,fresh,stack,Direct dispatch / result transport,0.0007548594074353652,5299,8000012
+offset-single-bare,alias,64,fresh,stack,Kernel / other execution mode,0.0003774297037176826,5299,4000006
+table-single-bare,alias,64,fresh,flat,Other transaction coordination / helpers,0.34642250330375685,5297,3670005505
+table-single-bare,alias,64,fresh,flat,CC / semantic version authority,0.2929960354917878,5297,3104004656
+table-single-bare,alias,64,fresh,flat,Mapped-source access / locking,0.23182933736077024,5297,2456003684
+table-single-bare,alias,64,fresh,flat,Permission casts / acquisition,0.06796299792335284,5297,720001080
+table-single-bare,alias,64,fresh,flat,Other runtime / Rust helpers,0.026807626958655843,5297,284000426
+table-single-bare,alias,64,fresh,flat,Reference identity resolution,0.016801963375495565,5297,178000267
+table-single-bare,alias,64,fresh,flat,Copy / allocation / generic container helpers,0.004908438738908816,5297,52000078
+table-single-bare,alias,64,fresh,flat,Builtin dispatch / return marshalling,0.0047196526335661695,5297,50000075
+table-single-bare,alias,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0030205776854823484,5297,32000048
+table-single-bare,alias,64,fresh,flat,Shared builtin entry / trap bridge,0.0020766471587691147,5297,22000033
+table-single-bare,alias,64,fresh,flat,Table / local read orchestration (combined),0.001699074948083821,5297,18000027
+table-single-bare,alias,64,fresh,flat,Transaction context / TLS,0.00037757221068529355,5297,4000006
+table-single-bare,alias,64,fresh,flat,Value codec / ABI validation,0.00037757221068529355,5297,4000006
+table-single-bare,alias,64,fresh,stack,Other transaction coordination / helpers,0.3474480151228733,5290,3676005514
+table-single-bare,alias,64,fresh,stack,CC / semantic version authority,0.28695652173913044,5290,3036004554
+table-single-bare,alias,64,fresh,stack,Mapped-source access / locking,0.2332703213610586,5290,2468003702
+table-single-bare,alias,64,fresh,stack,Permission casts / acquisition,0.07655954631379962,5290,810001215
+table-single-bare,alias,64,fresh,stack,Other runtime / Rust helpers,0.03005671077504726,5290,318000477
+table-single-bare,alias,64,fresh,stack,Reference identity resolution,0.01379962192816635,5290,146000219
+table-single-bare,alias,64,fresh,stack,Builtin dispatch / return marshalling,0.005103969754253308,5290,54000081
+table-single-bare,alias,64,fresh,stack,Guest loop / typed ABI / poll checks,0.002268431001890359,5290,24000036
+table-single-bare,alias,64,fresh,stack,Shared builtin entry / trap bridge,0.001890359168241966,5290,20000030
+table-single-bare,alias,64,fresh,stack,Copy / allocation / generic container helpers,0.0015122873345935729,5290,16000024
+table-single-bare,alias,64,fresh,stack,Table / local read orchestration (combined),0.000945179584120983,5290,10000015
+table-single-bare,alias,64,fresh,stack,MVCC visibility coordinator,0.0001890359168241966,5290,2000003
+offset-mvcc-bare,alias,64,fresh,flat,Mapped-source access / locking,0.22752914629559984,5318,2420003630
+offset-mvcc-bare,alias,64,fresh,flat,Other transaction coordination / helpers,0.15663783377209478,5318,1666002499
+offset-mvcc-bare,alias,64,fresh,flat,Cold frame / geometry / block certification,0.11376457314779992,5318,1210001815
+offset-mvcc-bare,alias,64,fresh,flat,Direct cache / segment management,0.10492666415945845,5318,1116001674
+offset-mvcc-bare,alias,64,fresh,flat,Cold view / framing / adoption,0.06694245957126739,5318,712001068
+offset-mvcc-bare,alias,64,fresh,flat,Source admission / lifetime coordination,0.06487401278676194,5318,690001035
+offset-mvcc-bare,alias,64,fresh,flat,Selected-record source reads / projection,0.06318164723580294,5318,672001008
+offset-mvcc-bare,alias,64,fresh,flat,Copy / allocation / generic container helpers,0.05509590071455434,5318,586000879
+offset-mvcc-bare,alias,64,fresh,flat,Direct cached-read orchestration (combined),0.03065062053403535,5318,326000489
+offset-mvcc-bare,alias,64,fresh,flat,Publication registry / chain certificates,0.025761564497931554,5318,274000411
+offset-mvcc-bare,alias,64,fresh,flat,Forward-cell native access / locking,0.015231289958631064,5318,162000243
+offset-mvcc-bare,alias,64,fresh,flat,Other runtime / Rust helpers,0.013162843174125612,5318,140000210
+offset-mvcc-bare,alias,64,fresh,flat,Value codec / ABI validation,0.010718315156073712,5318,114000171
+offset-mvcc-bare,alias,64,fresh,flat,Builtin dispatch / return marshalling,0.009590071455434375,5318,102000153
+offset-mvcc-bare,alias,64,fresh,flat,MVCC visibility coordinator,0.008837908988341482,5318,94000141
+offset-mvcc-bare,alias,64,fresh,flat,Mapping pin / range primitives,0.008837908988341482,5318,94000141
+offset-mvcc-bare,alias,64,fresh,flat,Borrowed projection / bounds / result construction,0.004136893569010906,5318,44000066
+offset-mvcc-bare,alias,64,fresh,flat,Reference identity resolution,0.0035727717186912374,5318,38000057
+offset-mvcc-bare,alias,64,fresh,flat,Reference value decode / identity,0.0031966904851447914,5318,34000051
+offset-mvcc-bare,alias,64,fresh,flat,Transaction context / TLS,0.0028206092515983454,5318,30000045
+offset-mvcc-bare,alias,64,fresh,flat,Reference word decode,0.0026325686348251222,5318,28000042
+offset-mvcc-bare,alias,64,fresh,flat,Shared builtin entry / trap bridge,0.002068446784505453,5318,22000033
+offset-mvcc-bare,alias,64,fresh,flat,Physical version / forward-chain selection,0.002068446784505453,5318,22000033
+offset-mvcc-bare,alias,64,fresh,flat,Direct dispatch / result transport,0.001504324934185784,5318,16000024
+offset-mvcc-bare,alias,64,fresh,flat,CC / semantic version authority,0.0011282437006393381,5318,12000018
+offset-mvcc-bare,alias,64,fresh,flat,Permission casts / acquisition,0.0011282437006393381,5318,12000018
+offset-mvcc-bare,alias,64,fresh,stack,Mapped-source access / locking,0.23110355253212397,5292,2446003669
+offset-mvcc-bare,alias,64,fresh,stack,Other transaction coordination / helpers,0.16043083900226757,5292,1698002547
+offset-mvcc-bare,alias,64,fresh,stack,Cold frame / geometry / block certification,0.11923658352229781,5292,1262001893
+offset-mvcc-bare,alias,64,fresh,stack,Direct cache / segment management,0.10336356764928194,5292,1094001641
+offset-mvcc-bare,alias,64,fresh,stack,Cold view / framing / adoption,0.07048374905517762,5292,746001119
+offset-mvcc-bare,alias,64,fresh,stack,Source admission / lifetime coordination,0.06594860166288738,5292,698001047
+offset-mvcc-bare,alias,64,fresh,stack,Selected-record source reads / projection,0.05650037792894936,5292,598000897
+offset-mvcc-bare,alias,64,fresh,stack,Copy / allocation / generic container helpers,0.04346182917611489,5292,460000690
+offset-mvcc-bare,alias,64,fresh,stack,Direct cached-read orchestration (combined),0.03476946334089191,5292,368000552
+offset-mvcc-bare,alias,64,fresh,stack,Publication registry / chain certificates,0.02305366591080877,5292,244000366
+offset-mvcc-bare,alias,64,fresh,stack,Other runtime / Rust helpers,0.015873015873015872,5292,168000252
+offset-mvcc-bare,alias,64,fresh,stack,MVCC visibility coordinator,0.013605442176870748,5292,144000216
+offset-mvcc-bare,alias,64,fresh,stack,Forward-cell native access / locking,0.013605442176870748,5292,144000216
+offset-mvcc-bare,alias,64,fresh,stack,Value codec / ABI validation,0.008692365835222978,5292,92000138
+offset-mvcc-bare,alias,64,fresh,stack,Builtin dispatch / return marshalling,0.007558578987150416,5292,80000120
+offset-mvcc-bare,alias,64,fresh,stack,Mapping pin / range primitives,0.007180650037792895,5292,76000114
+offset-mvcc-bare,alias,64,fresh,stack,Reference identity resolution,0.005291005291005291,5292,56000084
+offset-mvcc-bare,alias,64,fresh,stack,Borrowed projection / bounds / result construction,0.0035903250188964475,5292,38000057
+offset-mvcc-bare,alias,64,fresh,stack,Physical version / forward-chain selection,0.002834467120181406,5292,30000045
+offset-mvcc-bare,alias,64,fresh,stack,Reference value decode / identity,0.0026455026455026454,5292,28000042
+offset-mvcc-bare,alias,64,fresh,stack,Reference word decode,0.0024565381708238853,5292,26000039
+offset-mvcc-bare,alias,64,fresh,stack,Transaction context / TLS,0.0024565381708238853,5292,26000039
+offset-mvcc-bare,alias,64,fresh,stack,Kernel / other execution mode,0.0011337868480725624,5292,12000018
+offset-mvcc-bare,alias,64,fresh,stack,Direct dispatch / result transport,0.0011337868480725624,5292,12000018
+offset-mvcc-bare,alias,64,fresh,stack,Guest loop / typed ABI / poll checks,0.0011337868480725624,5292,12000018
+offset-mvcc-bare,alias,64,fresh,stack,Shared builtin entry / trap bridge,0.000944822373393802,5292,10000015
+offset-mvcc-bare,alias,64,fresh,stack,Permission casts / acquisition,0.0007558578987150416,5292,8000012
+offset-mvcc-bare,alias,64,fresh,stack,CC / semantic version authority,0.0007558578987150416,5292,8000012
+table-mvcc-bare,alias,64,fresh,flat,Other transaction coordination / helpers,0.4945138100643208,5286,5228007842
+table-mvcc-bare,alias,64,fresh,flat,Mapped-source access / locking,0.21471812334468407,5286,2270003405
+table-mvcc-bare,alias,64,fresh,flat,Source admission / lifetime coordination,0.06261823685206205,5286,662000993
+table-mvcc-bare,alias,64,fresh,flat,Other runtime / Rust helpers,0.058267120696178586,5286,616000924
+table-mvcc-bare,alias,64,fresh,flat,Table / local read orchestration (combined),0.05051078320090806,5286,534000801
+table-mvcc-bare,alias,64,fresh,flat,MVCC visibility coordinator,0.04899735149451381,5286,518000777
+table-mvcc-bare,alias,64,fresh,flat,Reference identity resolution,0.014377601210745366,5286,152000228
+table-mvcc-bare,alias,64,fresh,flat,Table mapped projection / bounds,0.01343170639424896,5286,142000213
+table-mvcc-bare,alias,64,fresh,flat,Builtin dispatch / return marshalling,0.012674990541051836,5286,134000201
+table-mvcc-bare,alias,64,fresh,flat,Table cache / segment management,0.009648127128263337,5286,102000153
+table-mvcc-bare,alias,64,fresh,flat,Decoded RAM value projection,0.003216042376087779,5286,34000051
+table-mvcc-bare,alias,64,fresh,flat,Shared builtin entry / trap bridge,0.003216042376087779,5286,34000051
+table-mvcc-bare,alias,64,fresh,flat,Permission casts / acquisition,0.003026863412788498,5286,32000048
+table-mvcc-bare,alias,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0028376844494892167,5286,30000045
+table-mvcc-bare,alias,64,fresh,flat,Transaction context / TLS,0.0026485054861899358,5286,28000042
+table-mvcc-bare,alias,64,fresh,flat,Copy / allocation / generic container helpers,0.0022701475595913734,5286,24000036
+table-mvcc-bare,alias,64,fresh,flat,Value codec / ABI validation,0.001513431706394249,5286,16000024
+table-mvcc-bare,alias,64,fresh,flat,CC / semantic version authority,0.0013242527430949679,5286,14000021
+table-mvcc-bare,alias,64,fresh,flat,Kernel / other execution mode,0.00018917896329928113,5286,2000003
+table-mvcc-bare,alias,64,fresh,stack,Other transaction coordination / helpers,0.4960227272727273,5280,5238007857
+table-mvcc-bare,alias,64,fresh,stack,Mapped-source access / locking,0.20738636363636365,5280,2190003285
+table-mvcc-bare,alias,64,fresh,stack,Source admission / lifetime coordination,0.06458333333333334,5280,682001023
+table-mvcc-bare,alias,64,fresh,stack,Other runtime / Rust helpers,0.060227272727272727,5280,636000954
+table-mvcc-bare,alias,64,fresh,stack,Table / local read orchestration (combined),0.05132575757575757,5280,542000813
+table-mvcc-bare,alias,64,fresh,stack,MVCC visibility coordinator,0.041856060606060605,5280,442000663
+table-mvcc-bare,alias,64,fresh,stack,Table mapped projection / bounds,0.01571969696969697,5280,166000249
+table-mvcc-bare,alias,64,fresh,stack,Builtin dispatch / return marshalling,0.01534090909090909,5280,162000243
+table-mvcc-bare,alias,64,fresh,stack,Reference identity resolution,0.01268939393939394,5280,134000201
+table-mvcc-bare,alias,64,fresh,stack,Table cache / segment management,0.011742424242424242,5280,124000186
+table-mvcc-bare,alias,64,fresh,stack,Decoded RAM value projection,0.005303030303030303,5280,56000084
+table-mvcc-bare,alias,64,fresh,stack,Guest loop / typed ABI / poll checks,0.004166666666666667,5280,44000066
+table-mvcc-bare,alias,64,fresh,stack,Transaction context / TLS,0.002840909090909091,5280,30000045
+table-mvcc-bare,alias,64,fresh,stack,Permission casts / acquisition,0.0026515151515151517,5280,28000042
+table-mvcc-bare,alias,64,fresh,stack,Copy / allocation / generic container helpers,0.0026515151515151517,5280,28000042
+table-mvcc-bare,alias,64,fresh,stack,CC / semantic version authority,0.0017045454545454545,5280,18000027
+table-mvcc-bare,alias,64,fresh,stack,Shared builtin entry / trap bridge,0.0013257575757575758,5280,14000021
+table-mvcc-bare,alias,64,fresh,stack,Value codec / ABI validation,0.0013257575757575758,5280,14000021
+table-mvcc-bare,alias,64,fresh,stack,Kernel / other execution mode,0.0011363636363636363,5280,12000018
+offset-single-bare,round_robin,64,fresh,flat,CC / semantic version authority,0.1793077359561188,5287,1896002844
+offset-single-bare,round_robin,64,fresh,flat,Mapped-source access / locking,0.16493285417060716,5287,1744002616
+offset-single-bare,round_robin,64,fresh,flat,Other transaction coordination / helpers,0.10573103839606582,5287,1118001677
+offset-single-bare,round_robin,64,fresh,flat,Direct cache / segment management,0.09835445432192169,5287,1040001560
+offset-single-bare,round_robin,64,fresh,flat,Cold frame / geometry / block certification,0.0932475884244373,5287,986001479
+offset-single-bare,round_robin,64,fresh,flat,Cold view / framing / adoption,0.06979383393228675,5287,738001107
+offset-single-bare,round_robin,64,fresh,flat,Copy / allocation / generic container helpers,0.05504066578399849,5287,582000873
+offset-single-bare,round_robin,64,fresh,flat,Selected-record source reads / projection,0.05390580669566862,5287,570000855
+offset-single-bare,round_robin,64,fresh,flat,Publication registry / chain certificates,0.03177605447323624,5287,336000504
+offset-single-bare,round_robin,64,fresh,flat,Permission casts / acquisition,0.03158691129184793,5287,334000501
+offset-single-bare,round_robin,64,fresh,flat,Direct cached-read orchestration (combined),0.028560620389634955,5287,302000453
+offset-single-bare,round_robin,64,fresh,flat,Source admission / lifetime coordination,0.01777945905050123,5287,188000282
+offset-single-bare,round_robin,64,fresh,flat,Other runtime / Rust helpers,0.017022886324947986,5287,180000270
+offset-single-bare,round_robin,64,fresh,flat,Forward-cell native access / locking,0.01569888405522981,5287,166000249
+offset-single-bare,round_robin,64,fresh,flat,Mapping pin / range primitives,0.00983544543219217,5287,104000156
+offset-single-bare,round_robin,64,fresh,flat,Reference value decode / identity,0.004161149990542841,5287,44000066
+offset-single-bare,round_robin,64,fresh,flat,Value codec / ABI validation,0.00397200680915453,5287,42000063
+offset-single-bare,round_robin,64,fresh,flat,Builtin dispatch / return marshalling,0.0037828636277662192,5287,40000060
+offset-single-bare,round_robin,64,fresh,flat,Reference identity resolution,0.003593720446377908,5287,38000057
+offset-single-bare,round_robin,64,fresh,flat,Reference word decode,0.003593720446377908,5287,38000057
+offset-single-bare,round_robin,64,fresh,flat,Physical version / forward-chain selection,0.002837147720824664,5287,30000045
+offset-single-bare,round_robin,64,fresh,flat,Shared builtin entry / trap bridge,0.0017022886324947987,5287,18000027
+offset-single-bare,round_robin,64,fresh,flat,Borrowed projection / bounds / result construction,0.0013240022697181767,5287,14000021
+offset-single-bare,round_robin,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0011348590883298658,5287,12000018
+offset-single-bare,round_robin,64,fresh,flat,Transaction context / TLS,0.0005674295441649329,5287,6000009
+offset-single-bare,round_robin,64,fresh,flat,Direct dispatch / result transport,0.0005674295441649329,5287,6000009
+offset-single-bare,round_robin,64,fresh,flat,Kernel / other execution mode,0.00018914318138831096,5287,2000003
+table-single-bare,round_robin,64,fresh,flat,Other transaction coordination / helpers,0.33799357642168903,5293,3578005367
+table-single-bare,round_robin,64,fresh,flat,CC / semantic version authority,0.3081428301530323,5293,3262004893
+table-single-bare,round_robin,64,fresh,flat,Mapped-source access / locking,0.20555450595125638,5293,2176003264
+table-single-bare,round_robin,64,fresh,flat,Permission casts / acquisition,0.07538258076705082,5293,798001197
+table-single-bare,round_robin,64,fresh,flat,Other runtime / Rust helpers,0.03721896844889477,5293,394000591
+table-single-bare,round_robin,64,fresh,flat,Reference identity resolution,0.02059323634989609,5293,218000327
+table-single-bare,round_robin,64,fresh,flat,Guest loop / typed ABI / poll checks,0.004723219346306443,5293,50000075
+table-single-bare,round_robin,64,fresh,flat,Builtin dispatch / return marshalling,0.0028339316077838654,5293,30000045
+table-single-bare,round_robin,64,fresh,flat,Shared builtin entry / trap bridge,0.002645002833931608,5293,28000042
+table-single-bare,round_robin,64,fresh,flat,Copy / allocation / generic container helpers,0.001889287738522577,5293,20000030
+table-single-bare,round_robin,64,fresh,flat,Table / local read orchestration (combined),0.0015114301908180617,5293,16000024
+table-single-bare,round_robin,64,fresh,flat,Value codec / ABI validation,0.0005667863215567731,5293,6000009
+table-single-bare,round_robin,64,fresh,flat,Source admission / lifetime coordination,0.0005667863215567731,5293,6000009
+table-single-bare,round_robin,64,fresh,flat,Kernel / other execution mode,0.0003778575477045154,5293,4000006
+offset-mvcc-bare,round_robin,64,fresh,flat,Mapped-source access / locking,0.23650047036688618,5315,2514003771
+offset-mvcc-bare,round_robin,64,fresh,flat,Other transaction coordination / helpers,0.15277516462841015,5315,1624002436
+offset-mvcc-bare,round_robin,64,fresh,flat,Cold frame / geometry / block certification,0.12229539040451552,5315,1300001950
+offset-mvcc-bare,round_robin,64,fresh,flat,Direct cache / segment management,0.08523047977422389,5315,906001359
+offset-mvcc-bare,round_robin,64,fresh,flat,Source admission / lifetime coordination,0.0698024459078081,5315,742001113
+offset-mvcc-bare,round_robin,64,fresh,flat,Cold view / framing / adoption,0.06735653809971778,5315,716001074
+offset-mvcc-bare,round_robin,64,fresh,flat,Selected-record source reads / projection,0.06359360301034807,5315,676001014
+offset-mvcc-bare,round_robin,64,fresh,flat,Copy / allocation / generic container helpers,0.053621825023518345,5315,570000855
+offset-mvcc-bare,round_robin,64,fresh,flat,Direct cached-read orchestration (combined),0.03217309501411101,5315,342000513
+offset-mvcc-bare,round_robin,64,fresh,flat,Publication registry / chain certificates,0.02991533396048918,5315,318000477
+offset-mvcc-bare,round_robin,64,fresh,flat,Other runtime / Rust helpers,0.020696142991533398,5315,220000330
+offset-mvcc-bare,round_robin,64,fresh,flat,Forward-cell native access / locking,0.019379115710253997,5315,206000309
+offset-mvcc-bare,round_robin,64,fresh,flat,MVCC visibility coordinator,0.009783631232361242,5315,104000156
+offset-mvcc-bare,round_robin,64,fresh,flat,Mapping pin / range primitives,0.006020696142991533,5315,64000096
+offset-mvcc-bare,round_robin,64,fresh,flat,Physical version / forward-chain selection,0.003951081843838194,5315,42000063
+offset-mvcc-bare,round_robin,64,fresh,flat,Reference identity resolution,0.0037629350893697085,5315,40000060
+offset-mvcc-bare,round_robin,64,fresh,flat,Builtin dispatch / return marshalling,0.0037629350893697085,5315,40000060
+offset-mvcc-bare,round_robin,64,fresh,flat,Value codec / ABI validation,0.003574788334901223,5315,38000057
+offset-mvcc-bare,round_robin,64,fresh,flat,Reference value decode / identity,0.003198494825964252,5315,34000051
+offset-mvcc-bare,round_robin,64,fresh,flat,Reference word decode,0.0030103480714957667,5315,32000048
+offset-mvcc-bare,round_robin,64,fresh,flat,CC / semantic version authority,0.0024459078080903106,5315,26000039
+offset-mvcc-bare,round_robin,64,fresh,flat,Borrowed projection / bounds / result construction,0.001317027281279398,5315,14000021
+offset-mvcc-bare,round_robin,64,fresh,flat,Permission casts / acquisition,0.001317027281279398,5315,14000021
+offset-mvcc-bare,round_robin,64,fresh,flat,Transaction context / TLS,0.001317027281279398,5315,14000021
+offset-mvcc-bare,round_robin,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0011288805268109125,5315,12000018
+offset-mvcc-bare,round_robin,64,fresh,flat,Shared builtin entry / trap bridge,0.0011288805268109125,5315,12000018
+offset-mvcc-bare,round_robin,64,fresh,flat,Direct dispatch / result transport,0.0005644402634054562,5315,6000009
+offset-mvcc-bare,round_robin,64,fresh,flat,Kernel / other execution mode,0.00037629350893697084,5315,4000006
+table-mvcc-bare,round_robin,64,fresh,flat,Other transaction coordination / helpers,0.4952741020793951,5290,5240007860
+table-mvcc-bare,round_robin,64,fresh,flat,Mapped-source access / locking,0.19432892249527411,5290,2056003084
+table-mvcc-bare,round_robin,64,fresh,flat,Source admission / lifetime coordination,0.0773156899810964,5290,818001227
+table-mvcc-bare,round_robin,64,fresh,flat,Other runtime / Rust helpers,0.06370510396975425,5290,674001011
+table-mvcc-bare,round_robin,64,fresh,flat,MVCC visibility coordinator,0.057088846880907373,5290,604000906
+table-mvcc-bare,round_robin,64,fresh,flat,Table / local read orchestration (combined),0.04234404536862004,5290,448000672
+table-mvcc-bare,round_robin,64,fresh,flat,Table mapped projection / bounds,0.01833648393194707,5290,194000291
+table-mvcc-bare,round_robin,64,fresh,flat,Reference identity resolution,0.013043478260869565,5290,138000207
+table-mvcc-bare,round_robin,64,fresh,flat,Table cache / segment management,0.012476370510396975,5290,132000198
+table-mvcc-bare,round_robin,64,fresh,flat,Copy / allocation / generic container helpers,0.0058601134215500944,5290,62000093
+table-mvcc-bare,round_robin,64,fresh,flat,Builtin dispatch / return marshalling,0.005293005671077505,5290,56000084
+table-mvcc-bare,round_robin,64,fresh,flat,Shared builtin entry / trap bridge,0.0035916824196597355,5290,38000057
+table-mvcc-bare,round_robin,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0032136105860113423,5290,34000051
+table-mvcc-bare,round_robin,64,fresh,flat,Permission casts / acquisition,0.0030245746691871457,5290,32000048
+table-mvcc-bare,round_robin,64,fresh,flat,Decoded RAM value projection,0.001890359168241966,5290,20000030
+table-mvcc-bare,round_robin,64,fresh,flat,Transaction context / TLS,0.0015122873345935729,5290,16000024
+table-mvcc-bare,round_robin,64,fresh,flat,CC / semantic version authority,0.0011342155009451795,5290,12000018
+table-mvcc-bare,round_robin,64,fresh,flat,Kernel / other execution mode,0.0003780718336483932,5290,4000006
+table-mvcc-bare,round_robin,64,fresh,flat,Value codec / ABI validation,0.0001890359168241966,5290,2000003
+offset-single-bare,array_large,0,fresh,flat,Direct cached-read orchestration (combined),0.263517359134889,5271,2778004167
+offset-single-bare,array_large,0,fresh,flat,Builtin dispatch / return marshalling,0.23164484917472966,5271,2442003663
+offset-single-bare,array_large,0,fresh,flat,Value codec / ABI validation,0.15803452855245684,5271,1666002499
+offset-single-bare,array_large,0,fresh,flat,Mapped-source access / locking,0.08594194649971543,5271,906001359
+offset-single-bare,array_large,0,fresh,flat,Cold frame / geometry / block certification,0.06450388920508443,5271,680001020
+offset-single-bare,array_large,0,fresh,flat,CC / semantic version authority,0.03851261620185923,5271,406000609
+offset-single-bare,array_large,0,fresh,flat,Direct cache / segment management,0.03263137924492506,5271,344000516
+offset-single-bare,array_large,0,fresh,flat,Other transaction coordination / helpers,0.026370707645608043,5271,278000417
+offset-single-bare,array_large,0,fresh,flat,Cold view / framing / adoption,0.01954088408271675,5271,206000309
+offset-single-bare,array_large,0,fresh,flat,Copy / allocation / generic container helpers,0.016884841586036804,5271,178000267
+offset-single-bare,array_large,0,fresh,flat,Source admission / lifetime coordination,0.014987668374122557,5271,158000237
+offset-single-bare,array_large,0,fresh,flat,Selected-record source reads / projection,0.011003604629102636,5271,116000174
+offset-single-bare,array_large,0,fresh,flat,Borrowed projection / bounds / result construction,0.010813887307911212,5271,114000171
+offset-single-bare,array_large,0,fresh,flat,Other runtime / Rust helpers,0.006070954278125593,5271,64000096
+offset-single-bare,array_large,0,fresh,flat,Forward-cell native access / locking,0.005312084993359893,5271,56000084
+offset-single-bare,array_large,0,fresh,flat,Publication registry / chain certificates,0.004173781066211345,5271,44000066
+offset-single-bare,array_large,0,fresh,flat,Mapping pin / range primitives,0.003604629102637071,5271,38000057
+offset-single-bare,array_large,0,fresh,flat,Direct dispatch / result transport,0.0024663251754885223,5271,26000039
+offset-single-bare,array_large,0,fresh,flat,Physical version / forward-chain selection,0.0015177385695313982,5271,16000024
+offset-single-bare,array_large,0,fresh,flat,Reference word decode,0.0011383039271485487,5271,12000018
+offset-single-bare,array_large,0,fresh,flat,Transaction context / TLS,0.0009485866059571238,5271,10000015
+offset-single-bare,array_large,0,fresh,flat,Guest loop / typed ABI / poll checks,0.00018971732119142478,5271,2000003
+offset-single-bare,array_large,0,fresh,flat,Kernel / other execution mode,0.00018971732119142478,5271,2000003
+table-single-bare,array_large,0,fresh,flat,Table mapped projection / bounds,0.32836960672012216,5238,3440005160
+table-single-bare,array_large,0,fresh,flat,Table / local read orchestration (combined),0.2546773577701413,5238,2668004002
+table-single-bare,array_large,0,fresh,flat,Other transaction coordination / helpers,0.09335624284077892,5238,978001467
+table-single-bare,array_large,0,fresh,flat,Builtin dispatch / return marshalling,0.08953799159984727,5238,938001407
+table-single-bare,array_large,0,fresh,flat,Value codec / ABI validation,0.059182894234440626,5238,620000930
+table-single-bare,array_large,0,fresh,flat,Reference identity resolution,0.05021000381825124,5238,526000789
+table-single-bare,array_large,0,fresh,flat,CC / semantic version authority,0.03340969835815197,5238,350000525
+table-single-bare,array_large,0,fresh,flat,Source admission / lifetime coordination,0.028827796869033983,5238,302000453
+table-single-bare,array_large,0,fresh,flat,Mapped-source access / locking,0.016036655211912942,5238,168000252
+table-single-bare,array_large,0,fresh,flat,Transaction context / TLS,0.012982054219167621,5238,136000204
+table-single-bare,array_large,0,fresh,flat,Guest loop / typed ABI / poll checks,0.008209240168003054,5238,86000129
+table-single-bare,array_large,0,fresh,flat,Mapping pin / range primitives,0.007254677357770141,5238,76000114
+table-single-bare,array_large,0,fresh,flat,Other runtime / Rust helpers,0.007063764795723558,5238,74000111
+table-single-bare,array_large,0,fresh,flat,Shared builtin entry / trap bridge,0.004963726613211149,5238,52000078
+table-single-bare,array_large,0,fresh,flat,Table cache / segment management,0.004200076365024819,5238,44000066
+table-single-bare,array_large,0,fresh,flat,Kernel / other execution mode,0.0007636502481863307,5238,8000012
+table-single-bare,array_large,0,fresh,flat,Copy / allocation / generic container helpers,0.000572737686139748,5238,6000009
+table-single-bare,array_large,0,fresh,flat,Poll and segment handoff,0.00038182512409316535,5238,4000006
+offset-mvcc-bare,array_large,0,fresh,flat,Direct cached-read orchestration (combined),0.25658518097403826,5277,2708004062
+offset-mvcc-bare,array_large,0,fresh,flat,Builtin dispatch / return marshalling,0.2251279135872655,5277,2376003564
+offset-mvcc-bare,array_large,0,fresh,flat,Value codec / ABI validation,0.19215463331438318,5277,2028003042
+offset-mvcc-bare,array_large,0,fresh,flat,Mapped-source access / locking,0.08546522645442486,5277,902001353
+offset-mvcc-bare,array_large,0,fresh,flat,Cold frame / geometry / block certification,0.06196702671972712,5277,654000981
+offset-mvcc-bare,array_large,0,fresh,flat,Other transaction coordination / helpers,0.04055334470342998,5277,428000642
+offset-mvcc-bare,array_large,0,fresh,flat,Direct cache / segment management,0.034868296380519234,5277,368000552
+offset-mvcc-bare,array_large,0,fresh,flat,Copy / allocation / generic container helpers,0.025014212620807278,5277,264000396
+offset-mvcc-bare,array_large,0,fresh,flat,Selected-record source reads / projection,0.015728633693386392,5277,166000249
+offset-mvcc-bare,array_large,0,fresh,flat,Cold view / framing / adoption,0.015539132082622703,5277,164000246
+offset-mvcc-bare,array_large,0,fresh,flat,Source admission / lifetime coordination,0.014023119196513171,5277,148000222
+offset-mvcc-bare,array_large,0,fresh,flat,Publication registry / chain certificates,0.007201061209020277,5277,76000114
+offset-mvcc-bare,array_large,0,fresh,flat,Other runtime / Rust helpers,0.004737540269092288,5277,50000075
+offset-mvcc-bare,array_large,0,fresh,flat,Forward-cell native access / locking,0.003979533826037522,5277,42000063
+offset-mvcc-bare,array_large,0,fresh,flat,Mapping pin / range primitives,0.0037900322152738296,5277,40000060
+offset-mvcc-bare,array_large,0,fresh,flat,Direct dispatch / result transport,0.0036005306045101384,5277,38000057
+offset-mvcc-bare,array_large,0,fresh,flat,Reference word decode,0.0024635209399279895,5277,26000039
+offset-mvcc-bare,array_large,0,fresh,flat,Borrowed projection / bounds / result construction,0.0022740193291642978,5277,24000036
+offset-mvcc-bare,array_large,0,fresh,flat,Transaction context / TLS,0.0017055144968732233,5277,18000027
+offset-mvcc-bare,array_large,0,fresh,flat,MVCC visibility coordinator,0.0007580064430547659,5277,8000012
+offset-mvcc-bare,array_large,0,fresh,flat,CC / semantic version authority,0.0007580064430547659,5277,8000012
+offset-mvcc-bare,array_large,0,fresh,flat,Physical version / forward-chain selection,0.0005685048322910744,5277,6000009
+offset-mvcc-bare,array_large,0,fresh,flat,Kernel / other execution mode,0.0005685048322910744,5277,6000009
+offset-mvcc-bare,array_large,0,fresh,flat,Guest loop / typed ABI / poll checks,0.00018950161076369148,5277,2000003
+offset-mvcc-bare,array_large,0,fresh,flat,Poll and segment handoff,0.00018950161076369148,5277,2000003
+offset-mvcc-bare,array_large,0,fresh,flat,Reference identity resolution,0.00018950161076369148,5277,2000003
+table-mvcc-bare,array_large,0,fresh,flat,Table / local read orchestration (combined),0.5706846673095468,5185,5918008877
+table-mvcc-bare,array_large,0,fresh,flat,Builtin dispatch / return marshalling,0.2725168756027001,5185,2826004239
+table-mvcc-bare,array_large,0,fresh,flat,Other transaction coordination / helpers,0.06788813886210222,5185,704001056
+table-mvcc-bare,array_large,0,fresh,flat,Source admission / lifetime coordination,0.02063645130183221,5185,214000321
+table-mvcc-bare,array_large,0,fresh,flat,Reference identity resolution,0.01832208293153327,5185,190000285
+table-mvcc-bare,array_large,0,fresh,flat,Other runtime / Rust helpers,0.011186113789778206,5185,116000174
+table-mvcc-bare,array_large,0,fresh,flat,Mapped-source access / locking,0.010607521697203472,5185,110000165
+table-mvcc-bare,array_large,0,fresh,flat,Table cache / segment management,0.0069431051108968175,5185,72000108
+table-mvcc-bare,array_large,0,fresh,flat,Table mapped projection / bounds,0.005207328833172613,5185,54000081
+table-mvcc-bare,array_large,0,fresh,flat,MVCC visibility coordinator,0.004243008678881389,5185,44000066
+table-mvcc-bare,array_large,0,fresh,flat,Transaction context / TLS,0.003278688524590164,5185,34000051
+table-mvcc-bare,array_large,0,fresh,flat,Guest loop / typed ABI / poll checks,0.003085824493731919,5185,32000048
+table-mvcc-bare,array_large,0,fresh,flat,CC / semantic version authority,0.0019286403085824494,5185,20000030
+table-mvcc-bare,array_large,0,fresh,flat,Decoded RAM value projection,0.0011571841851494697,5185,12000018
+table-mvcc-bare,array_large,0,fresh,flat,Value codec / ABI validation,0.0011571841851494697,5185,12000018
+table-mvcc-bare,array_large,0,fresh,flat,Shared builtin entry / trap bridge,0.0003857280617164899,5185,4000006
+table-mvcc-bare,array_large,0,fresh,flat,Kernel / other execution mode,0.0003857280617164899,5185,4000006
+table-mvcc-bare,array_large,0,fresh,flat,Copy / allocation / generic container helpers,0.00019286403085824494,5185,2000003
+table-mvcc-bare,array_large,0,fresh,flat,Poll and segment handoff,0.00019286403085824494,5185,2000003
+offset-single-bare,cold_transactions,64,fresh,flat,Other runtime / Rust helpers,0.1714828897338403,5260,1804002706
+offset-single-bare,cold_transactions,64,fresh,flat,Other transaction coordination / helpers,0.1644486692015209,5260,1730002595
+offset-single-bare,cold_transactions,64,fresh,flat,Mapped-source access / locking,0.14486692015209127,5260,1524002286
+offset-single-bare,cold_transactions,64,fresh,flat,CC / semantic version authority,0.10209125475285172,5260,1074001611
+offset-single-bare,cold_transactions,64,fresh,flat,Source admission / lifetime coordination,0.09429657794676806,5260,992001488
+offset-single-bare,cold_transactions,64,fresh,flat,Copy / allocation / generic container helpers,0.07946768060836502,5260,836001254
+offset-single-bare,cold_transactions,64,fresh,flat,Cold frame / geometry / block certification,0.07737642585551331,5260,814001221
+offset-single-bare,cold_transactions,64,fresh,flat,Selected-record source reads / projection,0.048098859315589354,5260,506000759
+offset-single-bare,cold_transactions,64,fresh,flat,Direct cache / segment management,0.04277566539923954,5260,450000675
+offset-single-bare,cold_transactions,64,fresh,flat,Cold view / framing / adoption,0.023574144486692015,5260,248000372
+offset-single-bare,cold_transactions,64,fresh,flat,Publication registry / chain certificates,0.011977186311787073,5260,126000189
+offset-single-bare,cold_transactions,64,fresh,flat,Reference identity resolution,0.01026615969581749,5260,108000162
+offset-single-bare,cold_transactions,64,fresh,flat,Permission casts / acquisition,0.008365019011406844,5260,88000132
+offset-single-bare,cold_transactions,64,fresh,flat,Forward-cell native access / locking,0.007034220532319392,5260,74000111
+offset-single-bare,cold_transactions,64,fresh,flat,Direct cached-read orchestration (combined),0.00532319391634981,5260,56000084
+offset-single-bare,cold_transactions,64,fresh,flat,Mapping pin / range primitives,0.002661596958174905,5260,28000042
+offset-single-bare,cold_transactions,64,fresh,flat,Kernel / other execution mode,0.001520912547528517,5260,16000024
+offset-single-bare,cold_transactions,64,fresh,flat,Value codec / ABI validation,0.0007604562737642585,5260,8000012
+offset-single-bare,cold_transactions,64,fresh,flat,Reference word decode,0.0007604562737642585,5260,8000012
+offset-single-bare,cold_transactions,64,fresh,flat,Transaction context / TLS,0.0007604562737642585,5260,8000012
+offset-single-bare,cold_transactions,64,fresh,flat,Physical version / forward-chain selection,0.0005703422053231939,5260,6000009
+offset-single-bare,cold_transactions,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0005703422053231939,5260,6000009
+offset-single-bare,cold_transactions,64,fresh,flat,Shared builtin entry / trap bridge,0.00038022813688212925,5260,4000006
+offset-single-bare,cold_transactions,64,fresh,flat,Direct dispatch / result transport,0.00038022813688212925,5260,4000006
+offset-single-bare,cold_transactions,64,fresh,flat,Builtin dispatch / return marshalling,0.00019011406844106463,5260,2000003
+table-single-bare,cold_transactions,64,fresh,flat,Other transaction coordination / helpers,0.39725232198142413,5168,4106006159
+table-single-bare,cold_transactions,64,fresh,flat,CC / semantic version authority,0.26722136222910214,5168,2762004143
+table-single-bare,cold_transactions,64,fresh,flat,Other runtime / Rust helpers,0.10642414860681114,5168,1100001650
+table-single-bare,cold_transactions,64,fresh,flat,Source admission / lifetime coordination,0.055340557275541796,5168,572000858
+table-single-bare,cold_transactions,64,fresh,flat,Mapped-source access / locking,0.04953560371517028,5168,512000768
+table-single-bare,cold_transactions,64,fresh,flat,Copy / allocation / generic container helpers,0.04702012383900929,5168,486000729
+table-single-bare,cold_transactions,64,fresh,flat,Permission casts / acquisition,0.026509287925696595,5168,274000411
+table-single-bare,cold_transactions,64,fresh,flat,Mapping pin / range primitives,0.013351393188854489,5168,138000207
+table-single-bare,cold_transactions,64,fresh,flat,Table / local read orchestration (combined),0.012577399380804953,5168,130000195
+table-single-bare,cold_transactions,64,fresh,flat,Reference identity resolution,0.006191950464396285,5168,64000096
+table-single-bare,cold_transactions,64,fresh,flat,Table cache / segment management,0.005611455108359133,5168,58000087
+table-single-bare,cold_transactions,64,fresh,flat,Builtin dispatch / return marshalling,0.0042569659442724455,5168,44000066
+table-single-bare,cold_transactions,64,fresh,flat,Kernel / other execution mode,0.0042569659442724455,5168,44000066
+table-single-bare,cold_transactions,64,fresh,flat,Transaction context / TLS,0.001934984520123839,5168,20000030
+table-single-bare,cold_transactions,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0009674922600619195,5168,10000015
+table-single-bare,cold_transactions,64,fresh,flat,Shared builtin entry / trap bridge,0.0009674922600619195,5168,10000015
+table-single-bare,cold_transactions,64,fresh,flat,Value codec / ABI validation,0.0003869969040247678,5168,4000006
+table-single-bare,cold_transactions,64,fresh,flat,Table mapped projection / bounds,0.0001934984520123839,5168,2000003
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Other transaction coordination / helpers,0.19007172517931295,5298,2014003021
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Other runtime / Rust helpers,0.169120422801057,5298,1792002688
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Mapped-source access / locking,0.16534541336353342,5298,1752002628
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Source admission / lifetime coordination,0.11381653454133635,5298,1206001809
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Copy / allocation / generic container helpers,0.09267648169120422,5298,982001473
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Cold frame / geometry / block certification,0.07474518686296716,5298,792001188
+offset-mvcc-bare,cold_transactions,64,fresh,flat,MVCC visibility coordinator,0.046055115137787844,5298,488000732
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Selected-record source reads / projection,0.04265760664401661,5298,452000678
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Direct cache / segment management,0.03944884862212156,5298,418000627
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Cold view / framing / adoption,0.023405058512646282,5298,248000372
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Reference identity resolution,0.014722536806342015,5298,156000234
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Publication registry / chain certificates,0.00622876557191393,5298,66000099
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Direct cached-read orchestration (combined),0.004718761796904492,5298,50000075
+offset-mvcc-bare,cold_transactions,64,fresh,flat,CC / semantic version authority,0.003963759909399773,5298,42000063
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Mapping pin / range primitives,0.003020007550018875,5298,32000048
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Forward-cell native access / locking,0.0020762551906379767,5298,22000033
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Transaction context / TLS,0.0020762551906379767,5298,22000033
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Physical version / forward-chain selection,0.0013212533031332577,5298,14000021
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Value codec / ABI validation,0.0011325028312570782,5298,12000018
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Builtin dispatch / return marshalling,0.0009437523593808985,5298,10000015
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Reference word decode,0.0009437523593808985,5298,10000015
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Other shared-library work,0.0005662514156285391,5298,6000009
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Guest loop / typed ABI / poll checks,0.00037750094375235937,5298,4000006
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Direct dispatch / result transport,0.00037750094375235937,5298,4000006
+offset-mvcc-bare,cold_transactions,64,fresh,flat,Kernel / other execution mode,0.00018875047187617969,5298,2000003
+table-mvcc-bare,cold_transactions,64,fresh,flat,Other transaction coordination / helpers,0.49384353097177497,5279,5214007821
+table-mvcc-bare,cold_transactions,64,fresh,flat,MVCC visibility coordinator,0.17541200985035044,5279,1852002778
+table-mvcc-bare,cold_transactions,64,fresh,flat,Other runtime / Rust helpers,0.12502367872703163,5279,1320001980
+table-mvcc-bare,cold_transactions,64,fresh,flat,Copy / allocation / generic container helpers,0.07179390035991665,5279,758001137
+table-mvcc-bare,cold_transactions,64,fresh,flat,Source admission / lifetime coordination,0.04129569994317105,5279,436000654
+table-mvcc-bare,cold_transactions,64,fresh,flat,Mapped-source access / locking,0.0382648228831218,5279,404000606
+table-mvcc-bare,cold_transactions,64,fresh,flat,CC / semantic version authority,0.018564121992801667,5279,196000294
+table-mvcc-bare,cold_transactions,64,fresh,flat,Table / local read orchestration (combined),0.00966092062890699,5279,102000153
+table-mvcc-bare,cold_transactions,64,fresh,flat,Table cache / segment management,0.008334911915135442,5279,88000132
+table-mvcc-bare,cold_transactions,64,fresh,flat,Table mapped projection / bounds,0.005872324303845425,5279,62000093
+table-mvcc-bare,cold_transactions,64,fresh,flat,Builtin dispatch / return marshalling,0.005493464671339269,5279,58000087
+table-mvcc-bare,cold_transactions,64,fresh,flat,Reference identity resolution,0.0043568857738207995,5279,46000069
+table-mvcc-bare,cold_transactions,64,fresh,flat,Transaction context / TLS,0.0009471490812653912,5279,10000015
+table-mvcc-bare,cold_transactions,64,fresh,flat,Guest loop / typed ABI / poll checks,0.0005682894487592347,5279,6000009
+table-mvcc-bare,cold_transactions,64,fresh,flat,Kernel / other execution mode,0.00037885963250615644,5279,4000006
+table-mvcc-bare,cold_transactions,64,fresh,flat,Shared builtin entry / trap bridge,0.00018942981625307822,5279,2000003
+offset-single-bare,scalar_precast,64,recover,flat,Builtin dispatch / return marshalling,0.27084509693205344,5313,2878004317
+offset-single-bare,scalar_precast,64,recover,flat,Direct cached-read orchestration (combined),0.26745718050065875,5313,2842004263
+offset-single-bare,scalar_precast,64,recover,flat,Value codec / ABI validation,0.17767739506869942,5313,1888002832
+offset-single-bare,scalar_precast,64,recover,flat,Mapped-source access / locking,0.046677959721437984,5313,496000744
+offset-single-bare,scalar_precast,64,recover,flat,CC / semantic version authority,0.03482025221155656,5313,370000555
+offset-single-bare,scalar_precast,64,recover,flat,Direct cache / segment management,0.032185206098249576,5313,342000513
+offset-single-bare,scalar_precast,64,recover,flat,Other transaction coordination / helpers,0.02917372482589874,5313,310000465
+offset-single-bare,scalar_precast,64,recover,flat,Cold view / framing / adoption,0.026538678712591756,5313,282000423
+offset-single-bare,scalar_precast,64,recover,flat,Cold frame / geometry / block certification,0.022209674383587428,5313,236000354
+offset-single-bare,scalar_precast,64,recover,flat,Copy / allocation / generic container helpers,0.0220214568040655,5313,234000351
+offset-single-bare,scalar_precast,64,recover,flat,Selected-record source reads / projection,0.015245623941276116,5313,162000243
+offset-single-bare,scalar_precast,64,recover,flat,Source admission / lifetime coordination,0.015245623941276116,5313,162000243
+offset-single-bare,scalar_precast,64,recover,flat,Borrowed projection / bounds / result construction,0.010351966873706004,5313,110000165
+offset-single-bare,scalar_precast,64,recover,flat,Publication registry / chain certificates,0.00846979107848673,5313,90000135
+offset-single-bare,scalar_precast,64,recover,flat,Other runtime / Rust helpers,0.004705439488048184,5313,50000075
+offset-single-bare,scalar_precast,64,recover,flat,Forward-cell native access / locking,0.004329004329004329,5313,46000069
+offset-single-bare,scalar_precast,64,recover,flat,Direct dispatch / result transport,0.00282326369282891,5313,30000045
+offset-single-bare,scalar_precast,64,recover,flat,Mapping pin / range primitives,0.002635046113306983,5313,28000042
+offset-single-bare,scalar_precast,64,recover,flat,Reference word decode,0.002258610954263128,5313,24000036
+offset-single-bare,scalar_precast,64,recover,flat,Transaction context / TLS,0.002070393374741201,5313,22000033
+offset-single-bare,scalar_precast,64,recover,flat,Physical version / forward-chain selection,0.0013175230566534915,5313,14000021
+offset-single-bare,scalar_precast,64,recover,flat,Kernel / other execution mode,0.000564652738565782,5313,6000009
+offset-single-bare,scalar_precast,64,recover,flat,Shared builtin entry / trap bridge,0.00018821757952192734,5313,2000003
+offset-single-bare,scalar_precast,64,recover,flat,Guest loop / typed ABI / poll checks,0.00018821757952192734,5313,2000003
+table-single-bare,scalar_precast,64,recover,flat,Table / local read orchestration (combined),0.2578687902919985,5274,2720004080
+table-single-bare,scalar_precast,64,recover,flat,Table mapped projection / bounds,0.23682214637846039,5274,2498003747
+table-single-bare,scalar_precast,64,recover,flat,Other transaction coordination / helpers,0.17406143344709898,5274,1836002754
+table-single-bare,scalar_precast,64,recover,flat,Builtin dispatch / return marshalling,0.11186954872961699,5274,1180001770
+table-single-bare,scalar_precast,64,recover,flat,Value codec / ABI validation,0.071482745544179,5274,754001131
+table-single-bare,scalar_precast,64,recover,flat,Reference identity resolution,0.03640500568828214,5274,384000576
+table-single-bare,scalar_precast,64,recover,flat,CC / semantic version authority,0.028062191884717484,5274,296000444
+table-single-bare,scalar_precast,64,recover,flat,Source admission / lifetime coordination,0.024080394387561623,5274,254000381
+table-single-bare,scalar_precast,64,recover,flat,Mapped-source access / locking,0.017444065225635193,5274,184000276
+table-single-bare,scalar_precast,64,recover,flat,Guest loop / typed ABI / poll checks,0.009670079635949944,5274,102000153
+table-single-bare,scalar_precast,64,recover,flat,Other runtime / Rust helpers,0.0075843761850587785,5274,80000120
+table-single-bare,scalar_precast,64,recover,flat,Table cache / segment management,0.00739476678043231,5274,78000117
+table-single-bare,scalar_precast,64,recover,flat,Mapping pin / range primitives,0.006636329161926431,5274,70000105
+table-single-bare,scalar_precast,64,recover,flat,Transaction context / TLS,0.006067500948047023,5274,64000096
+table-single-bare,scalar_precast,64,recover,flat,Shared builtin entry / trap bridge,0.004361016306408798,5274,46000069
+table-single-bare,scalar_precast,64,recover,flat,Poll and segment handoff,0.00018960940462646946,5274,2000003
+offset-mvcc-bare,scalar_precast,64,recover,flat,Direct cached-read orchestration (combined),0.2955915599095705,5308,3138004707
+offset-mvcc-bare,scalar_precast,64,recover,flat,Builtin dispatch / return marshalling,0.26883948756593823,5308,2854004281
+offset-mvcc-bare,scalar_precast,64,recover,flat,Value codec / ABI validation,0.18613413715146948,5308,1976002964
+offset-mvcc-bare,scalar_precast,64,recover,flat,Mapped-source access / locking,0.04954785229841748,5308,526000789
+offset-mvcc-bare,scalar_precast,64,recover,flat,Other transaction coordination / helpers,0.04370761115297664,5308,464000696
+offset-mvcc-bare,scalar_precast,64,recover,flat,Direct cache / segment management,0.030519969856819894,5308,324000486
+offset-mvcc-bare,scalar_precast,64,recover,flat,Copy / allocation / generic container helpers,0.02354935945742276,5308,250000375
+offset-mvcc-bare,scalar_precast,64,recover,flat,Cold view / framing / adoption,0.019593067068575734,5308,208000312
+offset-mvcc-bare,scalar_precast,64,recover,flat,Cold frame / geometry / block certification,0.019027882441597588,5308,202000303
+offset-mvcc-bare,scalar_precast,64,recover,flat,Source admission / lifetime coordination,0.011115297663903541,5308,118000177
+offset-mvcc-bare,scalar_precast,64,recover,flat,Selected-record source reads / projection,0.01092690278824416,5308,116000174
+offset-mvcc-bare,scalar_precast,64,recover,flat,Direct dispatch / result transport,0.009608138658628486,5308,102000153
+offset-mvcc-bare,scalar_precast,64,recover,flat,Publication registry / chain certificates,0.007912584777694047,5308,84000126
+offset-mvcc-bare,scalar_precast,64,recover,flat,Borrowed projection / bounds / result construction,0.007724189902034665,5308,82000123
+offset-mvcc-bare,scalar_precast,64,recover,flat,Mapping pin / range primitives,0.0048982667671439335,5308,52000078
+offset-mvcc-bare,scalar_precast,64,recover,flat,Forward-cell native access / locking,0.004144687264506406,5308,44000066
+offset-mvcc-bare,scalar_precast,64,recover,flat,Other runtime / Rust helpers,0.0024491333835719668,5308,26000039
+offset-mvcc-bare,scalar_precast,64,recover,flat,Transaction context / TLS,0.0015071590052750565,5308,16000024
+offset-mvcc-bare,scalar_precast,64,recover,flat,Reference word decode,0.0013187641296156744,5308,14000021
+offset-mvcc-bare,scalar_precast,64,recover,flat,Physical version / forward-chain selection,0.0009419743782969103,5308,10000015
+offset-mvcc-bare,scalar_precast,64,recover,flat,Kernel / other execution mode,0.0005651846269781462,5308,6000009
+offset-mvcc-bare,scalar_precast,64,recover,flat,Guest loop / typed ABI / poll checks,0.00018839487565938207,5308,2000003
+offset-mvcc-bare,scalar_precast,64,recover,flat,Shared builtin entry / trap bridge,0.00018839487565938207,5308,2000003
+table-mvcc-bare,scalar_precast,64,recover,flat,Table / local read orchestration (combined),0.47440532825880116,5255,4986007479
+table-mvcc-bare,scalar_precast,64,recover,flat,Table mapped projection / bounds,0.1368220742150333,5255,1438002157
+table-mvcc-bare,scalar_precast,64,recover,flat,Other transaction coordination / helpers,0.0818268315889629,5255,860001290
+table-mvcc-bare,scalar_precast,64,recover,flat,Value codec / ABI validation,0.07345385347288297,5255,772001158
+table-mvcc-bare,scalar_precast,64,recover,flat,Builtin dispatch / return marshalling,0.07155090390104663,5255,752001128
+table-mvcc-bare,scalar_precast,64,recover,flat,Reference identity resolution,0.02721217887725975,5255,286000429
+table-mvcc-bare,scalar_precast,64,recover,flat,Transaction context / TLS,0.02626070409134158,5255,276000414
+table-mvcc-bare,scalar_precast,64,recover,flat,Other runtime / Rust helpers,0.024738344433872503,5255,260000390
+table-mvcc-bare,scalar_precast,64,recover,flat,Guest loop / typed ABI / poll checks,0.02264509990485252,5255,238000357
+table-mvcc-bare,scalar_precast,64,recover,flat,Source admission / lifetime coordination,0.02017126546146527,5255,212000318
+table-mvcc-bare,scalar_precast,64,recover,flat,Mapped-source access / locking,0.01693625118934348,5255,178000267
+table-mvcc-bare,scalar_precast,64,recover,flat,Mapping pin / range primitives,0.00780209324452902,5255,82000123
+table-mvcc-bare,scalar_precast,64,recover,flat,Table cache / segment management,0.005899143672692674,5255,62000093
+table-mvcc-bare,scalar_precast,64,recover,flat,Shared builtin entry / trap bridge,0.004757373929590866,5255,50000075
+table-mvcc-bare,scalar_precast,64,recover,flat,MVCC visibility coordinator,0.0024738344433872504,5255,26000039
+table-mvcc-bare,scalar_precast,64,recover,flat,CC / semantic version authority,0.002283539486203616,5255,24000036
+table-mvcc-bare,scalar_precast,64,recover,flat,Poll and segment handoff,0.000570884871550904,5255,6000009
+table-mvcc-bare,scalar_precast,64,recover,flat,Kernel / other execution mode,0.00019029495718363463,5255,2000003

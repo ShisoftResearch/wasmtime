@@ -1,0 +1,5123 @@
+{
+  "campaign_complete": true,
+  "completion_present": true,
+  "errors": [],
+  "groups": [
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 1,
+        "case": "scalar_precast",
+        "history": 0,
+        "iterations": 1,
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":1,\"case\":\"scalar_precast\",\"history\":0,\"iterations\":1,\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 33410,
+          "median": 31830,
+          "min": 29600,
+          "n": 5,
+          "range": 3810
+        },
+        "gets": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 33410.0,
+          "median": 31830.0,
+          "min": 29600.0,
+          "n": 5,
+          "range": 3810.0
+        },
+        "ns_per_iteration": {
+          "max": 33410.0,
+          "median": 31830.0,
+          "min": 29600.0,
+          "n": 5,
+          "range": 3810.0
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 16,
+        "case": "empty",
+        "history": 0,
+        "iterations": 1000000
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"empty\",\"history\":0,\"iterations\":1000000}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 11527079,
+          "median": 11343580,
+          "min": 11255629,
+          "n": 5,
+          "range": 271450
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 16000000,
+          "median": 16000000,
+          "min": 16000000,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_iteration": {
+          "max": 0.7204424375,
+          "median": 0.70897375,
+          "min": 0.7034768125,
+          "n": 5,
+          "range": 0.016965624999999984
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 0,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":0,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 84295961,
+          "median": 81926534,
+          "min": 81019595,
+          "n": 5,
+          "range": 3276366
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 80.39089298248291,
+          "median": 78.1312313079834,
+          "min": 77.26630687713623,
+          "n": 5,
+          "range": 3.1245861053466797
+        },
+        "ns_per_iteration": {
+          "max": 80.39089298248291,
+          "median": 78.1312313079834,
+          "min": 77.26630687713623,
+          "n": 5,
+          "range": 3.1245861053466797
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 1,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":1,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 84112512,
+          "median": 82201304,
+          "min": 80663745,
+          "n": 5,
+          "range": 3448767
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 80.2159423828125,
+          "median": 78.39327239990234,
+          "min": 76.92694187164307,
+          "n": 5,
+          "range": 3.2890005111694336
+        },
+        "ns_per_iteration": {
+          "max": 80.2159423828125,
+          "median": 78.39327239990234,
+          "min": 76.92694187164307,
+          "n": 5,
+          "range": 3.2890005111694336
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536,
+        "phase": "recover",
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536,\"phase\":\"recover\",\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 87404209,
+          "median": 82774324,
+          "min": 82063994,
+          "n": 5,
+          "range": 5340215
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 83.355149269104,
+          "median": 78.93974685668945,
+          "min": 78.2623233795166,
+          "n": 5,
+          "range": 5.092825889587402
+        },
+        "ns_per_iteration": {
+          "max": 83.355149269104,
+          "median": 78.93974685668945,
+          "min": 78.2623233795166,
+          "n": 5,
+          "range": 5.092825889587402
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 83439412,
+          "median": 83131093,
+          "min": 82628733,
+          "n": 5,
+          "range": 810679
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 79.57402420043945,
+          "median": 79.2799882888794,
+          "min": 78.80090045928955,
+          "n": 5,
+          "range": 0.7731237411499023
+        },
+        "ns_per_iteration": {
+          "max": 79.57402420043945,
+          "median": 79.2799882888794,
+          "min": 78.80090045928955,
+          "n": 5,
+          "range": 0.7731237411499023
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 8,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":8,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 82830903,
+          "median": 82747683,
+          "min": 81978404,
+          "n": 5,
+          "range": 852499
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 78.9937047958374,
+          "median": 78.91434001922607,
+          "min": 78.18069839477539,
+          "n": 5,
+          "range": 0.8130064010620117
+        },
+        "ns_per_iteration": {
+          "max": 78.9937047958374,
+          "median": 78.91434001922607,
+          "min": 78.18069839477539,
+          "n": 5,
+          "range": 0.8130064010620117
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 256,
+        "case": "array_large",
+        "history": 0,
+        "iterations": 1,
+        "large_elements": 262144,
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":256,\"case\":\"array_large\",\"history\":0,\"iterations\":1,\"large_elements\":262144,\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 256,
+          "median": 256,
+          "min": 256,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 1955179,
+          "median": 1941458,
+          "min": 1930748,
+          "n": 5,
+          "range": 24431
+        },
+        "gets": {
+          "max": 256,
+          "median": 256,
+          "min": 256,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 256,
+          "median": 256,
+          "min": 256,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 7637.41796875,
+          "median": 7583.8203125,
+          "min": 7541.984375,
+          "n": 5,
+          "range": 95.43359375
+        },
+        "ns_per_iteration": {
+          "max": 7637.41796875,
+          "median": 7583.8203125,
+          "min": 7541.984375,
+          "n": 5,
+          "range": 95.43359375
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 4,
+        "case": "alias",
+        "history": 64,
+        "iterations": 2048,
+        "parents": 16
+      },
+      "cohort_key": "{\"calls\":4,\"case\":\"alias\",\"history\":64,\"iterations\":2048,\"parents\":16}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 26564135,
+          "median": 25840556,
+          "min": 25632256,
+          "n": 5,
+          "range": 931879
+        },
+        "gets": {
+          "max": 24576,
+          "median": 24576,
+          "min": 24576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 8192,
+          "median": 8192,
+          "min": 8192,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 1080.8974202473958,
+          "median": 1051.4549153645833,
+          "min": 1042.9791666666667,
+          "n": 5,
+          "range": 37.918253580729015
+        },
+        "ns_per_iteration": {
+          "max": 3242.6922607421875,
+          "median": 3154.36474609375,
+          "min": 3128.9375,
+          "n": 5,
+          "range": 113.7547607421875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 4,
+        "case": "alias",
+        "history": 64,
+        "iterations": 2048,
+        "parents": 1
+      },
+      "cohort_key": "{\"calls\":4,\"case\":\"alias\",\"history\":64,\"iterations\":2048,\"parents\":1}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 11500850,
+          "median": 11341320,
+          "min": 11177330,
+          "n": 5,
+          "range": 323520
+        },
+        "gets": {
+          "max": 24576,
+          "median": 24576,
+          "min": 24576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 8192,
+          "median": 8192,
+          "min": 8192,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 467.9707845052083,
+          "median": 461.4794921875,
+          "min": 454.8067220052083,
+          "n": 5,
+          "range": 13.1640625
+        },
+        "ns_per_iteration": {
+          "max": 1403.912353515625,
+          "median": 1384.4384765625,
+          "min": 1364.420166015625,
+          "n": 5,
+          "range": 39.4921875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 4,
+        "case": "round_robin",
+        "history": 64,
+        "iterations": 2048,
+        "parents": 16
+      },
+      "cohort_key": "{\"calls\":4,\"case\":\"round_robin\",\"history\":64,\"iterations\":2048,\"parents\":16}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 22646168,
+          "median": 22236619,
+          "min": 22143379,
+          "n": 5,
+          "range": 502789
+        },
+        "gets": {
+          "max": 16384,
+          "median": 16384,
+          "min": 16384,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 8192,
+          "median": 8192,
+          "min": 8192,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 1382.21240234375,
+          "median": 1357.2155151367188,
+          "min": 1351.5245971679688,
+          "n": 5,
+          "range": 30.68780517578125
+        },
+        "ns_per_iteration": {
+          "max": 2764.4248046875,
+          "median": 2714.4310302734375,
+          "min": 2703.0491943359375,
+          "n": 5,
+          "range": 61.3756103515625
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 4096,
+        "case": "cold_transactions",
+        "history": 64,
+        "iterations": 1,
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":4096,\"case\":\"cold_transactions\",\"history\":64,\"iterations\":1,\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 26378506,
+          "median": 26241985,
+          "min": 26081446,
+          "n": 5,
+          "range": 297060
+        },
+        "gets": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 6440.06494140625,
+          "median": 6406.734619140625,
+          "min": 6367.54052734375,
+          "n": 5,
+          "range": 72.5244140625
+        },
+        "ns_per_iteration": {
+          "max": 6440.06494140625,
+          "median": 6406.734619140625,
+          "min": 6367.54052734375,
+          "n": 5,
+          "range": 72.5244140625
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 8,
+        "case": "array_large",
+        "history": 0,
+        "iterations": 32768,
+        "large_elements": 262144
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"array_large\",\"history\":0,\"iterations\":32768,\"large_elements\":262144}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 22834549,
+          "median": 22465078,
+          "min": 22262660,
+          "n": 5,
+          "range": 571889
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 87.10689163208008,
+          "median": 85.69747161865234,
+          "min": 84.92530822753906,
+          "n": 5,
+          "range": 2.1815834045410156
+        },
+        "ns_per_iteration": {
+          "max": 87.10689163208008,
+          "median": 85.69747161865234,
+          "min": 84.92530822753906,
+          "n": 5,
+          "range": 2.1815834045410156
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 8,
+        "case": "array_scalar",
+        "history": 64,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"array_scalar\",\"history\":64,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 273532785,
+          "median": 272810126,
+          "min": 268930619,
+          "n": 5,
+          "range": 4602166
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 1043.444766998291,
+          "median": 1040.6880416870117,
+          "min": 1025.8888969421387,
+          "n": 5,
+          "range": 17.555870056152344
+        },
+        "ns_per_iteration": {
+          "max": 1043.444766998291,
+          "median": 1040.6880416870117,
+          "min": 1025.8888969421387,
+          "n": 5,
+          "range": 17.555870056152344
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 8,
+        "case": "host_alias",
+        "history": 64,
+        "iterations": 16384
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"host_alias\",\"history\":64,\"iterations\":16384}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 55479418,
+          "median": 47661596,
+          "min": 47160826,
+          "n": 5,
+          "range": 8318592
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 131072,
+          "median": 131072,
+          "min": 131072,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 211.6371841430664,
+          "median": 181.81455993652344,
+          "min": 179.9042739868164,
+          "n": 5,
+          "range": 31.73291015625
+        },
+        "ns_per_iteration": {
+          "max": 423.2743682861328,
+          "median": 363.6291198730469,
+          "min": 359.8085479736328,
+          "n": 5,
+          "range": 63.4658203125
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 8,
+        "case": "own_write",
+        "history": 0,
+        "iterations": 8192
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"own_write\",\"history\":0,\"iterations\":8192}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 188871283,
+          "median": 185496048,
+          "min": 180969383,
+          "n": 5,
+          "range": 7901900
+        },
+        "gets": {
+          "max": 65536,
+          "median": 65536,
+          "min": 65536,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 65536,
+          "median": 65536,
+          "min": 65536,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 2881.947067260742,
+          "median": 2830.445068359375,
+          "min": 2761.3736419677734,
+          "n": 5,
+          "range": 120.57342529296875
+        },
+        "ns_per_iteration": {
+          "max": 2881.947067260742,
+          "median": 2830.445068359375,
+          "min": 2761.3736419677734,
+          "n": 5,
+          "range": 120.57342529296875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 8,
+        "case": "scalar_cast",
+        "history": 0,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"scalar_cast\",\"history\":0,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 260377077,
+          "median": 255852751,
+          "min": 254235235,
+          "n": 5,
+          "range": 6141842
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 993.2597236633301,
+          "median": 976.000789642334,
+          "min": 969.8304557800293,
+          "n": 5,
+          "range": 23.42926788330078
+        },
+        "ns_per_iteration": {
+          "max": 993.2597236633301,
+          "median": 976.000789642334,
+          "min": 969.8304557800293,
+          "n": 5,
+          "range": 23.42926788330078
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 8,
+        "case": "scalar_cast",
+        "history": 64,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"scalar_cast\",\"history\":64,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 259953608,
+          "median": 258303641,
+          "min": 255824934,
+          "n": 5,
+          "range": 4128674
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 991.6443176269531,
+          "median": 985.3501930236816,
+          "min": 975.8946762084961,
+          "n": 5,
+          "range": 15.749641418457031
+        },
+        "ns_per_iteration": {
+          "max": 991.6443176269531,
+          "median": 985.3501930236816,
+          "min": 975.8946762084961,
+          "n": 5,
+          "range": 15.749641418457031
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "256131fa4ae025c57a028f11e339b99fa9b482f7a246a92d6f21fe61ddd1ebdf",
+      "cohort": {
+        "calls": 8,
+        "case": "volatile",
+        "history": 0,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"volatile\",\"history\":0,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 48494395,
+          "median": 48023296,
+          "min": 47879596,
+          "n": 5,
+          "range": 614799
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 184.99143600463867,
+          "median": 183.1943359375,
+          "min": 182.6461639404297,
+          "n": 5,
+          "range": 2.3452720642089844
+        },
+        "ns_per_iteration": {
+          "max": 184.99143600463867,
+          "median": 183.1943359375,
+          "min": 182.6461639404297,
+          "n": 5,
+          "range": 2.3452720642089844
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-mvcc-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 1,
+        "case": "scalar_precast",
+        "history": 0,
+        "iterations": 1,
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":1,\"case\":\"scalar_precast\",\"history\":0,\"iterations\":1,\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 33490,
+          "median": 30430,
+          "min": 28480,
+          "n": 5,
+          "range": 5010
+        },
+        "gets": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 33490.0,
+          "median": 30430.0,
+          "min": 28480.0,
+          "n": 5,
+          "range": 5010.0
+        },
+        "ns_per_iteration": {
+          "max": 33490.0,
+          "median": 30430.0,
+          "min": 28480.0,
+          "n": 5,
+          "range": 5010.0
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 16,
+        "case": "empty",
+        "history": 0,
+        "iterations": 1000000
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"empty\",\"history\":0,\"iterations\":1000000}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 11778009,
+          "median": 11366189,
+          "min": 11111399,
+          "n": 5,
+          "range": 666610
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 16000000,
+          "median": 16000000,
+          "min": 16000000,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_iteration": {
+          "max": 0.7361255625,
+          "median": 0.7103868125,
+          "min": 0.6944624375,
+          "n": 5,
+          "range": 0.04166312500000002
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 0,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":0,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 81099085,
+          "median": 80988756,
+          "min": 80246565,
+          "n": 5,
+          "range": 852520
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 77.34211444854736,
+          "median": 77.23689651489258,
+          "min": 76.5290880203247,
+          "n": 5,
+          "range": 0.8130264282226562
+        },
+        "ns_per_iteration": {
+          "max": 77.34211444854736,
+          "median": 77.23689651489258,
+          "min": 76.5290880203247,
+          "n": 5,
+          "range": 0.8130264282226562
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 1,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":1,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 87824268,
+          "median": 86734349,
+          "min": 86133020,
+          "n": 5,
+          "range": 1691248
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 83.7557487487793,
+          "median": 82.71632099151611,
+          "min": 82.14284896850586,
+          "n": 5,
+          "range": 1.6128997802734375
+        },
+        "ns_per_iteration": {
+          "max": 83.7557487487793,
+          "median": 82.71632099151611,
+          "min": 82.14284896850586,
+          "n": 5,
+          "range": 1.6128997802734375
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536,
+        "phase": "recover",
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536,\"phase\":\"recover\",\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 81214744,
+          "median": 80563935,
+          "min": 79994486,
+          "n": 5,
+          "range": 1220258
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 77.4524154663086,
+          "median": 76.83175563812256,
+          "min": 76.28868675231934,
+          "n": 5,
+          "range": 1.1637287139892578
+        },
+        "ns_per_iteration": {
+          "max": 77.4524154663086,
+          "median": 76.83175563812256,
+          "min": 76.28868675231934,
+          "n": 5,
+          "range": 1.1637287139892578
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 88189378,
+          "median": 86965910,
+          "min": 86520980,
+          "n": 5,
+          "range": 1668398
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 84.10394477844238,
+          "median": 82.93715476989746,
+          "min": 82.51283645629883,
+          "n": 5,
+          "range": 1.5911083221435547
+        },
+        "ns_per_iteration": {
+          "max": 84.10394477844238,
+          "median": 82.93715476989746,
+          "min": 82.51283645629883,
+          "n": 5,
+          "range": 1.5911083221435547
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 8,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":8,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 86967729,
+          "median": 86290170,
+          "min": 85704741,
+          "n": 5,
+          "range": 1262988
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 82.938889503479,
+          "median": 82.2927188873291,
+          "min": 81.7344102859497,
+          "n": 5,
+          "range": 1.2044792175292969
+        },
+        "ns_per_iteration": {
+          "max": 82.938889503479,
+          "median": 82.2927188873291,
+          "min": 81.7344102859497,
+          "n": 5,
+          "range": 1.2044792175292969
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 256,
+        "case": "array_large",
+        "history": 0,
+        "iterations": 1,
+        "large_elements": 262144,
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":256,\"case\":\"array_large\",\"history\":0,\"iterations\":1,\"large_elements\":262144,\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 256,
+          "median": 256,
+          "min": 256,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 1822368,
+          "median": 1817608,
+          "min": 1808328,
+          "n": 5,
+          "range": 14040
+        },
+        "gets": {
+          "max": 256,
+          "median": 256,
+          "min": 256,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 256,
+          "median": 256,
+          "min": 256,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 7118.625,
+          "median": 7100.03125,
+          "min": 7063.78125,
+          "n": 5,
+          "range": 54.84375
+        },
+        "ns_per_iteration": {
+          "max": 7118.625,
+          "median": 7100.03125,
+          "min": 7063.78125,
+          "n": 5,
+          "range": 54.84375
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 4,
+        "case": "alias",
+        "history": 64,
+        "iterations": 2048,
+        "parents": 16
+      },
+      "cohort_key": "{\"calls\":4,\"case\":\"alias\",\"history\":64,\"iterations\":2048,\"parents\":16}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 25942856,
+          "median": 25797136,
+          "min": 25665826,
+          "n": 5,
+          "range": 277030
+        },
+        "gets": {
+          "max": 24576,
+          "median": 24576,
+          "min": 24576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 8192,
+          "median": 8192,
+          "min": 8192,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 1055.6175130208333,
+          "median": 1049.6881510416667,
+          "min": 1044.3451334635417,
+          "n": 5,
+          "range": 11.272379557291515
+        },
+        "ns_per_iteration": {
+          "max": 3166.8525390625,
+          "median": 3149.064453125,
+          "min": 3133.035400390625,
+          "n": 5,
+          "range": 33.817138671875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 4,
+        "case": "alias",
+        "history": 64,
+        "iterations": 2048,
+        "parents": 1
+      },
+      "cohort_key": "{\"calls\":4,\"case\":\"alias\",\"history\":64,\"iterations\":2048,\"parents\":1}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 9769961,
+          "median": 9509981,
+          "min": 9491601,
+          "n": 5,
+          "range": 278360
+        },
+        "gets": {
+          "max": 24576,
+          "median": 24576,
+          "min": 24576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 8192,
+          "median": 8192,
+          "min": 8192,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 397.5407307942708,
+          "median": 386.9621175130208,
+          "min": 386.2142333984375,
+          "n": 5,
+          "range": 11.326497395833314
+        },
+        "ns_per_iteration": {
+          "max": 1192.6221923828125,
+          "median": 1160.8863525390625,
+          "min": 1158.6427001953125,
+          "n": 5,
+          "range": 33.9794921875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 4,
+        "case": "round_robin",
+        "history": 64,
+        "iterations": 2048,
+        "parents": 16
+      },
+      "cohort_key": "{\"calls\":4,\"case\":\"round_robin\",\"history\":64,\"iterations\":2048,\"parents\":16}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 22201989,
+          "median": 21422300,
+          "min": 21295850,
+          "n": 5,
+          "range": 906139
+        },
+        "gets": {
+          "max": 16384,
+          "median": 16384,
+          "min": 16384,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 8192,
+          "median": 8192,
+          "min": 8192,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 1355.1018676757812,
+          "median": 1307.513427734375,
+          "min": 1299.7955322265625,
+          "n": 5,
+          "range": 55.30633544921875
+        },
+        "ns_per_iteration": {
+          "max": 2710.2037353515625,
+          "median": 2615.02685546875,
+          "min": 2599.591064453125,
+          "n": 5,
+          "range": 110.6126708984375
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 4096,
+        "case": "cold_transactions",
+        "history": 64,
+        "iterations": 1,
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":4096,\"case\":\"cold_transactions\",\"history\":64,\"iterations\":1,\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 26279585,
+          "median": 26166696,
+          "min": 26059826,
+          "n": 5,
+          "range": 219759
+        },
+        "gets": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 6415.914306640625,
+          "median": 6388.353515625,
+          "min": 6362.26220703125,
+          "n": 5,
+          "range": 53.652099609375
+        },
+        "ns_per_iteration": {
+          "max": 6415.914306640625,
+          "median": 6388.353515625,
+          "min": 6362.26220703125,
+          "n": 5,
+          "range": 53.652099609375
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 8,
+        "case": "array_large",
+        "history": 0,
+        "iterations": 32768,
+        "large_elements": 262144
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"array_large\",\"history\":0,\"iterations\":32768,\"large_elements\":262144}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 22625799,
+          "median": 22478459,
+          "min": 22272379,
+          "n": 5,
+          "range": 353420
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 86.31057357788086,
+          "median": 85.74851608276367,
+          "min": 84.96238327026367,
+          "n": 5,
+          "range": 1.3481903076171875
+        },
+        "ns_per_iteration": {
+          "max": 86.31057357788086,
+          "median": 85.74851608276367,
+          "min": 84.96238327026367,
+          "n": 5,
+          "range": 1.3481903076171875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 8,
+        "case": "array_scalar",
+        "history": 64,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"array_scalar\",\"history\":64,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 163401778,
+          "median": 160157981,
+          "min": 159163983,
+          "n": 5,
+          "range": 4237795
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 623.3283157348633,
+          "median": 610.9542121887207,
+          "min": 607.162410736084,
+          "n": 5,
+          "range": 16.165904998779297
+        },
+        "ns_per_iteration": {
+          "max": 623.3283157348633,
+          "median": 610.9542121887207,
+          "min": 607.162410736084,
+          "n": 5,
+          "range": 16.165904998779297
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 8,
+        "case": "host_alias",
+        "history": 64,
+        "iterations": 16384
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"host_alias\",\"history\":64,\"iterations\":16384}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 75016441,
+          "median": 74737921,
+          "min": 74558051,
+          "n": 5,
+          "range": 458390
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 131072,
+          "median": 131072,
+          "min": 131072,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 286.16501235961914,
+          "median": 285.10254287719727,
+          "min": 284.4163932800293,
+          "n": 5,
+          "range": 1.7486190795898438
+        },
+        "ns_per_iteration": {
+          "max": 572.3300247192383,
+          "median": 570.2050857543945,
+          "min": 568.8327865600586,
+          "n": 5,
+          "range": 3.4972381591796875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 8,
+        "case": "own_write",
+        "history": 0,
+        "iterations": 8192
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"own_write\",\"history\":0,\"iterations\":8192}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 158259984,
+          "median": 155864896,
+          "min": 154240708,
+          "n": 5,
+          "range": 4019276
+        },
+        "gets": {
+          "max": 65536,
+          "median": 65536,
+          "min": 65536,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 65536,
+          "median": 65536,
+          "min": 65536,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 2414.855712890625,
+          "median": 2378.3095703125,
+          "min": 2353.5264282226562,
+          "n": 5,
+          "range": 61.32928466796875
+        },
+        "ns_per_iteration": {
+          "max": 2414.855712890625,
+          "median": 2378.3095703125,
+          "min": 2353.5264282226562,
+          "n": 5,
+          "range": 61.32928466796875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 8,
+        "case": "scalar_cast",
+        "history": 0,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"scalar_cast\",\"history\":0,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 148903071,
+          "median": 144937206,
+          "min": 143875286,
+          "n": 5,
+          "range": 5027785
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 568.0201377868652,
+          "median": 552.8915634155273,
+          "min": 548.8406600952148,
+          "n": 5,
+          "range": 19.17947769165039
+        },
+        "ns_per_iteration": {
+          "max": 568.0201377868652,
+          "median": 552.8915634155273,
+          "min": 548.8406600952148,
+          "n": 5,
+          "range": 19.17947769165039
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 8,
+        "case": "scalar_cast",
+        "history": 64,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"scalar_cast\",\"history\":64,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 152845569,
+          "median": 150230420,
+          "min": 149793290,
+          "n": 5,
+          "range": 3052279
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 583.0595741271973,
+          "median": 573.0835723876953,
+          "min": 571.4160537719727,
+          "n": 5,
+          "range": 11.64352035522461
+        },
+        "ns_per_iteration": {
+          "max": 583.0595741271973,
+          "median": 573.0835723876953,
+          "min": 571.4160537719727,
+          "n": 5,
+          "range": 11.64352035522461
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "058f9d062f2915231e7b3ce67c3a89299f4fa21b3ab3ec739bc2a4f8edcfb48d",
+      "cohort": {
+        "calls": 8,
+        "case": "volatile",
+        "history": 0,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"volatile\",\"history\":0,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 62325692,
+          "median": 45946077,
+          "min": 45706047,
+          "n": 5,
+          "range": 16619645
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 237.75364685058594,
+          "median": 175.2703742980957,
+          "min": 174.35473251342773,
+          "n": 5,
+          "range": 63.3989143371582
+        },
+        "ns_per_iteration": {
+          "max": 237.75364685058594,
+          "median": 175.2703742980957,
+          "min": 174.35473251342773,
+          "n": 5,
+          "range": 63.3989143371582
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "offset-single-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 1,
+        "case": "scalar_precast",
+        "history": 0,
+        "iterations": 1,
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":1,\"case\":\"scalar_precast\",\"history\":0,\"iterations\":1,\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 14640,
+          "median": 13160,
+          "min": 12310,
+          "n": 5,
+          "range": 2330
+        },
+        "gets": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 14640.0,
+          "median": 13160.0,
+          "min": 12310.0,
+          "n": 5,
+          "range": 2330.0
+        },
+        "ns_per_iteration": {
+          "max": 14640.0,
+          "median": 13160.0,
+          "min": 12310.0,
+          "n": 5,
+          "range": 2330.0
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 16,
+        "case": "empty",
+        "history": 0,
+        "iterations": 1000000
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"empty\",\"history\":0,\"iterations\":1000000}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 11473999,
+          "median": 11357869,
+          "min": 11298940,
+          "n": 5,
+          "range": 175059
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 16000000,
+          "median": 16000000,
+          "min": 16000000,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_iteration": {
+          "max": 0.7171249375,
+          "median": 0.7098668125,
+          "min": 0.70618375,
+          "n": 5,
+          "range": 0.01094118749999995
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 0,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":0,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 37344725,
+          "median": 37058106,
+          "min": 36952606,
+          "n": 5,
+          "range": 392119
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 35.614705085754395,
+          "median": 35.34136390686035,
+          "min": 35.24075126647949,
+          "n": 5,
+          "range": 0.37395381927490234
+        },
+        "ns_per_iteration": {
+          "max": 35.614705085754395,
+          "median": 35.34136390686035,
+          "min": 35.24075126647949,
+          "n": 5,
+          "range": 0.37395381927490234
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 1,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":1,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 37163015,
+          "median": 37042236,
+          "min": 36690826,
+          "n": 5,
+          "range": 472189
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 35.441412925720215,
+          "median": 35.326229095458984,
+          "min": 34.991098403930664,
+          "n": 5,
+          "range": 0.4503145217895508
+        },
+        "ns_per_iteration": {
+          "max": 35.441412925720215,
+          "median": 35.326229095458984,
+          "min": 34.991098403930664,
+          "n": 5,
+          "range": 0.4503145217895508
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536,
+        "phase": "recover",
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536,\"phase\":\"recover\",\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 57936477,
+          "median": 56910317,
+          "min": 56891927,
+          "n": 5,
+          "range": 1044550
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 55.252530097961426,
+          "median": 54.27390766143799,
+          "min": 54.25636959075928,
+          "n": 5,
+          "range": 0.9961605072021484
+        },
+        "ns_per_iteration": {
+          "max": 55.252530097961426,
+          "median": 54.27390766143799,
+          "min": 54.25636959075928,
+          "n": 5,
+          "range": 0.9961605072021484
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 37357956,
+          "median": 36809726,
+          "min": 36509956,
+          "n": 5,
+          "range": 848000
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 35.627323150634766,
+          "median": 35.10449028015137,
+          "min": 34.818607330322266,
+          "n": 5,
+          "range": 0.8087158203125
+        },
+        "ns_per_iteration": {
+          "max": 35.627323150634766,
+          "median": 35.10449028015137,
+          "min": 34.818607330322266,
+          "n": 5,
+          "range": 0.8087158203125
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 8,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":8,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 37171855,
+          "median": 36905505,
+          "min": 36599636,
+          "n": 5,
+          "range": 572219
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 35.449843406677246,
+          "median": 35.19583225250244,
+          "min": 34.90413284301758,
+          "n": 5,
+          "range": 0.545710563659668
+        },
+        "ns_per_iteration": {
+          "max": 35.449843406677246,
+          "median": 35.19583225250244,
+          "min": 34.90413284301758,
+          "n": 5,
+          "range": 0.545710563659668
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 256,
+        "case": "array_large",
+        "history": 0,
+        "iterations": 1,
+        "large_elements": 262144,
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":256,\"case\":\"array_large\",\"history\":0,\"iterations\":1,\"large_elements\":262144,\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 256,
+          "median": 256,
+          "min": 256,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 461800,
+          "median": 451480,
+          "min": 450469,
+          "n": 5,
+          "range": 11331
+        },
+        "gets": {
+          "max": 256,
+          "median": 256,
+          "min": 256,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 256,
+          "median": 256,
+          "min": 256,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 1803.90625,
+          "median": 1763.59375,
+          "min": 1759.64453125,
+          "n": 5,
+          "range": 44.26171875
+        },
+        "ns_per_iteration": {
+          "max": 1803.90625,
+          "median": 1763.59375,
+          "min": 1759.64453125,
+          "n": 5,
+          "range": 44.26171875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 4,
+        "case": "alias",
+        "history": 64,
+        "iterations": 2048,
+        "parents": 16
+      },
+      "cohort_key": "{\"calls\":4,\"case\":\"alias\",\"history\":64,\"iterations\":2048,\"parents\":16}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 7344603,
+          "median": 7306313,
+          "min": 7270923,
+          "n": 5,
+          "range": 73680
+        },
+        "gets": {
+          "max": 24576,
+          "median": 24576,
+          "min": 24576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 8192,
+          "median": 8192,
+          "min": 8192,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 298.8526611328125,
+          "median": 297.2946370442708,
+          "min": 295.8546142578125,
+          "n": 5,
+          "range": 2.998046875
+        },
+        "ns_per_iteration": {
+          "max": 896.5579833984375,
+          "median": 891.8839111328125,
+          "min": 887.5638427734375,
+          "n": 5,
+          "range": 8.994140625
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 4,
+        "case": "alias",
+        "history": 64,
+        "iterations": 2048,
+        "parents": 1
+      },
+      "cohort_key": "{\"calls\":4,\"case\":\"alias\",\"history\":64,\"iterations\":2048,\"parents\":1}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 5430845,
+          "median": 5390995,
+          "min": 5326285,
+          "n": 5,
+          "range": 104560
+        },
+        "gets": {
+          "max": 24576,
+          "median": 24576,
+          "min": 24576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 8192,
+          "median": 8192,
+          "min": 8192,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 220.98164876302084,
+          "median": 219.36014811197916,
+          "min": 216.72709147135416,
+          "n": 5,
+          "range": 4.254557291666686
+        },
+        "ns_per_iteration": {
+          "max": 662.9449462890625,
+          "median": 658.0804443359375,
+          "min": 650.1812744140625,
+          "n": 5,
+          "range": 12.763671875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 4,
+        "case": "round_robin",
+        "history": 64,
+        "iterations": 2048,
+        "parents": 16
+      },
+      "cohort_key": "{\"calls\":4,\"case\":\"round_robin\",\"history\":64,\"iterations\":2048,\"parents\":16}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 5540334,
+          "median": 5465694,
+          "min": 5404625,
+          "n": 5,
+          "range": 135709
+        },
+        "gets": {
+          "max": 16384,
+          "median": 16384,
+          "min": 16384,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 8192,
+          "median": 8192,
+          "min": 8192,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 338.1551513671875,
+          "median": 333.5994873046875,
+          "min": 329.87213134765625,
+          "n": 5,
+          "range": 8.28302001953125
+        },
+        "ns_per_iteration": {
+          "max": 676.310302734375,
+          "median": 667.198974609375,
+          "min": 659.7442626953125,
+          "n": 5,
+          "range": 16.5660400390625
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 4096,
+        "case": "cold_transactions",
+        "history": 64,
+        "iterations": 1,
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":4096,\"case\":\"cold_transactions\",\"history\":64,\"iterations\":1,\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 6682614,
+          "median": 6641524,
+          "min": 6599584,
+          "n": 5,
+          "range": 83030
+        },
+        "gets": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 1631.49755859375,
+          "median": 1621.4658203125,
+          "min": 1611.2265625,
+          "n": 5,
+          "range": 20.27099609375
+        },
+        "ns_per_iteration": {
+          "max": 1631.49755859375,
+          "median": 1621.4658203125,
+          "min": 1611.2265625,
+          "n": 5,
+          "range": 20.27099609375
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 8,
+        "case": "array_large",
+        "history": 0,
+        "iterations": 32768,
+        "large_elements": 262144
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"array_large\",\"history\":0,\"iterations\":32768,\"large_elements\":262144}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 10252771,
+          "median": 10189751,
+          "min": 10120911,
+          "n": 5,
+          "range": 131860
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 39.1112174987793,
+          "median": 38.87081527709961,
+          "min": 38.608211517333984,
+          "n": 5,
+          "range": 0.5030059814453125
+        },
+        "ns_per_iteration": {
+          "max": 39.1112174987793,
+          "median": 38.87081527709961,
+          "min": 38.608211517333984,
+          "n": 5,
+          "range": 0.5030059814453125
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 8,
+        "case": "array_scalar",
+        "history": 64,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"array_scalar\",\"history\":64,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 76530489,
+          "median": 75735419,
+          "min": 75220421,
+          "n": 5,
+          "range": 1310068
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 291.94064712524414,
+          "median": 288.9076957702637,
+          "min": 286.9431343078613,
+          "n": 5,
+          "range": 4.9975128173828125
+        },
+        "ns_per_iteration": {
+          "max": 291.94064712524414,
+          "median": 288.9076957702637,
+          "min": 286.9431343078613,
+          "n": 5,
+          "range": 4.9975128173828125
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 8,
+        "case": "host_alias",
+        "history": 64,
+        "iterations": 16384
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"host_alias\",\"history\":64,\"iterations\":16384}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 43944989,
+          "median": 43705959,
+          "min": 43576200,
+          "n": 5,
+          "range": 368789
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 131072,
+          "median": 131072,
+          "min": 131072,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 167.6368293762207,
+          "median": 166.72500228881836,
+          "min": 166.23001098632812,
+          "n": 5,
+          "range": 1.4068183898925781
+        },
+        "ns_per_iteration": {
+          "max": 335.2736587524414,
+          "median": 333.4500045776367,
+          "min": 332.46002197265625,
+          "n": 5,
+          "range": 2.8136367797851562
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 8,
+        "case": "own_write",
+        "history": 0,
+        "iterations": 8192
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"own_write\",\"history\":0,\"iterations\":8192}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 104417483,
+          "median": 103347293,
+          "min": 102634825,
+          "n": 5,
+          "range": 1782658
+        },
+        "gets": {
+          "max": 65536,
+          "median": 65536,
+          "min": 65536,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 65536,
+          "median": 65536,
+          "min": 65536,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 1593.2843475341797,
+          "median": 1576.9545440673828,
+          "min": 1566.0831451416016,
+          "n": 5,
+          "range": 27.201202392578125
+        },
+        "ns_per_iteration": {
+          "max": 1593.2843475341797,
+          "median": 1576.9545440673828,
+          "min": 1566.0831451416016,
+          "n": 5,
+          "range": 27.201202392578125
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 8,
+        "case": "scalar_cast",
+        "history": 0,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"scalar_cast\",\"history\":0,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 70739414,
+          "median": 70561275,
+          "min": 70249814,
+          "n": 5,
+          "range": 489600
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 269.84944915771484,
+          "median": 269.1699028015137,
+          "min": 267.98177337646484,
+          "n": 5,
+          "range": 1.86767578125
+        },
+        "ns_per_iteration": {
+          "max": 269.84944915771484,
+          "median": 269.1699028015137,
+          "min": 267.98177337646484,
+          "n": 5,
+          "range": 1.86767578125
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 8,
+        "case": "scalar_cast",
+        "history": 64,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"scalar_cast\",\"history\":64,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 72717652,
+          "median": 70820533,
+          "min": 70164455,
+          "n": 5,
+          "range": 2553197
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 277.3958282470703,
+          "median": 270.1588935852051,
+          "min": 267.65615463256836,
+          "n": 5,
+          "range": 9.739673614501953
+        },
+        "ns_per_iteration": {
+          "max": 277.3958282470703,
+          "median": 270.1588935852051,
+          "min": 267.65615463256836,
+          "n": 5,
+          "range": 9.739673614501953
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "e9b1ebefb55d7b3cdadc6ff1925d4b707f85f1c441032ceb0055681abf12c31f",
+      "cohort": {
+        "calls": 8,
+        "case": "volatile",
+        "history": 0,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"volatile\",\"history\":0,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 62706662,
+          "median": 59706875,
+          "min": 58306826,
+          "n": 5,
+          "range": 4399836
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 239.2069320678711,
+          "median": 227.76365280151367,
+          "min": 222.42288970947266,
+          "n": 5,
+          "range": 16.784042358398438
+        },
+        "ns_per_iteration": {
+          "max": 239.2069320678711,
+          "median": 227.76365280151367,
+          "min": 222.42288970947266,
+          "n": 5,
+          "range": 16.784042358398438
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-mvcc-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 1,
+        "case": "scalar_precast",
+        "history": 0,
+        "iterations": 1,
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":1,\"case\":\"scalar_precast\",\"history\":0,\"iterations\":1,\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 25630,
+          "median": 20940,
+          "min": 20770,
+          "n": 5,
+          "range": 4860
+        },
+        "gets": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1,
+          "median": 1,
+          "min": 1,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 25630.0,
+          "median": 20940.0,
+          "min": 20770.0,
+          "n": 5,
+          "range": 4860.0
+        },
+        "ns_per_iteration": {
+          "max": 25630.0,
+          "median": 20940.0,
+          "min": 20770.0,
+          "n": 5,
+          "range": 4860.0
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 16,
+        "case": "empty",
+        "history": 0,
+        "iterations": 1000000
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"empty\",\"history\":0,\"iterations\":1000000}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 11605250,
+          "median": 11517759,
+          "min": 11187750,
+          "n": 5,
+          "range": 417500
+        },
+        "gets": {
+          "max": 0,
+          "median": 0,
+          "min": 0,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 16000000,
+          "median": 16000000,
+          "min": 16000000,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_iteration": {
+          "max": 0.725328125,
+          "median": 0.7198599375,
+          "min": 0.699234375,
+          "n": 5,
+          "range": 0.026093750000000027
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 0,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":0,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 56888007,
+          "median": 55412548,
+          "min": 55066799,
+          "n": 5,
+          "range": 1821208
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 54.252631187438965,
+          "median": 52.845523834228516,
+          "min": 52.51579189300537,
+          "n": 5,
+          "range": 1.7368392944335938
+        },
+        "ns_per_iteration": {
+          "max": 54.252631187438965,
+          "median": 52.845523834228516,
+          "min": 52.51579189300537,
+          "n": 5,
+          "range": 1.7368392944335938
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 1,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":1,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 56917538,
+          "median": 55657879,
+          "min": 55401899,
+          "n": 5,
+          "range": 1515639
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 54.28079414367676,
+          "median": 53.07948970794678,
+          "min": 52.835368156433105,
+          "n": 5,
+          "range": 1.4454259872436523
+        },
+        "ns_per_iteration": {
+          "max": 54.28079414367676,
+          "median": 53.07948970794678,
+          "min": 52.835368156433105,
+          "n": 5,
+          "range": 1.4454259872436523
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536,
+        "phase": "recover",
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536,\"phase\":\"recover\",\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 57971616,
+          "median": 55865299,
+          "min": 54793269,
+          "n": 5,
+          "range": 3178347
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 55.286041259765625,
+          "median": 53.27730083465576,
+          "min": 52.25493335723877,
+          "n": 5,
+          "range": 3.0311079025268555
+        },
+        "ns_per_iteration": {
+          "max": 55.286041259765625,
+          "median": 53.27730083465576,
+          "min": 52.25493335723877,
+          "n": 5,
+          "range": 3.0311079025268555
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 64,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":64,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 60012534,
+          "median": 57251937,
+          "min": 55290599,
+          "n": 5,
+          "range": 4721935
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 57.232412338256836,
+          "median": 54.59970188140869,
+          "min": 52.72922420501709,
+          "n": 5,
+          "range": 4.503188133239746
+        },
+        "ns_per_iteration": {
+          "max": 57.232412338256836,
+          "median": 54.59970188140869,
+          "min": 52.72922420501709,
+          "n": 5,
+          "range": 4.503188133239746
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 16,
+        "case": "scalar_precast",
+        "history": 8,
+        "iterations": 65536
+      },
+      "cohort_key": "{\"calls\":16,\"case\":\"scalar_precast\",\"history\":8,\"iterations\":65536}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 16,
+          "median": 16,
+          "min": 16,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 56193738,
+          "median": 55616248,
+          "min": 55318908,
+          "n": 5,
+          "range": 874830
+        },
+        "gets": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 1048576,
+          "median": 1048576,
+          "min": 1048576,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 53.590524673461914,
+          "median": 53.03978729248047,
+          "min": 52.756221771240234,
+          "n": 5,
+          "range": 0.8343029022216797
+        },
+        "ns_per_iteration": {
+          "max": 53.590524673461914,
+          "median": 53.03978729248047,
+          "min": 52.756221771240234,
+          "n": 5,
+          "range": 0.8343029022216797
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 256,
+        "case": "array_large",
+        "history": 0,
+        "iterations": 1,
+        "large_elements": 262144,
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":256,\"case\":\"array_large\",\"history\":0,\"iterations\":1,\"large_elements\":262144,\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 256,
+          "median": 256,
+          "min": 256,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 589810,
+          "median": 580859,
+          "min": 577509,
+          "n": 5,
+          "range": 12301
+        },
+        "gets": {
+          "max": 256,
+          "median": 256,
+          "min": 256,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 256,
+          "median": 256,
+          "min": 256,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 2303.9453125,
+          "median": 2268.98046875,
+          "min": 2255.89453125,
+          "n": 5,
+          "range": 48.05078125
+        },
+        "ns_per_iteration": {
+          "max": 2303.9453125,
+          "median": 2268.98046875,
+          "min": 2255.89453125,
+          "n": 5,
+          "range": 48.05078125
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 4,
+        "case": "alias",
+        "history": 64,
+        "iterations": 2048,
+        "parents": 16
+      },
+      "cohort_key": "{\"calls\":4,\"case\":\"alias\",\"history\":64,\"iterations\":2048,\"parents\":16}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 13407668,
+          "median": 13287058,
+          "min": 13158127,
+          "n": 5,
+          "range": 249541
+        },
+        "gets": {
+          "max": 24576,
+          "median": 24576,
+          "min": 24576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 8192,
+          "median": 8192,
+          "min": 8192,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 545.5594075520834,
+          "median": 540.6517740885416,
+          "min": 535.4055582682291,
+          "n": 5,
+          "range": 10.153849283854242
+        },
+        "ns_per_iteration": {
+          "max": 1636.67822265625,
+          "median": 1621.955322265625,
+          "min": 1606.2166748046875,
+          "n": 5,
+          "range": 30.4615478515625
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 4,
+        "case": "alias",
+        "history": 64,
+        "iterations": 2048,
+        "parents": 1
+      },
+      "cohort_key": "{\"calls\":4,\"case\":\"alias\",\"history\":64,\"iterations\":2048,\"parents\":1}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 12358438,
+          "median": 12315679,
+          "min": 12261408,
+          "n": 5,
+          "range": 97030
+        },
+        "gets": {
+          "max": 24576,
+          "median": 24576,
+          "min": 24576,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 8192,
+          "median": 8192,
+          "min": 8192,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 502.8661295572917,
+          "median": 501.1262613932292,
+          "min": 498.91796875,
+          "n": 5,
+          "range": 3.9481608072916856
+        },
+        "ns_per_iteration": {
+          "max": 1508.598388671875,
+          "median": 1503.3787841796875,
+          "min": 1496.75390625,
+          "n": 5,
+          "range": 11.844482421875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 4,
+        "case": "round_robin",
+        "history": 64,
+        "iterations": 2048,
+        "parents": 16
+      },
+      "cohort_key": "{\"calls\":4,\"case\":\"round_robin\",\"history\":64,\"iterations\":2048,\"parents\":16}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4,
+          "median": 4,
+          "min": 4,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 9210041,
+          "median": 9157691,
+          "min": 9140801,
+          "n": 5,
+          "range": 69240
+        },
+        "gets": {
+          "max": 16384,
+          "median": 16384,
+          "min": 16384,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 8192,
+          "median": 8192,
+          "min": 8192,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 562.1362915039062,
+          "median": 558.9411010742188,
+          "min": 557.9102172851562,
+          "n": 5,
+          "range": 4.22607421875
+        },
+        "ns_per_iteration": {
+          "max": 1124.2725830078125,
+          "median": 1117.8822021484375,
+          "min": 1115.8204345703125,
+          "n": 5,
+          "range": 8.4521484375
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 4096,
+        "case": "cold_transactions",
+        "history": 64,
+        "iterations": 1,
+        "temperature": "first"
+      },
+      "cohort_key": "{\"calls\":4096,\"case\":\"cold_transactions\",\"history\":64,\"iterations\":1,\"temperature\":\"first\"}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 8952782,
+          "median": 8821082,
+          "min": 8735502,
+          "n": 5,
+          "range": 217280
+        },
+        "gets": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 4096,
+          "median": 4096,
+          "min": 4096,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 2185.73779296875,
+          "median": 2153.58447265625,
+          "min": 2132.69091796875,
+          "n": 5,
+          "range": 53.046875
+        },
+        "ns_per_iteration": {
+          "max": 2185.73779296875,
+          "median": 2153.58447265625,
+          "min": 2132.69091796875,
+          "n": 5,
+          "range": 53.046875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 8,
+        "case": "array_large",
+        "history": 0,
+        "iterations": 32768,
+        "large_elements": 262144
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"array_large\",\"history\":0,\"iterations\":32768,\"large_elements\":262144}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 15339875,
+          "median": 14601957,
+          "min": 14459406,
+          "n": 5,
+          "range": 880469
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 58.5169792175293,
+          "median": 55.70204544067383,
+          "min": 55.15825653076172,
+          "n": 5,
+          "range": 3.358722686767578
+        },
+        "ns_per_iteration": {
+          "max": 58.5169792175293,
+          "median": 55.70204544067383,
+          "min": 55.15825653076172,
+          "n": 5,
+          "range": 3.358722686767578
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 8,
+        "case": "array_scalar",
+        "history": 64,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"array_scalar\",\"history\":64,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 154213556,
+          "median": 151713928,
+          "min": 150801681,
+          "n": 5,
+          "range": 3411875
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 588.2780303955078,
+          "median": 578.7427062988281,
+          "min": 575.2627601623535,
+          "n": 5,
+          "range": 13.015270233154297
+        },
+        "ns_per_iteration": {
+          "max": 588.2780303955078,
+          "median": 578.7427062988281,
+          "min": 575.2627601623535,
+          "n": 5,
+          "range": 13.015270233154297
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 8,
+        "case": "host_alias",
+        "history": 64,
+        "iterations": 16384
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"host_alias\",\"history\":64,\"iterations\":16384}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 118636960,
+          "median": 115966232,
+          "min": 115806853,
+          "n": 5,
+          "range": 2830107
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 131072,
+          "median": 131072,
+          "min": 131072,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 452.5640869140625,
+          "median": 442.3760681152344,
+          "min": 441.7680854797363,
+          "n": 5,
+          "range": 10.796001434326172
+        },
+        "ns_per_iteration": {
+          "max": 905.128173828125,
+          "median": 884.7521362304688,
+          "min": 883.5361709594727,
+          "n": 5,
+          "range": 21.592002868652344
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 8,
+        "case": "own_write",
+        "history": 0,
+        "iterations": 8192
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"own_write\",\"history\":0,\"iterations\":8192}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 110800797,
+          "median": 105777841,
+          "min": 105309453,
+          "n": 5,
+          "range": 5491344
+        },
+        "gets": {
+          "max": 65536,
+          "median": 65536,
+          "min": 65536,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 65536,
+          "median": 65536,
+          "min": 65536,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 1690.6859893798828,
+          "median": 1614.041763305664,
+          "min": 1606.8947296142578,
+          "n": 5,
+          "range": 83.791259765625
+        },
+        "ns_per_iteration": {
+          "max": 1690.6859893798828,
+          "median": 1614.041763305664,
+          "min": 1606.8947296142578,
+          "n": 5,
+          "range": 83.791259765625
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 8,
+        "case": "scalar_cast",
+        "history": 0,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"scalar_cast\",\"history\":0,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 136541644,
+          "median": 136246923,
+          "min": 135746304,
+          "n": 5,
+          "range": 795340
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 520.8650360107422,
+          "median": 519.7407646179199,
+          "min": 517.8310546875,
+          "n": 5,
+          "range": 3.0339813232421875
+        },
+        "ns_per_iteration": {
+          "max": 520.8650360107422,
+          "median": 519.7407646179199,
+          "min": 517.8310546875,
+          "n": 5,
+          "range": 3.0339813232421875
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 8,
+        "case": "scalar_cast",
+        "history": 64,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"scalar_cast\",\"history\":64,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 139537619,
+          "median": 139449551,
+          "min": 138770152,
+          "n": 5,
+          "range": 767467
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 532.293773651123,
+          "median": 531.957820892334,
+          "min": 529.3661193847656,
+          "n": 5,
+          "range": 2.927654266357422
+        },
+        "ns_per_iteration": {
+          "max": 532.293773651123,
+          "median": 531.957820892334,
+          "min": 529.3661193847656,
+          "n": 5,
+          "range": 2.927654266357422
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    },
+    {
+      "binary_sha256": "61eaf9e27b738ac32e148d623b139220795b269b467c69f34f2302dab15f2da3",
+      "cohort": {
+        "calls": 8,
+        "case": "volatile",
+        "history": 0,
+        "iterations": 32768
+      },
+      "cohort_key": "{\"calls\":8,\"case\":\"volatile\",\"history\":0,\"iterations\":32768}",
+      "kind": "timing",
+      "mechanism_counts": {},
+      "metrics": {
+        "calls": {
+          "max": 8,
+          "median": 8,
+          "min": 8,
+          "n": 5,
+          "range": 0
+        },
+        "elapsed_ns": {
+          "max": 61045183,
+          "median": 59865015,
+          "min": 58933555,
+          "n": 5,
+          "range": 2111628
+        },
+        "gets": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "iterations": {
+          "max": 262144,
+          "median": 262144,
+          "min": 262144,
+          "n": 5,
+          "range": 0
+        },
+        "ns_per_get": {
+          "max": 232.86889266967773,
+          "median": 228.3669090270996,
+          "min": 224.81367111206055,
+          "n": 5,
+          "range": 8.055221557617188
+        },
+        "ns_per_iteration": {
+          "max": 232.86889266967773,
+          "median": 228.3669090270996,
+          "min": 224.81367111206055,
+          "n": 5,
+          "range": 8.055221557617188
+        }
+      },
+      "observations": 5,
+      "perf_multiplexed_observations": 0,
+      "repetitions": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "timing_role": "primary endpoint timing",
+      "variant": "table-single-bare"
+    }
+  ],
+  "interpretation": [
+    "group medians and ranges are descriptive, not confidence intervals",
+    "counts-run elapsed times are diagnostics, not primary timing",
+    "perf counts are recorded absolute values; no rescaling by running percentage",
+    "kernel throughput and endpoint timings are separate; no additive costs inferred",
+    "empty and kernel cases have zero gets and null ns_per_get",
+    "campaign_complete requires completion.json and exact receipt coverage"
+  ],
+  "observations_validated": 380,
+  "ok": true,
+  "receipts_discovered": 380,
+  "schema": "offset-read-cost-summary-v1"
+}

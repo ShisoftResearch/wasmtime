@@ -1,0 +1,250 @@
+{
+  "schema": "offset-read-snapshot-freeze-v1",
+  "commit": "69536461fd362ea8424bbf4fa213ad33927c1051",
+  "worktree": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-snapshot-2026-11-13",
+  "status": "",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/read_cost.rs": "e70ab15e83c5efc86080d37d92800d2bb3de2e1fc321defda0d6b123405fffa3",
+    "crates/wasmtime/src/runtime/transaction/read_cost_snapshot.rs": "971340140e14b2e78b3f3ad5c9bc688a9279c0c19bbb17e35d92d071d0267d1f",
+    "experiments/transaction-components/offset-read-snapshot/.gitignore": "23e268d95e72c55398e853e669de309ce9fae8a4d994cf89cb5517ae4bc02405",
+    "experiments/transaction-components/offset-read-snapshot/Cargo.lock": "8f323f760428a957b89ed3c504c390c5e131481c75bf814e8ce0c79e384e91bd",
+    "experiments/transaction-components/offset-read-snapshot/Cargo.toml": "b95f88edcc7eb2882bbc03dbe84d14a9a94f30c340bd1e6938143fb08480963f",
+    "experiments/transaction-components/offset-read-snapshot/README.md": "3274b2658fd0b4addf2de1ddd893349c8a6ae604aa9ac9bc1aaf74fda2e48b5d",
+    "experiments/transaction-components/offset-read-snapshot/campaign.py": "0a38b847f395d80ec3c1a99b64addc0585b1c9efb26e655e757bd02b7ab4ab82",
+    "experiments/transaction-components/offset-read-snapshot/fixtures/child.wat": "cb468cd2fc935ef7d4fb2882c11dbb476aea28641a90e25b5601e8843bf96909",
+    "experiments/transaction-components/offset-read-snapshot/src/gates.rs": "afca7f21e732fd2b61a79125b71c9ed8e7a6b956ea5a228eafc02f201ff44cad",
+    "experiments/transaction-components/offset-read-snapshot/src/main.rs": "927eae97331ba8b154ce721c557955e5fd25a999d863e7e4ca69d7f29b0c03ed",
+    "experiments/transaction-components/offset-read-snapshot/validate.py": "4b4ebf7e8cb59e55485166d33eeca0be58048be28ad9cf799dcf854b20a8881d"
+  },
+  "binaries": {
+    "bare": "e6379a2faa052b2e0819c545ef65396d4ff2c4085557fbdbba16240bf389cbe6",
+    "observe": "d8c0fab62ac21a4255535442f3c1784e04533660ba9896d4f5289bd4cd43ecdb"
+  },
+  "compiler": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)\nbinary: rustc\ncommit-hash: 5db7f4be8a36c1b8ae19299469e2be2b0f052c21\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.0",
+  "cargo": "cargo 1.100.0-nightly (e8cb624d5 2026-08-22)",
+  "parser_revision": "048b5f89b4a1801ce24a7c2b470cc15d48d9ec2c",
+  "parser_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "native_cpu": 14,
+  "orchestrator_cpu": 2,
+  "frozen_at": 1794614891.7109506,
+  "build_attempt": "build-v2",
+  "smoke_cases": 80,
+  "negative_oracles": 320,
+  "host": {
+    "uname": "Linux Shisoft-DEV 7.0.0-30-generic #30-Ubuntu SMP PREEMPT_DYNAMIC Fri Jul 31 18:22:54 UTC 2026 x86_64 GNU/Linux",
+    "lscpu": {
+      "lscpu": [
+        {
+          "field": "Architecture:",
+          "data": "x86_64"
+        },
+        {
+          "field": "CPU op-mode(s):",
+          "data": "32-bit, 64-bit"
+        },
+        {
+          "field": "Address sizes:",
+          "data": "48 bits physical, 48 bits virtual"
+        },
+        {
+          "field": "Byte Order:",
+          "data": "Little Endian"
+        },
+        {
+          "field": "CPU(s):",
+          "data": "32"
+        },
+        {
+          "field": "On-line CPU(s) list:",
+          "data": "0-31"
+        },
+        {
+          "field": "Vendor ID:",
+          "data": "AuthenticAMD"
+        },
+        {
+          "field": "Model name:",
+          "data": "AMD Ryzen 9 9950X3D2 16-Core Processor"
+        },
+        {
+          "field": "CPU family:",
+          "data": "26"
+        },
+        {
+          "field": "Model:",
+          "data": "68"
+        },
+        {
+          "field": "Thread(s) per core:",
+          "data": "2"
+        },
+        {
+          "field": "Core(s) per socket:",
+          "data": "16"
+        },
+        {
+          "field": "Socket(s):",
+          "data": "1"
+        },
+        {
+          "field": "Stepping:",
+          "data": "0"
+        },
+        {
+          "field": "Frequency boost:",
+          "data": "enabled"
+        },
+        {
+          "field": "CPU(s) scaling MHz:",
+          "data": "63%"
+        },
+        {
+          "field": "CPU max MHz:",
+          "data": "5665.0801"
+        },
+        {
+          "field": "CPU min MHz:",
+          "data": "614.2860"
+        },
+        {
+          "field": "BogoMIPS:",
+          "data": "8599.98"
+        },
+        {
+          "field": "Flags:",
+          "data": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good amd_lbr_v2 nopl xtopology nonstop_tsc cpuid extd_apicid aperfmperf rapl pni pclmulqdq monitor ssse3 fma cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand lahf_lm cmp_legacy svm extapic cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw ibs skinit wdt tce topoext perfctr_core perfctr_nb bpext perfctr_llc mwaitx cpuid_fault cpb cat_l3 cdp_l3 hw_pstate ssbd mba perfmon_v2 ibrs ibpb stibp ibrs_enhanced vmmcall fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid cqm rdt_a avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local user_shstk avx_vnni avx512_bf16 clzero irperf xsaveerptr rdpru wbnoinvd cppc arat npt lbrv svm_lock nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold avic v_vmsave_vmload vgif x2avic v_spec_ctrl vnmi avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid bus_lock_detect movdiri movdir64b overflow_recov succor smca fsrm avx512_vp2intersect flush_l1d amd_lbr_pmc_freeze"
+        },
+        {
+          "field": "Virtualization:",
+          "data": "AMD-V"
+        },
+        {
+          "field": "L1d cache:",
+          "data": "768 KiB (16 instances)"
+        },
+        {
+          "field": "L1i cache:",
+          "data": "512 KiB (16 instances)"
+        },
+        {
+          "field": "L2 cache:",
+          "data": "16 MiB (16 instances)"
+        },
+        {
+          "field": "L3 cache:",
+          "data": "192 MiB (2 instances)"
+        },
+        {
+          "field": "NUMA node(s):",
+          "data": "1"
+        },
+        {
+          "field": "NUMA node0 CPU(s):",
+          "data": "0-31"
+        },
+        {
+          "field": "Vulnerability Gather data sampling:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Ghostwrite:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Indirect target selection:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Itlb multihit:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability L1tf:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Mds:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Meltdown:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Mmio stale data:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Old microcode:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Reg file data sampling:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Retbleed:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Spec rstack overflow:",
+          "data": "Mitigation; IBPB on VMEXIT only"
+        },
+        {
+          "field": "Vulnerability Spec store bypass:",
+          "data": "Mitigation; Speculative Store Bypass disabled via prctl"
+        },
+        {
+          "field": "Vulnerability Spectre v1:",
+          "data": "Mitigation; usercopy/swapgs barriers and __user pointer sanitization"
+        },
+        {
+          "field": "Vulnerability Spectre v2:",
+          "data": "Mitigation; Enhanced / Automatic IBRS; IBPB conditional; STIBP always-on; PBRSB-eIBRS Not affected; BHI Not affected"
+        },
+        {
+          "field": "Vulnerability Srbds:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Tsa:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Tsx async abort:",
+          "data": "Not affected"
+        },
+        {
+          "field": "Vulnerability Vmscape:",
+          "data": "Mitigation; IBPB on VMEXIT"
+        }
+      ]
+    },
+    "cpu14_topology": {
+      "cluster_cpus": "40004000",
+      "die_id": "1",
+      "cluster_cpus_list": "14,30",
+      "physical_package_id": "0",
+      "core_cpus_list": "14,30",
+      "die_cpus_list": "8-15,24-31",
+      "core_siblings": "ffffffff",
+      "cluster_id": "65535",
+      "core_siblings_list": "0-31",
+      "package_cpus": "ffffffff",
+      "package_cpus_list": "0-31",
+      "die_cpus": "ff00ff00",
+      "thread_siblings_list": "14,30",
+      "core_id": "14",
+      "core_cpus": "40004000",
+      "thread_siblings": "40004000"
+    }
+  },
+  "compiler_tracked_source_sha256": {
+    "files": 5855,
+    "sha256": "dda3190bbfc1b6706ad6d7903adbb802cb3445b3ad742dc10162d89f02295379"
+  },
+  "parser_tracked_source_sha256": {
+    "files": 1706,
+    "sha256": "3d1d3fb8ca3c082667905510dd24f7da1a0eff7657244cf70baa6d3c4524e845"
+  }
+}
