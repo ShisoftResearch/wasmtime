@@ -1,8 +1,8 @@
 # Focused transaction read cost harness
 
-Standalone harness for baseline `d6ce0f3808eac9ae62a3acc3f1aee6c9b4cd8d50`.
+Standalone harness for baseline `d6ce0f3808`.
 It uses the public Store/Module APIs, the offset-chain-comparison dependency
-versions, features and release optimization settings, and an inherited ignored
+versions, features and release optimization settings, and a checked-in standalone
 Cargo.lock. All fixtures are local. No runtime edits are needed for ordinary
 runs. The parent experiment owns runtime instrumentation, compilation, perf
 collection, machine placement and result analysis.
@@ -15,15 +15,16 @@ is requested; automatic persistent GC is explicitly disabled.
 
 ## Build variants
 
-These are reproduction commands for the parent after runtime source freeze.
-They have not been run by this harness author. Run from the repository worktree:
+The report records the measured build commands and retained binary hashes.
+Run reproduction commands from the frozen repository worktree:
 
 ```sh
 cargo build --release --locked \
   --manifest-path experiments/transaction-components/offset-read-cost/Cargo.toml
 ```
 
-Use `CARGO_TARGET_DIR` separately for each variant and retain its binary. Add
+A shared `CARGO_TARGET_DIR` is supported; retain a separate binary copy after
+each feature build because Cargo overwrites the executable path. Add
 `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` for host source-line sampling;
 release defaults remain opt-level=3, lto=false, codegen-units=16. A parent can
 supply other profile overrides through Cargo environment variables.
@@ -238,3 +239,36 @@ that small guard is in read_elapsed_ns. Full graph verification and final
 mismatch enforcement occur after the timed interval. Reported failed runs must
 not be included in cost comparisons. Build validation and live smoke coverage
 are owned by the parent; consult its logs for the final tested matrix.
+
+
+## Recorded 2026-11-13 cost study
+
+The result and all aspect dispositions are in
+[the report](../../../docs/shisoft/direct-offset-read-cost-2026-11-13/REPORT.md).
+`measure.py` runs separate `timing`, `counts`, `hardware`, `kernels` and
+`perturbation` campaigns against the frozen `build-v5/build.json` manifest.
+Its defaults identify this study's worktree/cache; set `WASMTIME_READ_COST_ROOT`
+and `WASMTIME_READ_COST_CACHE` when relocating. The archived build script and
+manifests contain all ten feature variants and exact commands. Do not use an old
+manifest with newly rebuilt or edited executables: every execution checks hashes.
+The separate snapshot supplement measures genuine registered historical cuts.
+
+Hardware events use three groups (core, memory, cache), each required to report
+100% availability. `memory` mode reruns only memory/cache. This study replaced
+28 earlier multiplexed six-event memory runs with 56 smaller-group runs;
+qualified tables exclude the originals. Flat and stack profiles are separate
+cohorts. Profile period is 2,000,003 cycles; raw lost/throttle records are checked.
+The driver copies JIT maps/code before enabling perf counters and brackets the
+read region through perf's FIFO control/ACK protocol.
+
+```sh
+python3 experiments/transaction-components/offset-read-cost/validate.py --self-test
+python3 experiments/transaction-components/offset-read-cost/check_fixture.py
+python3 experiments/transaction-components/offset-read-cost/summarize.py --self-test
+python3 experiments/transaction-components/offset-read-cost/measure.py timing --output /scratch/timing-new
+python3 experiments/transaction-components/offset-read-cost/summarize.py /scratch/timing-new --output-dir /scratch/timing-summary-new
+```
+
+Counts and kernel timings are diagnostic; never add phase estimates together or
+substitute counting-run timings for uninstrumented end-to-end timings. Hardware
+counters are perf-reported values; a multiplex flag warns of perf scaling.

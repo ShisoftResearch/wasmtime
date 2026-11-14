@@ -7,7 +7,8 @@ D=R/'experiments/transaction-components/offset-read-cost'
 sys.path.insert(0,str(D));from validate import validate_native,validate_kernel
 CPU=14
 EVENTS={'core':'{cycles:u,instructions:u,branches:u,branch-misses:u},task-clock,context-switches,cpu-migrations,page-faults',
- 'memory':'{cycles:u,L1-dcache-loads:u,L1-dcache-load-misses:u,dTLB-load-misses:u},cache-references:u,cache-misses:u'}
+ 'memory':'{cycles:u,L1-dcache-loads:u,L1-dcache-load-misses:u,dTLB-load-misses:u}',
+ 'cache':'{cycles:u,cache-references:u,cache-misses:u}'}
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def save(p,v):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(v,indent=2)+'\n')
 def load(p):return json.loads(p.read_text())
@@ -53,6 +54,7 @@ class Campaign:
    platform=subprocess.check_output(['uname','-a'],text=True),perf_version=subprocess.check_output(['perf','--version'],text=True),
    filesystem=subprocess.check_output(['findmnt','-J','-T',str(path)],text=True),governor=Path(f'/sys/devices/system/cpu/cpu{CPU}/cpufreq/scaling_governor').read_text(),
    limits='Shared local AMD host; file-backed NVMe, no page-cache eviction, one CC/collector policy; no Optane claim'))
+  shutil.copyfile(__file__,path/'runner.py')
   save(path/'inputs.json',dict(build_sha256=sha(C/'build-v5/build.json'),script_sha256=sha(__file__),source_sha256=sha(C/'build-v5/sources.json'),
     validator_sha256=sha(D/'validate.py'),source_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=R,text=True).strip()))
  def check_sources(self):
@@ -89,7 +91,7 @@ class Campaign:
    ctl=folder/'control.fifo';ack=folder/'ack.fifo';os.mkfifo(ctl);os.mkfifo(ack)
    args+=['--perf-control',str(ctl),'--perf-ack',str(ack),'--ready-file',str(ready),'--go-file',str(go)]
    prefix=['perf','stat','-x',';','-o',str(folder/'perf-stat.csv'),'-e',EVENTS[group]] if kind=='stat' else [
-     'perf','record','-q','-N','-o',str(folder/'perf.data'),'-e','cycles:u','-c','100003','--sample-cpu','-T']
+     'perf','record','-q','-N','-o',str(folder/'perf.data'),'-e','cycles:u','-c','2000003','--sample-cpu','-T']
    if kind=='profile' and sampling=='stack':prefix+=['--call-graph','dwarf,8192']
    prefix+=['-D','-1','--control',f'fifo:{ctl},{ack}','--']
    command=[*prefix,'taskset','-c',str(CPU),*args]
@@ -116,15 +118,35 @@ class Campaign:
   if kind=='stat':
    counters=stat_parse(folder/'perf-stat.csv');assert counters,'no perf counters'
    receipt['perf_stat']=counters;receipt['perf_stat_sha256']=sha(folder/'perf-stat.csv')
+   assert all(e['value'] is not None and e['pcnt_running']==100.0 for e in counters.values()),(name,'counter availability',counters)
    for event,key in [('cycles:u','cycles'),('instructions:u','instructions'),('branches:u','branches'),('branch-misses:u','branch_misses')]:
     if event in counters:row[key]=counters[event]['value']
   if kind=='profile':
    # Flat leaf samples and source lines are primary. Stack samples remain separate.
-   script=['perf','script','-i',str(folder/'perf.data'),'-F','period,ip,sym,symoff,dso,dsoff,srcline,misc','--no-inline']
+   script=['perf','script','-i',str(folder/'perf.data'),'-F','period,ip,sym,symoff,dso,dsoff,srcline,misc','--no-inline','-G']
    with (folder/'samples.txt').open('wb') as out,(folder/'perf-script.stderr').open('wb') as err:
     sr=subprocess.run(script,stdout=out,stderr=err,timeout=120)
    assert sr.returncode==0,(name,'perf script')
    receipt['samples_sha256']=sha(folder/'samples.txt');receipt['perf_data_sha256']=sha(folder/'perf.data')
+   if sampling=='stack':
+    with (folder/'stacks.txt').open('wb') as out,(folder/'stacks.stderr').open('wb') as err:
+     sr=subprocess.run(script[:-1],stdout=out,stderr=err,timeout=120)
+    assert sr.returncode==0,(name,'stack script')
+    receipt['stacks_sha256']=sha(folder/'stacks.txt')
+   import re,collections
+   records=collections.Counter();meta=[]
+   dump=subprocess.Popen(['perf','script','-D','-i',str(folder/'perf.data')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+   for line in dump.stdout:
+    found=re.search(r'PERF_RECORD_([A-Z_]+)',line)
+    if found:
+     records[found[1]]+=1
+     if found[1] in ['THROTTLE','UNTHROTTLE','LOST','LOST_SAMPLES']:meta.append(line)
+   dump.stdout.close();dump_err=dump.stderr.read();dump_code=dump.wait()
+   (folder/'record-meta.log').write_text(''.join(meta));(folder/'record-dump.stderr').write_text(dump_err)
+   assert dump_code==0,(name,'raw record dump')
+   receipt['perf_record_counts']=dict(records)
+   assert not any(records[k] for k in ['THROTTLE','UNTHROTTLE','LOST','LOST_SAMPLES']),(name,'lost/throttled samples',dict(records))
+
    # Preserve explicit lost-event records independently of source attribution.
    p=subprocess.run(['perf','script','-i',str(folder/'perf.data'),'--show-lost-events','-F','event'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
    (folder/'event-stream.txt').write_bytes(p.stdout);(folder/'event-stream.stderr').write_bytes(p.stderr)
@@ -154,7 +176,7 @@ def cohorts():
  return c
 
 def main():
- a=argparse.ArgumentParser();a.add_argument('mode',choices=['pilot','timing','counts','hardware','kernels']);a.add_argument('--output',type=Path,required=True);args=a.parse_args()
+ a=argparse.ArgumentParser();a.add_argument('mode',choices=['pilot','timing','counts','hardware','kernels','perturbation','memory']);a.add_argument('--output',type=Path,required=True);args=a.parse_args()
  build=load(C/'build-v5/build.json');assert build['complete'];campaign=Campaign(args.output,build)
  labels=[f'{address}-{visibility}-bare' for visibility in ['single','mvcc'] for address in ['offset','table']]
  if args.mode=='pilot':
@@ -169,7 +191,7 @@ def main():
   for c in cohorts():
    c=dict(c);c['iterations']=1 if c['iterations']==1 else 1024;c['calls']=4 if c['iterations']>1 else (1 if c.get('calls')==1 else 64)
    for label in labels:campaign.run('counts',label.replace('-bare','-observe'),c)
- elif args.mode=='hardware':
+ elif args.mode in ['hardware','memory']:
   probes=[dict(case='scalar_precast',history=64,iterations=65536,duration_ms=2000),
    dict(case='scalar_cast',history=64,iterations=16384,duration_ms=2000),dict(case='alias',history=64,parents=16,iterations=1024,duration_ms=2000),
    dict(case='round_robin',history=64,parents=16,iterations=1024,duration_ms=2000),
@@ -178,9 +200,17 @@ def main():
    dict(case='scalar_precast',history=64,iterations=65536,phase='recover',temperature='first',duration_ms=2000)]
   for c in probes:
    for label in labels:
-    for group in ['core','memory']:campaign.run('stat',label,c,group=group)
+    for group in (['memory','cache'] if args.mode=='memory' else ['core','memory','cache']):campaign.run('stat',label,c,group=group)
+    if args.mode=='memory':continue
     campaign.run('profile',label,c)
     if c['case'] in ['scalar_precast','alias'] and c.get('phase')!='recover':campaign.run('profile',label,c,sampling='stack')
+ elif args.mode=='perturbation':
+  for case in ['scalar_precast','alias','round_robin']:
+   for rep in range(1,4):
+    for label in (labels if rep%2 else list(reversed(labels))):
+     c=dict(case=case,history=1,parents=16,iterations=16384,calls=4)
+     modes=['bare','observe'] if rep%2 else ['observe','bare']
+     for mode in modes:campaign.run('timing' if mode=='bare' else 'counts',label.replace('-bare','-'+mode),c,rep)
  elif args.mode=='kernels':
   plan=[(rep,address,k) for rep in range(1,8) for address in ['offset','table'] for k in ['raw_i64','abi_decode','decoded_projection','table_decode']+(['direct_decode'] if address=='offset' else [])]
   random.Random(20261113).shuffle(plan)

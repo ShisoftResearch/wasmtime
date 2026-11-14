@@ -34,7 +34,7 @@ PERF_METRICS = tuple(dict.fromkeys(PERF_NAMES.values()))
 METRICS = ("elapsed_ns", "iterations", "gets", "calls", "ns_per_iteration", "ns_per_get",
            "kernel_elapsed_ns", "kernel_ns_per_iteration", *PERF_METRICS,
            "cycles_per_iteration", "cycles_per_get", "instructions_per_iteration")
-CSV_FIELDS = ("receipt", "kind", "variant", "cohort_key", "repetition", "binary_sha256",
+CSV_FIELDS = ("receipt", "kind", "variant", "cohort_key", "counter_group", "profile_sampling", "repetition", "binary_sha256",
               "native_kind", "case", "addressing", "visibility", "phase", "temperature",
               "history", "parents", "observe", "build_verified", "timing_role",
               "iterations_per_call", *METRICS, "perf_multiplexed", "wat_fnv1a64",
@@ -62,7 +62,7 @@ def _perf_value(value, label):
 
 
 def perf_metrics(receipt):
-    """Use recorded absolute counts; never scale by runtime or pcnt_running."""
+    """Use perf-reported counts without further scaling; flag multiplexing."""
     perf = receipt.get("perf_stat", {})
     require(isinstance(perf, dict), "perf_stat must be mapping")
     metrics, multiplexed = {}, False
@@ -141,6 +141,8 @@ def normalize_receipt(receipt, raw, relative_path="receipt.json"):
     metrics, perf, multiplexed = perf_metrics(receipt)
     row = {**normalized, **metrics, "native_kind": normalized["kind"], "kind": kind,
            "variant": variant, "cohort_key": canonical(cohort), "cohort": cohort,
+           "counter_group": receipt.get("group") if kind == "stat" else None,
+           "profile_sampling": receipt.get("sampling") if kind == "profile" else None,
            "receipt": relative_path, "repetition": repetition, "binary_sha256": digest.lower(),
            "perf_stat": perf, "perf_multiplexed": multiplexed,
            "mechanism_counts_json": canonical(normalized["mechanism_counts"]), "perf_stat_json": canonical(perf)}
@@ -167,9 +169,10 @@ def describe(values):
 def aggregate(rows):
     grouped = defaultdict(list)
     for row in rows:
-        grouped[(row["kind"], row["variant"], row["cohort_key"])].append(row)
+        grouped[(row["kind"], row["variant"], row["cohort_key"],
+                 row.get("counter_group") or "", row.get("profile_sampling") or "")].append(row)
     result = []
-    for (kind, variant, key), observations in sorted(grouped.items()):
+    for (kind, variant, key, counter_group, profile_sampling), observations in sorted(grouped.items()):
         require(len({r["binary_sha256"] for r in observations}) == 1,
                 f"different binaries in one cohort: {kind}/{variant}/{key}")
         repetitions = [r["repetition"] for r in observations]
@@ -182,6 +185,7 @@ def aggregate(rows):
                                   if name in (r.get("mechanism_counts") or {})) for name in events}
         result.append({"kind": kind, "variant": variant, "cohort_key": key,
                        "cohort": json.loads(key), "observations": len(observations),
+                       "counter_group": counter_group or None, "profile_sampling": profile_sampling or None,
                        "binary_sha256": observations[0]["binary_sha256"],
                        "repetitions": sorted(repetitions), "timing_role": observations[0]["timing_role"],
                        "metrics": metrics, "mechanism_counts": counters,
@@ -234,7 +238,7 @@ def collect(root):
                "groups": groups, "errors": errors,
                "interpretation": ["group medians and ranges are descriptive, not confidence intervals",
                                   "counts-run elapsed times are diagnostics, not primary timing",
-                                  "perf counts are recorded absolute values; no rescaling by running percentage",
+                                  "perf-reported values are not further rescaled; check multiplex flag and raw availability",
                                   "kernel throughput and endpoint timings are separate; no additive costs inferred",
                                   "empty and kernel cases have zero gets and null ns_per_get",
                                   "campaign_complete requires completion.json and exact receipt coverage"]}
@@ -262,6 +266,10 @@ def self_test():
     eq(groups[0]["metrics"]["elapsed_ns"], {"n": 3, "median": 600, "min": 300, "max": 900, "range": 600}, "median test")
     require("ns_per_get" not in groups[0]["metrics"], "zero-get division")
     eq(len(aggregate(rows + [{**rows[0], "kind": "counts", "timing_role": "diagnostic"}])), 2, "counts separation")
+    eq(len(aggregate([{**rows[0], "kind": "profile", "profile_sampling": mode}
+                      for mode in ("flat", "stack")])), 2, "sampling-mode separation")
+    eq(len(aggregate([{**rows[0], "kind": "stat", "counter_group": group}
+                      for group in ("core", "memory")])), 2, "counter-group separation")
     for corrupt in ({**rows[0], "binary_sha256": "b" * 64}, rows[0]):
         try:
             aggregate(rows + [corrupt])
@@ -274,7 +282,7 @@ def self_test():
         "instructions:u": {"value": "<not supported>", "unit": "", "runtime": 0, "pcnt_running": None}}})
     eq(metrics, {"cycles": 1000}, "perf values")
     eq(multiplexed, True, "multiplex flag")
-    return {"ok": True, "checks": ["median/range", "zero gets", "counts separation", "binary mismatch", "duplicate", "unsupported perf event", "multiplex flag"]}
+    return {"ok": True, "checks": ["median/range", "zero gets", "counts separation", "sampling-mode separation", "counter-group separation", "binary mismatch", "duplicate", "unsupported perf event", "multiplex flag"]}
 
 
 def main():
