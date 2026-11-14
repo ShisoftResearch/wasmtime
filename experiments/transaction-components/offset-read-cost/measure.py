@@ -164,7 +164,7 @@ class Campaign:
    args+=['--perf-control',str(ctl),'--perf-ack',str(ack)]
    prefix=['perf','stat','-x',';','-o',str(folder/'perf-stat.csv'),'-e',EVENTS[group]] if kind=='stat' else [
      'perf','record','-q','-N','-o',str(folder/'perf.data'),'-e','cycles:u','-c','2000003','--sample-cpu','-T']
-   if kind=='profile' and sampling=='stack':prefix+=['--call-graph','dwarf,8192']
+   if kind=='profile' and sampling=='stack':prefix+=['--user-callchains','--call-graph','dwarf,8192']
    prefix+=['-D','-1','--control',f'fifo:{ctl},{ack}','--']
    command=[*prefix,*placed(args)]
   before=host();started=time.monotonic()
