@@ -85,11 +85,27 @@ impl MvccRuntime {
     ) -> Result<MvccPruneReport> {
         let mut state = self.domains.lock()?;
         let mut report = MvccPruneReport::default();
+        // Pruning at one horizon is idempotent, so a second visit to the same
+        // chain within this call cannot remove anything. Stop visiting a table
+        // once every chain it held at entry has been seen; the budget is then
+        // spent only on first visits, in the same rotation as before.
+        let lengths = [
+            state.memories.chains.len(),
+            state.memory_sizes.chains.len(),
+            state.globals.chains.len(),
+            state.tables.chains.len(),
+            state.table_sizes.chains.len(),
+            state.objects.chains.len(),
+        ];
+        let mut visits = [0usize; VERSION_TABLE_COUNT];
         for _ in 0..budget.chains {
             let mut scanned = false;
             for _ in 0..VERSION_TABLE_COUNT {
                 let table = state.next_prune_table;
                 state.next_prune_table = (state.next_prune_table + 1) % VERSION_TABLE_COUNT;
+                if visits[table] >= lengths[table] {
+                    continue;
+                }
                 let outcome = match table {
                     0 => {
                         let table = &mut state.memories;
@@ -124,6 +140,7 @@ impl MvccRuntime {
                 report.removed_versions += removed_versions;
                 report.removed_chains += usize::from(removed_chain);
                 report.scanned_by_table[table] += 1;
+                visits[table] += 1;
                 scanned = true;
                 break;
             }

@@ -7,7 +7,7 @@ use crate::runtime::transaction::persist::direct_address::user_read::{
 };
 use crate::runtime::transaction::region_runtime::UserTransactionRegionPermit;
 
-const RECEIVER_CAPACITY: usize = 8;
+const RECEIVER_CAPACITY: usize = 32;
 
 #[derive(Debug)]
 pub(crate) struct DirectMutatorState {

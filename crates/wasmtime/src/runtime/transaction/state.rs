@@ -3534,6 +3534,24 @@ impl TransactionState {
                 ) {
                     return Ok(raw);
                 }
+                // A miss inside an admitted segment resolves through the
+                // segment's collective scope, exactly as a cold read does, and
+                // records the frame so the following identity lookup and read
+                // hit it. Outside a segment the leased resolution is unchanged.
+                if let Some(grant) = self.direct_mutator_grant()? {
+                    let (raw, facts) = {
+                        let scope = grant.space.collective_scope(
+                            &grant.guard,
+                            &grant.collective,
+                            grant.nonce,
+                        )?;
+                        let record =
+                            scope.reference_at_record_offset(source.location.data_record_offset)?;
+                        (record.reference().as_raw(), record.frame_facts()?)
+                    };
+                    self.cache_frame(raw, facts)?;
+                    return Ok(raw);
+                }
                 let runtime = self
                     .shared_region_runtime
                     .as_ref()

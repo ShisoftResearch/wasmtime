@@ -627,6 +627,16 @@ pub(crate) fn transaction_preserve_tref_result_impl(
         if raw_ref == 0 || ObjectTable::is_raw_i31_ref(u64::from(raw_ref)) {
             return Ok(());
         }
+        // A persistent direct word names a persistent object, whose escape
+        // record is inert (finalization neither retains nor traverses it), and
+        // lookup errors are discarded below; skip the leased resolution.
+        #[cfg(feature = "transaction-address-offset")]
+        if matches!(
+            crate::runtime::transaction::direct_address::DirectRef::decode(u64::from(raw_ref)),
+            Ok(crate::runtime::transaction::direct_address::DirectRef::Persistent(_))
+        ) {
+            return Ok(());
+        }
 
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         let Some(object_id) =
@@ -1173,6 +1183,14 @@ fn preserve_transaction_commit_references(store: &mut dyn VMStore) -> Result<()>
         // Escaping volatile objects are roots too, even when not reachable from
         // a persistent global. The identity visitor prepares no changed slots.
         let inventory = roots.prepare_fixups(|state, objects, raw| {
+            // A persistent word already names a persistent object, which
+            // finalization never retains or traverses; resolving it would only
+            // take a source lease and mark an inert escape. Every other word
+            // (volatile, local, extern) keeps the identity lookup.
+            use crate::runtime::transaction::direct_address::DirectRef;
+            if matches!(DirectRef::decode(raw), Ok(DirectRef::Persistent(_))) {
+                return Ok(raw);
+            }
             if let Some(object) = state.known_object_id_for_transaction_ref_handle(objects, raw) {
                 state.preserve_transaction_object(object)?;
             }

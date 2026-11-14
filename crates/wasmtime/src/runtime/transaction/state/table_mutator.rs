@@ -4,7 +4,7 @@ use super::*;
 use crate::runtime::transaction::object_heap::{TableBorrowedRecord, TableObjectRead};
 use crate::runtime::transaction::region_runtime::UserTransactionRegionPermit;
 
-const CAPACITY: usize = 8;
+const CAPACITY: usize = 32;
 
 #[derive(Debug)]
 enum TableSelection {

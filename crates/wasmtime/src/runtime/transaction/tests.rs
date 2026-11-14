@@ -2141,6 +2141,48 @@ fn mvcc_gc_budget_is_bounded_and_round_robin_visits_all_six_tables_then_wraps() 
 
 #[test]
 #[cfg(feature = "transaction-mvcc")]
+fn mvcc_gc_budget_larger_than_chain_count_visits_each_chain_once_per_call() {
+    let runtime = MvccRuntime::default();
+    let mut objects = ObjectTable::default();
+    // One chain in each of the six tables: a budget of 8 must not revisit any.
+    assert_eq!(mvcc_gc_commit_six_domains(&runtime, &mut objects).0, 1);
+    let report = runtime
+        .prune_versions_for_test(MvccPruneBudget::chains(8))
+        .unwrap();
+    assert_eq!(report.scanned_chains, 6);
+    assert_eq!(report.scanned_by_table, [1; 6]);
+    // A later call starts a fresh visit set and still sees every chain.
+    let again = runtime
+        .prune_versions_for_test(MvccPruneBudget::chains(8))
+        .unwrap();
+    assert_eq!(again.scanned_by_table, [1; 6]);
+
+    // With a single memory chain holding prunable history, one call removes
+    // exactly what a single first visit removes (the twin, budget 1), then
+    // stops instead of rescanning the same chain.
+    let granule = mvcc_certification_granule(42);
+    let [runtime, twin] = [MvccRuntime::default(), MvccRuntime::default()];
+    for value in 1..=4 {
+        mvcc_gc_commit_memory(&runtime, granule, value);
+        mvcc_gc_commit_memory(&twin, granule, value);
+    }
+    let single = twin
+        .prune_versions_for_test(MvccPruneBudget::chains(1))
+        .unwrap();
+    let report = runtime
+        .prune_versions_for_test(MvccPruneBudget::chains(8))
+        .unwrap();
+    assert!(single.removed_versions > 0);
+    assert_eq!(report.scanned_chains, 1);
+    assert_eq!(report.removed_versions, single.removed_versions);
+    assert_eq!(
+        runtime.granule_version_count_for_test(granule).unwrap(),
+        twin.granule_version_count_for_test(granule).unwrap()
+    );
+}
+
+#[test]
+#[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_exact_barrier_rebase_exposes_objects_then_clears_cursors_and_advances_baseline() {
     let visibility = SelectedTransactionVisibility::default();
     let runtime = visibility.runtime();

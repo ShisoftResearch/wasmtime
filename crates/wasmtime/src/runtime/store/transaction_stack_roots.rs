@@ -298,21 +298,11 @@ fn collect_frame(
         return Ok(());
     }
     // lookup(None) can mean either no roots at this PC or malformed data.
-    // Validate first so malformed metadata never masquerades as an empty map.
-    let maps =
-        TransactionStackMap::iter(section).context("invalid transaction stack-map section")?;
-    let mut previous = None;
-    for (pc, _) in maps {
-        ensure!(
-            previous.is_none_or(|previous| previous < pc),
-            "unordered transaction stack-map PCs"
-        );
-        ensure!(
-            (pc as usize) < code.text().len(),
-            "transaction stack-map PC outside code"
-        );
-        previous = Some(pc);
-    }
+    // Validate first so malformed metadata never masquerades as an empty map;
+    // the whole-section check is computed once per immutable code image.
+    code.code_memory()
+        .check_transaction_stack_maps()
+        .map_err(|message| crate::format_err!("{message}"))?;
     if let Some(map) = TransactionStackMap::lookup(offset, section) {
         // SAFETY: Backtrace supplied a live frame in this exclusively borrowed
         // Store. The guard prevents resuming or deallocating it after tracing.
