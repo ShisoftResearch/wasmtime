@@ -1,0 +1,22 @@
+{
+  "signature_store": {
+    "data": "4e5644494d4d5f50",
+    "epoch": 0,
+    "event": 4102,
+    "offset": 4096,
+    "operation": "store-unit",
+    "version": 1
+  },
+  "pfn_stores_before_first_fence": 512,
+  "pfn_writeback_or_protected_before_fence": [],
+  "following_fence": {
+    "completed_units": 0,
+    "epoch": 0,
+    "event": 5126,
+    "operation": "fence",
+    "owner": 0,
+    "watermark": 0
+  },
+  "observed_failure": "PFN signature stored visibly, SFENCE covers no writebacks, signature absent from media after successful GPF+cut; consistent with unmodeled NT-store acceptance",
+  "not_claimed": "native backend recovery/GC success; no cached-store persistence fallback applied"
+}

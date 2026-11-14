@@ -127,8 +127,40 @@ reuse repair. Earlier region formats are rejected. Real-DAX live linear-payload
 growth is rejected before mutation pending a separate durable growth protocol.
 The no-persistence research mapping is not a substitute for real DAX validation.
 
-The CXL guest currently uses the checked FileBacked object log on fsdax; exposing
-the internal native CLWB setup through the checked public adapter is separate
-work. Both paths still require correct instruction routing in this emulator.
-See `docs/shisoft/2026-11-13-cxl-failure-simulation-results.md` for the validation
-ledger and exact limits.
+## Dedicated native storage policies
+
+The checked adapter exposes `TransactionStorageConfig::CxlPmem` alongside
+`OptanePmem` and `FileBacked`. Compile `transaction-storage-cxl` or
+`transaction-storage-optane` explicitly; both may coexist. Native choices reject
+ordinary filesystems and the other media topology, and never fall back to file
+persistence. They share the DAX region layout and allocator, with separate
+qualification and recovery policies. Native checked storage currently supports
+transactional object roots; transactional linear-memory modules are rejected
+before storage creation.
+
+CXL requires Linux fsdax on a CXL persistent-memory namespace, an advertised
+`memory_controller` persistence domain, stable namespace/device identities, and
+usable per-device dirty-shutdown counters. CLWB followed by SFENCE reaches the
+protected domain. Hardware/platform Global Persistent Flush (GPF), rather than a
+software mailbox on each commit, drains that domain during power failure or
+normal shutdown. The creation manifest saves the device/counter baseline;
+reopen rejects changed or unavailable evidence before log recovery or repairs.
+Exclude device reset, hotplug and reconfiguration during an open storage session:
+Linux's exported shutdown count is a probe-time observation.
+
+`sim.server --profile cxl` models a protected acceptance buffer separately from
+media, normal GPF, failed GPF and independently durable sticky shutdown health.
+Existing images without health are rejected. `--initialize-cxl-health` is an
+explicit, one-time import of an independently clean filesystem **before** native
+application creation; it is never recovery or rebaselining. The QEMU CXL profile
+exposes health and shutdown mailbox commands through the actual Linux driver.
+The generic word-atomic model remains available for log protocol experiments.
+
+```sh
+python3 -m unittest discover -s tests/transaction_cxl -p 'test_*.py' -v
+python3 tests/transaction_cxl/model/cxldomain-run.py
+```
+
+See `docs/shisoft/2026-11-13-cxl-native-backend.md` for the API and native
+qualification results. Earlier FileBacked-on-fsdax results remain recorded in
+`docs/shisoft/2026-11-13-cxl-failure-simulation-results.md`.

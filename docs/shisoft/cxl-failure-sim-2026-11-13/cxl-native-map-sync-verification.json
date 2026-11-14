@@ -1,0 +1,50 @@
+{
+  "passed": true,
+  "manifest": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/manifest-p6.json",
+  "report": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/report.json",
+  "reclaimed_chunks": 3,
+  "old_app_unchanged": true,
+  "source_snapshot_unchanged": true,
+  "health": {
+    "armed": false,
+    "capacity": 536870912,
+    "dsc": 1,
+    "failed": true,
+    "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+    "version": 1,
+    "shutdown_state": false,
+    "device_id": "7c7eef37-3d54-44f5-a6db-309faae96de5"
+  },
+  "old_app_hashes": {
+    "log": {
+      "sha256": "7cdadb0ecef0c3f981d2427bf217860c0b6d3a13bcf02bbac222845151f31d7c",
+      "bytes": 33554432
+    },
+    "log.module": {
+      "sha256": "288c5d31ed710a7088f5955d424ce0d0487e89b011b2c5bdd109b77f9ce9fd8e",
+      "bytes": 412
+    }
+  },
+  "artifacts": {
+    "fixture": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/fixture",
+      "sha256": "58be160086dc067a77ebc9ed28f9832c2711b4a893917d5708b0796f40f0a411",
+      "bytes": 116575208
+    },
+    "initrd.gz": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/initrd.gz",
+      "sha256": "06dd024b5bffbbb9c6b10c6db995f4b3be3e483f2e5435890cf3b9550f91a711",
+      "bytes": 52045053
+    },
+    "vmlinuz": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/vmlinuz",
+      "sha256": "0d449df05d7862a78de4923fc08e9f8502492bdde93cd4e5e8d19937076c271a",
+      "bytes": 17347072
+    },
+    "qemu": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/qemu",
+      "sha256": "db8dfe172c8998cd1c5c1ae3f68fc1714bddb1d7dd1a26bfc60ecf6779bc61d3",
+      "bytes": 85883368
+    }
+  }
+}

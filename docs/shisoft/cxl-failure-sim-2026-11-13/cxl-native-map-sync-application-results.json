@@ -1,0 +1,188 @@
+{
+  "scope": "fresh native CxlPmem application on whole closed P5 snapshot; actual self-smaps VM_SYNC proof",
+  "source": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/g/c-tizrdk2v",
+  "source_health": {
+    "armed": false,
+    "capacity": 536870912,
+    "dsc": 1,
+    "failed": true,
+    "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+    "version": 1
+  },
+  "store_dir": "/mnt/cxl/map-sync",
+  "actions": {
+    "seed": {
+      "passed": true,
+      "ack": 41,
+      "actual_native_map_sync_verified": true,
+      "health": {
+        "armed": true,
+        "capacity": 536870912,
+        "dsc": 1,
+        "failed": true,
+        "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+        "version": 1,
+        "shutdown_state": true,
+        "device_id": "7c7eef37-3d54-44f5-a6db-309faae96de5"
+      },
+      "counters": {
+        "open": 1,
+        "fence": 4172,
+        "read": 2960915,
+        "store-unit": 1372615,
+        "store": 1372615,
+        "nt-accept": 813108,
+        "protected-unit": 1806084,
+        "writeback": 124122
+      }
+    },
+    "update": {
+      "passed": true,
+      "ack": 42,
+      "actual_native_map_sync_verified": true,
+      "health": {
+        "armed": true,
+        "capacity": 536870912,
+        "dsc": 1,
+        "failed": true,
+        "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+        "version": 1,
+        "shutdown_state": true,
+        "device_id": "7c7eef37-3d54-44f5-a6db-309faae96de5"
+      },
+      "counters": {
+        "open": 1,
+        "fence": 4212,
+        "read": 5032947,
+        "store-unit": 1390140,
+        "store": 1390140,
+        "nt-accept": 826420,
+        "protected-unit": 2017204,
+        "writeback": 148848,
+        "gpf": 1,
+        "powercut": 1,
+        "restart": 1
+      }
+    },
+    "gc": {
+      "passed": true,
+      "ack": 42,
+      "actual_native_map_sync_verified": true,
+      "health": {
+        "armed": true,
+        "capacity": 536870912,
+        "dsc": 1,
+        "failed": true,
+        "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+        "version": 1,
+        "shutdown_state": true,
+        "device_id": "7c7eef37-3d54-44f5-a6db-309faae96de5"
+      },
+      "counters": {
+        "open": 1,
+        "fence": 4283,
+        "read": 10329663,
+        "store-unit": 1938420,
+        "store": 1938420,
+        "nt-accept": 1365044,
+        "protected-unit": 2950172,
+        "writeback": 198141,
+        "gpf": 2,
+        "powercut": 2,
+        "restart": 2
+      },
+      "reclaimed_chunks": 3
+    },
+    "read": {
+      "passed": true,
+      "ack": 42,
+      "actual_native_map_sync_verified": true,
+      "health": {
+        "armed": false,
+        "capacity": 536870912,
+        "dsc": 1,
+        "failed": true,
+        "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+        "version": 1,
+        "shutdown_state": false,
+        "device_id": "7c7eef37-3d54-44f5-a6db-309faae96de5"
+      },
+      "counters": {
+        "open": 1,
+        "fence": 4315,
+        "read": 11307403,
+        "store-unit": 1949960,
+        "store": 1949960,
+        "nt-accept": 1373748,
+        "protected-unit": 3483644,
+        "writeback": 263737,
+        "gpf": 4,
+        "powercut": 3,
+        "restart": 3
+      }
+    }
+  },
+  "old_application_reopened": false,
+  "health_bootstrapped_or_reset": false,
+  "initial_provisioning_crash_durability_qualified": false,
+  "whole_snapshot_sha256": {
+    "durable": "818f370d434e00335faa0fb5d4e16c05653bd8c20c00c03ef3ce2f05e8b4f184",
+    "durable.lsa": "2e486f02a563a574ac700214e8953ca207936d2fc844e482ecfc988770e2f6bb",
+    "durable.health.json": "8af2b2a93c72255d10037a7806974b38b6a3d0837b2d0fcc74e2a96e56f199d7"
+  },
+  "old_app_before": {
+    "pfn_dataoff": 2097152,
+    "files": {
+      "log": {
+        "sha256": "7cdadb0ecef0c3f981d2427bf217860c0b6d3a13bcf02bbac222845151f31d7c",
+        "bytes": 33554432
+      },
+      "log.module": {
+        "sha256": "288c5d31ed710a7088f5955d424ce0d0487e89b011b2c5bdd109b77f9ce9fd8e",
+        "bytes": 412
+      }
+    }
+  },
+  "service_command": [
+    "/usr/bin/python3",
+    "-m",
+    "sim.server",
+    "--profile",
+    "cxl",
+    "--image",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/durable",
+    "--capacity",
+    "536870912",
+    "--control",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/control.sock",
+    "--trace",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/events.jsonl",
+    "--port",
+    "0"
+  ],
+  "old_app_after": {
+    "pfn_dataoff": 2097152,
+    "files": {
+      "log": {
+        "sha256": "7cdadb0ecef0c3f981d2427bf217860c0b6d3a13bcf02bbac222845151f31d7c",
+        "bytes": 33554432
+      },
+      "log.module": {
+        "sha256": "288c5d31ed710a7088f5955d424ce0d0487e89b011b2c5bdd109b77f9ce9fd8e",
+        "bytes": 412
+      }
+    }
+  },
+  "old_app_unchanged": true,
+  "final_health": {
+    "armed": false,
+    "capacity": 536870912,
+    "dsc": 1,
+    "failed": true,
+    "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+    "version": 1,
+    "shutdown_state": false,
+    "device_id": "7c7eef37-3d54-44f5-a6db-309faae96de5"
+  },
+  "passed": true
+}

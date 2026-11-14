@@ -1,0 +1,23 @@
+{
+  "scope": "read-only PFN diagnostics; no service or guest restarted",
+  "images": {
+    "failed_media": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/c-56fdf0ht/durable",
+      "pfn_signature_offset": -1,
+      "dpa4096_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "dpa4096_ascii": "b'\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00'"
+    },
+    "stock_reference": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/run-kg892ofj/pmem",
+      "pfn_signature_offset": 4096,
+      "dpa4096_hex": "4e5644494d4d5f50464e5f494e464f006fbcd00f4d4a49c4889314f968a6c19daef61afd3e7c4706a9d2edd6716add3500000000010004000000200000000000",
+      "dpa4096_ascii": "b'NVDIMM_PFN_INFO\\x00'"
+    },
+    "host_visible_backing": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/c-56fdf0ht/fs/pmem",
+      "pfn_signature_offset": -1,
+      "dpa4096_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "dpa4096_ascii": "b'\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00'"
+    }
+  }
+}

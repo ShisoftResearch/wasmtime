@@ -1,0 +1,500 @@
+{
+  "scope": "corrected actual native MAP_SHARED_VALIDATE|MAP_SYNC Create/Open/GC + self-smaps sf/sh; new app on preserved DSC1 whole-image copy",
+  "source_head": "0b95aeabba3ec3305e6832e003fb6caedd74b0bb",
+  "source_caveat": "packaged actual ELF hash is execution identity; source snapshot at packaging supplied",
+  "features": [
+    "transaction-address-offset",
+    "transaction-gc-retained",
+    "transaction-storage-cxl",
+    "transaction-storage-optane"
+  ],
+  "snapshot": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/g/c-tizrdk2v",
+  "store_dir": "/mnt/cxl/map-sync",
+  "health_bootstrap_or_reset": false,
+  "excluded": [
+    "old application recovery/rebaseline",
+    "initial provisioning crash schedules",
+    "physical Optane/CXL hardware guarantees",
+    "object-table native guest profile"
+  ],
+  "unstripped_fixture_sha256": "23c2a9c86aca017abd324713066bc21d2604516f732bbc84024bfedbea23758a",
+  "artifacts": {
+    "fixture": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/fixture",
+      "sha256": "58be160086dc067a77ebc9ed28f9832c2711b4a893917d5708b0796f40f0a411",
+      "bytes": 116575208
+    },
+    "initrd.gz": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/initrd.gz",
+      "sha256": "06dd024b5bffbbb9c6b10c6db995f4b3be3e483f2e5435890cf3b9550f91a711",
+      "bytes": 52045053
+    },
+    "vmlinuz": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/vmlinuz",
+      "sha256": "0d449df05d7862a78de4923fc08e9f8502492bdde93cd4e5e8d19937076c271a",
+      "bytes": 17347072
+    },
+    "qemu": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/qemu",
+      "sha256": "db8dfe172c8998cd1c5c1ae3f68fc1714bddb1d7dd1a26bfc60ecf6779bc61d3",
+      "bytes": 85883368
+    }
+  },
+  "run": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc",
+  "report": {
+    "scope": "fresh native CxlPmem application on whole closed P5 snapshot; actual self-smaps VM_SYNC proof",
+    "source": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/g/c-tizrdk2v",
+    "source_health": {
+      "armed": false,
+      "capacity": 536870912,
+      "dsc": 1,
+      "failed": true,
+      "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+      "version": 1
+    },
+    "store_dir": "/mnt/cxl/map-sync",
+    "actions": {
+      "seed": {
+        "passed": true,
+        "ack": 41,
+        "actual_native_map_sync_verified": true,
+        "health": {
+          "armed": true,
+          "capacity": 536870912,
+          "dsc": 1,
+          "failed": true,
+          "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+          "version": 1,
+          "shutdown_state": true,
+          "device_id": "7c7eef37-3d54-44f5-a6db-309faae96de5"
+        },
+        "counters": {
+          "open": 1,
+          "fence": 4172,
+          "read": 2960915,
+          "store-unit": 1372615,
+          "store": 1372615,
+          "nt-accept": 813108,
+          "protected-unit": 1806084,
+          "writeback": 124122
+        }
+      },
+      "update": {
+        "passed": true,
+        "ack": 42,
+        "actual_native_map_sync_verified": true,
+        "health": {
+          "armed": true,
+          "capacity": 536870912,
+          "dsc": 1,
+          "failed": true,
+          "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+          "version": 1,
+          "shutdown_state": true,
+          "device_id": "7c7eef37-3d54-44f5-a6db-309faae96de5"
+        },
+        "counters": {
+          "open": 1,
+          "fence": 4212,
+          "read": 5032947,
+          "store-unit": 1390140,
+          "store": 1390140,
+          "nt-accept": 826420,
+          "protected-unit": 2017204,
+          "writeback": 148848,
+          "gpf": 1,
+          "powercut": 1,
+          "restart": 1
+        }
+      },
+      "gc": {
+        "passed": true,
+        "ack": 42,
+        "actual_native_map_sync_verified": true,
+        "health": {
+          "armed": true,
+          "capacity": 536870912,
+          "dsc": 1,
+          "failed": true,
+          "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+          "version": 1,
+          "shutdown_state": true,
+          "device_id": "7c7eef37-3d54-44f5-a6db-309faae96de5"
+        },
+        "counters": {
+          "open": 1,
+          "fence": 4283,
+          "read": 10329663,
+          "store-unit": 1938420,
+          "store": 1938420,
+          "nt-accept": 1365044,
+          "protected-unit": 2950172,
+          "writeback": 198141,
+          "gpf": 2,
+          "powercut": 2,
+          "restart": 2
+        },
+        "reclaimed_chunks": 3
+      },
+      "read": {
+        "passed": true,
+        "ack": 42,
+        "actual_native_map_sync_verified": true,
+        "health": {
+          "armed": false,
+          "capacity": 536870912,
+          "dsc": 1,
+          "failed": true,
+          "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+          "version": 1,
+          "shutdown_state": false,
+          "device_id": "7c7eef37-3d54-44f5-a6db-309faae96de5"
+        },
+        "counters": {
+          "open": 1,
+          "fence": 4315,
+          "read": 11307403,
+          "store-unit": 1949960,
+          "store": 1949960,
+          "nt-accept": 1373748,
+          "protected-unit": 3483644,
+          "writeback": 263737,
+          "gpf": 4,
+          "powercut": 3,
+          "restart": 3
+        }
+      }
+    },
+    "old_application_reopened": false,
+    "health_bootstrapped_or_reset": false,
+    "initial_provisioning_crash_durability_qualified": false,
+    "whole_snapshot_sha256": {
+      "durable": "818f370d434e00335faa0fb5d4e16c05653bd8c20c00c03ef3ce2f05e8b4f184",
+      "durable.lsa": "2e486f02a563a574ac700214e8953ca207936d2fc844e482ecfc988770e2f6bb",
+      "durable.health.json": "8af2b2a93c72255d10037a7806974b38b6a3d0837b2d0fcc74e2a96e56f199d7"
+    },
+    "old_app_before": {
+      "pfn_dataoff": 2097152,
+      "files": {
+        "log": {
+          "sha256": "7cdadb0ecef0c3f981d2427bf217860c0b6d3a13bcf02bbac222845151f31d7c",
+          "bytes": 33554432
+        },
+        "log.module": {
+          "sha256": "288c5d31ed710a7088f5955d424ce0d0487e89b011b2c5bdd109b77f9ce9fd8e",
+          "bytes": 412
+        }
+      }
+    },
+    "service_command": [
+      "/usr/bin/python3",
+      "-m",
+      "sim.server",
+      "--profile",
+      "cxl",
+      "--image",
+      "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/durable",
+      "--capacity",
+      "536870912",
+      "--control",
+      "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/control.sock",
+      "--trace",
+      "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/events.jsonl",
+      "--port",
+      "0"
+    ],
+    "old_app_after": {
+      "pfn_dataoff": 2097152,
+      "files": {
+        "log": {
+          "sha256": "7cdadb0ecef0c3f981d2427bf217860c0b6d3a13bcf02bbac222845151f31d7c",
+          "bytes": 33554432
+        },
+        "log.module": {
+          "sha256": "288c5d31ed710a7088f5955d424ce0d0487e89b011b2c5bdd109b77f9ce9fd8e",
+          "bytes": 412
+        }
+      }
+    },
+    "old_app_unchanged": true,
+    "final_health": {
+      "armed": false,
+      "capacity": 536870912,
+      "dsc": 1,
+      "failed": true,
+      "image_uuid": "7c7eef37-3d54-44f5-a6db-309faae96de5",
+      "version": 1,
+      "shutdown_state": false,
+      "device_id": "7c7eef37-3d54-44f5-a6db-309faae96de5"
+    },
+    "passed": true
+  },
+  "passed": true,
+  "finished_at": "2026-11-14T06:03:17.465859+00:00",
+  "source_whole_snapshot_unchanged": true,
+  "actual_native_vmas": {
+    "seed": [
+      "NATIVE_LOG_VMA path=/mnt/cxl/map-sync/log mapping=7330f6000000-7330f8000000 rw-s 00000000 103:00 20                        /mnt/cxl/map-sync/log flags=VmFlags: rd wr sh mr mw me ms sf sd hg "
+    ],
+    "update": [
+      "NATIVE_LOG_VMA path=/mnt/cxl/map-sync/log mapping=783d39c00000-783d3bc00000 rw-s 00000000 103:00 20                        /mnt/cxl/map-sync/log flags=VmFlags: rd wr sh mr mw me ms sf sd hg "
+    ],
+    "gc": [
+      "NATIVE_LOG_VMA path=/mnt/cxl/map-sync/log mapping=7e1ade000000-7e1ae0000000 rw-s 00000000 103:00 20                        /mnt/cxl/map-sync/log flags=VmFlags: rd wr sh mr mw me ms sf sd hg "
+    ],
+    "read": [
+      "NATIVE_LOG_VMA path=/mnt/cxl/map-sync/log mapping=7e6c5cc00000-7e6c5ec00000 rw-s 00000000 103:00 20                        /mnt/cxl/map-sync/log flags=VmFlags: rd wr sh mr mw me ms sf sd hg "
+    ]
+  },
+  "launches": {
+    "seed": {
+      "metadata": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/seed/launch.json",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/qemu",
+        "-machine",
+        "q35,cxl=on",
+        "-accel",
+        "tcg,thread=single",
+        "-cpu",
+        "max,hypervisor=off",
+        "-m",
+        "1G",
+        "-smp",
+        "1",
+        "-display",
+        "none",
+        "-chardev",
+        "socket,id=console,path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/seed/console.sock,server=on,wait=off,logfile=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/seed/serial.log",
+        "-serial",
+        "chardev:console",
+        "-monitor",
+        "none",
+        "-no-reboot",
+        "-kernel",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/vmlinuz",
+        "-initrd",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/initrd.gz",
+        "-append",
+        "console=ttyS0 rdinit=/init panic=-1 cxl.mode=fenced cxl.hold=1 cxl.fixture=seed cxl.fixture_hold=1",
+        "-object",
+        "memory-backend-file,id=pmem,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/pmem,size=512M,share=on",
+        "-object",
+        "memory-backend-file,id=lsa,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/lsa,size=2M,share=on",
+        "-device",
+        "pxb-cxl,bus_nr=12,bus=pcie.0,id=cxl.1",
+        "-device",
+        "cxl-rp,port=0,bus=cxl.1,id=root_port13,chassis=0,slot=2",
+        "-device",
+        "cxl-type3,bus=root_port13,persistent-memdev=pmem,lsa=lsa,id=cxl-pmem0,sn=1",
+        "-M",
+        "cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=1G",
+        "-qmp",
+        "unix:/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/seed/qmp.sock,server=on,wait=off",
+        "-L",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/qemu-cxl-type2-d986b2f591c00cbf4e676863ba8199523ceda3f0/pc-bios",
+        "-append",
+        "console=ttyS0 rdinit=/init panic=-1 cxl.mode=fenced cxl.fixture=seed cxl.backend=cxl cxl.store_dir=/mnt/cxl/map-sync cxl.hold=1 cxl.fixture_hold=1"
+      ],
+      "qemu_sha256": "db8dfe172c8998cd1c5c1ae3f68fc1714bddb1d7dd1a26bfc60ecf6779bc61d3",
+      "artifact_hashes": {
+        "kernel": "0d449df05d7862a78de4923fc08e9f8502492bdde93cd4e5e8d19937076c271a",
+        "initrd": "06dd024b5bffbbb9c6b10c6db995f4b3be3e483f2e5435890cf3b9550f91a711"
+      }
+    },
+    "update": {
+      "metadata": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/update/launch.json",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/qemu",
+        "-machine",
+        "q35,cxl=on",
+        "-accel",
+        "tcg,thread=single",
+        "-cpu",
+        "max,hypervisor=off",
+        "-m",
+        "1G",
+        "-smp",
+        "1",
+        "-display",
+        "none",
+        "-chardev",
+        "socket,id=console,path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/update/console.sock,server=on,wait=off,logfile=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/update/serial.log",
+        "-serial",
+        "chardev:console",
+        "-monitor",
+        "none",
+        "-no-reboot",
+        "-kernel",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/vmlinuz",
+        "-initrd",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/initrd.gz",
+        "-append",
+        "console=ttyS0 rdinit=/init panic=-1 cxl.mode=fenced cxl.hold=1 cxl.fixture=update cxl.fixture_hold=1",
+        "-object",
+        "memory-backend-file,id=pmem,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/pmem,size=512M,share=on",
+        "-object",
+        "memory-backend-file,id=lsa,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/lsa,size=2M,share=on",
+        "-device",
+        "pxb-cxl,bus_nr=12,bus=pcie.0,id=cxl.1",
+        "-device",
+        "cxl-rp,port=0,bus=cxl.1,id=root_port13,chassis=0,slot=2",
+        "-device",
+        "cxl-type3,bus=root_port13,persistent-memdev=pmem,lsa=lsa,id=cxl-pmem0,sn=1",
+        "-M",
+        "cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=1G",
+        "-qmp",
+        "unix:/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/update/qmp.sock,server=on,wait=off",
+        "-L",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/qemu-cxl-type2-d986b2f591c00cbf4e676863ba8199523ceda3f0/pc-bios",
+        "-append",
+        "console=ttyS0 rdinit=/init panic=-1 cxl.mode=fenced cxl.fixture=update cxl.backend=cxl cxl.store_dir=/mnt/cxl/map-sync cxl.hold=1 cxl.fixture_hold=1"
+      ],
+      "qemu_sha256": "db8dfe172c8998cd1c5c1ae3f68fc1714bddb1d7dd1a26bfc60ecf6779bc61d3",
+      "artifact_hashes": {
+        "kernel": "0d449df05d7862a78de4923fc08e9f8502492bdde93cd4e5e8d19937076c271a",
+        "initrd": "06dd024b5bffbbb9c6b10c6db995f4b3be3e483f2e5435890cf3b9550f91a711"
+      }
+    },
+    "gc": {
+      "metadata": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/gc/launch.json",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/qemu",
+        "-machine",
+        "q35,cxl=on",
+        "-accel",
+        "tcg,thread=single",
+        "-cpu",
+        "max,hypervisor=off",
+        "-m",
+        "1G",
+        "-smp",
+        "1",
+        "-display",
+        "none",
+        "-chardev",
+        "socket,id=console,path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/gc/console.sock,server=on,wait=off,logfile=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/gc/serial.log",
+        "-serial",
+        "chardev:console",
+        "-monitor",
+        "none",
+        "-no-reboot",
+        "-kernel",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/vmlinuz",
+        "-initrd",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/initrd.gz",
+        "-append",
+        "console=ttyS0 rdinit=/init panic=-1 cxl.mode=fenced cxl.hold=1 cxl.fixture=gc cxl.fixture_hold=1",
+        "-object",
+        "memory-backend-file,id=pmem,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/pmem,size=512M,share=on",
+        "-object",
+        "memory-backend-file,id=lsa,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/lsa,size=2M,share=on",
+        "-device",
+        "pxb-cxl,bus_nr=12,bus=pcie.0,id=cxl.1",
+        "-device",
+        "cxl-rp,port=0,bus=cxl.1,id=root_port13,chassis=0,slot=2",
+        "-device",
+        "cxl-type3,bus=root_port13,persistent-memdev=pmem,lsa=lsa,id=cxl-pmem0,sn=1",
+        "-M",
+        "cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=1G",
+        "-qmp",
+        "unix:/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/gc/qmp.sock,server=on,wait=off",
+        "-L",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/qemu-cxl-type2-d986b2f591c00cbf4e676863ba8199523ceda3f0/pc-bios",
+        "-append",
+        "console=ttyS0 rdinit=/init panic=-1 cxl.mode=fenced cxl.fixture=gc cxl.backend=cxl cxl.store_dir=/mnt/cxl/map-sync cxl.hold=1 cxl.fixture_hold=1"
+      ],
+      "qemu_sha256": "db8dfe172c8998cd1c5c1ae3f68fc1714bddb1d7dd1a26bfc60ecf6779bc61d3",
+      "artifact_hashes": {
+        "kernel": "0d449df05d7862a78de4923fc08e9f8502492bdde93cd4e5e8d19937076c271a",
+        "initrd": "06dd024b5bffbbb9c6b10c6db995f4b3be3e483f2e5435890cf3b9550f91a711"
+      }
+    },
+    "read": {
+      "metadata": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/read/launch.json",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/qemu",
+        "-machine",
+        "q35,cxl=on",
+        "-accel",
+        "tcg,thread=single",
+        "-cpu",
+        "max,hypervisor=off",
+        "-m",
+        "1G",
+        "-smp",
+        "1",
+        "-display",
+        "none",
+        "-chardev",
+        "socket,id=console,path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/read/console.sock,server=on,wait=off,logfile=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/read/serial.log",
+        "-serial",
+        "chardev:console",
+        "-monitor",
+        "none",
+        "-no-reboot",
+        "-kernel",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/vmlinuz",
+        "-initrd",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p6/initrd.gz",
+        "-append",
+        "console=ttyS0 rdinit=/init panic=-1 cxl.mode=recover cxl.fixture=read",
+        "-object",
+        "memory-backend-file,id=pmem,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/pmem,size=512M,share=on",
+        "-object",
+        "memory-backend-file,id=lsa,mem-path=/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/lsa,size=2M,share=on",
+        "-device",
+        "pxb-cxl,bus_nr=12,bus=pcie.0,id=cxl.1",
+        "-device",
+        "cxl-rp,port=0,bus=cxl.1,id=root_port13,chassis=0,slot=2",
+        "-device",
+        "cxl-type3,bus=root_port13,persistent-memdev=pmem,lsa=lsa,id=cxl-pmem0,sn=1",
+        "-M",
+        "cxl-fmw.0.targets.0=cxl.1,cxl-fmw.0.size=1G",
+        "-qmp",
+        "unix:/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/read/qmp.sock,server=on,wait=off",
+        "-L",
+        "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/qemu-cxl-type2-d986b2f591c00cbf4e676863ba8199523ceda3f0/pc-bios",
+        "-append",
+        "console=ttyS0 rdinit=/init panic=-1 cxl.mode=recover cxl.fixture=read cxl.backend=cxl cxl.store_dir=/mnt/cxl/map-sync"
+      ],
+      "qemu_sha256": "db8dfe172c8998cd1c5c1ae3f68fc1714bddb1d7dd1a26bfc60ecf6779bc61d3",
+      "artifact_hashes": {
+        "kernel": "0d449df05d7862a78de4923fc08e9f8502492bdde93cd4e5e8d19937076c271a",
+        "initrd": "06dd024b5bffbbb9c6b10c6db995f4b3be3e483f2e5435890cf3b9550f91a711"
+      }
+    }
+  },
+  "evidence_sha256": {
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/seed/serial.log": "be524149ce018722ff411dd38740e2e9fd7a9af6282bd6854e168c4baf7ea6d9",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/seed/launch.json": "48ceeb55d5286a2f759a82709724507f50fb334efce4fb53605e3aad1fb3ab62",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/update/serial.log": "ce0f934873a5534f7a30eb95655eec3f533a3851c63e9021977604a256051d8b",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/update/launch.json": "06d6fe9b2e96aa9e3f5ba9b1a8c5be8c26d6a1c577c8f1cd74cc5b10a548cbf5",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/gc/serial.log": "8870af148a43ecee263454dd830d287d286681e42792814437d6318dba7bc15a",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/gc/launch.json": "61c3901b3e9a85bbeef4bc14a67200dc53ded210867b900e3cbd6aab445900ec",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/read/serial.log": "d228c07e682826589f5b83e8ae826901ad744f0af8714dab6fbf06aea04dea4a",
+    "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/read/launch.json": "c545a95234a4aaf221c9fd4408872080d0c1819e81ce20a9a19df0e233fa7825"
+  },
+  "qualified_scope": [
+    "actual public native CxlPmem Create/Open/GC mapped log has observed VM_SYNC/shared writable VMAs",
+    "new distinct store seed41 then cold native Open/update42 then cold native GC/nonzero retirement then cold Open/read42",
+    "full closed device image/LSA/UUID/DSC1 copy preserved; no reset or bootstrap",
+    "old P5 application log and module-manifest content hashes unchanged; original source whole-image/LSA/health unchanged"
+  ],
+  "not_qualified": [
+    "old counter0 application recovery at counter1",
+    "all intermediate page-fault or GC fault points",
+    "physical hardware power-loss guarantees",
+    "Optane hardware",
+    "object-table native guest profile"
+  ],
+  "old_application_files_sha256": {
+    "log": {
+      "sha256": "7cdadb0ecef0c3f981d2427bf217860c0b6d3a13bcf02bbac222845151f31d7c",
+      "bytes": 33554432
+    },
+    "log.module": {
+      "sha256": "288c5d31ed710a7088f5955d424ce0d0487e89b011b2c5bdd109b77f9ce9fd8e",
+      "bytes": 412
+    }
+  }
+}

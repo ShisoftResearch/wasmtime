@@ -1,0 +1,459 @@
+{
+  "profile": "public CxlPmem native CLWB/SFENCE, strict DSC+namespace/device manifest; offset/retained",
+  "features": [
+    "transaction-address-offset",
+    "transaction-gc-retained",
+    "transaction-storage-cxl",
+    "transaction-storage-optane"
+  ],
+  "native_log_blocks": 64,
+  "model_gate": "CxlDomain23/23 plus CxlMasks7/7; NT implementation qualification required before launch",
+  "provisioning": "fresh filesystem and native application Create under SAME strict CXL service health authority; initial provisioning crash schedules excluded",
+  "excluded": [
+    "Optane hardware qualification",
+    "object-table profile",
+    "GC cuts",
+    "physical hardware power-loss proof"
+  ],
+  "source_head": "ab358f0de3f9c5a77a0937add350ab32ba90da5d",
+  "source_binary_caveat": "source snapshot at packaging, executed ELF hashes are authoritative; no exact compiler-input reproducibility claim",
+  "source_files_sha256": {
+    "crates/wasmtime/src/runtime/transaction/cxl_failure_tests.rs": "f285ac544a68b95b085cd15fc058198e654af0141795524e6c94300d0c2c175b"
+  },
+  "unstripped_fixture_sha256": "b1ad403fdff97e9ad639ffe1ceb01abce9bef34a32ce212350ab224cb69edf7a",
+  "guest_payload_reused_from": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p3",
+  "artifacts": {
+    "fixture": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p4/fixture",
+      "sha256": "a44bd92887e7b6e28542d1e9a06a4ee7d073c6c27745fccf03a2909140a4bbec",
+      "bytes": 116547960
+    },
+    "initrd.gz": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p4/initrd.gz",
+      "sha256": "e41481f2a2a82e0780072c5771c57dd0a68d743463fcc657b9f212762a873a9d",
+      "bytes": 52033126
+    },
+    "vmlinuz": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p4/vmlinuz",
+      "sha256": "0d449df05d7862a78de4923fc08e9f8502492bdde93cd4e5e8d19937076c271a",
+      "bytes": 17347072
+    },
+    "qemu": {
+      "path": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/p4/qemu",
+      "sha256": "081d82f57876e2216ed3ede4718b4e701d3cc8383f2a9806f733a311294ef1c5",
+      "bytes": 85876128
+    }
+  },
+  "run": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/c-ggqf09b2",
+  "report": {
+    "scope": "actual Wasmtime public native PMEM backend on strict simulator",
+    "backend": "cxl",
+    "initial_provisioning_durability_qualified": false,
+    "health_contract": "strict DSC and namespace/device identity bound by native manifest; protected CXL buffer/media profile",
+    "baseline": "fresh strict CXL filesystem under same health authority",
+    "application_seed_stock_imported": false,
+    "recovery_mount": "rw,dax=always; journal/log repair permitted",
+    "actions": {
+      "seed": {
+        "ack": 41,
+        "cold_recovered": 41,
+        "passed": true,
+        "backend": "cxl",
+        "backend_cleanup_verified": true,
+        "health_before_cut": {
+          "version": 1,
+          "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+          "capacity": 536870912,
+          "dsc": 0,
+          "armed": true,
+          "failed": false,
+          "shutdown_state": true,
+          "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+        },
+        "health_after_recovery": {
+          "version": 1,
+          "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+          "capacity": 536870912,
+          "dsc": 0,
+          "armed": false,
+          "failed": false,
+          "shutdown_state": false,
+          "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+        },
+        "before_cut_counters": {
+          "open": 1,
+          "fence": 4215,
+          "read": 3842581,
+          "store-unit": 5641160,
+          "store": 5641160,
+          "nt-accept": 5081652,
+          "protected-unit": 6075148,
+          "writeback": 124187,
+          "gpf": 2,
+          "powercut": 1,
+          "restart": 1
+        },
+        "after_recovery_counters": {
+          "open": 1,
+          "fence": 4249,
+          "read": 5646430,
+          "store-unit": 6704074,
+          "store": 6704074,
+          "nt-accept": 6140468,
+          "protected-unit": 7396556,
+          "writeback": 157011,
+          "gpf": 4,
+          "powercut": 2,
+          "restart": 2
+        },
+        "durable_sha256_after_cut": "7b7e5f4acd5a3748c826c7f84b401c52ae6cca59c601b25d0a0704759d806906",
+        "normal_exit_cache_discard": {
+          "classification": "validation reboot after completed normal GPF; not another ACK-boundary cut",
+          "boundaries": {
+            "powercut": {
+              "size": 536870912,
+              "epoch": 3,
+              "alive": false,
+              "poisoned": false,
+              "seed": 0,
+              "events": 32752873,
+              "counters": {
+                "open": 1,
+                "fence": 4249,
+                "read": 5646430,
+                "store-unit": 6704074,
+                "store": 6704074,
+                "nt-accept": 6140468,
+                "protected-unit": 7396556,
+                "writeback": 157011,
+                "gpf": 5,
+                "powercut": 3,
+                "restart": 2
+              },
+              "pending": {},
+              "profile": "cxl",
+              "health": {
+                "version": 1,
+                "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+                "capacity": 536870912,
+                "dsc": 0,
+                "armed": false,
+                "failed": false,
+                "shutdown_state": false,
+                "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+              }
+            },
+            "restart": {
+              "size": 536870912,
+              "epoch": 3,
+              "alive": true,
+              "poisoned": false,
+              "seed": 0,
+              "events": 32752874,
+              "counters": {
+                "open": 1,
+                "fence": 4249,
+                "read": 5646430,
+                "store-unit": 6704074,
+                "store": 6704074,
+                "nt-accept": 6140468,
+                "protected-unit": 7396556,
+                "writeback": 157011,
+                "gpf": 5,
+                "powercut": 3,
+                "restart": 3
+              },
+              "pending": {},
+              "profile": "cxl",
+              "health": {
+                "version": 1,
+                "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+                "capacity": 536870912,
+                "dsc": 0,
+                "armed": false,
+                "failed": false,
+                "shutdown_state": false,
+                "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+              }
+            }
+          }
+        }
+      },
+      "update": {
+        "ack": 42,
+        "cold_recovered": 42,
+        "passed": true,
+        "backend": "cxl",
+        "backend_cleanup_verified": true,
+        "health_before_cut": {
+          "version": 1,
+          "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+          "capacity": 536870912,
+          "dsc": 0,
+          "armed": true,
+          "failed": false,
+          "shutdown_state": true,
+          "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+        },
+        "health_after_recovery": {
+          "version": 1,
+          "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+          "capacity": 536870912,
+          "dsc": 0,
+          "armed": false,
+          "failed": false,
+          "shutdown_state": false,
+          "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+        },
+        "before_cut_counters": {
+          "open": 1,
+          "fence": 4287,
+          "read": 7607870,
+          "store-unit": 7760447,
+          "store": 7760447,
+          "nt-accept": 7192628,
+          "protected-unit": 8646524,
+          "writeback": 181737,
+          "gpf": 5,
+          "powercut": 3,
+          "restart": 3
+        },
+        "after_recovery_counters": {
+          "open": 1,
+          "fence": 4317,
+          "read": 9301727,
+          "store-unit": 7773250,
+          "store": 7773250,
+          "nt-accept": 7201332,
+          "protected-unit": 9179948,
+          "writeback": 247327,
+          "gpf": 7,
+          "powercut": 4,
+          "restart": 4
+        },
+        "durable_sha256_after_cut": "626d6ba6047302d1c7f387a7ca4acf016bd2bc6a47152f1bf7faeb58d32f3110",
+        "normal_exit_cache_discard": {
+          "classification": "validation reboot after completed normal GPF; not another ACK-boundary cut",
+          "boundaries": {
+            "powercut": {
+              "size": 536870912,
+              "epoch": 5,
+              "alive": false,
+              "poisoned": false,
+              "seed": 0,
+              "events": 41481169,
+              "counters": {
+                "open": 1,
+                "fence": 4317,
+                "read": 9301727,
+                "store-unit": 7773250,
+                "store": 7773250,
+                "nt-accept": 7201332,
+                "protected-unit": 9179948,
+                "writeback": 247327,
+                "gpf": 8,
+                "powercut": 5,
+                "restart": 4
+              },
+              "pending": {},
+              "profile": "cxl",
+              "health": {
+                "version": 1,
+                "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+                "capacity": 536870912,
+                "dsc": 0,
+                "armed": false,
+                "failed": false,
+                "shutdown_state": false,
+                "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+              }
+            },
+            "restart": {
+              "size": 536870912,
+              "epoch": 5,
+              "alive": true,
+              "poisoned": false,
+              "seed": 0,
+              "events": 41481170,
+              "counters": {
+                "open": 1,
+                "fence": 4317,
+                "read": 9301727,
+                "store-unit": 7773250,
+                "store": 7773250,
+                "nt-accept": 7201332,
+                "protected-unit": 9179948,
+                "writeback": 247327,
+                "gpf": 8,
+                "powercut": 5,
+                "restart": 5
+              },
+              "pending": {},
+              "profile": "cxl",
+              "health": {
+                "version": 1,
+                "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+                "capacity": 536870912,
+                "dsc": 0,
+                "armed": false,
+                "failed": false,
+                "shutdown_state": false,
+                "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+              }
+            }
+          }
+        }
+      }
+    },
+    "service_command": [
+      "/usr/bin/python3",
+      "-m",
+      "sim.server",
+      "--image",
+      "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/c-ggqf09b2/durable",
+      "--capacity",
+      "536870912",
+      "--control",
+      "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/c-ggqf09b2/control.sock",
+      "--trace",
+      "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/c-ggqf09b2/events.jsonl",
+      "--port",
+      "0",
+      "--profile",
+      "cxl",
+      "--initialize-cxl-health"
+    ],
+    "initial_health": {
+      "version": 1,
+      "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+      "capacity": 536870912,
+      "dsc": 0,
+      "armed": false,
+      "failed": false,
+      "shutdown_state": false,
+      "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+    },
+    "filesystem_prepare": {
+      "run": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/c-ggqf09b2/fs",
+      "health": {
+        "version": 1,
+        "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+        "capacity": 536870912,
+        "dsc": 0,
+        "armed": false,
+        "failed": false,
+        "shutdown_state": false,
+        "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+      },
+      "crash_durability_qualified": false,
+      "media_pfn_signature_dpa": 4096,
+      "media_pfn_signature_hex": "4e5644494d4d5f50464e5f494e464f00",
+      "normal_exit_cache_discard": {
+        "classification": "validation reboot after completed normal GPF; not an injected application fault",
+        "boundaries": {
+          "powercut": {
+            "size": 536870912,
+            "epoch": 1,
+            "alive": false,
+            "poisoned": false,
+            "seed": 0,
+            "events": 13790842,
+            "counters": {
+              "open": 1,
+              "fence": 41,
+              "read": 902146,
+              "store-unit": 3222017,
+              "store": 3222017,
+              "nt-accept": 3222016,
+              "protected-unit": 3222536,
+              "writeback": 65,
+              "gpf": 2,
+              "powercut": 1
+            },
+            "pending": {},
+            "profile": "cxl",
+            "health": {
+              "version": 1,
+              "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+              "capacity": 536870912,
+              "dsc": 0,
+              "armed": false,
+              "failed": false,
+              "shutdown_state": false,
+              "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+            }
+          },
+          "restart": {
+            "size": 536870912,
+            "epoch": 1,
+            "alive": true,
+            "poisoned": false,
+            "seed": 0,
+            "events": 13790843,
+            "counters": {
+              "open": 1,
+              "fence": 41,
+              "read": 902146,
+              "store-unit": 3222017,
+              "store": 3222017,
+              "nt-accept": 3222016,
+              "protected-unit": 3222536,
+              "writeback": 65,
+              "gpf": 2,
+              "powercut": 1,
+              "restart": 1
+            },
+            "pending": {},
+            "profile": "cxl",
+            "health": {
+              "version": 1,
+              "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+              "capacity": 536870912,
+              "dsc": 0,
+              "armed": false,
+              "failed": false,
+              "shutdown_state": false,
+              "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+            }
+          }
+        }
+      }
+    },
+    "failed_gpf": {
+      "passed": true,
+      "native_open_rejected": true,
+      "ack_absent": true,
+      "health_after_cut": {
+        "version": 1,
+        "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+        "capacity": 536870912,
+        "dsc": 1,
+        "armed": false,
+        "failed": true,
+        "shutdown_state": false,
+        "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+      },
+      "health_after_rejection": {
+        "version": 1,
+        "image_uuid": "62adf363-9fae-427a-a690-aacdf9bf09b9",
+        "capacity": 536870912,
+        "dsc": 1,
+        "armed": false,
+        "failed": true,
+        "shutdown_state": false,
+        "device_id": "62adf363-9fae-427a-a690-aacdf9bf09b9"
+      },
+      "serial": "/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/c-ggqf09b2/failed-recover/serial.log"
+    },
+    "passed": true
+  },
+  "passed": true,
+  "finished_at": "2026-11-14T05:30:29.755042+00:00",
+  "artifact_scope": "interim081dELF; tested program paths passed, not final MASKMOV guarded artifact; canonical final artifact qualification is p5",
+  "qualification_summary": {
+    "healthy_seed_cold": 41,
+    "healthy_update_cold": 42,
+    "sticky_failed_gpf_rejected": true,
+    "GC_qualified": false
+  }
+}

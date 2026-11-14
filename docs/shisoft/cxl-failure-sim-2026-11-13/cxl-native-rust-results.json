@@ -1,0 +1,127 @@
+{
+  "suites": [
+    {
+      "log": "/tmp/cxl-full-native-offset.log",
+      "passed": 2609,
+      "failed": 0,
+      "ignored": 21
+    },
+    {
+      "log": "/tmp/cxl-dsc-bound-offset.log",
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "log": "/tmp/cxl-disabled-components-final.log",
+      "passed": 13,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "log": "/tmp/cxl-full-native-objecttable.log",
+      "passed": 2369,
+      "failed": 0,
+      "ignored": 20
+    },
+    {
+      "log": "/tmp/cxl-final-focused-components.log",
+      "passed": 13,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "log": "/tmp/cxl-final-focused-storage.log",
+      "passed": 17,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "log": "/tmp/cxl-final-focused-manifest.log",
+      "passed": 3,
+      "failed": 0,
+      "ignored": 0
+    }
+  ],
+  "independent_feature_checks": [
+    {
+      "feature": "transaction-storage-cxl",
+      "log": "/tmp/cxl-check-cxl-only.log",
+      "passed": true
+    },
+    {
+      "feature": "transaction-storage-optane",
+      "log": "/tmp/cxl-check-optane-only.log",
+      "passed": true
+    }
+  ],
+  "notes": [
+    "Full offset suite preceded the u32 saturation hardening; subsequent focused identity tests cover it.",
+    "Full object-table suite includes the u32 hardening.",
+    "Final focused rebuild includes warning-only cfg cleanup.",
+    "Ignored tests require explicit hardware, external fixtures or benchmark execution."
+  ],
+  "collector_mvcc_compile_checks": [
+    {
+      "addressing": "offset",
+      "features": [
+        "transaction-storage-optane",
+        "transaction-storage-cxl",
+        "transaction-gc-retained",
+        "transaction-gc-parallel",
+        "transaction-gc-reference",
+        "transaction-mvcc",
+        "transaction-address-offset"
+      ],
+      "default_features": true,
+      "log": "/tmp/cxl-check-all-gc-mvcc-offset.log",
+      "passed": true
+    },
+    {
+      "addressing": "objecttable",
+      "features": [
+        "transaction-storage-optane",
+        "transaction-storage-cxl",
+        "transaction-gc-retained",
+        "transaction-gc-parallel",
+        "transaction-gc-reference",
+        "transaction-mvcc"
+      ],
+      "default_features": true,
+      "log": "/tmp/cxl-check-all-gc-mvcc-objecttable.log",
+      "passed": true
+    }
+  ],
+  "post_map_sync_suites": [
+    {
+      "log": "/tmp/cxl-map-sync-focused.log",
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "log": "/tmp/cxl-map-sync-full-offset.log",
+      "passed": 2614,
+      "failed": 0,
+      "ignored": 21
+    },
+    {
+      "log": "/tmp/cxl-map-sync-full-objecttable.log",
+      "passed": 2374,
+      "failed": 0,
+      "ignored": 20
+    }
+  ],
+  "post_map_sync_collector_mvcc_compile_checks": [
+    {
+      "addressing": "offset",
+      "log": "/tmp/cxl-map-sync-all-gc-mvcc-offset.log",
+      "passed": true
+    },
+    {
+      "addressing": "objecttable",
+      "log": "/tmp/cxl-map-sync-all-gc-mvcc-objecttable.log",
+      "passed": true
+    }
+  ]
+}

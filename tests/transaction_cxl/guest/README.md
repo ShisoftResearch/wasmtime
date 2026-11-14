@@ -224,7 +224,7 @@ python3 tests/transaction_cxl/guest/native_cycle.py \
   --kernel-image "$guest_checkpoint/vmlinuz"
 python3 tests/transaction_cxl/guest/fixture_cycle.py \
   --baseline /home/shisoft/.cache/wasmtime-cxl-failures/guest/fixture-bootstrap-bdbo3hgv/seed \
-  --application-baseline --through update \
+  --application-baseline --backend file --through update \
   --qemu "$guest_checkpoint/qemu-system-x86_64" \
   --qemu-arg=-L --qemu-arg="$qemu_firmware" \
   --initrd "$guest_checkpoint/initramfs.cpio.gz" \
@@ -248,4 +248,230 @@ python3 tests/transaction_cxl/setup.py run --mode fenced --fixture-action seed \
   --initrd "$guest_checkpoint/initramfs.cpio.gz" \
   --kernel-image "$guest_checkpoint/vmlinuz"
 # Substitute --baseline "$seed_storage/seed" in fixture_cycle.py above.
+```
+
+## Dedicated public native backend qualification
+
+The new ignored helper selects `TransactionStorageConfig::CxlPmem`,
+`OptanePmem`, or `FileBacked` through `Store::configure_transaction_components`.
+`CXL_GUEST_BACKEND=cxl|optane|file` selects the policy explicitly. With
+`transaction-storage-cxl` compiled, an absent backend variable defaults to CXL;
+otherwise it defaults to file for legacy host fixture use. Native policies never
+fall back to FileBacked on feature, DAX, topology, or cleanup-identity failure.
+The in-process mapped-crash tests retain their existing file-backed body.
+
+Guest `cxl.backend=cxl|optane|file` exports that variable before the fixture.
+`fixture_cycle.py --backend cxl --initialize-cxl-health` provisions a fresh
+filesystem and native-CXL seed under one unchanged health authority, then
+requires native backend verification in workload/recovery boots. Native mode
+rejects `--baseline`, FileBacked seeds, and application health imports. Use `--backend file` explicitly when reproducing
+older FileBacked-only frozen checkpoints above; those are historical FileBacked
+results, not native-backend qualification. `--output-root` can place fresh runs
+under `/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/`.
+
+After public configuration succeeds, the helper checks the actual shared
+storage backend and `TxDurableLog::cleanup_identity()`. CXL must be
+`Reopenable { backend: CxlPmem, ... }` (printed as `ReopenableCxlPmem`); Optane
+must carry the native DAX cleanup identity. The console prints
+`BACKEND_VERIFIED backend=cxl cleanup=ReopenableCxlPmem`, then
+`READY action=... backend=cxl`. These assertions precede the application ACK;
+the controller requires the CXL assertion in both seed and fresh recovery.
+The native CXL log path uses cache-line writeback/SFENCE, rather than treating
+CXL as an alias of the checked msync/fdatasync FileBacked log.
+
+Required feature profile for the first offset build is
+`transaction-address-offset,transaction-gc-retained,transaction-storage-cxl`
+(optionally also `transaction-storage-optane`, without using Optane hardware).
+A new native-backend manifest/storage format requires fresh CXL-native seed41,
+never reuse an older FileBacked or pre-native seed. Stock QEMU is permitted only
+for the no-application filesystem bootstrap. Native Create must run under the
+DSC-capable patched QEMU and CXL service; stock QEMU without real health commands
+cannot create a qualified native manifest. Provisioning power-loss schedules
+remain excluded. Use single-vCPU TCG/service execution for seed41 and update
+ACK42, discard CPU state, complete normal GPF/powercut/restart, and check fresh
+native Open/read41/read42. GC is optional
+and is not implied by a passing update/read result.
+
+The initial actual topology probe is retained in cache at
+`native-backend/t1/serial.log` and `native-backend/topology.json`. It boots the
+existing raw-word filesystem read-only and dumps real kernel paths without
+selecting a fake sysfs root. Linux 7.0 exposes:
+
+* PFN `pfn0.1` pointing to namespace0.0, bound to `nd_pmem`;
+* namespace0.0 `modalias=nd:t5`, `nstype=5`, `mode=memory`;
+* region0 `nstype=5`, `modalias=nd:t2`, `persistence_domain=memory_controller`;
+* NVDIMM bus provider `CXL`, mapping0 to nmem0;
+* nmem0 `cxl/provider=pmem0`, bound through the real `cxl_nvdimm` provider.
+
+The matching installed Linux UAPI declares ND_DEVICE_NAMESPACE_PMEM=5. This
+probe caught the initial synthetic-fixture assumption `nd:t4`/4; that runtime
+validator correction belongs to its owning worker and must be built before
+native CXL provisioning. No DAX or topology checks are bypassed in this guest.
+That initial old-QEMU probe did not expose a dirty_shutdown counter and logged a
+GPF setup warning, so it is topology evidence only and cannot qualify native
+CxlPmem. The current native contract requires real DSC, namespace UUID, and device
+serial identity in the application manifest. Missing/unknown or changed health
+must reject before native log repair. Neither a sysfs persistence-domain string
+alone nor a missing DSC interpreted as zero is accepted.
+
+The DSC-capable qualification controller starts `sim.server --profile cxl
+--initialize-cxl-health` on fresh blank media and creates the namespace and
+filesystem under that same live health authority. The health sidecar is
+initialized once, before any filesystem or public native Create operation. It never
+initializes or rebaselines health on application reopen or imports a native
+application snapshot with newly invented health. QEMU uses
+`CXL_PERSIST_PROFILE=cxl` and the strict single-vCPU TCP pipeline; GET_HEALTH,
+GET_SHUTDOWN_STATE, and SET_SHUTDOWN_STATE must expose real Linux DSC/device IDs.
+Native log capacity defaults to 64 blocks; `CXL_GUEST_LOG_BLOCKS` accepts an
+explicit nonzero override. File-backed helper default remains 256 blocks.
+
+`--failed-gpf-check` adds one live native update after healthy recovery. After
+its ACK, the controller stops/kills/reaps all guest execution, requests failed
+GPF with a zero-unit media prefix, restarts the service, and requires fresh
+public native Open to reject on sticky DSC1 without an ACK. A later normal
+shutdown must not clear that failure evidence. This is a rejection test, not
+permission to repair or continue after disaster. Each guest stage is bounded
+by `--timeout` (default 300 seconds). The model gate for this contract is the
+18/18 CxlDomain run `cxldomain-evidence-iizzco2a`; native results are reported
+separately from model and service unit tests.
+
+For the actual native v7-health qualification, use the freshly packaged native
+initramfs and DSC-capable QEMU, not an older frozen FileBacked fixture:
+
+```sh
+python3 tests/transaction_cxl/guest/fixture_cycle.py \
+  --backend cxl --initialize-cxl-health --through update --failed-gpf-check \
+  --output-root /home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend \
+  --initrd /path/inside/guest/cache/to/new-native-initrd.gz \
+  --kernel-image /path/inside/guest/cache/to/vmlinuz \
+  --qemu /path/to/DSC-capable-qemu-system-x86_64
+```
+
+Every native run starts with blank media and new health. Namespace labels,
+filesystem, application manifest and later Open see the same UUID-derived
+serial; no stock serial-1 labels are imported under a new serial. Initial
+filesystem/application provisioning crash durability remains excluded. A pass
+marker alone is not normal shutdown: the controller waits for QEMU exit using
+the configured timeout and confirms health `armed=false`, `dsc=0`, `failed=false`
+after filesystem prepare and healthy recovery. The earlier attempted import
+`native-backend/c-81b7ppbx` failed before the fixture because old labels did not
+activate `/dev/pmem0`; `native-backend/c-s9m0sh7b` reached filesystem baseline but
+its old 15-second shutdown wait expired. Both failed reports remain separate.
+
+The first strict-health fresh-filesystem run `native-backend/c-56fdf0ht` (p3)
+verified public `CxlPmem` and `ReopenableCxlPmem`, then ACKed seed41 in 92.1
+seconds. It did **not** qualify recovery: after successful normal GPF/cut the
+namespace reappeared as raw and ext4 mount failed before the Rust Open helper.
+Read-only diagnostics found the PFN superblock signature at DPA4096 in the
+store trace, 512 eight-byte PFN stores, followed by a fence with watermark0 and
+completed_units0 and no PFN writeback/protected acceptance. The media signature
+was zero after cut. See cache `native-backend/p3-pfn-diagnostics.json`,
+`p3-pfn-loss-summary.json`, and `p3-pfn-events.jsonl`. This exposed the emulator's
+missing non-temporal-store acceptance path, not permission to weaken DAX,
+reformat application storage, or treat cached stores as implicitly persistent.
+The failed image/health/report remain preserved. Native recovery and GC are
+unqualified by p3; a new qualification requires the separately gated exact-range
+NT-store model and QEMU/service implementation.
+
+The corrected native controller also checks the authoritative media PFN
+signature at DPA4096 after completed filesystem normal exit, then explicitly
+performs successful service powercut/restart before application seed. This
+clears service-visible CPU-only state that a normal GPF alone does not discard.
+It repeats this cache-discard boundary after each healthy read guest exits.
+These are classified as validation reboot boundaries after completed normal
+GPF, separately from the ACK-boundary cuts and the failed-GPF case. A visible-only
+PFN header cannot pass the pre-seed media oracle or reach native Create.
+
+### P5 completed functional scope and late mapping correction
+
+`native-backend/g/c-tizrdk2v/report.json` passed seed41/cold41,
+update42/cold42, native GC complete with 3 reclaimed chunks/cold42, and failed
+GPF sticky DSC1/public Open refusal without ACK. Exact artifacts and stable
+namespace/device identity are in `native-backend/manifest-p5.json` and
+`final-verification-p5.json`. The final QEMU ELF is
+`db8dfe172c8998cd1c5c1ae3f68fc1714bddb1d7dd1a26bfc60ecf6779bc61d3`;
+the native fixture is
+`a44bd92887e7b6e28542d1e9a06a4ee7d073c6c27745fccf03a2909140a4bbec`.
+
+Late source review found the executed native mapper used MAP_SHARED without
+MAP_SHARED_VALIDATE|MAP_SYNC. P5 therefore remains an artifact-scoped functional
+native CLWB/SFENCE/GPF/GC/DSC result, **not native MAP_SYNC page-fault metadata
+qualification**. The separate `/word` MAP_SYNC check does not establish flags
+on the Rust runtime's mappings. The P5 manifest records this exclusion; its
+DSC1/failed health must never be reset or reconstructed to replay an earlier
+baseline. No pre-failed-GPF whole-media+LSA+health checkpoint was captured.
+
+The updated ignored native helper inspects its own `/proc/self/smaps` after
+public native configuration and before BACKEND/READY/ACK. At least one writable
+VMA for its canonical log file is mandatory, and every matching writable log
+VMA must carry `sf` (VM_SYNC) and `sh` (VM_SHARED). It prints NATIVE_LOG_VMA plus
+NATIVE_MAP_SYNC_VERIFIED. This inspects the actual Rust process rather than an
+independent mapper or a monitor race. FileBacked mode is excluded from this
+assertion. Guest `cxl.store_dir=/mnt/cxl/...` optionally selects a distinct store
+directory, defaulting to `/mnt/cxl/store`.
+
+The authorized efficient P6 route copies the entire **closed** P5 media, LSA,
+and original health sidecar, preserving UUID and DSC1. It starts the CXL service
+without health bootstrap/reset and creates only a new application under
+`/mnt/cxl/map-sync`; the old application log and manifest remain content-hash
+checked and untouched. A fresh Create may bind the known current counter1 for
+its new manifest; this does not rebaseline or permit recovery of the old
+counter0 application. Corrected actual-mapper builds and a new qualified P6
+result are required before claiming native MAP_SYNC fault-metadata semantics.
+
+### P6 final actual-native MAP_SYNC proof — complete, 2026-11-14
+
+**PASS**, finished `2026-11-14T06:03:17.465859Z`:
+
+* result: `/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/m/s-ae4a8dgc/report.json`;
+* artifact/proof manifest: `/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/manifest-p6.json`;
+* independent final verifier: `/home/shisoft/.cache/wasmtime-cxl-failures/guest/native-backend/final-verification-p6.json`.
+
+All four actual Rust process launches—native Create/seed41, cold Open/update42,
+cold Open/GC with **3 reclaimed chunks**, and final cold Open/read42—reported
+writable canonical `/mnt/cxl/map-sync/log` VMAs with `sf` and `sh`, followed by
+NATIVE_MAP_SYNC_VERIFIED before BACKEND/ACK. Each held action was stopped/killed
+before normal GPF/cut/restart. The final read completed normal shutdown. This
+qualifies the corrected native factory mapping flags and functional cold
+Create/Open/retirement behavior; it is not a claim that every intermediate
+page-fault or transaction/GC crash point, physical hardware, or Optane was tested.
+
+P6 copied the entire closed P5 media, LSA and original health sidecar. It never
+bootstrapped/reset health or reopened/rebaselined the old application. The new
+application bound existing DSC1 history under the same authority UUID
+`7c7eef37-3d54-44f5-a6db-309faae96de5`. Final health remained DSC1, failed-history
+true, armed=false. Before/after hashes prove the old log and module-manifest
+unchanged; the original source media, LSA and health hashes were also rechecked
+and unchanged. Old file SHA256 values:
+
+* `/cxl/store/log`: `7cdadb0ecef0c3f981d2427bf217860c0b6d3a13bcf02bbac222845151f31d7c`;
+* `/cxl/store/log.module`: `288c5d31ed710a7088f5955d424ce0d0487e89b011b2c5bdd109b77f9ce9fd8e`.
+
+Exact executed P6 artifact SHA256:
+
+* stripped fixture: `58be160086dc067a77ebc9ed28f9832c2711b4a893917d5708b0796f40f0a411`;
+* unstripped 4052 build: `23c2a9c86aca017abd324713066bc21d2604516f732bbc84024bfedbea23758a`;
+* initramfs: `06dd024b5bffbbb9c6b10c6db995f4b3be3e483f2e5435890cf3b9550f91a711`;
+* QEMU: `db8dfe172c8998cd1c5c1ae3f68fc1714bddb1d7dd1a26bfc60ecf6779bc61d3`.
+
+Runtime/helper source checkpoint at packaging:
+`0b95aeabba3ec3305e6832e003fb6caedd74b0bb`. The executed ELF hashes identify the
+artifacts; guest init/runner source is committed separately by the coordinator.
+Build profile: transaction-address-offset, transaction-gc-retained,
+transaction-storage-cxl, transaction-storage-optane; only CXL was used. P5 remains
+pre-MAP_SYNC functional CXL/GC/DSC-refusal evidence; **only P6 supplies the actual
+native `sf` mapping proof**. No pre-failed-GPF clean health was invented or reset.
+
+Reproduce from frozen P6 artifacts into a new output directory, without rebuilding
+or changing the closed source snapshot (the command is documented, not rerun):
+
+```sh
+guest_cache=/home/shisoft/.cache/wasmtime-cxl-failures/guest
+native_pack="$guest_cache/native-backend/p6"
+qemu_firmware=/home/shisoft/.cache/wasmtime-cxl-failures/qemu/qemu-cxl-type2-d986b2f591c00cbf4e676863ba8199523ceda3f0/pc-bios
+python3 tests/transaction_cxl/guest/map_sync_cycle.py \
+  --snapshot "$guest_cache/native-backend/g/c-tizrdk2v" \
+  --qemu "$native_pack/qemu" --qemu-arg=-L --qemu-arg="$qemu_firmware" \
+  --initrd "$native_pack/initrd.gz" --kernel-image "$native_pack/vmlinuz" \
+  --output-root "$guest_cache/native-backend/m" --timeout 600
 ```
