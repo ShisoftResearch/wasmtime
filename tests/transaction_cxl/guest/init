@@ -1,0 +1,82 @@
+#!/bin/busybox sh
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /run /mnt
+fail() { echo "CXL_GUEST_FAIL: $*"; dmesg | tail -100; poweroff -f; exit 1; }
+mode=smoke
+fresh=0
+hold=0
+value=
+fixture=
+fixture_hold=0
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        cxl.mode=*) mode=${arg#*=};;
+        cxl.fresh=1) fresh=1;;
+        cxl.hold=1) hold=1;;
+        cxl.fixture=*) fixture=${arg#*=};;
+        cxl.fixture_hold=1) fixture_hold=1;;
+        cxl.value=*) value=${arg#*=};;
+    esac
+done
+case "$mode" in smoke|prepare|dirty|fenced|recover) ;; *) fail unknown-mode;; esac
+[ "$mode" != prepare ] || [ "$fresh" = 1 ] || fail prepare-requires-explicit-fresh
+for m in cxl_acpi cxl_pci cxl_port cxl_mem cxl_pmem nd_pmem; do modprobe "$m" || fail "module $m"; done
+sleep 3
+cxl list -M -D -B -R || fail enumeration
+cxl create-region -d decoder0.0 -m mem0 -t pmem -w 1 || fail region
+sleep 2
+ndctl list -R -N -v
+case "$mode" in
+    smoke|prepare)
+        ndctl create-namespace -m fsdax --map=mem || fail namespace
+        sleep 2
+        [ -b /dev/pmem0 ] || fail missing-pmem
+        mkfs.ext4 -F /dev/pmem0 || fail mkfs;;
+    *)
+        # Labels and namespace metadata must already exist. Never recreate them.
+        sleep 2
+        [ -b /dev/pmem0 ] || fail missing-existing-pmem;;
+esac
+ndctl list -N -v
+opts=dax=always
+if [ "$mode" = recover ] && [ -z "$fixture" ]; then opts=ro,noload,dax=always; fi
+mount -t ext4 -o "$opts" /dev/pmem0 /mnt || fail mount
+cat /proc/mounts
+echo "FILESYSTEM_READY mode=$mode"
+if [ "$hold" = 1 ]; then
+    echo WAITING_FOR_GO
+    while read -r line </dev/ttyS0; do
+        [ "$line" != GO ] || break
+    done
+    [ "$line" = GO ] || fail missing-GO
+fi
+echo "WORKLOAD_START mode=$mode"
+if [ -n "$fixture" ]; then
+    [ -x /fixture ] || fail missing-fixture
+    case "$fixture" in seed|update|read|gc) ;; *) fail invalid-fixture-action;; esac
+    [ "$mode" != prepare ] || /word prepare /mnt/word $value || fail word-baseline
+    if [ "$fixture" != seed ]; then
+        if [ -e /mnt/cxl/store/memory ]; then
+            /word check /mnt/cxl/store/memory || fail fixture-memory-dax
+        fi
+        /word check /mnt/cxl/store/log || fail fixture-log-dax
+    fi
+    export CXL_GUEST_STORE_DIR=/mnt/cxl/store
+    export CXL_GUEST_ACTION=$fixture
+    export CXL_GUEST_HOLD=$fixture_hold
+    /fixture --ignored --exact runtime::transaction::cxl_failure_tests::cxl_native_guest_fixture --nocapture || fail fixture
+else
+    case "$mode" in
+        smoke) /probe /mnt/probe || fail dax-probe;;
+        *) /word "$mode" /mnt/word $value || fail word-probe;;
+    esac
+fi
+echo CXL_GUEST_PASS
+sleep 3
+# Recovery never writes the filesystem, even on exit.
+if [ "$mode" != recover ] || [ -n "$fixture" ]; then sync; fi
+poweroff -f
