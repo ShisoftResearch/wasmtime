@@ -12,11 +12,13 @@ hold=0
 value=
 fixture=
 fixture_hold=0
+backend=
 for arg in $(cat /proc/cmdline); do
     case "$arg" in
         cxl.mode=*) mode=${arg#*=};;
         cxl.fresh=1) fresh=1;;
         cxl.hold=1) hold=1;;
+        cxl.backend=*) backend=${arg#*=};;
         cxl.fixture=*) fixture=${arg#*=};;
         cxl.fixture_hold=1) fixture_hold=1;;
         cxl.value=*) value=${arg#*=};;
@@ -46,6 +48,13 @@ opts=dax=always
 if [ "$mode" = recover ] && [ -z "$fixture" ]; then opts=ro,noload,dax=always; fi
 mount -t ext4 -o "$opts" /dev/pmem0 /mnt || fail mount
 cat /proc/mounts
+if [ "$backend" = cxl ]; then
+    echo CXL_HEALTH_SYSFS_BEGIN
+    for item in /sys/bus/nd/devices/namespace*/uuid /sys/bus/nd/devices/nmem*/cxl/id /sys/bus/nd/devices/nmem*/cxl/dirty_shutdown /sys/bus/nd/devices/region*/persistence_domain; do
+        if [ -r "$item" ]; then echo "CXL_HEALTH $item=$(cat "$item")"; fi
+    done
+    echo CXL_HEALTH_SYSFS_END
+fi
 echo "FILESYSTEM_READY mode=$mode"
 if [ "$hold" = 1 ]; then
     echo WAITING_FOR_GO
@@ -65,6 +74,10 @@ if [ -n "$fixture" ]; then
         fi
         /word check /mnt/cxl/store/log || fail fixture-log-dax
     fi
+    if [ -n "$backend" ]; then
+        case "$backend" in cxl|optane|file) ;; *) fail invalid-backend;; esac
+        export CXL_GUEST_BACKEND=$backend
+    fi
     export CXL_GUEST_STORE_DIR=/mnt/cxl/store
     export CXL_GUEST_ACTION=$fixture
     export CXL_GUEST_HOLD=$fixture_hold
@@ -77,6 +90,6 @@ else
 fi
 echo CXL_GUEST_PASS
 sleep 3
-# Recovery never writes the filesystem, even on exit.
+# Raw-word recovery is read-only; fixture recovery may persist production repairs.
 if [ "$mode" != recover ] || [ -n "$fixture" ]; then sync; fi
 poweroff -f

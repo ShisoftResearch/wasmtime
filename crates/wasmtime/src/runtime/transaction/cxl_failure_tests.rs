@@ -194,12 +194,13 @@ fn cxl_failure_production_gc_retirement_cold_recovery() -> Result<()> {
 }
 
 /// Native guest entry point: no persistence_sim registration or fault injection.
-/// QEMU/host owns persistence and cuts. The checked Store API selects the real
-/// file-backed log (msync + fdatasync/fsync); place its files on the guest's
-/// intended mounted storage. This helper does not select a devdax backend.
+/// QEMU/host owns persistence and cuts. CXL_GUEST_BACKEND explicitly selects the
+/// public CxlPmem, OptanePmem, or FileBacked configuration. Native policies must
+/// pass their actual fsdax/topology checks; no file-backed fallback is allowed.
 ///
 /// Required: CXL_GUEST_STORE_DIR, CXL_GUEST_ACTION=seed|update|read|gc.
-/// Optional: CXL_GUEST_HOLD=1 keeps the Store alive after ACK until host kill;
+/// Optional: CXL_GUEST_BACKEND=cxl|optane|file (defaults to cxl when its feature is
+/// compiled, otherwise file). CXL_GUEST_HOLD=1 keeps the Store alive after ACK until host kill;
 /// absent or 0 returns normally. An absent storage directory env is a safe no-op.
 #[test]
 #[ignore = "explicit native guest fixture; requires CXL_GUEST_STORE_DIR and CXL_GUEST_ACTION"]
@@ -232,12 +233,108 @@ fn cxl_native_guest_fixture() -> Result<()> {
     let log = directory.join("log");
     let (engine, module) = module()?;
     let mut store = Store::new(&engine, ());
-    if action == "seed" {
-        store.create_transaction_storage(&module, &memory, &log, 256)?;
+    use super::persist::{DurableLogCleanupBackend, DurableLogCleanupIdentity};
+    use super::storage::PersistentStorageBackend;
+    use crate::{TransactionComponentConfig, TransactionStorageConfig, TransactionStorageMode};
+    let backend = std::env::var("CXL_GUEST_BACKEND").unwrap_or_else(|_| {
+        if cfg!(feature = "transaction-storage-cxl") {
+            "cxl"
+        } else {
+            "file"
+        }
+        .to_owned()
+    });
+    let log_blocks = match std::env::var("CXL_GUEST_LOG_BLOCKS") {
+        Ok(value) => value
+            .parse::<u32>()
+            .context("CXL_GUEST_LOG_BLOCKS must be u32")?,
+        Err(std::env::VarError::NotPresent) => {
+            if backend == "file" {
+                256
+            } else {
+                64
+            }
+        }
+        Err(error) => bail!("CXL_GUEST_LOG_BLOCKS: {error}"),
+    };
+    ensure!(log_blocks > 0, "native guest log capacity must be nonzero");
+    println!("GUEST_STORAGE_REQUEST backend={backend} log_blocks={log_blocks}");
+    let mode = if action == "seed" {
+        TransactionStorageMode::Create { log_blocks }
     } else {
-        store.open_transaction_storage(&module, &memory, &log)?;
-    }
-    println!("READY action={action} backend=file-backed");
+        TransactionStorageMode::Open
+    };
+    let (storage, expected) = match backend.as_str() {
+        "cxl" => (
+            TransactionStorageConfig::CxlPmem {
+                memory_path: memory,
+                log_path: log,
+                mode,
+            },
+            PersistentStorageBackend::CxlPmem,
+        ),
+        "optane" => (
+            TransactionStorageConfig::OptanePmem {
+                memory_path: memory,
+                log_path: log,
+                mode,
+            },
+            PersistentStorageBackend::OptanePmem,
+        ),
+        "file" => (
+            TransactionStorageConfig::FileBacked {
+                memory_path: memory,
+                log_path: log,
+                mode,
+            },
+            PersistentStorageBackend::FileBacked,
+        ),
+        _ => bail!("CXL_GUEST_BACKEND must be cxl, optane, or file"),
+    };
+    store.configure_transaction_components(&module, &TransactionComponentConfig::new(storage))?;
+    let state = store.transaction_state();
+    let runtime = state
+        .shared_region_runtime_for_publication()
+        .context("native fixture has no shared transaction runtime")?;
+    let shared = runtime
+        .shared_file_backed_storage()?
+        .context("native fixture has no persistent storage configuration")?;
+    ensure!(
+        shared.storage_backend() == expected,
+        "selected backend did not reach shared storage"
+    );
+    let cleanup = state.durable_log.cleanup_identity();
+    let cleanup_label = match backend.as_str() {
+        "cxl" => {
+            ensure!(
+                matches!(
+                    cleanup,
+                    DurableLogCleanupIdentity::Reopenable {
+                        backend: DurableLogCleanupBackend::CxlPmem,
+                        ..
+                    }
+                ),
+                "CXL fixture did not install native CXL cleanup identity: {cleanup:?}"
+            );
+            "ReopenableCxlPmem"
+        }
+        "optane" => {
+            ensure!(
+                matches!(
+                    cleanup,
+                    DurableLogCleanupIdentity::Reopenable {
+                        backend: DurableLogCleanupBackend::DaxPmem,
+                        ..
+                    }
+                ),
+                "Optane fixture did not install native DAX cleanup identity: {cleanup:?}"
+            );
+            "ReopenableDaxPmem"
+        }
+        _ => "FileBacked",
+    };
+    println!("BACKEND_VERIFIED backend={backend} cleanup={cleanup_label}");
+    println!("READY action={action} backend={backend}");
     std::io::stdout().flush()?;
     // GC can resume an interrupted cycle before Instance creation is admitted.
     if action == "gc" {
