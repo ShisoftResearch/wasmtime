@@ -1,0 +1,41 @@
+{
+  "binary_sha256": "3c60f222723becdc88141afd8297ad52ad716d581f505ccec47cdb8b4d3a05a2",
+  "cases": [
+    {
+      "dsc": 4294967295,
+      "passed": true,
+      "returncode": 1,
+      "expected_reason": "CXL persistence: invalid health response or image identity changed",
+      "frames": [
+        {
+          "op": 15,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "dsc": 4294967296,
+      "passed": true,
+      "returncode": 1,
+      "expected_reason": "CXL persistence: invalid health response or image identity changed",
+      "frames": [
+        {
+          "op": 15,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "dsc": 18446744073709551615,
+      "passed": true,
+      "returncode": 1,
+      "expected_reason": "CXL persistence: invalid health response or image identity changed",
+      "frames": [
+        {
+          "op": 15,
+          "value": 0
+        }
+      ]
+    }
+  ]
+}

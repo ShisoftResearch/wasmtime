@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fetch, verify, patch and build the pinned test-only x86 TCG emulator."""
-import argparse, hashlib, json, os, pathlib, shutil, subprocess, sys, tarfile, urllib.request
+import argparse, hashlib, json, os, pathlib, shutil, subprocess, sys, tarfile, tempfile, urllib.request
 HERE=pathlib.Path(__file__).resolve().parent
 PIN='d986b2f591c00cbf4e676863ba8199523ceda3f0'
 CACHE=pathlib.Path('/home/shisoft/.cache/wasmtime-cxl-failures/qemu')
@@ -26,17 +26,40 @@ def main():
    if extracted!=dest: extracted.rename(dest)
   package=src/'subprojects/packagefiles'/name
   if package.is_dir(): shutil.copytree(package,dest,dirs_exist_ok=True)
- marker=src/'.cxl-persistence-patch-sha256'; digest=hashlib.sha256((HERE/'persistence.patch').read_bytes()).hexdigest()
- if not marker.exists():
-  # A manual preparation may have already applied this exact patch.
-  reverse=subprocess.run(['patch','--dry-run','-R','-p1','-i',str(HERE/'persistence.patch')],cwd=src,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-  if reverse.returncode: subprocess.run(['patch','--batch','-p1','-i',str(HERE/'persistence.patch')],cwd=src,check=True)
-  marker.write_text(digest)
- elif marker.read_text()!=digest: raise SystemExit('patch changed: use a fresh cached source extraction')
+ marker=src/'.cxl-persistence-patch-sha256'
+ patch=HERE/'persistence.patch'; digest=hashlib.sha256(patch.read_bytes()).hexdigest()
+ history=CACHE/'patches'; history.mkdir(exist_ok=True)
+ previous=marker.read_text().strip() if marker.exists() else None
+ if previous and previous!=digest:
+  old=history/(previous+'.patch')
+  if not old.exists() or hashlib.sha256(old.read_bytes()).hexdigest()!=previous:
+   raise SystemExit('missing verified previous patch: use fresh cached source extraction')
+  # Validate complete affected files against pristine tarball bytes, after
+  # reversing the verified old patch in an isolated staging tree.
+  names={line[6:] for content in [old.read_text(),patch.read_text()]
+         for line in content.splitlines() if line.startswith('--- a/')}
+  with tempfile.TemporaryDirectory(prefix='upgrade-',dir=CACHE) as staging:
+   stage=pathlib.Path(staging)
+   for name in names:
+    target=stage/name; target.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(src/name,target)
+   subprocess.run(['patch','--batch','-R','-p1','-i',str(old)],cwd=stage,check=True)
+   with tarfile.open(CACHE/'source.tar.gz') as archive:
+    top=archive.getmembers()[0].name.split('/')[0]
+    for name in names:
+     if (stage/name).read_bytes()!=archive.extractfile(top+'/'+name).read():
+      raise SystemExit('unrecognized cached source edits: '+name)
+   subprocess.run(['patch','--dry-run','--batch','-p1','-i',str(patch)],cwd=stage,check=True)
+  subprocess.run(['patch','--batch','-R','-p1','-i',str(old)],cwd=src,check=True)
+  subprocess.run(['patch','--batch','-p1','-i',str(patch)],cwd=src,check=True)
+ elif not previous:
+  subprocess.run(['patch','--batch','-p1','-i',str(patch)],cwd=src,check=True)
+ (history/(digest+'.patch')).write_bytes(patch.read_bytes())
+ marker.write_text(digest)
  build=CACHE/'build'; build.mkdir(exist_ok=True)
  flags=['--target-list=x86_64-softmmu','--disable-werror','--disable-docs','--disable-gtk','--disable-sdl','--disable-vnc','--disable-tools','--disable-user','--disable-kvm','--disable-xen','--disable-opengl','--disable-virglrenderer','--disable-slirp','--disable-plugins','--disable-guest-agent','--disable-download','--enable-tcg']
  subprocess.run([str(src/'configure'),*flags],cwd=build,check=True)
  subprocess.run(['ninja',f'-j{a.jobs}','qemu-system-x86_64'],cwd=build,check=True)
- (CACHE/'provenance.json').write_text(json.dumps(dict(sources=provenance,patch_sha256=digest,configure=flags),indent=2))
+ (CACHE/'provenance.json').write_text(json.dumps(dict(sources=provenance,patch_sha256=digest,previous_patch_sha256=previous,configure=flags),indent=2))
  print(build/'qemu-system-x86_64')
 if __name__=='__main__': main()

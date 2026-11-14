@@ -143,3 +143,121 @@ python3 tests/transaction_cxl/qemu/qualify.py --recheck \
 Both commands atomically save valid JSON to `CACHE/qualification.json` and the
 suite's `result.json`. Validators check the specific reason, launch inputs,
 QEMU exit status, final RPC opcode and absence of the success marker.
+
+## Native CXL health profile
+
+`CXL_PERSIST_PROFILE=cxl` additionally requires `CXL_PERSIST_STRICT=1` and
+forwards health to the service's CXL persistence domain. Generic mode does not
+advertise these added commands. Start a fresh domain (or use the service's
+explicit health bootstrap only for a verified stock image containing no
+application state):
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests/transaction_cxl python3 -m sim.server \
+  --profile=cxl --image /absolute/cache/path/durable --capacity 536870912 \
+  --control /absolute/cache/path/control.sock \
+  --trace /absolute/cache/path/events.jsonl --port 9999
+export CXL_PERSIST_PROFILE=cxl CXL_PERSIST_STRICT=1 CXL_TRANSPORT_MODE=tcp
+export CXL_MEMSIM_HOST=127.0.0.1 CXL_MEMSIM_PORT=9999
+```
+
+The service owns the durable health UUID, dirty shutdown count (DSC), dirty
+arming, protected persistence domain, and GPF failure semantics. QEMU adds no
+persistent health model or fallback file. Existing packed packet sizes and
+versions are unchanged:
+
+| Native RPC | Meaning |
+| --- | --- |
+| 15 HEALTH | Response data: little-endian u64 DSC at bytes 0–7, armed byte 8, 16 UUID bytes at 9–24 |
+| 16 SET_SHUTDOWN | Request `value` is 0 or 1; Linux arms with 1 |
+| 17 COMPLETE_GPF | Complete normal guest-shutdown GPF |
+
+The primary PCI mailbox advertises standard GET_HEALTH_INFO (0x4200),
+GET_SHUTDOWN_STATE (0x4203), and SET_SHUTDOWN_STATE (0x4204). Health returns
+exactly 18 bytes with little-endian u32 DSC at offset 6. Other health metrics
+are zero in this bounded virtual model; thermal/wear/error metrics are not
+simulated. Shutdown GET/SET use exactly one state byte and reject reserved
+values. The existing Device GPF DVSEC remains present. Linux owns SET exclusively;
+userspace probes read the two GET commands through `CXL_MEM_SEND_COMMAND`.
+
+At realization QEMU obtains health **before** creating the PCI serial capability.
+The serial is the first eight SHA-256(UUID bytes) bytes interpreted little-endian,
+masked to 63 bits, with zero mapped to one. Thus all UUID bits influence the
+positive nonzero serial printed by Linux `cxl/id`; a replacement health image
+changes the tested identity. This is a 63-bit cryptographic projection, not a
+lossless UUID representation. The complete UUID is checked on subsequent health
+queries and before state transitions. A changed UUID, zero UUID, invalid state,
+or DSC **greater than or equal to UINT32_MAX** terminates QEMU; saturation never
+wraps or establishes a new baseline.
+
+A notifier embedded in the single Type3 device is registered only after
+successful realization and removed on teardown. It handles only
+`SHUTDOWN_CAUSE_GUEST_SHUTDOWN`: quiesce all vCPUs, verify bound health, then send
+RPC17. QMP quit, host signals, reset and panic do not synthesize a clean GPF.
+Forced SIGKILL cannot run it; the supervisor must kill/reap the guest and invoke
+the service's powercut/restart controller explicitly. **SFENCE/MFENCE remain
+RPC5 only, with no GPF per fence or per application commit.** A completed GPF
+does not clear a previously increased DSC.
+
+Linux sources for payloads and actual sysfs exposure:
+
+* [CXL v7.0 payload structures](https://github.com/torvalds/linux/blob/v7.0/drivers/cxl/cxlmem.h#L718)
+  cite CXL 3.2 tables 8-148 and 8-152.
+* [Mailbox sizes and kernel arm/read calls](https://github.com/torvalds/linux/blob/v7.0/drivers/cxl/core/mbox.c#L1359).
+* [nmem cxl/id and dirty_shutdown visibility](https://github.com/torvalds/linux/blob/v7.0/drivers/cxl/pmem.c#L49):
+  dirty count is exposed only after successful SET, Device GPF DVSEC discovery,
+  and GET_HEALTH_INFO. `dirty_shutdown` is captured at driver probe, not refreshed
+  as a live counter; recovery requires a fresh guest boot.
+
+### Health qualification
+
+```sh
+python3 tests/transaction_cxl/qemu/health_harness.py
+python3 tests/transaction_cxl/qemu/health_boundary.py
+python3 tests/transaction_cxl/qemu/qualify.py
+```
+
+The health harness boots an unmodified Linux 7.0.0-43 guest with a 256 MiB Type3
+endpoint and no namespace/application formatting. It reads actual
+`/sys/bus/nd/devices/nmem*/cxl/{id,dirty_shutdown}` and mailbox GET results. A TCP
+recording proxy confirms kernel RPC16 with value 1, no RPC17 before shutdown,
+exactly one RPC17 at normal poweroff, and no RPC17 after SIGKILL. It then cuts
+with `gpf=false,units=0`, restarts the service domain, and boots a fresh QEMU:
+DSC 1 must remain visible across later clean shutdowns. A separate fresh health
+image must publish a different `cxl/id`. No sysfs file or positive health result
+is synthesized. The separate boundary test injects deliberately invalid native
+HEALTH replies and requires refusal before PCI identity publication.
+
+`build.py` preserves applied patches by SHA256 in `CACHE/patches`. On an update,
+it verifies the recorded old patch, reverses it in staging, compares every
+affected complete file with the pinned source tarball, dry-runs the new patch,
+then reverses/applies the verified patches to the cached source. Unexpected
+source edits or a missing old patch abort the upgrade. `provenance.json` records
+the source hashes, current patch hash, previous patch hash, and configure flags.
+
+Final health evidence (2026-11-14), all below `CACHE`:
+
+* Final ELF `build/qemu-system-x86_64` SHA256:
+  `3c60f222723becdc88141afd8297ad52ad716d581f505ccec47cdb8b4d3a05a2`.
+* `persistence.patch` SHA256:
+  `ccdf8f791b82fcab3a40850f6aac68696848b28e510f1b62ee336c697845c77c`.
+  `health-boundary-build.log` records the verified upgrade and successful build;
+  `provenance.json` records the pinned sources and patch lineage.
+* `health-0kiw8dni/result.json`: all five actual Linux health cycles PASS on
+  the final ELF. Same-image `cxl/id=6728975280246135252`, DSC 0 initially and
+  1 after failed GPF, still 1 on a subsequent clean reboot. Fresh-image
+  `cxl/id=8288037042598357336`, DSC 0. GET payload sizes 18/1 match real sysfs.
+  Aggregate wire counts: 36 FENCE, 480 LSA_READ, 29 HEALTH, 5 SET_SHUTDOWN(1),
+  4 COMPLETE_GPF. The four GPFs correspond exactly to the four normal shutdowns;
+  the fifth guest was SIGKILLed and had no normal GPF. No data/namespace was
+  formatted. Result SHA256:
+  `8c6c51eae215170a604233875f7975d4ce1085af5de1bbbe28ada5c47f65b7d2`.
+* `health-boundary-9egrx60p/result.json`: all three injected DSC responses
+  (UINT32_MAX, UINT32_MAX+1, UINT64_MAX) rejected at the initial HEALTH RPC,
+  with exit 1 and the exact invalid-health diagnostic, before DSN publication.
+  Result SHA256:
+  `6856357e6ced0aed295185dd465d076042c4b3b58c002d020b33f1ca21e9b9e8`.
+* `qualification-ngvgpayu/result.json`: all eight original generic profile
+  configuration/RPC rejection checks PASS with specific reason/opcode checks.
+  Result SHA256:
+  `8c2d210e99a92fb23942fc23fe3651aeecac5612ce50aa69f06035990dd8e9d4`.

@@ -1,0 +1,12 @@
+#!/bin/busybox sh
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /run
+fail() { echo "CXL_HEALTH_FAIL: $*"; poweroff -f; exit 1; }
+for m in cxl_acpi cxl_pci cxl_port cxl_mem cxl_pmem nd_pmem; do modprobe "$m" || fail "module $m"; done
+sleep 2
+/health-probe || fail probe
+poweroff -f
