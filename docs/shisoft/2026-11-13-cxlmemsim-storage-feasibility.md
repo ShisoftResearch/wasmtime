@@ -103,6 +103,58 @@ power-failure model.
    Optane latency measurement. Coordinate Optane server use with the ongoing
    direct-offset optimization work.
 
+## Failure simulation
+
+Include deterministic failure injection in the CXL experiment. These are
+planned acceptance tests, not capabilities already validated in CXLMemSim.
+
+| Failure | Injection | Required recovery result |
+| --- | --- | --- |
+| Application crash | Terminate Wasmtime without cleanup; retain device state | Recover a valid committed history; separately report that this is not power loss |
+| Host/guest power loss | Stop guest execution, discard simulated volatile caches and pending non-durable writes, restart from the durable image | Preserve acknowledged durable commits; never expose a partially committed transaction |
+| Interrupted persistence | Crash between writebacks or during a fence; enumerate allowed persisted subsets and ordering | Recover according to the selected persistence and logging contract |
+| Storage or transport error | Fail reads, writes, writebacks or fences before execution or after execution but before acknowledgement | Propagate failure; handle uncertain completion without assuming rollback; never silently use local fallback |
+| Repeated failure | Crash during log replay, GC reconstruction, relocation publication or storage retirement, then recover and crash again | Preserve live objects and recoverable GC evidence; never reclaim storage still needed for recovery |
+
+The simulated device should maintain distinct visible and durable states,
+plus pending writeback events. A fence completion establishes only the durability
+promised by the selected persistence domain. Allow early persistence and
+permitted reordering; do not assume every unflushed write disappears. Keep a
+completed durable image independent of accidental host page-cache persistence.
+For host power loss, all surviving process caches must be reset as well.
+Changing only the simulator's backing bytes while the guest keeps executing
+would not be a valid host-power-loss test.
+
+Declare failure atomicity explicitly. For example, if the selected model
+guarantees aligned eight-byte persistence atomicity, a cache line may contain
+some old and some new words after an interrupted writeback, but do not tear an
+individual guaranteed-atomic word. Arbitrary corruption/poison is a separate
+fault class with detection or explicit failure expectations, not automatic
+repair promises.
+
+Record the workload seed, persistence profile, exact injected event, completed
+durability events, durable image and acknowledged transaction history for each
+run. Small traces should enumerate permitted cuts; larger runs should use
+reproducible random schedules. An unacknowledged transaction may be fully
+committed or absent after an uncertain completion. Compare recovery with the
+permitted committed histories, rather than assuming every returned error means
+the transaction was absent. Recovery must remain valid across repeated crashes.
+
+Reuse existing fault-test infrastructure where applicable:
+
+- `block_region/mapping_io_fault.rs`: nth-operation write, flush and fence
+  failures, before execution or after execution to model a lost acknowledgement.
+- `durable_gc_integration_tests/reference.rs`: real mapping I/O fault followed
+  by process exit and cold recovery.
+- `durable_gc_integration_tests/interleaved.rs`: repeated crash/recovery tests
+  that rebuild the retained graph view.
+- `block_region/gc_retirement_recovery_tests.rs`: persisted-image cuts exercising
+  retirement repair before allocator rebuild.
+
+These are existing test mechanisms inspected for reuse, not a CXL simulation
+test result. Extend the persistence model and check it with TLA+ before wiring
+the new power-loss behavior into the QEMU/simulator path.
+
 Recommendation: proceed with a small functional guest proof first. The main
 uncertainty is persistence and instruction routing in the simulator, rather
 than compatibility with our GC interface. No runtime code or research-branch
