@@ -1,0 +1,50 @@
+{
+  "binary_sha256": "db8dfe172c8998cd1c5c1ae3f68fc1714bddb1d7dd1a26bfc60ecf6779bc61d3",
+  "cases": [
+    {
+      "case": "cxl",
+      "passed": true,
+      "nt_forms": 14,
+      "nt_requests": 19,
+      "pfn_signature": "4e5644494d4d5f50464e5f494e464f00",
+      "protected_cached_neighbors": false,
+      "cold_recovery": true
+    },
+    {
+      "case": "generic",
+      "passed": true,
+      "expected_reason": "RPC failed closed op=18 dpa=0x0 transport=0 status=1",
+      "returncode": 1
+    },
+    {
+      "case": "disconnect",
+      "passed": true,
+      "expected_reason": "RPC failed closed op=18 dpa=0x0 transport=-1 status=0",
+      "returncode": 1
+    },
+    {
+      "case": "unaligned",
+      "passed": true,
+      "expected_reason": "unsupported non-temporal alignment",
+      "returncode": 1
+    },
+    {
+      "case": "maskq",
+      "passed": true,
+      "expected_reason": "unsupported masked non-temporal store",
+      "returncode": 1
+    },
+    {
+      "case": "maskdqu",
+      "passed": true,
+      "expected_reason": "unsupported masked non-temporal store",
+      "returncode": 1
+    },
+    {
+      "case": "vmaskdqu",
+      "passed": true,
+      "expected_reason": "unsupported masked non-temporal store",
+      "returncode": 1
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 --- a/hw/cxl/cxl-host.c
 +++ b/hw/cxl/cxl-host.c
-@@ -353,6 +353,17 @@
+@@ -353,6 +353,28 @@
      }
  
      return cxl_type3_write(route.device, addr + fw->base, data, size, attrs);
@@ -15,6 +15,17 @@
 +        return MEMTX_ERROR;
 +    }
 +    return cxl_type3_persist_writeback(route.device, fw->base + offset);
++}
++
++MemTxResult cxl_persist_nt_accept(void *opaque, hwaddr offset, unsigned size)
++{
++    CXLFixedWindow *fw = opaque;
++    CXLRouteResult route = cxl_cfmws_find_device(fw, offset);
++
++    if (route.type != CXL_ROUTE_TYPE3) {
++        return MEMTX_ERROR;
++    }
++    return cxl_type3_persist_nt_accept(route.device, fw->base + offset, size);
  }
  
  const MemoryRegionOps cfmws_ops = {
@@ -294,7 +305,7 @@
          return MEMTX_OK;
      }
  
-@@ -2661,6 +2738,100 @@
+@@ -2661,6 +2738,120 @@
  
      /* Perform local write (SHM mode or fallback) */
      return address_space_write(as, dpa_offset, attrs, &data, size);
@@ -367,6 +378,26 @@
 +    cxl_memsim_request_ext(17, 0, 0, NULL, 0, 0, &resp);
 +}
 +
++MemTxResult cxl_type3_persist_nt_accept(PCIDevice *d, hwaddr host_addr,
++                                       unsigned size)
++{
++    CXLType3Dev *ct3d = CXL_TYPE3(d);
++    AddressSpace *as;
++    uint64_t dpa;
++    CXLMemSimResponse resp = {0};
++
++    if (cxl_type3_hpa_to_as_and_dpa(ct3d, host_addr, size, &as, &dpa) ||
++        cxl_dev_media_disabled(&ct3d->cxl_dstate)) {
++        return MEMTX_ERROR;
++    }
++    /* No cache-line rounding: service snapshots exactly these masked bytes.
++     * Even generic strict mode must request RPC18; an unsupported service
++     * rejects it through the existing fail-closed RPC wrapper.
++     */
++    cxl_memsim_request_ext(18, dpa, size, NULL, 0, 0, &resp);
++    return MEMTX_OK;
++}
++
 +void cxl_persist_fence(void)
 +{
 +    CXLMemSimResponse resp = {0};
@@ -418,12 +449,14 @@
  
      /* State */
      AddressSpace hostvmem_as;
-@@ -704,6 +711,10 @@
+@@ -704,6 +711,12 @@
  #define TYPE_CXL_SWITCH_MAILBOX_CCI "cxl-switch-mailbox-cci"
  OBJECT_DECLARE_TYPE(CSWMBCCIDev, CSWMBCCIClass, CXL_SWITCH_MAILBOX_CCI)
  
 +void cxl_type3_persist_health(CXLType3Dev *ct3d, uint8_t health[64]);
 +void cxl_type3_persist_set_shutdown(CXLType3Dev *ct3d, uint8_t state);
++MemTxResult cxl_type3_persist_nt_accept(PCIDevice *d, hwaddr host_addr,
++                                       unsigned size);
 +void cxl_persist_fence(void);
 +MemTxResult cxl_type3_persist_writeback(PCIDevice *d, hwaddr host_addr);
  MemTxResult cxl_type3_read(PCIDevice *d, hwaddr host_addr, uint64_t *data,
@@ -431,20 +464,23 @@
  MemTxResult cxl_type3_write(PCIDevice *d, hwaddr host_addr, uint64_t data,
 --- a/include/hw/cxl/cxl_host.h
 +++ b/include/hw/cxl/cxl_host.h
-@@ -20,6 +20,7 @@
+@@ -20,6 +20,8 @@
  void cxl_fmws_update_mmio(void);
  GSList *cxl_fmws_get_all_sorted(void);
  
 +MemTxResult cxl_persist_writeback(void *opaque, hwaddr offset);
++MemTxResult cxl_persist_nt_accept(void *opaque, hwaddr offset, unsigned size);
  extern const MemoryRegionOps cfmws_ops;
  
  #endif
 --- a/target/i386/helper.h
 +++ b/target/i386/helper.h
-@@ -1,3 +1,9 @@
+@@ -1,3 +1,11 @@
 +/* Test-only persistence transport; no persistent state lives in QEMU. */
 +#ifdef CONFIG_SYSTEM_ONLY
 +DEF_HELPER_2(cxl_writeback, void, env, tl)
++DEF_HELPER_3(cxl_nt_accept, void, env, tl, i32)
++DEF_HELPER_3(cxl_nt_reject_masked, void, env, tl, i32)
 +DEF_HELPER_1(cxl_fence, void, env)
 +#endif
 +
@@ -453,7 +489,15 @@
  DEF_HELPER_FLAGS_3(cc_compute_nz, TCG_CALL_NO_RWG_SE, tl, tl, tl, int)
 --- a/target/i386/tcg/decode-new.c.inc
 +++ b/target/i386/tcg/decode-new.c.inc
-@@ -358,12 +358,12 @@
+@@ -225,6 +225,7 @@
+ #define X86_OP_ENTRY0(op, ...)                                    \
+     X86_OP_ENTRY3(op, None, None, None, None, None, None, ## __VA_ARGS__)
+ 
++#define cxl_nt .cxl_nt_store = true,
+ #define cpuid(feat) .cpuid = X86_FEAT_##feat,
+ #define nolea .special = X86_SPECIAL_NoLoadEA,
+ #define xchg .special = X86_SPECIAL_Locked,
+@@ -358,12 +359,12 @@
          [4] = X86_OP_ENTRYw(XSAVE,      M,y, cpuid(XSAVE) p_00),
          [5] = X86_OP_ENTRYr(XRSTOR,     M,y, cpuid(XSAVE) p_00),
          [6] = X86_OP_ENTRYw(XSAVEOPT,   M,b, cpuid(XSAVEOPT) p_00),
@@ -469,6 +513,66 @@
      };
  
      uint8_t modrm = get_modrm(s, env);
+@@ -1032,11 +1033,11 @@
+ static void decode_0F2B(DisasContext *s, CPUX86State *env, X86OpEntry *entry, uint8_t *b)
+ {
+     static const X86OpEntry opcodes_0F2B[4] = {
+-        X86_OP_ENTRY3(MOVDQ,      M,x,  None,None, V,x, vex1), /* MOVNTPS */
+-        X86_OP_ENTRY3(MOVDQ,      M,x,  None,None, V,x, vex1), /* MOVNTPD */
++        X86_OP_ENTRY3(MOVDQ,      M,x,  None,None, V,x, vex1 cxl_nt), /* MOVNTPS */
++        X86_OP_ENTRY3(MOVDQ,      M,x,  None,None, V,x, vex1 cxl_nt), /* MOVNTPD */
+         /* AMD extensions */
+-        X86_OP_ENTRY3(VMOVSS_st,  M,ss, None,None, V,x, vex4 cpuid(SSE4A)), /* MOVNTSS */
+-        X86_OP_ENTRY3(VMOVLPx_st, M,sd, None,None, V,x, vex4 cpuid(SSE4A)), /* MOVNTSD */
++        X86_OP_ENTRY3(VMOVSS_st,  M,ss, None,None, V,x, vex4 cpuid(SSE4A) cxl_nt), /* MOVNTSS */
++        X86_OP_ENTRY3(VMOVLPx_st, M,sd, None,None, V,x, vex4 cpuid(SSE4A) cxl_nt), /* MOVNTSD */
+     };
+ 
+     *entry = *decode_by_prefix(s, opcodes_0F2B);
+@@ -1249,7 +1250,7 @@
+     [0xc0] = X86_OP_ENTRY2(XADD,       E,b, G,b,            lock),
+     [0xc1] = X86_OP_ENTRY2(XADD,       E,v, G,v,            lock),
+     [0xc2] = X86_OP_ENTRY4(VCMP,       V,x, H,x, W,x,       vex2_rep3 p_00_66_f3_f2),
+-    [0xc3] = X86_OP_ENTRY3(MOV,        EM,y,G,y, None,None, cpuid(SSE2)), /* MOVNTI */
++    [0xc3] = X86_OP_ENTRY3(MOV,        EM,y,G,y, None,None, cpuid(SSE2) cxl_nt), /* MOVNTI */
+     [0xc4] = X86_OP_ENTRY4(PINSRW,     V,dq,H,dq,E,w,       vex5 mmx p_00_66),
+     [0xc5] = X86_OP_ENTRY3(PEXTRW,     G,d, U,dq,I,b,       vex5 mmx p_00_66),
+     [0xc6] = X86_OP_ENTRY4(VSHUF,      V,x, H,x, W,x,       vex4 p_00_66),
+@@ -1271,7 +1272,7 @@
+     [0xe4] = X86_OP_ENTRY3(PMULHUW,   V,x, H,x, W,x,        vex4 mmx avx2_256 p_00_66),
+     [0xe5] = X86_OP_ENTRY3(PMULHW,    V,x, H,x, W,x,        vex4 mmx avx2_256 p_00_66),
+     [0xe6] = X86_OP_GROUP0(0FE6),
+-    [0xe7] = X86_OP_ENTRY3(MOVDQ,     W,x, None,None, V,x,  vex1 mmx p_00_66), /* MOVNTQ/MOVNTDQ */
++    [0xe7] = X86_OP_ENTRY3(MOVDQ,     W,x, None,None, V,x,  vex1 mmx p_00_66 cxl_nt), /* MOVNTQ/MOVNTDQ */
+ 
+     [0xf0] = X86_OP_ENTRY3(MOVDQ,    V,x, None,None, WM,x,  vex4_unal cpuid(SSE3) p_f2), /* LDDQU */
+     [0xf1] = X86_OP_ENTRY3(PSLLW_r,  V,x, H,x, W,x,         vex7 mmx avx2_256 p_00_66),
+@@ -2861,6 +2862,15 @@
+         gen_load(s, &decode, 2, s->T1);
+         decode.e.gen(s, &decode);
+         gen_writeback(s, &decode, 0, s->T0);
++#ifdef CONFIG_SYSTEM_ONLY
++        if (decode.e.cxl_nt_store && decode.op[0].has_ea) {
++            /* Scalar and vector generators have completed the actual store.
++             * A0 remains the original destination, including AVX256 stores.
++             */
++            gen_helper_cxl_nt_accept(tcg_env, s->A0,
++                                    tcg_constant_i32(1u << decode.op[0].ot));
++        }
++#endif
+     }
+ 
+     /*
+--- a/target/i386/tcg/decode-new.h
++++ b/target/i386/tcg/decode-new.h
+@@ -300,6 +300,7 @@
+     unsigned     intercept:8;
+     bool         has_intercept:1;
+     bool         is_decode:1;
++    bool         cxl_nt_store:1;
+ };
+ 
+ typedef struct X86DecodedOp {
 --- a/target/i386/tcg/emit.c.inc
 +++ b/target/i386/tcg/emit.c.inc
 @@ -2501,9 +2501,19 @@
@@ -491,7 +595,22 @@
  }
  
  static void gen_MOV(DisasContext *s, X86DecodedInsn *decode)
-@@ -3928,6 +3938,9 @@
+@@ -2515,6 +2525,14 @@
+ static void gen_MASKMOV(DisasContext *s, X86DecodedInsn *decode)
+ {
+     gen_lea_v_seg(s, cpu_regs[R_EDI], R_DS, s->override);
++#ifdef CONFIG_SYSTEM_ONLY
++    /* MASKMOVQ/(V)MASKMOVDQU are implicit NT stores. The bounded RPC18
++     * profile does not model arbitrary masks: reject CXL before any store.
++     */
++    gen_helper_cxl_nt_reject_masked(tcg_env, s->A0,
++                                  tcg_constant_i32((s->prefix & PREFIX_DATA)
++                                                   ? 16 : 8));
++#endif
+ 
+     if (s->prefix & PREFIX_DATA) {
+         gen_helper_maskmov_xmm(tcg_env, OP_PTR1, OP_PTR2, s->A0);
+@@ -3928,6 +3946,9 @@
  static void gen_SFENCE(DisasContext *s, X86DecodedInsn *decode)
  {
      tcg_gen_mb(TCG_MO_ST_ST | TCG_BAR_SC);
@@ -503,12 +622,13 @@
  static void gen_SHA1NEXTE(DisasContext *s, X86DecodedInsn *decode)
 --- a/target/i386/tcg/system/misc_helper.c
 +++ b/target/i386/tcg/system/misc_helper.c
-@@ -27,6 +27,52 @@
+@@ -27,6 +27,142 @@
  #include "exec/cputlb.h"
  #include "tcg/helper-tcg.h"
  #include "hw/i386/apic.h"
 +#include CONFIG_DEVICES
 +#include "exec/target_page.h"
++#include "exec/tlb-flags.h"
 +#include "accel/tcg/probe.h"
 +#include "qemu/error-report.h"
 +#ifdef CONFIG_CXL
@@ -541,6 +661,95 @@
 +        cxl_persist_writeback(mr->opaque, offset) != MEMTX_OK) {
 +        error_report("CXL persistence: writeback routing failed");
 +        exit(1);
++    }
++#endif
++}
++
++void helper_cxl_nt_accept(CPUX86State *env, target_ulong addr, uint32_t size)
++{
++#ifdef CONFIG_CXL
++    target_ulong original = addr;
++    uint32_t remaining = size;
++
++    if (!getenv("CXL_PERSIST_STRICT")) {
++        return;
++    }
++    if (size != 4 && size != 8 && size != 16 && size != 32) {
++        error_report("CXL persistence: unsupported non-temporal width %u", size);
++        exit(1);
++    }
++    while (remaining) {
++        CPUTLBEntryFull *full;
++        void *host;
++        MemTxAttrs attrs;
++        hwaddr pa, offset, length = MIN(remaining,
++                                      TARGET_PAGE_SIZE - (addr & ~TARGET_PAGE_MASK));
++        MemoryRegion *mr;
++
++        probe_access_full(env, addr, 1, MMU_DATA_STORE,
++                          cpu_mmu_index(env_cpu(env), false), false,
++                          &host, &full, GETPC());
++        pa = full->phys_addr | (addr & ~TARGET_PAGE_MASK);
++        attrs = full->attrs;
++        mr = address_space_translate(cpu_get_address_space(env_cpu(env),
++                                     cpu_asidx_from_attrs(env_cpu(env), attrs)),
++                                     pa, &offset, &length, true, attrs);
++        if (mr->ops == &cfmws_ops) {
++            /* The bounded masked-byte model covers naturally aligned sizes.
++             * Do not silently treat unsupported CXL stores as cached stores.
++             */
++            if (original & (size - 1)) {
++                error_report("CXL persistence: unsupported non-temporal alignment");
++                exit(1);
++            }
++            if (cxl_persist_nt_accept(mr->opaque, offset, length) != MEMTX_OK) {
++                error_report("CXL persistence: non-temporal routing failed");
++                exit(1);
++            }
++        }
++        assert(length && length <= remaining);
++        addr += length;
++        remaining -= length;
++    }
++#endif
++}
++
++void helper_cxl_nt_reject_masked(CPUX86State *env, target_ulong addr,
++                                  uint32_t size)
++{
++#ifdef CONFIG_CXL
++    if (!getenv("CXL_PERSIST_STRICT")) {
++        return;
++    }
++    while (size) {
++        CPUTLBEntryFull *full;
++        void *host;
++        MemTxAttrs attrs;
++        hwaddr pa, offset, length = MIN(size,
++                                      TARGET_PAGE_SIZE - (addr & ~TARGET_PAGE_MASK));
++        MemoryRegion *mr;
++        int flags;
++
++        /* Do not introduce faults for masked-off, inaccessible RAM bytes.
++         * The original MASKMOV helper retains its normal access semantics.
++         */
++        flags = probe_access_full(env, addr, 1, MMU_DATA_LOAD,
++                                  cpu_mmu_index(env_cpu(env), false), true,
++                                  &host, &full, GETPC());
++        if (!(flags & TLB_INVALID_MASK)) {
++            pa = full->phys_addr | (addr & ~TARGET_PAGE_MASK);
++            attrs = full->attrs;
++            mr = address_space_translate(cpu_get_address_space(env_cpu(env),
++                                         cpu_asidx_from_attrs(env_cpu(env), attrs)),
++                                         pa, &offset, &length, true, attrs);
++            if (mr->ops == &cfmws_ops) {
++                error_report("CXL persistence: unsupported masked non-temporal store");
++                exit(1);
++            }
++        }
++        assert(length && length <= size);
++        addr += length;
++        size -= length;
 +    }
 +#endif
 +}

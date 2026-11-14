@@ -1,0 +1,50 @@
+{
+  "binary": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/build/qemu-system-x86_64",
+  "binary_sha256": "db8dfe172c8998cd1c5c1ae3f68fc1714bddb1d7dd1a26bfc60ecf6779bc61d3",
+  "binary_mtime_ns": 1794633622270235891,
+  "all_launches_after_frozen_binary_build": true,
+  "launches": [
+    {
+      "case": "smp",
+      "launch": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-4o5p547v/launch.json",
+      "launch_mtime_ns": 1794633790111546669
+    },
+    {
+      "case": "kvm",
+      "launch": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-pd6h7x8e/launch.json",
+      "launch_mtime_ns": 1794633801925325503
+    },
+    {
+      "case": "shm",
+      "launch": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-llux6821/launch.json",
+      "launch_mtime_ns": 1794633814207508575
+    },
+    {
+      "case": "read-disconnect",
+      "launch": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-u3b_wec6/launch.json",
+      "launch_mtime_ns": 1794633826665979856
+    },
+    {
+      "case": "write-disconnect",
+      "launch": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-1_jfhjgv/launch.json",
+      "launch_mtime_ns": 1794633849554747027
+    },
+    {
+      "case": "read-error",
+      "launch": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-zf_0048_/launch.json",
+      "launch_mtime_ns": 1794633871795674128
+    },
+    {
+      "case": "write-error",
+      "launch": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-1vzzenrs/launch.json",
+      "launch_mtime_ns": 1794633893786087978
+    },
+    {
+      "case": "writeback-error",
+      "launch": "/home/shisoft/.cache/wasmtime-cxl-failures/qemu/native-0g5ygkwu/launch.json",
+      "launch_mtime_ns": 1794633915891145551
+    }
+  ],
+  "result_sha256": "7f4ecb9016e8a0094c1e712da64a4dfc823a2f79daad43c8de0a5a4bd353d498",
+  "note": "qualification-tyqdpm3o overlapped rebuild; this dedicated rerun began after final ELF freeze; no ELF mutation during this run"
+}

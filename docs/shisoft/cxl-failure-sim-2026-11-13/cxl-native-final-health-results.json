@@ -1,0 +1,119 @@
+{
+  "metadata": {
+    "binary_sha256": "db8dfe172c8998cd1c5c1ae3f68fc1714bddb1d7dd1a26bfc60ecf6779bc61d3",
+    "profile": "cxl",
+    "capacity": 268435456
+  },
+  "cases": [
+    {
+      "cycle": "clean-first",
+      "passed": true,
+      "observed": {
+        "id": 6528121317517767117,
+        "dsc": 0,
+        "state": 1,
+        "health_size": 18,
+        "shutdown_size": 1
+      },
+      "health": {
+        "version": 1,
+        "image_uuid": "29e6ed70-b055-44bb-ab86-5f25f304f7a3",
+        "capacity": 268435456,
+        "dsc": 0,
+        "armed": false,
+        "failed": false,
+        "shutdown_state": false,
+        "device_id": "29e6ed70-b055-44bb-ab86-5f25f304f7a3"
+      },
+      "returncode": 0
+    },
+    {
+      "cycle": "failed-gpf",
+      "passed": true,
+      "observed": {
+        "id": 6528121317517767117,
+        "dsc": 0,
+        "state": 1,
+        "health_size": 18,
+        "shutdown_size": 1
+      },
+      "health": {
+        "version": 1,
+        "image_uuid": "29e6ed70-b055-44bb-ab86-5f25f304f7a3",
+        "capacity": 268435456,
+        "dsc": 1,
+        "armed": false,
+        "failed": true,
+        "shutdown_state": false,
+        "device_id": "29e6ed70-b055-44bb-ab86-5f25f304f7a3"
+      },
+      "returncode": -9
+    },
+    {
+      "cycle": "dsc-reboot",
+      "passed": true,
+      "observed": {
+        "id": 6528121317517767117,
+        "dsc": 1,
+        "state": 1,
+        "health_size": 18,
+        "shutdown_size": 1
+      },
+      "health": {
+        "version": 1,
+        "image_uuid": "29e6ed70-b055-44bb-ab86-5f25f304f7a3",
+        "capacity": 268435456,
+        "dsc": 1,
+        "armed": false,
+        "failed": true,
+        "shutdown_state": false,
+        "device_id": "29e6ed70-b055-44bb-ab86-5f25f304f7a3"
+      },
+      "returncode": 0
+    },
+    {
+      "cycle": "sticky-reboot",
+      "passed": true,
+      "observed": {
+        "id": 6528121317517767117,
+        "dsc": 1,
+        "state": 1,
+        "health_size": 18,
+        "shutdown_size": 1
+      },
+      "health": {
+        "version": 1,
+        "image_uuid": "29e6ed70-b055-44bb-ab86-5f25f304f7a3",
+        "capacity": 268435456,
+        "dsc": 1,
+        "armed": false,
+        "failed": true,
+        "shutdown_state": false,
+        "device_id": "29e6ed70-b055-44bb-ab86-5f25f304f7a3"
+      },
+      "returncode": 0
+    },
+    {
+      "cycle": "new-identity",
+      "passed": true,
+      "observed": {
+        "id": 6234289975402265928,
+        "dsc": 0,
+        "state": 1,
+        "health_size": 18,
+        "shutdown_size": 1
+      },
+      "health": {
+        "version": 1,
+        "image_uuid": "e47d5df5-310f-461e-adf9-6f93720cf330",
+        "capacity": 268435456,
+        "dsc": 0,
+        "armed": false,
+        "failed": false,
+        "shutdown_state": false,
+        "device_id": "e47d5df5-310f-461e-adf9-6f93720cf330"
+      },
+      "returncode": 0
+    }
+  ]
+}

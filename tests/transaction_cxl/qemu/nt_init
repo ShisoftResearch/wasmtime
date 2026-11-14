@@ -1,0 +1,18 @@
+#!/bin/busybox sh
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /run
+fail() { echo "CXL_NT_FAIL: $*"; poweroff -f; exit 1; }
+for m in cxl_acpi cxl_pci cxl_port cxl_mem cxl_pmem nd_pmem; do modprobe "$m" || fail "module $m"; done
+sleep 2
+cxl create-region -d decoder0.0 -m mem0 -t pmem -w 1 || fail region
+sleep 2
+mode=write
+for arg in $(cat /proc/cmdline); do
+ case "$arg" in cxl_nt_mode=*) mode=${arg#cxl_nt_mode=} ;; esac
+done
+/nt-probe "$mode" || fail probe
+poweroff -f
