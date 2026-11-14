@@ -1,0 +1,318 @@
+--- a/target/i386/tcg/decode-new.c.inc
++++ b/target/i386/tcg/decode-new.c.inc
+@@ -358,12 +358,12 @@
+         [4] = X86_OP_ENTRYw(XSAVE,      M,y, cpuid(XSAVE) p_00),
+         [5] = X86_OP_ENTRYr(XRSTOR,     M,y, cpuid(XSAVE) p_00),
+         [6] = X86_OP_ENTRYw(XSAVEOPT,   M,b, cpuid(XSAVEOPT) p_00),
+-        [7] = X86_OP_ENTRYw(NOP,        M,b, cpuid(CLFLUSH) p_00),
++        [7] = X86_OP_ENTRYw(CXLWB,      M,b, cpuid(CLFLUSH) p_00),
+     };
+ 
+     static const X86OpEntry group15_mem_66[8] = {
+-        [6] = X86_OP_ENTRYw(NOP,        M,b, cpuid(CLWB)),
+-        [7] = X86_OP_ENTRYw(NOP,        M,b, cpuid(CLFLUSHOPT)),
++        [6] = X86_OP_ENTRYw(CXLWB,      M,b, cpuid(CLWB)),
++        [7] = X86_OP_ENTRYw(CXLWB,      M,b, cpuid(CLFLUSHOPT)),
+     };
+ 
+     uint8_t modrm = get_modrm(s, env);
+--- a/target/i386/tcg/emit.c.inc
++++ b/target/i386/tcg/emit.c.inc
+@@ -2501,9 +2501,19 @@
+     tcg_gen_subi_tl(s->T0, s->T0, TARGET_LONG_BITS - (8 << ot));
+ }
+ 
++static void gen_CXLWB(DisasContext *s, X86DecodedInsn *decode)
++{
++#ifdef CONFIG_SYSTEM_ONLY
++    gen_helper_cxl_writeback(tcg_env, s->A0);
++#endif
++}
++
+ static void gen_MFENCE(DisasContext *s, X86DecodedInsn *decode)
+ {
+     tcg_gen_mb(TCG_MO_ALL | TCG_BAR_SC);
++#ifdef CONFIG_SYSTEM_ONLY
++    gen_helper_cxl_fence(tcg_env);
++#endif
+ }
+ 
+ static void gen_MOV(DisasContext *s, X86DecodedInsn *decode)
+@@ -3928,6 +3938,9 @@
+ static void gen_SFENCE(DisasContext *s, X86DecodedInsn *decode)
+ {
+     tcg_gen_mb(TCG_MO_ST_ST | TCG_BAR_SC);
++#ifdef CONFIG_SYSTEM_ONLY
++    gen_helper_cxl_fence(tcg_env);
++#endif
+ }
+ 
+ static void gen_SHA1NEXTE(DisasContext *s, X86DecodedInsn *decode)
+--- a/target/i386/helper.h
++++ b/target/i386/helper.h
+@@ -1,3 +1,9 @@
++/* Test-only persistence transport; no persistent state lives in QEMU. */
++#ifdef CONFIG_SYSTEM_ONLY
++DEF_HELPER_2(cxl_writeback, void, env, tl)
++DEF_HELPER_1(cxl_fence, void, env)
++#endif
++
+ DEF_HELPER_FLAGS_4(cc_compute_all, TCG_CALL_NO_RWG_SE, tl, tl, tl, tl, int)
+ DEF_HELPER_FLAGS_4(cc_compute_c, TCG_CALL_NO_RWG_SE, tl, tl, tl, tl, int)
+ DEF_HELPER_FLAGS_3(cc_compute_nz, TCG_CALL_NO_RWG_SE, tl, tl, tl, int)
+--- a/target/i386/tcg/system/misc_helper.c
++++ b/target/i386/tcg/system/misc_helper.c
+@@ -27,6 +27,52 @@
+ #include "exec/cputlb.h"
+ #include "tcg/helper-tcg.h"
+ #include "hw/i386/apic.h"
++#include CONFIG_DEVICES
++#include "exec/target_page.h"
++#include "accel/tcg/probe.h"
++#include "qemu/error-report.h"
++#ifdef CONFIG_CXL
++#include "hw/cxl/cxl_host.h"
++#include "hw/cxl/cxl_device.h"
++#endif
++
++void helper_cxl_writeback(CPUX86State *env, target_ulong addr)
++{
++#ifdef CONFIG_CXL
++    CPUTLBEntryFull *full;
++    void *host;
++    hwaddr pa, offset, length = 1;
++    MemoryRegion *mr;
++    MemTxAttrs attrs;
++
++    if (!getenv("CXL_PERSIST_STRICT")) {
++        return;
++    }
++    /* Architectural access check, without reading MMIO or using debug walks. */
++    probe_access_full(env, addr, 1, MMU_DATA_LOAD, cpu_mmu_index(env_cpu(env), false),
++                      false, &host, &full, GETPC());
++    pa = full->phys_addr | (addr & ~TARGET_PAGE_MASK);
++    attrs = full->attrs;
++    mr = address_space_translate(cpu_get_address_space(env_cpu(env),
++                                 cpu_asidx_from_attrs(env_cpu(env), attrs)),
++                                 pa, &offset, &length, false, attrs);
++    /* Never mistake a cached RAM mapping or arbitrary MMIO for CXL. */
++    if (mr->ops == &cfmws_ops &&
++        cxl_persist_writeback(mr->opaque, offset) != MEMTX_OK) {
++        error_report("CXL persistence: writeback routing failed");
++        exit(1);
++    }
++#endif
++}
++
++void helper_cxl_fence(CPUX86State *env)
++{
++#ifdef CONFIG_CXL
++    if (getenv("CXL_PERSIST_STRICT")) {
++        cxl_persist_fence();
++    }
++#endif
++}
+ 
+ void helper_outb(CPUX86State *env, uint32_t port, uint32_t data)
+ {
+--- a/include/hw/cxl/cxl_host.h
++++ b/include/hw/cxl/cxl_host.h
+@@ -20,6 +20,7 @@
+ void cxl_fmws_update_mmio(void);
+ GSList *cxl_fmws_get_all_sorted(void);
+ 
++MemTxResult cxl_persist_writeback(void *opaque, hwaddr offset);
+ extern const MemoryRegionOps cfmws_ops;
+ 
+ #endif
+--- a/include/hw/cxl/cxl_device.h
++++ b/include/hw/cxl/cxl_device.h
+@@ -704,6 +704,8 @@
+ #define TYPE_CXL_SWITCH_MAILBOX_CCI "cxl-switch-mailbox-cci"
+ OBJECT_DECLARE_TYPE(CSWMBCCIDev, CSWMBCCIClass, CXL_SWITCH_MAILBOX_CCI)
+ 
++void cxl_persist_fence(void);
++MemTxResult cxl_type3_persist_writeback(PCIDevice *d, hwaddr host_addr);
+ MemTxResult cxl_type3_read(PCIDevice *d, hwaddr host_addr, uint64_t *data,
+                            unsigned size, MemTxAttrs attrs);
+ MemTxResult cxl_type3_write(PCIDevice *d, hwaddr host_addr, uint64_t data,
+--- a/hw/cxl/cxl-host.c
++++ b/hw/cxl/cxl-host.c
+@@ -353,6 +353,17 @@
+     }
+ 
+     return cxl_type3_write(route.device, addr + fw->base, data, size, attrs);
++}
++
++MemTxResult cxl_persist_writeback(void *opaque, hwaddr offset)
++{
++    CXLFixedWindow *fw = opaque;
++    CXLRouteResult route = cxl_cfmws_find_device(fw, offset);
++
++    if (route.type != CXL_ROUTE_TYPE3) {
++        return MEMTX_ERROR;
++    }
++    return cxl_type3_persist_writeback(route.device, fw->base + offset);
+ }
+ 
+ const MemoryRegionOps cfmws_ops = {
+--- a/hw/mem/cxl_type3.c
++++ b/hw/mem/cxl_type3.c
+@@ -30,6 +30,8 @@
+ #include "qemu/guest-random.h"
+ #include "system/hostmem.h"
+ #include "system/numa.h"
++#include "hw/boards.h"
++#include "system/tcg.h"
+ #include <sys/socket.h>
+ #include <netinet/in.h>
+ #include <arpa/inet.h>
+@@ -892,6 +894,24 @@
+     int i, rc;
+     uint16_t count;
+ 
++    if (getenv("CXL_PERSIST_STRICT")) {
++        static bool claimed;
++        MachineState *ms = MACHINE(qdev_get_machine());
++        const char *transport = getenv("CXL_TRANSPORT_MODE");
++        if (!transport) {
++            transport = getenv("CXL_MEMSIM_TRANSPORT");
++        }
++        if (strcmp(getenv("CXL_PERSIST_STRICT"), "1") || !tcg_enabled() ||
++            ms->smp.cpus != 1 || ms->smp.max_cpus != 1 || claimed ||
++            !transport || strcmp(transport, "tcp") || ct3d->memsim_dcd ||
++            ct3d->memsim_gfam || getenv("CXL_DCD_ENABLE") ||
++            getenv("CXL_GFAM_ENABLE")) {
++            error_setg(errp, "CXL_PERSIST_STRICT=1 requires single-vCPU TCG, "
++                       "one Type3 device, explicit TCP, fixed capacity, no GFAM");
++            return;
++        }
++        claimed = true;
++    }
+     QTAILQ_INIT(&ct3d->error_list);
+ 
+     if (!cxl_setup_memory(ct3d, errp)) {
+@@ -1567,7 +1587,8 @@
+ 
+ static bool cxl_memsim_boot_enabled(CXLType3Dev *ct3d)
+ {
+-    if (cxl_memsim_parse_bool_env("CXL_MEMSIM_EARLY_INIT", false)) {
++    if (getenv("CXL_PERSIST_STRICT") ||
++        cxl_memsim_parse_bool_env("CXL_MEMSIM_EARLY_INIT", false)) {
+         return true;
+     }
+     if (ct3d && (ct3d->memsim_dcd || ct3d->memsim_gfam)) {
+@@ -1765,6 +1786,10 @@
+     if (g_memsim.enabled && !g_memsim.connected) {
+         info_report("CXL Type3: Establishing connection during init...");
+         if (cxl_memsim_connect_locked() < 0) {
++            if (getenv("CXL_PERSIST_STRICT")) {
++                error_report("CXL persistence: initial TCP connection failed");
++                exit(1);
++            }
+             error_report("CXL Type3: Connection failed during init "
+                          "(will retry on first memory access)");
+         }
+@@ -2087,7 +2112,7 @@
+ }
+ 
+ /* Extended request function with atomic operation support */
+-static int cxl_memsim_request_ext(uint8_t op, uint64_t addr, uint64_t size,
++static int cxl_memsim_request_impl(uint8_t op, uint64_t addr, uint64_t size,
+                                   void *data, uint64_t value, uint64_t expected,
+                                   CXLMemSimResponse *resp) {
+     static int request_count = 0;
+@@ -2173,12 +2198,15 @@
+         return ret;
+     }
+ 
+-    /* TCP mode */
++    /* TCP mode: the service protocol is packed little endian. */
++    QEMU_BUILD_BUG_ON(sizeof(CXLMemSimRequest) != 105);
++    QEMU_BUILD_BUG_ON(sizeof(CXLMemSimResponse) != 81);
+     CXLMemSimRequest req = {
+         .op_type = op,
+         .addr = addr,
+         .size = size,
+-        .timestamp = qemu_clock_get_ns(QEMU_CLOCK_REALTIME),
++        .timestamp = getenv("CXL_PERSIST_STRICT") ? 0 :
++                     qemu_clock_get_ns(QEMU_CLOCK_REALTIME),
+         .value = value,
+         .expected = expected
+     };
+@@ -2215,6 +2243,19 @@
+ 
+     pthread_mutex_unlock(&g_memsim.lock);
+     return 0;
++}
++
++static int cxl_memsim_request_ext(uint8_t op, uint64_t addr, uint64_t size,
++                                  void *data, uint64_t value,
++                                  uint64_t expected, CXLMemSimResponse *resp)
++{
++    int ret = cxl_memsim_request_impl(op, addr, size, data, value, expected, resp);
++    if (getenv("CXL_PERSIST_STRICT") && (ret != 0 || resp->status != 0)) {
++        error_report("CXL persistence: RPC failed closed op=%u dpa=0x%" PRIx64
++                     " transport=%d status=%u", op, addr, ret, resp->status);
++        exit(1);
++    }
++    return ret;
+ }
+ 
+ static uint64_t cxl_memsim_resp_u64(const CXLMemSimResponse *resp, size_t offset)
+@@ -2557,6 +2598,10 @@
+     }
+ 
+     if (cxl_dev_media_disabled(&ct3d->cxl_dstate)) {
++        if (getenv("CXL_PERSIST_STRICT")) {
++            error_report("CXL persistence: access to disabled media");
++            exit(1);
++        }
+         qemu_guest_getrandom_nofail(data, size);
+         return MEMTX_OK;
+     }
+@@ -2623,6 +2668,10 @@
+     }
+ 
+     if (cxl_dev_media_disabled(&ct3d->cxl_dstate)) {
++        if (getenv("CXL_PERSIST_STRICT")) {
++            error_report("CXL persistence: access to disabled media");
++            exit(1);
++        }
+         return MEMTX_OK;
+     }
+ 
+@@ -2661,6 +2710,33 @@
+ 
+     /* Perform local write (SHM mode or fallback) */
+     return address_space_write(as, dpa_offset, attrs, &data, size);
++}
++
++void cxl_persist_fence(void)
++{
++    CXLMemSimResponse resp = {0};
++    if (!g_memsim.initialized || !g_memsim.enabled ||
++        g_memsim.transport_mode != CXL_TRANSPORT_TCP) {
++        error_report("CXL persistence: fence without qualified TCP device");
++        exit(1);
++    }
++    cxl_memsim_request(CXL_OP_FENCE, 0, 0, NULL, &resp);
++}
++
++MemTxResult cxl_type3_persist_writeback(PCIDevice *d, hwaddr host_addr)
++{
++    CXLType3Dev *ct3d = CXL_TYPE3(d);
++    AddressSpace *as;
++    uint64_t dpa;
++    CXLMemSimResponse resp = {0};
++    /* Resolve the actual programmed decoder, then snapshot one service line. */
++    if (cxl_type3_hpa_to_as_and_dpa(ct3d, host_addr & ~63ULL, 64,
++                                   &as, &dpa) ||
++        cxl_dev_media_disabled(&ct3d->cxl_dstate)) {
++        return MEMTX_ERROR;
++    }
++    cxl_memsim_request(14, dpa, 64, NULL, &resp);
++    return MEMTX_OK;
+ }
+ 
+ static void ct3d_reset(DeviceState *dev)
