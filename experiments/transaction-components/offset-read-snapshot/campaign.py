@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Serial, affinity-checked supplement campaign; preserves every receipt.
 
-Run the orchestrator with taskset -c 2. Children are pinned to CPU 14 and held at
+Run the orchestrator with taskset -c 2. Native CPU, NUMA node and data base use WASMTIME_READ_COST_{CPU,NUMA_NODE,DATA}.
+Children use numactl (defaults CPU 14/node 0) and are held at
 the ready/go gate until /proc confirms their actual affinity. No compilation.
 """
 import argparse
@@ -18,8 +19,46 @@ import time
 
 from validate import validate_native, require
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(os.environ.get('WASMTIME_READ_COST_ROOT',str(Path(__file__).resolve().parents[3]))).expanduser().resolve()
 SOURCE = ROOT / 'crates/wasmtime/src/runtime/transaction/read_cost_snapshot.rs'
+
+CPU = int(os.environ.get('WASMTIME_READ_COST_CPU','14'))
+NUMA_NODE = int(os.environ.get('WASMTIME_READ_COST_NUMA_NODE','0'))
+require(CPU >= 0 and NUMA_NODE >= 0, 'CPU and NUMA node must be nonnegative')
+DATA = Path(os.environ['WASMTIME_READ_COST_DATA']).expanduser().resolve() if 'WASMTIME_READ_COST_DATA' in os.environ else None
+
+
+def placed(args):
+    return ['numactl',f'--physcpubind={CPU}',f'--membind={NUMA_NODE}',*args]
+
+
+def data_path(base, folder):
+    return DATA/base.parent.name/base.name/folder.name/'store' if DATA is not None else folder/'store'
+
+
+def placement(pid, folder):
+    status = Path(f'/proc/{pid}/status').read_text()
+    maps = Path(f'/proc/{pid}/numa_maps').read_text()
+    (folder/'placement.status').write_text(status); (folder/'placement.numa_maps').write_text(maps)
+    fields = dict(line.split(':',1) for line in status.splitlines() if ':' in line)
+    allowed = fields['Cpus_allowed_list'].strip()
+    require(allowed == str(CPU), f'native CPU affinity {allowed} != {CPU}')
+    policies = sorted({line.split()[1] for line in maps.splitlines() if len(line.split()) >= 2})
+    require(f'bind:{NUMA_NODE}' in policies, 'requested membind policy not observed: '+str(policies))
+    require(all(p == f'bind:{NUMA_NODE}' for p in policies if p.startswith('bind:')), 'foreign membind policy')
+    return {'pid':pid, 'cpu_affinity':allowed, 'mems_allowed_list':fields['Mems_allowed_list'].strip(),
+            'numa_policies':policies, 'membind_policy_observed':True,
+            'status_sha256':sha(folder/'placement.status'), 'numa_maps_sha256':sha(folder/'placement.numa_maps')}
+
+
+def storage_provenance(data):
+    result = {'data_dir':str(data), 'statx_dax':None,
+              'statx_dax_status':'not queried; independent backend witness required', 'files':{}}
+    for name,path in [('data_dir',data),('log',data/'log'),('memory',data/'memory')]:
+        if path.exists():
+            st=path.stat();result['files'][name]={'st_dev':st.st_dev,'dev_major':os.major(st.st_dev),
+                'dev_minor':os.minor(st.st_dev),'inode':st.st_ino,'size':st.st_size,'allocated_bytes':st.st_blocks*512}
+    return result
 
 
 def sha(path): return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -50,7 +89,9 @@ def execute(base, folder, case, binaries, source_hash, commit):
     binary = binaries['observe' if case['observe'] else 'bare']
     require(sha(SOURCE) == source_hash, 'frozen helper source changed')
     expected = {k:v for k,v in case.items() if k != 'repetition'}
-    command = ['taskset','-c','14',str(binary),'--data-dir',str(folder/'store')]
+    data = data_path(base,folder); data.parent.mkdir(parents=True,exist_ok=True)
+    require(not data.exists(), 'data case path already exists; use a unique data base: '+str(data))
+    command = placed([str(binary),'--data-dir',str(data)])
     for key in ['operation','history','selection','iterations','calls','warmup']:
         value = str(case[key]).lower() if type(case[key]) is bool else str(case[key])
         command += ['--'+key.replace('_','-'),value]
@@ -58,7 +99,9 @@ def execute(base, folder, case, binaries, source_hash, commit):
     receipt = {'kind':base.name,'variant':'offset-mvcc-'+('observe' if case['observe'] else 'bare'),
                'cohort':expected,'repetition':case['repetition'],'command':command,
                'binary_sha256':sha(binary),'helper_sha256':source_hash,'commit':commit,
-               'started':time.time(),'validated':False,'requested_cpu':14,'orchestrator_affinity':sorted(os.sched_getaffinity(0))}
+               'started':time.time(),'validated':False,'requested_cpu':CPU,'requested_numa_node':NUMA_NODE,
+               'data_dir':str(data),'orchestrator_affinity':sorted(os.sched_getaffinity(0))}
+    p = None
     try:
         with (folder/'stdout.json').open('wb') as stdout, (folder/'stderr.log').open('wb') as stderr:
             p = subprocess.Popen(command,stdout=stdout,stderr=stderr)
@@ -68,10 +111,9 @@ def execute(base, folder, case, binaries, source_hash, commit):
                     try: ready=json.loads((folder/'ready.json').read_text())
                     except json.JSONDecodeError: ready=None
                     if ready:
-                        status=Path(f'/proc/{p.pid}/status').read_text()
-                        allowed=next(line.split(':',1)[1].strip() for line in status.splitlines() if line.startswith('Cpus_allowed_list:'))
-                        require(allowed=='14','native affinity is not CPU14: '+allowed)
-                        receipt['actual_cpu_affinity']=allowed;receipt['ready']=ready
+                        pid=ready['pid'];require(type(pid) is int and pid>0, 'invalid ready PID')
+                        actual=placement(pid,folder)
+                        receipt['actual_cpu_affinity']=actual['cpu_affinity'];receipt['placement']=actual;receipt['ready']=ready
                         (folder/'go').write_text('go\n');break
                 if p.poll() is not None: break
                 if time.monotonic()>deadline: p.kill();raise RuntimeError('readiness timeout')
@@ -80,13 +122,17 @@ def execute(base, folder, case, binaries, source_hash, commit):
             except subprocess.TimeoutExpired: p.kill();p.wait();raise RuntimeError('native case timeout')
         require(receipt['exit_code']==0,'native failure: '+(folder/'stdout.json').read_text()[:1500])
         receipt['driver']=validate_native((folder/'stdout.json').read_bytes(),expected)
-        require(receipt.get('actual_cpu_affinity')=='14','no verified native affinity')
+        require(receipt.get('actual_cpu_affinity')==str(CPU),'no verified native affinity')
         receipt['validated']=True
     except Exception as error:
+        if p is not None:
+            if p.poll() is None: p.kill()
+            receipt['exit_code']=p.wait()
         receipt['error']=str(error)
         raise
     finally:
-        receipt['finished']=time.time();write(folder/'receipt.json',receipt)
+        receipt['finished']=time.time();receipt['storage_provenance']=storage_provenance(data)
+        write(folder/'receipt.json',receipt)
     return receipt
 
 
@@ -122,7 +168,7 @@ def summarize(root):
         writer=csv.DictWriter(stream,fields,extrasaction='ignore');writer.writeheader()
         writer.writerows({**r,'mechanism_counts_json':json.dumps(r['mechanism_counts'],sort_keys=True)} for r in rows)
     lines=['# Registered snapshot physical helper measurements','',
-           'CPU 14; five repetitions for bare timing cohorts. Median [min, max], ns/operation.',
+           'Five repetitions for bare timing cohorts. Median [min, max], ns/operation. Placement is recorded per receipt.',
            'Batch scope excludes admission/scope setup and project preselection. Outer totals retain that work.',
            'Counts timings are diagnostic. These are separate helpers, not additive costs or complete Wasm permission/CC reads.','',
            '| Operation | History | Selection | Batch ns/op | Outer ns/op |',
@@ -145,9 +191,13 @@ def main():
     if args.stage=='summary':print(json.dumps({'observations':summarize(root)['observations']}));return
     require(args.build_dir is not None,'--build-dir required');build=args.build_dir.resolve()
     stage=root/args.stage;stage.mkdir(exist_ok=False)
-    commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+    commit=os.environ.get('WASMTIME_READ_COST_SOURCE_COMMIT')
+    manifest=os.environ.get('WASMTIME_READ_COST_BUILD')
+    if not commit and manifest:
+        commit=json.loads(Path(manifest).read_text()).get('base_commit')
+    require(isinstance(commit,str) and bool(commit), 'set WASMTIME_READ_COST_SOURCE_COMMIT or WASMTIME_READ_COST_BUILD with base_commit; no git checkout required')
     source_hash=sha(SOURCE);plan=cases(args.stage)
-    write(stage/'plan.json',{'cases':plan,'source_sha256':source_hash,'commit':commit,'binaries':{name:sha(build/('snapshot-'+name)) for name in ['bare','observe']}})
+    write(stage/'plan.json',{'cases':plan,'source_sha256':source_hash,'commit':commit,'requested_cpu':CPU,'requested_numa_node':NUMA_NODE,'data_base':str(DATA) if DATA is not None else None,'binaries':{name:sha(build/('snapshot-'+name)) for name in ['bare','observe']}})
     completed=[];start=time.time()
     for index,case in enumerate(plan):
         folder=stage/f'case-{index:04d}'
