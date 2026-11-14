@@ -156,7 +156,7 @@ def jobs(root=ROOT):
     add('logging-tests', policy, ['comparison'], ['--bin', 'policy-store'], tests=True)
     for addressing, feature in [('offset', 'address-offset'), ('table', 'address-object-table')]:
         add('offset-' + addressing, offset, [feature], ['--example', 'relocate'])
-        add('offset-tests-' + addressing, offset, [feature], ['--tests'], tests=True)
+        add('offset-tests-' + addressing, offset, [feature], ['--test', 'collector'], tests=True)
     for naming, resolver, encoding in itertools.product(('monotonic', 'qualified'), ('sparse', 'dense'), ('whole', 'delta')):
         features = ['logging-zero', 'object-table-indexed', 'probe-policies',
                     'naming-' + naming, 'resolver-' + resolver, 'encoding-' + encoding]

@@ -78,9 +78,9 @@ def campaign_plan(seed=SEED):
         for addressing in ('table', 'offset'):
             add('offset', f'{addressing}-{media}-relocate', media=media,
                 job='offset-' + addressing, target='relocate', contract='offset')
-            for target in ('transaction_offset_store', 'collector'):
-                add('offset', f'{addressing}-{media}-{target}-qualification', media=media,
-                    job='offset-tests-' + addressing, target=target, contract='tests')
+            # The library harness has no tests; qualification lives in the integration target.
+            add('offset', f'{addressing}-{media}-collector-qualification', media=media,
+                job='offset-tests-' + addressing, target='collector', contract='tests')
     for combination in matrix['separate_suites']['auxiliary_probes']['combinations']:
         key = '-'.join(combination)
         for target in PROBE_TARGETS:
