@@ -189,8 +189,9 @@ class Campaign:
    for event,key in [('cycles:u','cycles'),('instructions:u','instructions'),('branches:u','branches'),('branch-misses:u','branch_misses')]:
     if event in counters:row[key]=counters[event]['value']
   if kind=='profile':
-   # Flat leaf samples and source lines are primary. Stack samples remain separate.
-   script=['perf','script','-i',str(folder/'perf.data'),'-F','period,ip,sym,symoff,dso,dsoff,srcline,misc','--no-inline','-G']
+   # Flat leaf samples retain raw symbols/IPs. Source-line decoding is offline;
+   # perf 6.8 can hang in addr2line on these Rust binaries. Stacks remain separate.
+   script=['perf','script','-i',str(folder/'perf.data'),'-F','period,ip,sym,symoff,dso,dsoff,misc','--no-inline','-G']
    with (folder/'samples.txt').open('wb') as out,(folder/'perf-script.stderr').open('wb') as err:
     sr=subprocess.run(script,stdout=out,stderr=err,timeout=120)
    assert sr.returncode==0,(name,'perf script')
