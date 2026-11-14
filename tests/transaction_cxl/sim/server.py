@@ -13,8 +13,10 @@ import socket
 import socketserver
 import struct
 import threading
+import uuid
 
 from .region import Fault, PowerCut, Region, StorageError
+from .cxl_region import CxlRegion
 
 REQUEST = struct.Struct('<BQQQQQ64s')
 RESPONSE = struct.Struct('<BQQ64s')
@@ -74,6 +76,22 @@ class NativeHandler(socketserver.BaseRequestHandler):
                         region.fence(owner=0, epoch=epoch)
                     elif op == 14:
                         region.writeback(address, size, owner=0, epoch=epoch)
+                    elif op in {15, 16, 17}:
+                        if not isinstance(region, CxlRegion):
+                            raise ValueError('health requires CXL profile')
+                        with region.lock:
+                            region._check(epoch=epoch)
+                            if op == 15:
+                                health = region.get_health()
+                                data = struct.pack('<QB16s', health['dsc'],
+                                                   health['armed'],
+                                                   uuid.UUID(health['image_uuid']).bytes)
+                            elif op == 16:
+                                if value not in {0, 1}:
+                                    raise ValueError('shutdown state must be 0 or 1')
+                                region.set_shutdown_state(bool(value))
+                            else:
+                                region.complete_gpf()
                     elif op in {6, 7}:
                         # Label storage is a separate setup/control-plane
                         # domain, eagerly durable in this initial profile.
@@ -112,6 +130,19 @@ class ControlHandler(socketserver.StreamRequestHandler):
                 op = command['operation']
                 if op == 'status':
                     result = region.status()
+                elif op in {'get_health', 'set_shutdown_state', 'complete_gpf'}:
+                    if not isinstance(region, CxlRegion):
+                        raise ValueError('health requires CXL profile')
+                    if op == 'get_health':
+                        result = region.get_health()
+                    elif op == 'set_shutdown_state':
+                        region.set_shutdown_state(command['armed'])
+                        result = region.get_health()
+                    else:
+                        if command.get('success', True) is False and command.get('execution_stopped') is not True:
+                            raise ValueError('caller must stop and discard guest CPU state first')
+                        result = region.complete_gpf(command.get('success', True),
+                                                     command.get('units'))
                 elif op == 'arm':
                     region.arm(Fault(**command['fault']))
                     result = region.status()
@@ -125,7 +156,11 @@ class ControlHandler(socketserver.StreamRequestHandler):
                     if command.get('execution_stopped') is not True:
                         raise ValueError('caller must stop and discard guest CPU state first')
                     if op == 'powercut':
-                        region.power_cut()
+                        if isinstance(region, CxlRegion):
+                            region.power_cut(gpf=command.get('gpf', True),
+                                             units=command.get('units'))
+                        else:
+                            region.power_cut()
                     else:
                         region.restart()
                     result = region.status()
@@ -156,12 +191,20 @@ def main():
     parser.add_argument('--trace', required=True, type=Path)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--timing-port', type=int, help='optional CXLMemSim on localhost')
+    parser.add_argument('--profile', choices=['generic', 'cxl'], default='generic')
+    parser.add_argument('--bootstrap-cxl', '--initialize-cxl-health', action='store_true',
+                        help='import verified clean stock filesystem BEFORE application creation; never recovery')
     args = parser.parse_args()
+    if args.bootstrap_cxl and args.profile != 'cxl':
+        parser.error('--bootstrap-cxl requires --profile=cxl')
     # Do not delete an existing socket: it may belong to another active run.
-    region = Region(args.image, args.capacity, seed=args.seed, trace=args.trace)
-    lsa = Region(Path(str(args.image) + '.lsa'), 2 * 1024**2)
+    region_type = CxlRegion if args.profile == 'cxl' else Region
+    options = dict(bootstrap=args.bootstrap_cxl) if args.profile == 'cxl' else {}
+    region = region_type(args.image, args.capacity, seed=args.seed, trace=args.trace, **options)
+    lsa = None
     created_control = False
     try:
+        lsa = Region(Path(str(args.image) + '.lsa'), 2 * 1024**2)
         with TCPServer(('127.0.0.1', args.port), NativeHandler) as native:
             native.region, native.lsa = region, lsa
             native.timing_address = ('127.0.0.1', args.timing_port) if args.timing_port else None
@@ -172,14 +215,18 @@ def main():
                 worker = threading.Thread(target=controller.serve_forever, daemon=True)
                 worker.start()
                 print(json.dumps(dict(port=native.server_address[1], control=str(args.control),
-                                      profile='explicit-writeback, eight-byte-atomic, native-single-context')), flush=True)
+                                      profile=args.profile if args.profile == 'cxl' else
+                                      'explicit-writeback, eight-byte-atomic, native-single-context',
+                                      lsa_profile='separate-eager-labels',
+                                      health=region.get_health() if args.profile == 'cxl' else None)), flush=True)
                 try:
                     native.serve_forever()
                 finally:
                     controller.shutdown()
     finally:
         region.close()
-        lsa.close()
+        if lsa is not None:
+            lsa.close()
         # Only unlink the socket created by this run.
         if created_control and args.control.exists():
             args.control.unlink()
