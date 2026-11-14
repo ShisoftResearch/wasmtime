@@ -1,0 +1,111 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 64 and seed 7353717524316230806 with 1 worker on 112 cores with 981MB heap and 64MB offheap memory [pid: 1587167] (Linux 6.8.0-149-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-segment-model-20261114/suite/evidence/run-001/work/witness_root_fallback/SegmentRetention.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module SegmentRetention
+Starting... (2026-11-14 08:28:47)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-14 08:28:47.
+Error: Invariant NoRootFallback is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ gen |-> <<1, 1, 1>>,
+  gcActive |-> FALSE,
+  pending |-> FALSE,
+  retains |-> FALSE,
+  seg |-> FALSE,
+  steps |-> 0,
+  state |-> <<"current", "current", "fresh">>,
+  owner |-> <<1, 2, 0>>,
+  cur |-> <<1, 2>>,
+  intents |-> {},
+  cache |->
+      << [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  pc |-> 0,
+  publishes |-> 0,
+  memorySafe |-> TRUE,
+  identitySafe |-> TRUE,
+  rootSafe |-> TRUE,
+  admittedAccess |-> TRUE,
+  pollParity |-> TRUE,
+  retainedPoll |-> FALSE,
+  warmAfterRetain |-> FALSE,
+  reused |-> FALSE,
+  readAfterReuse |-> FALSE,
+  rootHitMoved |-> FALSE,
+  closedFallback |-> FALSE,
+  rootFallback |-> FALSE ]
+
+State 2: <Begin line 56, col 10 to line 57, col 51 of module SegmentRetention>
+s = [ gen |-> <<1, 1, 1>>,
+  gcActive |-> FALSE,
+  pending |-> FALSE,
+  retains |-> FALSE,
+  seg |-> TRUE,
+  steps |-> 1,
+  state |-> <<"current", "current", "fresh">>,
+  owner |-> <<1, 2, 0>>,
+  cur |-> <<1, 2>>,
+  intents |-> {},
+  cache |->
+      << [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  pc |-> 0,
+  publishes |-> 0,
+  memorySafe |-> TRUE,
+  identitySafe |-> TRUE,
+  rootSafe |-> TRUE,
+  admittedAccess |-> TRUE,
+  pollParity |-> TRUE,
+  retainedPoll |-> FALSE,
+  warmAfterRetain |-> FALSE,
+  reused |-> FALSE,
+  readAfterReuse |-> FALSE,
+  rootHitMoved |-> FALSE,
+  closedFallback |-> FALSE,
+  rootFallback |-> FALSE ]
+
+State 3: <RootMiss line 96, col 16 to line 102, col 30 of module SegmentRetention>
+s = [ gen |-> <<1, 1, 1>>,
+  gcActive |-> FALSE,
+  pending |-> FALSE,
+  retains |-> FALSE,
+  seg |-> TRUE,
+  steps |-> 2,
+  state |-> <<"current", "current", "fresh">>,
+  owner |-> <<1, 2, 0>>,
+  cur |-> <<1, 2>>,
+  intents |-> {},
+  cache |->
+      << [gen |-> 1, obj |-> 1],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  pc |-> 0,
+  publishes |-> 0,
+  memorySafe |-> TRUE,
+  identitySafe |-> TRUE,
+  rootSafe |-> TRUE,
+  admittedAccess |-> TRUE,
+  pollParity |-> TRUE,
+  retainedPoll |-> FALSE,
+  warmAfterRetain |-> FALSE,
+  reused |-> FALSE,
+  readAfterReuse |-> FALSE,
+  rootHitMoved |-> FALSE,
+  closedFallback |-> FALSE,
+  rootFallback |-> TRUE ]
+
+11 states generated, 11 distinct states found, 8 states left on queue.
+The depth of the complete state graph search is 3.
+The average outdegree of the complete state graph is 5 (minimum is 5, the maximum 5 and the 95th percentile is 5).
+Finished in 00s at (2026-11-14 08:28:47)
