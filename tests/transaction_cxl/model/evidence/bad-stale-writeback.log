@@ -1,0 +1,77 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 0 and seed 20261113 with 1 worker on 32 cores with 736MB heap and 64MB offheap memory [pid: 3193470] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/cxl-tlc-3rmh9n5x/WritebackOrder.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module WritebackOrder
+Starting... (2026-11-13 22:30:38)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 22:30:38.
+Error: Invariant NeverResurrect is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ visible |-> 0,
+  durable |-> 0,
+  pending |-> <<>>,
+  next |-> 1,
+  fenced |-> 0,
+  high |-> 0 ]
+
+State 2: <Store line 8, col 10 to line 9, col 62 of module WritebackOrder>
+s = [ visible |-> 1,
+  durable |-> 0,
+  pending |-> <<>>,
+  next |-> 2,
+  fenced |-> 0,
+  high |-> 0 ]
+
+State 3: <Flush line 10, col 10 to line 12, col 60 of module WritebackOrder>
+s = [ visible |-> 1,
+  durable |-> 0,
+  pending |-> <<1>>,
+  next |-> 2,
+  fenced |-> 0,
+  high |-> 0 ]
+
+State 4: <Store line 8, col 10 to line 9, col 62 of module WritebackOrder>
+s = [ visible |-> 2,
+  durable |-> 0,
+  pending |-> <<1>>,
+  next |-> 3,
+  fenced |-> 0,
+  high |-> 0 ]
+
+State 5: <Flush line 10, col 10 to line 12, col 60 of module WritebackOrder>
+s = [ visible |-> 2,
+  durable |-> 0,
+  pending |-> <<1, 2>>,
+  next |-> 3,
+  fenced |-> 0,
+  high |-> 0 ]
+
+State 6: <Drain line 13, col 10 to line 19, col 76 of module WritebackOrder>
+s = [ visible |-> 2,
+  durable |-> 2,
+  pending |-> <<1>>,
+  next |-> 3,
+  fenced |-> 0,
+  high |-> 2 ]
+
+State 7: <Drain line 13, col 10 to line 19, col 76 of module WritebackOrder>
+s = [ visible |-> 2,
+  durable |-> 1,
+  pending |-> <<>>,
+  next |-> 3,
+  fenced |-> 0,
+  high |-> 2 ]
+
+33 states generated, 22 distinct states found, 5 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 2 and the 95th percentile is 2).
+Finished in 00s at (2026-11-13 22:30:38)

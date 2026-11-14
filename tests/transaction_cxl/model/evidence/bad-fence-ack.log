@@ -1,0 +1,120 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 0 and seed 20261113 with 1 worker on 32 cores with 736MB heap and 64MB offheap memory [pid: 3193234] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/cxl-tlc-zcqwojhh/CxlPersistence.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module CxlPersistence
+Starting... (2026-11-13 22:30:36)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 22:30:36.
+Error: Invariant AcknowledgedDurable is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ visible |-> [d1 |-> 0, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  durable |-> [d1 |-> 0, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  pending |-> {},
+  pc |-> "data",
+  tx |-> 1,
+  ack |-> {},
+  crashes |-> 0,
+  crashSeen |-> FALSE,
+  recovered |-> FALSE ]
+
+State 2: <WriteData line 12, col 14 to line 14, col 50 of module CxlPersistence>
+s = [ visible |-> [d1 |-> 1, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  durable |-> [d1 |-> 0, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  pending |-> {},
+  pc |-> "flushData",
+  tx |-> 1,
+  ack |-> {},
+  crashes |-> 0,
+  crashSeen |-> FALSE,
+  recovered |-> FALSE ]
+
+State 3: <FlushData line 15, col 14 to line 17, col 50 of module CxlPersistence>
+s = [ visible |-> [d1 |-> 1, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  durable |-> [d1 |-> 0, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  pending |-> {"d1"},
+  pc |-> "fenceData",
+  tx |-> 1,
+  ack |-> {},
+  crashes |-> 0,
+  crashSeen |-> FALSE,
+  recovered |-> FALSE ]
+
+State 4: <Drain line 40, col 10 to line 41, col 74 of module CxlPersistence>
+s = [ visible |-> [d1 |-> 1, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  durable |-> [d1 |-> 1, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  pending |-> {},
+  pc |-> "fenceData",
+  tx |-> 1,
+  ack |-> {},
+  crashes |-> 0,
+  crashSeen |-> FALSE,
+  recovered |-> FALSE ]
+
+State 5: <FenceData line 18, col 14 to line 20, col 47 of module CxlPersistence>
+s = [ visible |-> [d1 |-> 1, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  durable |-> [d1 |-> 1, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  pending |-> {},
+  pc |-> "commit",
+  tx |-> 1,
+  ack |-> {},
+  crashes |-> 0,
+  crashSeen |-> FALSE,
+  recovered |-> FALSE ]
+
+State 6: <WriteCommit line 21, col 16 to line 23, col 54 of module CxlPersistence>
+s = [ visible |-> [d1 |-> 1, c1 |-> 1, d2 |-> 0, c2 |-> 0],
+  durable |-> [d1 |-> 1, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  pending |-> {},
+  pc |-> "flushCommit",
+  tx |-> 1,
+  ack |-> {},
+  crashes |-> 0,
+  crashSeen |-> FALSE,
+  recovered |-> FALSE ]
+
+State 7: <FlushCommit line 24, col 16 to line 26, col 54 of module CxlPersistence>
+s = [ visible |-> [d1 |-> 1, c1 |-> 1, d2 |-> 0, c2 |-> 0],
+  durable |-> [d1 |-> 1, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  pending |-> {"c1"},
+  pc |-> "fenceCommit",
+  tx |-> 1,
+  ack |-> {},
+  crashes |-> 0,
+  crashSeen |-> FALSE,
+  recovered |-> FALSE ]
+
+State 8: <FenceCommit line 27, col 16 to line 29, col 46 of module CxlPersistence>
+s = [ visible |-> [d1 |-> 1, c1 |-> 1, d2 |-> 0, c2 |-> 0],
+  durable |-> [d1 |-> 1, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  pending |-> {"c1"},
+  pc |-> "ack",
+  tx |-> 1,
+  ack |-> {},
+  crashes |-> 0,
+  crashSeen |-> FALSE,
+  recovered |-> FALSE ]
+
+State 9: <Ack line 30, col 8 to line 33, col 58 of module CxlPersistence>
+s = [ visible |-> [d1 |-> 1, c1 |-> 1, d2 |-> 0, c2 |-> 0],
+  durable |-> [d1 |-> 1, c1 |-> 0, d2 |-> 0, c2 |-> 0],
+  pending |-> {"c1"},
+  pc |-> "data",
+  tx |-> 2,
+  ack |-> {1},
+  crashes |-> 0,
+  crashSeen |-> FALSE,
+  recovered |-> FALSE ]
+
+42 states generated, 27 distinct states found, 3 states left on queue.
+The depth of the complete state graph search is 9.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 2 and the 95th percentile is 2).
+Finished in 00s at (2026-11-13 22:30:36)

@@ -1,0 +1,138 @@
+{
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "model_sha256": "3384bb969f2c7e75accb1206c8efd0af61639ab097836c4487c0b8324a71ccf5",
+  "results": [
+    {
+      "case": "default",
+      "expected": null,
+      "exit": 0,
+      "passed": true,
+      "states": [
+        "7775149",
+        "2117865",
+        "0"
+      ],
+      "seconds": 37.64
+    },
+    {
+      "case": "witness-partial",
+      "expected": "NoPartialWitness",
+      "exit": 12,
+      "passed": true,
+      "states": [
+        "30",
+        "24",
+        "13"
+      ],
+      "seconds": 0.61
+    },
+    {
+      "case": "witness-superseded",
+      "expected": "NoSupersededWitness",
+      "exit": 12,
+      "passed": true,
+      "states": [
+        "626",
+        "362",
+        "213"
+      ],
+      "seconds": 0.61
+    },
+    {
+      "case": "witness-late",
+      "expected": "NoLateWitness",
+      "exit": 12,
+      "passed": true,
+      "states": [
+        "1364",
+        "767",
+        "461"
+      ],
+      "seconds": 0.64
+    },
+    {
+      "case": "witness-recovery",
+      "expected": "NoRecoveryWitness",
+      "exit": 12,
+      "passed": true,
+      "states": [
+        "433",
+        "349",
+        "226"
+      ],
+      "seconds": 0.6
+    },
+    {
+      "case": "witness-cas",
+      "expected": "NoCASWitness",
+      "exit": 12,
+      "passed": true,
+      "states": [
+        "5",
+        "5",
+        "2"
+      ],
+      "seconds": 0.59
+    },
+    {
+      "case": "negative-regress",
+      "expected": "NoRegression",
+      "exit": 12,
+      "passed": true,
+      "states": [
+        "626",
+        "362",
+        "213"
+      ],
+      "seconds": 0.62
+    },
+    {
+      "case": "negative-liveDrain",
+      "expected": "ExactSnapshot",
+      "exit": 12,
+      "passed": true,
+      "states": [
+        "222",
+        "146",
+        "89"
+      ],
+      "seconds": 0.6
+    },
+    {
+      "case": "negative-falseAck",
+      "expected": "FenceSound",
+      "exit": 12,
+      "passed": true,
+      "states": [
+        "78",
+        "56",
+        "33"
+      ],
+      "seconds": 0.58
+    },
+    {
+      "case": "negative-staleEpochAck",
+      "expected": "EpochSafety",
+      "exit": 12,
+      "passed": true,
+      "states": [
+        "2649",
+        "1572",
+        "920"
+      ],
+      "seconds": 0.61
+    },
+    {
+      "case": "negative-nonlinearCAS",
+      "expected": "CASLinearizable",
+      "exit": 12,
+      "passed": true,
+      "states": [
+        "5",
+        "5",
+        "2"
+      ],
+      "seconds": 0.56
+    }
+  ]
+}

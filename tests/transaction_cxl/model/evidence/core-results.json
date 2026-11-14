@@ -1,0 +1,77 @@
+{
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "results": [
+    {
+      "case": "safe",
+      "passed": true,
+      "exit_code": 0,
+      "expected_violation": null,
+      "states": [
+        "264",
+        "151"
+      ],
+      "model_sha256": "373b61b8a54cd1d9d77f8c9a9f4f1a67c66005c29a5b206bdd675d568f1cbe70",
+      "config": "CONSTANTS\n Fault = \"none\"\n MaxCrashes = 2\nSPECIFICATION Spec\nINVARIANTS TypeOK NoPartialCommit AcknowledgedDurable RecoveryImage\nCHECK_DEADLOCK FALSE\n"
+    },
+    {
+      "case": "bad-data-fence",
+      "passed": true,
+      "exit_code": 12,
+      "expected_violation": "NoPartialCommit",
+      "states": [
+        "40",
+        "26"
+      ],
+      "model_sha256": "373b61b8a54cd1d9d77f8c9a9f4f1a67c66005c29a5b206bdd675d568f1cbe70",
+      "config": "CONSTANTS\n Fault = \"skipDataFence\"\n MaxCrashes = 1\nSPECIFICATION Spec\nINVARIANTS NoPartialCommit\nCHECK_DEADLOCK FALSE\n"
+    },
+    {
+      "case": "bad-fence-ack",
+      "passed": true,
+      "exit_code": 12,
+      "expected_violation": "AcknowledgedDurable",
+      "states": [
+        "42",
+        "27"
+      ],
+      "model_sha256": "373b61b8a54cd1d9d77f8c9a9f4f1a67c66005c29a5b206bdd675d568f1cbe70",
+      "config": "CONSTANTS\n Fault = \"falseFenceAck\"\n MaxCrashes = 1\nSPECIFICATION Spec\nINVARIANTS AcknowledgedDurable\nCHECK_DEADLOCK FALSE\n"
+    },
+    {
+      "case": "reach-repeat-recovery",
+      "passed": true,
+      "exit_code": 12,
+      "expected_violation": "NeverRecoveredTwice",
+      "states": [
+        "236",
+        "138"
+      ],
+      "model_sha256": "373b61b8a54cd1d9d77f8c9a9f4f1a67c66005c29a5b206bdd675d568f1cbe70",
+      "config": "CONSTANTS\n Fault = \"none\"\n MaxCrashes = 2\nSPECIFICATION Spec\nINVARIANTS NeverRecoveredTwice\nCHECK_DEADLOCK FALSE\n"
+    },
+    {
+      "case": "ordered",
+      "passed": true,
+      "exit_code": 0,
+      "expected_violation": null,
+      "states": [
+        "56",
+        "29"
+      ],
+      "model_sha256": "8e95a6d77376c73fca0613e6bbb7ac8a3f1ea7bacb995344a020d4d44636d081",
+      "config": "CONSTANTS\n Fault = \"none\"\nSPECIFICATION Spec\nINVARIANTS TypeOK NeverResurrect FenceNotWeakened\nCHECK_DEADLOCK FALSE\n"
+    },
+    {
+      "case": "bad-stale-writeback",
+      "passed": true,
+      "exit_code": 12,
+      "expected_violation": "NeverResurrect",
+      "states": [
+        "33",
+        "22"
+      ],
+      "model_sha256": "8e95a6d77376c73fca0613e6bbb7ac8a3f1ea7bacb995344a020d4d44636d081",
+      "config": "CONSTANTS\n Fault = \"reorderSameWord\"\nSPECIFICATION Spec\nINVARIANTS NeverResurrect\nCHECK_DEADLOCK FALSE\n"
+    }
+  ]
+}

@@ -1,0 +1,236 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 104 and seed -4926041162831428949 with 1 worker on 32 cores with 1536MB heap and 64MB offheap memory [pid: 3246379] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/concurrency-negative-staleEpochAck-6un3mzwc/Concurrency.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/concurrency-negative-staleEpochAck-6un3mzwc/tmp/Naturals.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/concurrency-negative-staleEpochAck-6un3mzwc/tmp/Sequences.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/concurrency-negative-staleEpochAck-6un3mzwc/tmp/FiniteSets.tla
+Parsing file /home/shisoft/.cache/wasmtime-cxl-failures/tlc/concurrency-negative-staleEpochAck-6un3mzwc/tmp/TLC.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module Concurrency
+Starting... (2026-11-13 22:38:07)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-13 22:38:07.
+Error: Invariant EpochSafety is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ h |-> [x |-> <<0>>, y |-> <<0>>],
+  v |-> [x |-> 0, y |-> 0],
+  d |-> [x |-> 0, y |-> 0],
+  high |-> [x |-> 0, y |-> 0],
+  bytes |-> [x |-> 0, y |-> 0],
+  pc |-> <<0, 0>>,
+  req |-> <<>>,
+  pending |-> {},
+  fences |-> {},
+  acks |-> {},
+  epoch |-> 0,
+  winners |-> {},
+  badEpoch |-> FALSE,
+  badSnapshot |-> FALSE,
+  partial |-> FALSE,
+  superseded |-> FALSE,
+  late |-> FALSE,
+  staleRejected |-> FALSE,
+  casRejected |-> FALSE ]
+
+State 2: <CAS line 20, col 11 to line 26, col 31 of module Concurrency>
+s = [ h |-> [x |-> <<0, 1>>, y |-> <<0>>],
+  v |-> [x |-> 1, y |-> 0],
+  d |-> [x |-> 0, y |-> 0],
+  high |-> [x |-> 0, y |-> 0],
+  bytes |-> [x |-> 0, y |-> 0],
+  pc |-> <<1, 0>>,
+  req |-> <<>>,
+  pending |-> {},
+  fences |-> {},
+  acks |-> {},
+  epoch |-> 0,
+  winners |-> {1},
+  badEpoch |-> FALSE,
+  badSnapshot |-> FALSE,
+  partial |-> FALSE,
+  superseded |-> FALSE,
+  late |-> FALSE,
+  staleRejected |-> FALSE,
+  casRejected |-> FALSE ]
+
+State 3: <Store line 27, col 13 to line 29, col 56 of module Concurrency>
+s = [ h |-> [x |-> <<0, 1>>, y |-> <<0, 1>>],
+  v |-> [x |-> 1, y |-> 1],
+  d |-> [x |-> 0, y |-> 0],
+  high |-> [x |-> 0, y |-> 0],
+  bytes |-> [x |-> 0, y |-> 0],
+  pc |-> <<2, 0>>,
+  req |-> <<>>,
+  pending |-> {},
+  fences |-> {},
+  acks |-> {},
+  epoch |-> 0,
+  winners |-> {1},
+  badEpoch |-> FALSE,
+  badSnapshot |-> FALSE,
+  partial |-> FALSE,
+  superseded |-> FALSE,
+  late |-> FALSE,
+  staleRejected |-> FALSE,
+  casRejected |-> FALSE ]
+
+State 4: <Snapshot line 30, col 16 to line 35, col 64 of module Concurrency>
+s = [ h |-> [x |-> <<0, 1>>, y |-> <<0, 1>>],
+  v |-> [x |-> 1, y |-> 1],
+  d |-> [x |-> 0, y |-> 0],
+  high |-> [x |-> 0, y |-> 0],
+  bytes |-> [x |-> 0, y |-> 0],
+  pc |-> <<3, 0>>,
+  req |->
+      << [ epoch |-> 0,
+           owner |-> 1,
+           stamp |-> [x |-> 1, y |-> 1],
+           image |-> [x |-> 1, y |-> 1] ] >>,
+  pending |-> {<<1, "x">>, <<1, "y">>},
+  fences |-> {},
+  acks |-> {},
+  epoch |-> 0,
+  winners |-> {1},
+  badEpoch |-> FALSE,
+  badSnapshot |-> FALSE,
+  partial |-> FALSE,
+  superseded |-> FALSE,
+  late |-> FALSE,
+  staleRejected |-> FALSE,
+  casRejected |-> FALSE ]
+
+State 5: <Begin line 37, col 13 to line 40, col 32 of module Concurrency>
+s = [ h |-> [x |-> <<0, 1>>, y |-> <<0, 1>>],
+  v |-> [x |-> 1, y |-> 1],
+  d |-> [x |-> 0, y |-> 0],
+  high |-> [x |-> 0, y |-> 0],
+  bytes |-> [x |-> 0, y |-> 0],
+  pc |-> <<4, 0>>,
+  req |->
+      << [ epoch |-> 0,
+           owner |-> 1,
+           stamp |-> [x |-> 1, y |-> 1],
+           image |-> [x |-> 1, y |-> 1] ] >>,
+  pending |-> {<<1, "x">>, <<1, "y">>},
+  fences |-> {[epoch |-> 0, owner |-> 1, mark |-> 1]},
+  acks |-> {},
+  epoch |-> 0,
+  winners |-> {1},
+  badEpoch |-> FALSE,
+  badSnapshot |-> FALSE,
+  partial |-> FALSE,
+  superseded |-> FALSE,
+  late |-> FALSE,
+  staleRejected |-> FALSE,
+  casRejected |-> FALSE ]
+
+State 6: <Next line 93, col 10 to line 93, col 37 of module Concurrency>
+s = [ h |-> [x |-> <<0, 1>>, y |-> <<0, 1>>],
+  v |-> [x |-> 1, y |-> 1],
+  d |-> [x |-> 1, y |-> 0],
+  high |-> [x |-> 1, y |-> 0],
+  bytes |-> [x |-> 1, y |-> 0],
+  pc |-> <<4, 0>>,
+  req |->
+      << [ epoch |-> 0,
+           owner |-> 1,
+           stamp |-> [x |-> 1, y |-> 1],
+           image |-> [x |-> 1, y |-> 1] ] >>,
+  pending |-> {<<1, "y">>},
+  fences |-> {[epoch |-> 0, owner |-> 1, mark |-> 1]},
+  acks |-> {},
+  epoch |-> 0,
+  winners |-> {1},
+  badEpoch |-> FALSE,
+  badSnapshot |-> FALSE,
+  partial |-> TRUE,
+  superseded |-> FALSE,
+  late |-> FALSE,
+  staleRejected |-> FALSE,
+  casRejected |-> FALSE ]
+
+State 7: <Next line 93, col 10 to line 93, col 37 of module Concurrency>
+s = [ h |-> [x |-> <<0, 1>>, y |-> <<0, 1>>],
+  v |-> [x |-> 1, y |-> 1],
+  d |-> [x |-> 1, y |-> 1],
+  high |-> [x |-> 1, y |-> 1],
+  bytes |-> [x |-> 1, y |-> 1],
+  pc |-> <<4, 0>>,
+  req |->
+      << [ epoch |-> 0,
+           owner |-> 1,
+           stamp |-> [x |-> 1, y |-> 1],
+           image |-> [x |-> 1, y |-> 1] ] >>,
+  pending |-> {},
+  fences |-> {[epoch |-> 0, owner |-> 1, mark |-> 1]},
+  acks |-> {},
+  epoch |-> 0,
+  winners |-> {1},
+  badEpoch |-> FALSE,
+  badSnapshot |-> FALSE,
+  partial |-> TRUE,
+  superseded |-> FALSE,
+  late |-> FALSE,
+  staleRejected |-> FALSE,
+  casRejected |-> FALSE ]
+
+State 8: <Crash line 85, col 10 to line 87, col 48 of module Concurrency>
+s = [ h |-> [x |-> <<0, 1>>, y |-> <<0, 1>>],
+  v |-> [x |-> 1, y |-> 1],
+  d |-> [x |-> 1, y |-> 1],
+  high |-> [x |-> 1, y |-> 1],
+  bytes |-> [x |-> 1, y |-> 1],
+  pc |-> <<3, 3>>,
+  req |->
+      << [ epoch |-> 0,
+           owner |-> 1,
+           stamp |-> [x |-> 1, y |-> 1],
+           image |-> [x |-> 1, y |-> 1] ] >>,
+  pending |-> {},
+  fences |-> {[epoch |-> 0, owner |-> 1, mark |-> 1]},
+  acks |-> {},
+  epoch |-> 1,
+  winners |-> {1},
+  badEpoch |-> FALSE,
+  badSnapshot |-> FALSE,
+  partial |-> TRUE,
+  superseded |-> FALSE,
+  late |-> FALSE,
+  staleRejected |-> FALSE,
+  casRejected |-> FALSE ]
+
+State 9: <Next line 95, col 10 to line 95, col 52 of module Concurrency>
+s = [ h |-> [x |-> <<0, 1>>, y |-> <<0, 1>>],
+  v |-> [x |-> 1, y |-> 1],
+  d |-> [x |-> 1, y |-> 1],
+  high |-> [x |-> 1, y |-> 1],
+  bytes |-> [x |-> 1, y |-> 1],
+  pc |-> <<3, 3>>,
+  req |->
+      << [ epoch |-> 0,
+           owner |-> 1,
+           stamp |-> [x |-> 1, y |-> 1],
+           image |-> [x |-> 1, y |-> 1] ] >>,
+  pending |-> {},
+  fences |-> {[epoch |-> 0, owner |-> 1, mark |-> 1]},
+  acks |-> {[epoch |-> 0, owner |-> 1, mark |-> 1]},
+  epoch |-> 1,
+  winners |-> {1},
+  badEpoch |-> TRUE,
+  badSnapshot |-> FALSE,
+  partial |-> TRUE,
+  superseded |-> FALSE,
+  late |-> FALSE,
+  staleRejected |-> FALSE,
+  casRejected |-> FALSE ]
+
+2649 states generated, 1572 distinct states found, 920 states left on queue.
+The depth of the complete state graph search is 9.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 9 and the 95th percentile is 7).
+Finished in 00s at (2026-11-13 22:38:07)
