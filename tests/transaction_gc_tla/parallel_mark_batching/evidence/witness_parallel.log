@@ -1,0 +1,168 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 38 and seed -8899309144049340880 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 3995245] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/toggle-tree-frontier-2026-11-12/tests/transaction_gc_tla/parallel_mark_batching/ParallelMarkBatching.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module ParallelMarkBatching
+Starting... (2026-11-12 09:21:04)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-12 09:21:04.
+Error: Invariant NoParallelWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ queue |-> {1},
+  seen |-> {1},
+  done |-> {},
+  active |-> (w1 :> 0 @@ w2 :> 0),
+  remaining |-> (w1 :> <<>> @@ w2 :> <<>>),
+  buffer |-> (w1 :> <<>> @@ w2 :> <<>>),
+  prepared |-> (w1 :> {} @@ w2 :> {}),
+  staged |-> (w1 :> FALSE @@ w2 :> FALSE),
+  ticks |-> (w1 :> 0 @@ w2 :> 0),
+  read |-> {},
+  joined |-> {},
+  ready |-> FALSE,
+  exported |-> FALSE,
+  marks |-> {},
+  imported |-> {},
+  diskComplete |-> FALSE,
+  status |-> "running",
+  fullFlush |-> FALSE,
+  duplicateBatch |-> FALSE ]
+
+State 2: <Claim line 28, col 15 to line 31, col 64 of module ParallelMarkBatching>
+s = [ queue |-> {},
+  seen |-> {1},
+  done |-> {},
+  active |-> (w1 :> 1 @@ w2 :> 0),
+  remaining |-> (w1 :> <<2, 2, 3>> @@ w2 :> <<>>),
+  buffer |-> (w1 :> <<>> @@ w2 :> <<>>),
+  prepared |-> (w1 :> {} @@ w2 :> {}),
+  staged |-> (w1 :> FALSE @@ w2 :> FALSE),
+  ticks |-> (w1 :> 0 @@ w2 :> 0),
+  read |-> {},
+  joined |-> {},
+  ready |-> FALSE,
+  exported |-> FALSE,
+  marks |-> {},
+  imported |-> {},
+  diskComplete |-> FALSE,
+  status |-> "running",
+  fullFlush |-> FALSE,
+  duplicateBatch |-> FALSE ]
+
+State 3: <Read line 32, col 12 to line 38, col 31 of module ParallelMarkBatching>
+s = [ queue |-> {},
+  seen |-> {1},
+  done |-> {},
+  active |-> (w1 :> 1 @@ w2 :> 0),
+  remaining |-> (w1 :> <<2, 3>> @@ w2 :> <<>>),
+  buffer |-> (w1 :> <<2>> @@ w2 :> <<>>),
+  prepared |-> (w1 :> {} @@ w2 :> {}),
+  staged |-> (w1 :> FALSE @@ w2 :> FALSE),
+  ticks |-> (w1 :> 1 @@ w2 :> 0),
+  read |-> {2},
+  joined |-> {},
+  ready |-> FALSE,
+  exported |-> FALSE,
+  marks |-> {},
+  imported |-> {},
+  diskComplete |-> FALSE,
+  status |-> "running",
+  fullFlush |-> FALSE,
+  duplicateBatch |-> FALSE ]
+
+State 4: <Read line 32, col 12 to line 38, col 31 of module ParallelMarkBatching>
+s = [ queue |-> {},
+  seen |-> {1},
+  done |-> {},
+  active |-> (w1 :> 1 @@ w2 :> 0),
+  remaining |-> (w1 :> <<3>> @@ w2 :> <<>>),
+  buffer |-> (w1 :> <<2, 2>> @@ w2 :> <<>>),
+  prepared |-> (w1 :> {} @@ w2 :> {}),
+  staged |-> (w1 :> FALSE @@ w2 :> FALSE),
+  ticks |-> (w1 :> 2 @@ w2 :> 0),
+  read |-> {2},
+  joined |-> {},
+  ready |-> FALSE,
+  exported |-> FALSE,
+  marks |-> {},
+  imported |-> {},
+  diskComplete |-> FALSE,
+  status |-> "running",
+  fullFlush |-> FALSE,
+  duplicateBatch |-> FALSE ]
+
+State 5: <Prepare line 41, col 15 to line 44, col 77 of module ParallelMarkBatching>
+s = [ queue |-> {},
+  seen |-> {1},
+  done |-> {},
+  active |-> (w1 :> 1 @@ w2 :> 0),
+  remaining |-> (w1 :> <<3>> @@ w2 :> <<>>),
+  buffer |-> (w1 :> <<2, 2>> @@ w2 :> <<>>),
+  prepared |-> (w1 :> {2} @@ w2 :> {}),
+  staged |-> (w1 :> TRUE @@ w2 :> FALSE),
+  ticks |-> (w1 :> 2 @@ w2 :> 0),
+  read |-> {2},
+  joined |-> {},
+  ready |-> FALSE,
+  exported |-> FALSE,
+  marks |-> {},
+  imported |-> {},
+  diskComplete |-> FALSE,
+  status |-> "running",
+  fullFlush |-> FALSE,
+  duplicateBatch |-> FALSE ]
+
+State 6: <Publish line 47, col 15 to line 56, col 86 of module ParallelMarkBatching>
+s = [ queue |-> {2},
+  seen |-> {1, 2},
+  done |-> {},
+  active |-> (w1 :> 1 @@ w2 :> 0),
+  remaining |-> (w1 :> <<3>> @@ w2 :> <<>>),
+  buffer |-> (w1 :> <<>> @@ w2 :> <<>>),
+  prepared |-> (w1 :> {} @@ w2 :> {}),
+  staged |-> (w1 :> FALSE @@ w2 :> FALSE),
+  ticks |-> (w1 :> 0 @@ w2 :> 0),
+  read |-> {2},
+  joined |-> {},
+  ready |-> FALSE,
+  exported |-> FALSE,
+  marks |-> {},
+  imported |-> {},
+  diskComplete |-> FALSE,
+  status |-> "running",
+  fullFlush |-> TRUE,
+  duplicateBatch |-> TRUE ]
+
+State 7: <Claim line 28, col 15 to line 31, col 64 of module ParallelMarkBatching>
+s = [ queue |-> {},
+  seen |-> {1, 2},
+  done |-> {},
+  active |-> (w1 :> 1 @@ w2 :> 2),
+  remaining |-> (w1 :> <<3>> @@ w2 :> <<1>>),
+  buffer |-> (w1 :> <<>> @@ w2 :> <<>>),
+  prepared |-> (w1 :> {} @@ w2 :> {}),
+  staged |-> (w1 :> FALSE @@ w2 :> FALSE),
+  ticks |-> (w1 :> 0 @@ w2 :> 0),
+  read |-> {2},
+  joined |-> {},
+  ready |-> FALSE,
+  exported |-> FALSE,
+  marks |-> {},
+  imported |-> {},
+  diskComplete |-> FALSE,
+  status |-> "running",
+  fullFlush |-> TRUE,
+  duplicateBatch |-> TRUE ]
+
+80 states generated, 66 distinct states found, 17 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 4 and the 95th percentile is 3).
+Finished in 00s at (2026-11-12 09:21:04)
