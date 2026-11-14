@@ -1,5 +1,7 @@
 # Focused transaction read cost harness
 
+Use the [Optane server protocol](../../../docs/shisoft/direct-offset-read-cost-optane-2026-11-13/PROTOCOL.md) for performance measurements. The local workstation is for exploratory diagnostics and correctness checks; see [MEASUREMENT-POLICY.md](MEASUREMENT-POLICY.md). Server runs use CPU14/NUMA0, separate Optane data, and normal-user perf with user-only callchains.
+
 Standalone harness for baseline `d6ce0f3808`.
 It uses the public Store/Module APIs, the offset-chain-comparison dependency
 versions, features and release optimization settings, and a checked-in standalone
