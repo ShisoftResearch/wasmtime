@@ -422,6 +422,12 @@ fn transaction_mutator_poll(store: &mut dyn VMStore, _instance: InstanceId) -> R
         let store = store.store_opaque_mut();
         let state = store.transaction_state_mut();
         let handoff: Result<()> = (|| {
+            // An offset segment whose admission revalidates in place keeps its
+            // permit and receiver facts; nothing is released, so nothing derived
+            // outlives admission. Every other case takes the full handoff.
+            if state.retain_mutator_segment_at_poll() {
+                return Ok(());
+            }
             let had_segment = state.suspend_mutator_segment()?;
             // Empty handoff only. Do not collect, relax snapshot exclusions, or
             // introduce maintenance eligibility here. Resume before Wasm runs.
@@ -6046,12 +6052,17 @@ fn transaction_tstruct_get_abi_impl(
         )?
     };
     #[cfg(feature = "transaction-address-offset")]
-    if let Some((_, Some(abi))) = &direct {
-        return Ok(*abi);
-    }
+    let direct = match direct {
+        Some(
+            crate::runtime::transaction::DirectReferenceRead::ScalarAbi(abi)
+            | crate::runtime::transaction::DirectReferenceRead::Value(_, Some(abi)),
+        ) => return Ok(abi),
+        Some(crate::runtime::transaction::DirectReferenceRead::Value(value, None)) => Some(value),
+        None => None,
+    };
     let value = {
         #[cfg(feature = "transaction-address-offset")]
-        if let Some((value, _)) = direct {
+        if let Some(value) = direct {
             value
         } else {
             let store = store.store_opaque_mut();
@@ -6061,10 +6072,18 @@ fn transaction_tstruct_get_abi_impl(
         }
         #[cfg(not(feature = "transaction-address-offset"))]
         {
+            use crate::runtime::transaction::TableObjectRead;
             let store = store.store_opaque_mut();
             let (state, object_table) = store.transaction_state_and_object_table_mut();
             let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            state.read_struct_field(object_table, object_id, field)?
+            match state.read_object_scalar_abi_or_value(
+                object_table,
+                object_id,
+                crate::runtime::transaction::ObjectRead::StructField(field),
+            )? {
+                TableObjectRead::ScalarAbi(abi) => return Ok(abi),
+                TableObjectRead::Result(result) => result.into_value()?,
+            }
         }
     };
     let abi = {
@@ -6986,12 +7005,17 @@ fn transaction_tarray_get_abi_impl(
         )?
     };
     #[cfg(feature = "transaction-address-offset")]
-    if let Some((_, Some(abi))) = &direct {
-        return Ok(*abi);
-    }
+    let direct = match direct {
+        Some(
+            crate::runtime::transaction::DirectReferenceRead::ScalarAbi(abi)
+            | crate::runtime::transaction::DirectReferenceRead::Value(_, Some(abi)),
+        ) => return Ok(abi),
+        Some(crate::runtime::transaction::DirectReferenceRead::Value(value, None)) => Some(value),
+        None => None,
+    };
     let value = {
         #[cfg(feature = "transaction-address-offset")]
-        if let Some((value, _)) = direct {
+        if let Some(value) = direct {
             value
         } else {
             let store = store.store_opaque_mut();
@@ -7001,10 +7025,18 @@ fn transaction_tarray_get_abi_impl(
         }
         #[cfg(not(feature = "transaction-address-offset"))]
         {
+            use crate::runtime::transaction::TableObjectRead;
             let store = store.store_opaque_mut();
             let (state, object_table) = store.transaction_state_and_object_table_mut();
             let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            state.read_array_element(object_table, object_id, index)?
+            match state.read_object_scalar_abi_or_value(
+                object_table,
+                object_id,
+                crate::runtime::transaction::ObjectRead::ArrayElement(index),
+            )? {
+                TableObjectRead::ScalarAbi(abi) => return Ok(abi),
+                TableObjectRead::Result(result) => result.into_value()?,
+            }
         }
     };
     let abi = {

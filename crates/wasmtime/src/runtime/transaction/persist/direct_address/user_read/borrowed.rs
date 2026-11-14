@@ -6,6 +6,8 @@ use crate::runtime::vm::block_region::ImmutableMappedRange;
 
 #[derive(Debug)]
 pub(crate) enum DirectBorrowedRead {
+    /// A validated numeric slot in the ABI the builtin returns unchanged.
+    ScalarAbi(crate::runtime::transaction::object_value::ObjectValueAbi),
     Value(DirectObjectReadResult),
     ColdRequired,
 }
@@ -181,7 +183,12 @@ impl DirectBorrowedView {
         // reenter State, replace a receiver or leak the mapped bytes.
         let result = unsafe {
             self.range.with_range(relative, VALUE_BYTES, |bytes| {
-                Ok(DirectObjectReadResult::Value(decode_direct_value(bytes)?))
+                Ok(match decode_direct_numeric_abi(bytes)? {
+                    Some(abi) => DirectBorrowedRead::ScalarAbi(abi),
+                    None => DirectBorrowedRead::Value(DirectObjectReadResult::Value(
+                        decode_direct_value(bytes)?,
+                    )),
+                })
             })
         };
         #[cfg(test)]
@@ -203,7 +210,7 @@ impl DirectBorrowedView {
             .counters
             .projected_slots
             .fetch_add(1, Ordering::Relaxed);
-        Ok(DirectBorrowedRead::Value(result))
+        Ok(result)
     }
 }
 
@@ -287,6 +294,17 @@ mod tests {
         Ok((guard, collective, view, key))
     }
 
+    /// Existing value assertions stay representation-neutral: a warm numeric
+    /// slot arrives as its validated ABI and must decode to the same value.
+    fn as_value(read: DirectBorrowedRead) -> Result<DirectBorrowedRead> {
+        Ok(match read {
+            DirectBorrowedRead::ScalarAbi(abi) => DirectBorrowedRead::Value(
+                DirectObjectReadResult::Value(DirectObjectValue::Value(abi.to_object_value()?)),
+            ),
+            other => other,
+        })
+    }
+
     fn scalar(value: i32) -> DirectObjectReadResult {
         DirectObjectReadResult::Value(DirectObjectValue::Value(ObjectValue::I32(value)))
     }
@@ -307,7 +325,7 @@ mod tests {
         // SAFETY: adoption authenticated this fixture's owning segment, live
         // permit and unchanged context. The guard and collective remain live
         // for this non-reentrant read; the fixture has no staged/CC conflicts.
-        unsafe { view.read_admitted(request) }
+        as_value(unsafe { view.read_admitted(request) }?)
     }
 
     #[test]
@@ -321,15 +339,27 @@ mod tests {
             Arc::strong_count(&view.selected.frame.binding.descriptor.0),
             Arc::strong_count(&view.selected.frame.certificate.as_ref().unwrap().outcome),
         );
+        // SAFETY: adopted above under this live guard; no mutation or reentry.
+        // The numeric slot is returned in exactly the ABI a value round trip
+        // would rebuild, never as a reference or i31 shortcut.
+        match unsafe { view.read_admitted(ObjectRead::StructField(0)) }? {
+            DirectBorrowedRead::ScalarAbi(abi) => assert_eq!(
+                abi,
+                crate::runtime::transaction::object_value::ObjectValueAbi::from_object_value(
+                    &ObjectValue::I32(2)
+                )?
+            ),
+            other => panic!("warm numeric slot left its ABI path: {other:?}"),
+        }
         let before = fixture.reader.counters();
         let mechanisms_before = mechanisms::snapshot();
         for _ in 0..64 {
             // SAFETY: adopted once above. Hold the actual guard and owning
             // segment throughout all reads, with no mutation, context change,
             // staged writes, CC conflicts or reentry between projections.
-            match unsafe { view.read_admitted(ObjectRead::StructField(0)) }? {
+            match as_value(unsafe { view.read_admitted(ObjectRead::StructField(0)) }?)? {
                 DirectBorrowedRead::Value(value) => assert_eq!(value, scalar(2)),
-                DirectBorrowedRead::ColdRequired => panic!("proved scalar unexpectedly went cold"),
+                other => panic!("proved scalar left the warm value path: {other:?}"),
             }
         }
         let after = fixture.reader.counters();
@@ -483,7 +513,7 @@ mod tests {
             // SAFETY: the actual adopted guard and segment remain live for
             // this immutable fixture; no context, staged/CC state or admission
             // changes and no State reentry occurs during the loop.
-            match unsafe { view.read_admitted(ObjectRead::ArrayElement(index)) }? {
+            match as_value(unsafe { view.read_admitted(ObjectRead::ArrayElement(index)) }?)? {
                 DirectBorrowedRead::Value(value) => assert_eq!(value, scalar(1)),
                 _ => panic!("certified array element {index} unexpectedly went cold"),
             }
@@ -712,7 +742,7 @@ mod tests {
         // SAFETY: adoption preceded independent mapping growth. The actual
         // guard, segment and selection context are retained, with no payload
         // mutation, staged/CC conflict or State reentry; the pin owns its map.
-        match unsafe { view.read_admitted(ObjectRead::StructField(0)) }? {
+        match as_value(unsafe { view.read_admitted(ObjectRead::StructField(0)) }?)? {
             DirectBorrowedRead::Value(value) => assert_eq!(value, scalar(1)),
             _ => panic!("adopted scalar went cold after independent mapping growth"),
         }

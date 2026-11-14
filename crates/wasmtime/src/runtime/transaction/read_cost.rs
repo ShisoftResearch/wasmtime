@@ -88,6 +88,7 @@ counters!(
     IdentityCacheHit,
     IdentityCacheMiss,
     ScratchValue,
+    RootReferenceCacheHit,
 );
 
 struct Counts {

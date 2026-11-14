@@ -111,6 +111,37 @@ impl DirectUserAddressSpace {
         }))
     }
 
+    /// Stopped-mutator poll boundary for a segment whose actual permit was
+    /// never released. This repeats, under the coordination lock, every
+    /// admission condition a fresh `begin_collective` would establish: open
+    /// unpoisoned user admission, no active GC, no retirement or quarantine
+    /// intent, and the unchanged storage execution owner. It authenticates no
+    /// frame, selection or payload; those stay bound to this exact guard and
+    /// nonce and keep their own per-read checks. `Ok(false)` or an error means
+    /// the caller must perform the ordinary release/reacquire handoff.
+    pub(crate) fn revalidate_collective(
+        &self,
+        guard: &Arc<UserTransactionRegionPermit>,
+        segment: &DirectCollectiveFacts,
+        nonce: u64,
+    ) -> Result<bool> {
+        let binding = &segment.binding;
+        ensure!(
+            binding.nonce == nonce
+                && Weak::ptr_eq(&binding.guard, &Arc::downgrade(guard))
+                && Arc::ptr_eq(&self.0, &binding.descriptor.0),
+            "collective direct revalidation has a foreign guard, source or segment"
+        );
+        if !self.0.runtime.ensure_collective_source_admission(guard)? {
+            return Ok(false);
+        }
+        self.0
+            .runtime
+            .storage_execution_owner()?
+            .validate(&self.0.key)?;
+        Ok(true)
+    }
+
     pub(crate) fn collective_scope<'a>(
         &self,
         guard: &'a Arc<UserTransactionRegionPermit>,

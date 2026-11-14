@@ -78,7 +78,6 @@ mod durable_gc_sparse_measurement_tests;
 mod object_heap;
 mod object_table;
 mod object_value;
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) use object_value::ObjectRead;
 pub(crate) mod persist;
 pub(crate) use persist::{
@@ -230,6 +229,10 @@ use type_layout::TypeLayoutId;
 #[cfg(test)]
 use type_layout::{PersistentTypeKind, PersistentTypeLayout, TraceSlotKind, TypeLayoutRegistry};
 
+#[cfg(not(feature = "transaction-address-offset"))]
+pub(crate) use object_heap::TableObjectRead;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) use state::DirectReferenceRead;
 pub(crate) use state::PersistentRootKey;
 #[cfg(feature = "transaction-gc-offset-moving")]
 pub(crate) use state::{DirectMovingAdmission, moving_test_crash};
