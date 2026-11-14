@@ -201,7 +201,9 @@ fn cxl_failure_production_gc_retirement_cold_recovery() -> Result<()> {
 /// Required: CXL_GUEST_STORE_DIR, CXL_GUEST_ACTION=seed|update|read|gc.
 /// Optional: CXL_GUEST_BACKEND=cxl|optane|file (defaults to cxl when its feature is
 /// compiled, otherwise file). CXL_GUEST_HOLD=1 keeps the Store alive after ACK until host kill;
-/// absent or 0 returns normally. An absent storage directory env is a safe no-op.
+/// absent or 0 returns normally. WASMTIME_STORAGE_FIXTURE_WAIT_FOR_GO=1 pauses
+/// after backend readiness and before workload mutation for external fault setup.
+/// An absent storage directory env is a safe no-op.
 #[test]
 #[ignore = "explicit native guest fixture; requires CXL_GUEST_STORE_DIR and CXL_GUEST_ACTION"]
 fn cxl_native_guest_fixture() -> Result<()> {
@@ -225,6 +227,12 @@ fn cxl_native_guest_fixture() -> Result<()> {
         Ok(value) if value == "0" => false,
         Ok(value) if value == "1" => true,
         _ => bail!("CXL_GUEST_HOLD must be absent, 0, or 1"),
+    };
+    let wait_for_go = match std::env::var("WASMTIME_STORAGE_FIXTURE_WAIT_FOR_GO") {
+        Err(std::env::VarError::NotPresent) => false,
+        Ok(value) if value == "0" => false,
+        Ok(value) if value == "1" => true,
+        _ => bail!("WASMTIME_STORAGE_FIXTURE_WAIT_FOR_GO must be absent, 0, or 1"),
     };
     if action == "seed" {
         std::fs::create_dir_all(&directory)?;
@@ -331,7 +339,13 @@ fn cxl_native_guest_fixture() -> Result<()> {
             );
             "ReopenableDaxPmem"
         }
-        _ => "FileBacked",
+        _ => {
+            ensure!(
+                matches!(cleanup, DurableLogCleanupIdentity::SharedFileBacked(_)),
+                "file fixture did not install file-backed cleanup identity: {cleanup:?}"
+            );
+            "FileBacked"
+        }
     };
     if backend != "file" {
         let canonical_log = std::fs::canonicalize(directory.join("log"))?;
@@ -378,6 +392,15 @@ fn cxl_native_guest_fixture() -> Result<()> {
     println!("BACKEND_VERIFIED backend={backend} cleanup={cleanup_label}");
     println!("READY action={action} backend={backend}");
     std::io::stdout().flush()?;
+    if wait_for_go {
+        println!("STORAGE_FIXTURE_WAITING_FOR_GO");
+        std::io::stdout().flush()?;
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line)?;
+        ensure!(line == "GO\n", "expected storage fixture GO command");
+        println!("STORAGE_FIXTURE_WORKLOAD_START");
+        std::io::stdout().flush()?;
+    }
     // GC can resume an interrupted cycle before Instance creation is admitted.
     if action == "gc" {
         let report = store.transaction_persistent_gc(TransactionPersistentGcConfig::default())?;
