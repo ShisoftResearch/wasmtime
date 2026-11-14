@@ -1,0 +1,12 @@
+(module
+  (type $Child (tstruct (field (mut i64))))
+  (pglobal $child (mut (tref null $Child)) (tref.null $Child))
+  (tfunc (export "seed")
+    (tglobal.set $child (tstruct.new $Child (i64.const 7))))
+  (tfunc (export "update") (result i64) (local $v i64)
+    (local.set $v (i64.add (i64.const 1)
+      (tstruct.get $Child 0 (tref.cast_read (tglobal.get $child)))))
+    (tstruct.set $Child 0 (tref.cast_write (tglobal.get $child)) (local.get $v))
+    (local.get $v))
+  (tfunc (export "read_current") (result i64)
+    (tstruct.get $Child 0 (tref.cast_read (tglobal.get $child)))))
