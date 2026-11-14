@@ -1,17 +1,25 @@
 # Direct offset optimization handoff
 
-Status: parked at the user's request. The measurement campaign is complete;
-implementation of the next barrier redesign has not started. Do not continue
-optimization, model checking or benchmarking until the user resumes this topic.
-This handoff is available in the primary checkout and is versioned on the
-research branch so cleanup of a worktree does not erase the result.
+Status: this thread has handed off direct-offset optimization. The measurement
+campaign is complete; the next barrier redesign was not implemented at the
+measured checkpoint. Another agent is investigating the optimization problem.
+Keep the research branch and its worktree intact, and coordinate with that agent
+before starting overlapping changes or benchmarks. This handoff and the measured
+checkpoint are now merged into the primary transaction branch.
 
 ## Where the work lives
 
 Primary checkout: `/home/shisoft/Dropbox/Code/Research/wasmtime`, branch
-`transaction`. It has unrelated Kotlin/toolchain and other local changes.
-Do not reset it, include its other changes in a commit, or assume it contains
-this research branch's runtime and evidence.
+`transaction`. The research checkpoint through `659b76fab4` was fast-forwarded
+into this branch, including accumulated GC/component/offset work and evidence.
+Its pre-existing Kotlin/toolchain and transactional-memory growth changes were
+restored as uncommitted work; do not reset them or include them in another
+commit. They are additional changes beyond the frozen measurement source.
+
+The research branch is retained for the other agent's ongoing optimization.
+Do not delete it, remove its worktree or move its branch pointer as cleanup.
+Later research commits are not included by this checkpoint merge; merge them
+separately when ready.
 
 Current research checkout:
 `/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13`
@@ -23,8 +31,9 @@ Exact runtime source compiled on the server:
 The later changes are measurement tooling, collection fixes and documentation;
 they do not implement the proposed new reader.
 
-Start with these artifacts. Absolute links deliberately refer to the measured
-research checkout, including when reading this copy from the primary checkout.
+Start with these artifacts, now also available under the primary checkout's
+`docs/shisoft/`. Absolute links retain the research locations used by the study;
+the exact measured source remains the frozen Git revision above.
 
 - [Optane report](/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13/docs/shisoft/direct-offset-read-cost-optane-2026-11-13/REPORT.md): results, mechanisms, CPU samples, all endpoint cases and qualifications.
 - [Aspect ledger](/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13/docs/shisoft/direct-offset-read-cost-optane-2026-11-13/ASPECTS.md): 26 measured, combined or unexercised aspects.
@@ -261,5 +270,11 @@ Do not use their enabled timings as the performance baseline or add helper
 kernel times to end-to-end costs. Native ELF/storage images are not inside the
 committed archive; their paths/hashes and reconstruction commands are recorded.
 
-The primary checkout's other work remains untouched. No upstream PR, issue
-comment or review was opened. Resume from this handoff only when requested.
+Merge preservation backup: `/home/shisoft/.cache/wasmtime-transaction-merge-8h31amlq/`.
+It contains the original tracked patch, untracked-file archive, merged-content
+expectations and restoration checks. Git backup refs retain the original HEAD
+and stashed work. All 23 tracked local changes and 256 formerly untracked files
+were verified after restoration; the handoff itself became tracked on merge.
+
+No upstream PR, issue comment or review was opened. Continue new project work
+on transaction; leave the research branch/worktree available to its agent.
