@@ -13,7 +13,7 @@ from unittest import mock
 import uuid
 
 from sim.cxl_region import CxlRegion
-from sim.region import PowerCut, StorageError
+from sim.region import Fault, PowerCut, StorageError
 from sim.server import NativeHandler, REQUEST, RESPONSE, TCPServer, receive
 
 
@@ -179,6 +179,123 @@ os._exit(0)
                 self.assertEqual(call(17)[0], 0)
                 self.assertEqual(self.path.read_bytes()[:8], b'accepted')
                 self.assertEqual(struct.unpack('<QB16s', call(15)[3][:25])[:2], (0, 0))
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=5)
+
+
+class CxlMaskedTests(unittest.TestCase):
+    setUp = CxlDomainTests.setUp
+    tearDown = CxlDomainTests.tearDown
+    def test_nt4_neighbor_and_reverse_halves(self):
+        r = self.region
+        r.store(0, b'leftCPU!')
+        left = r.nt_accept(0, 4)
+        r.drain(left)
+        self.assertEqual(r.durable[:8], b'left' + bytes(4))
+        r.store(0, b'LEFT')
+        left = r.nt_accept(0, 4)
+        r.store(4, b'rght')
+        right = r.nt_accept(4, 4)
+        r.drain(right)
+        r.drain(left)
+        self.assertEqual(r.durable[:8], b'LEFTrght')
+        self.assertEqual(self.path.read_bytes()[:8], bytes(8))
+
+    def test_stale_clwb_partial_nt_then_new_clwb(self):
+        r = self.region
+        r.store(0, b'old!keep')
+        old = r.writeback(0)
+        r.store(0, b'new!')
+        nt = r.nt_accept(0, 4)
+        r.fence(owner=1)
+        self.assertEqual(r.durable[:8], bytes(8))
+        r.drain(nt)
+        r.drain(old)
+        self.assertEqual(r.durable[:8], b'new!keep')
+        r.store(4, b'last')
+        r.writeback(0)
+        r.fence()
+        self.assertEqual(r.durable[:8], b'new!last')
+
+    def test_metadata_precedes_store_cas_and_enqueue_faults(self):
+        r = self.region
+        r.arm(Fault('store', timing='during', units=1))
+        with self.assertRaises(StorageError):
+            r.store(0, b'first---second--')
+        r.nt_accept(0, 8)
+        r.fence()
+        self.assertEqual(r.durable[:16], b'first---' + bytes(8))
+        r.arm(Fault('cas', timing='after'))
+        with self.assertRaises(StorageError):
+            r.compare_exchange(0, int.from_bytes(b'first---', 'little'),
+                               int.from_bytes(b'changed!', 'little'))
+        r.nt_accept(0, 8)
+        r.fence()
+        self.assertEqual(r.durable[:8], b'changed!')
+        for nt in (False, True):
+            r.store(0, b'queued!!')
+            r.arm(Fault('writeback', timing='after'))
+            with self.assertRaises(StorageError):
+                r.nt_accept(0, 4) if nt else r.writeback(0)
+            r.store(0, b'later!!!')
+            r.fence()
+            self.assertEqual(r.durable[:8], b'queued!!')
+
+    def test_crash_reset_no_snapshot_resurrection(self):
+        r = self.region
+        r.store(0, b'gone')
+        old = r.nt_accept(0, 4)
+        epoch = r.epoch
+        r.power_cut()
+        r.restart()
+        self.assertFalse(r.pending)
+        self.assertEqual(r.byte_versions, r.durable_byte_versions)
+        with self.assertRaises(KeyError):
+            r.drain(old)
+        with self.assertRaises(PowerCut):
+            r.nt_accept(0, 4, epoch=epoch)
+        r.store(4, b'kept')
+        r.nt_accept(4, 4)
+        r.fence()
+        self.assertEqual(r.durable[:8], bytes(4) + b'kept')
+        r.power_cut(gpf=False)
+        r.restart()
+        self.assertFalse(r.byte_versions)
+        self.assertFalse(r.durable_byte_versions)
+        r.store(0, b'next')
+        r.nt_accept(0, 4)
+        r.fence()
+        self.assertEqual(r.durable[:8], b'next' + bytes(4))
+
+    def test_nt_widths_alignment_and_atomic8_completion(self):
+        r = self.region
+        for size in (4, 8, 16, 32):
+            data = bytes([size]) * size
+            r.store(64, data)
+            number = r.nt_accept(64, size)
+            r.drain(number, [64])
+            self.assertEqual(r.durable[64:64 + min(size, 8)], data[:8])
+            r.fence()
+            self.assertEqual(r.durable[64:64 + size], data)
+        for offset, size in ((1, 4), (4, 8), (8, 16), (16, 32), (0, 1), (0, 64)):
+            with self.assertRaises(ValueError):
+                r.nt_accept(offset, size)
+
+    def test_rpc18_exact_mask(self):
+        server = TCPServer(('127.0.0.1', 0), NativeHandler)
+        server.region, server.timing_address = self.region, None
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            with socket.create_connection(server.server_address, timeout=5) as sock:
+                self.region.store(64, b'nt4!CPU!')
+                for op, offset, size in ((18, 64, 4), (5, 0, 0)):
+                    sock.sendall(REQUEST.pack(op, offset, size, 0, 0, 0, bytes(64)))
+                    self.assertEqual(RESPONSE.unpack(receive(sock, RESPONSE.size))[0], 0)
+                self.assertEqual(self.region.durable[64:72], b'nt4!' + bytes(4))
+                self.assertEqual(self.path.read_bytes()[64:72], bytes(8))
         finally:
             server.shutdown()
             server.server_close()

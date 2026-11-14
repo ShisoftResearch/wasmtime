@@ -10,7 +10,7 @@ import os
 import tempfile
 import uuid
 
-from .region import Region, StorageError, UNIT
+from .region import LINE, Request, Region, StorageError, UNIT
 
 
 class CxlRegion(Region):
@@ -33,6 +33,8 @@ class CxlRegion(Region):
                                    capacity=size, dsc=0, armed=False, failed=False)
                 self._save_health()
             self.media = self.durable.copy()
+            self.byte_versions = {}
+            self.durable_byte_versions = {}
             if self.health['armed']:
                 # No completed hardware GPF was observed before service loss.
                 if self.health['dsc'] == 2**64 - 1:
@@ -111,16 +113,128 @@ class CxlRegion(Region):
             self.set_shutdown_state(True)
         return super()._begin(operation)
 
+    def store(self, offset, data, *, epoch=None):
+        with self.lock:
+            self._check(offset, len(data), epoch)
+            fault = self._begin('store')
+            end = offset + len(data)
+            if not data:
+                self._trip(fault, 'after', 0)
+                return
+            for count, word in enumerate(range(offset // UNIT * UNIT, end, UNIT), 1):
+                lo, hi = max(offset, word), min(end, word + UNIT)
+                self.visible[lo:hi] = data[lo - offset:hi - offset]
+                self.sequence += 1
+                self.versions[word] = self.sequence
+                for byte in range(lo, hi):
+                    self.byte_versions[byte] = self.sequence
+                self._record('store-unit', offset=word, version=self.sequence,
+                             data=self.visible[word:word + UNIT].hex())
+                self._trip(fault, 'during', count)
+            self._record('store', offset=offset, size=len(data))
+            self._trip(fault, 'after', 0)
+
+    def compare_exchange(self, offset, expected, desired, *, epoch=None):
+        with self.lock:
+            self._check(offset, UNIT, epoch)
+            if offset % UNIT or not 0 <= expected < 2**64 or not 0 <= desired < 2**64:
+                raise ValueError('CAS requires aligned u64 operands')
+            fault = self._begin('cas')
+            old = int.from_bytes(self.visible[offset:offset + UNIT], 'little')
+            if old == expected:
+                self.sequence += 1
+                self.visible[offset:offset + UNIT] = desired.to_bytes(UNIT, 'little')
+                self.versions[offset] = self.sequence
+                for byte in range(offset, offset + UNIT):
+                    self.byte_versions[byte] = self.sequence
+            self._record('cas', offset=offset, expected=expected, desired=desired,
+                         old=old, version=self.versions.get(offset, 0))
+            self._trip(fault, 'after', 0)
+            return old
+
+    def _snapshot(self, start, end, owner, operation):
+        # Each immutable tuple contains byte stamps, data and an exact mask.
+        # Register it before any after-operation fault can expose the request.
+        words = {}
+        for word in range(start // UNIT * UNIT, end, UNIT):
+            mask = tuple(start <= byte < end for byte in range(word, word + UNIT))
+            stamps = tuple(self.byte_versions.get(byte, 0)
+                           for byte in range(word, word + UNIT))
+            words[word] = (stamps, bytes(self.visible[word:word + UNIT]), mask)
+        self.request_sequence += 1
+        number = self.request_sequence
+        self.pending[number] = Request(number, owner, self.epoch, words)
+        self._record(operation, request=number, owner=owner, offset=start, size=end - start)
+        return number
+
+    def writeback(self, offset, size=1, *, owner=0, epoch=None):
+        with self.lock:
+            self._check(offset, size, epoch)
+            fault = self._begin('writeback')
+            number = None
+            if size:
+                start = offset // LINE * LINE
+                end = min(self.size, (offset + size + LINE - 1) // LINE * LINE)
+                number = self._snapshot(start, end, owner, 'writeback')
+            self._trip(fault, 'after', 0)
+            return number
+
+    def nt_accept(self, offset, size, *, owner=0, epoch=None):
+        """Snapshot a naturally aligned NT range after its serialized store.
+
+        The caller must not interleave a mutation between store and snapshot.
+        Like CLWB this queues acceptance, not media persistence. It shares the
+        writeback fault schedule, including uncertain enqueue completion.
+        """
+        with self.lock:
+            self._check(offset, size, epoch)
+            if size not in {4, 8, 16, 32} or offset % size:
+                raise ValueError('NT acceptance requires aligned 4/8/16/32-byte range')
+            fault = self._begin('writeback')
+            number = self._snapshot(offset, offset + size, owner, 'nt-accept')
+            self._trip(fault, 'after', 0)
+            return number
+
     def _persist_word(self, request, word):
-        version, data = request.words[word]
-        if version > self.durable_versions.get(word, 0):
-            self.durable[word:word + UNIT] = data
-            self.durable_versions[word] = version
+        stamps, data, mask = request.words[word]
+        merged = self.durable[word:word + UNIT]
+        for index in range(UNIT):
+            byte = word + index
+            if mask[index] and stamps[index] > self.durable_byte_versions.get(byte, 0):
+                merged[index] = data[index]
+                self.durable_byte_versions[byte] = stamps[index]
+        # One serialized eight-byte completion: no whole-word stamp may skip
+        # an older independent half, nor may an old CLWB undo newer NT bytes.
+        self.durable[word:word + UNIT] = merged
+        self.durable_versions[word] = max(
+            self.durable_byte_versions.get(byte, 0) for byte in range(word, word + UNIT))
         self._record('protected-unit', request=request.number, offset=word,
-                     version=version, data=data.hex())
+                     versions=stamps, mask=mask, data=bytes(merged).hex())
         del request.words[word]
         if not request.words:
             del self.pending[request.number]
+
+    def random_step(self):
+        with self.lock:
+            self._check()
+            dirty = sorted({byte // UNIT * UNIT for byte, stamp in self.byte_versions.items()
+                            if stamp > self.durable_byte_versions.get(byte, 0)})
+            if dirty and (not self.pending or self.rng.randrange(2)):
+                return self.writeback(self.rng.choice(dirty), owner=-1)
+            if self.pending:
+                number = self.rng.choice(list(self.pending))
+                self.drain(number, [self.rng.choice(list(self.pending[number].words))])
+            return None
+
+    def _reset_byte_versions(self):
+        self.byte_versions = self.durable_byte_versions.copy()
+        self.versions = self.durable_versions.copy()
+
+    def restart(self):
+        with self.lock:
+            epoch = super().restart()
+            self._reset_byte_versions()
+            return epoch
 
     def complete_gpf(self, success=True, units=None):
         """Drain accepted data only. Failed GPF retains an address-order prefix.
@@ -157,11 +271,13 @@ class CxlRegion(Region):
             if not success:
                 self.durable[:] = self.media
                 self.durable_versions.clear()
+                self.durable_byte_versions.clear()
             self.health['armed'] = False
             self._save_health()
             self._record('gpf', success=success, units=length // UNIT)
             if not success:
                 super().power_cut()
+                self._reset_byte_versions()
             return self.get_health()
 
     def power_cut(self, gpf=True, units=None):
@@ -170,6 +286,7 @@ class CxlRegion(Region):
             self.durable[:] = self.media
             if self.alive:
                 super().power_cut()
+                self._reset_byte_versions()
 
     def status(self):
         with self.lock:

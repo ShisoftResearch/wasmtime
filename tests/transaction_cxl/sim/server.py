@@ -2,7 +2,7 @@
 """Local CXLMemSim-wire persistence service and JSON failure controller.
 
 Existing packed READ/WRITE/FAA/CAS/FENCE/LSA operations are supported. Opcode
-14 is the qualified QEMU writeback extension. Native wire currently uses one
+14 is the qualified QEMU writeback extension; 18 snapshots exact NT ranges. Native wire currently uses one
 execution context; use the Python API for multicore persistence schedules.
 """
 import argparse
@@ -76,6 +76,10 @@ class NativeHandler(socketserver.BaseRequestHandler):
                         region.fence(owner=0, epoch=epoch)
                     elif op == 14:
                         region.writeback(address, size, owner=0, epoch=epoch)
+                    elif op == 18:
+                        if not isinstance(region, CxlRegion):
+                            raise ValueError('NT acceptance requires CXL profile')
+                        region.nt_accept(address, size, owner=0, epoch=epoch)
                     elif op in {15, 16, 17}:
                         if not isinstance(region, CxlRegion):
                             raise ValueError('health requires CXL profile')
