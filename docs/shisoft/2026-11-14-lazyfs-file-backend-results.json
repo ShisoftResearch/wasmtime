@@ -1,0 +1,2000 @@
+{
+  "scope": "Real FileBacked on LazyFS: content-cache failure, not host or namespace power-loss proof",
+  "base_commit": "8b6aef9e6315cd143d4213f7606a211eab37a913",
+  "campaigns": {
+    "offset": {
+      "scope": "real FileBacked on LazyFS; cached-content failure/recovery",
+      "addressing": "offset",
+      "fixture_sha256": "246cb6803bf4c03280c793602627a977b0cbf3429ce6d6e030a3fa859a190a12",
+      "lazyfs_sha256": "cc280f7e66c708f9f1444321d904c8e95995ed7c78fa9b8eca7ce50b085c20df",
+      "cases": [
+        {
+          "name": "ack-seed",
+          "passed": true,
+          "action": "seed",
+          "ack": 41,
+          "value": 41,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "de72ae8c3fbdf9d3e88a5e768033e9b57ff3af9150303f975cb921218caefa0f"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "reclaimed_chunks": null,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/ack-seed",
+          "operation_counts": {
+            "write": 8110,
+            "fsync": 8278
+          }
+        },
+        {
+          "name": "ack-update",
+          "passed": true,
+          "action": "update",
+          "ack": 42,
+          "value": 42,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "reclaimed_chunks": null,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/ack-update",
+          "operation_counts": {
+            "write": 14,
+            "fsync": 33
+          }
+        },
+        {
+          "name": "ack-gc",
+          "passed": true,
+          "action": "gc",
+          "ack": 42,
+          "value": 42,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "27dd1e272e9b3ea5029ff107522130e23d9443505b43f0ff5d943acea2156980"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "reclaimed_chunks": 3,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/ack-gc",
+          "operation_counts": {
+            "write": 42,
+            "fsync": 86
+          }
+        },
+        {
+          "name": "update-before-fsync",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "de72ae8c3fbdf9d3e88a5e768033e9b57ff3af9150303f975cb921218caefa0f"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 6,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-before-fsync"
+        },
+        {
+          "name": "update-before-write",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "de72ae8c3fbdf9d3e88a5e768033e9b57ff3af9150303f975cb921218caefa0f"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 10,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-before-write"
+        },
+        {
+          "name": "update-after-fsync",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "de72ae8c3fbdf9d3e88a5e768033e9b57ff3af9150303f975cb921218caefa0f"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 7,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-after-fsync"
+        },
+        {
+          "name": "update-after-write",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "de72ae8c3fbdf9d3e88a5e768033e9b57ff3af9150303f975cb921218caefa0f"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 11,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-after-write"
+        },
+        {
+          "name": "gc-before-fsync",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 7,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-before-fsync"
+        },
+        {
+          "name": "gc-before-write",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 9,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-before-write"
+        },
+        {
+          "name": "gc-after-fsync",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 8,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-after-fsync"
+        },
+        {
+          "name": "gc-after-write",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 10,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-after-write"
+        },
+        {
+          "name": "update-after-fsync-1",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": false,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "de72ae8c3fbdf9d3e88a5e768033e9b57ff3af9150303f975cb921218caefa0f"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 1,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-after-fsync-1"
+        },
+        {
+          "name": "update-before-fsync-2",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": false,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "de72ae8c3fbdf9d3e88a5e768033e9b57ff3af9150303f975cb921218caefa0f"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 1,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-before-fsync-2"
+        },
+        {
+          "name": "update-after-fsync-2",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": false,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "de72ae8c3fbdf9d3e88a5e768033e9b57ff3af9150303f975cb921218caefa0f"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 2,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-after-fsync-2"
+        },
+        {
+          "name": "update-before-fsync-16",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "c7e11bf4b129b7223c10659521fb6b5c91da3d53212e49d99a8460a214c256b4"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 21,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-before-fsync-16"
+        },
+        {
+          "name": "update-after-fsync-16",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "c7e11bf4b129b7223c10659521fb6b5c91da3d53212e49d99a8460a214c256b4"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 22,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-after-fsync-16"
+        },
+        {
+          "name": "update-before-fsync-32",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "1d4541532ee3fa63e805e609d3830ed2f465f0072495a6893b97bbcbd5088214"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 44,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-before-fsync-32"
+        },
+        {
+          "name": "update-after-fsync-32",
+          "passed": true,
+          "action": "update",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "ec9fccc5282dc4eb1ebc5f6f7d447d938c891a92e84742f129764ed969924c24"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 45,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-after-fsync-32"
+        },
+        {
+          "name": "update-before-fsync-33",
+          "passed": true,
+          "action": "update",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "ec9fccc5282dc4eb1ebc5f6f7d447d938c891a92e84742f129764ed969924c24"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 46,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-before-fsync-33"
+        },
+        {
+          "name": "update-after-fsync-33",
+          "passed": true,
+          "action": "update",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 47,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-after-fsync-33"
+        },
+        {
+          "name": "update-torn-1-part-1",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "de72ae8c3fbdf9d3e88a5e768033e9b57ff3af9150303f975cb921218caefa0f"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 5,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-torn-1-part-1"
+        },
+        {
+          "name": "update-torn-1-part-2",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "de72ae8c3fbdf9d3e88a5e768033e9b57ff3af9150303f975cb921218caefa0f"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 5,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-torn-1-part-2"
+        },
+        {
+          "name": "update-torn-8-part-1",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "7591f778747edfc644ec983dbf695c46b9e8dc3e261b9d9d5920b17aad72aa91"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 30,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-torn-8-part-1"
+        },
+        {
+          "name": "update-torn-8-part-2",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "00860424871b97260e0b9d27d4fff84d571b3ea171990223dc98eba0e6c08c7f"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 30,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/update-torn-8-part-2"
+        },
+        {
+          "name": "gc-after-fsync-1",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": false,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 1,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-after-fsync-1"
+        },
+        {
+          "name": "gc-before-fsync-2",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": false,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 1,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-before-fsync-2"
+        },
+        {
+          "name": "gc-after-fsync-2",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": false,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 2,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-after-fsync-2"
+        },
+        {
+          "name": "gc-before-fsync-43",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "af0ecd072f04c751b992ca17a750e565163941fd5b60c8ad02decb73108687be"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 63,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-before-fsync-43"
+        },
+        {
+          "name": "gc-after-fsync-43",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "8444416d5eec24d8bfeabf84b81c90766ddc6eb27ef9782caab00db9c6629041"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 64,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-after-fsync-43"
+        },
+        {
+          "name": "gc-before-fsync-85",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "7ad6235facdce04248ecb0150a9dff11bbff685c5f8c39e83d7b9f2505788ec5"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 126,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-before-fsync-85"
+        },
+        {
+          "name": "gc-after-fsync-85",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "27dd1e272e9b3ea5029ff107522130e23d9443505b43f0ff5d943acea2156980"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 127,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-after-fsync-85"
+        },
+        {
+          "name": "gc-before-fsync-86",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "27dd1e272e9b3ea5029ff107522130e23d9443505b43f0ff5d943acea2156980"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 127,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-before-fsync-86"
+        },
+        {
+          "name": "gc-after-fsync-86",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "27dd1e272e9b3ea5029ff107522130e23d9443505b43f0ff5d943acea2156980"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 128,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-after-fsync-86"
+        },
+        {
+          "name": "gc-torn-1-part-1",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 5,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-torn-1-part-1"
+        },
+        {
+          "name": "gc-torn-1-part-2",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 5,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-torn-1-part-2"
+        },
+        {
+          "name": "gc-torn-22-part-1",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "7d10e813a4022a0e6c27ef533180405f55fea7b3b539e87361ceb0eb29650353"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 66,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-torn-22-part-1"
+        },
+        {
+          "name": "gc-torn-22-part-2",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "8444416d5eec24d8bfeabf84b81c90766ddc6eb27ef9782caab00db9c6629041"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 66,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-torn-22-part-2"
+        },
+        {
+          "name": "gc-repeated-cut-1",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 10,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-repeated-cut-1"
+        },
+        {
+          "name": "gc-repeated-cut-2",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 8,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-repeated-cut-2"
+        },
+        {
+          "name": "gc-repeated-cut-3",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "349d33045fb7c7596eb060064396f57b2f44ec2bfbe5100449e1f860fb5e6e16"
+            },
+            "store/log.module": {
+              "bytes": 318,
+              "sha256": "c274ca3c41df1344e55867bff91eecd629f662ba5feed98f9ec3cb0a7fccb123"
+            }
+          },
+          "observed_operations": 9,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb/gc-repeated-cut-3"
+        }
+      ],
+      "namespace_power_loss_qualified": false,
+      "host_power_loss_qualified": false,
+      "kernel_cache_reused": false,
+      "teardown": "stop all workload threads; kill/reap daemon; kill/reap workload; detach old mount",
+      "assumed_torn_fragment_alignment": 512,
+      "host": {
+        "uname": [
+          "Linux",
+          "Shisoft-DEV",
+          "7.0.0-30-generic",
+          "#30-Ubuntu SMP PREEMPT_DYNAMIC Fri Jul 31 18:22:54 UTC 2026",
+          "x86_64",
+          ""
+        ]
+      },
+      "harness_sha256": {
+        "campaign.py": "d9b8ba83fa2c5d010a192a4dd41e052abb5ab320f559e86b5d6953097a0cb3b2",
+        "qualification.py": "8416bc807471793452ff0d5e4a5ca1e5c9e1b68fd190f8599feb9c1800a03964",
+        "harness.py": "b3fc34e7a28ac69f691323d6172dc04b69ca831b3c249d08341266f42b0cc132",
+        "setup.py": "c18e0b3eddf3f1098a702e896790c873f36db722bc3e028018b9e8312b8c41dc"
+      },
+      "fixture_source_sha256": "e576fdc8b155368d0c0177d0415ec9db1b10fb106699bfd07d4ee66e778c97a1",
+      "collector": "retained",
+      "transaction_policy": "lockbased",
+      "mvcc": false,
+      "logging": "fixture default (zero)",
+      "passed": true,
+      "evidence_directory": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-offset-p5a575eb",
+      "raw_report_sha256": "23e533af3e8e4f19e4fb1838ba2e6768f9d84012eae407fb9aef9b66e7dc0d9f",
+      "injections_during_storage_open_before_GO": 6
+    },
+    "object-table": {
+      "scope": "real FileBacked on LazyFS; cached-content failure/recovery",
+      "addressing": "object-table",
+      "fixture_sha256": "9da8e34227eb6b0752b71e6dedfc731b64cbfed0786e5ce17988fbb660b10187",
+      "lazyfs_sha256": "cc280f7e66c708f9f1444321d904c8e95995ed7c78fa9b8eca7ce50b085c20df",
+      "cases": [
+        {
+          "name": "ack-seed",
+          "passed": true,
+          "action": "seed",
+          "ack": 41,
+          "value": 41,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "70c66b10902877891800c0513707cefac12ffa31ce77e911389ad21a12cf882d"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "reclaimed_chunks": null,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/ack-seed",
+          "operation_counts": {
+            "write": 8101,
+            "fsync": 8263
+          }
+        },
+        {
+          "name": "ack-update",
+          "passed": true,
+          "action": "update",
+          "ack": 42,
+          "value": 42,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "reclaimed_chunks": null,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/ack-update",
+          "operation_counts": {
+            "write": 10,
+            "fsync": 29
+          }
+        },
+        {
+          "name": "ack-gc",
+          "passed": true,
+          "action": "gc",
+          "ack": 42,
+          "value": 42,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "9a8876cf6c574f8dd04684cc6c5712b622c8ff3315ebdc8637bf7cbf06eb16c6"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "reclaimed_chunks": 5,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/ack-gc",
+          "operation_counts": {
+            "write": 62,
+            "fsync": 135
+          }
+        },
+        {
+          "name": "update-before-fsync",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "70c66b10902877891800c0513707cefac12ffa31ce77e911389ad21a12cf882d"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 4,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-before-fsync"
+        },
+        {
+          "name": "update-before-write",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "70c66b10902877891800c0513707cefac12ffa31ce77e911389ad21a12cf882d"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 8,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-before-write"
+        },
+        {
+          "name": "update-after-fsync",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "70c66b10902877891800c0513707cefac12ffa31ce77e911389ad21a12cf882d"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 5,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-after-fsync"
+        },
+        {
+          "name": "update-after-write",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "70c66b10902877891800c0513707cefac12ffa31ce77e911389ad21a12cf882d"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 9,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-after-write"
+        },
+        {
+          "name": "gc-before-fsync",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 4,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-before-fsync"
+        },
+        {
+          "name": "gc-before-write",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 6,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-before-write"
+        },
+        {
+          "name": "gc-after-fsync",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 5,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-after-fsync"
+        },
+        {
+          "name": "gc-after-write",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 7,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-after-write"
+        },
+        {
+          "name": "update-after-fsync-1",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": false,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "70c66b10902877891800c0513707cefac12ffa31ce77e911389ad21a12cf882d"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 1,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-after-fsync-1"
+        },
+        {
+          "name": "update-before-fsync-2",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": false,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "70c66b10902877891800c0513707cefac12ffa31ce77e911389ad21a12cf882d"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 1,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-before-fsync-2"
+        },
+        {
+          "name": "update-after-fsync-2",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": false,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "70c66b10902877891800c0513707cefac12ffa31ce77e911389ad21a12cf882d"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 2,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-after-fsync-2"
+        },
+        {
+          "name": "update-before-fsync-14",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "89a99e05a97635436f92c61f075c9bd0e35071e538e50bf28b1f1e09252bb4bf"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 16,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-before-fsync-14"
+        },
+        {
+          "name": "update-after-fsync-14",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "89a99e05a97635436f92c61f075c9bd0e35071e538e50bf28b1f1e09252bb4bf"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 17,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-after-fsync-14"
+        },
+        {
+          "name": "update-before-fsync-28",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "086094d66bef5c716011c629f0752fd0fef2f014f2201b9c72f6bbbfc8072bd4"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 37,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-before-fsync-28"
+        },
+        {
+          "name": "update-after-fsync-28",
+          "passed": true,
+          "action": "update",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 38,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-after-fsync-28"
+        },
+        {
+          "name": "update-before-fsync-29",
+          "passed": true,
+          "action": "update",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 38,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-before-fsync-29"
+        },
+        {
+          "name": "update-after-fsync-29",
+          "passed": true,
+          "action": "update",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 39,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-after-fsync-29"
+        },
+        {
+          "name": "update-torn-1-part-1",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "55a56a455099dfe8090e9ad660435f87c7ac377d742dc8a9fb7d4239e01c301a"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 9,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-torn-1-part-1"
+        },
+        {
+          "name": "update-torn-1-part-2",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "70c66b10902877891800c0513707cefac12ffa31ce77e911389ad21a12cf882d"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 9,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-torn-1-part-2"
+        },
+        {
+          "name": "update-torn-6-part-1",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "17058bdd9d67c084098fa4cb1dffa7b5ee86f84dd8b072803e63e28eba3efe6b"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 26,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-torn-6-part-1"
+        },
+        {
+          "name": "update-torn-6-part-2",
+          "passed": true,
+          "action": "update",
+          "value": 41,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "61d973431d48e9abde253c52298150278c0d4cba3a7d7737d034043e59db9b81"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 26,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/update-torn-6-part-2"
+        },
+        {
+          "name": "gc-after-fsync-1",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": false,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 1,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-after-fsync-1"
+        },
+        {
+          "name": "gc-before-fsync-2",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": false,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 1,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-before-fsync-2"
+        },
+        {
+          "name": "gc-after-fsync-2",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": false,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 2,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-after-fsync-2"
+        },
+        {
+          "name": "gc-before-fsync-67",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "7c0081a4976f33e00cb25d9f08331a72970cfc2c82dee366ebc0ad5f50636519"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 94,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-before-fsync-67"
+        },
+        {
+          "name": "gc-after-fsync-67",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "7c0081a4976f33e00cb25d9f08331a72970cfc2c82dee366ebc0ad5f50636519"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 95,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-after-fsync-67"
+        },
+        {
+          "name": "gc-before-fsync-134",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "174c1823ff7cf5b0f2acc48fe1d4b0b48ab3536377a2eaf7e8594d66dc6bd539"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 195,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-before-fsync-134"
+        },
+        {
+          "name": "gc-after-fsync-134",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "9a8876cf6c574f8dd04684cc6c5712b622c8ff3315ebdc8637bf7cbf06eb16c6"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 196,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-after-fsync-134"
+        },
+        {
+          "name": "gc-before-fsync-135",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "9a8876cf6c574f8dd04684cc6c5712b622c8ff3315ebdc8637bf7cbf06eb16c6"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 196,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-before-fsync-135"
+        },
+        {
+          "name": "gc-after-fsync-135",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "9a8876cf6c574f8dd04684cc6c5712b622c8ff3315ebdc8637bf7cbf06eb16c6"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 197,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-after-fsync-135"
+        },
+        {
+          "name": "gc-torn-1-part-1",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "a7a9a98362340969e5e27fc96caf49c56831dcf2304b199aa5d331376ad5ff0f"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 7,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-torn-1-part-1"
+        },
+        {
+          "name": "gc-torn-1-part-2",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 7,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-torn-1-part-2"
+        },
+        {
+          "name": "gc-torn-32-part-1",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "a9c41aca1162b02a2d9c520f5af932dce032bf908feb901511b5ebe17309a0e2"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 105,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-torn-32-part-1"
+        },
+        {
+          "name": "gc-torn-32-part-2",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "034f2e17ed1cc5ad121d82bebea143e4f6a98d9953faa6410ec37c32d3b61038"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 105,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-torn-32-part-2"
+        },
+        {
+          "name": "gc-repeated-cut-1",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 7,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-repeated-cut-1"
+        },
+        {
+          "name": "gc-repeated-cut-2",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 5,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-repeated-cut-2"
+        },
+        {
+          "name": "gc-repeated-cut-3",
+          "passed": true,
+          "action": "gc",
+          "value": 42,
+          "ack_before_cut": null,
+          "reached_gate": true,
+          "daemon_returncode": -9,
+          "image": {
+            "store/log": {
+              "bytes": 33554432,
+              "sha256": "dce283784e3b8ede302406abb3c69eeb1e04b09eb88c620cca7de54937150bf1"
+            },
+            "store/log.module": {
+              "bytes": 316,
+              "sha256": "ccbde1b50cd20331d190d92754e5f8287ee8bd41f2d54fb7efa4fbe5cc973338"
+            }
+          },
+          "observed_operations": 6,
+          "path": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw/gc-repeated-cut-3"
+        }
+      ],
+      "namespace_power_loss_qualified": false,
+      "host_power_loss_qualified": false,
+      "kernel_cache_reused": false,
+      "teardown": "stop all workload threads; kill/reap daemon; kill/reap workload; detach old mount",
+      "assumed_torn_fragment_alignment": 512,
+      "host": {
+        "uname": [
+          "Linux",
+          "Shisoft-DEV",
+          "7.0.0-30-generic",
+          "#30-Ubuntu SMP PREEMPT_DYNAMIC Fri Jul 31 18:22:54 UTC 2026",
+          "x86_64",
+          ""
+        ]
+      },
+      "harness_sha256": {
+        "campaign.py": "d9b8ba83fa2c5d010a192a4dd41e052abb5ab320f559e86b5d6953097a0cb3b2",
+        "qualification.py": "8416bc807471793452ff0d5e4a5ca1e5c9e1b68fd190f8599feb9c1800a03964",
+        "harness.py": "b3fc34e7a28ac69f691323d6172dc04b69ca831b3c249d08341266f42b0cc132",
+        "setup.py": "c18e0b3eddf3f1098a702e896790c873f36db722bc3e028018b9e8312b8c41dc"
+      },
+      "fixture_source_sha256": "e576fdc8b155368d0c0177d0415ec9db1b10fb106699bfd07d4ee66e778c97a1",
+      "collector": "retained",
+      "transaction_policy": "lockbased",
+      "mvcc": false,
+      "logging": "fixture default (zero)",
+      "passed": true,
+      "evidence_directory": "/home/shisoft/.cache/wasmtime-lazyfs-failures/campaign-object-table-kxllzycw",
+      "raw_report_sha256": "922ea109cc87f85d7391c3cbb96cdc41fa4e15f618ffd06a0b6502f995a7b598",
+      "injections_during_storage_open_before_GO": 6
+    }
+  },
+  "qualification": {
+    "evidence": "/home/shisoft/.cache/wasmtime-lazyfs-failures/qualification-accepted2/qualification.json",
+    "sha256": "6ac34c67e19d8c77eb40722aa18e30e7a290ababcc1dff75d777a79cdf197282",
+    "cases": {
+      "pwrite-unsynced": "passed",
+      "pwrite-synced": "passed",
+      "mmap-unsynced": "passed",
+      "mmap-msync": "passed",
+      "mmap-msync-fsync": "passed",
+      "fifo-clear": "passed",
+      "fault-before-fsync": "passed",
+      "mmap-clear-cache-trap": "passed",
+      "wrong-path-fault": "passed",
+      "torn-op-first": "passed",
+      "torn-op-second": "passed",
+      "pwrite-fdatasync": "passed",
+      "pwrite-partial-repeated-sync": "passed"
+    }
+  },
+  "models": {
+    "evidence": "/home/shisoft/.cache/wasmtime-lazyfs-failures/model-final/lazyfs-cut-w6h8wm2t/results.json",
+    "sha256": "347cd4fa097001a2d0e12a7e6562374d4d5851c74f05c70cb12da4de59347f90",
+    "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "cases": {
+      "Safe": {
+        "passed": true,
+        "returncode": 0,
+        "expected_violation": null,
+        "command": [
+          "java",
+          "-cp",
+          "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+          "tlc2.TLC",
+          "-workers",
+          "1",
+          "-config",
+          "Safe.cfg",
+          "LazyFSCut.tla"
+        ]
+      },
+      "StaleMount": {
+        "passed": true,
+        "returncode": 12,
+        "expected_violation": "AuthoritativeRead",
+        "command": [
+          "java",
+          "-cp",
+          "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+          "tlc2.TLC",
+          "-workers",
+          "1",
+          "-config",
+          "StaleMount.cfg",
+          "LazyFSCut.tla"
+        ]
+      },
+      "ClearLive": {
+        "passed": true,
+        "returncode": 12,
+        "expected_violation": "FrozenBacking",
+        "command": [
+          "java",
+          "-cp",
+          "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+          "tlc2.TLC",
+          "-workers",
+          "1",
+          "-config",
+          "ClearLive.cfg",
+          "LazyFSCut.tla"
+        ]
+      },
+      "AppFirst": {
+        "passed": true,
+        "returncode": 12,
+        "expected_violation": "FrozenBacking",
+        "command": [
+          "java",
+          "-cp",
+          "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+          "tlc2.TLC",
+          "-workers",
+          "1",
+          "-config",
+          "AppFirst.cfg",
+          "LazyFSCut.tla"
+        ]
+      },
+      "ArmSafe": {
+        "passed": true,
+        "returncode": 0,
+        "expected_violation": null,
+        "command": [
+          "java",
+          "-cp",
+          "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+          "tlc2.TLC",
+          "-workers",
+          "1",
+          "-config",
+          "ArmSafe.cfg",
+          "LazyFSArm.tla"
+        ]
+      },
+      "ArmEarly": {
+        "passed": true,
+        "returncode": 12,
+        "expected_violation": "ArmedBeforeGo",
+        "command": [
+          "java",
+          "-cp",
+          "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+          "tlc2.TLC",
+          "-workers",
+          "1",
+          "-config",
+          "ArmEarly.cfg",
+          "LazyFSArm.tla"
+        ]
+      }
+    },
+    "source_sha256": {
+      "AppFirst.cfg": "fed924b7c7adfab62a6599ab16808d09d1d68cecd6a28762067e3c9df2be9359",
+      "LazyFSArm.tla": "30b21873ac55f66effd71f6f4daf8653fb8f6a35ceb871d684df9c132b136cf3",
+      "ArmEarly.cfg": "067ab479105efc5e3225964962c4beafa4c6b2d54432c3053d88e01cfaa3150d",
+      "StaleMount.cfg": "29a244e38787559886562dd5b6f4277a09e4552193fab8b4d1574588f4d89add",
+      "LazyFSCut.tla": "f753072fbaadd2b603f6a211d6682861650b9d5ad779b8d813cc8c07cc511802",
+      "ClearLive.cfg": "82ab90bcf0673ebd3d46733272b6b2808458459edf8b6591dae90b028367c813",
+      "ArmSafe.cfg": "6c9d5a8f2f112c0722be166057074781a7d1213f1342260e2c6e59ec0fa0b46d",
+      "Safe.cfg": "26936e167f064632dc9a094df63d54bb9192a42a6576f77cf0b02466e382137e",
+      "README.md": "309bc7420334d2bacb3ad6795c33cf7b69f89cf9a4bca5f3b7d0d29f310ee51c",
+      "check.py": "162179b38e3a71dff0d4eb44f8a0e6332317610c2d5b60b85ab23d6301568d12"
+    }
+  },
+  "lazyfs_build": {
+    "evidence": "/home/shisoft/.cache/wasmtime-lazyfs-failures/build-manifest.json",
+    "sha256": "affdf598c7ff768e1ce96ae6c87d445807a61562504c730e488c2740e7e2e3a0",
+    "upstream": "https://github.com/dsrhaslab/lazyfs",
+    "revision": "3edad01aa936b81fed9bd64e47e725fc5ef6c977",
+    "source": "/home/shisoft/.cache/wasmtime-lazyfs-failures/lazyfs-3edad01aa936b81fed9bd64e47e725fc5ef6c977",
+    "binary": "/home/shisoft/.cache/wasmtime-lazyfs-failures/lazyfs-3edad01aa936b81fed9bd64e47e725fc5ef6c977/lazyfs/build/lazyfs",
+    "downloads": [
+      {
+        "file": "lazyfs.tar.gz",
+        "url": "https://codeload.github.com/dsrhaslab/lazyfs/tar.gz/3edad01aa936b81fed9bd64e47e725fc5ef6c977",
+        "sha256": "9c5004c4f704f059120daa2934a38a45002bda67ebd9e2d16a066a3499f5959d"
+      },
+      {
+        "file": "spdlog.tar.gz",
+        "url": "https://codeload.github.com/gabime/spdlog/tar.gz/refs/tags/v1.10.0",
+        "sha256": "697f91700237dbae2326b90469be32b876b2b44888302afbc7aceb68bcfe8224"
+      },
+      {
+        "file": "toml11.tar.gz",
+        "url": "https://codeload.github.com/ToruNiina/toml11/tar.gz/refs/tags/v3.7.1",
+        "sha256": "afeaa9aa0416d4b6b2cd3897ca55d9317084103077b32a852247d8efd4cf6068"
+      },
+      {
+        "file": "libfuse3-dev_3.18.2-1_amd64.deb",
+        "package": "libfuse3-dev=3.18.2-1",
+        "sha256": "bd8bebe5791e2b55529d190a073ee89a94790d36791c83d55adbf81384ad0166"
+      }
+    ],
+    "built_sha256": {
+      "/home/shisoft/.cache/wasmtime-lazyfs-failures/lazyfs-3edad01aa936b81fed9bd64e47e725fc5ef6c977/lazyfs/build/lazyfs": "cc280f7e66c708f9f1444321d904c8e95995ed7c78fa9b8eca7ce50b085c20df",
+      "/home/shisoft/.cache/wasmtime-lazyfs-failures/lazyfs-3edad01aa936b81fed9bd64e47e725fc5ef6c977/libs/libpcache/build/libpcache.so.0": "fbce18f4991e23571fe3c8d046c84cb919d98d51f8bcf94482342befe8433efd",
+      "/home/shisoft/.cache/wasmtime-lazyfs-failures/lazyfs-3edad01aa936b81fed9bd64e47e725fc5ef6c977/libs/libpcache/build/_deps/spdlog-build/libspdlog.a": "4c4df24613c07ed0bcf19c57bb7a32409e18200d53b45913682b76d0d7e4731e",
+      "/home/shisoft/.cache/wasmtime-lazyfs-failures/deps/usr/lib/x86_64-linux-gnu/libfuse3.a": "a130b81d744c5fbd2aeb942c9fd7e0ac870baa1d54569ef35ec7765a544f7735",
+      "/usr/bin/fusermount3": "2e69c3228b399df1f047d26c590ec820dbd8cd4108ee4d66ab903eac627594b2"
+    },
+    "commands": [
+      [
+        "dpkg-deb",
+        "-x",
+        "/home/shisoft/.cache/wasmtime-lazyfs-failures/libfuse3-dev_3.18.2-1_amd64.deb",
+        "/home/shisoft/.cache/wasmtime-lazyfs-failures/deps"
+      ],
+      [
+        "cmake",
+        "-S",
+        "/home/shisoft/.cache/wasmtime-lazyfs-failures/lazyfs-3edad01aa936b81fed9bd64e47e725fc5ef6c977/libs/libpcache",
+        "-B",
+        "/home/shisoft/.cache/wasmtime-lazyfs-failures/lazyfs-3edad01aa936b81fed9bd64e47e725fc5ef6c977/libs/libpcache/build",
+        "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
+        "-DFETCHCONTENT_SOURCE_DIR_SPDLOG=/home/shisoft/.cache/wasmtime-lazyfs-failures/spdlog-1.10.0",
+        "-DFETCHCONTENT_SOURCE_DIR_TOML=/home/shisoft/.cache/wasmtime-lazyfs-failures/toml11-3.7.1"
+      ],
+      [
+        "cmake",
+        "--build",
+        "/home/shisoft/.cache/wasmtime-lazyfs-failures/lazyfs-3edad01aa936b81fed9bd64e47e725fc5ef6c977/libs/libpcache/build",
+        "-j4"
+      ],
+      [
+        "cmake",
+        "-S",
+        "/home/shisoft/.cache/wasmtime-lazyfs-failures/lazyfs-3edad01aa936b81fed9bd64e47e725fc5ef6c977/lazyfs",
+        "-B",
+        "/home/shisoft/.cache/wasmtime-lazyfs-failures/lazyfs-3edad01aa936b81fed9bd64e47e725fc5ef6c977/lazyfs/build",
+        "-DLAZYFS_BUILD_TESTS=OFF",
+        "-DCMAKE_CXX_FLAGS=-I/home/shisoft/.cache/wasmtime-lazyfs-failures/deps/usr/include -I/home/shisoft/.cache/wasmtime-lazyfs-failures/spdlog-1.10.0/include -I/home/shisoft/.cache/wasmtime-lazyfs-failures/toml11-3.7.1",
+        "-DCMAKE_EXE_LINKER_FLAGS=-L/home/shisoft/.cache/wasmtime-lazyfs-failures/deps/usr/lib/x86_64-linux-gnu"
+      ],
+      [
+        "cmake",
+        "--build",
+        "/home/shisoft/.cache/wasmtime-lazyfs-failures/lazyfs-3edad01aa936b81fed9bd64e47e725fc5ef6c977/lazyfs/build",
+        "-j4"
+      ]
+    ],
+    "tools": {
+      "cmake": "cmake version 4.2.3",
+      "c++": "c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+      "dpkg-deb": "Debian 'dpkg-deb' package archive backend version 1.23.7 (amd64)."
+    },
+    "ldd": "\tlinux-vdso.so.1 (0x00007868fb9d9000)\n\tlibpcache.so.0 => /home/shisoft/.cache/wasmtime-lazyfs-failures/lazyfs-3edad01aa936b81fed9bd64e47e725fc5ef6c977/lazyfs/../libs/libpcache/build/libpcache.so.0 (0x00007868faeb5000)\n\tlibstdc++.so.6 => /usr/lib/x86_64-linux-gnu/libstdc++.so.6 (0x00007868fac00000)\n\tlibgcc_s.so.1 => /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 (0x00007868fabd2000)\n\tlibc.so.6 => /usr/lib/x86_64-linux-gnu/libc.so.6 (0x00007868fa800000)\n\t/lib64/ld-linux-x86-64.so.2 (0x00007868fb9db000)\n\tlibm.so.6 => /usr/lib/x86_64-linux-gnu/libm.so.6 (0x00007868faaac000)\n",
+    "qualification": "not performed by setup.py"
+  },
+  "accepted_counts": {
+    "runtime_recovery": 80,
+    "primitive_qualification": 13,
+    "safe_models": 2,
+    "required_unsafe_counterexamples": 4
+  },
+  "tested_harness_commit": "9a919171a4b15c17abc4c7d1da18b6812875138f",
+  "independent_review": "Passed: scoped recovery oracles, hashes, trigger evidence, qualification and model verdicts; no commit-blocking discrepancy."
+}
