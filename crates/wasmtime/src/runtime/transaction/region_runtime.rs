@@ -488,6 +488,12 @@ struct TransactionRegionRuntimeInner {
     #[cfg(not(feature = "transaction-mvcc"))]
     authority_epoch: AtomicU64,
     user_admission_open: std::sync::atomic::AtomicBool,
+    /// Bumped (under `gc_state`) before every admission closure and every
+    /// zero-permit storage authority change. Physical facts authenticated
+    /// under one collective admission generation stay valid in a later
+    /// segment only while this value is unchanged; see
+    /// `collective_source_admission_generation`.
+    collective_generation: AtomicU64,
     persistent_metadata: Mutex<PersistentMetadataState>,
     object_directory: Mutex<PersistentObjectDirectoryState>,
     file_backed_storage: Mutex<Option<SharedFileBackedStorageConfig>>,
@@ -825,6 +831,7 @@ impl Default for TransactionRegionRuntimeInner {
             #[cfg(not(feature = "transaction-mvcc"))]
             authority_epoch: AtomicU64::new(2),
             user_admission_open: std::sync::atomic::AtomicBool::new(true),
+            collective_generation: AtomicU64::new(1),
             persistent_metadata: Mutex::new(PersistentMetadataState::default()),
             object_directory: Mutex::new(PersistentObjectDirectoryState::default()),
             file_backed_storage: Mutex::new(None),
@@ -897,6 +904,23 @@ impl TransactionRegionRuntime {
         &self,
         permit: &UserTransactionRegionPermit,
     ) -> Result<bool> {
+        Ok(self.collective_source_admission_generation(permit)?.is_some())
+    }
+
+    /// Same admission proof as `ensure_collective_source_admission`, plus the
+    /// collective generation observed under the same `gc_state` lock.
+    ///
+    /// Source retirement, reuse, relocation, recovery and allocator authority
+    /// replacement all require either GC admission (which first closes user
+    /// admission) or zero user permits together with a bump. Every such
+    /// transition increments the generation while holding `gc_state`. So two
+    /// collective admissions that observe the same generation are separated
+    /// by no transition that can invalidate an authenticated physical frame,
+    /// even if no user permit was held in between.
+    pub(crate) fn collective_source_admission_generation(
+        &self,
+        permit: &UserTransactionRegionPermit,
+    ) -> Result<Option<u64>> {
         ensure!(
             self.same_instance(&permit.runtime),
             "source admission belongs to another runtime"
@@ -906,13 +930,24 @@ impl TransactionRegionRuntime {
             !state.gc_active && state.user_admission_open() && state.active_user_commits > 0,
             "collective source access requires active user admission"
         );
-        match &state.source_leases {
+        let clean = match &state.source_leases {
             Some(registry) => {
                 let usage = registry.usage()?;
-                Ok(usage.live_intents == 0 && usage.quarantined_intents == 0)
+                usage.live_intents == 0 && usage.quarantined_intents == 0
             }
-            None => Ok(true),
-        }
+            None => true,
+        };
+        Ok(clean.then(|| self.0.collective_generation.load(Ordering::Acquire)))
+    }
+
+    /// Caller holds `gc_state`. Never wraps: it saturates at `u64::MAX`, and
+    /// consumers must treat that value as "never reuse facts".
+    pub(super) fn bump_collective_generation(&self) {
+        let _ = self.0.collective_generation.fetch_update(
+            Ordering::AcqRel,
+            Ordering::Acquire,
+            |g| Some(g.saturating_add(1)),
+        );
     }
 
     #[cfg(feature = "transaction-address-offset")]
@@ -1950,6 +1985,7 @@ impl TransactionRegionRuntime {
             !state.direct_reference_relocation_active,
             "direct reference relocation is already active"
         );
+        self.bump_collective_generation();
         state.direct_reference_relocation_active = true;
         Ok(DirectReferenceRelocationGuard {
             runtime: self.clone(),
@@ -2461,6 +2497,9 @@ impl TransactionRegionRuntime {
             unchanged || admission.active_user_commits == 0,
             "stream allocator authority must be restored before user admission"
         );
+        if !unchanged {
+            self.bump_collective_generation();
+        }
         ensure!(
             registry
                 .selected_birth_floor
@@ -2548,6 +2587,7 @@ impl TransactionRegionRuntime {
             admission.active_user_commits == 0,
             "stream restoration requires quiescent admission"
         );
+        self.bump_collective_generation();
         let mut registry = self.lock_log_segments()?;
         let issuer_changes = registry
             .shared_issuer

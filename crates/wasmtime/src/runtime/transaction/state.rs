@@ -3759,6 +3759,17 @@ impl TransactionState {
         object_table.runtime_type_index(object_id)
     }
 
+    /// Whether this transaction owns any transaction-local object. Without
+    /// one, escape preservation cannot retain anything: finalization only
+    /// materializes local objects reachable from escaped roots.
+    pub(crate) fn has_transaction_local_objects(&self) -> bool {
+        !self.local_object_table.slots.is_empty()
+            || !self
+                .local_object_table
+                .transaction_ref_handles_to_objects
+                .is_empty()
+    }
+
     pub(crate) fn preserve_transaction_object(&mut self, object: ObjectId) -> Result<()> {
         self.ensure_active()?;
         self.escaped_objects.insert(object);

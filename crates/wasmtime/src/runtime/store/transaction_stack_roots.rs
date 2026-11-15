@@ -174,6 +174,14 @@ impl StoreOpaque {
     /// continuation payload buffers are likewise deferred rather than assumed
     /// root-free.
     pub(crate) fn transaction_stack_roots(&mut self) -> Result<TransactionStackRoots<'_>> {
+        self.ensure_transaction_stack_root_capability()?;
+        self.collect_transaction_stack_roots()
+    }
+
+    /// The configuration preconditions of `transaction_stack_roots`, without
+    /// walking frames. A caller that proves it would visit no slot to any
+    /// effect still runs these, so an unsupported Store fails identically.
+    pub(crate) fn ensure_transaction_stack_root_capability(&mut self) -> Result<()> {
         ensure!(
             !matches!(self.executor, Executor::Interpreter(_)),
             "transaction stack roots require compiled native Wasm frames"
@@ -191,7 +199,26 @@ impl StoreOpaque {
                 "transaction stack roots deferred: component async fibers cannot be inventoried"
             );
         }
+        #[cfg(feature = "stack-switching")]
+        for continuation in &self.continuations {
+            use crate::vm::VMStackState;
+            if matches!(
+                continuation.common_stack_information.state,
+                VMStackState::Fresh
+                    | VMStackState::Running
+                    | VMStackState::Parent
+                    | VMStackState::Suspended
+            ) {
+                ensure!(
+                    continuation.args.length == 0 && continuation.values.length == 0,
+                    "transaction stack roots deferred: untyped continuation arguments or payloads"
+                );
+            }
+        }
+        Ok(())
+    }
 
+    fn collect_transaction_stack_roots(&mut self) -> Result<TransactionStackRoots<'_>> {
         let mut inventory = TransactionStackInventory::default();
         #[cfg(feature = "stack-switching")]
         for continuation in &self.continuations {

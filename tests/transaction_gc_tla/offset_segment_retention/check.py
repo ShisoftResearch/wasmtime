@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Bounded gate for the implemented segment retention and root reuse (04a7acaabd).
+"""Bounded gate for the implemented segment retention, root reuse (04a7acaabd)
+and the cross-segment frame memo.
 
 Safe cases must exhaust with zero queued states. Negative controls and
 reachability witnesses must exit 12 with exactly the named invariant violated.
@@ -22,7 +23,7 @@ JAVA = os.environ.get('JAVA', 'java')
 JAR = Path(os.environ['TLA_JAR'])
 SAFETY = ['TypeOK', 'SegmentExcludesGC', 'NoFactsWithoutSegment', 'ReadMemorySafe',
           'ReadIdentityCorrect', 'RootMatchesSlowPath', 'AccessOnlyWhileAdmitted',
-          'PollKeepsOnlyAdmitted']
+          'PollKeepsOnlyAdmitted', 'MemoCurrentIsValid']
 CASES = {}
 
 
@@ -49,6 +50,13 @@ case('witness_read_after_reuse', expected='NoReadAfterReuse')
 case('witness_root_hit_after_publish', expected='NoMovedRootHit')
 case('witness_closed_poll_fallback_then_reuse', expected='NoClosedPollFallback')
 case('witness_root_fallback', expected='NoRootFallback')
+# Cross-segment frame memo keyed by the collective generation.
+case('safe_memo_bump_gc_only', fault='MemoBumpGcOnly')
+case('bad_memo_no_bump', fault='MemoNoBump', expected='ReadMemorySafe')
+case('bad_memo_ignores_generation', fault='MemoIgnoresGen', expected='ReadMemorySafe')
+case('bad_memo_no_bump_invariant', fault='MemoNoBump', expected='MemoCurrentIsValid')
+case('witness_carried_memo_hit', expected='NoCarriedMemoHit')
+case('witness_carried_hit_after_reuse', expected='NoCarriedHitAfterReuse')
 
 
 def sha(path):

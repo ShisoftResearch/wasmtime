@@ -773,6 +773,7 @@ mod tests {
                 key: descriptor.key.clone(),
                 incarnation: descriptor.incarnation,
                 runtime: descriptor.runtime.clone(),
+                frame_memo: Default::default(),
                 counters: ReadCounters::default(),
             }));
             let collective = reader

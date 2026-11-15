@@ -19,7 +19,14 @@
    gc_state: open iff no GC is active and either no durable GC is pending or the
    retained graph is in its open trace phase. Its separate close/publish ordering
    and Acquire/Release memory behaviour are not modelled; each action is atomic.
-   Writers use transient permits inside one atomic Publish step. *)
+   Writers use transient permits inside one atomic Publish step.
+
+   Frame memo (commit after 13434b84db): resolution facts may also be carried
+   from one segment to a LATER segment through a descriptor-level memo tagged
+   with the collective generation. The generation is read under gc_state with
+   each segment's admission and bumped (saturating) by every admission closure.
+   A segment may adopt a memo frame only when the memo's generation equals its
+   own and is not saturated. Memo frames hold no permit and survive Release. *)
 EXTENDS Naturals, FiniteSets, TLC
 CONSTANTS Fault, Retain, Target
 VARIABLE s
@@ -27,6 +34,13 @@ vars == <<s>>
 Objects == 1..2
 Slots == 1..3
 MaxGen == 3
+MaxCgen == 5
+Bump(c) == IF c < MaxCgen THEN c + 1 ELSE c
+(* Which admission closures advance the collective generation. *)
+Bumps(kind) == CASE Fault = "MemoNoBump" -> FALSE
+                 [] Fault = "MemoBumpGcOnly" -> kind = "gc"
+                 [] OTHER -> TRUE
+NextCgen(kind) == IF Bumps(kind) THEN Bump(s.cgen) ELSE s.cgen
 NoFrame == [gen |-> 0, obj |-> 0]
 Open == ~s.gcActive /\ (~s.pending \/ s.retains)
 Permits == IF s.seg THEN 1 ELSE 0
@@ -40,6 +54,8 @@ Init == s = [
     cur |-> [o \in Objects |-> o],
     gcActive |-> FALSE, pending |-> FALSE, retains |-> FALSE, intents |-> {},
     seg |-> FALSE, cache |-> [sl \in Slots |-> NoFrame], pc |-> 0,
+    cgen |-> 0, segGen |-> 0, mgen |-> 0,
+    memo |-> [sl \in Slots |-> NoFrame], carried |-> {},
     steps |-> 0, publishes |-> 0,
     \* Safety monitors: observe transitions, never enable them.
     memorySafe |-> TRUE, identitySafe |-> TRUE, rootSafe |-> TRUE,
@@ -47,18 +63,34 @@ Init == s = [
     \* Reachability monitors for witnesses.
     retainedPoll |-> FALSE, warmAfterRetain |-> FALSE, reused |-> FALSE,
     readAfterReuse |-> FALSE, rootHitMoved |-> FALSE, closedFallback |-> FALSE,
-    rootFallback |-> FALSE]
+    rootFallback |-> FALSE, carriedHit |-> FALSE, carriedHitAfterReuse |-> FALSE]
 
 ClearCache == [sl \in Slots |-> NoFrame]
 
 (* ---------------- mutator ---------------- *)
 (* begin_user_transaction_region + begin_collective: refuses outstanding intents. *)
 Begin == /\ ~s.seg /\ Budget /\ Open /\ s.intents = {}
-    /\ s' = [s EXCEPT !.seg = TRUE, !.steps = Step]
+    /\ s' = [s EXCEPT !.seg = TRUE, !.steps = Step, !.segGen = s.cgen,
+        !.carried = {sl \in Slots : s.memo[sl] # NoFrame}]
 (* Cold resolution under the segment: authenticates the slot's current generation. *)
 Resolve(sl) == /\ s.seg /\ Budget /\ Open /\ s.state[sl] # "fresh"
     /\ s' = [s EXCEPT !.cache[sl] = [gen |-> s.gen[sl], obj |-> s.owner[sl]],
         !.steps = Step]
+(* frame_facts export / certificate fill: publish a segment frame to the memo,
+   first resetting a memo of an older generation. An older segment never
+   writes into a newer memo. *)
+MemoPut(sl) == /\ s.seg /\ Budget /\ s.cache[sl] # NoFrame /\ s.segGen >= s.mgen
+    /\ s.memo[sl] # s.cache[sl]
+    /\ LET base == IF s.segGen > s.mgen THEN [x \in Slots |-> NoFrame] ELSE s.memo
+       IN s' = [s EXCEPT !.mgen = s.segGen, !.memo = [base EXCEPT ![sl] = s.cache[sl]],
+           !.carried = IF s.segGen > s.mgen THEN {} ELSE @ \ {sl}, !.steps = Step]
+(* resolve's memo_frame: adopt a same-generation frame instead of Resolve. *)
+MemoHit(sl) == /\ s.seg /\ Budget /\ Open /\ s.cache[sl] = NoFrame
+    /\ s.memo[sl] # NoFrame
+    /\ (Fault = "MemoIgnoresGen" \/ (s.mgen = s.segGen /\ s.segGen # MaxCgen))
+    /\ s' = [s EXCEPT !.cache[sl] = s.memo[sl], !.steps = Step,
+        !.carriedHit = @ \/ sl \in s.carried,
+        !.carriedHitAfterReuse = @ \/ (sl \in s.carried /\ s.reused)]
 (* Warm read, split so admission can change between check and byte access. *)
 CheckRead(sl) == /\ s.seg /\ s.pc = 0 /\ Budget /\ s.cache[sl].gen # 0
     /\ (Open \/ Fault = "NoReadCheck")
@@ -123,14 +155,15 @@ Publish(o) == /\ Open /\ s.publishes < 2
             !.state[s.cur[o]] = "old", !.cur[o] = sl,
             !.publishes = @ + 1]
 SetPending(b) == /\ s.pending # b
-    /\ s' = [s EXCEPT !.pending = b, !.retains = IF b THEN @ ELSE FALSE]
+    /\ s' = [s EXCEPT !.pending = b, !.retains = IF b THEN @ ELSE FALSE,
+        !.cgen = NextCgen("latch")]
 BeginGC == /\ ~s.gcActive /\ (Permits = 0 \/ Fault = "GcIgnoresPermit")
-    /\ s' = [s EXCEPT !.gcActive = TRUE]
+    /\ s' = [s EXCEPT !.gcActive = TRUE, !.cgen = NextCgen("gc")]
 EndGC == /\ s.gcActive /\ s' = [s EXCEPT !.gcActive = FALSE]
 OpenTrace == /\ s.gcActive /\ s.pending /\ ~s.retains /\ Permits = 0
-    /\ s' = [s EXCEPT !.gcActive = FALSE, !.retains = TRUE]
+    /\ s' = [s EXCEPT !.gcActive = FALSE, !.retains = TRUE, !.cgen = NextCgen("trace")]
 FinishTrace == /\ s.retains /\ Permits = 0
-    /\ s' = [s EXCEPT !.retains = FALSE]
+    /\ s' = [s EXCEPT !.retains = FALSE, !.cgen = NextCgen("trace")]
 InstallIntent(sl) == /\ s.gcActive /\ s.pending /\ ~s.retains
     /\ (Permits = 0 \/ Fault = "GcIgnoresPermit")
     /\ s.state[sl] = "old" /\ sl \notin s.intents
@@ -142,6 +175,7 @@ RetireReuse(sl) == /\ sl \in s.intents /\ s.gcActive /\ s.gen[sl] < MaxGen
 
 Next == Begin \/ Load \/ Release \/ PollKeep \/ PollHandoff
     \/ (\E sl \in Slots : Resolve(sl) \/ CheckRead(sl) \/ RejectRead(sl)
+            \/ MemoPut(sl) \/ MemoHit(sl)
             \/ InstallIntent(sl) \/ RetireReuse(sl))
     \/ (\E o \in Objects : RootHit(o) \/ RootMiss(o) \/ Publish(o))
     \/ SetPending(TRUE) \/ SetPending(FALSE)
@@ -152,6 +186,8 @@ TypeOK == /\ s.state \in [Slots -> {"fresh", "current", "old"}]
     /\ s.gen \in [Slots -> 1..MaxGen] /\ s.cur \in [Objects -> Slots]
     /\ s.cache \in [Slots -> [gen : 0..MaxGen, obj : 0..2]]
     /\ s.intents \subseteq Slots /\ s.pc \in 0..3
+    /\ s.memo \in [Slots -> [gen : 0..MaxGen, obj : 0..2]]
+    /\ {s.cgen, s.segGen, s.mgen} \subseteq 0..MaxCgen /\ s.carried \subseteq Slots
 (* Safety *)
 SegmentExcludesGC == s.seg => ~s.gcActive
 NoFactsWithoutSegment == ~s.seg => \A sl \in Slots : s.cache[sl] = NoFrame
@@ -160,10 +196,16 @@ ReadIdentityCorrect == s.identitySafe
 RootMatchesSlowPath == s.rootSafe
 AccessOnlyWhileAdmitted == s.admittedAccess
 PollKeepsOnlyAdmitted == s.pollParity
+(* A memo of the live generation never names a reused slot generation. *)
+MemoCurrentIsValid == s.mgen = s.cgen /\ s.cgen # MaxCgen =>
+    \A sl \in Slots : s.memo[sl] # NoFrame =>
+        s.memo[sl].gen = s.gen[sl] /\ s.memo[sl].obj = s.owner[sl]
 (* Reachability witnesses: deliberately false *)
 NoRetainedWarmRead == ~s.warmAfterRetain
 NoReadAfterReuse == ~s.readAfterReuse
 NoMovedRootHit == ~s.rootHitMoved
 NoClosedPollFallback == ~(s.closedFallback /\ s.reused)
 NoRootFallback == ~s.rootFallback
+NoCarriedMemoHit == ~s.carriedHit
+NoCarriedHitAfterReuse == ~s.carriedHitAfterReuse
 =============================================================================

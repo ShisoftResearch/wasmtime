@@ -1178,7 +1178,22 @@ fn preserve_transaction_commit_references(store: &mut dyn VMStore) -> Result<()>
         .transaction_state_mut()
         .suppress_mutator();
     #[cfg(feature = "transaction-address-offset")]
+    if !store
+        .store_opaque()
+        .transaction_state()
+        .has_transaction_local_objects()
     {
+        // The visitor below never rewrites a slot, and with no transaction-
+        // local object its escape marks cannot retain anything (see
+        // `finalize_transaction_local_objects_after_promotion`). Keep the
+        // walk's configuration preconditions so unsupported Stores still fail.
+        let opaque = store.store_opaque_mut();
+        opaque.ensure_transaction_stack_root_capability()?;
+        ensure!(
+            !opaque.gc_roots().transaction_raw_callbacks_are_borrowed(),
+            "transaction relocation deferred: unchecked callback borrows its raw buffer"
+        );
+    } else {
         let roots = store.store_opaque_mut().transaction_stack_roots()?;
         // Escaping volatile objects are roots too, even when not reachable from
         // a persistent global. The identity visitor prepares no changed slots.

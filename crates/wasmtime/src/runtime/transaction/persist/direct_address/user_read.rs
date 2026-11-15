@@ -62,7 +62,7 @@ pub(crate) mod mechanisms {
 }
 
 mod collective;
-use collective::{CollectiveBinding, SelectionProof};
+use collective::{CollectiveBinding, FrameMemo, SelectionProof};
 pub(crate) use collective::{
     DirectBorrowedRead, DirectBorrowedView, DirectCollectiveFacts, DirectFrameFacts,
     DirectSelectedFacts, DirectSelectionKey, DirectSelectionOutcome,
@@ -77,6 +77,8 @@ struct UserDescriptor {
     key: StorageCoordinationKey,
     incarnation: StorageIncarnation,
     runtime: TransactionRegionRuntime,
+    /// Same-generation physical framing carried across collective segments.
+    frame_memo: Mutex<FrameMemo>,
     #[cfg(test)]
     counters: ReadCounters,
 }
@@ -132,6 +134,9 @@ pub(crate) struct DirectUserRecord<'a> {
     blocks: RefCell<[Option<u32>; 4]>,
     next_block: Cell<usize>,
     selection: Option<SelectionProof>,
+    /// The descriptor's frame memo already holds these exact facts
+    /// (including filled metadata and certificate); exporting skips the memo.
+    memo_fresh: Cell<bool>,
 }
 
 #[derive(Debug)]
@@ -156,6 +161,7 @@ impl DirectUserAddressSpace {
             key: strict.0.storage_key.clone(),
             incarnation: strict.0.incarnation,
             runtime: strict.0.runtime.clone(),
+            frame_memo: Mutex::new(FrameMemo::default()),
             #[cfg(test)]
             counters: ReadCounters::default(),
         }))
@@ -314,6 +320,9 @@ impl<'a> DirectUserReadScope<'a> {
     }
 
     pub(crate) fn resolve(&self, reference: PersistentDirectRef) -> Result<DirectUserRecord<'a>> {
+        if let Some(record) = self.memo_frame(reference)? {
+            return Ok(record);
+        }
         crate::runtime::transaction::read_cost_event!(FrameResolve);
         let start =
             usize::try_from(reference.file_offset()).context("direct offset exceeds usize")?;
@@ -423,6 +432,7 @@ impl<'a> DirectUserReadScope<'a> {
             blocks: RefCell::new([Some(key.chunk), None, None, None]),
             next_block: Cell::new(1),
             selection: None,
+            memo_fresh: Cell::new(false),
         };
         let outer = TxDataRecordHeader::from_bytes(&record.read_exact::<24>(start)?)?;
         let (domain, object) = unpack_object_granule_id(outer.logical_id)?;
@@ -710,6 +720,7 @@ impl DirectUserRecord<'_> {
         let metadata =
             direct_chain_format::metadata_from_aux(self.outer, &self.read_exact::<64>(at)?)?;
         let _ = self.metadata.set(metadata);
+        self.memo_fresh.set(false);
         Ok(metadata)
     }
 
@@ -730,6 +741,10 @@ impl DirectUserRecord<'_> {
                 self.identity(),
             )?;
         let _ = self.certificate.set(certificate);
+        // Carry the newly looked-up certificate (and metadata) to later
+        // same-generation segments, e.g. for an anchor that is never exported.
+        self.memo_fresh.set(false);
+        self.memoize_collective();
         Ok(self.certificate.get().unwrap())
     }
 

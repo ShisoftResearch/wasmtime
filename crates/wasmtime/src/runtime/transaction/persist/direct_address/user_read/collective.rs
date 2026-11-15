@@ -17,6 +17,67 @@ pub(super) struct CollectiveBinding {
     guard: Weak<UserTransactionRegionPermit>,
     nonce: u64,
     geometry: Arc<Mutex<Geometry>>,
+    /// Collective generation observed with this segment's admission.
+    generation: u64,
+}
+
+/// Physical framing of published records, carried from one collective
+/// segment of a descriptor to the next segment that observes the SAME
+/// collective generation (see
+/// `TransactionRegionRuntime::collective_source_admission_generation`).
+///
+/// Entries are exactly the facts `resolve` derives from immutable bytes and
+/// block metadata under collective admission, plus the immutable version
+/// metadata and the chain certificate. Neither can change without bumping the
+/// generation: retirement, reuse, relocation, recovery install and allocator
+/// replacement all do. The certificate's outcome is a live shared record, so
+/// a later terminal decision is observed. The forward cell is never cached.
+///
+/// Entries hold no binding, permit, lease, pin or mapped pointer. Carrying
+/// them grants nothing: every attachment still runs inside an admitted
+/// segment, and language permission, staging, selection and CC checks are
+/// repeated by the caller on every read.
+#[derive(Debug, Default)]
+pub(super) struct FrameMemo {
+    generation: u64,
+    geometry: Option<Geometry>,
+    entries: Vec<MemoFrame>,
+    next: usize,
+}
+
+const FRAME_MEMO_CAPACITY: usize = 64;
+
+#[derive(Clone, Debug)]
+struct MemoFrame {
+    reference: PersistentDirectRef,
+    key: SourceKey,
+    start: usize,
+    end: usize,
+    chunk_tail: usize,
+    outer: TxDataRecordHeader,
+    header: TxObjectHeader,
+    array_length: Option<u32>,
+    metadata: Option<VersionMetadata>,
+    certificate: Option<DirectChainReadCertificate>,
+    blocks: [Option<u32>; 4],
+    next_block: usize,
+}
+
+impl FrameMemo {
+    /// `u64::MAX` is the saturated, never-reusable generation.
+    fn usable(&mut self, generation: u64) -> bool {
+        if generation == u64::MAX || generation < self.generation {
+            return false;
+        }
+        if generation > self.generation {
+            crate::runtime::transaction::read_cost_event!(FrameMemoReset);
+            self.generation = generation;
+            self.geometry = None;
+            self.entries.clear();
+            self.next = 0;
+        }
+        true
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -93,22 +154,57 @@ impl DirectUserAddressSpace {
         nonce: u64,
     ) -> Result<Option<DirectCollectiveFacts>> {
         crate::runtime::transaction::read_cost_event!(CollectiveBegin);
-        if !self.0.runtime.ensure_collective_source_admission(guard)? {
+        let Some(generation) = self
+            .0
+            .runtime
+            .collective_source_admission_generation(guard)?
+        else {
             return Ok(None);
-        }
+        };
         self.0
             .runtime
             .storage_execution_owner()?
             .validate(&self.0.key)?;
-        let geometry = Geometry::read(&self.0)?;
+        // Geometry only grows within a generation and `geometry_for` refreshes
+        // on any range beyond it, so an earlier same-generation capture is a
+        // valid starting prefix.
+        let carried = self.with_frame_memo(generation, |memo| memo.geometry);
+        let geometry = match carried {
+            Some(geometry) => {
+                crate::runtime::transaction::read_cost_event!(FrameMemoGeometry);
+                geometry
+            }
+            None => {
+                let geometry = Geometry::read(&self.0)?;
+                self.with_frame_memo(generation, |memo| memo.geometry = Some(geometry));
+                geometry
+            }
+        };
         Ok(Some(DirectCollectiveFacts {
             binding: Arc::new(CollectiveBinding {
                 descriptor: self.clone(),
                 guard: Arc::downgrade(guard),
                 nonce,
                 geometry: Arc::new(Mutex::new(geometry)),
+                generation,
             }),
         }))
+    }
+
+    /// Runs `f` on the memo only if `generation` is current (resetting it
+    /// when a newer generation is first seen). A poisoned memo is ignored.
+    fn with_frame_memo<T: Default>(
+        &self,
+        generation: u64,
+        f: impl FnOnce(&mut FrameMemo) -> T,
+    ) -> T {
+        let Ok(mut memo) = self.0.frame_memo.lock() else {
+            return T::default();
+        };
+        if !memo.usable(generation) {
+            return T::default();
+        }
+        f(&mut memo)
     }
 
     /// Stopped-mutator poll boundary for a segment whose actual permit was
@@ -290,7 +386,50 @@ impl<'a> DirectUserReadScope<'a> {
             blocks: RefCell::new(facts.blocks),
             next_block: Cell::new(facts.next_block),
             selection: None,
+            memo_fresh: Cell::new(false),
         })
+    }
+
+    /// A same-generation memoized frame for `reference`, attached to this
+    /// collective scope. Leased scopes never consult the memo.
+    pub(super) fn memo_frame(
+        &self,
+        reference: PersistentDirectRef,
+    ) -> Result<Option<DirectUserRecord<'a>>> {
+        let Some(binding) = self.session.collective.as_ref() else {
+            return Ok(None);
+        };
+        let Some(frame) = self.session.descriptor.with_frame_memo(binding.generation, |memo| {
+            memo.entries
+                .iter()
+                .find(|entry| entry.reference == reference)
+                .cloned()
+        }) else {
+            crate::runtime::transaction::read_cost_event!(FrameMemoMiss);
+            return Ok(None);
+        };
+        crate::runtime::transaction::read_cost_event!(FrameMemoHit);
+        // Defence in depth: the complete allocation lies in this segment's
+        // published prefix (refreshing the prefix if it grew).
+        self.session.geometry_for(frame.end)?;
+        let complete = frame.metadata.is_some() && frame.certificate.is_some();
+        Ok(Some(DirectUserRecord {
+            session: self.session.clone(),
+            reference: frame.reference,
+            protection: RecordSourceProtection::Collective(frame.key),
+            start: frame.start,
+            end: frame.end,
+            chunk_tail: frame.chunk_tail,
+            outer: frame.outer,
+            header: frame.header,
+            array_length: frame.array_length,
+            metadata: frame.metadata.map(OnceCell::from).unwrap_or_default(),
+            certificate: frame.certificate.map(OnceCell::from).unwrap_or_default(),
+            blocks: RefCell::new(frame.blocks),
+            next_block: Cell::new(frame.next_block),
+            selection: None,
+            memo_fresh: Cell::new(complete),
+        }))
     }
 
     pub(crate) fn select_version_from_keyed(
@@ -363,6 +502,9 @@ impl DirectUserRecord<'_> {
                 bail!("leased direct records cannot export collective facts");
             }
         };
+        if !self.memo_fresh.get() {
+            self.memoize(binding, key);
+        }
         Ok(DirectFrameFacts {
             binding: binding.clone(),
             reference: self.reference,
@@ -378,6 +520,57 @@ impl DirectUserRecord<'_> {
             blocks: *self.blocks.borrow(),
             next_block: self.next_block.get(),
         })
+    }
+
+    /// `memoize` for a collectively protected record of this session.
+    pub(super) fn memoize_collective(&self) {
+        if self.memo_fresh.get() {
+            return;
+        }
+        if let (Some(binding), RecordSourceProtection::Collective(key)) =
+            (self.session.collective.as_ref(), &self.protection)
+        {
+            if core::ptr::eq(binding.guard.as_ptr(), self.session.permit) {
+                self.memoize(binding, *key);
+            }
+        }
+    }
+
+    /// Publish (or refresh) this collectively framed record in the
+    /// descriptor's same-generation memo. Never fails the caller.
+    fn memoize(&self, binding: &CollectiveBinding, key: SourceKey) {
+        let frame = MemoFrame {
+            reference: self.reference,
+            key,
+            start: self.start,
+            end: self.end,
+            chunk_tail: self.chunk_tail,
+            outer: self.outer,
+            header: self.header,
+            array_length: self.array_length,
+            metadata: self.metadata.get().copied(),
+            certificate: self.certificate.get().cloned(),
+            blocks: *self.blocks.borrow(),
+            next_block: self.next_block.get(),
+        };
+        self.session
+            .descriptor
+            .with_frame_memo(binding.generation, |memo| {
+                if let Some(entry) = memo
+                    .entries
+                    .iter_mut()
+                    .find(|entry| entry.reference == frame.reference)
+                {
+                    *entry = frame;
+                } else if memo.entries.len() < FRAME_MEMO_CAPACITY {
+                    memo.entries.push(frame);
+                } else {
+                    let slot = memo.next;
+                    memo.entries[slot] = frame;
+                    memo.next = (slot + 1) % FRAME_MEMO_CAPACITY;
+                }
+            });
+        self.memo_fresh.set(true);
     }
 
     pub(crate) fn selected_facts(&self) -> Result<DirectSelectedFacts> {
@@ -606,6 +799,91 @@ mod tests {
     }
 
     #[test]
+    fn frame_memo_carries_framing_only_to_same_generation_collective_segments() -> Result<()> {
+        let fixture = Fixture::new(2)?;
+        let resolve_in_new_segment = |nonce| -> Result<(u64, DirectObjectReadResult)> {
+            let guard = Arc::new(fixture.runtime.begin_user_transaction_region()?);
+            let segment = fixture.reader.begin_collective(&guard, nonce)?.unwrap();
+            let scope = fixture.reader.collective_scope(&guard, &segment, nonce)?;
+            let before = fixture.reader.counters().resolved;
+            let record = scope.resolve(fixture.words[0])?;
+            let value = record.read(ObjectRead::StructField(0))?;
+            // Exporting publishes the frame to the descriptor's memo.
+            record.frame_facts()?;
+            assert_eq!(fixture.live_leases()?, 0);
+            Ok((fixture.reader.counters().resolved - before, value))
+        };
+        assert_eq!(resolve_in_new_segment(30)?, (1, scalar(1)));
+        // No admission closure in between: the next segment reuses framing.
+        assert_eq!(resolve_in_new_segment(31)?, (0, scalar(1)));
+        assert_eq!(resolve_in_new_segment(32)?, (0, scalar(1)));
+        // Any GC admission closes user admission and starts a new generation.
+        drop(fixture.runtime.begin_persistent_gc()?);
+        assert_eq!(resolve_in_new_segment(33)?, (1, scalar(1)));
+        assert_eq!(resolve_in_new_segment(34)?, (0, scalar(1)));
+        // So does a durable-GC latch that never made GC active.
+        fixture.runtime.set_durable_gc_pending(true)?;
+        fixture.runtime.set_durable_gc_pending(false)?;
+        assert_eq!(resolve_in_new_segment(35)?, (1, scalar(1)));
+        // Leased scopes never consult the memo and keep their own lease.
+        let guard = fixture.runtime.begin_user_transaction_region()?;
+        let before = fixture.reader.counters().resolved;
+        let leased = fixture.reader.scope(&guard)?;
+        let record = leased.resolve(fixture.words[0])?;
+        assert_eq!(fixture.reader.counters().resolved - before, 1);
+        assert_eq!(fixture.live_leases()?, 1);
+        drop(record);
+        Ok(())
+    }
+
+    #[test]
+    fn frame_memo_hit_still_navigates_live_forward_cells() -> Result<()> {
+        // The memo holds immutable framing and certificates, never successor
+        // cells: a memoized anchor still reaches its current tail.
+        let fixture = Fixture::new(2)?;
+        let key = DirectSelectionKey::new(1, u64::MAX, 0, 0);
+        for nonce in [40, 41] {
+            let guard = Arc::new(fixture.runtime.begin_user_transaction_region()?);
+            let segment = fixture.reader.begin_collective(&guard, nonce)?.unwrap();
+            let scope = fixture.reader.collective_scope(&guard, &segment, nonce)?;
+            let anchor = scope.resolve(fixture.words[0])?;
+            let selected = scope.select_version_from_keyed(anchor, &key)?.unwrap();
+            assert_eq!(selected.reference(), fixture.words[1]);
+            assert_eq!(selected.read(ObjectRead::StructField(0))?, scalar(2));
+            selected.selected_facts()?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn collective_generation_advances_on_every_admission_closure() -> Result<()> {
+        let fixture = Fixture::new(1)?;
+        let generation = || -> Result<u64> {
+            let guard = fixture.runtime.begin_user_transaction_region()?;
+            Ok(fixture
+                .runtime
+                .collective_source_admission_generation(&guard)?
+                .unwrap())
+        };
+        let mut last = generation()?;
+        assert_eq!(generation()?, last, "user segments alone never advance it");
+        let mut advanced = |label: &str| -> Result<()> {
+            let next = generation()?;
+            assert!(next > last, "{label} did not advance the generation");
+            last = next;
+            Ok(())
+        };
+        drop(fixture.runtime.begin_persistent_gc()?);
+        advanced("persistent GC")?;
+        fixture.runtime.set_durable_gc_pending(true)?;
+        fixture.runtime.set_durable_gc_pending(false)?;
+        advanced("durable GC latch")?;
+        drop(fixture.runtime.begin_direct_reference_relocation()?);
+        advanced("direct reference relocation")?;
+        Ok(())
+    }
+
+    #[test]
     fn collective_facts_reject_nonce_source_and_segment_rebinding() -> Result<()> {
         let fixture = Fixture::new(1)?;
         let other = Fixture::new(1)?;
@@ -625,6 +903,7 @@ mod tests {
             key: fixture.reader.0.key.clone(),
             incarnation: fixture.reader.0.incarnation,
             runtime: fixture.runtime.clone(),
+            frame_memo: Default::default(),
             counters: ReadCounters::default(),
         }));
         assert!(
@@ -732,12 +1011,15 @@ mod tests {
         assert_eq!(fixture.reader.counters().resolved - before, 2);
         assert_eq!(fixture.live_leases()?, 0);
         // Starting at the true tail exercises only immutable back-navigation.
+        // The budget counts hops, not resolutions: the predecessor's framing
+        // (`words[1]`) is reused from the descriptor memo populated by the
+        // first navigation, so only the unseen tail is parsed again.
         let before = fixture.reader.counters().resolved;
         let key = DirectSelectionKey::new(1, 1, 0, 0);
         let outcome =
             scope.select_version_from_keyed_bounded(scope.resolve(fixture.words[2])?, &key, 1)?;
         assert!(matches!(outcome, DirectSelectionOutcome::StrictFallback));
-        assert_eq!(fixture.reader.counters().resolved - before, 2);
+        assert_eq!(fixture.reader.counters().resolved - before, 1);
         let outcome =
             scope.select_version_from_keyed_bounded(scope.resolve(fixture.words[2])?, &key, 2)?;
         let DirectSelectionOutcome::Selected(Some(selected)) = outcome else {

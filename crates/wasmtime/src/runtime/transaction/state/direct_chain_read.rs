@@ -391,6 +391,17 @@ impl TransactionState {
                 return Ok(None);
             };
             let Some(view) = receiver.borrowed.as_ref() else {
+                // An own-write receiver never installs a borrowed view. Its
+                // frame identity was authenticated under this same live
+                // segment (the cache is cleared at every handoff), which is
+                // all the cold path would establish before routing a staged
+                // object to the transaction's own payload. Staged priority
+                // precedes admission on the view path below as well.
+                let object = receiver.frame.identity();
+                if staged.contains_key(&object) {
+                    crate::runtime::transaction::read_cost_event!(StagedRead);
+                    return Ok(Some(ManagedDirectRead::Staged(object)));
+                }
                 crate::runtime::transaction::read_cost_event!(BorrowedNoView);
                 return Ok(None);
             };
