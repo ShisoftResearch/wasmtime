@@ -1,0 +1,39 @@
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:6930:8
+     |
+2746 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+6930 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6946 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6962 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+warning: method `transaction_attach_region_runtime_for_test` is never used
+    --> crates/wasmtime/src/runtime/store.rs:1082:19
+     |
+ 734 | impl<T> Store<T> {
+     | ---------------- method in this implementation
+...
+1082 |     pub(crate) fn transaction_attach_region_runtime_for_test(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime` (lib) generated 1 warning
+   Compiling wasmtime-cli v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.76s
+     Running tests/transaction_call_frames.rs (target/debug/build/wasmtime-cli/8e3661e78c29c59d/out/transaction_call_frames-8e3661e78c29c59d)
+
+running 1 test
+test failed_call_and_tail_targets_abort_graphs_and_clear_pending_ownership ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 1.35s
+

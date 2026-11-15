@@ -1,0 +1,139 @@
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:6930:8
+     |
+2746 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+6930 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6946 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6962 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+warning: method `transaction_attach_region_runtime_for_test` is never used
+    --> crates/wasmtime/src/runtime/store.rs:1082:19
+     |
+ 734 | impl<T> Store<T> {
+     | ---------------- method in this implementation
+...
+1082 |     pub(crate) fn transaction_attach_region_runtime_for_test(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/transaction_call_frames.rs (target/debug/build/wasmtime-cli/8e3661e78c29c59d/out/transaction_call_frames-8e3661e78c29c59d)
+
+running 7 tests
+test ordinary_cross_module_tail_target_finishes_transferred_transaction ... ok
+test permission_results_require_reacquisition_and_stale_locals_cannot_access_objects ... ok
+test mixed_ordinary_transactional_tail_chain_keeps_owner_without_growing_frames ... ok
+test structured_frame_exits_preserve_results_and_clear_authority ... ok
+test host_tail_results_retain_fresh_joined_allocations ... ok
+test failed_call_and_tail_targets_abort_graphs_and_clear_pending_ownership ... ok
+test caller_frames_preserve_volatile_graphs_and_transaction_authority ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.73s
+
+     Running tests/transaction_kotlin_toolset.rs (target/debug/build/wasmtime-cli/14a1a9050c937cea/out/transaction_kotlin_toolset-14a1a9050c937cea)
+
+running 14 tests
+test kotlin_annotated_global_initialization_is_atomic_and_idempotent ... ok
+test kotlin_rewritten_bank_executes_and_recovers_file_backed_roots ... ok
+test kotlin_bank_example_builds_to_wasm_wasi ... ok
+test kotlin_generated_modules_do_not_require_recoverable_tables ... ok
+test kotlin_rewrite_output_must_contain_real_transaction_object_ops ... ok
+test kotlin_successful_detach_preserves_identity_and_scalar_readout ... ok
+test twasm_kotlin_inspects_generated_bank_sidecar ... ok
+test twasm_kotlin_inspects_tracked_bank_shape ... ok
+test kotlin_bank_reopens_live_roots_and_continues_transactions ... ok
+test kotlin_checked_transaction_end_distinguishes_commit_from_zero_code_abort ... ok
+test kotlin_checked_results_box_and_unbox_scalars_without_leaking_permissions ... ok
+test kotlin_native_bulk_arrays_keep_distinct_source_and_destination ... ok
+test kotlin_inline_transactions_publish_locals_and_restore_them_on_abort ... ok
+test kotlin_promotes_ordinary_wasmgc_objects ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/transaction_lifetime_stress.rs (target/debug/build/wasmtime-cli/207371dea9052e09/out/transaction_lifetime_stress-207371dea9052e09)
+
+running 3 tests
+test aborted_graph_handles_never_resurrect_during_allocation_churn ... ok
+test wide_caller_frames_and_operand_stacks_keep_aliases_across_promotion ... ok
+test seeded_graph_histories_preserve_identity_through_gc_rollback_and_reopen ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.82s
+
+     Running tests/transaction_meeting_contract.rs (target/debug/build/wasmtime-cli/1a99787c5029c459/out/transaction_meeting_contract-1a99787c5029c459)
+
+running 3 tests
+test meeting_local_only_escape_is_volatile_until_root_attachment ... ok
+test meeting_native_caller_and_operand_aliases_survive_helper_promotion ... ok
+test meeting_attach_detach_aliases_and_permissions_survive_live_reopen ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/transaction_persistence_wast.rs (target/debug/build/wasmtime-cli/b7f13b7a6c186c8c/out/transaction_persistence_wast-b7f13b7a6c186c8c)
+
+running 4 tests
+test transaction_wast_trap_does_not_recover_staged_tmemory_write ... ok
+test transaction_wast_commit_survives_file_backed_recovery ... ok
+test transaction_wast_loose_end_tmemory_write_is_recovered ... ok
+test transaction_wast_recovery_resets_stale_loose_end_log ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/transaction_reference_boundaries.rs (target/debug/build/wasmtime-cli/ef1766737cf8447d/out/transaction_reference_boundaries-ef1766737cf8447d)
+
+running 9 tests
+test ordinary_gc_holder_rejects_untracked_transaction_reference_escape ... ok
+test ordinary_gc_reference_fields_are_rejected_even_without_constructors ... ok
+test host_gc_allocators_reject_transactional_reference_fields ... ok
+test retained_none_references_cannot_bypass_permission_acquisition ... ok
+test retaining_a_reference_in_host_gc_does_not_make_a_durable_root ... ok
+test native_transactional_field_operations_reject_ordinary_gc_object_references ... ok
+test host_callback_capture_retains_externalized_native_identity ... ok
+test supported_aliases_survive_host_gc_abort_and_checked_reopen ... ok
+test host_callback_capture_retains_fresh_graph_without_persisting_it ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/transaction_reopen.rs (target/debug/build/wasmtime-cli/f57e7f7e34336ebf/out/transaction_reopen-f57e7f7e34336ebf)
+
+running 9 tests
+
+running 1 test
+test checked_module_rejects_unsupported_roots_and_unretained_bytecode ... ok
+test checked_module_reopen_does_not_resurrect_cleared_roots ... ok
+test checked_module_process_exit_recovers_committed_graph ... ok
+test checked_module_publishes_nested_constant_objects_with_the_root ... ok
+test checked_module_creation_and_instantiation_fail_closed ... ok
+test checked_module_reopen_preserves_live_graph_and_subsequent_commits ... ok
+test checked_module_rejects_transactional_tables_before_recovery ... ok
+test checked_module_mismatch_is_rejected_before_recovery ... ok
+test checked_module_manifest_errors_leave_storage_untouched ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/transaction_storage.rs (target/debug/build/wasmtime-cli/5f7be2329e3868c5/out/transaction_storage-5f7be2329e3868c5)
+
+running 9 tests
+test public_storage_must_precede_instances ... ok
+test public_storage_rejects_dangling_file_symlinks_before_creation ... ok
+test public_storage_missing_open_does_not_create_storage ... ok
+test public_storage_rejects_equivalent_path_spellings ... ok
+test public_storage_reopens_guest_debug_created_manifest_without_debugging ... ok
+test public_storage_reopens_with_standard_instance_linker_and_preinstantiation ... ok
+test public_storage_failed_backend_setup_blocks_instantiation ... ok
+test public_storage_requires_retained_bytes_before_io ... ok
+test public_storage_preflight_is_retryable_and_preserves_existing_files ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+

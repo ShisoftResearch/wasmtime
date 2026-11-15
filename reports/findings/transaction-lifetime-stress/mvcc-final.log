@@ -1,0 +1,66 @@
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:6930:8
+     |
+2746 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+6930 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6946 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6962 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+warning: method `transaction_attach_region_runtime_for_test` is never used
+    --> crates/wasmtime/src/runtime/store.rs:1082:19
+     |
+ 734 | impl<T> Store<T> {
+     | ---------------- method in this implementation
+...
+1082 |     pub(crate) fn transaction_attach_region_runtime_for_test(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `TMemoryParticipant` is never constructed
+    --> crates/wasmtime/src/runtime/vm/libcalls.rs:6192:8
+     |
+6192 | struct TMemoryParticipant {
+     |        ^^^^^^^^^^^^^^^^^^
+
+warning: function `collect_tmemory_participants` is never used
+    --> crates/wasmtime/src/runtime/vm/libcalls.rs:6219:4
+     |
+6219 | fn collect_tmemory_participants(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `wasmtime` (lib) generated 3 warnings
+   Compiling wasmtime-cli v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.32s
+     Running tests/transaction_call_frames.rs (target/debug/build/wasmtime-cli/d0359fb9f1d7b8bc/out/transaction_call_frames-d0359fb9f1d7b8bc)
+
+running 7 tests
+test ordinary_cross_module_tail_target_finishes_transferred_transaction ... ok
+test permission_results_require_reacquisition_and_stale_locals_cannot_access_objects ... ok
+test mixed_ordinary_transactional_tail_chain_keeps_owner_without_growing_frames ... ok
+test structured_frame_exits_preserve_results_and_clear_authority ... ok
+test host_tail_results_retain_fresh_joined_allocations ... ok
+test failed_call_and_tail_targets_abort_graphs_and_clear_pending_ownership ... ok
+test caller_frames_preserve_volatile_graphs_and_transaction_authority ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s
+
+     Running tests/transaction_lifetime_stress.rs (target/debug/build/wasmtime-cli/01699bc4d42033fc/out/transaction_lifetime_stress-01699bc4d42033fc)
+
+running 3 tests
+test aborted_graph_handles_never_resurrect_during_allocation_churn ... ok
+test wide_caller_frames_and_operand_stacks_keep_aliases_across_promotion ... ok
+test seeded_graph_histories_preserve_identity_through_gc_rollback_and_reopen ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.82s
+

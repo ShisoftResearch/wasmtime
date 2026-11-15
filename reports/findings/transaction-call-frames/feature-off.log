@@ -1,0 +1,41 @@
+   Compiling wasmtime-internal-cranelift v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/cranelift)
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:6930:8
+     |
+2746 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+6930 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6946 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6962 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+    Checking wasmtime v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasmtime)
+warning: unused import: `HeapTopType`
+ --> crates/wasmtime/src/runtime/externals/global.rs:4:75
+  |
+4 |     AnyRef, AsContext, AsContextMut, ExnRef, ExternRef, Func, GlobalType, HeapTopType, HeapType,
+  |                                                                           ^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `new_transactional` is never used
+   --> crates/wasmtime/src/runtime/types.rs:550:19
+    |
+442 | impl RefType {
+    | ------------ associated function in this implementation
+...
+550 |     pub(crate) fn new_transactional(is_nullable: bool, heap_type: HeapType) -> RefType {
+    |                   ^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime` (lib) generated 2 warnings (run `cargo fix --lib -p wasmtime` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.82s
