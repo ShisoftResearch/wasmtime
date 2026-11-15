@@ -22,6 +22,8 @@ table = []
 mvcc = ["wasmtime/transaction-mvcc"]
 observe = ["wasmtime/transaction-read-counts"]
 kernels = ["wasmtime/transaction-read-cost"]
+unchecked-admission = ["offset", "wasmtime/transaction-diag-unchecked-direct-admission"]
+unchecked-auth = ["offset", "wasmtime/transaction-diag-unchecked-direct-authentication"]
 
 [profile.release]
 opt-level = 3

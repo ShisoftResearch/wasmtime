@@ -161,10 +161,12 @@ impl DirectUserAddressSpace {
         else {
             return Ok(None);
         };
-        self.0
-            .runtime
-            .storage_execution_owner()?
-            .validate(&self.0.key)?;
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_ADMISSION {
+            self.0
+                .runtime
+                .storage_execution_owner()?
+                .validate(&self.0.key)?;
+        }
         // Geometry only grows within a generation and `geometry_for` refreshes
         // on any range beyond it, so an earlier same-generation capture is a
         // valid starting prefix.
@@ -222,6 +224,9 @@ impl DirectUserAddressSpace {
         nonce: u64,
     ) -> Result<bool> {
         let binding = &segment.binding;
+        if crate::runtime::transaction::UNCHECKED_DIRECT_ADMISSION {
+            return Ok(true);
+        }
         ensure!(
             binding.nonce == nonce
                 && Weak::ptr_eq(&binding.guard, &Arc::downgrade(guard))
@@ -245,12 +250,14 @@ impl DirectUserAddressSpace {
         nonce: u64,
     ) -> Result<DirectUserReadScope<'a>> {
         let binding = &segment.binding;
-        ensure!(
-            binding.nonce == nonce
-                && Weak::ptr_eq(&binding.guard, &Arc::downgrade(guard))
-                && Arc::ptr_eq(&self.0, &binding.descriptor.0),
-            "collective direct scope has a foreign guard, source or segment"
-        );
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_ADMISSION {
+            ensure!(
+                binding.nonce == nonce
+                    && Weak::ptr_eq(&binding.guard, &Arc::downgrade(guard))
+                    && Arc::ptr_eq(&self.0, &binding.descriptor.0),
+                "collective direct scope has a foreign guard, source or segment"
+            );
+        }
         self.0.runtime.validate_user_admission(guard)?;
         #[cfg(test)]
         mechanisms::session();
@@ -313,6 +320,9 @@ fn check_borrowed_binding(
     permit: &Arc<UserTransactionRegionPermit>,
     nonce: u64,
 ) -> Result<()> {
+    if crate::runtime::transaction::UNCHECKED_DIRECT_ADMISSION {
+        return Ok(());
+    }
     ensure!(
         Arc::ptr_eq(binding, &collective.binding)
             && binding.nonce == nonce
@@ -344,6 +354,9 @@ impl DirectSelectedFacts {
 
 impl<'a> DirectUserReadScope<'a> {
     fn check_collective_binding(&self, binding: &Arc<CollectiveBinding>) -> Result<()> {
+        if crate::runtime::transaction::UNCHECKED_DIRECT_ADMISSION {
+            return Ok(());
+        }
         let current = self
             .session
             .collective
@@ -411,7 +424,9 @@ impl<'a> DirectUserReadScope<'a> {
         crate::runtime::transaction::read_cost_event!(FrameMemoHit);
         // Defence in depth: the complete allocation lies in this segment's
         // published prefix (refreshing the prefix if it grew).
-        self.session.geometry_for(frame.end)?;
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            self.session.geometry_for(frame.end)?;
+        }
         let complete = frame.metadata.is_some() && frame.certificate.is_some();
         Ok(Some(DirectUserRecord {
             session: self.session.clone(),

@@ -312,10 +312,12 @@ impl<'a> DirectUserReadScope<'a> {
         identity: ObjectId,
     ) -> Result<DirectUserRecord<'a>> {
         let record = self.resolve(reference)?;
-        ensure!(
-            record.identity() == identity,
-            "direct reference cached identity does not match child header"
-        );
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            ensure!(
+                record.identity() == identity,
+                "direct reference cached identity does not match child header"
+            );
+        }
         Ok(record)
     }
 
@@ -333,12 +335,14 @@ impl<'a> DirectUserReadScope<'a> {
         )?;
         let block = u32::try_from(start / BLOCK_SIZE)?;
         let span = self.session.block_meta(block)?;
-        ensure!(
-            span.is_active_or_sealed()?
-                && span.kind()? == GcBlockKind::ObjectData
-                && span.generation == reference.generation(),
-            "stale direct block generation or kind"
-        );
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            ensure!(
+                span.is_active_or_sealed()?
+                    && span.kind()? == GcBlockKind::ObjectData
+                    && span.generation == reference.generation(),
+                "stale direct block generation or kind"
+            );
+        }
         let head = self.session.block_meta(span.chunk_start)?;
         let descriptor = &self.session.descriptor.0;
         let key = SourceKey {
@@ -349,7 +353,9 @@ impl<'a> DirectUserReadScope<'a> {
             span_blocks: head.chunk_blocks,
             generation: reference.generation(),
         };
-        key.validate()?;
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            key.validate()?;
+        }
         let protection = if self.session.collective.is_some() {
             RecordSourceProtection::Collective(key)
         } else {
@@ -363,8 +369,10 @@ impl<'a> DirectUserReadScope<'a> {
         // All provisional allocation facts are checked again AFTER acquiring
         // the lease, or under clean collective admission. Only these protected
         // facts may seed the four-block cache.
-        let pinned_head = self.session.block_meta(key.chunk)?;
-        validate_block(pinned_head, key)?;
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            let pinned_head = self.session.block_meta(key.chunk)?;
+            validate_block(pinned_head, key)?;
+        }
         let base = (key.chunk as usize)
             .checked_mul(BLOCK_SIZE)
             .context("direct chunk offset overflow")?;
@@ -379,26 +387,31 @@ impl<'a> DirectUserReadScope<'a> {
             start >= base && start < chunk_end,
             "direct record outside leased chunk"
         );
-        let chunk = DirectDataChunkHeader::from_bytes(copy_exact::<28>(
-            &*descriptor.source,
-            base,
-            |_| {},
-        )?)?;
-        let tail = (chunk.tail_block_delta as usize)
-            .checked_mul(BLOCK_SIZE)
-            .and_then(|n| n.checked_add(chunk.tail_in_block as usize))
-            .context("direct tail overflow")?;
-        ensure!(
-            chunk.magic == DIRECT_DATA_CHUNK_MAGIC
-                && chunk.chunk_blocks == key.span_blocks
-                && (chunk.tail_in_block as usize) < BLOCK_SIZE
-                && tail <= capacity
-                && start.checked_sub(base).is_some_and(|n| n >= 28),
-            "direct record outside durable chunk tail"
-        );
-        let chunk_tail = base
-            .checked_add(tail)
-            .context("direct tail offset overflow")?;
+        // Unchecked diagnostics bound records by chunk capacity, not the
+        // durable chunk tail, and skip the chunk header read.
+        let chunk_tail = if crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            chunk_end
+        } else {
+            let chunk = DirectDataChunkHeader::from_bytes(copy_exact::<28>(
+                &*descriptor.source,
+                base,
+                |_| {},
+            )?)?;
+            let tail = (chunk.tail_block_delta as usize)
+                .checked_mul(BLOCK_SIZE)
+                .and_then(|n| n.checked_add(chunk.tail_in_block as usize))
+                .context("direct tail overflow")?;
+            ensure!(
+                chunk.magic == DIRECT_DATA_CHUNK_MAGIC
+                    && chunk.chunk_blocks == key.span_blocks
+                    && (chunk.tail_in_block as usize) < BLOCK_SIZE
+                    && tail <= capacity
+                    && start.checked_sub(base).is_some_and(|n| n >= 28),
+                "direct record outside durable chunk tail"
+            );
+            base.checked_add(tail)
+                .context("direct tail offset overflow")?
+        };
         // Private provisional framing: callers never receive a record until
         // its exact complete allocation has replaced this chunk-tail bound.
         #[cfg(test)]
@@ -436,19 +449,21 @@ impl<'a> DirectUserReadScope<'a> {
         };
         let outer = TxDataRecordHeader::from_bytes(&record.read_exact::<24>(start)?)?;
         let (domain, object) = unpack_object_granule_id(outer.logical_id)?;
-        ensure!(
-            outer.role()? == GcDataRecordRole::TObjectPub
-                && outer.kind == domain as u16
-                && matches!(
-                    domain,
-                    PackedGranuleDomain::TStruct | PackedGranuleDomain::TArray
-                ),
-            "direct source is not an object publication"
-        );
-        ensure!(
-            outer.payload_len as usize >= size_of::<TxObjectHeader>(),
-            "direct object record is shorter than its header"
-        );
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            ensure!(
+                outer.role()? == GcDataRecordRole::TObjectPub
+                    && outer.kind == domain as u16
+                    && matches!(
+                        domain,
+                        PackedGranuleDomain::TStruct | PackedGranuleDomain::TArray
+                    ),
+                "direct source is not an object publication"
+            );
+            ensure!(
+                outer.payload_len as usize >= size_of::<TxObjectHeader>(),
+                "direct object record is shorter than its header"
+            );
+        }
         let object_end = start
             .checked_add(OUTER_BYTES)
             .and_then(|n| n.checked_add(outer.payload_len as usize))
@@ -460,25 +475,30 @@ impl<'a> DirectUserReadScope<'a> {
         let header = TxObjectHeader::read_from_prefix(&record.read_exact::<32>(inner_at)?)?;
         #[cfg(test)]
         mechanisms::header_check();
-        ensure!(
-            header.flags & DIRECT_OBJECT_RECORD_FLAG != 0 && header.flags & CHAIN_RECORD_FLAG != 0,
-            "persistent object requires the direct-offset chain format"
-        );
-        ensure!(
-            header.object_id == object
-                && header.object_id < (1 << 60)
-                && header.version == outer.version
-                && header.type_layout_id == outer.type_info
-                && header.record_len == u64::from(outer.payload_len),
-            "direct object header mismatch"
-        );
-        ensure!(
-            (domain == PackedGranuleDomain::TStruct && header.kind == ObjectKind::Struct as u16)
-                || (domain == PackedGranuleDomain::TArray
-                    && header.kind == ObjectKind::Array as u16),
-            "direct object kind mismatch"
-        );
-        TypeLayoutId::new(header.type_layout_id).context("direct object layout cannot be zero")?;
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            ensure!(
+                header.flags & DIRECT_OBJECT_RECORD_FLAG != 0
+                    && header.flags & CHAIN_RECORD_FLAG != 0,
+                "persistent object requires the direct-offset chain format"
+            );
+            ensure!(
+                header.object_id == object
+                    && header.object_id < (1 << 60)
+                    && header.version == outer.version
+                    && header.type_layout_id == outer.type_info
+                    && header.record_len == u64::from(outer.payload_len),
+                "direct object header mismatch"
+            );
+            ensure!(
+                (domain == PackedGranuleDomain::TStruct
+                    && header.kind == ObjectKind::Struct as u16)
+                    || (domain == PackedGranuleDomain::TArray
+                        && header.kind == ObjectKind::Array as u16),
+                "direct object kind mismatch"
+            );
+            TypeLayoutId::new(header.type_layout_id)
+                .context("direct object layout cannot be zero")?;
+        }
         let end = object_end
             .checked_add(AUX_ALLOCATION_BYTES)
             .context("direct record length overflow")?;
@@ -536,17 +556,21 @@ impl<'a> DirectUserReadScope<'a> {
         loop {
             let metadata = record.version_metadata()?;
             let certificate = record.read_certificate()?;
-            ensure!(
-                certificate.position.ordinal().is_some(),
-                "detached E member cannot navigate a current chain"
-            );
+            if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+                ensure!(
+                    certificate.position.ordinal().is_some(),
+                    "detached E member cannot navigate a current chain"
+                );
+            }
             crate::runtime::transaction::read_cost_event!(OutcomeCheck);
             match certificate.outcome.state() {
                 CommitState::Committed(timestamp) => {
-                    ensure!(
-                        timestamp == metadata.timestamp,
-                        "direct version timestamp differs from shared decision"
-                    );
+                    if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+                        ensure!(
+                            timestamp == metadata.timestamp,
+                            "direct version timestamp differs from shared decision"
+                        );
+                    }
                     if timestamp <= snapshot {
                         return Ok(DirectSelectionOutcome::Selected(Some(record)));
                     }
@@ -563,12 +587,14 @@ impl<'a> DirectUserReadScope<'a> {
             }
             crate::runtime::transaction::read_cost_event!(PredecessorHop);
             let predecessor = self.resolve_with_cached_identity(previous, identity)?;
-            ensure!(
-                certificate
-                    .position
-                    .strictly_after(&predecessor.read_certificate()?.position)?,
-                "direct predecessor does not decrease the authenticated chain"
-            );
+            if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+                ensure!(
+                    certificate
+                        .position
+                        .strictly_after(&predecessor.read_certificate()?.position)?,
+                    "direct predecessor does not decrease the authenticated chain"
+                );
+            }
             record = predecessor;
         }
     }
@@ -588,10 +614,12 @@ impl<'a> DirectUserReadScope<'a> {
             "direct record belongs to another read session"
         );
         let anchor_position = anchor.read_certificate()?.position;
-        ensure!(
-            anchor_position.ordinal().is_some(),
-            "detached E member cannot navigate a current chain"
-        );
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            ensure!(
+                anchor_position.ordinal().is_some(),
+                "detached E member cannot navigate a current chain"
+            );
+        }
         let observed = anchor.successor()?;
         let DirectRef::Persistent(first) = DirectRef::decode_durable(observed)? else {
             ensure!(observed == 0, "non-object direct successor");
@@ -603,13 +631,15 @@ impl<'a> DirectUserReadScope<'a> {
         let identity = anchor.identity();
         crate::runtime::transaction::read_cost_event!(ForwardHop);
         let mut record = self.resolve_with_cached_identity(first, identity)?;
-        ensure!(
-            record
-                .read_certificate()?
-                .position
-                .strictly_after(&anchor_position)?,
-            "direct first successor does not advance the authenticated chain"
-        );
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            ensure!(
+                record
+                    .read_certificate()?
+                    .position
+                    .strictly_after(&anchor_position)?,
+                "direct first successor does not advance the authenticated chain"
+            );
+        }
         loop {
             let raw = record.successor()?;
             let DirectRef::Persistent(next) = DirectRef::decode_durable(raw)? else {
@@ -657,13 +687,15 @@ impl<'a> DirectUserReadScope<'a> {
             }
             crate::runtime::transaction::read_cost_event!(ForwardHop);
             let successor = self.resolve_with_cached_identity(next, identity)?;
-            ensure!(
-                successor
-                    .read_certificate()?
-                    .position
-                    .strictly_after(&record.read_certificate()?.position)?,
-                "direct successor does not advance the authenticated chain"
-            );
+            if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+                ensure!(
+                    successor
+                        .read_certificate()?
+                        .position
+                        .strictly_after(&record.read_certificate()?.position)?,
+                    "direct successor does not advance the authenticated chain"
+                );
+            }
             record = successor;
         }
     }
@@ -768,13 +800,15 @@ impl DirectUserRecord<'_> {
             .source
             .load_rebuildable_forward_cell(at)?;
         self.copied(8);
-        ensure!(
-            matches!(
-                DirectRef::decode_durable(raw)?,
-                DirectRef::Null | DirectRef::Persistent(_)
-            ),
-            "invalid direct successor word"
-        );
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            ensure!(
+                matches!(
+                    DirectRef::decode_durable(raw)?,
+                    DirectRef::Null | DirectRef::Persistent(_)
+                ),
+                "invalid direct successor word"
+            );
+        }
         Ok(raw)
     }
 
@@ -789,7 +823,8 @@ impl DirectUserRecord<'_> {
 
     fn validate_range(&self, absolute: usize, len: usize) -> Result<()> {
         self.check_extent(absolute, len)?;
-        if len == 0 {
+        // Unchecked diagnostics keep the extent bound but skip block proofs.
+        if len == 0 || crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
             return Ok(());
         }
         let last = absolute

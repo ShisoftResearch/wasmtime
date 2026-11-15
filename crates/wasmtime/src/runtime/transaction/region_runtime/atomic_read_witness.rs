@@ -92,6 +92,9 @@ impl TransactionRegionRuntime {
         permit: &UserTransactionRegionPermit,
     ) -> Result<()> {
         crate::runtime::transaction::read_cost_event!(LiveAdmissionCheck);
+        if crate::runtime::transaction::UNCHECKED_DIRECT_ADMISSION {
+            return Ok(());
+        }
         ensure!(
             self.same_instance(&permit.runtime),
             "source admission belongs to another runtime"

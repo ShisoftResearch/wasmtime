@@ -27,6 +27,18 @@ macro_rules! read_cost_event {
 }
 pub(crate) use read_cost_event;
 
+/// Diagnostic-only and UNSAFE: skip the direct-offset checks that exist because
+/// a reference word names storage (segment admission, guard/source binding and
+/// owner validation). Shared user permits, CC and language permissions remain.
+/// Only for measuring what these checks cost; never enable in a real build.
+pub(crate) const UNCHECKED_DIRECT_ADMISSION: bool =
+    cfg!(feature = "transaction-diag-unchecked-direct-admission");
+/// Diagnostic-only and UNSAFE: skip direct-offset frame authentication (block
+/// proofs, chunk framing, header consistency, chain-position and identity
+/// checks). Record bounds checks and all decoding remain.
+pub(crate) const UNCHECKED_DIRECT_AUTHENTICATION: bool =
+    cfg!(feature = "transaction-diag-unchecked-direct-authentication");
+
 #[cfg(all(test, target_os = "linux"))]
 mod allocation_measurement;
 #[cfg(test)]

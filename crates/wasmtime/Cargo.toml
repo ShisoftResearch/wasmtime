@@ -181,6 +181,10 @@ transaction-mvcc = ["transaction"]
 # Diagnostic-only thread-local read mechanism counts and batched component kernels.
 transaction-read-cost = ["transaction"]
 transaction-read-counts = ["transaction-read-cost"]
+# Diagnostic-only and UNSAFE: skip direct-offset admission or frame
+# authentication checks to measure their cost. Never enable outside measurement.
+transaction-diag-unchecked-direct-admission = ["transaction-address-offset"]
+transaction-diag-unchecked-direct-authentication = ["transaction-address-offset"]
 transaction-address-offset = [
   "transaction",
   "wasmtime-environ/transaction-address-offset",

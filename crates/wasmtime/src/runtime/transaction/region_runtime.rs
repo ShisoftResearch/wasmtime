@@ -890,6 +890,9 @@ impl TransactionRegionRuntime {
             self.same_instance(&permit.runtime),
             "source admission belongs to another runtime"
         );
+        if crate::runtime::transaction::UNCHECKED_DIRECT_ADMISSION {
+            return Ok(());
+        }
         let state = self.lock_gc_state()?;
         ensure!(
             !state.gc_active && state.user_admission_open() && state.active_user_commits > 0,
@@ -925,6 +928,9 @@ impl TransactionRegionRuntime {
             self.same_instance(&permit.runtime),
             "source admission belongs to another runtime"
         );
+        if crate::runtime::transaction::UNCHECKED_DIRECT_ADMISSION {
+            return Ok(Some(self.0.collective_generation.load(Ordering::Acquire)));
+        }
         let state = self.lock_gc_state()?;
         ensure!(
             !state.gc_active && state.user_admission_open() && state.active_user_commits > 0,

@@ -34,10 +34,12 @@ impl DirectUserRecord<'_> {
         let CommitState::Committed(timestamp) = certificate.outcome.state() else {
             return Ok(None);
         };
-        ensure!(
-            certificate.position.ordinal().is_some() && timestamp == metadata.timestamp,
-            "borrowed payload lacks committed current membership"
-        );
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            ensure!(
+                certificate.position.ordinal().is_some() && timestamp == metadata.timestamp,
+                "borrowed payload lacks committed current membership"
+            );
+        }
         let selection = self
             .selection
             .as_ref()
@@ -78,25 +80,29 @@ impl DirectUserRecord<'_> {
             "borrowed payload shape changes pinned extent"
         );
         let descriptor = &self.session.descriptor.0;
-        descriptor
-            .runtime
-            .storage_execution_owner()?
-            .validate(&descriptor.key)?;
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_ADMISSION {
+            descriptor
+                .runtime
+                .storage_execution_owner()?
+                .validate(&descriptor.key)?;
+        }
         let Some(range) = descriptor.source.pin_immutable_range(payload_start, len)? else {
             return Ok(None);
         };
-        let (backing, local) = descriptor
-            .source
-            .storage_coordination_key_for_range(payload_start, len)?
-            .context("borrowed payload source lacks authenticated range identity")?;
-        ensure!(
-            backing == descriptor.key
-                && local == payload_start
-                && range.backing_key() == &backing
-                && range.source_offset() == local
-                && range.len() == len,
-            "borrowed payload pin changed backing or range"
-        );
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            let (backing, local) = descriptor
+                .source
+                .storage_coordination_key_for_range(payload_start, len)?
+                .context("borrowed payload source lacks authenticated range identity")?;
+            ensure!(
+                backing == descriptor.key
+                    && local == payload_start
+                    && range.backing_key() == &backing
+                    && range.source_offset() == local
+                    && range.len() == len,
+                "borrowed payload pin changed backing or range"
+            );
+        }
         // A live collective User permit prevents retirement/reuse. Certify the
         // WHOLE range after pinning: the small record proof cache may evict a
         // block later without invalidating this immutable whole-range proof.
