@@ -1,0 +1,33 @@
+## retained_collector_baseline (median over trials; n)
+variant workload n tx_p50_us tx_max_us gc_p50_us gc_p95_us excl_max_us gc_calls tx_wr_B gc_wr_B retired_MiB peak_MiB final_MiB final_obj
+table-single quiet 9 4.4 36.7 2.16 25.1 651 604 0 121434 19.0 23.5 4.5 4
+   excl_max range us 635-802  tx_p50 range us 4.4-4.5
+offset-single quiet 9 7.8 39.9 11.32 60.9 652 278 0 38030 17.5 21.0 3.5 4
+   excl_max range us 645-700  tx_p50 range us 7.7-8.2
+table-mvcc quiet 9 3.4 32.3 2.42 23.7 722 604 0 121434 19.0 23.5 4.5 4
+   excl_max range us 689-757  tx_p50 range us 3.3-3.4
+offset-mvcc quiet 9 6.1 33.6 11.65 62.4 653 278 0 38030 17.5 21.0 3.5 4
+   excl_max range us 642-695  tx_p50 range us 6.1-6.5
+table-single writes 9 597.1 1221.2 2.71 25.7 864 637 5120 125466 35.0 39.5 4.5 4
+   excl_max range us 856-878  tx_p50 range us 582.7-617.9
+offset-single writes 9 719.1 1344.9 11.30 50.3 810 310 6640 44238 25.5 37.0 11.5 4
+   excl_max range us 806-820  tx_p50 range us 703.4-746.7
+table-mvcc writes 9 588.3 1196.6 2.95 24.4 864 637 5120 125466 35.0 39.5 4.5 4
+   excl_max range us 863-888  tx_p50 range us 579.4-600.5
+offset-mvcc writes 9 734.4 1344.5 11.50 48.8 814 310 6640 44238 25.5 37.0 11.5 4
+   excl_max range us 813-857  tx_p50 range us 715.7-752.7
+
+## gc_pause_audit (median over trials; n)
+variant workload n cycle_ms max_call_us closed_win_max_ms closed_win_total_ms closed_count finalize_ms reopen_ms volatile_gc_ms marked copied copied_KiB final_obj final_MiB slices
+table-single control 3 7.00 659 4.62 5.21 3 1.87 1.38 0.10 4 0 0.0 4 4.5 509
+offset-single control 3 6.01 644 3.53 4.16 3 2.18 1.63 0.13 4 0 0.0 4 3.5 183
+table-mvcc control 3 7.23 640 4.70 5.28 3 1.86 1.35 0.24 4 0 0.0 4 4.5 509
+offset-mvcc control 3 6.08 648 3.52 4.18 3 2.16 1.63 0.14 4 0 0.0 4 3.5 183
+table-single root_slots 3 7.10 638 4.61 5.30 3 1.84 1.36 0.23 4 0 0.0 4 4.5 509
+offset-single root_slots 3 6.18 651 3.55 4.32 3 2.16 1.63 7.62 4 0 0.0 4 3.5 183
+table-mvcc root_slots 3 7.29 637 4.77 5.51 3 1.86 1.35 0.36 4 0 0.0 4 4.5 509
+offset-mvcc root_slots 3 6.33 652 3.64 4.39 3 2.18 1.63 7.60 4 0 0.0 4 3.5 183
+table-single reachable_records 3 11.98 644 7.53 10.16 3 1.86 1.38 1.58 4 0 0.0 4 4.5 861
+offset-single reachable_records 3 11.14 648 6.50 9.18 3 2.16 1.64 1.62 4 0 0.0 4 3.5 535
+table-mvcc reachable_records 3 12.11 638 7.73 10.40 3 1.86 1.37 1.74 4 0 0.0 4 4.5 861
+offset-mvcc reachable_records 3 11.23 653 6.61 9.35 3 2.18 1.65 1.62 4 0 0.0 4 3.5 535
