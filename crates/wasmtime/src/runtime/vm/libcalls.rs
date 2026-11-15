@@ -1400,11 +1400,18 @@ fn transaction_commit_single_version_certified(
     }
 
     undo.mark_install_started();
+    for record in &records {
+        if matches!(record, StagedRecord::MemorySize { .. }) {
+            apply_staged_transaction_record(store, instance, record)?;
+        }
+    }
     let mut final_marker =
         commit_staged_tmemory_records(store, instance, &records, stream_id, txid)?;
 
     for record in &records {
-        apply_staged_transaction_record(store, instance, record)?;
+        if !matches!(record, StagedRecord::MemorySize { .. }) {
+            apply_staged_transaction_record(store, instance, record)?;
+        }
     }
 
     let (durable_publications, root_delta, persistent_gc_delta) = {
@@ -8172,6 +8179,83 @@ fn collect_tmemory_snapshot(
 ) -> Result<TMemoryAccessSnapshot> {
     #[cfg(not(feature = "transaction-mvcc"))]
     {
+        let committed_pages = current_tmemory_pages(store, instance, memory_index)?;
+        let visible_pages = store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .staged_memory_size_owned(_owner_instance_key, memory_index.as_u32())
+            .unwrap_or(committed_pages);
+        if visible_pages > committed_pages {
+            let page_size = crate::runtime::vm::memory::tmemory::WASM_PAGE_SIZE;
+            let committed_len = usize::try_from(committed_pages)
+                .ok()
+                .and_then(|pages| pages.checked_mul(page_size))
+                .context("committed tmemory size overflow")?;
+            let visible_len = usize::try_from(visible_pages)
+                .ok()
+                .and_then(|pages| pages.checked_mul(page_size))
+                .context("transactional tmemory size overflow")?;
+            let start = usize::try_from(addr).context("tmemory address overflow")?;
+            let end = start.checked_add(len).context("tmemory address overflow")?;
+            ensure!(end <= visible_len, "out of bounds tmemory access");
+            let mut versions = Vec::new();
+            let mut current = start;
+            while current < end {
+                let granule_index = current / crate::runtime::transaction::TMEMORY_GRANULE_SIZE;
+                versions.push((
+                    granule_index,
+                    current_tmemory_granule_version(
+                        store,
+                        instance,
+                        memory_index,
+                        granule_index as u64,
+                    )?,
+                ));
+                current = (granule_index + 1)
+                    .checked_mul(crate::runtime::transaction::TMEMORY_GRANULE_SIZE)
+                    .context("tmemory granule end overflow")?
+                    .min(end);
+            }
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .register_tmemory_access_versions(
+                    _owner_instance_key,
+                    memory_index.as_u32(),
+                    &versions,
+                )?;
+            let instance_ref = store.instance_mut(instance);
+            let instance_ref = instance_ref.as_ref();
+            let tmemory = instance_ref
+                .get_tmemory(memory_index)
+                .context("transactional memory operation targeted non-transactional memory")?;
+            let mut bytes = vec![0; len];
+            if start < committed_len {
+                let committed_end = end.min(committed_len);
+                bytes[..committed_end - start]
+                    .copy_from_slice(&tmemory.read_committed(start..committed_end)?);
+            }
+            let mut granules = Vec::new();
+            for (granule_index, version) in versions {
+                let granule_start =
+                    granule_index * crate::runtime::transaction::TMEMORY_GRANULE_SIZE;
+                let granule_end = (granule_start
+                    + crate::runtime::transaction::TMEMORY_GRANULE_SIZE)
+                    .min(visible_len);
+                let contents = if granule_start < committed_len {
+                    tmemory.read_committed(granule_start..granule_end)?
+                } else {
+                    vec![0; granule_end - granule_start]
+                };
+                granules.push(crate::runtime::transaction::TMemoryGranuleSnapshot::new(
+                    granule_index,
+                    granule_start..granule_end,
+                    version,
+                    contents,
+                )?);
+            }
+            return TMemoryAccessSnapshot::new(addr, bytes, visible_len, granules);
+        }
         // Register the observed versions before copying the bytes. A writer
         // can otherwise publish between the copy and registration, making an
         // old snapshot appear to have the writer's new shared version.
