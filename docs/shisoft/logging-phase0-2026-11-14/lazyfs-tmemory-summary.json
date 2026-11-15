@@ -1,0 +1,370 @@
+{
+ "pre-fix (base 96a1ab92dd + tmemory fixture), quick + memory cuts": {
+  "passed": false,
+  "addressing": "object-table",
+  "tmemory": true,
+  "fixture_sha256": "148f2d9d6f941456dd9057fa2ee4c98086aa3f4736d992462878057a20288872",
+  "lazyfs_sha256": "e7ce1ba28aa5f35ada00b1443b5b10d2edb6b9e7c2f0c8063faea415a7b8287a",
+  "host": {
+   "uname": [
+    "Linux",
+    "shisoft-selene",
+    "6.8.0-149-generic",
+    "#149-Ubuntu SMP PREEMPT_DYNAMIC Fri Oct 23 13:21:10 UTC 2026",
+    "x86_64",
+    "x86_64"
+   ]
+  },
+  "cases": [
+   {
+    "name": "ack-seed",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "ack-update",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "ack-gc",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "update-before-fsync",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-before-write",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-after-fsync",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-after-write",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "gc-before-fsync",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-before-write",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-after-fsync",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-after-write",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "update-before-memory-fsync",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-after-memory-fsync",
+    "passed": false,
+    "value": null,
+    "error": "recovery returned -1; expected [41, 42]"
+   }
+  ]
+ },
+ "post-fix, full campaign + memory cuts": {
+  "passed": true,
+  "addressing": "object-table",
+  "tmemory": true,
+  "fixture_sha256": "700f446d1da483f928c8a42fc0522f7067f1c7188555f683a06f5ba50ef220b4",
+  "lazyfs_sha256": "e7ce1ba28aa5f35ada00b1443b5b10d2edb6b9e7c2f0c8063faea415a7b8287a",
+  "host": {
+   "uname": [
+    "Linux",
+    "shisoft-selene",
+    "6.8.0-149-generic",
+    "#149-Ubuntu SMP PREEMPT_DYNAMIC Fri Oct 23 13:21:10 UTC 2026",
+    "x86_64",
+    "x86_64"
+   ]
+  },
+  "cases": [
+   {
+    "name": "ack-seed",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "ack-update",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "ack-gc",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "update-before-fsync",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-before-write",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-after-fsync",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-after-write",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "gc-before-fsync",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-before-write",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-after-fsync",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-after-write",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "update-before-memory-fsync",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-after-memory-fsync",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-after-fsync-1",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-before-fsync-2",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-after-fsync-2",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-before-fsync-28",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-after-fsync-28",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-before-fsync-55",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "update-after-fsync-55",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "update-before-fsync-56",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "update-after-fsync-56",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "update-torn-1-part-1",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-torn-1-part-2",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-torn-11-part-1",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "update-torn-11-part-2",
+    "passed": true,
+    "value": 41,
+    "error": null
+   },
+   {
+    "name": "gc-after-fsync-1",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-before-fsync-2",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-after-fsync-2",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-before-fsync-70",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-after-fsync-70",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-before-fsync-139",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-after-fsync-139",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-before-fsync-140",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-after-fsync-140",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-torn-1-part-1",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-torn-1-part-2",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-torn-32-part-1",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-torn-32-part-2",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-repeated-cut-1",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-repeated-cut-2",
+    "passed": true,
+    "value": 42,
+    "error": null
+   },
+   {
+    "name": "gc-repeated-cut-3",
+    "passed": true,
+    "value": 42,
+    "error": null
+   }
+  ]
+ }
+}

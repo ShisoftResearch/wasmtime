@@ -1,0 +1,25 @@
+workload          w scheme  ops/s (median of 3)    p50<=ns    p99<=ns  aborts
+disjoint-writes   1 redo                    470    2097151    4194303       0
+disjoint-writes   1 undo                    468    2097151    4194303       0
+disjoint-writes   1 zero                    467    2097151    4194303       0
+disjoint-writes   2 redo                    256    4194303    8388607       0
+disjoint-writes   2 undo                    256    4194303    8388607       0
+disjoint-writes   2 zero                    381    4194303    8388607       0
+disjoint-writes   4 redo                    249    4194303  536870911       0
+disjoint-writes   4 undo                    247    4194303  536870911       0
+disjoint-writes   4 zero                    248    4194303  536870911       0
+disjoint-writes   8 redo                    237    4194303 1073741823       0
+disjoint-writes   8 undo                    238    4194303 1073741823       0
+disjoint-writes   8 zero                    239    4194303 1073741823       0
+hot-key           1 redo                    464    2097151    4194303       0
+hot-key           1 undo                    466    2097151    4194303       0
+hot-key           1 zero                    465    2097151    4194303       0
+hot-key           2 redo                    257    4194303    8388607       0
+hot-key           2 undo                    258    4194303    8388607       0
+hot-key           2 zero                    256    4194303    8388607       0
+hot-key           4 redo                    247    4194303  536870911       0
+hot-key           4 undo                    250    4194303  536870911       0
+hot-key           4 zero                    245    4194303  536870911       5
+hot-key           8 redo                    240    4194303 1073741823       0
+hot-key           8 undo                    236    4194303 1073741823       0
+hot-key           8 zero                    237    4194303 1073741823       0

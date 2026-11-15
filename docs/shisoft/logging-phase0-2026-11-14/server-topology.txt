@@ -1,0 +1,33 @@
+[
+  {
+    "dev":"nmem1",
+    "id":"8089-a2-1842-00002691",
+    "handle":257,
+    "phys_id":21,
+    "security":"disabled"
+  },
+  {
+    "dev":"nmem3",
+    "id":"8089-a2-1842-0000130b",
+    "handle":4353,
+    "phys_id":29,
+    "security":"disabled"
+  },
+  {
+    "dev":"nmem0",
+    "id":"8089-a2-1842-000026a9",
+    "handle":1,
+    "phys_id":17,
+    "security":"disabled"
+  },
+  {
+    "dev":"nmem2",
+    "id":"8089-a2-1842-000023ba",
+    "handle":4097,
+    "phys_id":25,
+    "security":"disabled"
+  }
+]
+6.8.0-149-generic
+Model name:                              Intel(R) Xeon(R) Platinum 8276M CPU @ 2.20GHz
+NUMA node0 CPU(s):                       0-27,56-83

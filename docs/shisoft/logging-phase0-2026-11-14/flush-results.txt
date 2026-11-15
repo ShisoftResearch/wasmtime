@@ -1,0 +1,10 @@
+write=   64B flush=     64B  p50=   0.15us p99=   1.33us
+write=   64B flush= 524288B  p50= 240.71us p99= 247.18us
+write=  256B flush=    256B  p50=   0.17us p99=   0.53us
+write=  256B flush= 524288B  p50= 240.63us p99= 245.88us
+write= 4096B flush=   4096B  p50=   1.74us p99=   2.22us
+write= 4096B flush= 524288B  p50= 240.05us p99= 244.87us
+msync write=   64B flush=   4096B  p50=   4.71us p99=   5.83us
+msync write=   64B flush= 524288B  p50=   4.73us p99=   5.86us
+msync write= 4096B flush=   4096B  p50=   4.49us p99=   5.25us
+msync write= 4096B flush= 524288B  p50=   4.51us p99=   5.23us
