@@ -58,9 +58,45 @@ the store is quarantined (recovery rolls back) rather than RAM-aborted.
 **Recovery.** Images are routed by the domain in their log entry. Linear
 memory: undo rollbacks as before; Redo replays the newest committed image per
 granule if its body is present (a retired newest body was installed). Objects:
-the same rules produce home repairs, applied in
-`open_file_backed_transition_inner` before any object body is read, through the
-same validated overwrite.
+the same rules produce home repairs, applied on every reopen path (file-backed,
+native PMEM, pending recovery, test) before any object body is read, through
+the same validated overwrite (`TxDurableLog::repair_object_homes`).
+
+**Log retirement.** Every transaction gets a fresh stream and so a fresh
+512 KiB log block. Under Zero, persistent GC reclaims these through control
+capture. In-place stores keep no control capture, so without a rule of their
+own the log only grows (about 4,000 commits fill a 2 GiB region). Undo/Redo
+builds therefore retire a committed transaction's log block after commit
+(`TransactionState::retire_committed_image_logs`,
+`retire_committed_image_log_block`). A block qualifies only if it is the
+stream's single log block, every entry is an undo or redo image, the last
+entry carries the commit bit, and no entry's data chunk is still live at its
+logged generation (the images were installed or are obsolete). The region
+checks all of this itself.
+
+Two constraints decide *when*:
+
+- *Floors.* Recovery skips an uncommitted undo image whose version is at or
+  below the committed floor for its granule; that is how a rollback left by an
+  old failed commit is kept from undoing a later committed write. Retiring
+  that later commit would remove the floor and let the stale rollback run. So
+  retirement stops, for the rest of the runtime, once the region may hold an
+  uncommitted undo image. That is when recovery finds one, a commit marker
+  fails, a publication is quarantined, or a transaction ends with durable but
+  uncommitted entries. Concurrent in-flight transactions are no hazard: under
+  lock-based concurrency control (required here) an in-flight writer owns its
+  granules, so no committed write to them can follow its pending image until
+  it finishes.
+- *Stream names.* Reopen derives the stream issuer's floor from the streams
+  still in the log, and a stream name must never be issued twice. Each
+  transaction state therefore retires a block only once a later stream of that
+  state has committed, so the newest committed stream stays durable.
+
+Limitation: retirement stays off for a runtime once it sees an uncommitted
+undo image, and after reopen for as long as recovery still finds one. Recovery
+rolls those back on every reopen but does not retire them yet; retiring
+resolved pending images at recovery would lift this. Transactions whose log
+spans more than one block are not retired.
 
 **GC.** In-place stores reclaim whole dead chunks only: the mixed-chunk
 cleaner and control capture (which copy survivors and certify their bytes) are
@@ -1306,7 +1342,10 @@ outcome.
    (`vm/memory/tmemory/recovery/`, `transaction/persist/`), including control
    capture and retained cuts that I read only in part. Finding the right
    insertion point is the main unknown in Phase 4.
-   **Outcome: located** (§6.7); two paths remain to check in Phase 4.
+   **Outcome: located** (§6.7). All reopen paths now repair before any body
+   read: file-backed, native PMEM, the test path, and pending recovery. The
+   native PMEM path was missed at first and fixed with a crash test on Optane
+   (Phase 0 results, "Closure").
 
 8. **Stream-id range.** The two new stream tags need ids at or below
    `0x1fff_ffff` (§2.5). Reserved streams sit just under that

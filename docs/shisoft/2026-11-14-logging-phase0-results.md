@@ -11,6 +11,8 @@ on `/dev/pmem0`, CPU 14 / NUMA 0 for the microbenchmarks).
 **Follow-up (2026-11-15):** every finding below has been fixed or designed
 around, and the three logging schemes are implemented and verified; see
 [2026-11-15-logging-schemes-results.md](2026-11-15-logging-schemes-results.md).
+The last open item (§7, two recovery paths) was closed on the same day: one of
+them was a real gap, see "Closure" at the end.
 
 ## Summary
 
@@ -158,6 +160,18 @@ retrace a retained cut. In-place repair should collect images during replay
 whether `restore_control_cohort` or the native `adoption.resume` path
 (`store.rs:2344-2377`) reads bodies.
 
+**Outcome (2026-11-15).** The first implementation repaired homes only on the
+file-backed path. The native PMEM transition
+(`TxDurableLog::open_persistent_transition_for_runtime`) and the test path
+(`TransactionRegionRuntime::open_file_backed_for_test`) recovered without
+repairing, so on Optane a crash right before the commit point left an Undo
+update in place, and a crash right after it lost a Redo update. Both now repair
+before any body read, as does the pending-recovery transition
+(`recover_owned_transition_for_runtime`) for completeness.
+`restore_control_cohort` reads control seals and the physical inventory, not
+object bodies. The `adoption.resume` path exists only for a left-over retained
+cut or control capture, which Undo/Redo builds never create.
+
 ## 8. Stream ids
 
 Application streams are issued from `0x2000_0000` to `0x3fff_ffff`
@@ -187,3 +201,29 @@ natural vehicle for the Undo/Redo crash matrices of Phases 3-5.
 - Regression: benchmark, storage and topology tests pass in default and
   `transaction-storage-optane,transaction-storage-cxl` builds; the only failures
   are the restart tests that demonstrate the bug.
+
+## Closure (2026-11-15)
+
+- **§7 recovery paths: one real gap, fixed.** See the outcome under §7. New
+  test `transaction/optane_home_recovery_tests.rs` (needs an fsdax directory in
+  `WASMTIME_TX_PMEM_TEST_DIR`): a child process crashes at the test-only hook
+  right before or right after the commit point of an object update on Optane
+  storage, and the parent reopens and reads. With the fix it passes under Zero,
+  Undo and Redo. With the native-path repair removed it fails as predicted:
+  Undo reads `(42, 42)` after a crash before the commit point (expected
+  `(41, 41)`), Redo reads `(41, 41)` after a crash after it (expected
+  `(42, 42)`). The simulator cut tests had not caught it because they run on
+  file-backed storage only.
+- **Optane first-touch faults (harness, §3).** On fsdax with `MAP_SYNC`, the
+  first store to a block the filesystem has not written yet costs about
+  150 µs (filesystem allocation plus a synchronous metadata commit), whether
+  the file is sparse or `fallocate`d; after the range is written with zeros it
+  costs 0.8-3 µs ([fault.c](logging-phase0-2026-11-14/fault.c),
+  [zero.c](logging-phase0-2026-11-14/zero.c)). Every transaction allocates a
+  fresh log block, so this cost hit every commit. Strict-DAX region files are
+  now zeroed when created or grown (about 1 s per 2 GiB, once).
+- **Benchmark driver and test-build checks (harness, §3).** The driver runs as
+  a `cargo test` binary. The allocator-refresh and bootstrap skips added in the
+  commit-overhead work are cross-checked by a full rebuild in test builds, which
+  made measured commits cost about 24 ms. The driver and the profiling test now
+  turn those checks off for their process; the test suites keep them.
