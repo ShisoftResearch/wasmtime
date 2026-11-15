@@ -1,0 +1,9 @@
+/target/
+/dist/
+.gradle/
+.kotlin/
+**/build/
+*.txn.wasm
+*.rewrite-report.json
+!/vendor/
+!/vendor/**

@@ -24,6 +24,246 @@ static KOTLIN_BANK_BUILD: OnceLock<Mutex<Option<std::path::PathBuf>>> = OnceLock
 const OBSOLETE_TRANSACTION_OBJECTS_CUSTOM_SECTION: &str = "shisoft.transaction.objects";
 
 #[test]
+fn transactional_memory_growth_is_visible_through_imports_before_commit() -> Result<()> {
+    let engine = Engine::default();
+    let provider = Module::new(
+        &engine,
+        r#"(module
+      (tmemory (export "memory") 0 2)
+      (tdata $bytes "\11\22\33\44")
+      (tfunc (export "write") (param i32)
+        (tmemory.init $bytes (local.get 0) (i32.const 0) (i32.const 4)))
+      (tfunc (export "read") (param i32) (result i32)
+        (i32.tload (local.get 0)))
+      (tfunc (export "size") (result i32) (tmemory.size)))"#,
+    )?;
+    let consumer = Module::new(
+        &engine,
+        r#"(module
+      (import "host" "memory" (tmemory 0 2))
+      (import "host" "write" (tfunc $write (param i32)))
+      (tfunc $grow_write (param $offset i32) (result i32 i32)
+        (drop (tmemory.grow (i32.const 1)))
+        (i32.tload (local.get $offset))
+        (tcall $write (local.get $offset))
+        (i32.tload (local.get $offset)))
+      (tfunc (export "commit") (result i32 i32)
+        (tcall $grow_write (i32.const 0)))
+      (tfunc (export "cross_boundary") (result i32 i32)
+        (tcall $grow_write (i32.const 65534)))
+      (tfunc $abort
+        (tcall $grow_write (i32.const 65536)) drop drop
+        (tfail (i32.const 0)))
+      (func (export "abort") (result i32)
+        (ttry (result i32)
+          ((tcall $abort) (i32.const 1))
+          (else drop (i32.const 7))))
+      (tfunc (export "out_of_bounds")
+        (drop (tmemory.grow (i32.const 1)))
+        (tcall $write (i32.const 131071))))"#,
+    )?;
+    let mut store = Store::new(&engine, ());
+    let host = Instance::new(&mut store, &provider, &[])?;
+    let mut linker = Linker::new(&engine);
+    linker.instance(&mut store, "host", host)?;
+    let program = linker.instantiate(&mut store, &consumer)?;
+    let size = host.get_typed_func::<(), i32>(&mut store, "size")?;
+    let read = host.get_typed_func::<i32, i32>(&mut store, "read")?;
+    ensure!(
+        program
+            .get_typed_func::<(), (i32, i32)>(&mut store, "commit")?
+            .call(&mut store, ())?
+            == (0, 0x44332211)
+    );
+    ensure!(size.call(&mut store, ())? == 1);
+    ensure!(read.call(&mut store, 0)? == 0x44332211);
+    ensure!(
+        program
+            .get_typed_func::<(), i32>(&mut store, "abort")?
+            .call(&mut store, ())?
+            == 7
+    );
+    ensure!(size.call(&mut store, ())? == 1);
+    ensure!(
+        program
+            .get_typed_func::<(), ()>(&mut store, "out_of_bounds")?
+            .call(&mut store, ())
+            .is_err()
+    );
+    ensure!(size.call(&mut store, ())? == 1);
+    ensure!(read.call(&mut store, 0)? == 0x44332211);
+    let cross_boundary = program.get_typed_func::<(), (i32, i32)>(&mut store, "cross_boundary")?;
+    ensure!(cross_boundary.call(&mut store, ())? == (0, 0x44332211));
+    ensure!(size.call(&mut store, ())? == 2);
+    ensure!(read.call(&mut store, 65534)? == 0x44332211);
+    ensure!(cross_boundary.call(&mut store, ())? == (0x44332211, 0x44332211));
+    ensure!(size.call(&mut store, ())? == 2);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires TWASM_REFERENCE_PROGRAM and TWASM_REFERENCE_HOST from the standalone compiler"]
+fn kotlin_reference_profile_executes_identical_binaries() -> Result<()> {
+    let program = std::fs::read(
+        std::env::var_os("TWASM_REFERENCE_PROGRAM").context("TWASM_REFERENCE_PROGRAM")?,
+    )?;
+    let host =
+        std::fs::read(std::env::var_os("TWASM_REFERENCE_HOST").context("TWASM_REFERENCE_HOST")?)?;
+    for collector in [Collector::Copying, Collector::DeferredReferenceCounting] {
+        let mut config = Config::new();
+        config
+            .wasm_gc(true)
+            .wasm_function_references(true)
+            .wasm_tail_call(true)
+            .collector(collector);
+        let engine = Engine::new(&config)?;
+        let host_module = Module::new(&engine, &host)?;
+        let module = Module::new(&engine, &program)?;
+        let mut store = Store::new(&engine, ());
+        let host = Instance::new(&mut store, &host_module, &[])?;
+        let mut linker = Linker::new(&engine);
+        linker.instance(&mut store, "twasm.reference.host", host)?;
+        let instance = linker.instantiate_with_transaction_module_namespace(
+            &mut store,
+            &module,
+            TransactionModuleNamespace::new(module_fingerprint_bytes_for_test(&program)),
+        )?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "__twasm_initialize")?
+            .call(&mut store, ())?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "_start")?
+            .call(&mut store, ())?;
+        let balance = instance.get_typed_func::<(), i64>(&mut store, "balance")?;
+        let withdraw = instance.get_typed_func::<i64, i64>(&mut store, "withdraw")?;
+        let abort_root =
+            instance.get_typed_func::<(), i32>(&mut store, "__twasm_try_abortReplacement")?;
+        let abort_field =
+            instance.get_typed_func::<(), i32>(&mut store, "__twasm_try_abortFieldWrite")?;
+        let identity = instance.get_typed_func::<(), i32>(&mut store, "verifyIdentity")?;
+        ensure!(balance.call(&mut store, ())? == 1_000);
+        ensure!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "__twasm_try_balance")?
+                .call(&mut store, ())?
+                == 1
+        );
+        ensure!(withdraw.call(&mut store, 100)? == 900);
+        ensure!(abort_root.call(&mut store, ())? == 0);
+        ensure!(balance.call(&mut store, ())? == 900);
+        ensure!(identity.call(&mut store, ())? == 1);
+        ensure!(abort_field.call(&mut store, ())? == 0);
+        ensure!(balance.call(&mut store, ())? == 900);
+        ensure!(withdraw.call(&mut store, 50)? == 850);
+        store.gc(None)?;
+        ensure!(identity.call(&mut store, ())? == 1);
+        ensure!(abort_root.call(&mut store, ())? == 0);
+        ensure!(balance.call(&mut store, ())? == 850);
+        ensure!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "verifyStrings")?
+                .call(&mut store, ())?
+                == 1
+        );
+        ensure!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "verifyEntropy")?
+                .call(&mut store, ())?
+                == 1
+        );
+        ensure!(
+            host.get_typed_func::<(), i32>(&mut store, "entropyWasUsed")?
+                .call(&mut store, ())?
+                == 1
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn kotlin_standalone_shared_subset_matches_reference_contract() -> Result<()> {
+    let input = wat::parse_str(include_str!(
+        "../tools/transactional-kotlin/tests/fixtures/shared-input.wat"
+    ))?;
+    let metadata = parse_kotlin_sidecar(
+        include_bytes!("../tools/transactional-kotlin/tests/fixtures/shared-metadata.json")
+            .as_slice(),
+    )?;
+    let bytes = if let Some(artifact) = std::env::var_os("TWASM_STANDALONE_SHARED_WASM") {
+        std::fs::read(artifact)?
+    } else {
+        rewrite_kotlin_module(&input, &metadata)?.0
+    };
+    let mut config = Config::new();
+    config
+        .wasm_gc(true)
+        .wasm_function_references(true)
+        .wasm_tail_call(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, &bytes)?;
+    let mut store = Store::new(&engine, ());
+    let instance = Instance::new(&mut store, &module, &[])?;
+    let initialize = instance.get_typed_func::<(), i64>(&mut store, "run")?;
+    let abort = instance.get_typed_func::<(), i64>(&mut store, "abortAndRead")?;
+    ensure!(initialize.call(&mut store, ())? == 123);
+    ensure!(abort.call(&mut store, ())? == 123);
+    Ok(())
+}
+
+#[test]
+#[ignore = "build the standalone package and set TWASM_STANDALONE_KOTLIN_WASM"]
+fn kotlin_standalone_package_recovers_persistent_bank() -> Result<()> {
+    let input = std::env::var_os("TWASM_STANDALONE_KOTLIN_WASM")
+        .context("TWASM_STANDALONE_KOTLIN_WASM must identify the packaged compiler output")?;
+    let bytes = std::fs::read(input)?;
+    let directory = tempfile::tempdir()?;
+    let memory = directory.path().join("bank.memory");
+    let log = directory.path().join("bank.log");
+    let mut root_ids = None;
+    for phase in 0..3 {
+        let mut config = Config::new();
+        config
+            .wasm_gc(true)
+            .wasm_function_references(true)
+            .wasm_tail_call(true)
+            .retain_wasm_bytecode(true);
+        let engine = Engine::new(&config)?;
+        let module = Module::new(&engine, &bytes)?;
+        let mut store = Store::new(&engine, wasmtime_wasi::WasiCtxBuilder::new().build_p1());
+        if phase == 0 {
+            store.create_transaction_storage(&module, &memory, &log, 64)?;
+        } else {
+            store.open_transaction_storage(&module, &memory, &log)?;
+        }
+        let mut linker = Linker::new(&engine);
+        wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |context| context)?;
+        let instance = linker.instantiate(&mut store, &module)?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "_start")?
+            .call(&mut store, ())?;
+        let balance = instance.get_typed_func::<(), i64>(&mut store, "balance")?;
+        ensure!(balance.call(&mut store, ())? == 1_000 - phase * 100);
+        if phase < 2 {
+            let withdraw = instance.get_typed_func::<i64, i64>(&mut store, "withdraw")?;
+            ensure!(withdraw.call(&mut store, 100)? == 900 - phase * 100);
+        }
+        let abort = instance.get_typed_func::<(), i32>(&mut store, "verifyAbort")?;
+        ensure!(abort.call(&mut store, ())? == 1);
+        store.gc(None)?;
+        ensure!(abort.call(&mut store, ())? == 1);
+        drop(store);
+        let recovered = reopen_and_recover_file_backed_region(&log)?;
+        if let Some(expected) = &root_ids {
+            ensure!(&recovered.root_object_ids == expected);
+        } else {
+            ensure!(recovered.root_object_ids.len() == 1);
+            root_ids = Some(recovered.root_object_ids);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn kotlin_native_bulk_arrays_keep_distinct_source_and_destination() -> Result<()> {
     let input = wat::parse_str(
         r#"

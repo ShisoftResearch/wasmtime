@@ -19,10 +19,12 @@ path = "src/kotlin/main.rs"
 
 [dependencies]
 anyhow = { workspace = true, features = ["std"] }
+getrandom = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["std"] }
 toml = { workspace = true }
+tempfile = { workspace = true }
 wasm-encoder = { workspace = true, features = ["wasmparser"] }
 wasmparser = { workspace = true, features = ["validate", "features"] }
 wasmprinter = { workspace = true }

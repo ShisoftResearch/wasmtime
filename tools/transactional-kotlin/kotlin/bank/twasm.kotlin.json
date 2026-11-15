@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "module": "standalone-bank",
+  "gcWasm": { "capture": "allModuleGcTypes", "denyTypes": [] },
+  "persistentTypes": [
+    { "name": "Account", "kind": "struct", "fields": [
+      { "name": "balance", "kind": "i64", "nullable": false }
+    ] }
+  ],
+  "transactionFunctions": [],
+  "roots": []
+}

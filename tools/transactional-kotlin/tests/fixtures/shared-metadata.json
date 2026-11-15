@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "module": "shared-subset-contract",
+  "gcWasm": { "capture": "allModuleGcTypes", "denyTypes": [] },
+  "persistentTypes": [
+    { "name": "Account", "kind": "struct", "fields": [
+      { "name": "balance", "kind": "i64", "nullable": false }
+    ] }
+  ],
+  "transactionFunctions": [],
+  "roots": [],
+  "globals": [
+    { "name": "global.0", "type": "Account", "nullable": false,
+      "getter": "__txn_global_get_0", "setter": "__txn_global_set_0",
+      "initialized": "0",
+      "persistent": false }
+  ]
+}
