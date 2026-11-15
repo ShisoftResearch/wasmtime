@@ -685,6 +685,13 @@ pub(crate) struct TransactionState {
     /// flushed (`finish_tmemory_redo_install`).
     pub(super) pending_redo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
     pub(super) post_commit_linear_undo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
+    /// Undo/Redo logging: log block holding each committed stream's commit
+    /// point, until its post-commit cleanup ran.
+    pub(super) committed_image_log_blocks: BTreeMap<u32, u32>,
+    /// Committed streams whose log block may be retired once a later stream
+    /// of this state has committed (the newest stays durable, so reopen never
+    /// issues an older stream name again). See `retire_committed_image_logs`.
+    pub(super) retirable_image_logs: BTreeMap<u32, u32>,
     pub(super) scratch: Vec<u8>,
     pub(super) pending_memory_store: Option<PendingMemoryStore>,
     pub(super) durable_log: TxDurableLog,
@@ -945,6 +952,8 @@ impl Default for TransactionState {
             pending_linear_undo_chunks: BTreeMap::new(),
             pending_redo_chunks: BTreeMap::new(),
             post_commit_linear_undo_chunks: BTreeMap::new(),
+            committed_image_log_blocks: BTreeMap::new(),
+            retirable_image_logs: BTreeMap::new(),
             scratch: Vec::new(),
             pending_memory_store: None,
             durable_log: TxDurableLog::default(),
@@ -1719,6 +1728,9 @@ impl TransactionState {
         &self,
         workspace: &mut TransactionWorkspace,
     ) -> Result<()> {
+        if !workspace.uncommitted_publication_streams.is_empty() {
+            self.block_image_log_retirement();
+        }
         let Some(lease) = workspace.active_publication.take() else {
             return Ok(());
         };
@@ -2053,6 +2065,7 @@ impl TransactionState {
     /// when current-state installation cannot safely be rolled back or resumed.
     pub(crate) fn quarantine_active_publication_for_recovery(&mut self) -> Result<()> {
         self.publication_recovery_required = true;
+        self.block_image_log_retirement();
         let publication = self
             .active_publication
             .as_mut()
@@ -2613,6 +2626,7 @@ impl TransactionState {
         marker: PendingCommitLogEntry,
     ) -> Result<()> {
         let binding = self.publication_binding(stream_id, txid)?;
+        let lp_block = marker.receipt.native_receipt().ok().map(|receipt| receipt.block());
         let has_pending_cleanup = self
             .pending_linear_undo_chunks
             .get(&stream_id)
@@ -2633,6 +2647,7 @@ impl TransactionState {
         };
         if let Err(error) = result {
             self.active_publication.as_mut().unwrap().phase = PublicationPhase::RecoveryRequired;
+            self.block_image_log_retirement();
             return Self::combine_results(
                 Err(error),
                 binding.mark_recovery_required(),
@@ -2643,6 +2658,9 @@ impl TransactionState {
             lease.mark_commit_lp(has_pending_cleanup);
         }
         self.uncommitted_publication_streams.remove(&stream_id);
+        if let Some(block) = lp_block {
+            self.committed_image_log_blocks.insert(stream_id, block);
+        }
         #[cfg(feature = "transaction-address-offset")]
         self.commit_owned_direct_chain_after_lp()?;
         Ok(())
@@ -2667,6 +2685,62 @@ impl TransactionState {
             }
         }
         self.retry_post_commit_linear_undo_retirement_for_stream(stream_id);
+        self.retire_committed_image_logs(stream_id);
+    }
+
+    /// Undo/Redo logging: nothing else reclaims a committed transaction's
+    /// log block (they keep no control capture), so retire image-only ones
+    /// here. A block is retired only once a later stream of this state has
+    /// committed, so the newest committed stream name stays durable and the
+    /// issuer floor survives reopen. The region checks that the block holds
+    /// only committed images whose chunks are retired. Nothing is retired once
+    /// the region may hold an uncommitted undo image: recovery would apply its
+    /// rollback unless a later committed version of the same granule is kept.
+    fn retire_committed_image_logs(&mut self, stream_id: u32) {
+        let Some(block) = self.committed_image_log_blocks.remove(&stream_id) else {
+            return;
+        };
+        if !crate::runtime::transaction::TransactionLoggingScheme::compiled().in_place_objects()
+            || !self.durable_log.supports_in_place_object_homes()
+            || self
+                .shared_region_runtime
+                .as_ref()
+                .is_none_or(TransactionRegionRuntime::image_log_retirement_blocked)
+        {
+            self.retirable_image_logs.clear();
+            return;
+        }
+        self.retirable_image_logs.insert(stream_id, block);
+        let newest = *self
+            .retirable_image_logs
+            .keys()
+            .next_back()
+            .expect("just inserted");
+        let older = self
+            .retirable_image_logs
+            .range(..newest)
+            .map(|(&stream, &block)| (stream, block))
+            .collect::<Vec<_>>();
+        for (stream, block) in older {
+            self.retirable_image_logs.remove(&stream);
+            // Best effort, like undo chunk retirement: a block that does not
+            // qualify, or fails to retire, stays in the log.
+            let _ = self
+                .durable_log
+                .retire_committed_image_log_block(block, stream);
+        }
+    }
+
+    /// See `retire_committed_image_logs`.
+    fn block_image_log_retirement(&self) {
+        if let Some(runtime) = &self.shared_region_runtime {
+            runtime.block_image_log_retirement();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn live_log_blocks_for_test(&self) -> usize {
+        self.durable_log.live_log_blocks_for_test()
     }
 
     #[cfg(test)]
@@ -9094,6 +9168,11 @@ impl TransactionState {
         );
         #[cfg(feature = "transaction-address-offset")]
         self.finish_direct_chain_outcome()?;
+        // Streams still uncommitted here end without a commit point but may
+        // have durable images (see `retire_committed_image_logs`).
+        if !self.uncommitted_publication_streams.is_empty() {
+            self.block_image_log_retirement();
+        }
         let visibility = self.selected_visibility.take();
         let snapshot = self.visibility_snapshot.take();
         let log_segment = self.active_publication.take();

@@ -225,6 +225,10 @@ impl UndoMetadata {
             self.note_floor(logical, version);
         }
     }
+    /// An uncommitted undo image was noted (versions start at 1).
+    pub(super) fn has_pending(&self) -> bool {
+        self.max_pending_version > 0
+    }
     /// Highest undo version in the log over every granule, committed or not.
     /// Every later undo record must carry a larger version: a committed floor
     /// at or above it would suppress its rollback, and an equal pending version

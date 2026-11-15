@@ -831,6 +831,11 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     fn supports_in_place_object_homes(&self) -> bool {
         false
     }
+    /// Undo/Redo logging: retire a committed image-only transaction's log
+    /// block (see the native region method). Others retire nothing.
+    fn retire_committed_image_log_block(&mut self, _block: u32, _stream: u32) -> Result<bool> {
+        Ok(false)
+    }
     /// Undo/Redo logging: write the object home repairs `recovered` found.
     /// Backends without in-place homes have none to write.
     fn repair_object_homes(
@@ -1130,6 +1135,12 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     #[cfg(test)]
     fn log_entries_for_test(&self, stream_id: u32) -> Vec<TxLogEntry>;
 
+    /// Active or sealed log blocks in the region (native logs only).
+    #[cfg(test)]
+    fn live_log_blocks_for_test(&self) -> usize {
+        0
+    }
+
     #[cfg(test)]
     fn latest_planned_recovery_worker_counts_for_test(&self) -> Vec<usize> {
         Vec::new()
@@ -1185,6 +1196,10 @@ pub(crate) struct MultiRegionRecoveryTimingForTest {
 }
 
 pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
+    /// See `FileBackedMemoryBlockRegion::retire_committed_image_log_block`.
+    fn retire_committed_image_log_block(&mut self, _block: u32, _stream: u32) -> Result<bool> {
+        Ok(false)
+    }
     /// Write the object home repairs in `recovered`; regions without
     /// in-place homes have none.
     fn repair_object_homes(
@@ -1421,6 +1436,16 @@ impl TxDurableLog {
 
     /// Whether committed objects can be overwritten in their homes
     /// (Undo/Redo logging); otherwise they publish new versions.
+    /// Undo/Redo logging: retire a committed image-only transaction's log
+    /// block. False when the block does not qualify or the backend cannot.
+    pub(crate) fn retire_committed_image_log_block(
+        &mut self,
+        block: u32,
+        stream: u32,
+    ) -> Result<bool> {
+        self.storage.retire_committed_image_log_block(block, stream)
+    }
+
     /// Undo/Redo logging: repair in-place object homes from a recovery
     /// snapshot of this log, before anything reads object bodies.
     pub(crate) fn repair_object_homes(
@@ -1549,6 +1574,11 @@ impl TxDurableLog {
     #[cfg(test)]
     pub(crate) fn log_entries_for_test(&self, stream_id: u32) -> Vec<TxLogEntry> {
         self.storage.log_entries_for_test(stream_id)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn live_log_blocks_for_test(&self) -> usize {
+        self.storage.live_log_blocks_for_test()
     }
 
     #[cfg(test)]
@@ -2486,6 +2516,9 @@ where
 }
 
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {
+    fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
+        self.trusted_image_op(|r| FileBackedMemoryBlockRegion::retire_committed_image_log_block(r, block, stream))
+    }
     fn repair_object_homes(
         &mut self,
         recovered: &crate::runtime::vm::RecoveredRegion,
@@ -2740,6 +2773,9 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
 }
 
 impl DurableRegionStorage for DaxPmemBlockRegion {
+    fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
+        self.trusted_image_op(|r| DaxPmemBlockRegion::retire_committed_image_log_block(r, block, stream))
+    }
     fn repair_object_homes(
         &mut self,
         recovered: &crate::runtime::vm::RecoveredRegion,
@@ -3580,6 +3616,16 @@ where
         self.with_shared_storage_lock(|this| this.region.repair_object_homes(recovered))
     }
 
+    fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
+        self.with_shared_allocator_lock(|this| {
+            let retired = this.region.retire_committed_image_log_block(block, stream)?;
+            if retired {
+                this.pending_log_blocks.remove(&block);
+            }
+            Ok(retired)
+        })
+    }
+
     fn retire_committed_linear_undo_chunk(&mut self, chunk: LinearUndoChunkId) -> Result<()> {
         self.with_shared_allocator_lock(|this| {
             ensure!(
@@ -3633,6 +3679,23 @@ where
             this.region.refresh_from_image()?;
             Ok(retired)
         })
+    }
+
+    #[cfg(test)]
+    fn live_log_blocks_for_test(&self) -> usize {
+        let view = self.region.view();
+        (0..view.num_blocks())
+            .filter(|&block| {
+                u32::try_from(block)
+                    .ok()
+                    .and_then(|block| view.block_meta(block).ok())
+                    .is_some_and(|meta| {
+                        meta.is_active_or_sealed().unwrap_or(false)
+                            && meta.kind().ok()
+                                == Some(crate::runtime::vm::block_region::GcBlockKind::Log)
+                    })
+            })
+            .count()
     }
 
     #[cfg(test)]

@@ -1178,6 +1178,12 @@ impl RecoveredRegion {
         self.undo_metadata.object_home_repairs(view)
     }
 
+    /// Whether the log holds an uncommitted undo image (linear memory or
+    /// object), whose rollback committed versions must keep suppressing.
+    pub(crate) fn has_pending_undo_images(&self) -> bool {
+        self.undo_metadata.has_pending()
+    }
+
     /// Version floor for tmemory created from this recovered storage: the
     /// highest undo version left in the log.
     pub(crate) fn tmemory_version_floor(&self) -> u64 {

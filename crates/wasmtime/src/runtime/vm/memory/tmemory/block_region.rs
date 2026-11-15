@@ -587,6 +587,82 @@ macro_rules! image_refresh_methods {
                 Ok(true)
             }
 
+            /// Undo/Redo logging: retire the log block of a committed
+            /// transaction whose log holds only images whose chunks are
+            /// already retired. Returns false, changing nothing, unless the
+            /// block is exactly that: the stream's only log block, every
+            /// entry an undo or redo image, the last carrying the commit bit,
+            /// and no entry's data chunk still live at its logged generation.
+            /// The caller guarantees no uncommitted undo image remains in the
+            /// region (whose rollback these committed versions would
+            /// otherwise suppress) and keeps a later stream's block durable,
+            /// so reopen never issues this stream name again.
+            pub(crate) fn retire_committed_image_log_block(
+                &mut self,
+                block: u32,
+                stream: u32,
+            ) -> Result<bool> {
+                let Some(&meta) = self.block_metas.get(block as usize) else {
+                    return Ok(false);
+                };
+                if !meta.is_active_or_sealed()?
+                    || meta.kind()? != BlockKind::Log
+                    || meta.owner_thread != stream
+                    || meta.chunk_start != block
+                    || meta.chunk_blocks != 1
+                {
+                    return Ok(false);
+                }
+                let header = self.log_block_header(block)?;
+                if header.magic != LOG_BLOCK_MAGIC
+                    || header.stream_id != stream
+                    || header.block_seq != 0
+                    || header.next_block != NO_NEXT_BLOCK
+                {
+                    return Ok(false);
+                }
+                let entries = self.view().log_block_entries(block)?;
+                let Some(last) = entries.last() else {
+                    return Ok(false);
+                };
+                if last.tx_meta & 1 == 0 {
+                    return Ok(false);
+                }
+                for entry in &entries {
+                    if !entry.validate_crc32()
+                        || !matches!(
+                            entry.role()?,
+                            TxLogEntryRole::TMemoryUndo | TxLogEntryRole::RedoImage
+                        )
+                    {
+                        return Ok(false);
+                    }
+                    let Some(data) = self.block_metas.get(entry.data_block as usize) else {
+                        return Ok(false);
+                    };
+                    if data.is_active_or_sealed()?
+                        && data.generation == entry.data_block_generation()
+                    {
+                        return Ok(false);
+                    }
+                }
+                self.retire_chunk_for_gc(block, BlockKind::Log)?;
+                self.gc_fence()?;
+                self.block_entries[block as usize] = BlockEntry::default();
+                self.note_block_freed(block as usize);
+                // A rebuild derives no state for a stream with no live block.
+                if self.streams.get(&stream).is_some_and(|state| {
+                    state.current_log_block_start == Some(block)
+                        && state.next_log_block_seq == 1
+                        && state.current_data_chunk_start.is_none()
+                }) {
+                    self.streams.remove(&stream);
+                } else {
+                    self.image_stamp = None;
+                }
+                Ok(true)
+            }
+
             /// Run an operation that keeps this handle's allocator state equal
             /// to what a rebuild of the image it leaves would produce. Its
             /// stores do not force the next refresh to rebuild.

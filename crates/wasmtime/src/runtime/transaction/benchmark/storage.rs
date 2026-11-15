@@ -114,9 +114,9 @@ impl BenchmarkStorage {
                 let tmemory_path = directory.path().join("tmemory.bin");
                 let transaction_log = directory.path().join("transaction-log.bin");
                 let runtime = TransactionRegionRuntime::default();
-                // Nothing reclaims a committed transaction's 512 KiB log block
-                // without a persistent GC cycle (and Undo/Redo builds never
-                // reclaim them), so a cell needs room for every commit it makes.
+                // Under Zero a committed transaction's 512 KiB log block is
+                // reclaimed only by a persistent GC cycle, which the benchmark
+                // does not run, so a cell needs room for every commit it makes.
                 let log_blocks = match std::env::var(super::config::PMEM_LOG_BLOCKS_ENV) {
                     Ok(value) => value.parse::<u32>().with_context(|| {
                         format!("{} must be a block count", super::config::PMEM_LOG_BLOCKS_ENV)
@@ -432,6 +432,35 @@ mod tests {
 
         assert!(observation.wrote);
         assert_eq!(committed_u64(&storage, 0), 1);
+    }
+
+    /// Undo/Redo logging: a committed linear-memory transaction's log block
+    /// is retired once the next one commits, so the log stays bounded; under
+    /// Zero it is left to persistent GC and grows with every commit.
+    #[test]
+    fn file_backed_commits_retire_committed_image_logs() {
+        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        let storage = BenchmarkStorage::new(BackendKind::FileBacked).unwrap();
+        let mut state = storage.new_transaction_state().unwrap();
+        let mut live = Vec::new();
+        for _ in 0..20 {
+            storage.begin(&mut state).unwrap();
+            let value = storage.read_u64(&mut state, 0).unwrap();
+            storage.stage_u64(&mut state, 0, value + 1).unwrap();
+            assert!(storage.commit(&mut state).unwrap().wrote);
+            live.push(state.live_log_blocks_for_test());
+        }
+        assert_eq!(committed_u64(&storage, 0), 20);
+        let in_place =
+            crate::runtime::transaction::TransactionLoggingScheme::compiled().in_place_objects();
+        if in_place {
+            assert!(
+                live[5..].windows(2).all(|w| w[0] == w[1]),
+                "log blocks kept growing under in-place logging: {live:?}"
+            );
+        } else {
+            assert!(live[19] >= live[0] + 19, "unexpected log retirement: {live:?}");
+        }
     }
 
     /// Steady-state commits keep their own allocator image current: after

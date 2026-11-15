@@ -534,6 +534,10 @@ struct TransactionRegionRuntimeInner {
     object_directory: Mutex<PersistentObjectDirectoryState>,
     file_backed_storage: Mutex<Option<SharedFileBackedStorageConfig>>,
     file_backed_storage_configured: std::sync::atomic::AtomicBool,
+    /// Undo/Redo logging: set once the region may hold an uncommitted undo
+    /// image (found by recovery, or left by a failed commit). Committed image
+    /// logs are then kept, since their versions suppress that rollback.
+    image_log_retirement_blocked: std::sync::atomic::AtomicBool,
     gc_state: Mutex<GcCoordinationState>,
     #[cfg(feature = "transaction-address-offset")]
     direct_reference_relocation_changed: std::sync::Condvar,
@@ -873,6 +877,7 @@ impl Default for TransactionRegionRuntimeInner {
             object_directory: Mutex::new(PersistentObjectDirectoryState::default()),
             file_backed_storage: Mutex::new(None),
             file_backed_storage_configured: std::sync::atomic::AtomicBool::new(false),
+            image_log_retirement_blocked: std::sync::atomic::AtomicBool::new(false),
             gc_state: Mutex::new(GcCoordinationState::default()),
             #[cfg(feature = "transaction-address-offset")]
             direct_reference_relocation_changed: std::sync::Condvar::new(),
@@ -2519,6 +2524,17 @@ impl TransactionRegionRuntime {
         }
     }
 
+    /// See `image_log_retirement_blocked`. Never cleared in this runtime.
+    pub(crate) fn block_image_log_retirement(&self) {
+        self.0
+            .image_log_retirement_blocked
+            .store(true, Ordering::Release);
+    }
+
+    pub(crate) fn image_log_retirement_blocked(&self) -> bool {
+        self.0.image_log_retirement_blocked.load(Ordering::Acquire)
+    }
+
     pub(crate) fn record_file_backed_tmemory_pages(&self, tmemory_pages: u64) -> Result<()> {
         let mut runtime = self.lock_file_backed_storage()?;
         if let Some(shared) = runtime.as_mut() {
@@ -3819,6 +3835,9 @@ impl TransactionRegionRuntime {
             runtime.record_file_backed_tmemory_pages(tmemory_pages)?;
         }
         runtime.record_file_backed_tmemory_version_floor(recovered.tmemory_version_floor())?;
+        if recovered.has_pending_undo_images() {
+            runtime.block_image_log_retirement();
+        }
         runtime.install_recovered_type_layouts(&recovered.type_layouts)?;
         runtime.install_recovered_persistent_object_directory_entries(
             &reachable_winners,

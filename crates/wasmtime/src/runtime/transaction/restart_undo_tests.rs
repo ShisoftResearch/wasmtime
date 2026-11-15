@@ -360,6 +360,20 @@ mod cuts {
         target: Target,
         cut: Option<(usize, Failure)>,
     ) -> Result<(usize, bool, (i32, i32))> {
+        run_with(restart, false, target, cut).map(|(events, acknowledged, value, _)| {
+            (events, acknowledged, value)
+        })
+    }
+
+    /// `warm`: one more commit in the same store before the cut one, so the
+    /// cut commit retires its predecessor's log block (Undo/Redo logging).
+    /// Also returns the live log blocks before and after an uncut commit.
+    pub(super) fn run_with(
+        restart: bool,
+        warm: bool,
+        target: Target,
+        cut: Option<(usize, Failure)>,
+    ) -> Result<(usize, bool, (i32, i32), (usize, usize))> {
         let (engine, module) = module()?;
         let directory = tempfile::tempdir()?;
         let (memory, log) = (
@@ -368,6 +382,9 @@ mod cuts {
         );
 
         let (mut first, first_instance) = store(&engine, &module, directory.path(), true)?;
+        if warm {
+            write2(&mut first, &first_instance, (0x1010_1010, 0x1313_1313))?;
+        }
         write2(&mut first, &first_instance, OLD)?;
         let mut held = Some((first, first_instance));
         if restart {
@@ -382,6 +399,7 @@ mod cuts {
         };
         let events;
         let acknowledged;
+        let live;
         {
             // A cut leaves this thread's current transaction set (MVCC); a real
             // crash would not carry it into the recovering process.
@@ -396,7 +414,12 @@ mod cuts {
                 None => shadow.arm(usize::MAX, Failure::Before),
             }
             other.arm(usize::MAX, Failure::Before);
+            let live_before = store.transaction_state().live_log_blocks_for_test();
             let result = write2(&mut store, &instance, NEW);
+            live = (
+                live_before,
+                store.transaction_state().live_log_blocks_for_test(),
+            );
             events = shadow.events();
             // A cut after the commit marker (e.g. in best-effort undo
             // retirement) can still return success. That commit is
@@ -418,7 +441,7 @@ mod cuts {
         shadow_log.restore()?;
         drop((shadow_memory, shadow_log));
         let (mut store, instance) = store(&engine, &module, directory.path(), false)?;
-        Ok((events, acknowledged, read2(&mut store, &instance)?))
+        Ok((events, acknowledged, read2(&mut store, &instance)?, live))
     }
 }
 
@@ -525,5 +548,48 @@ fn tmemory_commit_survives_crash_right_after_commit_point() -> Result<()> {
         value == ABANDONED,
         "a transaction whose commit point was durable was lost: read {value:#x}"
     );
+    Ok(())
+}
+
+/// Undo/Redo logging retires a committed transaction's log block when the
+/// next one in the same store commits. Cut every event of such a commit,
+/// including the retirement itself: the oracle is unchanged.
+#[test]
+fn tmemory_commit_is_atomic_under_every_cut_while_retiring_logs() -> Result<()> {
+    use crate::runtime::vm::block_region::persistence_sim::Failure;
+    let new = (0x2222_2222, 0x2323_2323);
+    let old = (0x1111_1111, 0x1212_1212);
+    let (events, _, value, (before, after)) = cuts::run_with(false, true, cuts::Target::Log, None)?;
+    ensure!(value == new, "uncut commit lost: {value:x?}");
+    if crate::runtime::transaction::TransactionLoggingScheme::compiled().in_place_objects() {
+        ensure!(
+            after <= before,
+            "the cut commit did not retire its predecessor's log ({before} -> {after} blocks)"
+        );
+    }
+    let mut violations = Vec::new();
+    for event in 1..=events {
+        for failure in [Failure::Before, Failure::After] {
+            let (_, acknowledged, value, _) =
+                cuts::run_with(false, true, cuts::Target::Log, Some((event, failure)))
+                    .with_context(|| format!("log cut {event}/{events} {failure:?}"))?;
+            let allowed = if acknowledged {
+                value == new
+            } else {
+                value == old || value == new
+            };
+            if !allowed {
+                violations.push(format!(
+                    "{event}/{events} {failure:?} acknowledged={acknowledged} -> {value:x?}"
+                ));
+            }
+        }
+    }
+    eprintln!(
+        "retiring-log-cuts: {} cuts, live log blocks {before} -> {after}, {} violations",
+        events * 2,
+        violations.len()
+    );
+    ensure!(violations.is_empty(), "violations: {violations:?}");
     Ok(())
 }

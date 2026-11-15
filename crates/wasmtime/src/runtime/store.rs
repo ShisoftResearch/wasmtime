@@ -2379,6 +2379,7 @@ impl StoreOpaque {
             None
         };
         let mut tmemory_version_floor = 0;
+        let mut pending_undo_images = false;
         runtime.transition_to_recovered_persistent_storage(
             storage_backend,
             &recovery_admission,
@@ -2489,6 +2490,7 @@ impl StoreOpaque {
                                 )?;
                             }
                             tmemory_version_floor = recovered.tmemory_version_floor();
+                            pending_undo_images = recovered.has_pending_undo_images();
                             let recovered_output = (
                                 recovered_object_table,
                                 recovered.committed_file_backed_tmemory_pages()?,
@@ -2534,6 +2536,9 @@ impl StoreOpaque {
             },
         )?;
         runtime.record_file_backed_tmemory_version_floor(tmemory_version_floor)?;
+        if pending_undo_images {
+            runtime.block_image_log_retirement();
+        }
         self.transaction_config = config;
         Ok(())
     }
