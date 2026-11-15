@@ -47,6 +47,8 @@ pub(crate) struct NativeExclusion {
     dirty: Mutex<super::super::dirty_lines::DirtyLines>,
     /// Stores through any mapping of this backing; see `ImageStoreStamp`.
     stores: AtomicU64,
+    /// Allocator changes by trusted operations of every handle.
+    journal: Mutex<super::super::AllocJournal>,
 }
 struct NativeRegistration {
     live: Weak<NativeExclusion>,
@@ -80,6 +82,7 @@ impl NativeExclusion {
             mapping_bytes: std::sync::RwLock::new(()),
             dirty: Mutex::new(Default::default()),
             stores: AtomicU64::new(0),
+            journal: Mutex::new(Default::default()),
         });
         registry.insert(
             key,
@@ -107,6 +110,13 @@ impl NativeExclusion {
     }
     pub(in super::super) fn count_layout_change(&self) {
         self.stores.fetch_add(1, Ordering::AcqRel);
+    }
+    pub(in super::super) fn journal(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, super::super::AllocJournal>> {
+        self.journal
+            .lock()
+            .map_err(|_| crate::format_err!("allocation journal poisoned"))
     }
     pub(in super::super) fn store_count(&self) -> u64 {
         self.stores.load(Ordering::Acquire)

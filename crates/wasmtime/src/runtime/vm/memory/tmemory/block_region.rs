@@ -461,6 +461,57 @@ pub(crate) mod image_refresh_counter {
     }
 }
 
+/// Allocation journal of one backing, shared by every handle of it.
+///
+/// Each handle keeps its own allocator state in RAM. When another handle of
+/// the same backing allocates or retires, a handle used to rebuild that state
+/// from the whole region (about 8 ms for 16 GiB, plus a 10 ms rescan of its
+/// control-block check), which made concurrent workers collapse. Every
+/// trusted operation (`trusted_image_op`) now appends the final values of the
+/// blocks and streams it changed. A handle whose foreign stores since its last
+/// rebuild are all covered by entries it has not applied replays them instead
+/// of rebuilding. Test builds still rebuild and compare after every replay.
+#[derive(Debug, Default)]
+pub(crate) struct AllocJournal {
+    first: u64,
+    entries: std::collections::VecDeque<AllocJournalEntry>,
+}
+
+#[derive(Clone, Debug)]
+struct AllocJournalEntry {
+    writer: u64,
+    /// Stores this entry's operation made to the backing.
+    stores: u64,
+    blocks: Vec<(usize, BlockEntry, BlockMeta)>,
+    streams: Vec<(u32, Option<StreamState>)>,
+}
+
+/// Entries kept per backing; a handle further behind rebuilds.
+const ALLOC_JOURNAL_CAPACITY: usize = 4096;
+
+impl AllocJournal {
+    fn next(&self) -> u64 {
+        self.first + self.entries.len() as u64
+    }
+    fn push(&mut self, entry: AllocJournalEntry) {
+        self.entries.push_back(entry);
+        while self.entries.len() > ALLOC_JOURNAL_CAPACITY {
+            self.entries.pop_front();
+            self.first += 1;
+        }
+    }
+    /// Entries from `next` on, or None if some were already dropped.
+    fn since(&self, next: u64) -> Option<impl Iterator<Item = &AllocJournalEntry>> {
+        let skip = usize::try_from(next.checked_sub(self.first)?).ok()?;
+        (skip <= self.entries.len()).then(|| self.entries.iter().skip(skip))
+    }
+}
+
+fn next_journal_writer() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, AtomicOrdering::Relaxed)
+}
+
 /// Allocator refresh shared by the file-backed and DAX regions.
 ///
 /// A refresh rebuilds the allocator's RAM state (free lists, block metadata,
@@ -506,22 +557,123 @@ macro_rules! image_refresh_methods {
                 rebuilt?;
                 self.image_stamp = Some(self.image_store_stamp());
                 self.trusted_stores = 0;
+                self.journal_next = self.native_exclusion.journal()?.next();
                 #[cfg(test)]
                 image_refresh_counter::rebuilt();
                 Ok(())
             }
 
-            fn image_is_current(&self) -> Result<bool> {
+            fn image_is_current(&mut self) -> Result<bool> {
                 let Some(stamp) = self.image_stamp else {
                     return Ok(false);
                 };
-                if !stamp.unchanged_except(self.image_store_stamp(), self.trusted_stores)
-                    || !self.raw_copy_slot.is_idle()?
-                {
+                if !self.raw_copy_slot.is_idle()? {
                     return Ok(false);
                 }
                 let (revision, policy) = self.raw_append_policy_slot()?.writer_state()?;
-                Ok(policy.is_none() && revision == self.append_policy_revision)
+                if policy.is_some() || revision != self.append_policy_revision {
+                    return Ok(false);
+                }
+                let now = self.image_store_stamp();
+                if stamp.unchanged_except(now, self.trusted_stores) {
+                    return Ok(true);
+                }
+                self.replay_foreign_journal(stamp, now)
+            }
+
+            /// Apply other handles' journal entries if they account for
+            /// every foreign store since `stamp`; see `AllocJournal`.
+            fn replay_foreign_journal(
+                &mut self,
+                stamp: ImageStoreStamp,
+                now: ImageStoreStamp,
+            ) -> Result<bool> {
+                if stamp.backing != now.backing
+                    || stamp.num_blocks != now.num_blocks
+                    || now.own_stores.checked_sub(stamp.own_stores) != Some(self.trusted_stores)
+                {
+                    return Ok(false);
+                }
+                let Some(foreign) = now
+                    .backing_stores
+                    .checked_sub(stamp.backing_stores)
+                    .and_then(|delta| delta.checked_sub(self.trusted_stores))
+                else {
+                    return Ok(false);
+                };
+                let native = self.native_exclusion.clone();
+                let journal = native.journal()?;
+                let Some(entries) = journal.since(self.journal_next) else {
+                    return Ok(false);
+                };
+                let entries = entries.collect::<Vec<_>>();
+                let writer = self.journal_writer;
+                let covered: u64 = entries
+                    .iter()
+                    .filter(|entry| entry.writer != writer)
+                    .map(|entry| entry.stores)
+                    .sum();
+                if covered != foreign {
+                    return Ok(false);
+                }
+                // Own entries are already in RAM. A foreign entry touching
+                // what a later own entry changed cannot be ordered safely.
+                let mut own_blocks = BTreeSet::new();
+                let mut own_streams = BTreeSet::new();
+                for entry in entries.iter().rev() {
+                    if entry.writer == writer {
+                        own_blocks.extend(entry.blocks.iter().map(|(block, ..)| *block));
+                        own_streams.extend(entry.streams.iter().map(|(stream, _)| *stream));
+                    } else if entry.blocks.iter().any(|(block, ..)| own_blocks.contains(block))
+                        || entry.streams.iter().any(|(stream, _)| own_streams.contains(stream))
+                    {
+                        return Ok(false);
+                    }
+                }
+                for entry in entries.iter().filter(|entry| entry.writer != writer) {
+                    for &(block, entry_value, meta) in &entry.blocks {
+                        let Some(slot) = self.block_entries.get_mut(block) else {
+                            return Ok(false);
+                        };
+                        *slot = entry_value;
+                        self.block_metas[block] = meta;
+                        if entry_value.used == 0 {
+                            self.note_block_freed(block);
+                        } else {
+                            self.freed_below_hint.remove(&block);
+                        }
+                    }
+                    for &(stream, state) in &entry.streams {
+                        match state {
+                            Some(state) => {
+                                self.streams.insert(stream, state);
+                            }
+                            None => {
+                                self.streams.remove(&stream);
+                            }
+                        }
+                    }
+                }
+                self.advance_alloc_hint();
+                self.journal_next = journal.next();
+                drop(journal);
+                self.image_stamp = Some(now);
+                self.trusted_stores = 0;
+                Ok(true)
+            }
+
+            /// Record a block a trusted operation changed (see `AllocJournal`).
+            fn note_block_touched(&mut self, block: usize) {
+                if self.journal_recording {
+                    self.touched_blocks.push(block);
+                }
+            }
+
+            /// Record a stream whose allocator state a trusted operation changed.
+            fn note_stream_touched(&mut self, stream: u32) {
+                if self.journal_recording {
+                    self.touched_streams.push(stream);
+                }
             }
 
             #[cfg(test)]
@@ -600,6 +752,7 @@ macro_rules! image_refresh_methods {
                         && state.next_data_chunk_seq == 1
                         && state.current_log_block_start.is_none()
                 });
+                self.note_stream_touched(meta.owner_thread);
                 if only_chunk {
                     self.streams.remove(&meta.owner_thread);
                 } else {
@@ -682,6 +835,7 @@ macro_rules! image_refresh_methods {
                 self.block_entries[block as usize] = BlockEntry::default();
                 self.note_block_freed(block as usize);
                 // A rebuild derives no state for a stream with no live block.
+                self.note_stream_touched(stream);
                 if self.streams.get(&stream).is_some_and(|state| {
                     state.current_log_block_start == Some(block)
                         && state.next_log_block_seq == 1
@@ -697,21 +851,60 @@ macro_rules! image_refresh_methods {
             /// Run an operation that keeps this handle's allocator state equal
             /// to what a rebuild of the image it leaves would produce. Its
             /// stores do not force the next refresh to rebuild.
+            /// `streams`: streams whose allocator state `op` may change.
             pub(crate) fn trusted_image_op<T>(
                 &mut self,
+                streams: &[u32],
                 op: impl FnOnce(&mut Self) -> Result<T>,
             ) -> Result<T> {
                 let before = self.own_store_count();
                 let stamped = self.image_stamp;
+                self.touched_blocks.clear();
+                self.touched_streams.clear();
+                self.touched_streams.extend_from_slice(streams);
+                self.journal_recording = true;
                 let result = op(self);
+                self.journal_recording = false;
+                let stores = self.own_store_count() - before;
                 match (&result, stamped == self.image_stamp) {
                     (Ok(_), true) => {
-                        self.trusted_stores += self.own_store_count() - before;
+                        self.trusted_stores += stores;
                     }
                     // A rebuild inside `op` restamped; stores before it are
                     // already in the new stamp, later ones are not trusted.
                     (Ok(_), false) => {}
                     (Err(_), _) => self.image_stamp = None,
+                }
+                if result.is_ok() && stores > 0 {
+                    // Other handles replay this instead of rebuilding.
+                    self.touched_blocks.sort_unstable();
+                    self.touched_blocks.dedup();
+                    self.touched_streams.sort_unstable();
+                    self.touched_streams.dedup();
+                    let entry = AllocJournalEntry {
+                        writer: self.journal_writer,
+                        stores,
+                        blocks: self
+                            .touched_blocks
+                            .iter()
+                            .map(|&block| (block, self.block_entries[block], self.block_metas[block]))
+                            .collect(),
+                        streams: self
+                            .touched_streams
+                            .iter()
+                            .map(|&stream| (stream, self.streams.get(&stream).copied()))
+                            .collect(),
+                    };
+                    match self.native_exclusion.journal() {
+                        Ok(mut journal) => {
+                            journal.push(entry);
+                            // Own entries need no replay here.
+                            if self.journal_next + 1 == journal.next() {
+                                self.journal_next = journal.next();
+                            }
+                        }
+                        Err(_) => self.image_stamp = None,
+                    }
                 }
                 result
             }
@@ -4655,6 +4848,12 @@ pub(crate) struct StreamCursor {
     stream_id: u32,
 }
 
+impl StreamCursor {
+    pub(crate) fn stream_id(self) -> u32 {
+        self.stream_id
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct StreamState {
     next_log_block_seq: u32,
@@ -5638,6 +5837,14 @@ pub(crate) struct DaxPmemBlockRegion {
     // scans from the hint, which is the same choice as a scan from block 0.
     alloc_hint: usize,
     freed_below_hint: BTreeSet<usize>,
+    // Allocation journal (see `AllocJournal`): this handle's identity, the
+    // next journal entry it has not applied, and what the trusted operation
+    // in progress touched.
+    journal_writer: u64,
+    journal_next: u64,
+    journal_recording: bool,
+    touched_blocks: Vec<usize>,
+    touched_streams: Vec<u32>,
 }
 
 impl DaxPmemBlockRegion {
@@ -5797,6 +6004,11 @@ impl DaxPmemBlockRegion {
             rebuild_after_own_stores_only: false,
             alloc_hint: 0,
             freed_below_hint: BTreeSet::new(),
+            journal_writer: next_journal_writer(),
+            journal_next: 0,
+            journal_recording: false,
+            touched_blocks: Vec::new(),
+            touched_streams: Vec::new(),
             append_policy_revision: AppendPolicyRevision::default(),
             raw_copy_slot: Arc::new(gc_copy::RawCopySlot::default()),
             linear_payload_chunk: None,
@@ -7389,6 +7601,7 @@ impl DaxPmemBlockRegion {
 
     fn write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
+        self.note_block_touched(block);
         let table = self.block_table_offset();
         write_persistent_block_meta(&mut self.mapping, &mut self.block_metas, table, block, meta)
     }
@@ -7755,6 +7968,14 @@ pub(crate) struct FileBackedMemoryBlockRegion {
     // scans from the hint, which is the same choice as a scan from block 0.
     alloc_hint: usize,
     freed_below_hint: BTreeSet<usize>,
+    // Allocation journal (see `AllocJournal`): this handle's identity, the
+    // next journal entry it has not applied, and what the trusted operation
+    // in progress touched.
+    journal_writer: u64,
+    journal_next: u64,
+    journal_recording: bool,
+    touched_blocks: Vec<usize>,
+    touched_streams: Vec<u32>,
 }
 
 impl FileBackedMemoryBlockRegion {
@@ -7795,6 +8016,11 @@ impl FileBackedMemoryBlockRegion {
             rebuild_after_own_stores_only: false,
             alloc_hint: 0,
             freed_below_hint: BTreeSet::new(),
+            journal_writer: next_journal_writer(),
+            journal_next: 0,
+            journal_recording: false,
+            touched_blocks: Vec::new(),
+            touched_streams: Vec::new(),
             append_policy_revision: AppendPolicyRevision::default(),
             raw_copy_slot: Arc::new(gc_copy::RawCopySlot::default()),
         })
@@ -8665,6 +8891,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()> {
+        self.note_block_touched(block);
         #[cfg(test)]
         let _io_class =
             io_measurement::classify(if matches!(meta.state(), Ok(BlockState::Retired)) {
