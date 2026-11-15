@@ -9,6 +9,24 @@ pub(crate) struct TableBorrowedRecord {
     range: ImmutableMappedRange,
 }
 
+/// A table read in the form the builtin returns. `ScalarAbi` carries a
+/// validated numeric slot whose stored and live ABI coincide; it never holds a
+/// reference or i31.
+#[derive(Debug)]
+pub(crate) enum TableObjectRead {
+    ScalarAbi(ObjectValueAbi),
+    Result(ObjectReadResult),
+}
+
+impl TableObjectRead {
+    pub(crate) fn into_result(self) -> Result<ObjectReadResult> {
+        Ok(match self {
+            Self::ScalarAbi(abi) => ObjectReadResult::Value(abi.to_object_value()?),
+            Self::Result(result) => result,
+        })
+    }
+}
+
 pub(super) fn borrow_current_record(
     heap: &ObjectHeap,
     handle: TxRecordHandle,
@@ -63,7 +81,13 @@ impl TableBorrowedRecord {
 
     /// Caller retains actual User admission, current-record identity and a
     /// committed immutable installed-record certificate for the whole decode.
-    pub(crate) unsafe fn read(&self, request: ObjectRead) -> Result<ObjectReadResult> {
+    /// With `numeric_abi`, a plain numeric slot is returned in its validated
+    /// ABI instead of being rebuilt from a decoded value.
+    pub(crate) unsafe fn read(
+        &self,
+        request: ObjectRead,
+        numeric_abi: bool,
+    ) -> Result<TableObjectRead> {
         crate::runtime::transaction::read_cost_event!(TableDecode);
         let projection = project_object_record(self.header, self.array_length, request)?;
         match projection {
@@ -75,11 +99,20 @@ impl TableBorrowedRecord {
                 unsafe {
                     self.range
                         .with_range(relative, OBJECT_VALUE_RECORD_LEN, |bytes| {
-                            Ok(ObjectReadResult::Value(decode_object_value(bytes)?))
+                            if numeric_abi {
+                                if let Some(abi) = decode_object_numeric_abi(bytes)? {
+                                    return Ok(TableObjectRead::ScalarAbi(abi));
+                                }
+                            }
+                            Ok(TableObjectRead::Result(ObjectReadResult::Value(
+                                decode_object_value(bytes)?,
+                            )))
                         })
                 }
             }
-            ObjectRecordProjection::ArrayLen { length, .. } => Ok(ObjectReadResult::Len(length)),
+            ObjectRecordProjection::ArrayLen { length, .. } => {
+                Ok(TableObjectRead::Result(ObjectReadResult::Len(length)))
+            }
             ObjectRecordProjection::Payload { .. } => {
                 bail!("full payload requires the owned object read path")
             }

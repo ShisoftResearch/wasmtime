@@ -1,0 +1,72 @@
+case=cold_transactions iterations=1 calls=2000 reps=5 
+offset-single        median   6186.48 ns/iter  min   6149.33 max   6282.00  vs offset-single  1.00x
+offset-single-adm    median   5911.99 ns/iter  min   5831.87 max   5968.97  vs offset-single  0.96x
+offset-single-auth   median   6121.58 ns/iter  min   6081.09 max   6172.14  vs offset-single  0.99x
+offset-single-both   median   5795.09 ns/iter  min   5717.05 max   5899.38  vs offset-single  0.94x
+table-single         median   4179.42 ns/iter  min   4157.24 max   4263.44  vs offset-single  0.68x
+offset-mvcc          median   5274.17 ns/iter  min   5236.79 max   5310.79  vs offset-single  0.85x
+offset-mvcc-both     median   4911.09 ns/iter  min   4847.48 max   4959.27  vs offset-single  0.79x
+table-mvcc           median   3605.24 ns/iter  min   3560.79 max   3618.22  vs offset-single  0.58x
+case=own_write iterations=8192 calls=4 reps=3 
+offset-single        median    777.91 ns/iter  min    757.63 max    809.45  vs offset-single  1.00x
+offset-single-adm    median    796.21 ns/iter  min    789.65 max    799.01  vs offset-single  1.02x
+offset-single-auth   median    802.65 ns/iter  min    796.94 max    808.38  vs offset-single  1.03x
+offset-single-both   median    790.14 ns/iter  min    776.49 max    801.05  vs offset-single  1.02x
+table-single         median    709.83 ns/iter  min    708.74 max    714.32  vs offset-single  0.91x
+offset-mvcc          median    639.64 ns/iter  min    637.60 max    645.41  vs offset-single  0.82x
+offset-mvcc-both     median    626.13 ns/iter  min    622.33 max    632.10  vs offset-single  0.80x
+table-mvcc           median    630.11 ns/iter  min    629.21 max    646.03  vs offset-single  0.81x
+case=scalar_precast iterations=65536 calls=64 reps=3 
+offset-single        median     68.78 ns/iter  min     68.42 max     75.37  vs offset-single  1.00x
+offset-single-adm    median     65.61 ns/iter  min     65.53 max     65.91  vs offset-single  0.95x
+offset-single-auth   median     69.10 ns/iter  min     66.90 max     72.00  vs offset-single  1.00x
+offset-single-both   median     64.96 ns/iter  min     64.68 max     65.14  vs offset-single  0.94x
+table-single         median     96.83 ns/iter  min     96.69 max     96.83  vs offset-single  1.41x
+offset-mvcc          median     71.40 ns/iter  min     71.27 max     72.33  vs offset-single  1.04x
+offset-mvcc-both     median     73.37 ns/iter  min     73.03 max     73.80  vs offset-single  1.07x
+table-mvcc           median     84.43 ns/iter  min     84.41 max     88.16  vs offset-single  1.23x
+case=scalar_cast iterations=32768 calls=8 reps=3 
+offset-single        median    670.32 ns/iter  min    662.38 max    680.50  vs offset-single  1.00x
+offset-single-adm    median    717.54 ns/iter  min    708.74 max    719.23  vs offset-single  1.07x
+offset-single-auth   median    701.47 ns/iter  min    690.37 max    701.59  vs offset-single  1.05x
+offset-single-both   median    687.10 ns/iter  min    682.21 max    692.94  vs offset-single  1.03x
+table-single         median    931.95 ns/iter  min    922.63 max    938.18  vs offset-single  1.39x
+offset-mvcc          median    486.00 ns/iter  min    479.08 max    487.03  vs offset-single  0.73x
+offset-mvcc-both     median    484.31 ns/iter  min    472.79 max    493.40  vs offset-single  0.72x
+table-mvcc           median    530.37 ns/iter  min    528.02 max    564.52  vs offset-single  0.79x
+case=alias iterations=2048 calls=8 reps=3 
+offset-single        median   1849.42 ns/iter  min   1839.74 max   1879.08  vs offset-single  1.00x
+offset-single-adm    median   1911.83 ns/iter  min   1888.41 max   1945.62  vs offset-single  1.03x
+offset-single-auth   median   2011.40 ns/iter  min   1980.41 max   2040.20  vs offset-single  1.09x
+offset-single-both   median   1922.46 ns/iter  min   1890.00 max   1935.15  vs offset-single  1.04x
+table-single         median   2871.63 ns/iter  min   2866.75 max   2873.49  vs offset-single  1.55x
+offset-mvcc          median   1213.06 ns/iter  min   1208.65 max   1260.12  vs offset-single  0.66x
+offset-mvcc-both     median   1220.95 ns/iter  min   1199.98 max   1224.01  vs offset-single  0.66x
+table-mvcc           median   1495.15 ns/iter  min   1491.68 max   1499.71  vs offset-single  0.81x
+case=round_robin iterations=2048 calls=8 reps=3 
+offset-single        median   1371.25 ns/iter  min   1367.10 max   1375.21  vs offset-single  1.00x
+offset-single-adm    median   1425.79 ns/iter  min   1417.48 max   1429.92  vs offset-single  1.04x
+offset-single-auth   median   1472.07 ns/iter  min   1442.76 max   1486.07  vs offset-single  1.07x
+offset-single-both   median   1422.02 ns/iter  min   1419.52 max   1429.22  vs offset-single  1.04x
+table-single         median   2028.47 ns/iter  min   2026.23 max   2030.23  vs offset-single  1.48x
+offset-mvcc          median    912.62 ns/iter  min    912.48 max    922.40  vs offset-single  0.67x
+offset-mvcc-both     median    902.38 ns/iter  min    893.84 max    927.71  vs offset-single  0.66x
+table-mvcc           median   1095.95 ns/iter  min   1089.84 max   1102.70  vs offset-single  0.80x
+case=array_scalar iterations=32768 calls=8 reps=3 
+offset-single        median    763.81 ns/iter  min    742.56 max    784.03  vs offset-single  1.00x
+offset-single-adm    median    771.48 ns/iter  min    769.32 max    778.58  vs offset-single  1.01x
+offset-single-auth   median    788.22 ns/iter  min    781.73 max    795.71  vs offset-single  1.03x
+offset-single-both   median    773.64 ns/iter  min    769.04 max    777.13  vs offset-single  1.01x
+table-single         median   1072.54 ns/iter  min   1064.19 max   1073.85  vs offset-single  1.40x
+offset-mvcc          median    525.00 ns/iter  min    523.46 max    527.36  vs offset-single  0.69x
+offset-mvcc-both     median    522.34 ns/iter  min    508.72 max    524.86  vs offset-single  0.68x
+table-mvcc           median    591.69 ns/iter  min    591.49 max    593.82  vs offset-single  0.77x
+## instructions per iteration, cold_transactions (loop-gated)
+offset-single             35475 instructions/iter  (6223 ns/iter)
+offset-single-adm         34625 instructions/iter  (5919 ns/iter)
+offset-single-auth        34861 instructions/iter  (6133 ns/iter)
+offset-single-both        33874 instructions/iter  (5810 ns/iter)
+table-single              27125 instructions/iter  (4120 ns/iter)
+offset-mvcc               30889 instructions/iter  (5214 ns/iter)
+offset-mvcc-both          29515 instructions/iter  (4926 ns/iter)
+table-mvcc                24742 instructions/iter  (3670 ns/iter)

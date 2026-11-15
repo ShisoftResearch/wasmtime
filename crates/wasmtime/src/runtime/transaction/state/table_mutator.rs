@@ -1,10 +1,10 @@
 //! Bounded borrowed projections for table objects. The cache owns facts only;
 //! actual User admission stays live for the entire bounded mutator segment.
 use super::*;
-use crate::runtime::transaction::object_heap::TableBorrowedRecord;
+use crate::runtime::transaction::object_heap::{TableBorrowedRecord, TableObjectRead};
 use crate::runtime::transaction::region_runtime::UserTransactionRegionPermit;
 
-const CAPACITY: usize = 8;
+const CAPACITY: usize = 32;
 
 #[derive(Debug)]
 enum TableSelection {
@@ -103,6 +103,36 @@ impl TableMutatorState {
             self.next = (self.next + 1) % CAPACITY;
         }
     }
+}
+
+/// Project a decoded historical payload. With `numeric_abi`, a plain numeric
+/// value is returned in the same ABI the builtin would otherwise build from it
+/// (`ObjectValueAbi::from_object_value`); references, i31 and durable
+/// identities keep the value form and its live-reference conversion.
+#[cfg(feature = "transaction-mvcc")]
+fn project_historical(
+    request: ObjectRead,
+    payload: &ObjectPayload,
+    numeric_abi: bool,
+) -> Result<TableObjectRead> {
+    let result = request.project(payload)?;
+    if numeric_abi {
+        if let ObjectReadResult::Value(
+            value @ (ObjectValue::I32(_)
+            | ObjectValue::I64(_)
+            | ObjectValue::F32(_)
+            | ObjectValue::F64(_)
+            | ObjectValue::V128(_)),
+        ) = &result
+        {
+            return Ok(TableObjectRead::ScalarAbi(
+                crate::runtime::transaction::object_value::ObjectValueAbi::from_object_value(
+                    value,
+                )?,
+            ));
+        }
+    }
+    Ok(TableObjectRead::Result(result))
 }
 
 impl TransactionState {
@@ -229,7 +259,8 @@ impl TransactionState {
         objects: &mut ObjectTable,
         object: ObjectId,
         request: ObjectRead,
-    ) -> Result<Option<ObjectReadResult>> {
+        numeric_abi: bool,
+    ) -> Result<Option<TableObjectRead>> {
         crate::runtime::transaction::read_cost_event!(TableRequest);
         if matches!(request, ObjectRead::Payload) {
             return Ok(None);
@@ -286,7 +317,7 @@ impl TransactionState {
                         #[cfg(feature = "transaction-mvcc")]
                         TableSelection::Historical(payload) => {
                             crate::runtime::transaction::read_cost_event!(TableHitHistorical);
-                            request.project(payload)?
+                            project_historical(request, payload, numeric_abi)?
                         }
                         TableSelection::Current { record, witness } => {
                             crate::runtime::transaction::read_cost_event!(TableHitCurrent);
@@ -300,7 +331,7 @@ impl TransactionState {
                             // SAFETY: the cold path selected a committed immutable
                             // installed body with authenticated source identity.
                             // This exact User permit is alive and validated above.
-                            let result = unsafe { record.read(request)? };
+                            let result = unsafe { record.read(request, numeric_abi)? };
                             #[cfg(not(feature = "transaction-mvcc"))]
                             if !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
                                 state.back_off();
@@ -402,11 +433,13 @@ impl TransactionState {
         }
         let result = match &selected {
             #[cfg(feature = "transaction-mvcc")]
-            TableSelection::Historical(payload) => request.project(payload)?,
+            TableSelection::Historical(payload) => {
+                project_historical(request, payload, numeric_abi)?
+            }
             TableSelection::Current { record, .. } => {
                 // SAFETY: the concrete source/owner and immutable installed
                 // payload were authenticated above under this live User permit.
-                unsafe { record.read(request)? }
+                unsafe { record.read(request, numeric_abi)? }
             }
         };
         #[cfg(not(feature = "transaction-mvcc"))]

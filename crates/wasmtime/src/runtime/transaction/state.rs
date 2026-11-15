@@ -50,6 +50,8 @@ mod direct_chain_install;
 #[cfg(feature = "transaction-address-offset")]
 mod direct_chain_read;
 #[cfg(feature = "transaction-address-offset")]
+pub(crate) use direct_chain_read::DirectReferenceRead;
+#[cfg(feature = "transaction-address-offset")]
 mod direct_mutator;
 #[cfg(feature = "transaction-gc-offset-moving")]
 mod direct_trace_rebind;
@@ -3538,6 +3540,30 @@ impl TransactionState {
         #[cfg(feature = "transaction-address-offset")]
         if !self.local_object_table.contains(object_id) {
             if let Some(source) = object_table.persistent_record_source(object_id)? {
+                if let Some(raw) = self.cached_direct_reference_for_record(
+                    object_id,
+                    source.location.data_record_offset,
+                ) {
+                    return Ok(raw);
+                }
+                // A miss inside an admitted segment resolves through the
+                // segment's collective scope, exactly as a cold read does, and
+                // records the frame so the following identity lookup and read
+                // hit it. Outside a segment the leased resolution is unchanged.
+                if let Some(grant) = self.direct_mutator_grant()? {
+                    let (raw, facts) = {
+                        let scope = grant.space.collective_scope(
+                            &grant.guard,
+                            &grant.collective,
+                            grant.nonce,
+                        )?;
+                        let record =
+                            scope.reference_at_record_offset(source.location.data_record_offset)?;
+                        (record.reference().as_raw(), record.frame_facts()?)
+                    };
+                    self.cache_frame(raw, facts)?;
+                    return Ok(raw);
+                }
                 let runtime = self
                     .shared_region_runtime
                     .as_ref()
@@ -3590,6 +3616,9 @@ impl TransactionState {
                     self.object_id_for_volatile_handle(object_table, handle)
                 }
                 DirectRef::Persistent(reference) => {
+                    if let Some(object) = self.cached_direct_identity_shared(handle) {
+                        return Ok(object);
+                    }
                     if let Some(grant) = self.direct_mutator_grant()? {
                         let scope = grant.space.collective_scope(
                             &grant.guard,
@@ -3740,6 +3769,17 @@ impl TransactionState {
             return self.local_object_table.runtime_type_index(object_id);
         }
         object_table.runtime_type_index(object_id)
+    }
+
+    /// Whether this transaction owns any transaction-local object. Without
+    /// one, escape preservation cannot retain anything: finalization only
+    /// materializes local objects reachable from escaped roots.
+    pub(crate) fn has_transaction_local_objects(&self) -> bool {
+        !self.local_object_table.slots.is_empty()
+            || !self
+                .local_object_table
+                .transaction_ref_handles_to_objects
+                .is_empty()
     }
 
     pub(crate) fn preserve_transaction_object(&mut self, object: ObjectId) -> Result<()> {
@@ -4916,9 +4956,60 @@ impl TransactionState {
             );
         }
         #[cfg(not(feature = "transaction-address-offset"))]
-        if let Some(value) = self.read_table_object_request(object_table, object_id, request)? {
+        if let Some(value) =
+            self.read_table_object_request(object_table, object_id, request, false)?
+        {
+            return value.into_result();
+        }
+        self.read_canonical_object_request(object_table, object_id, request)
+    }
+
+    /// Scalar field/element read for the table builtins. Staged and
+    /// transaction-local values keep priority; only the bounded table cache's
+    /// selected record or historical payload may answer with a validated
+    /// numeric ABI, and every other outcome is the ordinary value read.
+    #[cfg(not(feature = "transaction-address-offset"))]
+    pub(crate) fn read_object_scalar_abi_or_value(
+        &mut self,
+        object_table: &mut ObjectTable,
+        object_id: ObjectId,
+        request: ObjectRead,
+    ) -> Result<crate::runtime::transaction::object_heap::TableObjectRead> {
+        use crate::runtime::transaction::object_heap::TableObjectRead;
+        if let Some(record) = self.staged_objects.get(&object_id) {
+            return Ok(TableObjectRead::Result(request.project(record.payload())?));
+        }
+        if self.local_object_table.contains(object_id) {
+            return Ok(TableObjectRead::Result(
+                request.project(
+                    &self
+                        .local_object_table
+                        .slot(object_id)
+                        .context("transaction-local object is not live")?
+                        .payload,
+                )?,
+            ));
+        }
+        if let Some(value) = self.read_table_object_request(object_table, object_id, request, true)?
+        {
             return Ok(value);
         }
+        Ok(TableObjectRead::Result(self.read_canonical_object_request(
+            object_table,
+            object_id,
+            request,
+        )?))
+    }
+
+    /// Strict refresh, permission and visibility path after staged, local and
+    /// bounded table-cache priority.
+    #[inline]
+    fn read_canonical_object_request(
+        &mut self,
+        object_table: &mut ObjectTable,
+        object_id: ObjectId,
+        request: ObjectRead,
+    ) -> Result<ObjectReadResult> {
         object_table.refresh_persistent_object_from_shared_directory(object_id)?;
         let granule = GranuleId::Object { object_id };
         let persistent = object_table

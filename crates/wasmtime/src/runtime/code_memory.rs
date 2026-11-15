@@ -43,6 +43,10 @@ pub struct CodeMemory {
     stack_map_data: Range<usize>,
     #[cfg(feature = "transaction-address-offset")]
     transaction_stack_map_data: Range<usize>,
+    /// Whole-section validation of the immutable transaction stack maps
+    /// against this image's `.text`, computed on first use.
+    #[cfg(feature = "transaction-address-offset")]
+    transaction_stack_map_check: crate::sync::OnceLock<Result<(), &'static str>>,
     exception_data: Range<usize>,
     frame_tables_data: Range<usize>,
     func_name_data: Range<usize>,
@@ -281,6 +285,8 @@ impl CodeMemory {
             stack_map_data,
             #[cfg(feature = "transaction-address-offset")]
             transaction_stack_map_data,
+            #[cfg(feature = "transaction-address-offset")]
+            transaction_stack_map_check: crate::sync::OnceLock::new(),
             exception_data,
             frame_tables_data,
             func_name_data,
@@ -346,6 +352,32 @@ impl CodeMemory {
     #[cfg(feature = "transaction-address-offset")]
     pub fn transaction_stack_map_data(&self) -> &[u8] {
         &self.mmap[self.transaction_stack_map_data.clone()]
+    }
+
+    /// Validates every transaction stack map in this image: each map parses,
+    /// PCs strictly increase and every PC lies inside `.text`. Both sections
+    /// are immutable after load, so the outcome is computed once and reused by
+    /// every later stack-root inventory instead of rescanning per frame.
+    #[cfg(feature = "transaction-address-offset")]
+    pub fn check_transaction_stack_maps(&self) -> Result<(), &'static str> {
+        *self.transaction_stack_map_check.get_or_init(|| {
+            let maps = wasmtime_environ::TransactionStackMap::iter(
+                self.transaction_stack_map_data(),
+            )
+            .ok_or("invalid transaction stack-map section")?;
+            let text_len = self.text().len();
+            let mut previous = None;
+            for (pc, _) in maps {
+                if previous.is_some_and(|previous| previous >= pc) {
+                    return Err("unordered transaction stack-map PCs");
+                }
+                if pc as usize >= text_len {
+                    return Err("transaction stack-map PC outside code");
+                }
+                previous = Some(pc);
+            }
+            Ok(())
+        })
     }
 
     /// Returns the encoded exception-tables section to pass to

@@ -1,0 +1,110 @@
+{
+  "full_run": false,
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "inputs": {
+    "SegmentRetention.tla": "7955e042d1669f3e245c7744e01a2f3b8f92164b8bf7da26ec63ce268d25f61a",
+    "check.py": "c5f28661a9cc4f6ceb3839f4bcbcf41cc3b1ad1e4130d4488836627c52cfd889",
+    "README.md": "a31b76fc5107bc25c39a2e12fb0e64a26478fc941be159b3c52476b3f161e40a"
+  },
+  "passed": 3,
+  "total": 3,
+  "kinds": {
+    "safe": 2,
+    "negative": 0,
+    "witness": 1
+  },
+  "safe_distinct_states": 18884876,
+  "results": [
+    {
+      "name": "safe_retain",
+      "kind": "safe",
+      "expected": null,
+      "exit": 0,
+      "ok": true,
+      "errors": [],
+      "generated": 28243383,
+      "distinct": 6679653,
+      "queued": 0,
+      "seconds": 175.09,
+      "log_sha256": "6568c2dbee88209f8369a057b845f2ce92c888e64a6bafc78483eff97957e961",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-segment-model-20261114/tools/jdk/bin/java",
+        "-Xmx1024m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-segment-model-20261114/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-deadlock",
+        "-config",
+        "safe_retain.cfg",
+        "-metadir",
+        "states",
+        "SegmentRetention.tla"
+      ]
+    },
+    {
+      "name": "witness_carried_hit_after_reuse",
+      "kind": "witness",
+      "expected": "NoCarriedHitAfterReuse",
+      "exit": 12,
+      "ok": true,
+      "errors": [
+        "Error: Invariant NoCarriedHitAfterReuse is violated.",
+        "Error: The behavior up to this point is:"
+      ],
+      "generated": 785826,
+      "distinct": 208493,
+      "queued": 95282,
+      "seconds": 6.9,
+      "log_sha256": "6921116f0a5bbf6a3c248ae4f7eb7a42d114ec49f03d8f5d264737f535b027b4",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-segment-model-20261114/tools/jdk/bin/java",
+        "-Xmx1024m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-segment-model-20261114/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-deadlock",
+        "-config",
+        "witness_carried_hit_after_reuse.cfg",
+        "-metadir",
+        "states",
+        "SegmentRetention.tla"
+      ]
+    },
+    {
+      "name": "safe_memo_bump_gc_only",
+      "kind": "safe",
+      "expected": null,
+      "exit": 0,
+      "ok": true,
+      "errors": [],
+      "generated": 46551608,
+      "distinct": 12205223,
+      "queued": 0,
+      "seconds": 289.96,
+      "log_sha256": "bed0135f14ff7102c66f0104f47ce1e2781337df9b691a23ea84c0648f12dc0b",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-segment-model-20261114/tools/jdk/bin/java",
+        "-Xmx1024m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-segment-model-20261114/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-deadlock",
+        "-config",
+        "safe_memo_bump_gc_only.cfg",
+        "-metadir",
+        "states",
+        "SegmentRetention.tla"
+      ]
+    }
+  ]
+}

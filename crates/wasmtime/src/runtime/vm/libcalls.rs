@@ -422,6 +422,12 @@ fn transaction_mutator_poll(store: &mut dyn VMStore, _instance: InstanceId) -> R
         let store = store.store_opaque_mut();
         let state = store.transaction_state_mut();
         let handoff: Result<()> = (|| {
+            // An offset segment whose admission revalidates in place keeps its
+            // permit and receiver facts; nothing is released, so nothing derived
+            // outlives admission. Every other case takes the full handoff.
+            if state.retain_mutator_segment_at_poll() {
+                return Ok(());
+            }
             let had_segment = state.suspend_mutator_segment()?;
             // Empty handoff only. Do not collect, relax snapshot exclusions, or
             // introduce maintenance eligibility here. Resume before Wasm runs.
@@ -619,6 +625,16 @@ pub(crate) fn transaction_preserve_tref_result_impl(
 ) -> Result<()> {
     let result = (|| {
         if raw_ref == 0 || ObjectTable::is_raw_i31_ref(u64::from(raw_ref)) {
+            return Ok(());
+        }
+        // A persistent direct word names a persistent object, whose escape
+        // record is inert (finalization neither retains nor traverses it), and
+        // lookup errors are discarded below; skip the leased resolution.
+        #[cfg(feature = "transaction-address-offset")]
+        if matches!(
+            crate::runtime::transaction::direct_address::DirectRef::decode(u64::from(raw_ref)),
+            Ok(crate::runtime::transaction::direct_address::DirectRef::Persistent(_))
+        ) {
             return Ok(());
         }
 
@@ -1162,11 +1178,34 @@ fn preserve_transaction_commit_references(store: &mut dyn VMStore) -> Result<()>
         .transaction_state_mut()
         .suppress_mutator();
     #[cfg(feature = "transaction-address-offset")]
+    if !store
+        .store_opaque()
+        .transaction_state()
+        .has_transaction_local_objects()
     {
+        // The visitor below never rewrites a slot, and with no transaction-
+        // local object its escape marks cannot retain anything (see
+        // `finalize_transaction_local_objects_after_promotion`). Keep the
+        // walk's configuration preconditions so unsupported Stores still fail.
+        let opaque = store.store_opaque_mut();
+        opaque.ensure_transaction_stack_root_capability()?;
+        ensure!(
+            !opaque.gc_roots().transaction_raw_callbacks_are_borrowed(),
+            "transaction relocation deferred: unchecked callback borrows its raw buffer"
+        );
+    } else {
         let roots = store.store_opaque_mut().transaction_stack_roots()?;
         // Escaping volatile objects are roots too, even when not reachable from
         // a persistent global. The identity visitor prepares no changed slots.
         let inventory = roots.prepare_fixups(|state, objects, raw| {
+            // A persistent word already names a persistent object, which
+            // finalization never retains or traverses; resolving it would only
+            // take a source lease and mark an inert escape. Every other word
+            // (volatile, local, extern) keeps the identity lookup.
+            use crate::runtime::transaction::direct_address::DirectRef;
+            if matches!(DirectRef::decode(raw), Ok(DirectRef::Persistent(_))) {
+                return Ok(raw);
+            }
             if let Some(object) = state.known_object_id_for_transaction_ref_handle(objects, raw) {
                 state.preserve_transaction_object(object)?;
             }
@@ -6046,12 +6085,17 @@ fn transaction_tstruct_get_abi_impl(
         )?
     };
     #[cfg(feature = "transaction-address-offset")]
-    if let Some((_, Some(abi))) = &direct {
-        return Ok(*abi);
-    }
+    let direct = match direct {
+        Some(
+            crate::runtime::transaction::DirectReferenceRead::ScalarAbi(abi)
+            | crate::runtime::transaction::DirectReferenceRead::Value(_, Some(abi)),
+        ) => return Ok(abi),
+        Some(crate::runtime::transaction::DirectReferenceRead::Value(value, None)) => Some(value),
+        None => None,
+    };
     let value = {
         #[cfg(feature = "transaction-address-offset")]
-        if let Some((value, _)) = direct {
+        if let Some(value) = direct {
             value
         } else {
             let store = store.store_opaque_mut();
@@ -6061,10 +6105,18 @@ fn transaction_tstruct_get_abi_impl(
         }
         #[cfg(not(feature = "transaction-address-offset"))]
         {
+            use crate::runtime::transaction::TableObjectRead;
             let store = store.store_opaque_mut();
             let (state, object_table) = store.transaction_state_and_object_table_mut();
             let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            state.read_struct_field(object_table, object_id, field)?
+            match state.read_object_scalar_abi_or_value(
+                object_table,
+                object_id,
+                crate::runtime::transaction::ObjectRead::StructField(field),
+            )? {
+                TableObjectRead::ScalarAbi(abi) => return Ok(abi),
+                TableObjectRead::Result(result) => result.into_value()?,
+            }
         }
     };
     let abi = {
@@ -6986,12 +7038,17 @@ fn transaction_tarray_get_abi_impl(
         )?
     };
     #[cfg(feature = "transaction-address-offset")]
-    if let Some((_, Some(abi))) = &direct {
-        return Ok(*abi);
-    }
+    let direct = match direct {
+        Some(
+            crate::runtime::transaction::DirectReferenceRead::ScalarAbi(abi)
+            | crate::runtime::transaction::DirectReferenceRead::Value(_, Some(abi)),
+        ) => return Ok(abi),
+        Some(crate::runtime::transaction::DirectReferenceRead::Value(value, None)) => Some(value),
+        None => None,
+    };
     let value = {
         #[cfg(feature = "transaction-address-offset")]
-        if let Some((value, _)) = direct {
+        if let Some(value) = direct {
             value
         } else {
             let store = store.store_opaque_mut();
@@ -7001,10 +7058,18 @@ fn transaction_tarray_get_abi_impl(
         }
         #[cfg(not(feature = "transaction-address-offset"))]
         {
+            use crate::runtime::transaction::TableObjectRead;
             let store = store.store_opaque_mut();
             let (state, object_table) = store.transaction_state_and_object_table_mut();
             let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            state.read_array_element(object_table, object_id, index)?
+            match state.read_object_scalar_abi_or_value(
+                object_table,
+                object_id,
+                crate::runtime::transaction::ObjectRead::ArrayElement(index),
+            )? {
+                TableObjectRead::ScalarAbi(abi) => return Ok(abi),
+                TableObjectRead::Result(result) => result.into_value()?,
+            }
         }
     };
     let abi = {

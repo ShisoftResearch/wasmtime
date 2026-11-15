@@ -6,6 +6,8 @@ use crate::runtime::vm::block_region::ImmutableMappedRange;
 
 #[derive(Debug)]
 pub(crate) enum DirectBorrowedRead {
+    /// A validated numeric slot in the ABI the builtin returns unchanged.
+    ScalarAbi(crate::runtime::transaction::object_value::ObjectValueAbi),
     Value(DirectObjectReadResult),
     ColdRequired,
 }
@@ -32,10 +34,12 @@ impl DirectUserRecord<'_> {
         let CommitState::Committed(timestamp) = certificate.outcome.state() else {
             return Ok(None);
         };
-        ensure!(
-            certificate.position.ordinal().is_some() && timestamp == metadata.timestamp,
-            "borrowed payload lacks committed current membership"
-        );
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            ensure!(
+                certificate.position.ordinal().is_some() && timestamp == metadata.timestamp,
+                "borrowed payload lacks committed current membership"
+            );
+        }
         let selection = self
             .selection
             .as_ref()
@@ -76,25 +80,29 @@ impl DirectUserRecord<'_> {
             "borrowed payload shape changes pinned extent"
         );
         let descriptor = &self.session.descriptor.0;
-        descriptor
-            .runtime
-            .storage_execution_owner()?
-            .validate(&descriptor.key)?;
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_ADMISSION {
+            descriptor
+                .runtime
+                .storage_execution_owner()?
+                .validate(&descriptor.key)?;
+        }
         let Some(range) = descriptor.source.pin_immutable_range(payload_start, len)? else {
             return Ok(None);
         };
-        let (backing, local) = descriptor
-            .source
-            .storage_coordination_key_for_range(payload_start, len)?
-            .context("borrowed payload source lacks authenticated range identity")?;
-        ensure!(
-            backing == descriptor.key
-                && local == payload_start
-                && range.backing_key() == &backing
-                && range.source_offset() == local
-                && range.len() == len,
-            "borrowed payload pin changed backing or range"
-        );
+        if !crate::runtime::transaction::UNCHECKED_DIRECT_AUTHENTICATION {
+            let (backing, local) = descriptor
+                .source
+                .storage_coordination_key_for_range(payload_start, len)?
+                .context("borrowed payload source lacks authenticated range identity")?;
+            ensure!(
+                backing == descriptor.key
+                    && local == payload_start
+                    && range.backing_key() == &backing
+                    && range.source_offset() == local
+                    && range.len() == len,
+                "borrowed payload pin changed backing or range"
+            );
+        }
         // A live collective User permit prevents retirement/reuse. Certify the
         // WHOLE range after pinning: the small record proof cache may evict a
         // block later without invalidating this immutable whole-range proof.
@@ -181,7 +189,12 @@ impl DirectBorrowedView {
         // reenter State, replace a receiver or leak the mapped bytes.
         let result = unsafe {
             self.range.with_range(relative, VALUE_BYTES, |bytes| {
-                Ok(DirectObjectReadResult::Value(decode_direct_value(bytes)?))
+                Ok(match decode_direct_numeric_abi(bytes)? {
+                    Some(abi) => DirectBorrowedRead::ScalarAbi(abi),
+                    None => DirectBorrowedRead::Value(DirectObjectReadResult::Value(
+                        decode_direct_value(bytes)?,
+                    )),
+                })
             })
         };
         #[cfg(test)]
@@ -203,7 +216,7 @@ impl DirectBorrowedView {
             .counters
             .projected_slots
             .fetch_add(1, Ordering::Relaxed);
-        Ok(DirectBorrowedRead::Value(result))
+        Ok(result)
     }
 }
 
@@ -287,6 +300,17 @@ mod tests {
         Ok((guard, collective, view, key))
     }
 
+    /// Existing value assertions stay representation-neutral: a warm numeric
+    /// slot arrives as its validated ABI and must decode to the same value.
+    fn as_value(read: DirectBorrowedRead) -> Result<DirectBorrowedRead> {
+        Ok(match read {
+            DirectBorrowedRead::ScalarAbi(abi) => DirectBorrowedRead::Value(
+                DirectObjectReadResult::Value(DirectObjectValue::Value(abi.to_object_value()?)),
+            ),
+            other => other,
+        })
+    }
+
     fn scalar(value: i32) -> DirectObjectReadResult {
         DirectObjectReadResult::Value(DirectObjectValue::Value(ObjectValue::I32(value)))
     }
@@ -307,7 +331,7 @@ mod tests {
         // SAFETY: adoption authenticated this fixture's owning segment, live
         // permit and unchanged context. The guard and collective remain live
         // for this non-reentrant read; the fixture has no staged/CC conflicts.
-        unsafe { view.read_admitted(request) }
+        as_value(unsafe { view.read_admitted(request) }?)
     }
 
     #[test]
@@ -321,15 +345,27 @@ mod tests {
             Arc::strong_count(&view.selected.frame.binding.descriptor.0),
             Arc::strong_count(&view.selected.frame.certificate.as_ref().unwrap().outcome),
         );
+        // SAFETY: adopted above under this live guard; no mutation or reentry.
+        // The numeric slot is returned in exactly the ABI a value round trip
+        // would rebuild, never as a reference or i31 shortcut.
+        match unsafe { view.read_admitted(ObjectRead::StructField(0)) }? {
+            DirectBorrowedRead::ScalarAbi(abi) => assert_eq!(
+                abi,
+                crate::runtime::transaction::object_value::ObjectValueAbi::from_object_value(
+                    &ObjectValue::I32(2)
+                )?
+            ),
+            other => panic!("warm numeric slot left its ABI path: {other:?}"),
+        }
         let before = fixture.reader.counters();
         let mechanisms_before = mechanisms::snapshot();
         for _ in 0..64 {
             // SAFETY: adopted once above. Hold the actual guard and owning
             // segment throughout all reads, with no mutation, context change,
             // staged writes, CC conflicts or reentry between projections.
-            match unsafe { view.read_admitted(ObjectRead::StructField(0)) }? {
+            match as_value(unsafe { view.read_admitted(ObjectRead::StructField(0)) }?)? {
                 DirectBorrowedRead::Value(value) => assert_eq!(value, scalar(2)),
-                DirectBorrowedRead::ColdRequired => panic!("proved scalar unexpectedly went cold"),
+                other => panic!("proved scalar left the warm value path: {other:?}"),
             }
         }
         let after = fixture.reader.counters();
@@ -483,7 +519,7 @@ mod tests {
             // SAFETY: the actual adopted guard and segment remain live for
             // this immutable fixture; no context, staged/CC state or admission
             // changes and no State reentry occurs during the loop.
-            match unsafe { view.read_admitted(ObjectRead::ArrayElement(index)) }? {
+            match as_value(unsafe { view.read_admitted(ObjectRead::ArrayElement(index)) }?)? {
                 DirectBorrowedRead::Value(value) => assert_eq!(value, scalar(1)),
                 _ => panic!("certified array element {index} unexpectedly went cold"),
             }
@@ -712,7 +748,7 @@ mod tests {
         // SAFETY: adoption preceded independent mapping growth. The actual
         // guard, segment and selection context are retained, with no payload
         // mutation, staged/CC conflict or State reentry; the pin owns its map.
-        match unsafe { view.read_admitted(ObjectRead::StructField(0)) }? {
+        match as_value(unsafe { view.read_admitted(ObjectRead::StructField(0)) }?)? {
             DirectBorrowedRead::Value(value) => assert_eq!(value, scalar(1)),
             _ => panic!("adopted scalar went cold after independent mapping growth"),
         }
@@ -743,6 +779,7 @@ mod tests {
                 key: descriptor.key.clone(),
                 incarnation: descriptor.incarnation,
                 runtime: descriptor.runtime.clone(),
+                frame_memo: Default::default(),
                 counters: ReadCounters::default(),
             }));
             let collective = reader

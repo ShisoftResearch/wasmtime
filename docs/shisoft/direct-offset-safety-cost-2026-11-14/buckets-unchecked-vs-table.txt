@@ -1,0 +1,12 @@
+bucket                                   offset    table     diff   instructions/transaction (self, sampled)
+frame memo / receiver cache                1944        0     1944
+allocator                                  3994     2425     1569
+other (commit, roots, workspace, ...)     12496    11138     1359
+concurrency control                        8983     8013      971
+admission/segment                          1958     1207      751
+chain navigation                            732        0      732
+frame authentication                        705        0      705
+read dispatch                               410      684     -274
+borrowed view / payload                     779     1161     -382
+handle <-> identity                         942     1961    -1019
+sum of listed (>=0.05%)                   32942    26588     6355   measured 33874 vs 27125

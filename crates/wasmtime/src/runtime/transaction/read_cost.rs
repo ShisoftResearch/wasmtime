@@ -52,6 +52,10 @@ counters!(
     ReceiverInsert,
     ReceiverEviction,
     FrameResolve,
+    FrameMemoHit,
+    FrameMemoMiss,
+    FrameMemoReset,
+    FrameMemoGeometry,
     GeometryRefresh,
     BlockProof,
     RangeBlockCheck,
@@ -88,6 +92,7 @@ counters!(
     IdentityCacheHit,
     IdentityCacheMiss,
     ScratchValue,
+    RootReferenceCacheHit,
 );
 
 struct Counts {

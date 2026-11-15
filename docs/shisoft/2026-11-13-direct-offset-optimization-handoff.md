@@ -1,11 +1,203 @@
 # Direct offset optimization handoff
 
-Status: this thread has handed off direct-offset optimization. The measurement
-campaign is complete; the next barrier redesign was not implemented at the
-measured checkpoint. Another agent is investigating the optimization problem.
-Keep the research branch and its worktree intact, and coordinate with that agent
-before starting overlapping changes or benchmarks. This handoff and the measured
-checkpoint are now merged into the primary transaction branch.
+Status (2026-11-14): **concluded.** Read-path optimization of direct offsets
+is closed; see [Conclusion](#conclusion-2026-11-14) for the safety-cost
+measurement and what is left. The section
+[2026-11-14 update](#2026-11-14-update) below supersedes the performance
+numbers and the "next steps" in the rest of this document, which is kept as
+the 2026-11-13 record. The format-level barrier redesign is still not
+implemented. The research branch `research/offset-poll-retain-2026-11-13`
+(through `a2758f2d25`) is merged into `transaction`.
+
+## Conclusion (2026-11-14)
+
+Question: is the remaining cold-transaction gap to the object table the price
+of safety? Measured with two diagnostic, **unsafe** build switches that skip
+the checks existing only because a word names storage:
+
+- `transaction-diag-unchecked-direct-admission`: segment admission proof,
+  guard/source binding checks, storage-owner validation. Shared user permits,
+  CC and language permissions remain.
+- `transaction-diag-unchecked-direct-authentication`: block proofs, chunk
+  framing, header consistency, chain-position, timestamp and identity checks.
+  Record extent bounds and all decoding remain.
+
+Both are compiled out of normal builds (`UNCHECKED_DIRECT_*` constants in
+`transaction/mod.rs`); the bench crate exposes them as `unchecked-admission`
+and `unchecked-auth`. Never enable them outside measurement.
+
+Optane host, same tree and toolchain, interleaved, medians of 5:
+
+| Cold one-read transaction | Single ns | Instructions | MVCC ns |
+|---|---:|---:|---:|
+| Offsets | 6186 | 35,475 | 5274 |
+| Admission checks skipped | 5912 | 34,625 | |
+| Authentication skipped | 6122 | 34,861 | |
+| Both skipped | 5795 | 33,874 | 4911 |
+| Object table | 4179 | 27,125 | 3605 |
+
+The checks explain **19%** of the single-version gap (391 of 2007 ns; 1.6k of
+8.35k instructions) and 22% under MVCC. During an interleaved GC cycle
+(`retained_collector_baseline`) a read transaction moves 7.58 → 7.18 µs
+against 4.4 µs for the table (12% of that gap); writes and GC steps are
+unchanged. Warm cases move only within code-layout noise.
+
+Remaining extra instructions with both switches on (sampled self time):
+receiver-cache/frame-memo bookkeeping +1.9k, allocator +1.6k, commit/roots/
+workspace +1.4k, CC version re-check +1.0k, segment setup +0.75k, chain
+navigation +0.7k, header parsing +0.7k; the table spends 1.4k more on
+handle↔identity and payload work.
+
+A last round tried three safety-neutral reductions: one `gc_state` lock for
+permit plus collective generation, a fast admission check for collective
+scopes, and a single selected-facts materialization. Together they saved 85
+instructions (0.2%) with no measurable time change, so they were reverted.
+The remaining cost is spread thinly over per-transaction structure; there is
+no further local win of note.
+
+Takeaways:
+
+- Safety checks are cheap (~0.4 µs per cold transaction). The 64-bit word is
+  not a latency cost (warm reads favor offsets 0.66–0.94×); its cost is
+  footprint, unmeasured here.
+- Short transactions are inherently somewhat slower with offsets (a protected
+  segment per transaction, physical chain selection), but most of today's
+  1.45× is per-transaction structure that only the segment-owned reader /
+  fixed-prefix record redesign can remove. That redesign is not scheduled.
+- Validation of the final tree (switches off): full debug `wasmtime` lib
+  suites for offset single-version and MVCC match the `fin` failure lists,
+  except the two known timing-sensitive GC tests swapping places under load;
+  both passed 3/3 in isolation in both builds.
+- Evidence: [direct-offset-safety-cost-2026-11-14](direct-offset-safety-cost-2026-11-14/)
+  (benchmarks, GC fixture, profiles, scripts, `apply_unchecked.py`). Server
+  tree `~/.cache/wasmtime-unchecked-direct-20261114/`.
+
+## 2026-11-14 update
+
+Branch `research/offset-poll-retain-2026-11-13` (worktree
+`.worktrees/offset-read-cost-2026-11-13`), on top of `659b76fab4`:
+
+| Commit | Change |
+|---|---|
+| `04a7acaabd` | Keep the admitted segment across cooperative polls; numeric ABI shortcut on **both** policies; reuse live-segment frames for MVCC root words and raw→identity |
+| `6e1d864a0e` | TLA+ gate for the implemented retention and root reuse (`tests/transaction_gc_tla/offset_segment_retention`) |
+| `13434b84db` | Receiver caches 8→32 (both policies); commit skips leased resolution of persistent words; stack-map validation once per code image; segment-routed first root reference; type check without registered `GlobalType`; MVCC prune visits each chain once per call |
+| (commit after `13434b84db`) | Cross-segment frame memo; skip the no-op commit stack walk without transaction-local objects; own-write reads routed from the receiver cache; model gate extended to 19 cases |
+
+### Cross-segment frame memo
+
+Cold transactions re-parsed the same records in every new segment (two
+`resolve`s, six block proofs and two certificate lookups per transaction in
+the fixture). `DirectUserAddressSpace` now owns a 64-entry memo of the facts
+`resolve` derives (framing, block proofs, immutable version metadata, live
+chain certificate), tagged with a runtime **collective generation**:
+
+- `TransactionRegionRuntime::collective_generation` is bumped under `gc_state`
+  by `close_user_admission_fast` (every GC begin, durable latch change,
+  retained phase change, quarantine/recovery), by
+  `begin_direct_reference_relocation`, and by the two zero-permit stream
+  allocator restores. It saturates; `u64::MAX` is never reusable.
+- `begin_collective` reads it with the admission proof
+  (`collective_source_admission_generation`). A segment adopts a memo entry
+  only for the same generation. Leased scopes never use the memo. Forward cells
+  are never memoized; every navigation re-reads them.
+- Argument: two admissions that see the same generation are separated by no
+  GC admission, so no retirement, reuse, relocation, recovery install or
+  certificate-position change can have happened, even with zero permits held
+  in between. Inside one segment the same facts were already reused.
+- The segment's starting geometry is carried the same way (geometry only grows
+  and `geometry_for` refreshes on demand).
+
+The model ([README](../../tests/transaction_gc_tla/offset_segment_retention/README.md),
+`evidence/run-004`) passes 19/19: 4 exhaustive safe cases (27.9M distinct
+states), 8 negative controls (no bump, generation ignored, plus the original
+five) and 7 witnesses, including a carried memo hit after storage reuse. It
+also shows bumping on GC begin alone would suffice.
+
+### Commit stack walk
+
+`preserve_transaction_commit_references` walked every stack frame and host
+root and built a fixup plan whose visitor never rewrites a slot; its only
+effect is marking escaped volatile/local objects. Without transaction-local
+objects, finalization cannot retain anything from those marks, so the walk
+is skipped. Its configuration preconditions (interpreter, guest debug, async
+fibers, untyped continuation payloads, borrowed raw callback buffers) are
+still checked (`ensure_transaction_stack_root_capability`).
+
+### Own-write reads
+
+A read of an object the transaction staged built a collective scope (a
+`gc_state` lock, an `Arc` session, a frame clone) only to learn it was staged.
+The receiver cache already holds the frame's authenticated identity under
+the same live segment, so the staged check now happens there.
+
+### Results
+
+Optane host (CPU14/NUMA0, FileBacked fsdax), ns per iteration, medians of
+3 runs (5 for scalar_precast). `2026-11-13` is the frozen baseline from the report above;
+`13434b84db` and `final` were built from this branch with the same
+toolchain and measured interleaved. Table builds contain the same
+representation controls (numeric ABI shortcut, cache size).
+
+| Case | Offset single 11-13 → final | Table single final | Offset MVCC 11-13 → final | Table MVCC final |
+|---|---:|---:|---:|---:|
+| scalar_precast | 138 → **68.4** | 95.4 | 129 → **71.2** | 83.3 |
+| scalar_cast | → **677** | 946 | → **483** | 529 |
+| alias | 5161 → **1856** | 2850 | 4256 → **1234** | 1498 |
+| round_robin | 4218 → **1369** | 1986 | 3523 → **934** | 1103 |
+| array_scalar | → **753** | 1062 | → **530** | 591 |
+| host_alias | → **871** | 1575 | → **557** | 676 |
+| own_write | 979 → **757** | 711 | 863 → **643** | 631 |
+| volatile | → **415** | 497 | → **519** | 576 |
+| cold_transactions | 12851 → **6041** | 4210 | 12944 → **5216** | 3601 |
+| array_large | → **69.2** | 103.3 | → **69.3** | 93.7 |
+| recover (ns/read) | 130 → **69** | 94 | 128 → **70** | 90 |
+
+Changes from `13434b84db` to final: cold_transactions 8577 → 6041 (single)
+and 6865 → 5216 (MVCC); own_write 970 → 757 and 848 → 643. Other cases
+are within ±3% except offset-MVCC volatile, which executes 1% more
+instructions (+57/iteration, 507 → 519 ns). Table-MVCC moves of 2–4% have
+identical instruction counts (code layout). Loop-only instructions per cold
+transaction (offset single): 47.1k → 35.5k; table 27.1k.
+
+An attempt to pass the staged identity through the read libcall saved 14
+instructions on own_write but added about 30 to the warm MVCC loop; it was
+reverted.
+
+### Validation
+
+- Full `wasmtime` lib suites for the four builds (offset/table ×
+  single/MVCC) on the final source: no new failures against the unmodified
+  baseline lists. Two timing-sensitive GC tests
+  (`automatic_gc_pressure_large_postcollection_refresh_prevents_repeated_collection`,
+  `public_same_store_gc_completes_resident_sweep_after_forget_and_defer`)
+  failed intermittently under full-suite load and passed 3/3 in isolation
+  on both final and unmodified source.
+- New unit tests: memo reuse only within a generation (GC, durable latch),
+  leased scopes bypass it, memoized anchors still navigate live forward
+  cells, and the generation advances on every closure kind.
+- One existing test's expected resolution count was changed (1 instead of 2)
+  because the memo now serves the predecessor frame; its budget assertions
+  are unchanged.
+
+### What remains
+
+- Cold transactions are still about 1.45× the table. The remainder is spread
+  over segment creation (~0.9k instructions), memo lookups and exports,
+  borrowed-view setup and pin, and the duplicated CC version check
+  before and after selection. Closing it needs the segment-owned
+  reader of the barrier redesign (fixed prefix, mapped decision record), not
+  more caching.
+- own_write is within 2–7% of the table.
+- The format-level redesign, its RW alias and the JIT fast path remain
+  unimplemented.
+
+### Server state
+
+Work tree `~/.cache/wasmtime-offset-opt-20261113/` (`src-next` = final
+source; binaries `bin/c7` = `13434b84db`, `bin/fin` = final; results in
+`results/final-fin.txt`, test logs `results/test-fin-*.log`). Model toolkit:
+`~/.cache/wasmtime-segment-model-20261114/`.
 
 ## Where the work lives
 
@@ -16,10 +208,11 @@ Its pre-existing Kotlin/toolchain and transactional-memory growth changes were
 restored as uncommitted work; do not reset them or include them in another
 commit. They are additional changes beyond the frozen measurement source.
 
-The research branch is retained for the other agent's ongoing optimization.
-Do not delete it, remove its worktree or move its branch pointer as cleanup.
-Later research commits are not included by this checkpoint merge; merge them
-separately when ready.
+That checkpoint merge was followed on 2026-11-14 by merging
+`research/offset-poll-retain-2026-11-13` (through `a2758f2d25`: the cross-segment
+frame memo, the unsafe diagnostic switches, the GC policy comparison and the
+conclusion above). The optimization work is concluded; the research branches
+and worktrees are kept only as history.
 
 Current research checkout:
 `/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/offset-read-cost-2026-11-13`
@@ -277,4 +470,4 @@ and stashed work. All 23 tracked local changes and 256 formerly untracked files
 were verified after restoration; the handoff itself became tracked on merge.
 
 No upstream PR, issue comment or review was opened. Continue new project work
-on transaction; leave the research branch/worktree available to its agent.
+on transaction.

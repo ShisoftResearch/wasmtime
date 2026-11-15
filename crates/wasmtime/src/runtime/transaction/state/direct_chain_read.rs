@@ -20,6 +20,26 @@ enum ManagedDirectRead {
     Unavailable,
     Staged(ObjectId),
     Value(ObjectReadResult, Option<ObjectValueAbi>),
+    /// Warm numeric slot already in the builtin's return ABI.
+    Abi(ObjectValueAbi),
+}
+
+/// A persistent direct read. `ScalarAbi` carries a validated numeric slot whose
+/// durable and live ABI coincide; it never holds a reference or i31.
+#[derive(Debug)]
+pub(crate) enum DirectReferenceRead {
+    ScalarAbi(ObjectValueAbi),
+    Value(ObjectValue, Option<ObjectValueAbi>),
+}
+
+impl DirectReferenceRead {
+    #[cfg(test)]
+    pub(crate) fn into_value_and_abi(self) -> Result<(ObjectValue, Option<ObjectValueAbi>)> {
+        Ok(match self {
+            Self::ScalarAbi(abi) => (abi.to_object_value()?, Some(abi)),
+            Self::Value(value, abi) => (value, abi),
+        })
+    }
 }
 use crate::runtime::transaction::persist::direct_address::{
     DirectObjectReadResult, DirectObjectValue,
@@ -33,7 +53,7 @@ impl TransactionState {
         objects: &mut ObjectTable,
         raw: u64,
         request: ObjectRead,
-    ) -> Result<Option<(ObjectValue, Option<ObjectValueAbi>)>> {
+    ) -> Result<Option<DirectReferenceRead>> {
         crate::runtime::transaction::read_cost_event!(DirectRequest);
         let DirectRef::Persistent(reference) = DirectRef::decode(raw)? else {
             crate::runtime::transaction::read_cost_event!(DirectNonPersistent);
@@ -44,8 +64,11 @@ impl TransactionState {
             ObjectRead::StructField(_) | ObjectRead::ArrayElement(_)
         ) {
             match self.try_managed_direct_read(objects, raw, reference, request)? {
+                ManagedDirectRead::Abi(abi) => {
+                    return Ok(Some(DirectReferenceRead::ScalarAbi(abi)));
+                }
                 ManagedDirectRead::Value(value, abi) => {
-                    return Ok(Some((value.into_value()?, abi)));
+                    return Ok(Some(DirectReferenceRead::Value(value.into_value()?, abi)));
                 }
                 ManagedDirectRead::Staged(_) => return Ok(None),
                 ManagedDirectRead::Unavailable => {}
@@ -76,7 +99,7 @@ impl TransactionState {
         self.validate_active_read(granule, version)?;
         let context = self.active_visibility_read_context()?;
         let (value, abi) = read_selected_direct_request(&scope, pinned, &context, object, request)?;
-        Ok(Some((value.into_value()?, abi)))
+        Ok(Some(DirectReferenceRead::Value(value.into_value()?, abi)))
     }
 
     /// Copies the snapshot-visible source into the transaction's write
@@ -147,6 +170,7 @@ impl TransactionState {
         };
         match self.try_managed_direct_read(objects, raw, reference, ObjectRead::ArrayLen)? {
             ManagedDirectRead::Value(value, _) => return Ok(Some(value.into_len()?)),
+            ManagedDirectRead::Abi(_) => bail!("direct array length produced a scalar slot"),
             ManagedDirectRead::Staged(object) => {
                 return Ok(Some(self.read_array_len(objects, object)?));
             }
@@ -367,6 +391,17 @@ impl TransactionState {
                 return Ok(None);
             };
             let Some(view) = receiver.borrowed.as_ref() else {
+                // An own-write receiver never installs a borrowed view. Its
+                // frame identity was authenticated under this same live
+                // segment (the cache is cleared at every handoff), which is
+                // all the cold path would establish before routing a staged
+                // object to the transaction's own payload. Staged priority
+                // precedes admission on the view path below as well.
+                let object = receiver.frame.identity();
+                if staged.contains_key(&object) {
+                    crate::runtime::transaction::read_cost_event!(StagedRead);
+                    return Ok(Some(ManagedDirectRead::Staged(object)));
+                }
                 crate::runtime::transaction::read_cost_event!(BorrowedNoView);
                 return Ok(None);
             };
@@ -414,6 +449,9 @@ impl TransactionState {
                 }
             }
             let value = match decoded? {
+                DirectBorrowedRead::ScalarAbi(abi) => {
+                    return Ok(Some(ManagedDirectRead::Abi(abi)));
+                }
                 DirectBorrowedRead::Value(value) => value,
                 DirectBorrowedRead::ColdRequired => return Ok(None),
             };
@@ -480,7 +518,10 @@ impl TransactionState {
                 }
             }
         })();
-        if matches!(&result, Ok(Some(ManagedDirectRead::Value(..)))) {
+        if matches!(
+            &result,
+            Ok(Some(ManagedDirectRead::Value(..) | ManagedDirectRead::Abi(_)))
+        ) {
             crate::runtime::transaction::read_cost_event!(BorrowedHit);
         }
         if result.is_ok() {

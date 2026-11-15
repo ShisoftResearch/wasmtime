@@ -384,8 +384,15 @@ impl Global {
         &self,
         store: &StoreOpaque,
     ) -> Option<wasmtime_environ::TransactionRefBits> {
-        let reference = self._ty(store).content().as_ref()?.clone();
-        if !reference.is_transactional_ref() || reference.heap_type().top() != HeapTopType::Any {
+        // Classify from the module's type directly; building the registered
+        // GlobalType would root and release engine type registrations on
+        // every commit-time host-root inventory.
+        let wasmtime_environ::WasmValType::Ref(reference) = self.wasmtime_ty(store).wasm_ty else {
+            return None;
+        };
+        if !reference.is_transactional_ref()
+            || reference.heap_type.top() != wasmtime_environ::WasmHeapTopType::Any
+        {
             return None;
         }
         #[cfg(feature = "transaction-address-offset")]

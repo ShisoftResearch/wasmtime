@@ -1,0 +1,249 @@
+     5.78%  [.] <region_runtime::TransactionRegionRuntime>::lock_authority                                                                                                
+     4.82%  [.] <granule::GranuleId as core::cmp::Ord>::cmp                                                                                                               
+     4.19%  [.] <region_runtime::TransactionRegionRuntime>::versioned_granule_version                                                                                     
+     2.14%  [.] malloc                                                                                                                                                    
+     1.93%  [.] <state::TransactionState>::set_mutator_enabled                                                                                                            
+     1.90%  [.] <object_table::ObjectTable>::object_id_for_transaction_ref_handle                                                                                         
+     1.90%  [.] <object_heap::ObjectHeap>::record_matches_mapped_source                                                                                                   
+     1.64%  [.] malloc                                                                                                                                                    
+     1.62%  [.] <vm::memory::tmemory::block_region::FileBackedMapping>::len                                                                                               
+     1.62%  [.] <state::TransactionState>::finalize_transaction_local_objects_after_promotion                                                                             
+     1.56%  [.] cfree                                                                                                                                                     
+     1.51%  [.] <state::TransactionState>::install_workspace                                                                                                              
+     1.43%  [.] <alloc::collections::btree::map::IntoIter<wasmtime_environ::types::VMSharedTypeIndex, type_layout::TypeLayoutId>>::dying_next                             
+     1.35%  [.] <object_table::ObjectTable>::refresh_persistent_object_from_shared_directory                                                                              
+     1.22%  [.] <state::TransactionState>::read_table_object_request                                                                                                      
+     1.17%  [.] <alloc::collections::btree::map::IntoIter<(persist::gc_control::ControlScope, u32, u32), alloc::collections::btree::set_val::SetValZST>>::dying_next      
+     1.15%  [.] <concurrency::optimistic_certification::OptimisticCertificationPermit as core::ops::drop::Drop>::drop                                                     
+     1.09%  [.] <region_runtime::TransactionRegionRuntime>::validate_granule_read                                                                                         
+     1.07%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, granule::GranuleId, concur
+     1.07%  [.] <concurrency::lock_based::LockBased as concurrency::TransactionConcurrencyControl>::validate_read                                                         
+     1.02%  [.] <region_runtime::TransactionRegionRuntime>::persistent_object_directory_entry                                                                             
+     0.99%  [.] <type_registry::RegisteredType>::root                                                                                                                     
+     0.99%  [.] <state::TransactionState>::staged_records                                                                                                                 
+     0.96%  [.] <concurrency::optimistic_certification::OptimisticCertificationAuthority>::acquire                                                                        
+     0.89%  [.] vm::libcalls::transaction_commit_impl                                                                                                                     
+     0.89%  [.] cfree                                                                                                                                                     
+     0.86%  [.] vm::libcalls::transaction_commit_single_version_certified                                                                                                 
+     0.83%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, ids::TransactionId, alloc:
+     0.81%  [.] <gc::enabled::rooting::RootSet>::register_transaction_raw_roots                                                                                           
+     0.78%  [.] <state::TransactionState>::suppress_mutator                                                                                                               
+     0.78%  [.] <state::TransactionState>::begin_with_region_runtime                                                                                                      
+     0.76%  [.] <concurrency::lock_based::LockBased as concurrency::TransactionConcurrencyControl>::acquire_granule_read                                                  
+     0.73%  [.] vm::libcalls::transaction_tglobal_get                                                                                                                     
+     0.70%  [.] <state::TransactionState>::invalidate_mutator                                                                                                             
+     0.70%  [.] <alloc::collections::btree::map::entry::VacantEntry<u32, gc::enabled::rooting::TransactionRawRootBuffer>>::insert_entry                                   
+     0.70%  [.] <concurrency::lock_based::LockBased>::release_transaction                                                                                                 
+     0.65%  [.] <alloc::vec::Vec<(granule::GranuleId, concurrency::optimistic_certification::CertificationMode)> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<
+     0.65%  [.] <alloc::vec::Vec<u32> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<u32, core::iter::adapters::copied::Copied<alloc::collections::btree::map::K
+     0.63%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, u32, gc::enabled::rooting:
+     0.63%  [.] <alloc::collections::btree::map::entry::Entry<(ids::TransactionId, granule::GranuleId), u64>>::or_insert                                                  
+     0.63%  [.] <vm::memory::tmemory::block_region::FileBackedMapping as vm::memory::tmemory::block_region::MappedRegionSource>::pin_immutable_range                      
+     0.60%  [.] <state::TransactionState>::promote_persistent_references_before_commit_with_adapter::<vm::libcalls::StoreBackedOrdinaryGcPromotionAdapter>                
+     0.60%  [.] core::ptr::drop_glue::<state::TransactionLocalObjectTable>                                                                                                
+     0.60%  [.] <region_runtime::TransactionRegionRuntime>::acquire_granule_read                                                                                          
+     0.60%  [.] <alloc::collections::btree::map::BTreeMap<granule::GranuleId, alloc::collections::btree::set_val::SetValZST>>::insert                                     
+     0.57%  [.] <func::typed::TypedFunc<(i32, i64, i32, core::option::Option<values::TransactionAnyRef>), i64>>::call_raw::<()>                                           
+     0.57%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, (ids::TransactionId, granu
+     0.57%  [.] <vm::libcalls::single_version_commit::CommitUndo>::capture                                                                                                
+     0.57%  [.] <gc::enabled::rooting::RootSet>::unregister_transaction_raw_roots                                                                                         
+     0.55%  [.] <region_runtime::TransactionRegionRuntime>::lock_object_directory                                                                                         
+     0.55%  [.] object_heap::table_borrowed::borrow_current_record                                                                                                        
+     0.52%  [.] <object_table::ObjectTable>::payload                                                                                                                      
+     0.49%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, granule::GranuleId, concur
+     0.49%  [.] <alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Immut, granule::GranuleId, ids::TransactionId, alloc::collections::btre
+     0.49%  [.] <alloc::vec::Vec<store::data::InstanceId> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<store::data::InstanceId, core::iter::adapters::filter_m
+     0.49%  [.] <alloc::vec::Vec<granule::GranuleId> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<granule::GranuleId, core::iter::adapters::copied::Copied<all
+     0.49%  [.] <store::StoreInner<()> as vm::VMStore>::store_opaque                                                                                                      
+     0.49%  [.] <ids::CURRENT_TRANSACTION::{K#0}::{closure#1} as core::ops::function::FnOnce<(core::option::Option<&mut core::option::Option<core::cell::Cell<core::option
+     0.47%  [.] <vm::memory::tmemory::block_region::execution_owner::StorageExecutionOwner>::validate                                                                     
+     0.44%  [.] <core::option::Option<&object_table::ObjectTableSlot> as wasmtime_internal_core::error::context::Context<&object_table::ObjectTableSlot, !>>::with_context
+     0.44%  [.] <region_runtime::TransactionRegionRuntime>::lock_gc_state                                                                                                 
+     0.44%  [.] <state::TransactionState>::acquire_object_read                                                                                                            
+     0.44%  [.] <type_registry::RegisteredType as core::ops::drop::Drop>::drop                                                                                            
+     0.42%  [.] __rustc::__rdl_alloc                                                                                                                                      
+     0.42%  [.] <concurrency::lock_based::LockBased>::resolve_writer_conflict_typed                                                                                       
+     0.39%  [.] <alloc::collections::btree::map::BTreeMap<granule::GranuleId, ids::TransactionId>>::get::<granule::GranuleId>                                             
+     0.39%  [.] <object_heap::ObjectHeap>::payload                                                                                                                        
+     0.39%  [.] <region_runtime::TransactionRegionRuntime>::begin_terminal_commit                                                                                         
+     0.39%  [.] <region_runtime::TransactionRegionRuntime>::begin_user_transaction_region                                                                                 
+     0.39%  [.] <region_runtime::TransactionRegionRuntime>::deferred_linear_undo_cleanup_streams                                                                          
+     0.39%  [.] <alloc::collections::btree::map::IntoIter<wasmparser::validator::types::CoreTypeId, wasmparser::collections::index_map::detail::SlotIndex>>::dying_next   
+     0.36%  [.] <func::Func>::call_unchecked_raw::<()>                                                                                                                    
+     0.36%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, u32, gc::enabled::rooting:
+     0.36%  [.] <alloc::collections::btree::map::entry::OccupiedEntry<u32, gc::enabled::rooting::TransactionRawRootBuffer>>::remove_kv                                    
+     0.36%  [.] <state::TransactionState>::read_object_scalar_abi_or_value                                                                                                
+     0.36%  [.] <alloc::collections::btree::map::IntoIter<(persist::gc_copy::origin_index::GcCopyScope, u64), &persist::gc_copy::certificate::GcCopyCertificate>>::dying_n
+     0.36%  [.] <region_runtime::UserTransactionRegionPermit as core::ops::drop::Drop>::drop                                                                              
+     0.34%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, granule::GranuleId, concur
+     0.34%  [.] core::ptr::drop_glue::<vm::libcalls::single_version_commit::CommitUndo>                                                                                   
+     0.34%  [.] <object_table::ObjectTable>::granule_id                                                                                                                   
+     0.34%  [.] <alloc::collections::btree::map::entry::Entry<granule::GranuleId, concurrency::optimistic_certification::LatchState>>::or_default                         
+     0.34%  [.] <func::TransactionRawRoots>::set_types                                                                                                                    
+     0.34%  [.] <alloc::raw_vec::RawVecInner>::finish_grow                                                                                                                
+     0.34%  [.] <state::TransactionState>::acquire_active_optimistic_certification                                                                                        
+     0.34%  [.] vm::libcalls::read_global_snapshot                                                                                                                        
+     0.31%  [.] <region_runtime::TransactionRegionRuntime>::bump_versioned_granules::<alloc::vec::Vec<granule::GranuleId>>                                                
+     0.31%  [.] <region_runtime::TransactionRegionRuntime>::acquire_optimistic_certification                                                                              
+     0.31%  [.] <state::TransactionState>::validate_active_read                                                                                                           
+     0.31%  [.] <state::TransactionState>::can_commit_without_publication                                                                                                 
+     0.31%  [.] <alloc::collections::btree::map::BTreeMap<ids::TransactionId, alloc::collections::btree::set_val::SetValZST>>::insert                                     
+     0.31%  [.] object_heap::decode_object_numeric_abi                                                                                                                    
+     0.29%  [.] <core::iter::adapters::copied::Copied<alloc::collections::btree::map::Keys<ids::ObjectId, state::StagedObjectRecord>> as core::iter::traits::iterator::Ite
+     0.29%  [.] <alloc::collections::btree::set::BTreeSet<ids::TransactionId> as core::iter::traits::collect::FromIterator<ids::TransactionId>>::from_iter::<core::iter::a
+     0.29%  [.] <state::TransactionState>::bump_mutator_workspace                                                                                                         
+     0.29%  [.] <region_runtime::TransactionRegionRuntime>::release_transaction                                                                                           
+     0.29%  [.] <state::TransactionState>::staged_global_owned                                                                                                            
+     0.29%  [.] <alloc::collections::btree::map::IntoIter<granule::GranuleId, concurrency::optimistic_certification::CertificationMode>>::dying_next                      
+     0.29%  [.] <alloc::collections::btree::map::BTreeMap<u32, alloc::collections::btree::set::BTreeSet<persist::LinearUndoChunkId>> as core::ops::drop::Drop>::drop      
+     0.26%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, granule::GranuleId, concur
+     0.26%  [.] core::ptr::drop_glue::<type_registry::RegisteredType>                                                                                                     
+     0.26%  [.] <state::table_mutator::TableMutatorState>::clear                                                                                                          
+     0.26%  [.] <region_runtime::TransactionRegionRuntime>::lock_deferred_linear_undo_cleanup                                                                             
+     0.26%  [.] <region_runtime::TransactionRegionRuntime>::ensure_durable_gc_mutation_allowed                                                                            
+     0.26%  [.] <state::TransactionState>::acquire_granule_read                                                                                                           
+     0.26%  [.] <alloc::collections::btree::map::IntoIter<ids::ObjectId, region_runtime::PersistentObjectReservation>>::dying_next                                        
+     0.26%  [.] object_heap::clone_payload                                                                                                                                
+     0.23%  [.] <region_runtime::TransactionRegionRuntime>::end_terminal_commit                                                                                           
+     0.23%  [.] <alloc::collections::btree::map::IntoIter<type_layout::TypeLayoutId, alloc::collections::btree::set_val::SetValZST>>::dying_next                          
+     0.23%  [.] <alloc::collections::btree::map::IntoIter<usize, core::option::Option<object_table::ObjectTableSlot>>>::dying_next                                        
+     0.23%  [.] <alloc::collections::btree::map::IntoIter<u32, alloc::vec::Vec<vm::memory::tmemory::block_region::control_reservation::ControlSuccessorRequest>>>::dying_n
+     0.23%  [.] vm::libcalls::transaction_tstruct_get                                                                                                                     
+     0.21%  [.] <alloc::collections::btree::map::BTreeMap<granule::GranuleId, alloc::collections::btree::set_val::SetValZST>>::get::<granule::GranuleId>                  
+     0.21%  [.] vm::libcalls::transaction_tref_cast_read                                                                                                                  
+     0.21%  [.] vm::libcalls::flush_pending_tmemory_store                                                                                                                 
+     0.21%  [.] <alloc::vec::Vec<ids::TransactionId> as alloc::vec::spec_from_iter::SpecFromIter<ids::TransactionId, core::iter::adapters::chain::Chain<core::iter::adapte
+     0.21%  [.] <alloc::vec::Vec<ids::ObjectId> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<ids::ObjectId, core::iter::adapters::copied::Copied<alloc::collec
+     0.21%  [.] <alloc::vec::Vec<ids::ObjectId> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<ids::ObjectId, core::iter::adapters::copied::Copied<alloc::collec
+     0.21%  [.] <alloc::vec::Vec<state::TableElementSnapshot> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<state::TableElementSnapshot, core::iter::adapters::
+     0.21%  [.] <alloc::vec::Vec<(granule::TableElementKey, state::TableElementSnapshot)> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<(granule::TableElementK
+     0.18%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, granule::GranuleId, alloc:
+     0.18%  [.] core::ptr::drop_glue::<region_runtime::atomic_read_witness::AuthorityGuard>                                                                               
+     0.18%  [.] <core::iter::adapters::map::Map<alloc::collections::btree::map::Iter<ids::ObjectId, state::StagedObjectRecord>, <state::TransactionState>::promote_persist
+     0.18%  [.] __rustc::__rust_alloc                                                                                                                                     
+     0.18%  [.] <region_runtime::TransactionRegionRuntime>::capture_object_read_witness                                                                                   
+     0.18%  [.] <state::table_mutator::TableMutatorState>::insert                                                                                                         
+     0.18%  [.] <region_runtime::TransactionRegionRuntime>::commit_transaction_result                                                                                     
+     0.18%  [.] <state::TransactionState>::ensure_active                                                                                                                  
+     0.18%  [.] <state::TransactionState>::active_read_granules                                                                                                           
+     0.18%  [.] <alloc::collections::btree::map::IntoIter<state::PersistentRootKey, core::option::Option<ids::ObjectId>>>::dying_next                                     
+     0.18%  [.] vm::libcalls::transaction_enter_tfunc                                                                                                                     
+     0.18%  [.] 0x00000000000ab429                                                                                                                                        
+     0.16%  [.] <alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, (ids::TransactionId, granule::GranuleId), u64, alloc::collections:
+     0.16%  [.] <alloc::collections::btree::map::BTreeMap<_, _, _> as core::clone::Clone>::clone::clone_subtree::<granule::GranuleId, alloc::collections::btree::set_val::
+     0.16%  [.] __rustc::__rdl_dealloc                                                                                                                                    
+     0.16%  [.] __rustc::__rust_realloc                                                                                                                                   
+     0.16%  [.] <types::RefType>::from_wasm_type                                                                                                                          
+     0.16%  [.] <state::TransactionState>::register_global_persistence                                                                                                    
+     0.16%  [.] vm::libcalls::transaction_global                                                                                                                          
+     0.16%  [.] <alloc::vec::Vec<u32> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<u32, core::iter::adapters::filter_map::FilterMap<alloc::collections::btree:
+     0.16%  [.] <alloc::collections::btree::map::Iter<granule::GranuleId, state::GlobalSnapshot> as core::iter::traits::iterator::Iterator>::next                         
+     0.16%  [.] 0x00000000000ab236                                                                                                                                        
+     0.16%  [.] 0x0000000000198c44                                                                                                                                        
+     0.13%  [.] wasmtime_offset_read_cost::measured_loop::<wasmtime_offset_read_cost::run::{closure#1}>                                                                   
+     0.13%  [.] <alloc::collections::btree::map::BTreeMap<ids::TransactionId, alloc::collections::btree::set_val::SetValZST>>::remove::<ids::TransactionId>               
+     0.13%  [.] vm::traphandlers::catch_unwind_and_record_trap::<core::result::Result<u32, wasmtime_internal_core::error::error::Error>, <vm::instance::Instance>::enter_h
+     0.13%  [.] <alloc::collections::btree::set::BTreeSet<ids::ObjectId> as core::iter::traits::collect::FromIterator<ids::ObjectId>>::from_iter::<core::iter::adapters::f
+     0.13%  [.] __rustc::__rust_no_alloc_shim_is_unstable_v2                                                                                                              
+     0.13%  [.] <alloc::collections::btree::map::entry::VacantEntry<granule::GranuleId, concurrency::optimistic_certification::CertificationMode>>::insert_entry          
+     0.13%  [.] <std::sync::poison::mutex::Mutex<alloc::collections::btree::map::BTreeMap<(vm::memory::tmemory::block_region::StorageCoordinationKey, vm::memory::tmemory:
+     0.13%  [.] <state::TransactionState>::global_granule_id                                                                                                              
+     0.13%  [.] <state::TransactionState>::preserve_transaction_object                                                                                                    
+     0.13%  [.] <state::TransactionState>::staged_volatile_object_predecessors                                                                                            
+     0.13%  [.] <state::TransactionState>::drain_conflict_aborted_allocated_objects                                                                                       
+     0.13%  [.] <alloc::collections::btree::map::IntoIter<(persist::gc_copy::origin_index::GcCopyScope, u64, u32), &persist::gc_copy::certificate::GcCopyCertificate>>::dy
+     0.13%  [.] object_heap::project_object_record                                                                                                                        
+     0.13%  [.] vm::libcalls::global_snapshot_bytes                                                                                                                       
+     0.13%  [.] <alloc::vec::Vec<ids::ObjectId> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<ids::ObjectId, core::iter::adapters::copied::Copied<alloc::collec
+     0.13%  [.] 0x00000000000ab234                                                                                                                                        
+     0.13%  [.] 0x00000000000ab2bc                                                                                                                                        
+     0.13%  [.] 0x00000000000ab2bf                                                                                                                                        
+     0.13%  [.] 0x00000000000ab361                                                                                                                                        
+     0.13%  [.] 0x00000000000ab367                                                                                                                                        
+     0.13%  [.] 0x0000000000198c40                                                                                                                                        
+     0.13%  [.] 0x0000000000198c80                                                                                                                                        
+     0.10%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, ids::TransactionId, alloc:
+     0.10%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, (ids::TransactionId, granu
+     0.10%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, (ids::TransactionId, granu
+     0.10%  [.] <core::iter::adapters::map::Map<alloc::collections::btree::map::Iter<granule::TableElementKey, state::TableElementSnapshot>, <state::TransactionState>::st
+     0.10%  [.] <core::iter::adapters::copied::Copied<alloc::collections::btree::map::Keys<u32, alloc::collections::btree::set::BTreeSet<persist::LinearUndoChunkId>>> as 
+     0.10%  [.] __rustc::__rdl_realloc                                                                                                                                    
+     0.10%  [.] __rustc::__rust_dealloc                                                                                                                                   
+     0.10%  [.] <vm::libcalls::single_version_commit::CommitUndo>::finish_on_error                                                                                        
+     0.10%  [.] <store::StoreOpaque>::transaction_gc_before_call                                                                                                          
+     0.10%  [.] <object_heap::ObjectHeap>::read                                                                                                                           
+     0.10%  [.] <state::TransactionState>::clear_active                                                                                                                   
+     0.10%  [.] <state::TransactionState>::active_write_granules                                                                                                          
+     0.10%  [.] <state::TransactionState>::current_object_version_for_granule                                                                                             
+     0.10%  [.] <state::TransactionState>::known_object_id_for_transaction_ref_handle                                                                                     
+     0.10%  [.] <state::TransactionState>::acquire_tref_read_for_transaction_ref_handle                                                                                   
+     0.10%  [.] <types::FuncType>::param                                                                                                                                  
+     0.10%  [.] vm::libcalls::ensure_global_snapshot_type                                                                                                                 
+     0.10%  [.] vm::libcalls::live_transaction_global_snapshot_for_read                                                                                                   
+     0.10%  [.] vm::traphandlers::tls::raw::tls_set                                                                                                                       
+     0.10%  [.] <alloc::vec::Vec<state::GlobalSnapshot> as alloc::vec::spec_from_iter::SpecFromIter<state::GlobalSnapshot, core::iter::adapters::map::Map<core::iter::adap
+     0.10%  [.] <alloc::collections::btree::map::Iter<ids::ObjectId, ids::ObjectId> as core::iter::traits::iterator::Iterator>::next                                      
+     0.10%  [.] realloc                                                                                                                                                   
+     0.08%  [.] <core::option::Option<region_runtime::UserTransactionRegionPermit>>::get_or_insert_with::<<core::option::Option<region_runtime::UserTransactionRegionPermi
+     0.08%  [.] <alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, u32, gc::enabled::rooting:
+     0.08%  [.] <alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, granule::GranuleId, ids::TransactionId, alloc::collections::btree:
+     0.08%  [.] combine_operation_and_cleanup_results::<object_value::ObjectValueAbi>                                                                                     
+     0.08%  [.] vm::traphandlers::catch_traps::<(), <func::Func>::call_unchecked_raw<()>::{closure#0}>                                                                    
+     0.08%  [.] vm::traphandlers::catch_unwind_and_record_trap::<core::result::Result<*mut u8, wasmtime_internal_core::error::error::Error>, <vm::instance::Instance>::ent
+     0.08%  [.] vm::traphandlers::catch_unwind_and_record_trap::<core::result::Result<*mut u8, wasmtime_internal_core::error::error::Error>, <vm::instance::Instance>::ent
+     0.08%  [.] vm::traphandlers::catch_unwind_and_record_trap::<core::result::Result<(), wasmtime_internal_core::error::error::Error>, <vm::instance::Instance>::enter_ho
+     0.08%  [.] vm::traphandlers::catch_unwind_and_record_trap::<core::result::Result<(), wasmtime_internal_core::error::error::Error>, <vm::instance::Instance>::enter_ho
+     0.08%  [.] <alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>                                                                  
+     0.08%  [.] <core::option::Option<(vm::memory::tmemory::block_region::StorageCoordinationKey, usize)> as wasmtime_internal_core::error::context::Context<(vm::memory::
+     0.08%  [.] <core::iter::adapters::map::Map<alloc::collections::btree::set::Iter<ids::ObjectId>, <state::TransactionState>::compact_persistent_object_chunks_uncoordin
+     0.08%  [.] <object_table::ObjectTable>::borrow_current_table_record                                                                                                  
+     0.08%  [.] <alloc::collections::btree::map::entry::OccupiedEntry<granule::GranuleId, concurrency::optimistic_certification::LatchState>>::remove_kv                  
+     0.08%  [.] <object_heap::table_borrowed::TableBorrowedRecord>::read                                                                                                  
+     0.08%  [.] <region_runtime::TransactionRegionRuntime>::ensure_collective_source_admission                                                                            
+     0.08%  [.] <state::TransactionState>::active_visibility_read_context                                                                                                 
+     0.08%  [.] <state::TransactionState>::retry_post_commit_linear_undo_retirement                                                                                       
+     0.08%  [.] <state::TransactionState>::begin_terminal_commit_with_object_cleanup                                                                                      
+     0.08%  [.] <alloc::collections::btree::map::BTreeMap<u32, gc::enabled::rooting::OwnedRooted<gc::enabled::externref::ExternRef>>>::clear                              
+     0.08%  [.] <alloc::collections::btree::map::IntoIter<(persist::gc_control::ControlScope, u32), alloc::collections::btree::set::BTreeSet<u32>>>::dying_next           
+     0.08%  [.] vm::libcalls::transaction_preserve_tref_result_impl                                                                                                       
+     0.08%  [.] vm::libcalls::raw::transaction_tglobal_get                                                                                                                
+     0.08%  [.] vm::libcalls::raw::transaction_tref_cast_read                                                                                                             
+     0.08%  [.] vm::memory::tmemory::block_region::execution_owner::owners                                                                                                
+     0.08%  [.] <vm::memory::tmemory::block_region::FileBackedMapping as vm::memory::tmemory::block_region::MappedRegionSource>::storage_coordination_key_for_range       
+     0.08%  [.] 0x00000000000ab281                                                                                                                                        
+     0.08%  [.] 0x00000000000ab419                                                                                                                                        
+     0.08%  [.] 0x0000772b1160d08b                                                                                                                                        
+     0.05%  [.] <core::result::Result<&(), &wasmtime_internal_core::error::error::Error>>::is_err_and::<vm::libcalls::transaction_error_is_conflict>                      
+     0.05%  [.] <alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Immut, vm::memory::tmemory::block_region::StorageCoordinationKey, alloc
+     0.05%  [.] core::ptr::drop_glue::<core::cell::Cell<core::option::Option<vm::traphandlers::UnwindReason>>>                                                            
+     0.05%  [.] core::ptr::drop_glue::<alloc::vec::Vec<state::StagedRecord>>                                                                                              
+     0.05%  [.] core::ptr::drop_glue::<type_registry::RegisteredType>                                                                                                     
+     0.05%  [.] combine_operation_and_cleanup_results::<()>                                                                                                               
+     0.05%  [.] vm::libcalls::abort_active_transaction_on_error::<()>                                                                                                     
+     0.05%  [.] <std::sync::nonpoison::condvar::Condvar>::notify_all                                                                                                      
+     0.05%  [.] <func::TransactionRawRoots>::new                                                                                                                          
+     0.05%  [.] <region_runtime::TransactionRegionRuntime>::lock_persistent_metadata                                                                                      
+     0.05%  [.] <state::TransactionState>::begin_terminal_commit                                                                                                          
+     0.05%  [.] <state::TransactionState>::try_begin_terminal_commit                                                                                                      
+     0.05%  [.] <alloc::collections::btree::map::BTreeMap<ids::ObjectId, alloc::collections::btree::set_val::SetValZST>>::insert                                          
+     0.05%  [.] vm::libcalls::current_granule_version                                                                                                                     
+     0.05%  [.] vm::libcalls::begin_transaction_constructor_boundary                                                                                                      
+     0.05%  [.] vm::libcalls::raw::transaction_enter_tfunc                                                                                                                
+     0.05%  [.] <vm::gc::enabled::copying::CopyingHeap as vm::gc::gc_runtime::GcHeap>::enter_no_gc_scope                                                                  
+     0.05%  [.] <core::iter::adapters::cloned::Cloned<alloc::collections::btree::map::Values<ids::ObjectId, (ids::ObjectId, object_value::ObjectPayload)>> as core::iter::
+     0.05%  [.] <alloc::collections::btree::map::Iter<granule::GranuleId, alloc::collections::btree::set_val::SetValZST> as core::iter::traits::iterator::Iterator>::next 
+     0.05%  [.] 0x00000000000ab230                                                                                                                                        
+     0.05%  [.] 0x00000000000ab23b                                                                                                                                        
+     0.05%  [.] 0x00000000000ab244                                                                                                                                        
+     0.05%  [.] 0x00000000000ab251                                                                                                                                        
+     0.05%  [.] 0x00000000000ab29b                                                                                                                                        
+     0.05%  [.] 0x0000000000198c8a                                                                                                                                        
+     0.05%  [.] 0x0000000000198cc0                                                                                                                                        
+     0.05%  [.] 0x0000772b1160af0d                                                                                                                                        
+     0.05%  [.] 0x0000772b1160af1d                                                                                                                                        
+     0.05%  [.] 0x0000772b1160af67                                                                                                                                        
+     0.05%  [.] 0x0000772b1160d0c1                                                                                                                                        
+     0.05%  [.] 0x0000772b1160e16d                                                                                                                                        
+     0.05%  [.] 0x0000772b1160e19c                                                                                                                                        
+     0.05%  [.] 0x0000772b1160e45e                                                                                                                                        
+ns/iter 4741.88705

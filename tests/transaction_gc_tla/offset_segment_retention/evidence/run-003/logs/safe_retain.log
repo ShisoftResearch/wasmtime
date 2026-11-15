@@ -1,0 +1,27 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 106 and seed -3503244904129120893 with 1 worker on 112 cores with 981MB heap and 64MB offheap memory [pid: 1908117] (Linux 6.8.0-149-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-segment-model-20261114/suite/evidence/run-003/work/safe_retain/SegmentRetention.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module SegmentRetention
+Starting... (2026-11-14 13:48:17)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-14 13:48:17.
+Progress(12) at 2026-11-14 13:48:20: 381,454 states generated (381,454 s/min), 103,112 distinct states found (103,112 ds/min), 50,832 states left on queue.
+Progress(19) at 2026-11-14 13:49:20: 10,103,271 states generated (9,721,817 s/min), 2,437,939 distinct states found (2,334,827 ds/min), 634,849 states left on queue.
+Progress(22) at 2026-11-14 13:50:20: 19,864,716 states generated (9,761,445 s/min), 4,641,749 distinct states found (2,203,810 ds/min), 581,678 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 7.8E-6
+  based on the actual fingerprints:  val = 3.7E-7
+28243383 states generated, 6679653 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 32.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 10 and the 95th percentile is 4).
+Finished in 02min 54s at (2026-11-14 13:51:12)

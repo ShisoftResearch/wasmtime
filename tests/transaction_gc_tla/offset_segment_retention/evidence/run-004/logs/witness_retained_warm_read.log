@@ -1,0 +1,221 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 101 and seed -329370606231994768 with 1 worker on 112 cores with 981MB heap and 64MB offheap memory [pid: 1915192] (Linux 6.8.0-149-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/.cache/wasmtime-segment-model-20261114/suite/evidence/run-004/work/witness_retained_warm_read/SegmentRetention.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module SegmentRetention
+Starting... (2026-11-14 13:53:16)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-14 13:53:16.
+Error: Invariant NoRetainedWarmRead is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ cgen |-> 0,
+  gen |-> <<1, 1, 1>>,
+  gcActive |-> FALSE,
+  pending |-> FALSE,
+  retains |-> FALSE,
+  seg |-> FALSE,
+  steps |-> 0,
+  state |-> <<"current", "current", "fresh">>,
+  owner |-> <<1, 2, 0>>,
+  cur |-> <<1, 2>>,
+  intents |-> {},
+  cache |->
+      << [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  pc |-> 0,
+  segGen |-> 0,
+  mgen |-> 0,
+  memo |->
+      << [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  carried |-> {},
+  publishes |-> 0,
+  memorySafe |-> TRUE,
+  identitySafe |-> TRUE,
+  rootSafe |-> TRUE,
+  admittedAccess |-> TRUE,
+  pollParity |-> TRUE,
+  retainedPoll |-> FALSE,
+  warmAfterRetain |-> FALSE,
+  reused |-> FALSE,
+  readAfterReuse |-> FALSE,
+  rootHitMoved |-> FALSE,
+  closedFallback |-> FALSE,
+  rootFallback |-> FALSE,
+  carriedHit |-> FALSE,
+  carriedHitAfterReuse |-> FALSE ]
+
+State 2: <Begin line 72, col 10 to line 74, col 58 of module SegmentRetention>
+s = [ cgen |-> 0,
+  gen |-> <<1, 1, 1>>,
+  gcActive |-> FALSE,
+  pending |-> FALSE,
+  retains |-> FALSE,
+  seg |-> TRUE,
+  steps |-> 1,
+  state |-> <<"current", "current", "fresh">>,
+  owner |-> <<1, 2, 0>>,
+  cur |-> <<1, 2>>,
+  intents |-> {},
+  cache |->
+      << [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  pc |-> 0,
+  segGen |-> 0,
+  mgen |-> 0,
+  memo |->
+      << [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  carried |-> {},
+  publishes |-> 0,
+  memorySafe |-> TRUE,
+  identitySafe |-> TRUE,
+  rootSafe |-> TRUE,
+  admittedAccess |-> TRUE,
+  pollParity |-> TRUE,
+  retainedPoll |-> FALSE,
+  warmAfterRetain |-> FALSE,
+  reused |-> FALSE,
+  readAfterReuse |-> FALSE,
+  rootHitMoved |-> FALSE,
+  closedFallback |-> FALSE,
+  rootFallback |-> FALSE,
+  carriedHit |-> FALSE,
+  carriedHitAfterReuse |-> FALSE ]
+
+State 3: <PollKeep line 141, col 13 to line 144, col 33 of module SegmentRetention>
+s = [ cgen |-> 0,
+  gen |-> <<1, 1, 1>>,
+  gcActive |-> FALSE,
+  pending |-> FALSE,
+  retains |-> FALSE,
+  seg |-> TRUE,
+  steps |-> 2,
+  state |-> <<"current", "current", "fresh">>,
+  owner |-> <<1, 2, 0>>,
+  cur |-> <<1, 2>>,
+  intents |-> {},
+  cache |->
+      << [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  pc |-> 0,
+  segGen |-> 0,
+  mgen |-> 0,
+  memo |->
+      << [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  carried |-> {},
+  publishes |-> 0,
+  memorySafe |-> TRUE,
+  identitySafe |-> TRUE,
+  rootSafe |-> TRUE,
+  admittedAccess |-> TRUE,
+  pollParity |-> TRUE,
+  retainedPoll |-> TRUE,
+  warmAfterRetain |-> FALSE,
+  reused |-> FALSE,
+  readAfterReuse |-> FALSE,
+  rootHitMoved |-> FALSE,
+  closedFallback |-> FALSE,
+  rootFallback |-> FALSE,
+  carriedHit |-> FALSE,
+  carriedHitAfterReuse |-> FALSE ]
+
+State 4: <Resolve line 76, col 16 to line 78, col 23 of module SegmentRetention>
+s = [ cgen |-> 0,
+  gen |-> <<1, 1, 1>>,
+  gcActive |-> FALSE,
+  pending |-> FALSE,
+  retains |-> FALSE,
+  seg |-> TRUE,
+  steps |-> 3,
+  state |-> <<"current", "current", "fresh">>,
+  owner |-> <<1, 2, 0>>,
+  cur |-> <<1, 2>>,
+  intents |-> {},
+  cache |->
+      << [gen |-> 1, obj |-> 1],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  pc |-> 0,
+  segGen |-> 0,
+  mgen |-> 0,
+  memo |->
+      << [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  carried |-> {},
+  publishes |-> 0,
+  memorySafe |-> TRUE,
+  identitySafe |-> TRUE,
+  rootSafe |-> TRUE,
+  admittedAccess |-> TRUE,
+  pollParity |-> TRUE,
+  retainedPoll |-> TRUE,
+  warmAfterRetain |-> FALSE,
+  reused |-> FALSE,
+  readAfterReuse |-> FALSE,
+  rootHitMoved |-> FALSE,
+  closedFallback |-> FALSE,
+  rootFallback |-> FALSE,
+  carriedHit |-> FALSE,
+  carriedHitAfterReuse |-> FALSE ]
+
+State 5: <CheckRead line 95, col 18 to line 99, col 48 of module SegmentRetention>
+s = [ cgen |-> 0,
+  gen |-> <<1, 1, 1>>,
+  gcActive |-> FALSE,
+  pending |-> FALSE,
+  retains |-> FALSE,
+  seg |-> TRUE,
+  steps |-> 4,
+  state |-> <<"current", "current", "fresh">>,
+  owner |-> <<1, 2, 0>>,
+  cur |-> <<1, 2>>,
+  intents |-> {},
+  cache |->
+      << [gen |-> 1, obj |-> 1],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  pc |-> 1,
+  segGen |-> 0,
+  mgen |-> 0,
+  memo |->
+      << [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0],
+         [gen |-> 0, obj |-> 0] >>,
+  carried |-> {},
+  publishes |-> 0,
+  memorySafe |-> TRUE,
+  identitySafe |-> TRUE,
+  rootSafe |-> TRUE,
+  admittedAccess |-> TRUE,
+  pollParity |-> TRUE,
+  retainedPoll |-> TRUE,
+  warmAfterRetain |-> TRUE,
+  reused |-> FALSE,
+  readAfterReuse |-> FALSE,
+  rootHitMoved |-> FALSE,
+  closedFallback |-> FALSE,
+  rootFallback |-> FALSE,
+  carriedHit |-> FALSE,
+  carriedHitAfterReuse |-> FALSE ]
+
+180 states generated, 109 distinct states found, 78 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 4 (minimum is 1, the maximum 9 and the 95th percentile is 9).
+Finished in 00s at (2026-11-14 13:53:16)

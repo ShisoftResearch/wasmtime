@@ -27,6 +27,18 @@ macro_rules! read_cost_event {
 }
 pub(crate) use read_cost_event;
 
+/// Diagnostic-only and UNSAFE: skip the direct-offset checks that exist because
+/// a reference word names storage (segment admission, guard/source binding and
+/// owner validation). Shared user permits, CC and language permissions remain.
+/// Only for measuring what these checks cost; never enable in a real build.
+pub(crate) const UNCHECKED_DIRECT_ADMISSION: bool =
+    cfg!(feature = "transaction-diag-unchecked-direct-admission");
+/// Diagnostic-only and UNSAFE: skip direct-offset frame authentication (block
+/// proofs, chunk framing, header consistency, chain-position and identity
+/// checks). Record bounds checks and all decoding remain.
+pub(crate) const UNCHECKED_DIRECT_AUTHENTICATION: bool =
+    cfg!(feature = "transaction-diag-unchecked-direct-authentication");
+
 #[cfg(all(test, target_os = "linux"))]
 mod allocation_measurement;
 #[cfg(test)]
@@ -78,7 +90,6 @@ mod durable_gc_sparse_measurement_tests;
 mod object_heap;
 mod object_table;
 mod object_value;
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) use object_value::ObjectRead;
 pub(crate) mod persist;
 pub(crate) use persist::{
@@ -231,6 +242,10 @@ use type_layout::TypeLayoutId;
 #[cfg(test)]
 use type_layout::{PersistentTypeKind, PersistentTypeLayout, TraceSlotKind, TypeLayoutRegistry};
 
+#[cfg(not(feature = "transaction-address-offset"))]
+pub(crate) use object_heap::TableObjectRead;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) use state::DirectReferenceRead;
 pub(crate) use state::PersistentRootKey;
 #[cfg(feature = "transaction-gc-offset-moving")]
 pub(crate) use state::{DirectMovingAdmission, moving_test_crash};

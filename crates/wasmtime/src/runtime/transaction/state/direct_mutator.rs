@@ -7,7 +7,7 @@ use crate::runtime::transaction::persist::direct_address::user_read::{
 };
 use crate::runtime::transaction::region_runtime::UserTransactionRegionPermit;
 
-const RECEIVER_CAPACITY: usize = 8;
+const RECEIVER_CAPACITY: usize = 32;
 
 #[derive(Debug)]
 pub(crate) struct DirectMutatorState {
@@ -18,6 +18,8 @@ pub(crate) struct DirectMutatorState {
     cache: DirectReceiverCache,
     #[cfg(test)]
     handoffs: u64,
+    #[cfg(test)]
+    retained_polls: u64,
 }
 
 impl Default for DirectMutatorState {
@@ -30,6 +32,8 @@ impl Default for DirectMutatorState {
             cache: DirectReceiverCache::default(),
             #[cfg(test)]
             handoffs: 0,
+            #[cfg(test)]
+            retained_polls: 0,
         }
     }
 }
@@ -206,9 +210,11 @@ mod tests {
             let mechanisms_before = mechanisms::snapshot();
             let (value, abi) = state
                 .read_direct_reference_value(&mut objects, raw, ObjectRead::StructField(0))?
-                .context("adopted fixture must produce an actual warm read")?;
+                .context("adopted fixture must produce an actual warm read")?
+                .into_value_and_abi()?;
             assert_eq!(value, ObjectValue::I32(1));
-            assert!(abi.is_none());
+            // A warm numeric slot is returned in its validated builtin ABI.
+            assert_eq!(abi, Some(crate::runtime::transaction::object_value::ObjectValueAbi::from_object_value(&value)?));
             let after = reader.counters();
             assert_eq!(mechanisms::snapshot(), mechanisms_before);
             assert_eq!(after.resolved, before.resolved);
@@ -243,6 +249,139 @@ mod tests {
         })
     }
 
+    #[test]
+    fn root_reference_and_identity_lookups_reuse_only_live_authenticated_frames() -> Result<()> {
+        use crate::runtime::transaction::direct_address::PersistentDirectRef;
+        use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
+        with_certified_scalar(false, |state, reader, runtime, raw, granule| {
+            let GranuleId::Object { object_id: object } = granule else {
+                unreachable!()
+            };
+            let reference = match crate::runtime::transaction::direct_address::DirectRef::decode(raw)? {
+                crate::runtime::transaction::direct_address::DirectRef::Persistent(r) => r,
+                _ => unreachable!(),
+            };
+            let offset = reference.file_offset();
+            let weak = Arc::downgrade(
+                &state
+                    .direct_mutator
+                    .get_mut()
+                    .unwrap()
+                    .cache
+                    .segment
+                    .as_ref()
+                    .unwrap()
+                    .guard,
+            );
+            let references = weak.strong_count();
+            let before = reader.counters();
+            let mechanisms_before = mechanisms::snapshot();
+            for _ in 0..8 {
+                assert_eq!(state.cached_direct_reference_for_record(object, offset), Some(raw));
+                assert_eq!(state.cached_direct_identity_shared(raw), Some(object));
+            }
+            // A hit constructs no scope, lease, resolution or Arc reference.
+            assert_eq!(reader.counters(), before);
+            assert_eq!(mechanisms::snapshot(), mechanisms_before);
+            assert_eq!(weak.strong_count(), references);
+
+            // Another object at this offset, another offset, or an unknown
+            // word all fall back rather than guess.
+            let other = ObjectId {
+                object_index: object.object_index + 1,
+            };
+            assert_eq!(state.cached_direct_reference_for_record(other, offset), None);
+            assert_eq!(state.cached_direct_reference_for_record(object, offset + 4), None);
+            let unknown = PersistentDirectRef::new(offset + 4, reference.generation())?;
+            assert_eq!(state.cached_direct_identity_shared(unknown.as_raw()), None);
+            assert_eq!(state.cached_direct_identity_shared(0), None);
+
+            // Inactive or terminal contexts take the ordinary path.
+            let active = state.active.take();
+            assert_eq!(state.cached_direct_reference_for_record(object, offset), None);
+            assert_eq!(state.cached_direct_identity_shared(raw), None);
+            state.active = active;
+            state.terminal_commit_active = true;
+            assert_eq!(state.cached_direct_reference_for_record(object, offset), None);
+            state.terminal_commit_active = false;
+            assert!(weak.upgrade().is_some());
+
+            // Closed admission drops the segment before falling back, so no
+            // fact outlives the permit that authenticated it.
+            runtime.set_durable_gc_pending(true)?;
+            assert_eq!(state.cached_direct_reference_for_record(object, offset), None);
+            assert!(weak.upgrade().is_none());
+            assert!(state.direct_mutator.get_mut().unwrap().cache.receivers.is_empty());
+            assert_eq!(state.cached_direct_identity_shared(raw), None);
+            runtime.set_durable_gc_pending(false)?;
+            let gc = runtime.begin_persistent_gc()?;
+            drop(gc);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn poll_retains_admitted_segment_and_hands_off_once_admission_closes() -> Result<()> {
+        use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
+        with_certified_scalar(false, |state, reader, runtime, raw, _granule| {
+            let weak = Arc::downgrade(
+                &state
+                    .direct_mutator
+                    .get_mut()
+                    .unwrap()
+                    .cache
+                    .segment
+                    .as_ref()
+                    .unwrap()
+                    .guard,
+            );
+            let references = weak.strong_count();
+            let before = reader.counters();
+            let mechanisms_before = mechanisms::snapshot();
+            assert!(state.retain_direct_mutator_segment_at_poll());
+            assert_eq!(state.direct_mutator_retained_polls_for_test(), 1);
+            // The same permit and receiver survive, so the next read is warm:
+            // no scope, resolution, selection or pin is repeated.
+            let mut objects = ObjectTable::default();
+            let (value, _) = state
+                .read_direct_reference_value(&mut objects, raw, ObjectRead::StructField(0))?
+                .context("retained segment must still serve its warm receiver")?
+                .into_value_and_abi()?;
+            assert_eq!(value, ObjectValue::I32(1));
+            assert_eq!(mechanisms::snapshot(), mechanisms_before);
+            assert_eq!(reader.counters().resolved, before.resolved);
+            assert_eq!(weak.strong_count(), references);
+            // Retention never weakens exclusion: the live permit still blocks GC.
+            assert!(runtime.begin_persistent_gc().is_err());
+
+            // An inactive or terminal context cannot keep a segment at a poll.
+            let active = state.active.take();
+            assert!(!state.retain_direct_mutator_segment_at_poll());
+            state.active = active;
+            state.terminal_commit_active = true;
+            assert!(!state.retain_direct_mutator_segment_at_poll());
+            state.terminal_commit_active = false;
+
+            // Closed admission refuses retention without clearing anything
+            // itself; the caller's ordinary handoff then releases the permit
+            // and its resume reports the closed admission as before.
+            runtime.set_durable_gc_pending(true)?;
+            assert!(!state.retain_direct_mutator_segment_at_poll());
+            assert_eq!(state.direct_mutator_retained_polls_for_test(), 1);
+            assert!(weak.upgrade().is_some());
+            assert!(state.suspend_direct_mutator_segment()?);
+            assert!(weak.upgrade().is_none());
+            assert!(state.direct_mutator.get_mut().unwrap().cache.receivers.is_empty());
+            assert!(state.resume_direct_mutator_segment().is_err());
+            runtime.set_durable_gc_pending(false)?;
+            // Nothing is left to retain after a real handoff released it.
+            assert!(!state.retain_direct_mutator_segment_at_poll());
+            let gc = runtime.begin_persistent_gc()?;
+            drop(gc);
+            Ok(())
+        })
+    }
+
     #[cfg(not(feature = "transaction-mvcc"))]
     #[test]
     fn borrowed_post_only_unrelated_epoch_recertifies_without_cold_scopes() -> Result<()> {
@@ -263,9 +402,10 @@ mod tests {
             let mut objects = ObjectTable::default();
             let (value, abi) = state
                 .read_direct_reference_value(&mut objects, raw, ObjectRead::StructField(0))?
-                .context("post-only recertification must accept the selected body")?;
+                .context("post-only recertification must accept the selected body")?
+                .into_value_and_abi()?;
             assert_eq!(value, ObjectValue::I32(1));
-            assert!(abi.is_none());
+            assert_eq!(abi, Some(crate::runtime::transaction::object_value::ObjectValueAbi::from_object_value(&value)?));
             let renewed = state.direct_mutator.get_mut().unwrap().cache.receivers[0]
                 .read_witness
                 .context("canonical recertification must save its witness")?;
@@ -280,7 +420,8 @@ mod tests {
             // authority acquisition, scope, or selected-body reconstruction.
             let (value, _) = state
                 .read_direct_reference_value(&mut objects, raw, ObjectRead::StructField(0))?
-                .context("renewed witness must remain usable")?;
+                .context("renewed witness must remain usable")?
+                .into_value_and_abi()?;
             assert_eq!(value, ObjectValue::I32(1));
             assert_eq!(
                 state.direct_mutator.get_mut().unwrap().cache.receivers[0].read_witness,
@@ -879,6 +1020,11 @@ impl TransactionState {
     }
 
     #[cfg(test)]
+    pub(crate) fn direct_mutator_retained_polls_for_test(&self) -> u64 {
+        self.direct_mutator.lock().unwrap().retained_polls
+    }
+
+    #[cfg(test)]
     pub(crate) fn direct_mutator_segment_active_for_test(&self) -> bool {
         self.direct_mutator.lock().unwrap().cache.segment.is_some()
     }
@@ -907,6 +1053,41 @@ impl TransactionState {
         }
         state.clear();
         Ok(had_segment)
+    }
+
+    /// Poll boundary that keeps the admitted segment and its receiver facts.
+    ///
+    /// Admission is revalidated in place while the actual permit stays held,
+    /// so no derived fact ever outlives it. User admission is never waited on
+    /// (GC entry fails rather than queues), so this equals an empty handoff
+    /// that nothing interleaved. Any closed, poisoned or contended admission,
+    /// retirement intent, owner change or context change returns false and the
+    /// caller performs the ordinary suspend/resume, including its errors.
+    pub(crate) fn retain_direct_mutator_segment_at_poll(&self) -> bool {
+        #[cfg_attr(not(test), allow(unused_mut))]
+        let mut state = self.direct_mutator_cache();
+        if !state.enabled
+            || state.suppressed
+            || self.active.is_none()
+            || self.terminal_commit_active
+        {
+            return false;
+        }
+        let Some(grant) = &state.cache.segment else {
+            return false;
+        };
+        let retained = matches!(
+            grant
+                .space
+                .revalidate_collective(&grant.guard, &grant.collective, grant.nonce),
+            Ok(true)
+        );
+        #[cfg(test)]
+        if retained {
+            state.handoffs += 1;
+            state.retained_polls += 1;
+        }
+        retained
     }
 
     pub(crate) fn resume_direct_mutator_segment(&self) -> Result<()> {
@@ -1079,6 +1260,73 @@ impl TransactionState {
             receiver.read_witness = witness;
         }
         Ok(())
+    }
+
+    /// Lookup shared by the two root/reference conversions below. A receiver
+    /// is used only while the segment that authenticated it is live and its
+    /// admission still validates; any other state returns `None` (after
+    /// dropping a segment whose admission no longer holds) so the caller takes
+    /// its ordinary resolving path, including that path's errors.
+    fn with_live_receiver<T>(
+        &self,
+        find: impl Fn(&Receiver) -> bool,
+        project: impl FnOnce(&Receiver, &DirectMutatorGrant) -> Option<T>,
+    ) -> Option<T> {
+        let mut state = self.direct_mutator_cache();
+        if !state.enabled
+            || state.suppressed
+            || self.active.is_none()
+            || self.terminal_commit_active
+        {
+            return None;
+        }
+        let grant = state.cache.segment.as_ref()?;
+        let receiver = state.cache.receivers.iter().find(|r| find(r))?;
+        let admitted = match self.shared_region_runtime.as_ref() {
+            Some(runtime) => runtime.validate_user_admission_fast(&grant.guard).is_ok(),
+            None => false,
+        };
+        if !admitted {
+            state.clear();
+            return None;
+        }
+        project(receiver, grant)
+    }
+
+    /// Physical word for the current record at `record_offset`, if this live
+    /// segment already authenticated a frame there. This is the word the
+    /// leased path would rebuild: the frame was resolved at exactly this
+    /// offset and block generation under this segment's permit, and that
+    /// permit excludes the retirement or reuse that could change either.
+    /// A frame naming another object is ignored, never returned.
+    pub(crate) fn cached_direct_reference_for_record(
+        &self,
+        object: ObjectId,
+        record_offset: u64,
+    ) -> Option<u64> {
+        self.with_live_receiver(
+            |receiver| receiver.frame.reference().file_offset() == record_offset,
+            |receiver, grant| {
+                let reference = receiver.frame.reference();
+                let identity = receiver
+                    .frame
+                    .checked_identity(&grant.collective, &grant.guard, grant.nonce, reference)
+                    .ok()?;
+                (identity == object).then(|| {
+                    crate::runtime::transaction::read_cost_event!(RootReferenceCacheHit);
+                    reference.as_raw()
+                })
+            },
+        )
+    }
+
+    /// Shared-borrow identity for a raw persistent word whose frame this live
+    /// segment already authenticated; the same facts a cast already trusts.
+    pub(crate) fn cached_direct_identity_shared(&self, raw: u64) -> Option<ObjectId> {
+        self.with_live_receiver(
+            |receiver| receiver.raw == raw,
+            |receiver, _| Some(receiver.frame.identity()),
+        )
     }
 
     /// Identity alone needs neither a selected snapshot nor payload permission.

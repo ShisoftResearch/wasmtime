@@ -25,6 +25,15 @@ impl TransactionState {
         return self.table_suspend_mutator_segment();
     }
 
+    /// True when the poll boundary kept an admitted segment in place. Table
+    /// addressing keeps its release/reacquire handoff unchanged.
+    pub(crate) fn retain_mutator_segment_at_poll(&self) -> bool {
+        #[cfg(feature = "transaction-address-offset")]
+        return self.retain_direct_mutator_segment_at_poll();
+        #[cfg(not(feature = "transaction-address-offset"))]
+        return false;
+    }
+
     pub(crate) fn resume_mutator_segment(&self) -> Result<()> {
         #[cfg(feature = "transaction-address-offset")]
         return self.resume_direct_mutator_segment();

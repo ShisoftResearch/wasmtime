@@ -20,7 +20,7 @@ mod cells;
 mod table_borrowed;
 use cells::RecordCells;
 #[cfg(not(feature = "transaction-address-offset"))]
-pub(crate) use table_borrowed::TableBorrowedRecord;
+pub(crate) use table_borrowed::{TableBorrowedRecord, TableObjectRead};
 mod arena;
 use arena::{Allocation as ArenaAllocation, Arena as ObjectHeapRegion};
 #[cfg(test)]
@@ -2149,6 +2149,91 @@ pub(crate) fn read_cost_decode(bytes: &[u8]) -> Result<u64> {
     match decode_object_value(bytes)? {
         ObjectValue::I64(value) => Ok(value as u64),
         _ => bail!("read-cost table kernel got a non-scalar"),
+    }
+}
+
+/// Plain numeric slots only. Their validated stored ABI is bit-identical to
+/// the live ABI that `ObjectValueAbi::from_object_value` would rebuild from the
+/// decoded value, so a reader may return it without that round trip. Every
+/// other tag (references, i31, durable identities, unknown) yields `None` and
+/// keeps the general decoder with its own validation and errors.
+#[cfg(not(feature = "transaction-address-offset"))]
+fn decode_object_numeric_abi(bytes: &[u8]) -> Result<Option<ObjectValueAbi>> {
+    use super::object_value::{
+        OBJECT_VALUE_ABI_TAG_F32, OBJECT_VALUE_ABI_TAG_F64, OBJECT_VALUE_ABI_TAG_I32,
+        OBJECT_VALUE_ABI_TAG_I64, OBJECT_VALUE_ABI_TAG_V128,
+    };
+    ensure!(
+        bytes.len() == OBJECT_VALUE_RECORD_LEN,
+        "persistent object value slot length mismatch"
+    );
+    let tag = u32::from_le_bytes(bytes[0..4].try_into().unwrap());
+    if !matches!(
+        tag,
+        OBJECT_VALUE_ABI_TAG_I32
+            | OBJECT_VALUE_ABI_TAG_I64
+            | OBJECT_VALUE_ABI_TAG_F32
+            | OBJECT_VALUE_ABI_TAG_F64
+            | OBJECT_VALUE_ABI_TAG_V128
+    ) {
+        return Ok(None);
+    }
+    let low = u64::from_le_bytes(bytes[4..12].try_into().unwrap());
+    let high = u64::from_le_bytes(bytes[12..20].try_into().unwrap());
+    Ok(Some(ObjectValueAbi::from_parts(tag, low, high)?))
+}
+
+#[cfg(all(test, not(feature = "transaction-address-offset")))]
+mod numeric_abi_tests {
+    use super::*;
+    use crate::runtime::transaction::object_value::{
+        OBJECT_VALUE_ABI_TAG_EXTERNREF, OBJECT_VALUE_ABI_TAG_F32, OBJECT_VALUE_ABI_TAG_F64,
+        OBJECT_VALUE_ABI_TAG_FUNCREF, OBJECT_VALUE_ABI_TAG_I31, OBJECT_VALUE_ABI_TAG_I32,
+        OBJECT_VALUE_ABI_TAG_I64, OBJECT_VALUE_ABI_TAG_REF, OBJECT_VALUE_ABI_TAG_V128,
+    };
+
+    fn slot(tag: u32, low: u64, high: u64) -> [u8; 20] {
+        let mut bytes = [0; 20];
+        bytes[..4].copy_from_slice(&tag.to_le_bytes());
+        bytes[4..12].copy_from_slice(&low.to_le_bytes());
+        bytes[12..].copy_from_slice(&high.to_le_bytes());
+        bytes
+    }
+
+    /// The shortcut must equal the decode-then-rebuild round trip it replaces,
+    /// and must decline every tag whose live ABI differs from its stored one.
+    #[test]
+    fn numeric_abi_equals_value_round_trip_and_declines_other_tags() -> Result<()> {
+        for (tag, low, high, value) in [
+            (OBJECT_VALUE_ABI_TAG_I32, u64::from(u32::MAX), 0, ObjectValue::I32(-1)),
+            (OBJECT_VALUE_ABI_TAG_I64, u64::MAX - 6, 0, ObjectValue::I64(-7)),
+            (OBJECT_VALUE_ABI_TAG_F32, 0x7fc0_0001, 0, ObjectValue::F32(0x7fc0_0001)),
+            (OBJECT_VALUE_ABI_TAG_F64, 1 << 63, 0, ObjectValue::F64(1 << 63)),
+            (OBJECT_VALUE_ABI_TAG_V128, 3, u64::MAX, {
+                let mut bytes = [0xff; 16];
+                bytes[..8].copy_from_slice(&3u64.to_le_bytes());
+                ObjectValue::V128(bytes)
+            }),
+        ] {
+            let abi = decode_object_numeric_abi(&slot(tag, low, high))?.expect("numeric tag takes the shortcut");
+            assert_eq!(abi, ObjectValueAbi::from_object_value(&value)?);
+            assert_eq!(abi.to_object_value()?, value);
+        }
+        // Non-canonical numeric payloads keep the general decoder's rejection.
+        assert!(decode_object_numeric_abi(&slot(OBJECT_VALUE_ABI_TAG_I32, 1 << 32, 0)).is_err());
+        assert!(decode_object_numeric_abi(&slot(OBJECT_VALUE_ABI_TAG_I64, 1, 1)).is_err());
+        for tag in [
+            OBJECT_VALUE_ABI_TAG_REF,
+            OBJECT_VALUE_ABI_TAG_FUNCREF,
+            OBJECT_VALUE_ABI_TAG_EXTERNREF,
+            OBJECT_VALUE_ABI_TAG_I31,
+            9,
+            u32::MAX,
+        ] {
+            assert!(decode_object_numeric_abi(&slot(tag, 0, 0))?.is_none());
+        }
+        assert!(decode_object_numeric_abi(&[0; 19]).is_err());
+        Ok(())
     }
 }
 
