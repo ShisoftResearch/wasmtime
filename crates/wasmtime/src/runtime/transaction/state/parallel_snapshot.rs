@@ -15,11 +15,31 @@ const WORKER_READ_BUDGET: ReadBudget = ReadBudget {
     bytes: 64 * 1024,
     work: 256,
 };
+const DISCOVERY_CAPACITY: usize = 64;
+const DISCOVERY_EDGE_LIMIT: usize = 256;
+
+#[derive(Debug, Default)]
+struct MarkedSnapshot {
+    marks: BTreeSet<u64>,
+    #[cfg(feature = "transaction-gc-batching-experiment")]
+    measurements: MarkMeasurements,
+}
+
+#[cfg(feature = "transaction-gc-batching-experiment")]
+#[derive(Debug, Default)]
+struct MarkMeasurements {
+    wall_nanos: u64,
+    publication_locks: u64,
+    input_ids: u64,
+    published_ids: u64,
+}
 
 #[derive(Debug)]
 pub(super) struct ParallelTrace {
-    job: Option<(Arc<MarkQueue>, JoinHandle<Result<BTreeSet<u64>>>)>,
+    job: Option<(Arc<MarkQueue>, JoinHandle<Result<MarkedSnapshot>>)>,
     marks: Option<BTreeSet<u64>>,
+    #[cfg(feature = "transaction-gc-batching-experiment")]
+    measurements: Option<MarkMeasurements>,
     imported_through: Option<u64>,
     completed_e: Option<GcPageRef>,
 }
@@ -38,12 +58,28 @@ impl ParallelTrace {
         });
         let work = queue.clone();
         let view = view.for_parallel_worker();
+        #[cfg(feature = "transaction-gc-batching-experiment")]
+        let batched = match std::env::var("WASMTIME_GC_MARK_BATCHING").as_deref() {
+            Ok("baseline") => false,
+            Ok("batched") | Err(_) => true,
+            Ok(value) => bail!("invalid WASMTIME_GC_MARK_BATCHING: {value}"),
+        };
+        #[cfg(not(feature = "transaction-gc-batching-experiment"))]
+        let batched = true;
         let job = thread::Builder::new()
             .name("wasmtime-persistent-gc".into())
-            .spawn(move || mark_snapshot(&work, &view, reader, roots, count))?;
+            .spawn(move || {
+                if batched {
+                    mark_snapshot::<true>(&work, &view, reader, roots, count)
+                } else {
+                    mark_snapshot::<false>(&work, &view, reader, roots, count)
+                }
+            })?;
         Ok(Self {
             job: Some((queue, job)),
             marks: None,
+            #[cfg(feature = "transaction-gc-batching-experiment")]
+            measurements: None,
             imported_through: None,
             completed_e: None,
         })
@@ -58,10 +94,14 @@ impl ParallelTrace {
             return Ok(false);
         }
         if let Some((_queue, job)) = self.job.take() {
-            self.marks = Some(
-                job.join()
-                    .map_err(|_| crate::format_err!("parallel GC coordinator panicked"))??,
-            );
+            let result = job
+                .join()
+                .map_err(|_| crate::format_err!("parallel GC coordinator panicked"))??;
+            self.marks = Some(result.marks);
+            #[cfg(feature = "transaction-gc-batching-experiment")]
+            {
+                self.measurements = Some(result.measurements);
+            }
         }
         Ok(true)
     }
@@ -106,6 +146,8 @@ struct QueueState {
     pending: VecDeque<u64>,
     seen: BTreeSet<u64>,
     active: usize,
+    #[cfg(feature = "transaction-gc-batching-experiment")]
+    measurements: MarkMeasurements,
 }
 
 impl MarkQueue {
@@ -122,9 +164,46 @@ impl MarkQueue {
 
     fn discover(&self, object: u64) {
         let mut state = self.state.lock().unwrap();
+        #[cfg(feature = "transaction-gc-batching-experiment")]
+        {
+            state.measurements.publication_locks += 1;
+            state.measurements.input_ids += 1;
+            state.measurements.published_ids += 1;
+        }
         if state.seen.insert(object) {
             state.pending.push_back(object);
             self.wake.notify_one();
+        }
+    }
+
+    /// Sorting and local deduplication happen before acquiring the shared lock.
+    /// Final publication and active-count decrement are one critical section.
+    fn publish_batch(&self, pending: &mut Vec<u64>, finish: bool) {
+        #[cfg(feature = "transaction-gc-batching-experiment")]
+        let input = pending.len() as u64;
+        pending.sort_unstable();
+        pending.dedup();
+        let mut state = self.state.lock().unwrap();
+        #[cfg(feature = "transaction-gc-batching-experiment")]
+        {
+            state.measurements.publication_locks += 1;
+            state.measurements.input_ids += input;
+            state.measurements.published_ids += pending.len() as u64;
+        }
+        let mut added = false;
+        for object in pending.drain(..) {
+            if state.seen.insert(object) {
+                state.pending.push_back(object);
+                added = true;
+            }
+        }
+        if finish {
+            state.active -= 1;
+        }
+        // Wake every sleeping worker when a batch makes several jobs available.
+        // Terminal wakeups are required even when the final batch was empty.
+        if added || state.active == 0 {
+            self.wake.notify_all();
         }
     }
 
@@ -147,6 +226,10 @@ impl MarkQueue {
 
     fn finish(&self) {
         let mut state = self.state.lock().unwrap();
+        #[cfg(feature = "transaction-gc-batching-experiment")]
+        {
+            state.measurements.publication_locks += 1;
+        }
         state.active -= 1;
         if state.active == 0 {
             self.wake.notify_all();
@@ -154,14 +237,17 @@ impl MarkQueue {
     }
 }
 
-fn mark_snapshot(
+fn mark_snapshot<const BATCHED: bool>(
     queue: &MarkQueue,
     source: &RetainedGraphView,
     mut reader: persist::GcPageReader,
     roots: GcPageRef,
     count: u64,
-) -> Result<BTreeSet<u64>> {
+) -> Result<MarkedSnapshot> {
+    #[cfg(feature = "transaction-gc-batching-experiment")]
+    let started = std::time::Instant::now();
     let mut cursor = 0;
+    let mut pending = Vec::with_capacity(if BATCHED { DISCOVERY_CAPACITY } else { 0 });
     while cursor < count && !queue.cancelled() {
         let (page, at) = read_gc_blob_leaf(&mut reader, roots, cursor * 8)?;
         let bytes = &page[at..];
@@ -171,9 +257,20 @@ fn mark_snapshot(
         );
         for root in bytes.chunks_exact(8) {
             ensure!(cursor < count, "parallel GC root count mismatch");
-            queue.discover(u64::from_le_bytes(root.try_into().unwrap()));
+            let object = u64::from_le_bytes(root.try_into().unwrap());
+            if BATCHED {
+                pending.push(object);
+                if pending.len() == DISCOVERY_CAPACITY {
+                    queue.publish_batch(&mut pending, false);
+                }
+            } else {
+                queue.discover(object);
+            }
             cursor += 1;
         }
+    }
+    if BATCHED && !pending.is_empty() {
+        queue.publish_batch(&mut pending, false);
     }
     let workers = thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 4));
     thread::scope(|scope| {
@@ -184,7 +281,7 @@ fn mark_snapshot(
                 .name("wasmtime-persistent-marker".into())
                 .spawn_scoped(scope, move || {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        mark_worker(queue, view)
+                        mark_worker::<BATCHED>(queue, view)
                     }))
                     .unwrap_or_else(|_| Err(crate::format_err!("parallel GC marker panicked")));
                     if result.is_err() {
@@ -212,10 +309,19 @@ fn mark_snapshot(
         state.pending.is_empty() && state.active == 0,
         "parallel GC finished with outstanding work"
     );
-    Ok(core::mem::take(&mut state.seen))
+    #[cfg(feature = "transaction-gc-batching-experiment")]
+    {
+        state.measurements.wall_nanos = gc_measurement_nanos(started);
+    }
+    Ok(MarkedSnapshot {
+        marks: core::mem::take(&mut state.seen),
+        #[cfg(feature = "transaction-gc-batching-experiment")]
+        measurements: core::mem::take(&mut state.measurements),
+    })
 }
 
-fn mark_worker(queue: &MarkQueue, mut view: RetainedGraphView) -> Result<()> {
+fn mark_worker<const BATCHED: bool>(queue: &MarkQueue, mut view: RetainedGraphView) -> Result<()> {
+    let mut pending = Vec::with_capacity(if BATCHED { DISCOVERY_CAPACITY } else { 0 });
     while let Some(object) = queue.claim() {
         #[cfg(all(test, feature = "cranelift", feature = "wat", unix))]
         if let Some(probe) = &queue.probe {
@@ -236,6 +342,7 @@ fn mark_worker(queue: &MarkQueue, mut view: RetainedGraphView) -> Result<()> {
             );
         }
         let mut previous_target = None;
+        let mut edge_items = 0;
         while !queue.cancelled() {
             match view.edge_at(object, cursor, WORKER_READ_BUDGET)? {
                 ScanRead::Item {
@@ -247,8 +354,22 @@ fn mark_worker(queue: &MarkQueue, mut view: RetainedGraphView) -> Result<()> {
                     if let Some(child) = target
                         && previous_target != Some(child)
                     {
-                        queue.discover(child);
+                        if BATCHED {
+                            pending.push(child);
+                        } else {
+                            queue.discover(child);
+                        }
                         previous_target = Some(child);
+                    }
+                    if BATCHED {
+                        edge_items += 1;
+                        if pending.len() == DISCOVERY_CAPACITY || edge_items == DISCOVERY_EDGE_LIMIT
+                        {
+                            if !pending.is_empty() {
+                                queue.publish_batch(&mut pending, false);
+                            }
+                            edge_items = 0;
+                        }
                     }
                     cursor = next_cursor;
                 }
@@ -258,7 +379,11 @@ fn mark_worker(queue: &MarkQueue, mut view: RetainedGraphView) -> Result<()> {
         }
         view.release_prepared_object(object);
         // A worker remains active until every child has been published.
-        queue.finish();
+        if BATCHED {
+            queue.publish_batch(&mut pending, true);
+        } else {
+            queue.finish();
+        }
     }
     Ok(())
 }
@@ -310,6 +435,13 @@ impl TransactionState {
         let trace = cycle.parallel_trace.as_mut().unwrap();
         if !trace.collect_result(config.max_slices.is_none())? {
             return Ok(TraceStep::Waiting);
+        }
+        #[cfg(feature = "transaction-gc-batching-experiment")]
+        if let Some(measured) = trace.measurements.take() {
+            report.parallel_mark_wall_nanos = measured.wall_nanos;
+            report.parallel_publication_locks = measured.publication_locks;
+            report.parallel_discovery_input_ids = measured.input_ids;
+            report.parallel_published_ids = measured.published_ids;
         }
         let marks = trace.marks.as_ref().context("parallel GC result missing")?;
         let bound = trace.imported_through.map_or(Unbounded, Excluded);
