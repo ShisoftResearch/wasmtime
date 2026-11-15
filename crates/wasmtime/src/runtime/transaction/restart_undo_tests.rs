@@ -551,8 +551,8 @@ fn tmemory_commit_survives_crash_right_after_commit_point() -> Result<()> {
     Ok(())
 }
 
-/// Undo/Redo logging retires a committed transaction's log block when the
-/// next one in the same store commits. Cut every event of such a commit,
+/// A committed transaction's log block is retired when the next one in the
+/// same store commits (every logging scheme). Cut every event of such a commit,
 /// including the retirement itself: the oracle is unchanged.
 #[test]
 fn tmemory_commit_is_atomic_under_every_cut_while_retiring_logs() -> Result<()> {
@@ -561,12 +561,10 @@ fn tmemory_commit_is_atomic_under_every_cut_while_retiring_logs() -> Result<()> 
     let old = (0x1111_1111, 0x1212_1212);
     let (events, _, value, (before, after)) = cuts::run_with(false, true, cuts::Target::Log, None)?;
     ensure!(value == new, "uncut commit lost: {value:x?}");
-    if crate::runtime::transaction::TransactionLoggingScheme::compiled().in_place_objects() {
-        ensure!(
-            after <= before,
-            "the cut commit did not retire its predecessor's log ({before} -> {after} blocks)"
-        );
-    }
+    ensure!(
+        after <= before,
+        "the cut commit did not retire its predecessor's log ({before} -> {after} blocks)"
+    );
     let mut violations = Vec::new();
     for event in 1..=events {
         for failure in [Failure::Before, Failure::After] {

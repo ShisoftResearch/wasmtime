@@ -1,0 +1,30 @@
+stores=2 granules=2 transactions/store=2 after-crash/store=1, one crash at any state, chunk retirement may fail
+scheme policy                            states live max idle max  result
+undo   none                             5390644        6        6  ok
+undo   commit                           6729660        6        6  ok
+undo   commit-no-keep-newest               1132        3        2  VIOLATES NAMES: stream 1 issued again; trace: begin image home lp chunk retire crash begin
+undo   commit-no-block                   113210        6        5  VIOLATES DURABLE: granule 0 recovered 0, last committed 2; trace: begin image abort begin image home lp chunk retire unlock begin image home lp chunk retire crash
+undo   commit-no-seal-guard             6729660        6        6  ok
+undo   commit+resolve                   6729660        6        6  ok
+undo   commit+resolve-no-keep-newest         51        1        1  VIOLATES NAMES: stream 1 issued again; trace: begin image crash begin
+undo   gc                               7843298        6        6  ok
+undo   gc-no-keep-newest                   1156        3        2  VIOLATES NAMES: stream 1 issued again; trace: begin image home lp chunk gc-retire crash begin
+undo   gc-no-block                        28181        5        4  VIOLATES DURABLE: granule 0 recovered 0, last committed 2; trace: begin image abort begin image home lp chunk begin image home lp gc-retire crash
+undo   gc+resolve                       9445482        6        6  ok
+undo   commit-no-deferred-guard         8443688        6        6  ok
+undo   commit-no-block-no-deferred-guard    113428        6        5  VIOLATES DURABLE: granule 0 recovered 0, last committed 2; trace: begin image abort begin image home lp chunk retire unlock begin image home lp chunk retire crash
+undo   gc-no-deferred-guard            10989444        6        6  ok
+redo   none                             5390644        6        6  ok
+redo   commit                           6729660        6        6  ok
+redo   commit-no-keep-newest               1223        3        2  VIOLATES NAMES: stream 1 issued again; trace: begin image lp install chunk retire crash begin
+redo   commit-no-block                  7226182        6        6  ok
+redo   commit-no-seal-guard             6729660        6        6  ok
+redo   commit+resolve                   6729660        6        6  ok
+redo   commit+resolve-no-keep-newest         52        1        1  VIOLATES NAMES: stream 1 issued again; trace: begin image crash begin
+redo   gc                               9443100        6        6  ok
+redo   gc-no-keep-newest                   1247        3        2  VIOLATES NAMES: stream 1 issued again; trace: begin image lp install chunk gc-retire crash begin
+redo   gc-no-block                     10634934        6        6  ok
+redo   gc+resolve                       9549450        6        6  ok
+redo   commit-no-deferred-guard          599946        6        6  VIOLATES DURABLE: granule 0 recovered 1, last committed 2; trace: begin image lp install chunk-fail retire unlock begin image lp install chunk retire unlock begin image lp install chunk retire crash
+redo   commit-no-block-no-deferred-guard    604320        6        6  VIOLATES DURABLE: granule 0 recovered 1, last committed 2; trace: begin image lp install chunk-fail retire unlock begin image lp install chunk retire unlock begin image lp install chunk retire crash
+redo   gc-no-deferred-guard              147235        6        5  VIOLATES DURABLE: granule 0 recovered 1, last committed 2; trace: begin image lp install chunk-fail retire unlock begin image lp install chunk begin image lp gc-retire crash

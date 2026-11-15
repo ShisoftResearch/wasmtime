@@ -415,6 +415,23 @@ pub(crate) mod image_refresh_counter {
         static SKIPPED: Cell<u64> = const { Cell::new(0) };
         static REBUILT: Cell<u64> = const { Cell::new(0) };
         static CHECK: Cell<bool> = const { Cell::new(true) };
+        static REBUILD_NANOS: Cell<u64> = const { Cell::new(0) };
+        static UNSEALED_SCANS: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+    }
+    pub(super) fn rebuild_took(nanos: u64) {
+        REBUILD_NANOS.with(|c| c.set(c.get() + nanos));
+    }
+    pub(crate) fn unsealed_scan_took(nanos: u64) {
+        UNSEALED_SCANS.with(|c| {
+            let (n, t) = c.get();
+            c.set((n + 1, t + nanos));
+        });
+    }
+    /// (total rebuild ns, unsealed full scans, their total ns) since last call.
+    pub(crate) fn take_costs() -> (u64, u64, u64) {
+        let rebuild = REBUILD_NANOS.with(|c| c.replace(0));
+        let (scans, nanos) = UNSEALED_SCANS.with(|c| c.replace((0, 0)));
+        (rebuild, scans, nanos)
     }
     static MEASURING: core::sync::atomic::AtomicBool =
         core::sync::atomic::AtomicBool::new(false);
@@ -480,7 +497,11 @@ macro_rules! image_refresh_methods {
                 });
                 self.image_stamp = None;
                 self.rebuild_after_own_stores_only = own_only;
+                #[cfg(test)]
+                let started = std::time::Instant::now();
                 let rebuilt = self.rebuild_from_image();
+                #[cfg(test)]
+                image_refresh_counter::rebuild_took(started.elapsed().as_nanos() as u64);
                 self.rebuild_after_own_stores_only = false;
                 rebuilt?;
                 self.image_stamp = Some(self.image_store_stamp());
@@ -587,7 +608,17 @@ macro_rules! image_refresh_methods {
                 Ok(true)
             }
 
-            /// Undo/Redo logging: retire the log block of a committed
+            /// Whether any undo or redo image chunk is live. Right after
+            /// reopen every one is a leftover of an interrupted or failed
+            /// retirement.
+            pub(crate) fn has_live_image_chunks(&self) -> bool {
+                self.block_metas.iter().any(|meta| {
+                    meta.is_active_or_sealed().unwrap_or(true)
+                        && matches!(meta.kind(), Ok(BlockKind::LinearUndo | BlockKind::RedoLog))
+                })
+            }
+
+            /// Retire the log block of a committed
             /// transaction whose log holds only images whose chunks are
             /// already retired. Returns false, changing nothing, unless the
             /// block is exactly that: the stream's only log block, every

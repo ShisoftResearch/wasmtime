@@ -28,11 +28,11 @@ Everything was built and run on the Optane server.
 - **Recovery** routes images by the domain in their log entry. Object home
   repairs run on every reopen path (file-backed, native PMEM, pending
   recovery, test) before any object body is read.
-- **Log retirement** for in-place stores: a committed transaction's log block
-  is retired once a later transaction of the same store commits, if it holds
-  only committed images whose chunks are retired. It stops for the runtime once
-  an uncommitted undo image may exist, since committed versions are what keeps
-  that rollback suppressed (design doc, "Log retirement").
+- **Log retirement** in every scheme: a committed transaction's log block is
+  retired once a later transaction of the same store commits, if it holds only
+  committed images whose chunks are retired. Placement and guards were decided
+  by model checking (design doc, "Log retirement";
+  [logging-retirement-model](logging-retirement-model/README.md)).
 - **GC** for in-place stores reclaims whole dead chunks only (no copying, no
   control capture), so homes never move and no copy certificate covers mutable
   bytes.

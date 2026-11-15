@@ -534,10 +534,12 @@ struct TransactionRegionRuntimeInner {
     object_directory: Mutex<PersistentObjectDirectoryState>,
     file_backed_storage: Mutex<Option<SharedFileBackedStorageConfig>>,
     file_backed_storage_configured: std::sync::atomic::AtomicBool,
-    /// Undo/Redo logging: set once the region may hold an uncommitted undo
+    /// Undo-based logging: set once the region may hold an uncommitted undo
     /// image (found by recovery, or left by a failed commit). Committed image
     /// logs are then kept, since their versions suppress that rollback.
     image_log_retirement_blocked: std::sync::atomic::AtomicBool,
+    /// Set when reopen found a live undo or redo image chunk.
+    leftover_image_chunks: std::sync::atomic::AtomicBool,
     gc_state: Mutex<GcCoordinationState>,
     #[cfg(feature = "transaction-address-offset")]
     direct_reference_relocation_changed: std::sync::Condvar,
@@ -878,6 +880,7 @@ impl Default for TransactionRegionRuntimeInner {
             file_backed_storage: Mutex::new(None),
             file_backed_storage_configured: std::sync::atomic::AtomicBool::new(false),
             image_log_retirement_blocked: std::sync::atomic::AtomicBool::new(false),
+            leftover_image_chunks: std::sync::atomic::AtomicBool::new(false),
             gc_state: Mutex::new(GcCoordinationState::default()),
             #[cfg(feature = "transaction-address-offset")]
             direct_reference_relocation_changed: std::sync::Condvar::new(),
@@ -2535,6 +2538,33 @@ impl TransactionRegionRuntime {
         self.0.image_log_retirement_blocked.load(Ordering::Acquire)
     }
 
+    /// Reopen found a live undo or redo image chunk (a retirement that a
+    /// crash interrupted or that had failed). See `image_chunks_outstanding`.
+    pub(crate) fn note_leftover_image_chunks(&self) {
+        self.0
+            .leftover_image_chunks
+            .store(true, Ordering::Release);
+    }
+
+    /// Whether an image-chunk retirement is deferred in this runtime or was
+    /// left by an earlier process: log retirement waits until none is.
+    pub(crate) fn image_chunks_outstanding(&self) -> Result<bool> {
+        Ok(self.0.leftover_image_chunks.load(Ordering::Acquire)
+            || !self.lock_deferred_linear_undo_cleanup()?.is_empty())
+    }
+
+    /// The stream floor below which log retirement must leave streams to
+    /// persistent GC (they belong to the selected control seal), or None
+    /// while a control capture is in progress.
+    pub(crate) fn image_log_retirement_window(&self) -> Result<Option<u32>> {
+        let admission = self.lock_gc_state()?;
+        if admission.gc_active {
+            return Ok(None);
+        }
+        let registry = self.lock_log_segments()?;
+        Ok(Some(registry.selected_birth_floor.unwrap_or(0)))
+    }
+
     pub(crate) fn record_file_backed_tmemory_pages(&self, tmemory_pages: u64) -> Result<()> {
         let mut runtime = self.lock_file_backed_storage()?;
         if let Some(shared) = runtime.as_mut() {
@@ -3837,6 +3867,9 @@ impl TransactionRegionRuntime {
         runtime.record_file_backed_tmemory_version_floor(recovered.tmemory_version_floor())?;
         if recovered.has_pending_undo_images() {
             runtime.block_image_log_retirement();
+        }
+        if log.has_live_image_chunks() {
+            runtime.note_leftover_image_chunks();
         }
         runtime.install_recovered_type_layouts(&recovered.type_layouts)?;
         runtime.install_recovered_persistent_object_directory_entries(

@@ -1,0 +1,16 @@
+stores=2 granules=1 transactions/store=2 after-crash/store=1, one crash at any state, chunk retirement may fail
+scheme policy                            states live max idle max  result
+zero   none                              158446        6        6  ok
+zero   commit                            210828        6        6  ok
+zero   commit-no-keep-newest                279        2        2  VIOLATES NAMES: stream 1 issued again; trace: begin image home lp chunk retire crash begin
+zero   commit-no-block                   212346        6        6  ok
+zero   commit-no-seal-guard                3809        5        4  VIOLATES SEAL: captured stream 1 retired by commit; trace: begin image home lp chunk retire unlock capture begin image home lp chunk retire crash
+zero   commit+resolve                    220290        6        6  ok
+zero   commit+resolve-no-keep-newest         27        1        1  VIOLATES NAMES: stream 1 issued again; trace: begin image crash begin
+zero   gc                                203559        6        6  ok
+zero   gc-no-keep-newest                    287        2        2  VIOLATES NAMES: stream 1 issued again; trace: begin image home lp chunk gc-retire crash begin
+zero   gc-no-block                       229541        6        6  ok
+zero   gc+resolve                        229539        6        6  ok
+zero   commit-no-deferred-guard          249010        6        6  ok
+zero   commit-no-block-no-deferred-guard    269028        6        6  ok
+zero   gc-no-deferred-guard              252682        6        6  ok

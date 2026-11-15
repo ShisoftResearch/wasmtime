@@ -114,9 +114,10 @@ impl BenchmarkStorage {
                 let tmemory_path = directory.path().join("tmemory.bin");
                 let transaction_log = directory.path().join("transaction-log.bin");
                 let runtime = TransactionRegionRuntime::default();
-                // Under Zero a committed transaction's 512 KiB log block is
-                // reclaimed only by a persistent GC cycle, which the benchmark
-                // does not run, so a cell needs room for every commit it makes.
+                // A committed linear-memory transaction's 512 KiB log block
+                // is retired at commit, but one that cannot be (for example
+                // while a chunk retirement is outstanding) waits for
+                // persistent GC, which the benchmark does not run.
                 let log_blocks = match std::env::var(super::config::PMEM_LOG_BLOCKS_ENV) {
                     Ok(value) => value.parse::<u32>().with_context(|| {
                         format!("{} must be a block count", super::config::PMEM_LOG_BLOCKS_ENV)
@@ -434,9 +435,8 @@ mod tests {
         assert_eq!(committed_u64(&storage, 0), 1);
     }
 
-    /// Undo/Redo logging: a committed linear-memory transaction's log block
-    /// is retired once the next one commits, so the log stays bounded; under
-    /// Zero it is left to persistent GC and grows with every commit.
+    /// A committed linear-memory transaction's log block is retired once the
+    /// next one commits, so the log stays bounded, in every logging scheme.
     #[test]
     fn file_backed_commits_retire_committed_image_logs() {
         let _cleanup = clear_current_thread_transaction_on_drop_for_test();
@@ -451,16 +451,10 @@ mod tests {
             live.push(state.live_log_blocks_for_test());
         }
         assert_eq!(committed_u64(&storage, 0), 20);
-        let in_place =
-            crate::runtime::transaction::TransactionLoggingScheme::compiled().in_place_objects();
-        if in_place {
-            assert!(
-                live[5..].windows(2).all(|w| w[0] == w[1]),
-                "log blocks kept growing under in-place logging: {live:?}"
-            );
-        } else {
-            assert!(live[19] >= live[0] + 19, "unexpected log retirement: {live:?}");
-        }
+        assert!(
+            live[5..].windows(2).all(|w| w[0] == w[1]),
+            "log blocks kept growing: {live:?}"
+        );
     }
 
     /// Steady-state commits keep their own allocator image current: after
@@ -579,6 +573,13 @@ mod tests {
         }
         let _ = image_refresh_counter::take();
         let started = std::time::Instant::now();
+        let faults = || {
+            // SAFETY: getrusage only writes the zero-initialized struct.
+            let mut usage: libc::rusage = unsafe { core::mem::zeroed() };
+            unsafe { libc::getrusage(libc::RUSAGE_THREAD, &mut usage) };
+            (usage.ru_minflt as u64, usage.ru_majflt as u64)
+        };
+        let faults_before = faults();
         let window = commits.min(1000);
         let mut window_started = started;
         for i in 0..commits {
@@ -602,6 +603,12 @@ mod tests {
             "optane-commit-profile: {commits} commits, mean {:?}",
             started.elapsed() / u32::try_from(commits).unwrap()
         );
+        let faults_after = faults();
+        eprintln!(
+            "  page faults per commit: minor {:.2}, major {:.2}",
+            (faults_after.0 - faults_before.0) as f64 / commits as f64,
+            (faults_after.1 - faults_before.1) as f64 / commits as f64
+        );
         let (skipped, rebuilt) = image_refresh_counter::take();
         eprintln!("  allocator refreshes: {skipped} skipped, {rebuilt} rebuilt (checked: {check})");
         for (phase, calls, nanos) in crate::runtime::transaction::state::commit_phase_timer::take() {
@@ -609,6 +616,69 @@ mod tests {
                 "  phase {phase}: {calls} calls, mean {} ns",
                 nanos / calls.max(1)
             );
+        }
+    }
+
+    /// Profiling aid: like `optane_pmem_commit_profile`, with
+    /// WASMTIME_TX_PROFILE_WORKERS threads committing disjoint granules on
+    /// one storage. Prints per-thread commit time, allocator refreshes and
+    /// commit phases.
+    #[cfg(feature = "transaction-storage-optane")]
+    #[test]
+    #[ignore = "profiling aid; needs WASMTIME_TRANSACTION_BENCH_PMEM_DIR on fsdax"]
+    fn optane_pmem_multi_worker_commit_profile() {
+        use crate::runtime::vm::block_region::image_refresh_counter;
+        image_refresh_counter::measure_without_checks();
+        let workers = std::env::var("WASMTIME_TX_PROFILE_WORKERS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(2);
+        let commits = std::env::var("WASMTIME_TX_PROFILE_COMMITS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(500);
+        let storage = BenchmarkStorage::new(BackendKind::OptanePmem).unwrap();
+        let handles = (0..workers)
+            .map(|worker| {
+                let storage = storage.clone();
+                std::thread::spawn(move || {
+                    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+                    let mut state = storage.new_transaction_state().unwrap();
+                    let _ = image_refresh_counter::take();
+                    let _ = crate::runtime::transaction::state::commit_phase_timer::take();
+                    let started = std::time::Instant::now();
+                    let mut committed = 0u64;
+                    while committed < commits {
+                        storage.begin(&mut state).unwrap();
+                        let offset = worker * 4096;
+                        let value = storage.read_u64(&mut state, offset).unwrap();
+                        storage.stage_u64(&mut state, offset, value + 1).unwrap();
+                        match storage.commit(&mut state) {
+                            Ok(outcome) if outcome.wrote => committed += 1,
+                            Ok(_) => {}
+                            Err(error) => panic!("worker {worker}: {error:?}"),
+                        }
+                    }
+                    let elapsed = started.elapsed();
+                    let (skipped, rebuilt) = image_refresh_counter::take();
+                    let costs = image_refresh_counter::take_costs();
+                    let phases = crate::runtime::transaction::state::commit_phase_timer::take();
+                    (worker, elapsed / u32::try_from(commits).unwrap(), skipped, rebuilt, costs, phases)
+                })
+            })
+            .collect::<Vec<_>>();
+        for handle in handles {
+            let (worker, mean, skipped, rebuilt, (rebuild_ns, scans, scan_ns), phases) =
+                handle.join().unwrap();
+            eprintln!(
+                "worker {worker}: {commits} commits, mean {mean:?}; refreshes {skipped} skipped, \
+                 {rebuilt} rebuilt (mean {} µs); unsealed full scans {scans} (mean {} µs)",
+                rebuild_ns / rebuilt.max(1) / 1000,
+                scan_ns / scans.max(1) / 1000
+            );
+            for (phase, calls, nanos) in phases {
+                eprintln!("  phase {phase}: {calls} calls, mean {} ns", nanos / calls.max(1));
+            }
         }
     }
 

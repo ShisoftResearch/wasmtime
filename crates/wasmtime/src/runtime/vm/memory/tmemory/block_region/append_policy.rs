@@ -602,6 +602,10 @@ impl AppendPolicySlot {
                 "control headers require validated append policy; unsealed fallback rejected"
             );
         }
+        #[cfg(test)]
+        let started = std::time::Instant::now();
+        #[cfg(test)]
+        let _timer = scopeguard_timer(started);
         let mapped = MappedGcReadBackend::from_view(view)?;
         let actual = BlockRegionBackendView::new(&mapped);
         for block in 0..actual.num_blocks() {
@@ -896,3 +900,15 @@ mod capture_alias_tests;
 
 #[cfg(test)]
 mod capture_protocol_tests;
+
+/// Test-only: report a full unsealed-region scan's duration when dropped.
+#[cfg(test)]
+fn scopeguard_timer(started: std::time::Instant) -> impl Drop {
+    struct Timer(std::time::Instant);
+    impl Drop for Timer {
+        fn drop(&mut self) {
+            super::image_refresh_counter::unsealed_scan_took(self.0.elapsed().as_nanos() as u64);
+        }
+    }
+    Timer(started)
+}

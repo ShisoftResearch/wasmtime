@@ -685,8 +685,8 @@ pub(crate) struct TransactionState {
     /// flushed (`finish_tmemory_redo_install`).
     pub(super) pending_redo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
     pub(super) post_commit_linear_undo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
-    /// Undo/Redo logging: log block holding each committed stream's commit
-    /// point, until its post-commit cleanup ran.
+    /// Log block holding each committed stream's commit point, until its
+    /// post-commit cleanup ran (see `retire_committed_image_logs`).
     pub(super) committed_image_log_blocks: BTreeMap<u32, u32>,
     /// Committed streams whose log block may be retired once a later stream
     /// of this state has committed (the newest stays durable, so reopen never
@@ -2688,29 +2688,48 @@ impl TransactionState {
         self.retire_committed_image_logs(stream_id);
     }
 
-    /// Undo/Redo logging: nothing else reclaims a committed transaction's
-    /// log block (they keep no control capture), so retire image-only ones
-    /// here. A block is retired only once a later stream of this state has
-    /// committed, so the newest committed stream name stays durable and the
-    /// issuer floor survives reopen. The region checks that the block holds
-    /// only committed images whose chunks are retired. Nothing is retired once
-    /// the region may hold an uncommitted undo image: recovery would apply its
-    /// rollback unless a later committed version of the same granule is kept.
+    /// Retire committed image-only log blocks at commit, in every logging
+    /// scheme (under Zero, persistent GC still reclaims everything else). A
+    /// block is retired only once a later stream of this state has committed,
+    /// so the newest committed stream name stays durable and the issuer floor
+    /// survives reopen. The region checks that the block holds only committed
+    /// images whose chunks are retired. Guards, each required by the model in
+    /// `docs/shisoft/logging-retirement-model`:
+    /// - undo-based schemes (Zero, Undo): nothing once the region may hold an
+    ///   uncommitted undo image, since committed versions keep recovery from
+    ///   applying its rollback;
+    /// - Redo: nothing while an image-chunk retirement is outstanding or one
+    ///   was left by a crash, since recovery would then replay that older
+    ///   image once the newer one's log is gone (applied to every scheme);
+    /// - Zero: never a stream a selected control seal captured (persistent
+    ///   GC retires those), and nothing while a capture is in progress.
     fn retire_committed_image_logs(&mut self, stream_id: u32) {
         let Some(block) = self.committed_image_log_blocks.remove(&stream_id) else {
             return;
         };
-        if !crate::runtime::transaction::TransactionLoggingScheme::compiled().in_place_objects()
-            || !self.durable_log.supports_in_place_object_homes()
-            || self
-                .shared_region_runtime
-                .as_ref()
-                .is_none_or(TransactionRegionRuntime::image_log_retirement_blocked)
+        let Some(runtime) = self.shared_region_runtime.clone() else {
+            self.retirable_image_logs.clear();
+            return;
+        };
+        let floors_matter =
+            !crate::runtime::transaction::TransactionLoggingScheme::compiled()
+                .memory_homes_after_commit();
+        if !self.durable_log.supports_in_place_object_homes()
+            || (floors_matter && runtime.image_log_retirement_blocked())
         {
             self.retirable_image_logs.clear();
             return;
         }
         self.retirable_image_logs.insert(stream_id, block);
+        let outstanding = !self.post_commit_linear_undo_chunks.is_empty()
+            || !self.pending_linear_undo_chunks.is_empty()
+            || runtime.image_chunks_outstanding().unwrap_or(true);
+        let Ok(Some(seal_floor)) = runtime.image_log_retirement_window() else {
+            return; // a capture is in progress: try again at the next commit
+        };
+        if outstanding {
+            return;
+        }
         let newest = *self
             .retirable_image_logs
             .keys()
@@ -2723,6 +2742,9 @@ impl TransactionState {
             .collect::<Vec<_>>();
         for (stream, block) in older {
             self.retirable_image_logs.remove(&stream);
+            if stream < seal_floor {
+                continue; // captured by the selected seal: persistent GC's
+            }
             // Best effort, like undo chunk retirement: a block that does not
             // qualify, or fails to retire, stays in the log.
             let _ = self

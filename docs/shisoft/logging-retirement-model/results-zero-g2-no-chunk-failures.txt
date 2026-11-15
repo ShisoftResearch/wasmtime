@@ -1,0 +1,16 @@
+stores=2 granules=2 transactions/store=2 after-crash/store=1, one crash at any state, chunk retirement never fails
+scheme policy                            states live max idle max  result
+zero   none                            11878492        6        6  ok
+zero   commit                          15502464        6        6  ok
+zero   commit-no-keep-newest               2111        3        2  VIOLATES NAMES: stream 1 issued again; trace: begin image home lp chunk retire crash begin
+zero   commit-no-block                   290339        6        5  VIOLATES DURABLE: granule 0 recovered 0, last committed 2; trace: begin image abort begin image home lp chunk retire unlock begin image home lp chunk retire crash
+zero   commit-no-seal-guard              127330        5        5  VIOLATES SEAL: captured stream 1 retired by commit; trace: begin image home lp chunk retire unlock capture begin image home lp chunk retire crash
+zero   commit+resolve                  15816524        6        6  ok
+zero   commit+resolve-no-keep-newest         70        1        1  VIOLATES NAMES: stream 1 issued again; trace: begin image crash begin
+zero   gc                              20070604        6        6  ok
+zero   gc-no-keep-newest                   2143        3        2  VIOLATES NAMES: stream 1 issued again; trace: begin image home lp chunk gc-retire crash begin
+zero   gc-no-block                        67182        5        4  VIOLATES DURABLE: granule 0 recovered 0, last committed 2; trace: begin image abort begin image home lp chunk begin image home lp gc-retire crash
+zero   gc+resolve                      24549156        6        6  ok
+zero   commit-no-deferred-guard        15502464        6        6  ok
+zero   commit-no-block-no-deferred-guard    290339        6        5  VIOLATES DURABLE: granule 0 recovered 0, last committed 2; trace: begin image abort begin image home lp chunk retire unlock begin image home lp chunk retire crash
+zero   gc-no-deferred-guard            21362346        6        6  ok

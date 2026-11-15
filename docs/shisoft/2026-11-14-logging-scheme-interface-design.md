@@ -63,40 +63,47 @@ native PMEM, pending recovery, test) before any object body is read, through
 the same validated overwrite (`TxDurableLog::repair_object_homes`).
 
 **Log retirement.** Every transaction gets a fresh stream and so a fresh
-512 KiB log block. Under Zero, persistent GC reclaims these through control
-capture. In-place stores keep no control capture, so without a rule of their
-own the log only grows (about 4,000 commits fill a 2 GiB region). Undo/Redo
-builds therefore retire a committed transaction's log block after commit
+512 KiB log block. Persistent GC reclaims them only through control capture,
+which in-place stores do not have; without a rule of their own their log only
+grew (about 4,000 commits fill a 2 GiB region). Every scheme now retires a
+committed transaction's log block at commit
 (`TransactionState::retire_committed_image_logs`,
 `retire_committed_image_log_block`). A block qualifies only if it is the
-stream's single log block, every entry is an undo or redo image, the last
-entry carries the commit bit, and no entry's data chunk is still live at its
-logged generation (the images were installed or are obsolete). The region
-checks all of this itself.
+stream's single log block, every entry is an undo or redo image, the last entry
+carries the commit bit, and no entry's data chunk is still live at its logged
+generation; the region checks all of this itself. Object publications under
+Zero are the objects themselves and stay for GC.
 
-Two constraints decide *when*:
+Where and under which guards was decided by model checking
+([logging-retirement-model](logging-retirement-model/README.md)): commit-time
+and GC-time retirement are equally correct with the same guards, and
+commit-time is cheaper because a reused block's pages are already mapped (a
+fresh block costs a first-touch page fault of about 4 µs). The guards, each
+shown necessary by a counterexample when removed:
 
-- *Floors.* Recovery skips an uncommitted undo image whose version is at or
-  below the committed floor for its granule; that is how a rollback left by an
-  old failed commit is kept from undoing a later committed write. Retiring
-  that later commit would remove the floor and let the stale rollback run. So
-  retirement stops, for the rest of the runtime, once the region may hold an
-  uncommitted undo image. That is when recovery finds one, a commit marker
-  fails, a publication is quarantined, or a transaction ends with durable but
-  uncommitted entries. Concurrent in-flight transactions are no hazard: under
-  lock-based concurrency control (required here) an in-flight writer owns its
-  granules, so no committed write to them can follow its pending image until
-  it finishes.
-- *Stream names.* Reopen derives the stream issuer's floor from the streams
-  still in the log, and a stream name must never be issued twice. Each
-  transaction state therefore retires a block only once a later stream of that
-  state has committed, so the newest committed stream stays durable.
+- *Stream names* (every scheme). Reopen derives the stream issuer's floor from
+  the streams still in the log, and a name must never be issued twice. Each
+  transaction state keeps its newest committed block.
+- *Floors* (Zero, Undo). Recovery skips an uncommitted undo image at or below
+  the committed floor of its granule; that is what keeps a rollback left by an
+  old failed commit from undoing a later committed write. Retirement stops for
+  the runtime once an uncommitted undo image may exist: recovery finds one, a
+  commit marker fails, a publication is quarantined, or a transaction ends with
+  durable uncommitted entries. In-flight writers are no hazard under lock-based
+  concurrency control: a writer owns its granules until it finishes.
+- *Outstanding chunks* (Redo; applied to every scheme). Redo recovery takes
+  the newest committed image of a granule. If an older image's chunk
+  retirement failed and a newer image's log block is retired, recovery would
+  replay the older one. Retirement waits while a chunk retirement is deferred,
+  and stops for the runtime when reopen finds a live image chunk.
+- *Seals* (Zero). A selected control seal validates the streams it captured
+  on reopen, so retirement leaves streams below the seal's birth floor to
+  persistent GC, and pauses while a capture is in progress.
 
-Limitation: retirement stays off for a runtime once it sees an uncommitted
-undo image, and after reopen for as long as recovery still finds one. Recovery
-rolls those back on every reopen but does not retire them yet; retiring
-resolved pending images at recovery would lift this. Transactions whose log
-spans more than one block are not retired.
+Limitation: after a crash that leaves an uncommitted undo image or a live
+image chunk, retirement stays off for that storage, because recovery resolves
+them on every reopen but does not retire them yet. The model shows that
+retiring resolved pending images at recovery is correct (`commit+resolve`).
 
 **GC.** In-place stores reclaim whole dead chunks only: the mixed-chunk
 cleaner and control capture (which copy survivors and certify their bytes) are

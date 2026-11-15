@@ -831,10 +831,14 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     fn supports_in_place_object_homes(&self) -> bool {
         false
     }
-    /// Undo/Redo logging: retire a committed image-only transaction's log
+    /// Retire a committed image-only transaction's log
     /// block (see the native region method). Others retire nothing.
     fn retire_committed_image_log_block(&mut self, _block: u32, _stream: u32) -> Result<bool> {
         Ok(false)
+    }
+    /// Whether any undo or redo image chunk is live (native logs only).
+    fn has_live_image_chunks(&self) -> bool {
+        false
     }
     /// Undo/Redo logging: write the object home repairs `recovered` found.
     /// Backends without in-place homes have none to write.
@@ -1196,6 +1200,9 @@ pub(crate) struct MultiRegionRecoveryTimingForTest {
 }
 
 pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
+    fn has_live_image_chunks(&self) -> bool {
+        false
+    }
     /// See `FileBackedMemoryBlockRegion::retire_committed_image_log_block`.
     fn retire_committed_image_log_block(&mut self, _block: u32, _stream: u32) -> Result<bool> {
         Ok(false)
@@ -1436,7 +1443,13 @@ impl TxDurableLog {
 
     /// Whether committed objects can be overwritten in their homes
     /// (Undo/Redo logging); otherwise they publish new versions.
-    /// Undo/Redo logging: retire a committed image-only transaction's log
+    /// Whether any undo or redo image chunk is live; see
+    /// `TransactionState::retire_committed_image_logs`.
+    pub(crate) fn has_live_image_chunks(&self) -> bool {
+        self.storage.has_live_image_chunks()
+    }
+
+    /// Retire a committed image-only transaction's log
     /// block. False when the block does not qualify or the backend cannot.
     pub(crate) fn retire_committed_image_log_block(
         &mut self,
@@ -1800,6 +1813,9 @@ impl TxDurableLog {
         // As on the file-backed path: in-place object homes are repaired
         // before the transition reads any object body.
         repair_object_homes(&mut backend.region, &recovered)?;
+        if backend.region.has_live_image_chunks() {
+            runtime.note_leftover_image_chunks();
+        }
         let source = backend
             .region
             .view()
@@ -1953,6 +1969,15 @@ impl TxDurableLog {
         // In-place object homes are repaired before the transition reads any
         // object body (Undo/Redo logging; a no-op otherwise).
         repair_object_homes(&mut backend.region, &recovered)?;
+        // Every image chunk still live right after reopen is a leftover of an
+        // interrupted or failed retirement; log retirement waits for it (see
+        // `TransactionState::retire_committed_image_logs`). The operation
+        // lock is held here, so ask the region directly.
+        if let Some(runtime) = runtime
+            && backend.region.has_live_image_chunks()
+        {
+            runtime.note_leftover_image_chunks();
+        }
         let mapped_source = backend
             .region
             .view()
@@ -2516,6 +2541,9 @@ where
 }
 
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {
+    fn has_live_image_chunks(&self) -> bool {
+        FileBackedMemoryBlockRegion::has_live_image_chunks(self)
+    }
     fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
         self.trusted_image_op(|r| FileBackedMemoryBlockRegion::retire_committed_image_log_block(r, block, stream))
     }
@@ -2773,6 +2801,9 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
 }
 
 impl DurableRegionStorage for DaxPmemBlockRegion {
+    fn has_live_image_chunks(&self) -> bool {
+        DaxPmemBlockRegion::has_live_image_chunks(self)
+    }
     fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
         self.trusted_image_op(|r| DaxPmemBlockRegion::retire_committed_image_log_block(r, block, stream))
     }
@@ -3614,6 +3645,11 @@ where
         recovered: &crate::runtime::vm::RecoveredRegion,
     ) -> Result<usize> {
         self.with_shared_storage_lock(|this| this.region.repair_object_homes(recovered))
+    }
+
+    fn has_live_image_chunks(&self) -> bool {
+        self.with_shared_storage_lock_ref(|this| Ok(this.region.has_live_image_chunks()))
+            .unwrap_or(true)
     }
 
     fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
