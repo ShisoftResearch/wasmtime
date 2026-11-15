@@ -3790,7 +3790,7 @@ impl TransactionRegionRuntime {
         let runtime = Self::default();
         // Claim the backing before native refresh/repair and keep that same
         // execution-owned log through metadata recovery and materialization.
-        let log = TxDurableLog::open_file_backed_for_execution(
+        let mut log = TxDurableLog::open_file_backed_for_execution(
             tx_log_path,
             runtime.storage_execution_owner()?,
         )?;
@@ -3798,6 +3798,8 @@ impl TransactionRegionRuntime {
         let recovered = log
             .recover_region_snapshot()?
             .context("execution-owned file-backed recovery snapshot is missing")?;
+        // Same order as the store reopen: homes before any body read.
+        log.repair_object_homes(&recovered)?;
         let (allocation_frontier, versions) = recovered.committed_object_floors()?;
         let reachable_winners = recovered.materialize_reachable_objects()?;
         let mapped_source = recovered

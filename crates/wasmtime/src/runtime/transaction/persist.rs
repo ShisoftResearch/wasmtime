@@ -831,6 +831,14 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     fn supports_in_place_object_homes(&self) -> bool {
         false
     }
+    /// Undo/Redo logging: write the object home repairs `recovered` found.
+    /// Backends without in-place homes have none to write.
+    fn repair_object_homes(
+        &mut self,
+        _recovered: &crate::runtime::vm::RecoveredRegion,
+    ) -> Result<usize> {
+        Ok(0)
+    }
     #[cfg(feature = "transaction-gc-offset-moving")]
     fn prepare_gc_direct_records(
         &mut self,
@@ -1177,6 +1185,14 @@ pub(crate) struct MultiRegionRecoveryTimingForTest {
 }
 
 pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
+    /// Write the object home repairs in `recovered`; regions without
+    /// in-place homes have none.
+    fn repair_object_homes(
+        &mut self,
+        _recovered: &crate::runtime::vm::RecoveredRegion,
+    ) -> Result<usize> {
+        Ok(0)
+    }
     #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
@@ -1405,6 +1421,15 @@ impl TxDurableLog {
 
     /// Whether committed objects can be overwritten in their homes
     /// (Undo/Redo logging); otherwise they publish new versions.
+    /// Undo/Redo logging: repair in-place object homes from a recovery
+    /// snapshot of this log, before anything reads object bodies.
+    pub(crate) fn repair_object_homes(
+        &mut self,
+        recovered: &crate::runtime::vm::RecoveredRegion,
+    ) -> Result<usize> {
+        self.storage.repair_object_homes(recovered)
+    }
+
     pub(crate) fn supports_in_place_object_homes(&self) -> bool {
         !self.storage.publication_is_volatile() && self.storage.supports_in_place_object_homes()
     }
@@ -1742,6 +1767,9 @@ impl TxDurableLog {
         backend.region.refresh_from_image()?;
         let recovered =
             crate::runtime::vm::block_region::recover_dax_pmem_region_snapshot(&backend.region)?;
+        // As on the file-backed path: in-place object homes are repaired
+        // before the transition reads any object body.
+        repair_object_homes(&mut backend.region, &recovered)?;
         let source = backend
             .region
             .view()
@@ -2458,6 +2486,12 @@ where
 }
 
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {
+    fn repair_object_homes(
+        &mut self,
+        recovered: &crate::runtime::vm::RecoveredRegion,
+    ) -> Result<usize> {
+        repair_object_homes(self, recovered)
+    }
     fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
         // Only record bytes change; no allocator state reads them.
         self.trusted_image_op(|r| overwrite_object_home_in_region(r, write))
@@ -2706,6 +2740,12 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
 }
 
 impl DurableRegionStorage for DaxPmemBlockRegion {
+    fn repair_object_homes(
+        &mut self,
+        recovered: &crate::runtime::vm::RecoveredRegion,
+    ) -> Result<usize> {
+        repair_object_homes(self, recovered)
+    }
     fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
         // Only record bytes change; no allocator state reads them.
         self.trusted_image_op(|r| overwrite_object_home_in_region(r, write))
@@ -3531,6 +3571,13 @@ where
 
     fn supports_in_place_object_homes(&self) -> bool {
         true
+    }
+
+    fn repair_object_homes(
+        &mut self,
+        recovered: &crate::runtime::vm::RecoveredRegion,
+    ) -> Result<usize> {
+        self.with_shared_storage_lock(|this| this.region.repair_object_homes(recovered))
     }
 
     fn retire_committed_linear_undo_chunk(&mut self, chunk: LinearUndoChunkId) -> Result<()> {

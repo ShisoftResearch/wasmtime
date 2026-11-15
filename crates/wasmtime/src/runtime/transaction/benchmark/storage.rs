@@ -533,7 +533,9 @@ mod tests {
         let commits = 500u64;
         use crate::runtime::vm::block_region::image_refresh_counter;
         let check = std::env::var_os("WASMTIME_TX_CHECK_REFRESH_SKIPS").is_some();
-        image_refresh_counter::set_check_skips(check);
+        if !check {
+            image_refresh_counter::measure_without_checks();
+        }
         let _ = image_refresh_counter::take();
         let started = std::time::Instant::now();
         for _ in 0..commits {
@@ -548,7 +550,6 @@ mod tests {
         );
         let (skipped, rebuilt) = image_refresh_counter::take();
         eprintln!("  allocator refreshes: {skipped} skipped, {rebuilt} rebuilt (checked: {check})");
-        image_refresh_counter::set_check_skips(true);
         for (phase, calls, nanos) in crate::runtime::transaction::state::commit_phase_timer::take() {
             eprintln!(
                 "  phase {phase}: {calls} calls, mean {} ns",

@@ -612,6 +612,8 @@ mod tests;
 mod restart_undo_tests;
 #[cfg(test)]
 mod in_place_home_tests;
+#[cfg(all(test, target_os = "linux", feature = "transaction-storage-optane"))]
+mod optane_home_recovery_tests;
 
 #[cfg(all(
     test,

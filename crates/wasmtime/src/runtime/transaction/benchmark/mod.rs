@@ -150,6 +150,9 @@ fn transaction_cc_benchmark_driver() -> Result<()> {
         .context("WASMTIME_TRANSACTION_BENCH_REQUEST is not set")?;
     let output_path = std::env::var_os("WASMTIME_TRANSACTION_BENCH_OUTPUT")
         .context("WASMTIME_TRANSACTION_BENCH_OUTPUT is not set")?;
+    // The driver runs as a test, but measures the runtime without the test
+    // builds' rebuild-and-compare checks of skipped allocator refreshes.
+    crate::runtime::vm::block_region::image_refresh_counter::measure_without_checks();
     run_driver(Path::new(&request_path), Path::new(&output_path))
 }
 

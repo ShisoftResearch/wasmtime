@@ -416,13 +416,21 @@ pub(crate) mod image_refresh_counter {
         static REBUILT: Cell<u64> = const { Cell::new(0) };
         static CHECK: Cell<bool> = const { Cell::new(true) };
     }
-    /// Whether a skipped refresh is cross-checked by rebuilding (default).
-    /// Timing tests turn it off to measure the skip itself.
+    static MEASURING: core::sync::atomic::AtomicBool =
+        core::sync::atomic::AtomicBool::new(false);
+    /// Whether a skipped refresh is cross-checked by rebuilding (default),
+    /// for this thread. A test of the skip itself turns it off.
     pub(crate) fn set_check_skips(check: bool) {
         CHECK.with(|c| c.set(check));
     }
+    /// Turn the cross-checks off for the whole process: the benchmark driver
+    /// and timing tests run in test builds but measure the real skip, and
+    /// their workers run on threads of their own.
+    pub(crate) fn measure_without_checks() {
+        MEASURING.store(true, core::sync::atomic::Ordering::Relaxed);
+    }
     pub(crate) fn check_skips() -> bool {
-        CHECK.with(|c| c.get())
+        !MEASURING.load(core::sync::atomic::Ordering::Relaxed) && CHECK.with(|c| c.get())
     }
     pub(super) fn skipped() {
         SKIPPED.with(|c| c.set(c.get() + 1));

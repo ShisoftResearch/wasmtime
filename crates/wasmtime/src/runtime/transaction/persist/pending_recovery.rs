@@ -96,6 +96,9 @@ impl TxDurableLog {
             .storage
             .recover_region_snapshot()?
             .context("retained cohort has no recovered snapshot")?;
+        // Undo/Redo builds never capture control state, so they do not reach
+        // this path; repair homes anyway before the transition reads bodies.
+        self.repair_object_homes(&recovered)?;
         let source = recovered
             .cloned_mapped_region_source()
             .context("retained cohort has no mapped source")?;
