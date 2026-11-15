@@ -1218,6 +1218,45 @@ fn preserve_transaction_commit_references(store: &mut dyn VMStore) -> Result<()>
     Ok(())
 }
 
+/// Unit-test subprocess crash point after every pre-marker durable write and
+/// before the commit marker. `WASMTIME_TX_CRASH_BEFORE_COMMIT_LP=N` exits at the
+/// Nth commit marker of the process, without destructors or RAM rollback, so
+/// the files are a crash image. Not present outside unit-test builds.
+fn crash_before_commit_lp_for_test() {
+    #[cfg(test)]
+    {
+        use core::sync::atomic::{AtomicU64, Ordering};
+        static MARKERS: AtomicU64 = AtomicU64::new(0);
+        if let Some(target) = std::env::var("WASMTIME_TX_CRASH_BEFORE_COMMIT_LP")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+        {
+            if MARKERS.fetch_add(1, Ordering::SeqCst) + 1 == target {
+                std::process::exit(77);
+            }
+        }
+    }
+}
+
+/// Unit-test subprocess crash point just after the commit marker is durable
+/// and before any post-commit work (Redo installs, object table installs).
+/// `WASMTIME_TX_CRASH_AFTER_COMMIT_LP=N` exits at the Nth such point.
+fn crash_after_commit_lp_for_test() {
+    #[cfg(test)]
+    {
+        use core::sync::atomic::{AtomicU64, Ordering};
+        static MARKERS: AtomicU64 = AtomicU64::new(0);
+        if let Some(target) = std::env::var("WASMTIME_TX_CRASH_AFTER_COMMIT_LP")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+        {
+            if MARKERS.fetch_add(1, Ordering::SeqCst) + 1 == target {
+                std::process::exit(77);
+            }
+        }
+    }
+}
+
 fn publish_transaction_commit_authority(
     store: &mut dyn VMStore,
     stream: u32,
@@ -1405,7 +1444,7 @@ fn transaction_commit_single_version_certified(
             apply_staged_transaction_record(store, instance, record)?;
         }
     }
-    let mut final_marker =
+    let (mut final_marker, redo_installs) =
         commit_staged_tmemory_records(store, instance, &records, stream_id, txid)?;
 
     for record in &records {
@@ -1414,11 +1453,21 @@ fn transaction_commit_single_version_certified(
         }
     }
 
-    let (durable_publications, root_delta, persistent_gc_delta) = {
+    let logging = crate::runtime::transaction::TransactionLoggingScheme::compiled();
+    let mut home_updates = Vec::new();
+    let (durable_publications, root_delta, mut persistent_gc_delta) = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         let mut object_publications = Vec::new();
-        state.commit_object_payloads_into(object_table, &mut object_publications)?;
+        if logging.in_place_objects() {
+            state.commit_object_payloads_into_with_homes(
+                object_table,
+                &mut object_publications,
+                &mut home_updates,
+            )?;
+        } else {
+            state.commit_object_payloads_into(object_table, &mut object_publications)?;
+        }
         let root_delta = state.staged_persistent_root_delta(&*object_table)?;
         #[cfg(feature = "transaction-address-offset")]
         direct_commit.validate(state, &object_publications, &root_delta)?;
@@ -1430,6 +1479,9 @@ fn transaction_commit_single_version_certified(
         object_publications.extend(tmemory_size_publications);
         (object_publications, root_delta, persistent_gc_delta)
     };
+    // In-place reference changes produce no publication, so they must
+    // invalidate the reachability cache explicitly.
+    persistent_gc_delta.invalidates_reachable_cache |= !home_updates.is_empty();
     let mut durable_publication_markers = Vec::new();
     if !durable_publications.is_empty() {
         durable_publication_markers = {
@@ -1444,6 +1496,26 @@ fn transaction_commit_single_version_certified(
         };
         final_marker = durable_publication_markers.last().copied().or(final_marker);
     }
+    // Undo/Redo logging: committed objects change in place. Their images are
+    // logged after the publications of new objects, so the last one carries
+    // the commit point. Undo then overwrites the homes before the commit
+    // point; Redo overwrites them after it.
+    for update in &home_updates {
+        let marker = store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .publish_object_image_before_commit(stream_id, txid, update)?;
+        final_marker = Some(marker);
+    }
+    if !home_updates.is_empty() && !logging.memory_homes_after_commit() {
+        undo.mark_irreversible_install();
+        for update in &home_updates {
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .write_object_home(stream_id, txid, update)?;
+        }
+    }
     let mut lp_published = false;
     if let Some(marker) = final_marker {
         if store
@@ -1453,6 +1525,7 @@ fn transaction_commit_single_version_certified(
         {
             bail!("transaction test failure before commit LP");
         }
+        crash_before_commit_lp_for_test();
         publish_transaction_commit_authority(
             store,
             stream_id,
@@ -1464,6 +1537,46 @@ fn transaction_commit_single_version_certified(
             &direct_commit,
         )?;
         lp_published = true;
+        crash_after_commit_lp_for_test();
+    }
+
+    // Redo linear memory installs only after the commit point. Without a
+    // commit point nothing was logged, so there is nothing to install.
+    if lp_published {
+        if let Err(error) = install_redo_tmemory_after_commit_point(
+            store,
+            stream_id,
+            txid,
+            redo_installs,
+            if logging.memory_homes_after_commit() {
+                &home_updates
+            } else {
+                &[]
+            },
+        ) {
+            let quarantine = store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .quarantine_active_publication_for_recovery();
+            return combine_operation_and_cleanup_results(
+                Err(error.context(
+                    "transaction committed durably; redo installation requires recovery",
+                )),
+                quarantine,
+                "failed to quarantine committed redo installation",
+            );
+        }
+    } else {
+        ensure!(
+            redo_installs.0.is_empty() && home_updates.is_empty(),
+            "object or memory images were logged without a commit point"
+        );
+    }
+    for update in &home_updates {
+        store
+            .store_opaque_mut()
+            .transaction_object_table_mut()
+            .note_home_updated(update.object_id)?;
     }
 
     let object_install_result = (|| -> Result<()> {
@@ -2095,6 +2208,7 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
             {
                 bail!("transaction test failure before commit LP");
             }
+            crash_before_commit_lp_for_test();
             publish_transaction_commit_authority(
                 store,
                 terminal.stream_id,
@@ -2106,6 +2220,7 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
                 &terminal.direct_commit,
             )?;
             terminal.lp_published = true;
+            crash_after_commit_lp_for_test();
             terminal.decision = MvccTerminalDecision::ForceCommit;
             #[cfg(test)]
             visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterDurableLp)?;
@@ -7644,19 +7759,35 @@ fn collect_tmemory_participants(
 }
 
 #[cfg(not(feature = "transaction-mvcc"))]
+/// Linear-memory homes a Redo commit installs after its commit point.
+#[derive(Default)]
+#[must_use = "redo images must be installed after the commit point"]
+struct RedoTMemoryInstalls(Vec<(InstanceId, TMemoryIndex, Vec<(u64, Vec<u8>)>)>);
+
+/// Log every staged linear-memory granule before the commit point.
+///
+/// Undo (also Zero's linear memory): before-images, then the homes are written
+/// in place before the commit point. Redo: after-images only; the homes are
+/// returned for `install_redo_tmemory_after_commit_point`. Volatile memories
+/// need no log and are written directly in either case.
+#[cfg(not(feature = "transaction-mvcc"))]
 fn commit_staged_tmemory_records(
     store: &mut dyn VMStore,
     instance: InstanceId,
     records: &[StagedRecord],
     stream_id: u32,
     txid: u32,
-) -> Result<Option<PendingCommitLogEntry>> {
+) -> Result<(Option<PendingCommitLogEntry>, RedoTMemoryInstalls)> {
     let participants = collect_tmemory_participants(instance, records);
     if participants.is_empty() {
-        return Ok(None);
+        return Ok((None, RedoTMemoryInstalls::default()));
     }
+    let redo = crate::runtime::transaction::TransactionLoggingScheme::compiled()
+        .memory_homes_after_commit();
 
     let mut persistent_undos = Vec::new();
+    let mut persistent_redos = Vec::new();
+    let mut durable = alloc::collections::BTreeSet::new();
     for (participant, staged) in &participants {
         let memory_index = TMemoryIndex::from_u32(participant.memory_index);
         let backend = {
@@ -7671,6 +7802,7 @@ fn commit_staged_tmemory_records(
         if backend == TMemoryBackend::VMemory {
             continue;
         }
+        durable.insert(*participant);
 
         let instance_ref = store.instance_mut(participant.owner);
         let instance_ref = instance_ref.as_ref();
@@ -7678,13 +7810,22 @@ fn commit_staged_tmemory_records(
             bail!("transactional memory operation targeted non-transactional memory");
         };
         for (granule_index, bytes) in staged {
-            let undo = tmemory.prepare_tmemory_undo_record(
-                participant.owner_instance_key.map(InstanceId::as_u32),
-                participant.memory_index,
-                *granule_index,
-                bytes,
-            )?;
-            persistent_undos.push(undo);
+            let owner = participant.owner_instance_key.map(InstanceId::as_u32);
+            if redo {
+                persistent_redos.push(tmemory.prepare_tmemory_redo_record(
+                    owner,
+                    participant.memory_index,
+                    *granule_index,
+                    bytes,
+                )?);
+            } else {
+                persistent_undos.push(tmemory.prepare_tmemory_undo_record(
+                    owner,
+                    participant.memory_index,
+                    *granule_index,
+                    bytes,
+                )?);
+            }
         }
     }
 
@@ -7696,9 +7837,23 @@ fn commit_staged_tmemory_records(
         };
         final_marker = Some(marker);
     }
+    for redo in &persistent_redos {
+        let marker = {
+            let state = store.store_opaque_mut().transaction_state_mut();
+            state.publish_tmemory_redo_before_commit(stream_id, txid, redo)?
+        };
+        final_marker = Some(marker);
+    }
 
+    let mut installs = RedoTMemoryInstalls::default();
     for (participant, staged) in &participants {
         let memory_index = TMemoryIndex::from_u32(participant.memory_index);
+        if redo && durable.contains(participant) {
+            installs
+                .0
+                .push((participant.owner, memory_index, staged.clone()));
+            continue;
+        }
         {
             let mut instance_ref = store.instance_mut(participant.owner);
             let Some(tmemory) = instance_ref.as_mut().get_tmemory_mut(memory_index) else {
@@ -7718,7 +7873,43 @@ fn commit_staged_tmemory_records(
             )?;
     }
 
-    Ok(final_marker)
+    Ok((final_marker, installs))
+}
+
+/// Redo: install the committed after-images in their homes (each granule is
+/// flushed and fenced by `commit_range`), then let their chunks retire. A
+/// crash before this completes is repaired by recovery replay.
+#[cfg(not(feature = "transaction-mvcc"))]
+fn install_redo_tmemory_after_commit_point(
+    store: &mut dyn VMStore,
+    stream_id: u32,
+    txid: u32,
+    installs: RedoTMemoryInstalls,
+    object_homes: &[crate::runtime::transaction::ObjectHomeUpdate],
+) -> Result<()> {
+    if installs.0.is_empty() && object_homes.is_empty() {
+        return Ok(());
+    }
+    // Objects and memory share one set of redo chunks: retire it only after
+    // every home of the transaction is installed.
+    for update in object_homes {
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .write_object_home(stream_id, txid, update)?;
+    }
+    for (owner, memory_index, staged) in installs.0 {
+        let mut instance_ref = store.instance_mut(owner);
+        let Some(tmemory) = instance_ref.as_mut().get_tmemory_mut(memory_index) else {
+            bail!("transactional memory operation targeted non-transactional memory");
+        };
+        tmemory.commit_staged_tmemory_granules_direct(&staged)?;
+    }
+    store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .finish_tmemory_redo_install(stream_id);
+    Ok(())
 }
 
 #[cfg(not(feature = "transaction-mvcc"))]

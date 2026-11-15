@@ -13,6 +13,10 @@ use crate::runtime::vm::block_region::{
     feature = "transaction-gc-retained",
     feature = "transaction-gc-parallel"
 ))]
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn durable_gc_public_dropped_publication_reopens_and_retries_with_original_owner() -> Result<()> {
     for kind in [

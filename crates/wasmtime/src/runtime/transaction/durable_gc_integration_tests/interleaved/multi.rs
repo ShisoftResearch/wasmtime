@@ -26,6 +26,10 @@ fn source_regions(store: &Store<()>) -> Result<BTreeSet<u32>> {
     Ok(regions)
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn interleaved_gc_two_regions_from_carried_baseline_reopen_and_reclaim() -> Result<()> {
     let directory = tempfile::tempdir()?;

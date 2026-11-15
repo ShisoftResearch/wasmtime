@@ -199,6 +199,10 @@ fn targets(view: &mut RetainedGraphView, object: u64) -> Result<Vec<u64>> {
     bail!("small fixture edge stream did not terminate")
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn retained_store_commit_and_reopen_resume_old_array_version() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -276,6 +280,10 @@ fn retained_store_commit_and_reopen_resume_old_array_version() -> Result<()> {
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn retained_store_trap_aborts_private_allocation_and_committed_version_changes() -> Result<()> {
     let directory = tempfile::tempdir()?;

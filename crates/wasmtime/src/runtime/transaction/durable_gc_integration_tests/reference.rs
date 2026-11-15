@@ -367,11 +367,23 @@ fn reference_gc_rejects_other_collector_tags_and_swapped_sidecars() -> Result<()
     }
     let path = directory.path().join("log.module");
     let original = std::fs::read(&path)?;
-    let tag = original.len() - module.wasm_bytecode().context("retained module")?.len() - 1;
-    assert_eq!(original[tag], Collector::Reference.recovery_format());
+    let tag = crate::runtime::transaction::reopen::MANIFEST_FORMAT_OFFSET;
+    let logging = crate::runtime::transaction::TransactionLoggingScheme::compiled();
+    assert_eq!(
+        original[tag],
+        Collector::Reference.recovery_format() | logging.manifest_bits()
+    );
     for other in [Collector::RetainedGraph, Collector::ParallelSnapshot]
         .into_iter()
         .filter(|c| c.is_available())
+        .filter(|c| {
+            logging
+                .validate_components(
+                    crate::runtime::transaction::TransactionBuildComponents::compiled(),
+                    Some(*c),
+                )
+                .is_ok()
+        })
     {
         // The reverse selection must fail as well, before reading storage.
         let other_directory = tempfile::tempdir()?;
@@ -406,7 +418,7 @@ fn reference_gc_rejects_other_collector_tags_and_swapped_sidecars() -> Result<()
             assert_eq!((io.read_attempted_calls, io.write_attempted_calls), (0, 0));
         }
         let mut swapped = original.clone();
-        swapped[tag] = other.recovery_format();
+        swapped[tag] = other.recovery_format() | logging.manifest_bits();
         std::fs::write(&path, swapped)?;
         let result = Store::new(&engine, ()).configure_transaction_components(&module, &open);
         std::fs::write(&path, &original)?;

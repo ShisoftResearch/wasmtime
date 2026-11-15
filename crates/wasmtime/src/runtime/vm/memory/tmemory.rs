@@ -7,7 +7,7 @@
 
 use self::block_region::StorageExecutionOwner;
 use crate::prelude::*;
-use crate::runtime::transaction::PendingGranuleUndo;
+use crate::runtime::transaction::{PendingGranuleRedo, PendingGranuleUndo};
 use crate::runtime::transaction::{
     TMEMORY_GRANULE_SHIFT, TMEMORY_GRANULE_SIZE, TMemoryBackend, TMemoryDaxPmemBacking,
     TMemoryFileBacking, TMemoryPersistenceMode, TransactionConfig,
@@ -87,6 +87,12 @@ pub(crate) trait TMemoryBackendStorage: core::fmt::Debug + Send + Sync {
 #[derive(Debug)]
 pub(crate) struct TMemory {
     storage: Box<dyn TMemoryBackendStorage>,
+    /// Lowest version any granule may hold. Granule versions live in memory,
+    /// but undo recovery compares them with committed versions left in the log
+    /// by earlier processes. After a reopen every granule starts at the highest
+    /// recovered committed version, so new undo records sort above that
+    /// history and their rollbacks are never judged obsolete.
+    granule_version_floor: u64,
 }
 
 /// Per-instance transactional memories keyed by native transactional-memory index.
@@ -278,8 +284,44 @@ impl TMemory {
         type_info: u32,
         old_granule_bytes: &[u8],
     ) -> Result<Vec<u8>> {
+        Self::encode_granule_image_data_record(
+            TxDataRecordRole::TMemoryUndo,
+            logical_id,
+            version,
+            kind,
+            type_info,
+            old_granule_bytes,
+        )
+    }
+
+    /// Body of a Redo after-image: the granule's complete new bytes.
+    pub(crate) fn encode_granule_redo_data_record(
+        logical_id: u64,
+        version: u32,
+        kind: u16,
+        type_info: u32,
+        new_granule_bytes: &[u8],
+    ) -> Result<Vec<u8>> {
+        Self::encode_granule_image_data_record(
+            TxDataRecordRole::RedoImage,
+            logical_id,
+            version,
+            kind,
+            type_info,
+            new_granule_bytes,
+        )
+    }
+
+    fn encode_granule_image_data_record(
+        role: TxDataRecordRole,
+        logical_id: u64,
+        version: u32,
+        kind: u16,
+        type_info: u32,
+        old_granule_bytes: &[u8],
+    ) -> Result<Vec<u8>> {
         let payload_len = u32::try_from(old_granule_bytes.len())
-            .context("undo payload length does not fit u32")?;
+            .context("granule image payload length does not fit u32")?;
         let mut header = TxDataRecordHeader {
             logical_id,
             version,
@@ -288,7 +330,7 @@ impl TMemory {
             payload_len,
             type_info,
         };
-        header.set_role(TxDataRecordRole::TMemoryUndo);
+        header.set_role(role);
 
         let mut record = Vec::with_capacity(
             header
@@ -401,6 +443,34 @@ impl TMemory {
         Ok(PendingGranuleUndo::tmemory(logical_id, version, old_bytes))
     }
 
+    /// Redo after-image for a staged granule: the new bytes, versioned one
+    /// above the granule's current version (the same version the in-place
+    /// install will give it).
+    pub(crate) fn prepare_tmemory_redo_record(
+        &self,
+        owner_instance: Option<u32>,
+        memory_index: u32,
+        granule_index: u64,
+        bytes: &[u8],
+    ) -> Result<PendingGranuleRedo> {
+        let granule = usize::try_from(granule_index)
+            .context("tmemory granule index does not fit host usize")?;
+        let range = tmemory_granule_range(granule, self.byte_len())?;
+        ensure!(
+            bytes.len() == range.end - range.start,
+            "persistent tmemory staged granule length mismatch"
+        );
+        let current_version = self.granule_version(granule)?;
+        let version = u32::try_from(
+            current_version
+                .checked_add(1)
+                .context("tmemory granule version overflow")?,
+        )
+        .context("tmemory granule version does not fit durable log")?;
+        let logical_id = pack_tmemory_granule_id(owner_instance, memory_index, granule_index)?;
+        Ok(PendingGranuleRedo::tmemory(logical_id, version, bytes.to_vec()))
+    }
+
     pub(crate) fn commit_staged_tmemory_granule(
         &mut self,
         granule_index: u64,
@@ -431,7 +501,8 @@ impl TMemory {
         &mut self,
         new_pages: u64,
     ) -> Result<()> {
-        self.storage.reserve_backing_capacity_to_pages(new_pages)
+        self.storage.reserve_backing_capacity_to_pages(new_pages)?;
+        self.apply_granule_version_floor()
     }
 
     #[cfg(feature = "transaction-mvcc")]
@@ -552,7 +623,34 @@ impl TMemory {
     }
 
     pub(crate) fn grow_to_pages(&mut self, new_pages: u64) -> Result<()> {
-        self.storage.grow_to_pages(new_pages)
+        self.storage.grow_to_pages(new_pages)?;
+        self.apply_granule_version_floor()
+    }
+
+    /// Raise every granule, including granules added by later growth, to at
+    /// least `floor`. See `granule_version_floor`.
+    pub(crate) fn seed_granule_version_floor(&mut self, floor: u64) -> Result<()> {
+        self.granule_version_floor = self.granule_version_floor.max(floor);
+        self.apply_granule_version_floor()
+    }
+
+    pub(crate) fn granule_version_floor(&self) -> u64 {
+        self.granule_version_floor
+    }
+
+    fn apply_granule_version_floor(&mut self) -> Result<()> {
+        let floor = self.granule_version_floor;
+        if floor == 0 {
+            return Ok(());
+        }
+        for granule in 0..granules_for_bytes(self.storage.byte_capacity()) {
+            let mut info = self.storage.granule_info_within_capacity(granule)?;
+            if info.version < floor {
+                info.version = floor;
+                self.storage.set_granule_info_within_capacity(granule, info)?;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn can_grow_to_pages(&self, new_pages: u64) -> bool {
@@ -623,7 +721,10 @@ impl TMemory {
                 )?)
             }
         };
-        Ok(Self { storage })
+        Ok(Self {
+            storage,
+            granule_version_floor: 0,
+        })
     }
 }
 

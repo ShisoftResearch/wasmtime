@@ -72,6 +72,9 @@ POLICIES = {
 }
 
 BACKENDS = ("vmemory", "file-backed")
+# Opt-in: needs --features transaction-storage-optane and
+# WASMTIME_TRANSACTION_BENCH_PMEM_DIR on a dax=always mount.
+OPTIONAL_BACKENDS = ("optane-pmem",)
 WORKLOADS = ("read-only", "disjoint-writes", "hot-key", "write-skew")
 DEFAULT_WORKERS = (1, 2, 4, 8, 16)
 QUICK_WARMUP_MS = 100
@@ -116,7 +119,26 @@ def features_for(policy: str) -> list[str]:
     return features
 
 
-def build_command(policy: str, request: Path, output: Path) -> list[str]:
+LOGGING_SCHEMES = {
+    "zero": [],
+    "undo": ["transaction-logging-undo"],
+    "redo": ["transaction-logging-redo"],
+}
+
+
+def storage_features(backends: Sequence[str], logging: str = "zero") -> list[str]:
+    """Features needed by opt-in storage backends and the primary logging
+    scheme, beyond the policy closure."""
+    features = ["transaction-storage-optane"] if "optane-pmem" in backends else []
+    return [*features, *LOGGING_SCHEMES[logging]]
+
+
+def build_command(
+    policy: str,
+    request: Path,
+    output: Path,
+    extra_features: Sequence[str] = (),
+) -> list[str]:
     """Build the release-test command for a policy.
 
     Request and output are transported through the driver's environment. They
@@ -133,7 +155,7 @@ def build_command(policy: str, request: Path, output: Path) -> list[str]:
         "--release",
         "--no-default-features",
         "--features",
-        ",".join(features_for(policy)),
+        ",".join([*features_for(policy), *extra_features]),
         "transaction_cc_benchmark_driver",
         "--lib",
         "--",
@@ -164,7 +186,7 @@ def _policies(value: str) -> list[str]:
 
 
 def _backends(value: str) -> list[str]:
-    return _comma_values(value, BACKENDS, "backends")
+    return _comma_values(value, BACKENDS + OPTIONAL_BACKENDS, "backends")
 
 
 def _workloads(value: str) -> list[str]:
@@ -231,6 +253,12 @@ def argument_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--skip-tfunc-control", action="store_true")
+    parser.add_argument(
+        "--logging",
+        choices=sorted(LOGGING_SCHEMES),
+        default="zero",
+        help="primary durability logging scheme compiled into the benchmark build",
+    )
     return parser
 
 
@@ -323,7 +351,9 @@ def run_policy(
     with output_path.open("xb"):
         pass
 
-    command = build_command(policy, request_path, output_path)
+    command = build_command(
+        policy, request_path, output_path, storage_features(args.backends, args.logging)
+    )
     environment = os.environ.copy()
     environment["WASMTIME_TRANSACTION_BENCH_REQUEST"] = str(request_path.resolve())
     environment["WASMTIME_TRANSACTION_BENCH_OUTPUT"] = str(output_path.resolve())
@@ -506,6 +536,7 @@ def run(args: argparse.Namespace, argv: Sequence[str] | None = None) -> int:
             "backends": list(args.backends),
             "workloads": list(args.workloads),
             "workers": list(args.workers),
+            "logging": args.logging,
         },
     )
 
@@ -521,6 +552,7 @@ def run(args: argparse.Namespace, argv: Sequence[str] | None = None) -> int:
                     policy,
                     run_dir / "requests" / f"{policy}.json",
                     run_dir / "raw" / f"{policy}.jsonl",
+                    storage_features(args.backends, args.logging),
                 ),
                 request_path=str(run_dir / "requests" / f"{policy}.json"),
                 output_path=str(run_dir / "raw" / f"{policy}.jsonl"),

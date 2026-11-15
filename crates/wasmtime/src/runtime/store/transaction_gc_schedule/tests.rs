@@ -70,8 +70,10 @@ fn wait_for_automatic_gc<R>(
         if let Some(result) = result {
             return Ok(result);
         }
+        // Hang guard only. A single maintenance call took over 4 s when the
+        // whole suite ran in parallel, so 60 s failed correct runs.
         ensure!(
-            started.elapsed() < Duration::from_secs(60),
+            started.elapsed() < Duration::from_secs(300),
             "{label} timed out after {:?}, polls={polls}, last_status={status:?}",
             started.elapsed()
         );
@@ -115,6 +117,10 @@ fn seed(
     Ok((store, instance))
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn automatic_gc_sustained_calls_complete_cycles_reuse_storage_and_reopen() -> Result<()> {
     for interval in [8, 32] {
@@ -532,6 +538,10 @@ fn automatic_gc_idle_poll_drains_explicit_request_without_guest_calls() -> Resul
     })
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> {
     use crate::runtime::transaction::SourceKey;

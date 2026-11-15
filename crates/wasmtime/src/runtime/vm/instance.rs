@@ -319,6 +319,15 @@ impl Instance {
                     }
                 }
             }
+            if transaction_config.tmemory_backend() != TMemoryBackend::VMemory {
+                // Undo versions must stay above every version already in the
+                // log, including those written by earlier processes.
+                tmemory.seed_granule_version_floor(
+                    store
+                        .transaction_region_runtime()
+                        .shared_file_backed_tmemory_version_floor()?,
+                )?;
+            }
             sidecar.insert(memory_index, tmemory)?;
         }
 

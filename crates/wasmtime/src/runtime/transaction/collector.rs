@@ -18,7 +18,11 @@ pub enum TransactionPersistentCollector {
 
 impl Default for TransactionPersistentCollector {
     fn default() -> Self {
-        if cfg!(feature = "transaction-gc-retained") {
+        // In-place homes (Undo, Redo logging) support only the reference
+        // collector; see `TransactionLoggingScheme::validate_components`.
+        if super::TransactionLoggingScheme::compiled().in_place_objects() {
+            Self::Reference
+        } else if cfg!(feature = "transaction-gc-retained") {
             Self::RetainedGraph
         } else if cfg!(feature = "transaction-gc-parallel") {
             Self::ParallelSnapshot

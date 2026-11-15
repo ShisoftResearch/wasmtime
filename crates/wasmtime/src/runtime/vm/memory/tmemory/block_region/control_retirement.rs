@@ -14,7 +14,7 @@ pub(super) fn retire<R: PersistentGcRegion + ?Sized>(
     ensure!(
         matches!(
             kind,
-            BlockKind::Log | BlockKind::ObjectData | BlockKind::LinearUndo
+            BlockKind::Log | BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog
         ),
         "unsupported control retirement kind"
     );

@@ -179,6 +179,11 @@ struct StreamReplay {
     winners: Vec<RecoveryWinner>,
     loose_undo_entries: Vec<TxLogEntry>,
     committed_undo_entries: Vec<TxLogEntry>,
+    /// Redo after-images of committed transactions (Redo logging).
+    committed_redo_entries: Vec<TxLogEntry>,
+    /// Redo after-images of uncommitted transactions: never replayed, but
+    /// their versions still bound the restart version floor.
+    loose_redo_entries: Vec<TxLogEntry>,
 }
 
 #[derive(Debug, Default)]
@@ -523,6 +528,12 @@ fn recover_region_inner(
         for entry in replay.committed_undo_entries {
             undo_metadata.note_committed(region_index, entry);
         }
+        for entry in replay.loose_redo_entries {
+            undo_metadata.note_redo_pending(entry);
+        }
+        for entry in replay.committed_redo_entries {
+            undo_metadata.note_redo_committed(region_index, entry);
+        }
     }
     validate_gc_record_identities(&gc_records)?;
     let facts = if defer_nonobjects {
@@ -536,7 +547,10 @@ fn recover_region_inner(
     let tmemory_undo_rollbacks = if defer_nonobjects {
         Vec::new()
     } else {
-        undo_metadata.materialize_region(region, region_index)?
+        let mut repairs = undo_metadata.materialize_region(region, region_index)?;
+        let replays = undo_metadata.materialize_redo_region(region, region_index)?;
+        merge_redo_replays(&mut repairs, replays)?;
+        repairs
     };
 
     Ok(RecoveredRegion {
@@ -1041,6 +1055,9 @@ impl RecoveredRegion {
         tmemory_undo_rollbacks.retain(|r| undo_metadata.is_required(r.logical_id, r.version));
         tmemory_undo_rollbacks
             .extend(undo_metadata.materialize_backends(&nonobject_sources, &undo_block_bases)?);
+        let replays =
+            undo_metadata.materialize_redo_backends(&nonobject_sources, &undo_block_bases)?;
+        merge_redo_replays(&mut tmemory_undo_rollbacks, replays)?;
 
         Ok(RecoveredRegion {
             selected_control,
@@ -1150,6 +1167,21 @@ impl RecoveredRegion {
 
     pub(crate) fn cloned_mapped_region_source(&self) -> Option<Arc<dyn MappedRegionSource>> {
         self.mapped_region_source.clone()
+    }
+
+    /// In-place object homes to repair before any object body is read
+    /// (Undo/Redo logging). Single-region stores only.
+    pub(crate) fn object_home_repairs(
+        &self,
+        view: &BlockRegionBackendView<'_>,
+    ) -> Result<Vec<undo_recovery::RecoveredObjectHomeRepair>> {
+        self.undo_metadata.object_home_repairs(view)
+    }
+
+    /// Version floor for tmemory created from this recovered storage: the
+    /// highest undo version left in the log.
+    pub(crate) fn tmemory_version_floor(&self) -> u64 {
+        u64::from(self.undo_metadata.max_logged_version())
     }
 
     pub(crate) fn committed_file_backed_tmemory_pages(&self) -> Result<Option<u64>> {
@@ -1952,7 +1984,10 @@ impl DataChunkIndex {
         let meta = region.block_meta(data_block)?;
         ensure!(
             meta.is_active_or_sealed()?
-                && matches!(meta.kind()?, BlockKind::ObjectData | BlockKind::LinearUndo),
+                && matches!(
+                    meta.kind()?,
+                    BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog
+                ),
             "publication data record is not inside a data chunk"
         );
         let start = region.block_meta(meta.chunk_start)?;
@@ -2073,7 +2108,10 @@ fn discover_streams_impl(
                 block += 1;
             }
             DATA_CHUNK_MAGIC => {
-                if !matches!(meta.kind()?, BlockKind::ObjectData | BlockKind::LinearUndo) {
+                if !matches!(
+                    meta.kind()?,
+                    BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog
+                ) {
                     block += 1;
                     continue;
                 }
@@ -2147,6 +2185,7 @@ fn expected_data_kind(role: TxLogEntryRole) -> BlockKind {
     match role {
         TxLogEntryRole::TObjectPub | TxLogEntryRole::Gc => BlockKind::ObjectData,
         TxLogEntryRole::TMemoryUndo => BlockKind::LinearUndo,
+        TxLogEntryRole::RedoImage => BlockKind::RedoLog,
     }
 }
 
@@ -2216,8 +2255,10 @@ fn replay_stream(
             if pending.as_ref().is_some_and(|txn| txn.txid != txid) {
                 if let Some(txn) = pending.take() {
                     for entry in txn.entries {
-                        if entry.role()? == TxLogEntryRole::TMemoryUndo {
-                            replay.loose_undo_entries.push(entry);
+                        match entry.role()? {
+                            TxLogEntryRole::TMemoryUndo => replay.loose_undo_entries.push(entry),
+                            TxLogEntryRole::RedoImage => replay.loose_redo_entries.push(entry),
+                            _ => {}
                         }
                     }
                 }
@@ -2245,6 +2286,10 @@ fn replay_stream(
                 for committed in &txn.entries {
                     if committed.role()? == TxLogEntryRole::TMemoryUndo {
                         replay.committed_undo_entries.push(*committed);
+                        continue;
+                    }
+                    if committed.role()? == TxLogEntryRole::RedoImage {
+                        replay.committed_redo_entries.push(*committed);
                         continue;
                     }
                     // Object publications enter reduction as metadata only.
@@ -2337,8 +2382,10 @@ fn replay_stream(
 
     if let Some(txn) = pending.take() {
         for entry in txn.entries {
-            if entry.role()? == TxLogEntryRole::TMemoryUndo {
-                replay.loose_undo_entries.push(entry);
+            match entry.role()? {
+                TxLogEntryRole::TMemoryUndo => replay.loose_undo_entries.push(entry),
+                TxLogEntryRole::RedoImage => replay.loose_redo_entries.push(entry),
+                _ => {}
             }
         }
     }
@@ -2424,6 +2471,10 @@ fn validate_committed_entry(
             data_header.role()? == TxDataRecordRole::Gc,
             "GC data record has non-GC role"
         ),
+        TxLogEntryRole::RedoImage => ensure!(
+            data_header.role()? == TxDataRecordRole::RedoImage,
+            "redo data record has non-redo role"
+        ),
     }
 
     Ok(())
@@ -2478,6 +2529,90 @@ fn loose_end_tmemory_undo_rollbacks(
         rollbacks.push(rollback.context("tmemory undo rollback did not observe payload")?);
     }
     Ok(rollbacks)
+}
+
+/// Redo replay for granules whose newest committed after-image body is still
+/// present. A retired newest body was already installed (retirement follows
+/// the home flush), so the granule needs nothing, and an older retained image
+/// must never be replayed over it.
+fn tmemory_redo_replays(
+    region: &BlockRegionBackendView<'_>,
+    data_chunk_index: &DataChunkIndex,
+    committed: &[TxLogEntry],
+) -> Result<Vec<RecoveredTMemoryUndoRollback>> {
+    let mut newest = BTreeMap::<u64, TxLogEntry>::new();
+    for &entry in committed {
+        ensure!(
+            entry.role()? == TxLogEntryRole::RedoImage,
+            "redo replay received a non-redo entry"
+        );
+        match newest.get(&entry.logical_id) {
+            Some(current) if current.version == entry.version => {
+                bail!("two committed redo images share one tmemory granule version")
+            }
+            Some(current) if current.version > entry.version => {}
+            _ => {
+                newest.insert(entry.logical_id, entry);
+            }
+        }
+    }
+    let mut replays = Vec::new();
+    for entry in newest.into_values() {
+        if !validate_entry_data_block(region, entry)? {
+            continue;
+        }
+        let mut replay = None;
+        with_publication_payload(
+            region,
+            data_chunk_index,
+            entry.data_block,
+            entry.data_offset,
+            &mut |data_header, _, new_granule_bytes| {
+                ensure!(
+                    data_header.role()? == TxDataRecordRole::RedoImage,
+                    "tmemory redo data record has non-redo role"
+                );
+                ensure!(
+                    data_header.logical_id == entry.logical_id
+                        && data_header.version == entry.version,
+                    "tmemory redo record does not match its log entry"
+                );
+                ensure!(
+                    data_header.kind == PackedGranuleDomain::TMemory as u16,
+                    "tmemory redo data record kind is not TMemory"
+                );
+                replay = Some(RecoveredTMemoryUndoRollback {
+                    logical_id: entry.logical_id,
+                    version: entry.version,
+                    data_block: entry.data_block,
+                    data_offset: entry.data_offset,
+                    old_granule_bytes: new_granule_bytes.to_vec(),
+                });
+                Ok(())
+            },
+        )?;
+        replays.push(replay.context("tmemory redo replay did not observe payload")?);
+    }
+    Ok(replays)
+}
+
+/// Both undo rollbacks and redo replays are "write these bytes to this
+/// granule's home", so recovery reports them in one list. A store holds the
+/// images of one scheme only, so a granule never has both.
+fn merge_redo_replays(
+    repairs: &mut Vec<RecoveredTMemoryUndoRollback>,
+    replays: Vec<RecoveredTMemoryUndoRollback>,
+) -> Result<()> {
+    if replays.is_empty() {
+        return Ok(());
+    }
+    let undone = repairs.iter().map(|r| r.logical_id).collect::<BTreeSet<_>>();
+    ensure!(
+        replays.iter().all(|r| !undone.contains(&r.logical_id)),
+        "a tmemory granule has both undo and redo images"
+    );
+    repairs.extend(replays);
+    Ok(())
 }
 
 fn txid(entry: TxLogEntry) -> u32 {

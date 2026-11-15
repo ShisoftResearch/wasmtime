@@ -2,6 +2,7 @@
 """Run checked FileBacked transactions through real LazyFS daemon failures."""
 import argparse
 import json
+import os
 import platform
 from pathlib import Path
 import re
@@ -57,6 +58,10 @@ class Campaign:
                 'crates/wasmtime/src/runtime/transaction/cxl_failure_tests.rs'),
             collector='retained', transaction_policy='lockbased', mvcc=False,
             logging='fixture default (zero)',
+            # With --tmemory every transaction also writes two transactional
+            # linear-memory granules (tmemory undo logging); the fixture's
+            # value is -1 unless they agree with the object.
+            tmemory=args.tmemory,
         )
 
     def record(self, result):
@@ -143,7 +148,8 @@ class Campaign:
             if fixture:
                 fixture.close()
 
-    def fault(self, name, action, baseline, *, dynamic=None, injection=None):
+    def fault(self, name, action, baseline, *, dynamic=None, injection=None,
+              dynamic_file='log'):
         mount = self.case(name, baseline, injection)
         fixture = None
         try:
@@ -167,7 +173,7 @@ class Campaign:
             if gate and mount.process.poll() is None:
                 fixture.ready()
                 if dynamic:
-                    target = '^' + re.escape(str(mount.root / 'store/log')) + '$'
+                    target = '^' + re.escape(str(mount.root / 'store' / dynamic_file)) + '$'
                     mount.arm(f'lazyfs::crash::timing={dynamic[0]}::op={dynamic[1]}::from_rgx={target}')
                 fixture.go()
             while time.monotonic() < deadline and mount.process.poll() is None:
@@ -198,7 +204,7 @@ class Campaign:
             profile = operations(trace, mount.root / 'store/log')
             save(mount.case / 'operation-profile.json', profile)
             if (f'Killing LazyFS pid {mount.process.pid}!' not in trace
-                    or str(mount.root / 'store/log') not in trace):
+                    or str(mount.root / 'store' / dynamic_file) not in trace):
                 raise RuntimeError('fault trigger evidence missing')
             timing, operation = dynamic or (
                 (injection(mount.root / 'store/log')['timing'], 'fsync')
@@ -254,6 +260,16 @@ class Campaign:
                 for operation in ['fsync', 'write']:
                     self.fault(f'{action}-{timing}-{operation}', action, baseline,
                                dynamic=(timing, operation))
+        if self.args.tmemory:
+            # The update's first memory-file sync is the in-place write of its
+            # linear-memory granules (undo logging), made after their undo
+            # images are durable and before the commit point. A crash right
+            # after it leaves the new bytes in the home of an uncommitted
+            # transaction; recovery must roll them back. Log-file cuts never
+            # land inside this window.
+            for timing in ['before', 'after']:
+                self.fault(f'update-{timing}-memory-fsync', 'update', seed,
+                           dynamic=(timing, 'fsync'), dynamic_file='memory')
         if not self.args.quick:
             for action, baseline, profile in [('update', seed, update_ops), ('gc', updated, gc_ops)]:
                 count = sum(op['op'] == 'fsync' for op in profile)
@@ -300,8 +316,14 @@ def main():
     parser.add_argument('--lazyfs', type=Path)
     parser.add_argument('--addressing', choices=['offset', 'object-table'], required=True)
     parser.add_argument('--quick', action='store_true')
+    parser.add_argument('--tmemory', action='store_true',
+                        help='add transactional linear memory to every fixture transaction')
     parser.add_argument('--timeout', type=int, default=180)
     args = parser.parse_args()
+    if args.tmemory:
+        os.environ['CXL_GUEST_TMEMORY'] = '1'
+    else:
+        os.environ.pop('CXL_GUEST_TMEMORY', None)
     manifest = json.loads((CACHE / 'build-manifest.json').read_text())
     args.lazyfs = (args.lazyfs or Path(manifest['binary'])).resolve()
     args.fixture = args.fixture.resolve()
@@ -310,7 +332,8 @@ def main():
     for path, expected in manifest['built_sha256'].items():
         if sha(Path(path)) != expected:
             parser.error('LazyFS build dependency changed: ' + path)
-    output = Path(tempfile.mkdtemp(prefix='campaign-' + args.addressing + '-', dir=CACHE))
+    output = Path(tempfile.mkdtemp(prefix='campaign-' + args.addressing +
+                                    ('-tmemory' if args.tmemory else '') + '-', dir=CACHE))
     save(output / 'lazyfs-build.json', manifest)
     save(output / 'invocation.json', {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()})
     print(output, flush=True)

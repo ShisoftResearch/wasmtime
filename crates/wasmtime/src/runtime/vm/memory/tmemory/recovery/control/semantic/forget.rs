@@ -301,7 +301,10 @@ fn nonfree_application_names(reader: &GcPageReader) -> Result<BTreeSet<u32>> {
                 if meta.state()? != BlockState::Free
                     && matches!(
                         meta.kind()?,
-                        BlockKind::Log | BlockKind::ObjectData | BlockKind::LinearUndo
+                        BlockKind::Log
+                            | BlockKind::ObjectData
+                            | BlockKind::LinearUndo
+                            | BlockKind::RedoLog
                     )
                 {
                     let stream = meta.owner_thread & 0x3fff_ffff;

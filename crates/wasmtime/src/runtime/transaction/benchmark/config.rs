@@ -10,6 +10,27 @@ pub(super) const MAX_BENCHMARK_PHASE_MS: u64 = 24 * 60 * 60 * 1_000;
 pub(super) enum BackendKind {
     Vmemory,
     FileBacked,
+    /// Native Optane fsdax storage (`transaction-storage-optane`). Files are
+    /// created under `WASMTIME_TRANSACTION_BENCH_PMEM_DIR`, which must be on a
+    /// `dax=always` mount; the runtime's preflight rejects anything else.
+    OptanePmem,
+}
+
+/// Directory for `optane-pmem` benchmark storage.
+pub(super) const PMEM_DIRECTORY_ENV: &str = "WASMTIME_TRANSACTION_BENCH_PMEM_DIR";
+
+impl BackendKind {
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Vmemory => "vmemory",
+            Self::FileBacked => "file-backed",
+            Self::OptanePmem => "optane-pmem",
+        }
+    }
+
+    pub(super) fn is_durable(self) -> bool {
+        !matches!(self, Self::Vmemory)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -41,6 +62,8 @@ pub(super) struct CellSpec {
     pub policy: String,
     pub visibility_mode: String,
     pub concurrency_control: String,
+    /// Primary durability logging scheme compiled into the build.
+    pub logging_scheme: String,
     pub compiled_features: Vec<String>,
     pub backend: BackendKind,
     pub workload: WorkloadKind,
@@ -127,6 +150,16 @@ impl BenchmarkRequest {
             self.workers.iter().all(|workers| *workers > 0),
             "worker counts must be nonzero"
         );
+        if self.backends.contains(&BackendKind::OptanePmem) {
+            ensure!(
+                cfg!(feature = "transaction-storage-optane"),
+                "optane-pmem backend requires the transaction-storage-optane feature"
+            );
+            ensure!(
+                std::env::var_os(PMEM_DIRECTORY_ENV).is_some(),
+                "optane-pmem backend requires {PMEM_DIRECTORY_ENV} on a fsdax mount"
+            );
+        }
         ensure!(
             self.expected_policy == compiled_policy_name(),
             "requested policy {} does not match compiled policy {}",
@@ -151,6 +184,7 @@ impl BenchmarkRequest {
                             policy: compiled_policy_name().to_string(),
                             visibility_mode: compiled_visibility_mode().to_string(),
                             concurrency_control: compiled_concurrency_control_name().to_string(),
+                            logging_scheme: compiled_logging_scheme_name().to_string(),
                             compiled_features: features.clone(),
                             backend,
                             workload,
@@ -219,6 +253,14 @@ fn single_version_policy_name(policy: ConcurrencyControl) -> &'static str {
         ConcurrencyControl::WaitDie => "wait-die",
         ConcurrencyControl::OptimisticValidation => "optimistic",
         ConcurrencyControl::TimestampOrdering => "timestamp",
+    }
+}
+
+pub(super) fn compiled_logging_scheme_name() -> &'static str {
+    match crate::runtime::transaction::TransactionLoggingScheme::compiled() {
+        crate::runtime::transaction::TransactionLoggingScheme::Zero => "zero",
+        crate::runtime::transaction::TransactionLoggingScheme::Undo => "undo",
+        crate::runtime::transaction::TransactionLoggingScheme::Redo => "redo",
     }
 }
 

@@ -167,6 +167,15 @@ impl CommitUndo {
         self.install_started = true;
     }
 
+    /// Durable state this journal cannot restore was written before the
+    /// commit point (Undo logging's in-place object homes). A failure before
+    /// the commit point must then quarantine the Store, so recovery rolls the
+    /// homes back from their undo images; it can never be a RAM-only abort.
+    pub(super) fn mark_irreversible_install(&mut self) {
+        self.install_started = true;
+        self.has_growth = true;
+    }
+
     pub(super) fn finish_on_error(self, store: &mut dyn VMStore, result: Result<()>) -> Result<()> {
         let Err(error) = result else {
             return Ok(());

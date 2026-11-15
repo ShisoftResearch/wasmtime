@@ -180,6 +180,12 @@ transaction = [
 transaction-storage-optane = ["transaction"]
 transaction-storage-cxl = ["transaction"]
 transaction-mvcc = ["transaction"]
+# Primary durability logging scheme; at most one. Neither selects Zero (data as
+# log, the default). Undo and Redo keep objects in mutable in-place homes.
+# They require the synchronous reference collector, which never overlaps a
+# transaction, so they enable it.
+transaction-logging-undo = ["transaction", "transaction-gc-reference"]
+transaction-logging-redo = ["transaction", "transaction-gc-reference"]
 # Diagnostic-only thread-local read mechanism counts and batched component kernels.
 transaction-read-cost = ["transaction"]
 transaction-read-counts = ["transaction-read-cost"]

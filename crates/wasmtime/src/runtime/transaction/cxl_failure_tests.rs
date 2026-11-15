@@ -26,11 +26,53 @@ const PROGRAM: &str = r#"(module
   (tfunc (export "value") (result i32)
     (tstruct.get $N 0 (tref.cast_read (tglobal.get $root)))))"#;
 
+/// `PROGRAM` plus transactional linear memory written in the same
+/// transactions. `value` returns -1 unless both granules agree with the
+/// object, so the unchanged external oracle (41 or 42) also detects a torn
+/// transaction or an object/memory mix after recovery. Seed and update run in
+/// separate processes, which is the restart condition of the tmemory undo
+/// version bug (docs/shisoft/2026-11-14-logging-phase0-results.md §1).
+const PROGRAM_WITH_TMEMORY: &str = r#"(module
+  (type $N (tstruct (field (mut i32))))
+  (type $A (tarray (mut (tref null $N))))
+  (tmemory $m 1 1)
+  (pglobal $root (mut (tref null $N)) (tref.null $N))
+  (pglobal $garbage (mut (tref null $A)) (tref.null $A))
+  (tfunc $store_both (param $v i32)
+    (i32.tstore $m (i32.const 64) (local.get $v))
+    (i32.tstore $m (i32.const 128) (local.get $v)))
+  (tfunc (export "seed")
+    (local $a (tref null $A)) (local $i i32)
+    (tglobal.set $root (tstruct.new $N (i32.const 41)))
+    (tcall $store_both (i32.const 41))
+    (local.set $a (tarray.new $A (tref.null $N) (i32.const 4096)))
+    (loop $fill
+      (tarray.set $A (tref.cast_write (local.get $a)) (local.get $i)
+        (tstruct.new $N (local.get $i)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $fill (i32.lt_u (local.get $i) (i32.const 4096))))
+    (tglobal.set $garbage (local.get $a)))
+  (tfunc (export "prune") (tglobal.set $garbage (tref.null $A)))
+  (tfunc (export "set")
+    (tstruct.set $N 0 (tref.cast_write (tglobal.get $root)) (i32.const 42))
+    (tcall $store_both (i32.const 42)))
+  (tfunc (export "value") (result i32)
+    (local $v i32)
+    (local.set $v (tstruct.get $N 0 (tref.cast_read (tglobal.get $root))))
+    (if (result i32)
+      (i32.and
+        (i32.eq (i32.tload $m (i32.const 64)) (local.get $v))
+        (i32.eq (i32.tload $m (i32.const 128)) (local.get $v)))
+      (then (local.get $v))
+      (else (i32.const -1)))))"#;
 fn module() -> Result<(Engine, Module)> {
+    module_for(PROGRAM)
+}
+fn module_for(program: &str) -> Result<(Engine, Module)> {
     let mut config = Config::new();
     config.wasm_gc(true).retain_wasm_bytecode(true);
     let engine = Engine::new(&config)?;
-    let module = Module::new(&engine, PROGRAM)?;
+    let module = Module::new(&engine, program)?;
     Ok((engine, module))
 }
 
@@ -70,7 +112,12 @@ fn exercise(gc: bool, cut: Option<(usize, Failure)>, must_publish: bool) -> Resu
     };
     let fixed_files = files()?;
     let events;
+    let acknowledged;
     {
+        // An interrupted commit leaves this thread's current transaction set
+        // (MVCC). A real crash would not carry it into the recovering process,
+        // and recovery rejects a thread with an active transaction.
+        let _clear = super::clear_current_thread_transaction_on_drop_for_test();
         let mut store = Store::new(&engine, ());
         store.open_transaction_storage(&module, &memory, &log)?;
         let instance = Instance::new(&mut store, &module, &[])?;
@@ -116,16 +163,16 @@ fn exercise(gc: bool, cut: Option<(usize, Failure)>, must_publish: bool) -> Resu
                 "publication baseline must end with a fence"
             );
         }
-        if cut.is_some() {
-            assert!(
-                result.is_err(),
-                "cut was not reached: {cut:?}, events={events}"
-            );
+        // A cut after the commit point (best-effort retirement of undo images,
+        // in Undo logging) can still return success: that commit is
+        // acknowledged and must recover as committed.
+        acknowledged = cut.is_some() && result.is_ok();
+        if cut.is_some() && !acknowledged {
             // A cut may preserve an arbitrary subset of outstanding words.
             if shadow_log.pending_words() > 0 {
                 shadow_log.drain_word(0)?;
             }
-        } else {
+        } else if cut.is_none() {
             result?;
         }
     }
@@ -147,7 +194,7 @@ fn exercise(gc: bool, cut: Option<(usize, Failure)>, must_publish: bool) -> Resu
             .call(&mut store, ())?;
         if gc {
             assert_eq!(value, 41);
-        } else if cut.is_none() || must_publish {
+        } else if cut.is_none() || must_publish || acknowledged {
             assert_eq!(value, 42);
         } else {
             assert!([41, 42].contains(&value), "torn committed value: {value}");
@@ -174,6 +221,10 @@ fn cxl_failure_production_commit_cold_recovery() -> Result<()> {
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 #[cfg(not(feature = "transaction-gc-parallel"))]
 fn cxl_failure_production_gc_retirement_cold_recovery() -> Result<()> {
@@ -199,6 +250,8 @@ fn cxl_failure_production_gc_retirement_cold_recovery() -> Result<()> {
 /// pass their actual fsdax/topology checks; no file-backed fallback is allowed.
 ///
 /// Required: CXL_GUEST_STORE_DIR, CXL_GUEST_ACTION=seed|update|read|gc.
+/// Optional: CXL_GUEST_TMEMORY=1 adds transactional linear memory to every
+/// transaction (file backend only; checked native storage rejects tmemory).
 /// Optional: CXL_GUEST_BACKEND=cxl|optane|file (defaults to cxl when its feature is
 /// compiled, otherwise file). CXL_GUEST_HOLD=1 keeps the Store alive after ACK until host kill;
 /// absent or 0 returns normally. WASMTIME_STORAGE_FIXTURE_WAIT_FOR_GO=1 pauses
@@ -239,7 +292,18 @@ fn cxl_native_guest_fixture() -> Result<()> {
     }
     let memory = directory.join("memory");
     let log = directory.join("log");
-    let (engine, module) = module()?;
+    let with_tmemory = match std::env::var("CXL_GUEST_TMEMORY") {
+        Err(std::env::VarError::NotPresent) => false,
+        Ok(value) if value == "0" => false,
+        Ok(value) if value == "1" => true,
+        _ => bail!("CXL_GUEST_TMEMORY must be absent, 0, or 1"),
+    };
+    let (engine, module) = if with_tmemory {
+        module_for(PROGRAM_WITH_TMEMORY)?
+    } else {
+        module()?
+    };
+    println!("GUEST_PROGRAM tmemory={with_tmemory}");
     let mut store = Store::new(&engine, ());
     use super::persist::{DurableLogCleanupBackend, DurableLogCleanupIdentity};
     use super::storage::PersistentStorageBackend;

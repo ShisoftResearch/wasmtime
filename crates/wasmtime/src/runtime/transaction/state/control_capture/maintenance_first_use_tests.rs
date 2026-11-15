@@ -91,6 +91,10 @@ fn selected_fixture_handle(raw: u32) -> wasmtime_environ::TransactionRefBits {
     }
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn maintenance_region_one_first_use_after_region_zero_capture_survives_cold_reopen() -> Result<()> {
     if cfg!(feature = "transaction-address-offset") {

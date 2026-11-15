@@ -466,6 +466,10 @@ impl RecordCursor {
                                 h.role()? == TxDataRecordRole::Gc,
                                 "GC data record has non-GC role"
                             ),
+                            TxLogEntryRole::RedoImage => ensure!(
+                                h.role()? == TxDataRecordRole::RedoImage,
+                                "redo data record has non-redo role"
+                            ),
                         }
                     }
                     self.header = Some(h);

@@ -391,6 +391,9 @@ pub(crate) struct SharedFileBackedStorageConfig {
     tx_log_path: PathBuf,
     tx_log_blocks: u32,
     tmemory_pages: Option<u64>,
+    /// Granule version floor for tmemory opened on this storage; see
+    /// `TMemory::granule_version_floor`.
+    tmemory_version_floor: u64,
     // Coordinates file-backed durable-log region allocator metadata across
     // independent mappings. Per-stream publication still runs store-local.
     durable_log_allocator_lock: Arc<Mutex<()>>,
@@ -409,6 +412,7 @@ impl SharedFileBackedStorageConfig {
             tx_log_path,
             tx_log_blocks,
             tmemory_pages: None,
+            tmemory_version_floor: 0,
             durable_log_allocator_lock: Arc::new(Mutex::new(())),
             tmemory_commit_lock: Arc::new(RwLock::new(())),
         }
@@ -489,6 +493,14 @@ impl SharedFileBackedStorageConfig {
     fn record_tmemory_pages(&mut self, tmemory_pages: u64) {
         self.tmemory_pages = Some(self.tmemory_pages.unwrap_or(0).max(tmemory_pages));
     }
+
+    pub(crate) fn tmemory_version_floor(&self) -> u64 {
+        self.tmemory_version_floor
+    }
+
+    fn record_tmemory_version_floor(&mut self, floor: u64) {
+        self.tmemory_version_floor = self.tmemory_version_floor.max(floor);
+    }
 }
 
 #[derive(Debug)]
@@ -497,6 +509,10 @@ struct TransactionRegionRuntimeInner {
     // the storage coordinator before execution, not inferred from this token.
     storage_execution_owner: Arc<StorageExecutionOwner>,
     next_transaction_id: AtomicU64,
+    /// Last version given to an object undo/redo image (Undo/Redo logging).
+    /// Images of one object must carry strictly increasing versions across
+    /// processes, so the next one is above the recovered version floor.
+    object_image_version: AtomicU64,
     #[cfg(test)]
     fail_allocate_transaction_id_once_for_test: std::sync::atomic::AtomicBool,
     visibility: SelectedTransactionVisibility,
@@ -840,6 +856,7 @@ impl Default for TransactionRegionRuntimeInner {
         Self {
             storage_execution_owner: Arc::new(StorageExecutionOwner::new()),
             next_transaction_id: AtomicU64::new(10_001),
+            object_image_version: AtomicU64::new(0),
             #[cfg(test)]
             fail_allocate_transaction_id_once_for_test: std::sync::atomic::AtomicBool::new(false),
             visibility: SelectedTransactionVisibility::default(),
@@ -2245,6 +2262,37 @@ impl TransactionRegionRuntime {
             .lock_file_backed_storage()?
             .as_ref()
             .map(SharedFileBackedStorageConfig::tmemory_commit_lock))
+    }
+
+    /// Version for the next object undo/redo image: above every image version
+    /// already in the log (the recovered floor) and every one issued since.
+    pub(crate) fn next_object_image_version(&self) -> Result<u32> {
+        let floor = self.shared_file_backed_tmemory_version_floor()?;
+        let issued = self
+            .0
+            .object_image_version
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |last| {
+                last.max(floor).checked_add(1)
+            })
+            .map_err(|_| crate::format_err!("object image version overflow"))?;
+        u32::try_from(issued.max(floor) + 1).context("object image version does not fit the log")
+    }
+
+    pub(crate) fn shared_file_backed_tmemory_version_floor(&self) -> Result<u64> {
+        Ok(self
+            .lock_file_backed_storage()?
+            .as_ref()
+            .map_or(0, SharedFileBackedStorageConfig::tmemory_version_floor))
+    }
+
+    /// Record the recovered granule version floor for tmemory created later on
+    /// this storage. Every reopen path must call this after recovery.
+    pub(crate) fn record_file_backed_tmemory_version_floor(&self, floor: u64) -> Result<()> {
+        let mut runtime = self.lock_file_backed_storage()?;
+        if let Some(shared) = runtime.as_mut() {
+            shared.record_tmemory_version_floor(floor);
+        }
+        Ok(())
     }
 
     pub(crate) fn shared_file_backed_tmemory_pages(&self) -> Result<Option<u64>> {
@@ -3748,6 +3796,7 @@ impl TransactionRegionRuntime {
         if let Some(tmemory_pages) = recovered.committed_file_backed_tmemory_pages()? {
             runtime.record_file_backed_tmemory_pages(tmemory_pages)?;
         }
+        runtime.record_file_backed_tmemory_version_floor(recovered.tmemory_version_floor())?;
         runtime.install_recovered_type_layouts(&recovered.type_layouts)?;
         runtime.install_recovered_persistent_object_directory_entries(
             &reachable_winners,

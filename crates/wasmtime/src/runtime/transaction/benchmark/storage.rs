@@ -99,6 +99,54 @@ impl BenchmarkStorage {
                     }),
                 )
             }
+            BackendKind::OptanePmem => {
+                let parent = std::env::var_os(super::config::PMEM_DIRECTORY_ENV).with_context(
+                    || {
+                        format!(
+                            "optane-pmem backend requires {}",
+                            super::config::PMEM_DIRECTORY_ENV
+                        )
+                    },
+                )?;
+                let directory = tempfile::Builder::new()
+                    .prefix("wasmtime-transaction-benchmark-")
+                    .tempdir_in(parent)?;
+                let tmemory_path = directory.path().join("tmemory.bin");
+                let transaction_log = directory.path().join("transaction-log.bin");
+                let runtime = TransactionRegionRuntime::default();
+                runtime.transition_to_created_persistent_storage(
+                    crate::runtime::transaction::storage::PersistentStorageBackend::OptanePmem,
+                    &tmemory_path,
+                    &transaction_log,
+                    4096,
+                    |shared| {
+                        let mut state = TransactionState::default();
+                        state.set_shared_region_runtime(Some(runtime.clone()));
+                        state.create_shared_file_backed_durable_log_during_storage_transition(
+                            shared,
+                        )
+                    },
+                )?;
+                let shared = runtime
+                    .shared_file_backed_storage()?
+                    .context("benchmark optane runtime has no shared storage config")?;
+                let tmemory = TMemory::new_with_execution_owner(
+                    shared.transaction_config()?,
+                    1,
+                    Some(1),
+                    runtime.storage_execution_owner()?,
+                )?;
+                runtime.record_file_backed_tmemory_pages(1)?;
+                (
+                    runtime,
+                    tmemory,
+                    Some(BenchmarkFilePaths {
+                        directory,
+                        tmemory: tmemory_path,
+                        transaction_log,
+                    }),
+                )
+            }
         };
         let mut object_table = ObjectTable::default();
         object_table.set_shared_region_runtime(Some(runtime.clone()));
@@ -114,7 +162,7 @@ impl BenchmarkStorage {
 
     pub(super) fn new_transaction_state(&self) -> Result<TransactionState> {
         let mut state = TransactionState::default();
-        if self.backend == BackendKind::FileBacked {
+        if self.backend.is_durable() {
             let shared = self
                 .runtime
                 .shared_file_backed_storage()?
@@ -398,6 +446,76 @@ mod tests {
         assert!(!directory.exists());
     }
 
+    /// Runs only where `WASMTIME_TRANSACTION_BENCH_PMEM_DIR` names a fsdax
+    /// directory, e.g. on the Optane server.
+    #[cfg(feature = "transaction-storage-optane")]
+    #[test]
+    fn optane_pmem_rmw_commits_through_fsdax() {
+        if std::env::var_os(super::super::config::PMEM_DIRECTORY_ENV).is_none() {
+            eprintln!("skipping: no fsdax benchmark directory");
+            return;
+        }
+        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        let storage = BenchmarkStorage::new(BackendKind::OptanePmem).unwrap();
+        let paths = storage.file_paths.as_ref().unwrap();
+        let directory = paths.directory.path().to_path_buf();
+        let tmemory_path = paths.tmemory.clone();
+        let mut state = storage.new_transaction_state().unwrap();
+
+        use crate::runtime::vm::block_region::pmem_flush_counters_for_test as flushes;
+        for expected in 1..=3u64 {
+            let (calls, bytes) = flushes::snapshot();
+            let started = std::time::Instant::now();
+            storage.begin(&mut state).unwrap();
+            let value = storage.read_u64(&mut state, 0).unwrap();
+            storage.stage_u64(&mut state, 0, value + 1).unwrap();
+            assert!(storage.commit(&mut state).unwrap().wrote);
+            let elapsed = started.elapsed();
+            let (after_calls, after_bytes) = flushes::snapshot();
+            eprintln!(
+                "optane-commit {expected}: {:?}, {} flush calls, {} KiB flushed",
+                elapsed,
+                after_calls - calls,
+                (after_bytes - bytes) / 1024
+            );
+            assert_eq!(committed_u64(&storage, 0), expected);
+        }
+        // The DAX tmemory file begins with a region header, so its bytes are
+        // checked through the committed read above rather than at offset 0.
+        assert!(tmemory_path.exists());
+        drop(state);
+        drop(storage);
+        assert!(!directory.exists());
+    }
+
+    /// Profiling aid: 500 one-granule commits on fsdax; prints the mean.
+    #[cfg(feature = "transaction-storage-optane")]
+    #[test]
+    #[ignore = "profiling aid; needs WASMTIME_TRANSACTION_BENCH_PMEM_DIR on fsdax"]
+    fn optane_pmem_commit_profile() {
+        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        let storage = BenchmarkStorage::new(BackendKind::OptanePmem).unwrap();
+        let mut state = storage.new_transaction_state().unwrap();
+        let commits = 500u64;
+        let started = std::time::Instant::now();
+        for _ in 0..commits {
+            storage.begin(&mut state).unwrap();
+            let value = storage.read_u64(&mut state, 0).unwrap();
+            storage.stage_u64(&mut state, 0, value + 1).unwrap();
+            assert!(storage.commit(&mut state).unwrap().wrote);
+        }
+        eprintln!(
+            "optane-commit-profile: {commits} commits, mean {:?}",
+            started.elapsed() / u32::try_from(commits).unwrap()
+        );
+        for (phase, calls, nanos) in crate::runtime::transaction::state::commit_phase_timer::take() {
+            eprintln!(
+                "  phase {phase}: {calls} calls, mean {} ns",
+                nanos / calls.max(1)
+            );
+        }
+    }
+
     #[cfg(not(feature = "transaction-mvcc"))]
     #[test]
     fn single_version_counter_snapshot_uses_zero_mvcc_counts() {
@@ -660,7 +778,7 @@ mod tests {
             committing_storage.stage_u64(&mut state, 0, 1)?;
             committing_storage.commit(&mut state)
         });
-        assert!(certification.wait_until_reached(Duration::from_secs(5)));
+        assert!(certification.wait_until_reached(Duration::from_secs(120)));
 
         let error = storage.validate_lifecycle().unwrap_err().to_string();
         assert!(error.contains("active certification permits: 1"), "{error}");
@@ -766,7 +884,7 @@ mod tests {
             committing_storage.commit(&mut state)
         });
 
-        assert!(certification.wait_until_reached(Duration::from_secs(5)));
+        assert!(certification.wait_until_reached(Duration::from_secs(120)));
         let probing_storage = storage.clone();
         let (probe_tx, probe_rx) = mpsc::channel();
         let probing = std::thread::spawn(move || {
@@ -812,7 +930,8 @@ mod tests {
             committing_storage.stage_u64(&mut state, 0, 1)?;
             committing_storage.commit(&mut state)
         });
-        assert!(install_hook.wait_until_reached(Duration::from_secs(5)));
+        // Hang guard: a loaded machine can take well over 5 s to get there.
+        assert!(install_hook.wait_until_reached(Duration::from_secs(120)));
 
         let (writer_ready_tx, writer_ready_rx) = channel();
         let (writer_done_tx, writer_done_rx) = channel();
@@ -862,7 +981,8 @@ mod tests {
             committing_storage.stage_u64(&mut state, 0, 1)?;
             committing_storage.commit(&mut state)
         });
-        assert!(rollback_hook.wait_until_reached(Duration::from_secs(5)));
+        // Hang guard: a loaded machine can take well over 5 s to get there.
+        assert!(rollback_hook.wait_until_reached(Duration::from_secs(120)));
 
         let (writer_ready_tx, writer_ready_rx) = channel();
         let (writer_done_tx, writer_done_rx) = channel();

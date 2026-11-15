@@ -2378,6 +2378,7 @@ impl StoreOpaque {
         } else {
             None
         };
+        let mut tmemory_version_floor = 0;
         runtime.transition_to_recovered_persistent_storage(
             storage_backend,
             &recovery_admission,
@@ -2487,6 +2488,7 @@ impl StoreOpaque {
                                     &[log_key],
                                 )?;
                             }
+                            tmemory_version_floor = recovered.tmemory_version_floor();
                             let recovered_output = (
                                 recovered_object_table,
                                 recovered.committed_file_backed_tmemory_pages()?,
@@ -2531,6 +2533,7 @@ impl StoreOpaque {
                 Ok(((), recovered_tmemory_pages))
             },
         )?;
+        runtime.record_file_backed_tmemory_version_floor(tmemory_version_floor)?;
         self.transaction_config = config;
         Ok(())
     }
@@ -2562,6 +2565,7 @@ impl StoreOpaque {
             max_pages,
             owner,
         )?;
+        tmemory.seed_granule_version_floor(recovered.tmemory_version_floor())?;
         tmemory.apply_recovered_tmemory_undo_rollbacks(recovered.tmemory_undo_rollbacks)?;
         Ok(tmemory)
     }

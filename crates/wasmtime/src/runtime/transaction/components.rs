@@ -1,7 +1,7 @@
 //! Component selection for the Wasmtime adapter. Algorithm contracts stay in
 //! concurrency, visibility, graph/page storage, and the publication coordinator.
 
-use super::{ConcurrencyControl, TransactionPersistentCollector};
+use super::{ConcurrencyControl, TransactionLoggingScheme, TransactionPersistentCollector};
 use crate::TransactionPersistentGcSchedule;
 use crate::prelude::*;
 use std::path::PathBuf;
@@ -35,6 +35,8 @@ pub struct TransactionBuildComponents {
     pub visibility: TransactionVisibilityMode,
     /// The selected persistent reference ABI and address resolution policy.
     pub addressing: TransactionAddressingMode,
+    /// The primary durability logging scheme.
+    pub logging: TransactionLoggingScheme,
 }
 
 impl TransactionBuildComponents {
@@ -52,6 +54,7 @@ impl TransactionBuildComponents {
             } else {
                 TransactionAddressingMode::ObjectTable
             },
+            logging: TransactionLoggingScheme::compiled(),
         }
     }
 
@@ -69,6 +72,12 @@ impl TransactionBuildComponents {
             "transaction addressing {:?} is not compiled into this build; selected addressing is {:?}",
             self.addressing,
             Self::compiled().addressing
+        );
+        ensure!(
+            self.logging == Self::compiled().logging,
+            "transaction logging scheme {:?} is not compiled into this build; selected scheme is {:?}",
+            self.logging,
+            Self::compiled().logging
         );
         Ok(())
     }
@@ -201,6 +210,9 @@ impl TransactionComponentConfig {
                 ensure!(log_blocks > 0, "transaction log capacity must be nonzero");
             }
             self.persistent_collector.validate()?;
+            self.build
+                .logging
+                .validate_components(self.build, Some(self.persistent_collector))?;
         } else {
             ensure!(
                 self.automatic_gc.is_none(),

@@ -21,8 +21,25 @@ ARTIFACTS = [
     ('toml11.tar.gz', 'https://codeload.github.com/ToruNiina/toml11/tar.gz/refs/tags/v3.7.1',
      'afeaa9aa0416d4b6b2cd3897ca55d9317084103077b32a852247d8efd4cf6068'),
 ]
-DEB = 'libfuse3-dev_3.18.2-1_amd64.deb'
-DEB_SHA = 'bd8bebe5791e2b55529d190a073ee89a94790d36791c83d55adbf81384ad0166'
+# libfuse3-dev must match the installed libfuse3 runtime, so it is pinned per
+# Ubuntu release. Headers come from it; LazyFS links the system libfuse3.
+FUSE_PROFILES = {
+    '26.04': ('3.18.2-1',
+              'bd8bebe5791e2b55529d190a073ee89a94790d36791c83d55adbf81384ad0166'),
+    '24.04': ('3.14.0-5build1',
+              'cfa8460d23b5143d14bb336b3008784df72a5e9fc32057ec1dc85beadca9aecb'),
+}
+
+
+def fuse_profile():
+    release = None
+    for line in Path('/etc/os-release').read_text().splitlines():
+        if line.startswith('VERSION_ID='):
+            release = line.split('=', 1)[1].strip('"')
+    if release not in FUSE_PROFILES:
+        raise RuntimeError(f'no pinned libfuse3-dev for Ubuntu {release!r}')
+    version, digest = FUSE_PROFILES[release]
+    return f'libfuse3-dev_{version}_amd64.deb', version, digest
 
 
 def sha(path):
@@ -67,8 +84,9 @@ def main():
                 source.extractall(cache, filter='data')
 
     # This package supplies headers and the static library; extract, never install.
+    DEB, fuse_version, DEB_SHA = fuse_profile()
     if not (cache/DEB).exists():
-        run(['apt-get', 'download', 'libfuse3-dev=3.18.2-1'], 'fuse-download.log')
+        run(['apt-get', 'download', f'libfuse3-dev={fuse_version}'], 'fuse-download.log')
     verify(cache/DEB, DEB_SHA)
     run(['dpkg-deb', '-x', cache/DEB, cache/'deps'], 'fuse-extract.log')
     source = cache/f'lazyfs-{REVISION}'
@@ -94,7 +112,7 @@ def main():
         'source': str(source), 'binary': str(binary),
         'downloads': [{'file': name, 'url': url, 'sha256': digest}
                       for name, url, digest in ARTIFACTS] +
-                     [{'file': DEB, 'package': 'libfuse3-dev=3.18.2-1', 'sha256': DEB_SHA}],
+                     [{'file': DEB, 'package': f'libfuse3-dev={fuse_version}', 'sha256': DEB_SHA}],
         'built_sha256': {str(p): sha(p) for p in [binary, *libraries]},
         'commands': commands,
         'tools': {tool: subprocess.check_output([tool, '--version'], text=True).splitlines()[0]

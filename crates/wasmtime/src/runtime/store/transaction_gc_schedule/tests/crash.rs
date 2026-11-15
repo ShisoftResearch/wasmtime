@@ -157,6 +157,10 @@ fn automatic_gc_crash_child() -> Result<()> {
     )
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn automatic_gc_repeated_process_exit_recovers_checkpoints_and_latest_aliases() -> Result<()> {
     let directory = tempfile::tempdir()?;

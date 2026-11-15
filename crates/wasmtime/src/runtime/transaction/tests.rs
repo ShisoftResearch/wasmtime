@@ -2672,7 +2672,7 @@ fn mvcc_gc_rebase_holds_coordinator_before_waiting_for_domains() {
         let result = rebase_runtime.prepare_full_rebase(&barrier);
         rebase_tx.send((result, barrier)).unwrap();
     });
-    assert!(before_domains.wait_until_reached(Duration::from_secs(5)));
+    assert!(before_domains.wait_until_reached(Duration::from_secs(120)));
 
     let (snapshot_tx, snapshot_rx) = mpsc::channel();
     let snapshot_visibility = visibility.clone();
@@ -4202,7 +4202,7 @@ fn mvcc_commit_prepare_transition_is_atomic_and_keeps_terminal_reservations() {
         .unwrap();
     let writer = std::thread::spawn(move || write.call(&mut store, ()));
 
-    assert!(before.wait_until_reached(Duration::from_secs(5)));
+    assert!(before.wait_until_reached(Duration::from_secs(120)));
     assert_eq!(
         runtime.mvcc_certification_counts_for_test().unwrap(),
         (1, 1)
@@ -4265,7 +4265,7 @@ fn mvcc_commit_prepare_transition_is_atomic_and_keeps_terminal_reservations() {
     );
     before.release();
 
-    assert!(after.wait_until_reached(Duration::from_secs(5)));
+    assert!(after.wait_until_reached(Duration::from_secs(120)));
     assert_eq!(
         runtime.mvcc_certification_counts_for_test().unwrap(),
         (1, 1)
@@ -4350,7 +4350,7 @@ fn mvcc_commit_prepare_disjoint_installations_overlap() {
         .unwrap();
     let right = std::thread::spawn(move || write_right.call(&mut right_store, ()));
 
-    assert!(inside_install.wait_until_reached(Duration::from_secs(5)));
+    assert!(inside_install.wait_until_reached(Duration::from_secs(120)));
     assert_eq!(
         runtime.mvcc_certification_counts_for_test().unwrap(),
         (2, 2)
@@ -4401,7 +4401,7 @@ fn mvcc_commit_prepare_collects_physical_predecessors_without_domain_lock() {
         .unwrap();
     let writer = std::thread::spawn(move || write.call(&mut store, ()));
 
-    assert!(predecessor_collected.wait_until_reached(Duration::from_secs(5)));
+    assert!(predecessor_collected.wait_until_reached(Duration::from_secs(120)));
     let probe_visibility = visibility.clone();
     let (probe_tx, probe_rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -9440,14 +9440,14 @@ fn shared_region_runtime_uses_thread_log_segments_for_tmemory_publication() {
     assert_eq!(first_entries[0].tx_meta >> 1, first_txid);
     assert_eq!(
         first_entries[0].role().unwrap(),
-        crate::vm::TxLogEntryRole::TMemoryUndo
+        linear_memory_image_role()
     );
     assert_eq!(second_entries.len(), 1);
     assert_eq!(second_entries[0].tx_meta & 1, 1);
     assert_eq!(second_entries[0].tx_meta >> 1, second_txid);
     assert_eq!(
         second_entries[0].role().unwrap(),
-        crate::vm::TxLogEntryRole::TMemoryUndo
+        linear_memory_image_role()
     );
 
     clear_current_thread_transaction_for_test();
@@ -10264,7 +10264,7 @@ fn shared_region_runtime_commit_path_uses_transaction_id_in_tmemory_undo_tx_meta
     assert_eq!(entries[0].tx_meta >> 1, txid);
     assert_eq!(
         entries[0].role().unwrap(),
-        crate::vm::TxLogEntryRole::TMemoryUndo
+        linear_memory_image_role()
     );
 
     clear_current_thread_transaction_for_test();
@@ -10338,7 +10338,7 @@ fn linear_memory_commit_logs_only_touched_shared_file_backed_granules() {
     assert_eq!(entries.len(), 2);
     assert!(
         entries.iter().all(|entry| {
-            entry.role().unwrap() == crate::runtime::vm::TxLogEntryRole::TMemoryUndo
+            entry.role().unwrap() == linear_memory_image_role()
         })
     );
     let staged_granule = vec![0; TMEMORY_GRANULE_SIZE];
@@ -24683,7 +24683,7 @@ fn transaction_materialized_promotion_publication_failure_keeps_volatile_identit
         .unwrap();
 
     let error = state
-        .commit_object_payloads_with(&mut objects, |_| {
+        .commit_object_payloads_with(&mut objects, None, |_| {
             bail!("injected persistent publication failure")
         })
         .unwrap_err();
@@ -37424,4 +37424,15 @@ fn exported_tfunc_publishing_tarray_to_pglobal_survives_reopen() {
             .unwrap(),
         19.25f32
     );
+}
+
+
+/// Log role of a linear-memory image under the compiled logging scheme: undo
+/// before-images (Zero, Undo) or Redo after-images.
+fn linear_memory_image_role() -> crate::runtime::vm::TxLogEntryRole {
+    if super::TransactionLoggingScheme::compiled().memory_homes_after_commit() {
+        crate::runtime::vm::TxLogEntryRole::RedoImage
+    } else {
+        crate::runtime::vm::TxLogEntryRole::TMemoryUndo
+    }
 }

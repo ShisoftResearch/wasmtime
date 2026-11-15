@@ -28,6 +28,10 @@ const GRAPH: &str = r#"
     (tref.eq (tglobal.get $anchor) (tglobal.get $alias))))
 "#;
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn public_same_store_gc_completes_resident_sweep_after_forget_and_defer() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -60,10 +64,12 @@ fn public_same_store_gc_completes_resident_sweep_after_forget_and_defer() -> Res
         }
         let mut forgotten = 0;
         let mut complete = false;
+        // The poll count bounds progress; the time limit is only a hang guard
+        // (one round took 11 s under the full parallel suite).
         let mut polls = GcTestPollBudget::new(
             format!("resident sweep round {round}"),
             1000,
-            std::time::Duration::from_secs(10),
+            std::time::Duration::from_secs(120),
         );
         while !complete {
             let report = store.transaction_persistent_gc(gc_config)?;

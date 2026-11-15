@@ -37,6 +37,11 @@ impl BlockState {
     }
 }
 
+/// Whether the Redo image formats (log role 3, data role 4, block kind 5) are
+/// valid. Only a Redo build writes them, and every other build rejects them,
+/// so a store written under Redo can never be opened as Zero or Undo.
+pub(crate) const REDO_FORMAT: bool = cfg!(feature = "transaction-logging-redo");
+
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum BlockKind {
@@ -45,6 +50,9 @@ pub(crate) enum BlockKind {
     ObjectData = 2,
     LinearUndo = 3,
     Metadata = 4,
+    /// After-images written before a Redo commit point and retired once their
+    /// homes are installed and flushed (Redo logging only).
+    RedoLog = 5,
 }
 
 impl BlockKind {
@@ -55,6 +63,8 @@ impl BlockKind {
             2 => BlockKind::ObjectData,
             3 => BlockKind::LinearUndo,
             4 => BlockKind::Metadata,
+            // Redo images exist only in Redo stores; other builds fail closed.
+            5 if REDO_FORMAT => BlockKind::RedoLog,
             kind => bail!("unknown durable block kind {kind}"),
         })
     }
@@ -408,6 +418,8 @@ pub(crate) enum TxLogEntryRole {
     TObjectPub,
     TMemoryUndo,
     Gc,
+    /// An after-image logged before a Redo commit point (Redo logging only).
+    RedoImage,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -455,6 +467,7 @@ impl TxLogEntryRole {
             TxLogEntryRole::TObjectPub => 0,
             TxLogEntryRole::TMemoryUndo => 1,
             TxLogEntryRole::Gc => 2,
+            TxLogEntryRole::RedoImage => 3,
         }
     }
 
@@ -463,6 +476,7 @@ impl TxLogEntryRole {
             0 => TxLogEntryRole::TObjectPub,
             1 => TxLogEntryRole::TMemoryUndo,
             2 => TxLogEntryRole::Gc,
+            3 if REDO_FORMAT => TxLogEntryRole::RedoImage,
             role => bail!("unknown transaction log entry role {role}"),
         })
     }
@@ -709,6 +723,8 @@ pub(crate) enum TxDataRecordRole {
     Gc,
     #[cfg(feature = "transaction-address-offset")]
     OffsetVersion,
+    /// After-image body of a `TxLogEntryRole::RedoImage` entry.
+    RedoImage,
 }
 
 impl TxDataRecordHeader {
@@ -756,6 +772,7 @@ impl TxDataRecordHeader {
             2 => TxDataRecordRole::Gc,
             #[cfg(feature = "transaction-address-offset")]
             3 => TxDataRecordRole::OffsetVersion,
+            4 if REDO_FORMAT => TxDataRecordRole::RedoImage,
             role => bail!("unknown transaction data record role {role}"),
         })
     }
@@ -767,6 +784,7 @@ impl TxDataRecordHeader {
             TxDataRecordRole::Gc => 2,
             #[cfg(feature = "transaction-address-offset")]
             TxDataRecordRole::OffsetVersion => 3,
+            TxDataRecordRole::RedoImage => 4,
         };
     }
 }

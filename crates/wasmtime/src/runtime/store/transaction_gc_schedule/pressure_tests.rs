@@ -397,6 +397,10 @@ fn automatic_gc_pressure_initial_headroom_witness_admits_without_partial_geometr
     feature = "transaction-gc-retained",
     feature = "transaction-gc-parallel"
 ))]
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn automatic_gc_pressure_rolling_sample_progresses_across_gc_ticks() -> Result<()> {
     let blocks = SAMPLE_WORK * 3 + 17;

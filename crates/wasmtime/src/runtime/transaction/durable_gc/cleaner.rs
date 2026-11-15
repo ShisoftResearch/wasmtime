@@ -179,7 +179,10 @@ impl MixedChunkCleaner {
             chunks: GcObjectChunkScanCursor::default(),
             // Direct fields retain their physical addresses. The whole-dead
             // pass reclaims dead chunks; mixed survivors remain in place.
-            phase: if cfg!(feature = "transaction-address-offset") {
+            // In-place object homes (Undo/Redo logging) must not move either.
+            phase: if cfg!(feature = "transaction-address-offset")
+                || super::super::TransactionLoggingScheme::compiled().in_place_objects()
+            {
                 Phase::Done
             } else {
                 Phase::Select

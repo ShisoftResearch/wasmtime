@@ -7,7 +7,7 @@ mod tfunc;
 mod workload;
 
 use self::config::{
-    BenchmarkRequest, CellSpec, MatrixDisposition, compiled_concurrency_control_name,
+    BackendKind, BenchmarkRequest, CellSpec, MatrixDisposition, compiled_concurrency_control_name,
     compiled_policy_name, compiled_transaction_features, compiled_visibility_mode,
 };
 use self::record::{
@@ -78,7 +78,13 @@ fn run_driver_with_cell_runner(
 
     let mut tfunc_controls = 0usize;
     if request.include_tfunc_control {
-        for &backend in &request.backends {
+        // Checked native storage rejects tmemory modules (`reopen.rs`), so the
+        // Wasm-level tfunc controls have no optane-pmem configuration.
+        for &backend in request
+            .backends
+            .iter()
+            .filter(|backend| **backend != BackendKind::OptanePmem)
+        {
             let controls = match run_tfunc_controls(&request, backend) {
                 Ok(controls) => controls,
                 Err(error) => {

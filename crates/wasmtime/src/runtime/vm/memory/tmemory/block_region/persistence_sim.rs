@@ -272,11 +272,15 @@ pub(super) fn reject_resize(mapping: &FileBackedMapping) -> Result<()> {
     );
     Ok(())
 }
+/// Records a flush of `offset..offset + len` in the trace, but persists only
+/// `dirty`, the lines stored to since they were last flushed. If a store were
+/// ever left unrecorded in the dirty set, cut tests would lose it.
 pub(super) fn flush(
     mapping: &FileBackedMapping,
     memory: SendSyncPtr<[u8]>,
     offset: usize,
     len: usize,
+    dirty: &[core::ops::Range<usize>],
 ) -> Option<Result<()>> {
     if !ACTIVE.load(Ordering::Acquire) {
         return None;
@@ -294,12 +298,11 @@ pub(super) fn flush(
         );
         let lost_ack = s.begin(Event::Flush { offset, len })?;
         if len != 0 {
-            let start = offset / 64 * 64;
-            let end = (offset + len)
-                .div_ceil(64)
-                .saturating_mul(64)
-                .min(memory.len());
             s.clock += 1;
+        }
+        for range in dirty {
+            let start = range.start;
+            let end = range.end.min(memory.len());
             for at in (start..end).step_by(8) {
                 let count = (end - at).min(8);
                 // SAFETY: caller holds remap lock and range is bounded; unsafe

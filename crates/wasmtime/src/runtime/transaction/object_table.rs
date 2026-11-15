@@ -144,6 +144,25 @@ pub(crate) struct ObsoleteRecordCleanup {
     pub(crate) done: bool,
 }
 
+/// One committed persistent object overwritten in place (Undo/Redo logging).
+#[derive(Clone, Debug)]
+pub(crate) struct ObjectHomeUpdate {
+    pub(crate) object_id: ObjectId,
+    /// Packed object granule id, as in the home's publication entry.
+    pub(crate) logical_id: u64,
+    /// `PackedGranuleDomain` of the object (TStruct or TArray).
+    pub(crate) kind: u16,
+    pub(crate) type_layout_id: u32,
+    /// Version of the home record; never changes after the first commit.
+    pub(crate) home_version: u32,
+    /// Byte offset of the home's data record header in the mapped region.
+    pub(crate) data_record_offset: u64,
+    /// Current object record bytes (the undo image).
+    pub(crate) before: Vec<u8>,
+    /// New object record bytes (the redo image and the home's new contents).
+    pub(crate) after: Vec<u8>,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct InstalledPersistentObjectPublication {
     pub(crate) object_id: ObjectId,
@@ -2318,6 +2337,61 @@ impl ObjectTable {
         )
     }
 
+    /// Undo/Redo logging: the in-place update of a committed persistent
+    /// object, or `None` if the object has no mapped durable home (it was never
+    /// committed, or the store is volatile), in which case the caller publishes
+    /// a new version as Zero does.
+    ///
+    /// The new bytes are encoded with the home record's own version, so the
+    /// header and length stay identical and only the values change. The home's
+    /// original log entry therefore keeps describing it exactly.
+    pub(crate) fn object_home_update(
+        &self,
+        object_id: ObjectId,
+        payload: &ObjectPayload,
+    ) -> Result<Option<ObjectHomeUpdate>> {
+        let slot = self.live_slot(object_id)?;
+        if !slot.persistent {
+            return Ok(None);
+        }
+        ensure!(
+            slot.kind == payload.kind(),
+            "object payload kind does not match object table slot kind"
+        );
+        let Some(source) = self.heap.mapped_record_source(slot.current_record)? else {
+            return Ok(None);
+        };
+        self.validate_persistent_payload_refs_with_pending(payload, &BTreeSet::new())?;
+        let header = self.heap.header(slot.current_record)?;
+        let after = object_heap::encode_object_record(
+            object_id.object_index,
+            header.version,
+            slot.kind as u16,
+            slot.type_layout_id,
+            payload,
+        )?;
+        let before = self.heap.record_bytes(slot.current_record)?;
+        ensure!(
+            u64::try_from(after.len())? == source.location.record_len && before.len() == after.len(),
+            "an in-place object update must keep the record size"
+        );
+        let domain = match slot.kind {
+            ObjectKind::Struct => crate::runtime::vm::PackedGranuleDomain::TStruct,
+            ObjectKind::Array => crate::runtime::vm::PackedGranuleDomain::TArray,
+            other => bail!("object kind {other:?} is not a persistent object granule"),
+        };
+        Ok(Some(ObjectHomeUpdate {
+            object_id,
+            logical_id: crate::runtime::vm::pack_object_granule_id(domain, object_id.object_index)?,
+            kind: domain as u16,
+            type_layout_id: slot.type_layout_id,
+            home_version: header.version,
+            data_record_offset: source.location.data_record_offset,
+            before,
+            after,
+        }))
+    }
+
     pub(crate) fn persistent_gc_copy_publication(
         &mut self,
         object_id: ObjectId,
@@ -2921,6 +2995,19 @@ impl ObjectTable {
             .checked_sub(1)
             .context("object table live count underflow")?;
         Ok(true)
+    }
+
+    /// After an in-place home update, advance the slot's own version the way a
+    /// publication install does, for stores without a shared runtime.
+    pub(crate) fn note_home_updated(&mut self, object_id: ObjectId) -> Result<()> {
+        let version = self.bump_object_version()?;
+        self.live_slot(object_id)?;
+        let index = object_slot_index(object_id)?;
+        self.slots[index]
+            .as_mut()
+            .with_context(|| format!("object table slot is not live: {object_id:?}"))?
+            .version = version;
+        Ok(())
     }
 
     pub(crate) fn bump_object_version(&mut self) -> Result<u64> {
@@ -3592,6 +3679,16 @@ impl ObjectTable {
         object_id: ObjectId,
     ) -> Result<object_heap::TxRecordHandle> {
         Ok(self.live_slot(object_id)?.current_record)
+    }
+
+    /// Byte offset of a persistent object's current mapped record, if any.
+    #[cfg(test)]
+    pub(crate) fn mapped_record_offset_for_test(&self, object_id: ObjectId) -> Result<Option<u64>> {
+        let slot = self.live_slot(object_id)?;
+        Ok(self
+            .heap
+            .mapped_record_source(slot.current_record)?
+            .map(|source| source.location.data_record_offset))
     }
 
     #[cfg(test)]

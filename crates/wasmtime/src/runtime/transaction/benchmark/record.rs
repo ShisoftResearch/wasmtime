@@ -106,6 +106,8 @@ fn jsonl_round_trip_preserves_skipped_cell_identity() {
         policy: compiled_policy_name().into(),
         visibility_mode: compiled_visibility_mode().into(),
         concurrency_control: compiled_concurrency_control_name().into(),
+        logging_scheme: crate::runtime::transaction::benchmark::config::compiled_logging_scheme_name()
+                .to_string(),
         compiled_features: compiled_transaction_features()
             .iter()
             .map(|feature| (*feature).into())

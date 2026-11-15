@@ -65,6 +65,7 @@ fn run_tfunc_repetition(
     // order, including when a control exits through an error.
     let directory = match backend {
         BackendKind::Vmemory => None,
+        BackendKind::OptanePmem => bail!("tfunc controls have no optane-pmem configuration"),
         BackendKind::FileBacked => Some(match temporary_parent {
             Some(parent) => tempfile::Builder::new()
                 .prefix("wasmtime-transaction-tfunc-benchmark-")

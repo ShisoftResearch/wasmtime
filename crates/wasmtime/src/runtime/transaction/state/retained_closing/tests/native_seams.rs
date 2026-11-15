@@ -64,6 +64,10 @@ fn read(store: &mut Store<()>, instance: &Instance, name: &str) -> Result<i32> {
         .call(store, ())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn closing_restart_preserves_partial_storage_gather_ids_and_live_cursor() -> Result<()> {
     for algorithm in [
@@ -174,6 +178,10 @@ fn closing_restart_preserves_partial_storage_gather_ids_and_live_cursor() -> Res
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn closing_handoff_observes_new_volatile_root_and_its_persistent_alias() -> Result<()> {
     for algorithm in [

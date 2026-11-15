@@ -71,6 +71,10 @@ fn small_slices(max_slices: Option<u64>) -> TransactionPersistentGcConfig {
     feature = "transaction-gc-retained",
     feature = "transaction-gc-parallel"
 ))]
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn durable_gc_public_batches_slices_and_blocks_mutation_until_complete() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -122,6 +126,10 @@ fn durable_gc_public_batches_slices_and_blocks_mutation_until_complete() -> Resu
     feature = "transaction-gc-retained",
     feature = "transaction-gc-parallel"
 ))]
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn durable_gc_public_resumes_partial_array_after_reopen() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -429,6 +437,10 @@ fn durable_gc_public_crash_child() -> Result<()> {
     feature = "transaction-gc-retained",
     feature = "transaction-gc-parallel"
 ))]
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn durable_gc_public_repeated_process_exit_resumes_committed_batches() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -594,6 +606,10 @@ fn durable_gc_public_requires_checked_persistent_storage() -> Result<()> {
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn durable_gc_public_completed_control_checkpoint_retraces_preserved_heap() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -749,6 +765,10 @@ fn durable_gc_public_pages_large_root_snapshot_and_reopens() -> Result<()> {
     feature = "transaction-gc-retained",
     feature = "transaction-gc-parallel"
 ))]
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn durable_gc_public_prepublication_capture_restarts_after_reopen() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -830,27 +850,47 @@ fn durable_gc_public_prepublication_capture_restarts_after_reopen() -> Result<()
     }
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn durable_gc_public_mixed_chunk_collection_preserves_alias_and_reopen() -> Result<()> {
     exercise_mixed_chunk_gc(None)
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn durable_gc_public_relocation_recovery_or_direct_compaction_rejection_preserves_aliases()
 -> Result<()> {
     exercise_mixed_chunk_gc(Some(MixedGcFault::CommitAck))
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn durable_gc_public_copy_retry_or_direct_compaction_rejection_preserves_aliases() -> Result<()> {
     exercise_mixed_chunk_gc(Some(MixedGcFault::CopyWrite))
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn durable_gc_public_control_group_replay_or_direct_compaction_rejection() -> Result<()> {
     exercise_partial_group_install(false)
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn durable_gc_public_mixed_group_replay_or_direct_compaction_rejection() -> Result<()> {
     exercise_partial_group_install(true)

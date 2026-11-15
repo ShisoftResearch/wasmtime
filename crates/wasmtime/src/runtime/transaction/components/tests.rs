@@ -21,12 +21,19 @@ fn requirements_reject_other_builds_without_silent_substitution() {
                 TransactionAddressingMode::ObjectTable,
                 TransactionAddressingMode::PersistentOffset,
             ] {
-                let requested = TransactionBuildComponents {
-                    concurrency_control: policy,
-                    visibility,
-                    addressing,
-                };
-                assert_eq!(requested.validate().is_ok(), requested == compiled);
+                for logging in [
+                    TransactionLoggingScheme::Zero,
+                    TransactionLoggingScheme::Undo,
+                    TransactionLoggingScheme::Redo,
+                ] {
+                    let requested = TransactionBuildComponents {
+                        concurrency_control: policy,
+                        visibility,
+                        addressing,
+                        logging,
+                    };
+                    assert_eq!(requested.validate().is_ok(), requested == compiled);
+                }
             }
         }
     }
@@ -45,7 +52,13 @@ fn file_storage_requires_a_compiled_compatible_collector() {
             mode: TransactionStorageMode::Create { log_blocks: 1 },
         });
         profile.persistent_collector = collector;
-        assert_eq!(profile.validate().is_ok(), collector.is_available());
+        let supported_by_logging = TransactionLoggingScheme::compiled()
+            .validate_components(TransactionBuildComponents::compiled(), Some(collector))
+            .is_ok();
+        assert_eq!(
+            profile.validate().is_ok(),
+            collector.is_available() && supported_by_logging
+        );
     }
     let default = TransactionPersistentCollector::default();
     assert_eq!(

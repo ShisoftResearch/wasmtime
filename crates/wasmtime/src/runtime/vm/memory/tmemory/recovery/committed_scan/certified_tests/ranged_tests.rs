@@ -468,7 +468,13 @@ fn ranged_certified_uncovered_crc_role_and_header_corruption_fail_closed() {
     let mut role = entry(2, 4, false, TxLogEntryRole::TObjectPub);
     role.entry_meta = 3;
     role.seal_crc32();
-    for bad in [crc, role] {
+    // Role code 3 is the Redo image role, valid only in Redo builds.
+    let corrupt = if crate::runtime::vm::memory::tmemory::REDO_FORMAT {
+        vec![crc]
+    } else {
+        vec![crc, role]
+    };
+    for bad in corrupt {
         write_entries(&mut r, block, &[covered, bad]);
         for budget in BUDGETS {
             let mut cursor = drain_builder(start, &r, &idx, budget).unwrap();

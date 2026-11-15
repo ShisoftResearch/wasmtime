@@ -412,11 +412,11 @@ impl ControlRegionPlan {
                         .context("successor log sequence exhausted")?;
                     1
                 }
-                BlockKind::ObjectData | BlockKind::LinearUndo => {
-                    let tag = if request.kind == BlockKind::ObjectData {
-                        0x4000_0000
-                    } else {
-                        0x8000_0000
+                BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog => {
+                    let tag = match request.kind {
+                        BlockKind::ObjectData => 0x4000_0000,
+                        BlockKind::LinearUndo => 0x8000_0000,
+                        _ => 0xc000_0000,
                     };
                     ensure!(
                         request.stream & 0xc000_0000 == tag

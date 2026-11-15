@@ -1,6 +1,9 @@
 use crate::prelude::*;
 use crate::runtime::store::InstanceId;
-use crate::{Engine, Module, TransactionModuleNamespace, TransactionPersistentCollector};
+use crate::{
+    Engine, Module, TransactionLoggingScheme, TransactionModuleNamespace,
+    TransactionPersistentCollector,
+};
 use alloc::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -19,6 +22,10 @@ use super::{ObjectTable, PERSISTENT_OBJECT_ABI_SLOT_SIZE, WasmtimePersistentFiel
 const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v7-offset-chain64-health\0";
 #[cfg(not(feature = "transaction-address-offset"))]
 const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v6-object-table-health\0";
+/// Byte offset of the recovery-format byte (collector format in bits 0-3,
+/// logging scheme in bits 4-5): after the magic and the backend tag.
+#[cfg(test)]
+pub(crate) const MANIFEST_FORMAT_OFFSET: usize = MANIFEST_MAGIC.len() + 1;
 const MODULE_LAYOUT_ID_BASE: u32 = 0x4000_0000;
 
 pub(crate) fn module_fingerprint_bytes(bytecode: &[u8]) -> u64 {
@@ -44,6 +51,13 @@ pub(crate) struct CheckedModule {
 }
 
 impl CheckedModule {
+    /// Manifest recovery-format byte: the collector's format in bits 0-3 and
+    /// the compiled logging scheme in bits 4-5 (zero for `Zero`, so existing
+    /// manifests stay valid and new Zero manifests are byte-identical).
+    pub(crate) fn manifest_format(&self) -> u8 {
+        self.collector.recovery_format() | TransactionLoggingScheme::compiled().manifest_bits()
+    }
+
     pub(crate) fn new(
         engine: &Engine,
         module: &Module,
@@ -65,6 +79,8 @@ impl CheckedModule {
     ) -> Result<Self> {
         storage_backend.validate_available()?;
         collector.validate()?;
+        TransactionLoggingScheme::compiled()
+            .validate_components(super::TransactionBuildComponents::compiled(), Some(collector))?;
         ensure!(
             storage_backend == super::storage::PersistentStorageBackend::FileBacked
                 || module.env_module().tmemories.is_empty(),
@@ -184,7 +200,7 @@ impl CheckedModule {
             .open(&path)
             .with_context(|| format!("failed to create module manifest {}", path.display()))?;
         manifest.write_all(MANIFEST_MAGIC)?;
-        manifest.write_all(&[self.storage_backend.tag(), self.collector.recovery_format()])?;
+        manifest.write_all(&[self.storage_backend.tag(), self.manifest_format()])?;
         manifest.write_all(&identity_len.to_le_bytes())?;
         manifest.write_all(&identity)?;
         manifest.write_all(&self.wasm)?;
@@ -227,6 +243,13 @@ impl CheckedModule {
         let (&format, payload) = payload
             .split_first()
             .context("invalid persistent module manifest")?;
+        let logging = TransactionLoggingScheme::compiled();
+        let stored_logging = TransactionLoggingScheme::from_manifest_bits(format)?;
+        ensure!(
+            stored_logging == logging,
+            "persistent logging scheme mismatch: storage uses {stored_logging:?}, this build uses {logging:?}"
+        );
+        let format = format & !TransactionLoggingScheme::MANIFEST_MASK;
         let expected = self.collector.recovery_format();
         ensure!(
             format == expected,
@@ -387,7 +410,7 @@ mod manifest_tests {
         let mut bytes = MANIFEST_MAGIC.to_vec();
         bytes.extend([
             checked.storage_backend.tag(),
-            checked.collector.recovery_format(),
+            checked.manifest_format(),
         ]);
         bytes.extend(u32::try_from(baseline.len()).unwrap().to_le_bytes());
         bytes.extend(baseline);

@@ -88,6 +88,10 @@ fn closing_frontier_encoding_matches_exact_legacy_bytes_at_small_and_drain_budge
     }
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 #[cfg(all(feature = "cranelift", feature = "gc", feature = "wat", unix))]
 fn closing_sources_retry_before_f_then_closed_fallback_drains_same_helpers_and_reopens()

@@ -301,7 +301,9 @@ impl PhysicalInventoryCursor {
             Phase::Header(extent) => {
                 let len = match extent.meta.kind()? {
                     BlockKind::Log => size_of::<LogBlockHeader>(),
-                    BlockKind::ObjectData | BlockKind::LinearUndo => size_of::<DataChunkHeader>(),
+                    BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog => {
+                        size_of::<DataChunkHeader>()
+                    }
                     _ => bail!("capture encountered unsupported allocated block kind"),
                 };
                 let offset = (extent.first as usize)
@@ -385,7 +387,7 @@ impl PhysicalInventoryCursor {
                     "duplicate capture log sequence"
                 );
             }
-            BlockKind::ObjectData | BlockKind::LinearUndo => {
+            BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog => {
                 let header = DataChunkHeader::from_bytes(bytes)?;
                 let tag = header.stream_id & 0xc000_0000;
                 ensure!(
@@ -393,7 +395,8 @@ impl PhysicalInventoryCursor {
                         && header.stream_id == meta.owner_thread
                         && header.chunk_blocks == meta.chunk_blocks
                         && ((meta.kind()? == BlockKind::ObjectData && tag == 0x4000_0000)
-                            || (meta.kind()? == BlockKind::LinearUndo && tag == 0x8000_0000)),
+                            || (meta.kind()? == BlockKind::LinearUndo && tag == 0x8000_0000)
+                            || (meta.kind()? == BlockKind::RedoLog && tag == 0xc000_0000)),
                     "capture data header identity mismatch"
                 );
                 ensure!(

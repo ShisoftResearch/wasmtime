@@ -153,9 +153,13 @@ fn optane_from_sysfs(root: &Path, major: u64, minor: u64) -> Result<()> {
     }
     for dimm in topology.dimms {
         let vendor = attribute(&dimm.join("nfit/vendor"))?;
-        if vendor != "0x8086" || dimm.join("cxl").try_exists()? {
+        // NFIT reports the DIMM's JEDEC manufacturer id. Intel Optane DC
+        // persistent memory modules report 0x8089 (observed on the Optane test
+        // server, `ndctl list -D`); 0x8086 is Intel's PCI vendor id and is kept
+        // for platforms whose NFIT reports that instead.
+        if !matches!(vendor.as_str(), "0x8089" | "0x8086") || dimm.join("cxl").try_exists()? {
             return Err(invalid(
-                "Optane requires Intel NFIT vendor 0x8086 on every DIMM",
+                "Optane requires Intel NFIT vendor 0x8089 or 0x8086 on every DIMM",
             ));
         }
     }
@@ -435,6 +439,9 @@ mod tests {
         f.write("devices/bridge/ndbus7/nmem8/nfit/vendor", "0x1234");
         assert!(optane_from_sysfs(&f.root, 259, 7).is_err());
         f.write("devices/bridge/ndbus7/nmem8/nfit/vendor", "0x8086\n");
+        assert!(optane_from_sysfs(&f.root, 259, 7).is_ok());
+        // Real Optane DCPMM modules report the JEDEC Intel id.
+        f.write("devices/bridge/ndbus7/nmem8/nfit/vendor", "0x8089\n");
         assert!(optane_from_sysfs(&f.root, 259, 7).is_ok());
         assert!(f.validate().is_err());
         f.write(

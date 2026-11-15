@@ -21,6 +21,10 @@ fn increment() -> TransactionPersistentGcConfig {
     }
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn interleaved_gc_closing_preparation_retries_late_writes_then_finishes() -> Result<()> {
     for collector in [
@@ -92,6 +96,10 @@ fn interleaved_gc_closing_preparation_retries_late_writes_then_finishes() -> Res
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn interleaved_gc_closing_preparation_reopens_after_late_commit() -> Result<()> {
     for collector in [
@@ -155,6 +163,10 @@ fn interleaved_gc_closing_preparation_reopens_after_late_commit() -> Result<()> 
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn interleaved_gc_closing_preparation_readers_preserve_publication_stamp() -> Result<()> {
     for collector in [

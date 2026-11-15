@@ -42,6 +42,9 @@ pub(crate) struct NativeExclusion {
     // including ownerless metadata readers and hard-link aliases.
     #[cfg(feature = "transaction-address-offset")]
     mapping_bytes: std::sync::RwLock<()>,
+    /// Lines stored to through any mapping of this backing and not yet written
+    /// back (see `dirty_lines`).
+    dirty: Mutex<super::super::dirty_lines::DirtyLines>,
 }
 struct NativeRegistration {
     live: Weak<NativeExclusion>,
@@ -73,6 +76,7 @@ impl NativeExclusion {
             operation: OnceLock::new(),
             #[cfg(feature = "transaction-address-offset")]
             mapping_bytes: std::sync::RwLock::new(()),
+            dirty: Mutex::new(Default::default()),
         });
         registry.insert(
             key,
@@ -82,6 +86,27 @@ impl NativeExclusion {
             },
         );
         Ok(state)
+    }
+    /// Record a completed store. Call after the bytes are in the mapping, so a
+    /// concurrent flush that misses the record leaves it for the next flush.
+    pub(in super::super) fn mark_dirty(&self, offset: usize, len: usize) -> Result<()> {
+        self.dirty
+            .lock()
+            .map_err(|_| crate::format_err!("dirty line set poisoned"))?
+            .mark(offset, len);
+        Ok(())
+    }
+    /// Remove and return the dirty lines of `offset..offset + len`.
+    pub(in super::super) fn take_dirty(
+        &self,
+        offset: usize,
+        len: usize,
+    ) -> Result<Vec<core::ops::Range<usize>>> {
+        Ok(self
+            .dirty
+            .lock()
+            .map_err(|_| crate::format_err!("dirty line set poisoned"))?
+            .take(offset, len))
     }
     /// Byte-access exclusion is separate from admission and operation locks.
     /// Acquire it before a mapping's pointer lock, and retain both for the
@@ -849,10 +874,18 @@ impl DaxPmemBlockRegion {
                 .is_some_and(|end| end <= self.mapping.mapping.len()),
             "capture flush range exceeds mapping"
         );
-        self.mapping.with_mapped_slice(offset, len, &mut |bytes| {
-            let ptr = NonNull::new(bytes.as_ptr() as *mut u8).unwrap_or_else(NonNull::dangling);
-            self.mapping.persist.flush(ptr, len)
-        })
+        // Only lines stored to since their last flush need write-back.
+        let mapping_len = self.mapping.mapping.len();
+        for range in self.mapping.mapping.inner.native_exclusion.take_dirty(offset, len)? {
+            let range_len = range.end.min(mapping_len) - range.start;
+            self.mapping
+                .with_mapped_slice(range.start, range_len, &mut |bytes| {
+                    let ptr = NonNull::new(bytes.as_ptr() as *mut u8)
+                        .unwrap_or_else(NonNull::dangling);
+                    self.mapping.persist.flush(ptr, range_len)
+                })?;
+        }
+        Ok(())
     }
     pub(in super::super) fn fence_for_capture(&self, access: &CaptureAccess<'_, '_>) -> Result<()> {
         access.validate_view(&self.view())?;

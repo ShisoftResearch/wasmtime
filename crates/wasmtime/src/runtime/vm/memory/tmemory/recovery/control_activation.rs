@@ -318,6 +318,9 @@ pub(crate) fn recover_selected(
                                     TxLogEntryRole::TMemoryUndo => {
                                         undo_metadata.note_committed(region, entry);
                                     }
+                                    TxLogEntryRole::RedoImage => {
+                                        undo_metadata.note_redo_committed(region, entry);
+                                    }
                                     TxLogEntryRole::TObjectPub => {
                                         // Root/size/object bodies are selected by their typed
                                         // global reducers, never by this physical inventory.
@@ -379,8 +382,12 @@ pub(crate) fn recover_selected(
                     &mut |transaction| {
                         if transaction.final_lp.is_none() {
                             for (entry, _) in transaction.entries {
-                                if entry.role()? == TxLogEntryRole::TMemoryUndo {
-                                    undo_metadata.note_pending(region, entry);
+                                match entry.role()? {
+                                    TxLogEntryRole::TMemoryUndo => {
+                                        undo_metadata.note_pending(region, entry)
+                                    }
+                                    TxLogEntryRole::RedoImage => undo_metadata.note_redo_pending(entry),
+                                    _ => {}
                                 }
                             }
                         }

@@ -66,6 +66,7 @@ mod durable_ref;
 pub(crate) mod gc_test_support;
 mod granule;
 mod ids;
+pub(crate) mod logging;
 #[cfg(feature = "transaction-mvcc")]
 mod mvcc;
 mod object_directory;
@@ -118,6 +119,8 @@ pub use components::{
     TransactionAddressingMode, TransactionBuildComponents, TransactionComponentConfig,
     TransactionStorageConfig, TransactionStorageMode, TransactionVisibilityMode,
 };
+#[cfg(feature = "transaction")]
+pub use logging::TransactionLoggingScheme;
 use concurrency::ConcurrencyControlState;
 #[cfg(all(
     test,
@@ -222,14 +225,14 @@ pub(crate) use object_heap::TxObjectHeader;
 pub(crate) use object_heap::encode_object_record as encode_object_record_for_recovery;
 #[cfg(test)]
 pub(crate) use object_heap::encode_object_record_for_test;
-pub(crate) use object_table::ObjectTable;
+pub(crate) use object_table::{ObjectHomeUpdate, ObjectTable};
 use object_table::recovered_record_location_from_winner;
 #[cfg(feature = "transaction")]
 pub use object_table::retire_unreachable_object_chunks_for_test;
 #[cfg(all(test, feature = "transaction-mvcc"))]
 pub(crate) use persist::PendingPublication;
 pub(crate) use persist::{
-    PendingCommitLogEntry, PendingGranuleUndo, StreamPublisher, TxDurableLog,
+    PendingCommitLogEntry, PendingGranuleRedo, PendingGranuleUndo, StreamPublisher, TxDurableLog,
 };
 pub(crate) use promotion::{
     OrdinaryGcPromotionAdapter, OrdinaryGcPromotionSource, OrdinaryGcPromotionValue,
@@ -605,6 +608,10 @@ fn tmemory_granule_backing_range(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod restart_undo_tests;
+#[cfg(test)]
+mod in_place_home_tests;
 
 #[cfg(all(
     test,

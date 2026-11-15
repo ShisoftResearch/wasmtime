@@ -15,7 +15,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 SCHEMA_VERSION = 2
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-BACKENDS = ("vmemory", "file-backed")
+BACKENDS = ("vmemory", "file-backed", "optane-pmem")
 WORKLOADS = ("read-only", "disjoint-writes", "hot-key", "write-skew")
 GC_POLICY_MODES = ("current-state-only", "mvcc-compliant")
 TFUNC_CONTROLS = ("read-only", "rmw")

@@ -680,6 +680,10 @@ pub(crate) struct TransactionState {
     pub(super) publication_runtime_for_test: Option<TransactionRegionRuntime>,
     pub(super) uncommitted_publication_streams: BTreeSet<u32>,
     pub(super) pending_linear_undo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
+    /// Redo after-image chunks of the active commit. Unlike undo chunks they
+    /// stay needed past the commit point, until their homes are installed and
+    /// flushed (`finish_tmemory_redo_install`).
+    pub(super) pending_redo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
     pub(super) post_commit_linear_undo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
     pub(super) scratch: Vec<u8>,
     pub(super) pending_memory_store: Option<PendingMemoryStore>,
@@ -723,6 +727,7 @@ pub(super) struct TransactionWorkspace {
     active_publication: Option<ActivePublication>,
     uncommitted_publication_streams: BTreeSet<u32>,
     pending_linear_undo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
+    pending_redo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
     scratch: Vec<u8>,
     pending_memory_store: Option<PendingMemoryStore>,
     #[cfg(feature = "transaction-mvcc")]
@@ -938,6 +943,7 @@ impl Default for TransactionState {
             publication_runtime_for_test: None,
             uncommitted_publication_streams: BTreeSet::new(),
             pending_linear_undo_chunks: BTreeMap::new(),
+            pending_redo_chunks: BTreeMap::new(),
             post_commit_linear_undo_chunks: BTreeMap::new(),
             scratch: Vec::new(),
             pending_memory_store: None,
@@ -2337,6 +2343,103 @@ impl TransactionState {
             .or_default()
             .insert(persist::LinearUndoChunkId::from_marker(marker));
         Ok(marker)
+    }
+
+    /// Redo: log one granule's after-image before the commit point. Its chunk
+    /// stays pending until `finish_tmemory_redo_install`.
+    pub(crate) fn publish_tmemory_redo_before_commit(
+        &mut self,
+        stream_id: u32,
+        txid: u32,
+        redo: &persist::PendingGranuleRedo,
+    ) -> Result<PendingCommitLogEntry> {
+        let binding = self.publication_binding(stream_id, txid)?;
+        if let Some(lease) = self.active_publication.as_mut() {
+            ensure!(
+                lease.stream_id() == stream_id,
+                "tmemory redo stream does not match the active durable log segment lease"
+            );
+            lease.mark_uncommitted();
+        }
+        self.uncommitted_publication_streams.insert(stream_id);
+        let mut sink = self.durable_log.bound_stream_sink(&binding)?;
+        let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
+        let marker = publisher.publish_tmemory_redo_before_commit(redo)?;
+        self.pending_redo_chunks
+            .entry(stream_id)
+            .or_default()
+            .insert(persist::LinearUndoChunkId::from_marker(marker));
+        Ok(marker)
+    }
+
+    /// Undo/Redo logging: log one object's image before the commit point.
+    /// Undo logs the bytes the home holds now; Redo logs the bytes it will
+    /// hold. The image version comes from the runtime's object image clock.
+    pub(crate) fn publish_object_image_before_commit(
+        &mut self,
+        stream_id: u32,
+        txid: u32,
+        update: &super::object_table::ObjectHomeUpdate,
+    ) -> Result<PendingCommitLogEntry> {
+        let version = self
+            .shared_region_runtime
+            .as_ref()
+            .context("in-place object homes require a shared region runtime")?
+            .next_object_image_version()?;
+        if super::TransactionLoggingScheme::compiled().memory_homes_after_commit() {
+            let redo = persist::PendingGranuleRedo {
+                logical_id: update.logical_id,
+                version,
+                kind: update.kind,
+                type_info: update.type_layout_id,
+                new_granule_bytes: update.after.clone(),
+            };
+            self.publish_tmemory_redo_before_commit(stream_id, txid, &redo)
+        } else {
+            let undo = persist::PendingGranuleUndo {
+                logical_id: update.logical_id,
+                version,
+                kind: update.kind,
+                type_info: update.type_layout_id,
+                old_granule_bytes: update.before.clone(),
+            };
+            self.publish_tmemory_undo_before_in_place_write(stream_id, txid, &undo)
+        }
+    }
+
+    /// Undo/Redo logging: overwrite an object's home with its new record and
+    /// make it durable. Undo calls this before the commit point, after the
+    /// undo image is durable; Redo calls it after the commit point.
+    pub(crate) fn write_object_home(
+        &mut self,
+        stream_id: u32,
+        txid: u32,
+        update: &super::object_table::ObjectHomeUpdate,
+    ) -> Result<()> {
+        let binding = self.publication_binding(stream_id, txid)?;
+        let mut sink = self.durable_log.bound_stream_sink(&binding)?;
+        persist::DurableSink::overwrite_object_home(
+            &mut sink,
+            &persist::ObjectHomeWrite {
+                data_record_offset: update.data_record_offset,
+                logical_id: update.logical_id,
+                home_version: update.home_version,
+                record: &update.after,
+            },
+        )
+    }
+
+    /// Redo: every after-image of `stream_id` has been installed in its home
+    /// and flushed, so its chunks may be retired. Until then recovery replays
+    /// them; retirement is the same deferred path undo chunks take.
+    pub(crate) fn finish_tmemory_redo_install(&mut self, stream_id: u32) {
+        if let Some(chunks) = self.pending_redo_chunks.remove(&stream_id) {
+            self.pending_linear_undo_chunks
+                .entry(stream_id)
+                .or_default()
+                .extend(chunks);
+            self.finish_commit_lp_cleanup(stream_id);
+        }
     }
 
     pub(crate) fn publish_object_publications_before_commit(
@@ -4748,7 +4851,9 @@ impl TransactionState {
             return Ok(false);
         }
 
+        let ids_started = commit_phase_timer::start();
         let (stream_id, txid) = self.durable_publication_ids()?;
+        commit_phase_timer::stop("publication_ids", ids_started);
         let staged = staged
             .iter()
             .map(|(_, granule_index, bytes)| {
@@ -4761,7 +4866,28 @@ impl TransactionState {
             .collect::<Result<Vec<_>>>()?;
         if tmemory.backend() == TMemoryBackend::VMemory {
             tmemory.commit_staged_tmemory_granules_direct(&staged)?;
+        } else if super::TransactionLoggingScheme::compiled().memory_homes_after_commit() {
+            // Redo: after-images, then the commit point, then install, then
+            // retire. Homes are untouched until the transaction is committed.
+            let mut final_marker = None;
+            for (granule_index, bytes) in &staged {
+                let redo = tmemory.prepare_tmemory_redo_record(
+                    owner_instance.map(InstanceId::as_u32),
+                    memory_index,
+                    *granule_index,
+                    bytes,
+                )?;
+                final_marker = Some(self.publish_tmemory_redo_before_commit(stream_id, txid, &redo)?);
+            }
+            if let Some(marker) = final_marker {
+                self.publish_commit_lp(stream_id, txid, marker)?;
+            }
+            for (granule_index, bytes) in &staged {
+                tmemory.commit_staged_tmemory_granule(*granule_index, bytes)?;
+            }
+            self.finish_tmemory_redo_install(stream_id);
         } else {
+            let log_started = commit_phase_timer::start();
             let mut final_marker = None;
             for (granule_index, bytes) in &staged {
                 let undo = tmemory.prepare_tmemory_undo_record(
@@ -4773,12 +4899,17 @@ impl TransactionState {
                 final_marker =
                     Some(self.publish_tmemory_undo_before_in_place_write(stream_id, txid, &undo)?);
             }
+            commit_phase_timer::stop("log_images", log_started);
+            let home_started = commit_phase_timer::start();
             for (granule_index, bytes) in &staged {
                 tmemory.commit_staged_tmemory_granule(*granule_index, bytes)?;
             }
+            commit_phase_timer::stop("write_homes", home_started);
+            let lp_started = commit_phase_timer::start();
             if let Some(marker) = final_marker {
                 self.publish_commit_lp(stream_id, txid, marker)?;
             }
+            commit_phase_timer::stop("commit_point", lp_started);
         }
 
         self.remove_staged_tmemory_granules_owned(owner_instance, memory_index)?;
@@ -5255,7 +5386,29 @@ impl TransactionState {
         object_table: &mut ObjectTable,
         pending_publications: &mut Vec<persist::PendingPublication>,
     ) -> Result<bool> {
-        self.commit_object_payloads_with(object_table, |publication| {
+        self.commit_object_payloads_with(object_table, None, |publication| {
+            pending_publications.push(publication);
+            Ok(())
+        })
+    }
+
+    /// As `commit_object_payloads_into`, but committed persistent objects with
+    /// a durable home become in-place `home_updates` instead of new versions
+    /// (Undo/Redo logging). New objects are still published: their first
+    /// committed record becomes their home.
+    pub(crate) fn commit_object_payloads_into_with_homes(
+        &mut self,
+        object_table: &mut ObjectTable,
+        pending_publications: &mut Vec<persist::PendingPublication>,
+        home_updates: &mut Vec<super::object_table::ObjectHomeUpdate>,
+    ) -> Result<bool> {
+        // Logs that cannot overwrite in place (multi-region, volatile) keep
+        // publishing new versions; the choice is fixed for the store.
+        let homes = self
+            .durable_log
+            .supports_in_place_object_homes()
+            .then_some(home_updates);
+        self.commit_object_payloads_with(object_table, homes, |publication| {
             pending_publications.push(publication);
             Ok(())
         })
@@ -7211,7 +7364,13 @@ impl TransactionState {
         let work = config.slice_work.min(config.metadata_work).min(64) as usize;
         let mut reader = self.durable_log.gc_page_reader()?;
         let mut blocked = false;
+        // In-place object homes (Undo/Redo logging) must never be copied:
+        // a copy certificate checksums the bytes later in-place writes change.
+        // Their stores reclaim whole dead chunks only, so control capture,
+        // which copies survivors, never starts.
+        let in_place = super::TransactionLoggingScheme::compiled().in_place_objects();
         if cycle.control.is_none()
+            && !in_place
             && !matches!(
                 cycle.postmark,
                 PagedPostmark::ControlRetire
@@ -7309,7 +7468,11 @@ impl TransactionState {
                     blocked = retired.blocked;
                     report.reclaimed_chunks.extend(retired.retired_data_chunks);
                     if retired.done {
-                        cycle.postmark = PagedPostmark::Mixed;
+                        cycle.postmark = if in_place {
+                            PagedPostmark::Complete
+                        } else {
+                            PagedPostmark::Mixed
+                        };
                     }
                 }
             }
@@ -8324,6 +8487,7 @@ impl TransactionState {
     pub(super) fn commit_object_payloads_with<F>(
         &mut self,
         object_table: &mut ObjectTable,
+        mut home_updates: Option<&mut Vec<super::object_table::ObjectHomeUpdate>>,
         mut publish: F,
     ) -> Result<bool>
     where
@@ -8364,6 +8528,14 @@ impl TransactionState {
             BTreeMap::new()
         };
         for (object_id, payload, persistent, pending) in updates {
+            if persistent && !pending && pending_in_place.is_empty() {
+                if let Some(homes) = home_updates.as_deref_mut() {
+                    if let Some(update) = object_table.object_home_update(object_id, &payload)? {
+                        homes.push(update);
+                        continue;
+                    }
+                }
+            }
             if persistent || pending {
                 let version = reserved_object_versions.get(&object_id).copied();
                 let mut publication = if pending || !pending_in_place.is_empty() {
@@ -8862,6 +9034,7 @@ impl TransactionState {
             active_publication: self.active_publication.take(),
             uncommitted_publication_streams: mem::take(&mut self.uncommitted_publication_streams),
             pending_linear_undo_chunks: mem::take(&mut self.pending_linear_undo_chunks),
+            pending_redo_chunks: mem::take(&mut self.pending_redo_chunks),
             scratch: mem::take(&mut self.scratch),
             pending_memory_store: self.pending_memory_store.take(),
             #[cfg(feature = "transaction-mvcc")]
@@ -8900,6 +9073,7 @@ impl TransactionState {
         self.active_publication = workspace.active_publication;
         self.uncommitted_publication_streams = workspace.uncommitted_publication_streams;
         self.pending_linear_undo_chunks = workspace.pending_linear_undo_chunks;
+        self.pending_redo_chunks = workspace.pending_redo_chunks;
         self.scratch = workspace.scratch;
         self.pending_memory_store = workspace.pending_memory_store;
         #[cfg(feature = "transaction-mvcc")]
@@ -10228,3 +10402,37 @@ mod projection_tests;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "state/publication_tests.rs"]
 mod publication_tests;
+
+/// Unit-test-only per-phase commit timing, accumulated per thread.
+pub(crate) mod commit_phase_timer {
+    #[cfg(test)]
+    std::thread_local! {
+        static TOTALS: core::cell::RefCell<std::collections::BTreeMap<&'static str, (u64, u64)>> =
+            Default::default();
+    }
+    pub(crate) fn start() -> Option<std::time::Instant> {
+        cfg!(test).then(std::time::Instant::now)
+    }
+    pub(crate) fn stop(_phase: &'static str, _started: Option<std::time::Instant>) {
+        #[cfg(test)]
+        if let Some(started) = _started {
+            let nanos = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+            TOTALS.with(|totals| {
+                let mut totals = totals.borrow_mut();
+                let entry = totals.entry(_phase).or_default();
+                entry.0 += 1;
+                entry.1 += nanos;
+            });
+        }
+    }
+    /// (phase, calls, total nanoseconds), then reset.
+    #[cfg(test)]
+    pub(crate) fn take() -> alloc::vec::Vec<(&'static str, u64, u64)> {
+        TOTALS.with(|totals| {
+            core::mem::take(&mut *totals.borrow_mut())
+                .into_iter()
+                .map(|(phase, (calls, nanos))| (phase, calls, nanos))
+                .collect()
+        })
+    }
+}

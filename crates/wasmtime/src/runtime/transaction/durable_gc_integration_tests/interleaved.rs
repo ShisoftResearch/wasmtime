@@ -150,6 +150,10 @@ fn occupied_payload_blocks(store: &Store<()>) -> Result<u64> {
     Ok(occupied)
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn interleaved_gc_commits_abort_promotion_identity_and_eventual_reclamation() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -326,6 +330,10 @@ fn crash_round(
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn interleaved_gc_host_handoff_and_durable_mode_survive_root_removal() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -545,16 +553,28 @@ fn interleaved_gc_crash_child() -> Result<()> {
     bail!("crash target never reached")
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn interleaved_gc_repeated_crash_rebuilds_e_and_preserves_floating_e_survivor() -> Result<()> {
     crash_recovery("mark", 3)
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn interleaved_gc_crash_before_final_seal_rebuilds_union() -> Result<()> {
     crash_recovery("closing", 1)
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn interleaved_gc_crash_after_final_seal_preserves_latest_values() -> Result<()> {
     crash_recovery("sealed", 1)
@@ -652,6 +672,10 @@ fn crash_recovery_for(
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn interleaved_gc_final_manifest_ack_loss_replays_before_user_admission() -> Result<()> {
     // Allocation and dependency fences can precede the manifest LP. Locate the

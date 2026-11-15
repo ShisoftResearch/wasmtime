@@ -127,6 +127,10 @@ impl GcGraph for Graph<'_> {
     }
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn mixed_cleaner_two_region_policy_preserves_publication_and_reopen() -> Result<()> {
     #[cfg(feature = "transaction-address-offset")]

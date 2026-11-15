@@ -43,6 +43,7 @@ pub(crate) use mapping_io_fault::{
     MappingIoFaultGuard, MappingIoFaultKind, MappingIoFaultTiming, inject_mapping_io_fault,
 };
 
+mod dirty_lines;
 mod execution_owner;
 pub(crate) use execution_owner::{StorageExecutionOwner, check_storage_execution_owner};
 mod immutable_read;
@@ -767,6 +768,7 @@ impl FileBackedMapping {
                 bytes.len(),
             );
         }
+        self.inner.native_exclusion.mark_dirty(offset, bytes.len())?;
         #[cfg(test)]
         measurement.success(0);
         #[cfg(test)]
@@ -815,6 +817,7 @@ impl FileBackedMapping {
         // this temporary AtomicU64 view. Native endian preserves encoded bytes.
         unsafe { AtomicU64::from_ptr(pointer) }
             .store(u64::from_ne_bytes(bytes), AtomicOrdering::Release);
+        self.inner.native_exclusion.mark_dirty(offset, 8)?;
         #[cfg(test)]
         measurement.success(0);
         #[cfg(test)]
@@ -837,8 +840,13 @@ impl FileBackedMapping {
             end <= memory.len(),
             "file-backed mapping flush range out of bounds"
         );
+        // msync already writes back only dirty pages, so the file-backed
+        // flush keeps its whole range; the dirty lines are consumed so the set
+        // stays bounded, and the persistence simulator persists only them (see
+        // `dirty_lines`).
+        let _dirty = self.inner.native_exclusion.take_dirty(offset, len)?;
         #[cfg(all(test, target_os = "linux"))]
-        if let Some(result) = persistence_sim::flush(self, *memory, offset, len) {
+        if let Some(result) = persistence_sim::flush(self, *memory, offset, len, &_dirty) {
             return result;
         }
         if len == 0 {
@@ -857,6 +865,14 @@ impl FileBackedMapping {
         #[cfg(test)]
         measurement.msync_attempt(argument_bytes, expanded);
         let result = flush_file_backed_mapping(*memory, offset, len);
+        if result.is_err() {
+            // Keep the lines dirty so a retried flush still writes them back.
+            for range in &_dirty {
+                self.inner
+                    .native_exclusion
+                    .mark_dirty(range.start, range.end - range.start)?;
+            }
+        }
         #[cfg(test)]
         if result.is_ok() {
             measurement.success(expanded);
@@ -1148,6 +1164,9 @@ impl FileBackedMapping {
             )
             .is_ok()
         })?;
+        if changed {
+            self.inner.native_exclusion.mark_dirty(offset, 8)?;
+        }
         #[cfg(test)]
         if changed {
             io_measurement::attempt(
@@ -1175,6 +1194,7 @@ impl FileBackedMapping {
         self.with_atomic_forward_cell(offset, |cell| {
             cell.store(value.to_le(), AtomicOrdering::Release);
         })?;
+        self.inner.native_exclusion.mark_dirty(offset, 8)?;
         #[cfg(test)]
         measurement.success(0);
         Ok(())
@@ -1629,10 +1649,18 @@ impl DurableMappedBytes for DaxPmemMapping {
             end <= self.mapping.len(),
             "DAX PMEM mapping flush range out of bounds"
         );
-        self.with_mapped_slice(offset, len, &mut |bytes| {
-            let ptr = NonNull::new(bytes.as_ptr() as *mut u8).unwrap_or_else(NonNull::dangling);
-            self.persist.flush(ptr, len)
-        })
+        // Write back only lines stored to since they were last flushed. A
+        // clean line needs no write-back, and CLWB costs ~29 ns per line even
+        // when clean (see `dirty_lines`).
+        for range in self.mapping.inner.native_exclusion.take_dirty(offset, len)? {
+            let range_len = range.end.min(self.mapping.len()) - range.start;
+            self.with_mapped_slice(range.start, range_len, &mut |bytes| {
+                let ptr =
+                    NonNull::new(bytes.as_ptr() as *mut u8).unwrap_or_else(NonNull::dangling);
+                self.persist.flush(ptr, range_len)
+            })?;
+        }
+        Ok(())
     }
 
     fn fence(&self) -> Result<()> {
@@ -2623,6 +2651,22 @@ fn flush_file_backed_mapping(
     )
 }
 
+/// Unit-test counters for PMEM flush calls and flushed bytes, process-wide.
+#[cfg(test)]
+pub(crate) mod pmem_flush_counters_for_test {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    static BYTES: AtomicU64 = AtomicU64::new(0);
+    pub(super) fn record(len: usize) {
+        CALLS.fetch_add(1, Ordering::Relaxed);
+        BYTES.fetch_add(len as u64, Ordering::Relaxed);
+    }
+    /// Returns (calls, bytes) since process start.
+    pub(crate) fn snapshot() -> (u64, u64) {
+        (CALLS.load(Ordering::Relaxed), BYTES.load(Ordering::Relaxed))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum PersistFlushKind {
     NoopResearch,
@@ -2659,6 +2703,8 @@ impl PersistEngine {
         if len == 0 {
             return Ok(());
         }
+        #[cfg(test)]
+        pmem_flush_counters_for_test::record(len);
         match self.flush_kind {
             PersistFlushKind::NoopResearch => Ok(()),
             PersistFlushKind::X86Clwb => unsafe { flush_clwb_range(ptr, len) },
@@ -3057,6 +3103,13 @@ pub(crate) trait BlockRegionBackend: Sync {
     fn block_meta(&self, _block: u32) -> Result<BlockMeta> {
         bail!("transactional block region backend does not expose block metadata")
     }
+    /// Metadata of every block, in block order. Backends that can read the
+    /// block table in one pass override this; whole-region scans use it.
+    fn block_metas(&self) -> Result<Vec<BlockMeta>> {
+        (0..self.num_blocks())
+            .map(|block| self.block_meta(u32::try_from(block)?))
+            .collect()
+    }
     fn with_mapped_slice(
         &self,
         offset: usize,
@@ -3258,6 +3311,36 @@ impl BlockRegionBackend for MappedGcReadBackend {
             + block as usize * BlockMeta::BYTE_LEN;
         BlockMeta::from_bytes(self.read(offset, BlockMeta::BYTE_LEN)?)
     }
+    /// One header check and one block-table read, instead of two locked
+    /// mapped reads per block. Same checks and bytes as `block_meta`.
+    fn block_metas(&self) -> Result<Vec<BlockMeta>> {
+        let header = RegionHeader::from_bytes(self.read(0, size_of::<RegionHeader>())?)?;
+        ensure!(
+            header.magic == REGION_MAGIC
+                && header.block_size as usize == self.block_size
+                && header.num_blocks as usize == self.num_blocks,
+            "GC reader region header changed"
+        );
+        let offset = (header.block_table_start_block as usize)
+            .checked_mul(self.block_size)
+            .context("GC reader block table offset overflow")?;
+        let len = self
+            .num_blocks
+            .checked_mul(BlockMeta::BYTE_LEN)
+            .context("GC reader block table length overflow")?;
+        let mut metas = Vec::with_capacity(self.num_blocks);
+        self.source.with_mapped_slice(offset, len, &mut |table| {
+            for entry in table.chunks_exact(BlockMeta::BYTE_LEN) {
+                metas.push(BlockMeta::from_bytes(entry)?);
+            }
+            Ok(())
+        })?;
+        ensure!(
+            metas.len() == self.num_blocks,
+            "GC reader block table is truncated"
+        );
+        Ok(metas)
+    }
     fn write(&mut self, _: usize, _: &[u8]) -> Result<()> {
         bail!("read-only GC mapping")
     }
@@ -3425,13 +3508,17 @@ pub(crate) trait PersistentGcRegion {
         chunk_start_block: u32,
         expected_generation: u32,
     ) -> Result<bool> {
+        // Undo and Redo image chunks retire the same way, once whole.
         let meta = self.gc_block_meta(chunk_start_block)?;
-        if meta.kind()? != BlockKind::LinearUndo || meta.generation != expected_generation {
+        let kind = meta.kind()?;
+        if !matches!(kind, BlockKind::LinearUndo | BlockKind::RedoLog)
+            || meta.generation != expected_generation
+        {
             return Ok(false);
         }
         match meta.state()? {
             BlockState::Active | BlockState::Sealed => {
-                self.retire_chunk_for_gc(chunk_start_block, BlockKind::LinearUndo)?;
+                self.retire_chunk_for_gc(chunk_start_block, kind)?;
                 self.gc_fence()?;
                 Ok(true)
             }
@@ -3601,6 +3688,10 @@ impl<'a> BlockRegionBackendView<'a> {
 
     pub(crate) fn block_meta(&self, block: u32) -> Result<BlockMeta> {
         self.backend.block_meta(block)
+    }
+
+    pub(crate) fn block_metas(&self) -> Result<Vec<BlockMeta>> {
+        self.backend.block_metas()
     }
 
     pub(crate) fn block_generation(&self, block: u32) -> Result<u32> {
@@ -3793,6 +3884,7 @@ fn block_kind_for_data_record(bytes: &[u8]) -> Result<BlockKind> {
         TxDataRecordRole::TMemoryUndo => BlockKind::LinearUndo,
         #[cfg(feature = "transaction-address-offset")]
         TxDataRecordRole::OffsetVersion => BlockKind::ObjectData,
+        TxDataRecordRole::RedoImage => BlockKind::RedoLog,
     })
 }
 
@@ -6662,7 +6754,10 @@ impl DaxPmemBlockRegion {
                     block += 1;
                 }
                 DATA_CHUNK_MAGIC => {
-                    if !matches!(meta.kind()?, BlockKind::ObjectData | BlockKind::LinearUndo) {
+                    if !matches!(
+                        meta.kind()?,
+                        BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog
+                    ) {
                         block += 1;
                         continue;
                     }
@@ -8321,7 +8416,10 @@ impl FileBackedMemoryBlockRegion {
                     block += 1;
                 }
                 DATA_CHUNK_MAGIC => {
-                    if !matches!(meta.kind()?, BlockKind::ObjectData | BlockKind::LinearUndo) {
+                    if !matches!(
+                        meta.kind()?,
+                        BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog
+                    ) {
                         block += 1;
                         continue;
                     }
@@ -9408,7 +9506,10 @@ fn collect_linear_undo_chunk_starts(
                 block += 1;
             }
             DATA_CHUNK_MAGIC => {
-                if !matches!(meta.kind()?, BlockKind::ObjectData | BlockKind::LinearUndo) {
+                if !matches!(
+                        meta.kind()?,
+                        BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog
+                    ) {
                     block += 1;
                     continue;
                 }

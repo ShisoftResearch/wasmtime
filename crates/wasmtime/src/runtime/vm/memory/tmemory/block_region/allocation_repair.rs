@@ -48,7 +48,11 @@ fn extent(meta: BlockMeta, index: usize, reserved: usize, len: usize) -> Result<
     ensure!(
         matches!(
             kind,
-            BlockKind::Metadata | BlockKind::Log | BlockKind::ObjectData | BlockKind::LinearUndo
+            BlockKind::Metadata
+                | BlockKind::Log
+                | BlockKind::ObjectData
+                | BlockKind::LinearUndo
+                | BlockKind::RedoLog
         ),
         "allocation repair invalid occupied kind"
     );
@@ -88,11 +92,11 @@ fn empty_header(view: &BlockRegionBackendView<'_>, active: BlockMeta) -> Result<
                 "allocation repair requires a fresh empty matching log header"
             );
         }
-        BlockKind::ObjectData | BlockKind::LinearUndo => {
-            let role = if active.kind()? == BlockKind::ObjectData {
-                1
-            } else {
-                2
+        BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog => {
+            let role = match active.kind()? {
+                BlockKind::ObjectData => 1,
+                BlockKind::LinearUndo => 2,
+                _ => 3,
             };
             let h = view.data_chunk_header(active.chunk_start)?;
             ensure!(
@@ -228,8 +232,8 @@ pub(super) fn plan(
         for (&start, &meta) in &live {
             let next = match meta.kind()? {
                 BlockKind::Log => Some(view.log_block_header(start)?.next_block),
-                BlockKind::ObjectData | BlockKind::LinearUndo
-                    if matches!(meta.owner_thread >> 30, 1 | 2) =>
+                BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog
+                    if matches!(meta.owner_thread >> 30, 1 | 2 | 3) =>
                 {
                     Some(view.data_chunk_header(start)?.next_chunk)
                 }

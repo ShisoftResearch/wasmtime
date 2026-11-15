@@ -147,6 +147,10 @@ fn probe(mut caller: Caller<'_, Observations>, tag: i32) -> Result<()> {
     not(feature = "transaction-address-offset"),
     not(feature = "transaction-mvcc")
 ))]
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 fn native_repeated_read_cast_backs_off_and_next_transaction_warms() -> Result<()> {
     let (_directory, mut store, instance) = primed()?;
     let backoff = instance.get_typed_func::<(), (i32, i32, i32, i32)>(&mut store, "backoff")?;
@@ -233,6 +237,10 @@ fn assert_outside(store: &Store<Observations>) -> Result<()> {
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn native_integer_backedges_produce_repeated_real_segment_handoffs() -> Result<()> {
     let (_directory, mut store, instance) = primed()?;
@@ -270,6 +278,10 @@ fn native_integer_backedges_produce_repeated_real_segment_handoffs() -> Result<(
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn host_entry_nested_return_trap_and_abort_clear_native_mutator_segments() -> Result<()> {
     let (_directory, mut store, instance) = primed()?;
@@ -315,6 +327,10 @@ fn host_entry_nested_return_trap_and_abort_clear_native_mutator_segments() -> Re
 
 #[cfg(feature = "async")]
 #[tokio::test]
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 async fn dropped_async_host_callback_releases_mutator_segment() -> Result<()> {
     use std::future::Future;
     use std::sync::Arc;

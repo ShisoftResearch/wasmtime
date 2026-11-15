@@ -313,10 +313,16 @@ impl UndoValidationCursor {
                     let pending = self.frame.take().unwrap();
                     if let Some(frame) = pending.cursor.finish()? {
                         ensure!(
-                            frame.header.kind == PackedGranuleDomain::TMemory as u16,
+                            super::undo_image_kind_matches(
+                                pending.entry.logical_id,
+                                frame.header.kind
+                            ),
                             "committed tmemory undo header identity mismatch"
                         );
-                        if self.with_facts && !pending.committed {
+                        // Object images (in-place homes) are repaired when
+                        // storage opens; only linear memory yields rollbacks here.
+                        let linear = frame.header.kind == PackedGranuleDomain::TMemory as u16;
+                        if self.with_facts && !pending.committed && linear {
                             self.payload = Some(UndoPayload {
                                 region: pending.region,
                                 entry: pending.entry,

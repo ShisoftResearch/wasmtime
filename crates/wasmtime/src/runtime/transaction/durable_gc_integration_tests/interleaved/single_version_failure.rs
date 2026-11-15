@@ -32,6 +32,10 @@ const FAILURE: &str = r#"(module
     (drop (tmemory.grow (i32.const 1)))
     (tglobal.set $root (tref.null $N))))"#;
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn single_version_pre_lp_failure_restores_roots_and_volatile_payloads_during_gc() -> Result<()> {
     for replace in [0, 1] {
@@ -92,6 +96,10 @@ fn single_version_pre_lp_failure_restores_roots_and_volatile_payloads_during_gc(
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn single_version_failed_memory_commit_restores_bytes_and_roots_before_more_gc() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -135,6 +143,10 @@ fn single_version_failed_memory_commit_restores_bytes_and_roots_before_more_gc()
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn single_version_failed_growth_closes_admission_until_cold_recovery() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -213,6 +225,10 @@ fn single_version_failed_growth_closes_admission_until_cold_recovery() -> Result
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn single_version_post_lp_install_and_cleanup_failures_preserve_commit_and_block_entry()
 -> Result<()> {
@@ -286,6 +302,10 @@ fn single_version_post_lp_install_and_cleanup_failures_preserve_commit_and_block
     Ok(())
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 #[cfg(feature = "gc-drc")]
 fn single_version_undo_owns_managed_extern_predecessor_across_write_barrier() -> Result<()> {

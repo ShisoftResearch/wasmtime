@@ -756,6 +756,10 @@ mod tests {
         feature = "transaction-gc-retained",
         feature = "transaction-gc-parallel"
     ))]
+    #[cfg_attr(
+        any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+        ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+    )]
     fn native_file_shared_live_dead_and_final_generation_reuse() -> Result<()> {
         let (_dir, mut store, instance) = fixture()?;
         let config = TransactionPersistentGcConfig {

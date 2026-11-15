@@ -793,6 +793,7 @@ macro_rules! native_policy_accessors {
                     let expected = match kind {
                         BlockKind::ObjectData => 1,
                         BlockKind::LinearUndo => 2,
+                        BlockKind::RedoLog => 3,
                         _ => bail!("unsupported append data kind"),
                     };
                     ensure!(

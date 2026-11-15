@@ -28,6 +28,10 @@ fn selected_fixture_handle(raw: u32) -> wasmtime_environ::TransactionRefBits {
     }
 }
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn actual_state_capacity_refusal_is_zero_io_retains_cycle_and_cold_roots() -> Result<()> {
     let directory = tempfile::tempdir()?;

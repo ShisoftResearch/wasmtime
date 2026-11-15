@@ -62,7 +62,7 @@ pub(super) fn plan_reuse_free(metas: &[BlockMeta], reserved: usize) -> Result<Re
         ensure!(
             matches!(
                 retired.kind()?,
-                BlockKind::Log | BlockKind::ObjectData | BlockKind::LinearUndo
+                BlockKind::Log | BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog
             ) && (retired.kind != BlockKind::Log as u8 || retired.chunk_blocks == 1),
             "reuse Free invalid retired kind"
         );
@@ -130,7 +130,7 @@ pub(super) fn plan(metas: &[BlockMeta], reserved: usize) -> Result<Vec<BlockMeta
         ensure!(
             matches!(
                 kind,
-                BlockKind::Log | BlockKind::ObjectData | BlockKind::LinearUndo
+                BlockKind::Log | BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog
             ),
             "retirement repair invalid retired kind"
         );

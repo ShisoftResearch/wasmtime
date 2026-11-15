@@ -1,6 +1,10 @@
 use super::*;
 use std::time::Duration;
 
+#[cfg_attr(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
+)]
 #[test]
 fn interleaved_gc_reuses_frozen_root_inventories() -> Result<()> {
     let (engine, module) = engine()?;

@@ -787,10 +787,7 @@ fn cell_name(spec: &CellSpec) -> String {
     format!(
         "{}/{}/{}/{}-workers/repetition-{}",
         spec.policy,
-        match spec.backend {
-            super::config::BackendKind::Vmemory => "vmemory",
-            super::config::BackendKind::FileBacked => "file-backed",
-        },
+        spec.backend.name(),
         match spec.workload {
             WorkloadKind::ReadOnly => "read-only",
             WorkloadKind::DisjointWrites => "disjoint-writes",
@@ -1254,9 +1251,13 @@ fn run_fixed_write_skew_cell(
         .collect::<Vec<_>>();
     let start = Arc::new(CancellableRendezvous::new(spec.workers, cancelled.clone()));
     let measurement_started = Arc::new(Mutex::new(None));
+    // A hang guard, not a performance bound: a fixed schedule takes seconds
+    // alone, but every commit pays region-wide allocator work (about 2 ms per
+    // commit for a 4096-block log), and under the full parallel test suite 16
+    // workers took over 150 seconds.
     let watchdog_deadline = checked_deadline(
         Instant::now(),
-        Duration::from_secs(10),
+        Duration::from_secs(600),
         "fixed write-skew watchdog",
     )?;
     let mut jobs = Vec::new();
@@ -1494,6 +1495,8 @@ mod tests {
             policy: compiled_policy_name().to_string(),
             visibility_mode: compiled_visibility_mode().to_string(),
             concurrency_control: compiled_concurrency_control_name().to_string(),
+            logging_scheme: crate::runtime::transaction::benchmark::config::compiled_logging_scheme_name()
+                .to_string(),
             compiled_features: compiled_transaction_features()
                 .iter()
                 .map(|feature| (*feature).to_string())

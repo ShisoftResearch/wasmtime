@@ -114,6 +114,39 @@ pub(crate) struct PendingGranuleUndo {
     pub(crate) old_granule_bytes: Vec<u8>,
 }
 
+/// A Redo after-image of one tmemory granule, logged before the commit point
+/// and installed in place after it.
+#[derive(Debug, Clone)]
+pub(crate) struct PendingGranuleRedo {
+    pub(crate) logical_id: u64,
+    pub(crate) version: u32,
+    pub(crate) kind: u16,
+    pub(crate) type_info: u32,
+    pub(crate) new_granule_bytes: Vec<u8>,
+}
+
+impl PendingGranuleRedo {
+    pub(crate) fn tmemory(logical_id: u64, version: u32, new_granule_bytes: Vec<u8>) -> Self {
+        Self {
+            logical_id,
+            version,
+            kind: PackedGranuleDomain::TMemory as u16,
+            type_info: 0,
+            new_granule_bytes,
+        }
+    }
+}
+
+pub(crate) fn encode_redo_data_record(redo: &PendingGranuleRedo) -> Result<Vec<u8>> {
+    TMemory::encode_granule_redo_data_record(
+        redo.logical_id,
+        redo.version,
+        redo.kind,
+        redo.type_info,
+        &redo.new_granule_bytes,
+    )
+}
+
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(crate) struct PendingCommitLogEntry {
     pub(crate) receipt: LogAppendReceipt,
@@ -525,6 +558,8 @@ pub(crate) fn encode_undo_data_record(undo: &PendingGranuleUndo) -> Result<Vec<u
 pub(crate) enum DurableDataStream {
     ObjectPublication,
     TMemoryUndo,
+    /// After-images written before a Redo commit point.
+    RedoImage,
 }
 
 impl DurableDataStream {
@@ -532,6 +567,9 @@ impl DurableDataStream {
         const DATA_STREAM_ID_MASK: u32 = 0x3fff_ffff;
         const OBJECT_DATA_STREAM_TAG: u32 = 0x4000_0000;
         const TMEMORY_UNDO_DATA_STREAM_TAG: u32 = 0x8000_0000;
+        // The one remaining value of the 2-bit tag; transaction stream ids
+        // stay below 0x4000_0000, so it cannot collide with them.
+        const REDO_IMAGE_DATA_STREAM_TAG: u32 = 0xC000_0000;
 
         ensure!(
             transaction_stream_id <= DATA_STREAM_ID_MASK,
@@ -541,6 +579,7 @@ impl DurableDataStream {
         Ok(match self {
             DurableDataStream::ObjectPublication => OBJECT_DATA_STREAM_TAG | transaction_stream_id,
             DurableDataStream::TMemoryUndo => TMEMORY_UNDO_DATA_STREAM_TAG | transaction_stream_id,
+            DurableDataStream::RedoImage => REDO_IMAGE_DATA_STREAM_TAG | transaction_stream_id,
         })
     }
 }
@@ -727,6 +766,11 @@ pub(crate) trait DurableSink {
     fn quarantine_uncertain_commit(&mut self) -> Result<()> {
         Ok(())
     }
+    /// Undo/Redo logging: overwrite a committed object's home in place and
+    /// make it durable.
+    fn overwrite_object_home(&mut self, _write: &ObjectHomeWrite<'_>) -> Result<()> {
+        bail!("this durable sink does not support in-place object homes")
+    }
     fn append_data_record(
         &mut self,
         record: &[u8],
@@ -778,6 +822,15 @@ pub(crate) struct TxDurableLog {
 /// fence primitives for log entries and role-specific data records. File-backed
 /// storage is one implementation of this trait, not a separate commit path.
 pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
+    /// Undo/Redo logging: overwrite a committed object's home in place.
+    fn overwrite_object_home(&mut self, _write: &ObjectHomeWrite<'_>) -> Result<()> {
+        bail!("this durable log backend does not support in-place object homes")
+    }
+    /// Whether `overwrite_object_home` is supported. Only single-region
+    /// native logs do; others keep publishing new versions (Zero).
+    fn supports_in_place_object_homes(&self) -> bool {
+        false
+    }
     #[cfg(feature = "transaction-gc-offset-moving")]
     fn prepare_gc_direct_records(
         &mut self,
@@ -1144,6 +1197,11 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     fn retire_control_extent(&mut self, _: ControlRetirementExtent) -> Result<bool> {
         bail!("control retirement requires a native region")
     }
+    /// Undo/Redo logging: overwrite a committed object's home record in place
+    /// and make it durable. See `overwrite_object_home_in_region`.
+    fn overwrite_object_home(&mut self, _: &ObjectHomeWrite<'_>) -> Result<()> {
+        bail!("in-place object homes require a native region")
+    }
     fn control_participant<'a>(
         &'a self,
         _: u32,
@@ -1343,6 +1401,12 @@ fn append_gc_record_to_backend<B: TxDurableLogBackend + ?Sized>(
 impl TxDurableLog {
     pub(crate) fn is_volatile(&self) -> bool {
         self.storage.publication_is_volatile()
+    }
+
+    /// Whether committed objects can be overwritten in their homes
+    /// (Undo/Redo logging); otherwise they publish new versions.
+    pub(crate) fn supports_in_place_object_homes(&self) -> bool {
+        !self.storage.publication_is_volatile() && self.storage.supports_in_place_object_homes()
     }
 
     /// Identifies this backend instance across prepared/parked commits.
@@ -1828,6 +1892,9 @@ impl TxDurableLog {
         backend.region.refresh_from_image()?;
         let recovered =
             crate::runtime::vm::block_region::recover_file_backed_region_snapshot(&backend.region)?;
+        // In-place object homes are repaired before the transition reads any
+        // object body (Undo/Redo logging; a no-op otherwise).
+        repair_object_homes(&mut backend.region, &recovered)?;
         let mapped_source = backend
             .region
             .view()
@@ -2299,7 +2366,101 @@ impl TxDurableLogBackend for InMemoryTxDurableLog {
     }
 }
 
+/// One in-place home write: the home's data record offset, the identity its
+/// header must still have, and the new object record bytes.
+pub(crate) struct ObjectHomeWrite<'a> {
+    pub(crate) data_record_offset: u64,
+    pub(crate) logical_id: u64,
+    pub(crate) home_version: u32,
+    pub(crate) record: &'a [u8],
+}
+
+/// Validate that `write` targets a live committed object record with the same
+/// identity, length and object header, then overwrite only that record, flush
+/// it and fence. Nothing else in the region is touched.
+fn overwrite_object_home_in_region<R>(region: &mut R, write: &ObjectHomeWrite<'_>) -> Result<()>
+where
+    R: crate::runtime::vm::block_region::BlockRegionBackend,
+{
+    use crate::runtime::vm::block_region::{
+        GcBlockKind as BlockKind, GcDataRecordHeader as TxDataRecordHeader,
+        GcDataRecordRole as TxDataRecordRole,
+    };
+    use super::object_heap::TxObjectHeader;
+    let header_offset =
+        usize::try_from(write.data_record_offset).context("object home offset overflow")?;
+    let header_len = size_of::<TxDataRecordHeader>();
+    let header = TxDataRecordHeader::from_bytes(region.read(header_offset, header_len)?)?;
+    ensure!(
+        header.logical_id == write.logical_id
+            && header.version == write.home_version
+            && header.role()? == TxDataRecordRole::TObjectPub
+            && usize::try_from(header.payload_len)? == write.record.len(),
+        "object home record identity changed"
+    );
+    let block = u32::try_from(header_offset / region.block_size())
+        .context("object home block index overflow")?;
+    let meta = BlockRegionBackendView::new(&*region).block_meta(block)?;
+    ensure!(
+        meta.is_active_or_sealed()? && meta.kind()? == BlockKind::ObjectData,
+        "object home is not inside a live object data chunk"
+    );
+    let record_offset = header_offset
+        .checked_add(header_len)
+        .context("object home record offset overflow")?;
+    let object_header_len = size_of::<TxObjectHeader>();
+    ensure!(
+        write.record.len() >= object_header_len
+            && region.read(record_offset, object_header_len)? == write.record[..object_header_len],
+        "in-place object update must keep the object record header"
+    );
+    region.write(record_offset, write.record)?;
+    region.flush(record_offset, write.record.len())?;
+    region.fence()
+}
+
+/// Undo/Redo logging: write every object home repair recovery found, before
+/// anything reads object bodies. Each repair targets the object's selected
+/// committed record (its home), with the same validation a commit uses.
+pub(crate) fn repair_object_homes<R>(
+    region: &mut R,
+    recovered: &crate::runtime::vm::RecoveredRegion,
+) -> Result<usize>
+where
+    R: crate::runtime::vm::block_region::BlockRegionBackend,
+{
+    let repairs = recovered.object_home_repairs(&BlockRegionBackendView::new(&*region))?;
+    if repairs.is_empty() {
+        return Ok(0);
+    }
+    let ids = repairs.iter().map(|r| r.object_id).collect::<Vec<_>>();
+    let homes = recovered
+        .object_metadata
+        .materialize_selected_records(&ids)?
+        .into_iter()
+        .map(|home| (home.object_id, home))
+        .collect::<BTreeMap<_, _>>();
+    for repair in &repairs {
+        let home = homes
+            .get(&repair.object_id)
+            .context("object image has no committed home")?;
+        overwrite_object_home_in_region(
+            region,
+            &ObjectHomeWrite {
+                data_record_offset: u64::try_from(home.data_record_offset)?,
+                logical_id: repair.logical_id,
+                home_version: home.version,
+                record: &repair.record,
+            },
+        )?;
+    }
+    Ok(repairs.len())
+}
+
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {
+    fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
+        overwrite_object_home_in_region(self, write)
+    }
     #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
@@ -2543,6 +2704,9 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
 }
 
 impl DurableRegionStorage for DaxPmemBlockRegion {
+    fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
+        overwrite_object_home_in_region(self, write)
+    }
     #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
@@ -3357,6 +3521,14 @@ where
         self.with_shared_storage_lock(|this| this.region.fence())
     }
 
+    fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
+        self.with_shared_storage_lock(|this| this.region.overwrite_object_home(write))
+    }
+
+    fn supports_in_place_object_homes(&self) -> bool {
+        true
+    }
+
     fn retire_committed_linear_undo_chunk(&mut self, chunk: LinearUndoChunkId) -> Result<()> {
         self.with_shared_allocator_lock(|this| {
             ensure!(
@@ -3594,6 +3766,10 @@ impl DurableSink for TxDurableLogSink<'_> {
         self.publication_backend()?.fence()
     }
 
+    fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
+        self.publication_backend()?.overwrite_object_home(write)
+    }
+
     fn retire_committed_linear_undo_chunk(&mut self, chunk: LinearUndoChunkId) -> Result<()> {
         self.publication_backend()?
             .retire_committed_linear_undo_chunk(chunk)
@@ -3678,6 +3854,53 @@ where
             data_block_generation: pointer.data_block_generation,
             durable_region_index: pointer.durable_region_index,
             role: TxLogEntryRole::TMemoryUndo,
+        })
+    }
+
+    /// Redo: make the after-image durable, then its log entry. The home is
+    /// not touched until after the commit point.
+    pub(crate) fn publish_tmemory_redo_before_commit(
+        &mut self,
+        redo: &PendingGranuleRedo,
+    ) -> Result<PendingCommitLogEntry> {
+        self.sink.validate_publication(self.stream_id, self.txid)?;
+
+        let record = encode_redo_data_record(redo)?;
+        let pointer = self
+            .sink
+            .append_data_record(&record, DurableDataStream::RedoImage)?;
+
+        self.sink.flush_data()?;
+        self.sink.fence()?;
+
+        let receipt = self.sink.append_log_entry(
+            self.stream_id,
+            redo.logical_id,
+            redo.version,
+            self.txid << 1,
+            pointer.data_block,
+            pointer.data_offset,
+            pointer.data_block_generation,
+            false,
+            TxLogEntryRole::RedoImage,
+        )?;
+        ensure!(
+            receipt.region() == pointer.durable_region_index,
+            "data pointer region differs from actual log append region"
+        );
+        self.sink.flush_log()?;
+        self.sink.fence()?;
+
+        Ok(PendingCommitLogEntry {
+            receipt,
+            logical_id: redo.logical_id,
+            version: redo.version,
+            chunk_start_block: pointer.chunk_start_block,
+            data_block: pointer.data_block,
+            data_offset: pointer.data_offset,
+            data_block_generation: pointer.data_block_generation,
+            durable_region_index: pointer.durable_region_index,
+            role: TxLogEntryRole::RedoImage,
         })
     }
 
@@ -9919,6 +10142,9 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                     match entry.role().unwrap() {
                         TxLogEntryRole::Gc => {
                             panic!("unexpected GC record in application scenario")
+                        }
+                        TxLogEntryRole::RedoImage => {
+                            panic!("unexpected redo record in application scenario")
                         }
                         TxLogEntryRole::TObjectPub => {
                             assert_eq!(

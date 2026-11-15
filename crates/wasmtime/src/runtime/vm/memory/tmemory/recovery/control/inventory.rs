@@ -143,10 +143,17 @@ impl PhysicalInventory {
             },
             streams: BTreeMap::new(),
         };
+        // One block-table read per scan: this runs on every publication
+        // bootstrap, i.e. on every commit, under the cohort operation locks.
+        let metas = view.block_metas()?;
+        ensure!(
+            metas.len() == view.num_blocks(),
+            "capture block table length mismatch"
+        );
         let mut at = 0usize;
         while at < view.num_blocks() {
             let block = u32::try_from(at).context("capture block index overflow")?;
-            let meta = view.block_meta(block)?;
+            let meta = metas[at];
             if !meta.is_active_or_sealed()? || meta.kind()? == BlockKind::Metadata {
                 at += 1;
                 continue;
@@ -159,7 +166,7 @@ impl PhysicalInventory {
             let end = at.checked_add(count).context("capture extent overflow")?;
             ensure!(end <= view.num_blocks(), "capture extent exceeds region");
             for span in at..end {
-                let other = view.block_meta(u32::try_from(span)?)?;
+                let other = metas[span];
                 ensure!(
                     other.is_active_or_sealed()?
                         && other.kind()? == meta.kind()?
@@ -205,7 +212,7 @@ impl PhysicalInventory {
                     });
                     stream.next_log_sequence = stream.next_log_sequence.max(next);
                 }
-                BlockKind::ObjectData | BlockKind::LinearUndo => {
+                BlockKind::ObjectData | BlockKind::LinearUndo | BlockKind::RedoLog => {
                     let header = view.data_chunk_header(block)?;
                     let tag = header.stream_id & 0xc000_0000;
                     ensure!(
@@ -213,7 +220,8 @@ impl PhysicalInventory {
                             && header.stream_id == meta.owner_thread
                             && header.chunk_blocks == meta.chunk_blocks
                             && ((meta.kind()? == BlockKind::ObjectData && tag == 0x4000_0000)
-                                || (meta.kind()? == BlockKind::LinearUndo && tag == 0x8000_0000)),
+                                || (meta.kind()? == BlockKind::LinearUndo && tag == 0x8000_0000)
+                                || (meta.kind()? == BlockKind::RedoLog && tag == 0xc000_0000)),
                         "capture data header identity mismatch"
                     );
                     ensure!(
