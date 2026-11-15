@@ -523,6 +523,24 @@ macro_rules! image_refresh_methods {
                 Ok(())
             }
 
+            /// Record a block that became unused (see `alloc_hint`).
+            fn note_block_freed(&mut self, block: usize) {
+                if block < self.alloc_hint {
+                    self.freed_below_hint.insert(block);
+                }
+            }
+
+            /// Move the first-fit hint past blocks now in use.
+            fn advance_alloc_hint(&mut self) {
+                while self
+                    .block_entries
+                    .get(self.alloc_hint)
+                    .is_some_and(|entry| entry.used != 0)
+                {
+                    self.alloc_hint += 1;
+                }
+            }
+
             /// Retire an undo or redo image chunk and leave the allocator state
             /// a rebuild would derive: no stream state for a stream with no
             /// live block left, and default entries for the freed blocks.
@@ -550,27 +568,21 @@ macro_rules! image_refresh_methods {
                 for entry in &mut self.block_entries[start..end] {
                     *entry = BlockEntry::default();
                 }
-                let owner_live = self.block_metas.iter().any(|m| {
-                    m.owner_thread == meta.owner_thread && m.is_active_or_sealed().unwrap_or(true)
+                for block in start..end {
+                    self.note_block_freed(block);
+                }
+                // The common case is a stream whose only chunk was this one:
+                // its first chunk (sequence 0), still its tail. A rebuild then
+                // derives no state for it. Anything else rebuilds next refresh.
+                let only_chunk = self.streams.get(&meta.owner_thread).is_some_and(|state| {
+                    state.current_data_chunk_start == Some(chunk_start_block)
+                        && state.next_data_chunk_seq == 1
+                        && state.current_log_block_start.is_none()
                 });
-                let in_extent = |block: Option<u32>| {
-                    block.is_some_and(|b| (start..end).contains(&(b as usize)))
-                };
-                let stale = self
-                    .streams
-                    .iter()
-                    .filter(|(_, state)| {
-                        in_extent(state.current_data_chunk_start)
-                            || in_extent(state.current_log_block_start)
-                    })
-                    .map(|(id, _)| *id)
-                    .collect::<Vec<_>>();
-                if owner_live || stale.iter().any(|id| *id != meta.owner_thread) {
-                    self.image_stamp = None;
+                if only_chunk {
+                    self.streams.remove(&meta.owner_thread);
                 } else {
-                    for id in stale {
-                        self.streams.remove(&id);
-                    }
+                    self.image_stamp = None;
                 }
                 Ok(true)
             }
@@ -5514,6 +5526,11 @@ pub(crate) struct DaxPmemBlockRegion {
     trusted_stores: u64,
     // Set during a rebuild that follows only this handle's own stores.
     rebuild_after_own_stores_only: bool,
+    // First-fit acceleration: every block below `alloc_hint` is in use or in
+    // `freed_below_hint`. Allocation tries those freed blocks in order, then
+    // scans from the hint, which is the same choice as a scan from block 0.
+    alloc_hint: usize,
+    freed_below_hint: BTreeSet<usize>,
 }
 
 impl DaxPmemBlockRegion {
@@ -5671,6 +5688,8 @@ impl DaxPmemBlockRegion {
             image_stamp: None,
             trusted_stores: 0,
             rebuild_after_own_stores_only: false,
+            alloc_hint: 0,
+            freed_below_hint: BTreeSet::new(),
             append_policy_revision: AppendPolicyRevision::default(),
             raw_copy_slot: Arc::new(gc_copy::RawCopySlot::default()),
             linear_payload_chunk: None,
@@ -5963,7 +5982,25 @@ impl DaxPmemBlockRegion {
         );
 
         let last_start = self.num_blocks() - block_count;
-        for start in 0..=last_start {
+        #[cfg(test)]
+        ensure!(
+            !image_refresh_counter::check_skips()
+                || self.block_entries[..self.alloc_hint.min(self.block_entries.len())]
+                .iter()
+                .enumerate()
+                .all(|(block, entry)| entry.used != 0 || self.freed_below_hint.contains(&block)),
+            "allocation hint {} passes an untracked unused block",
+            self.alloc_hint
+        );
+        let below_hint = self
+            .freed_below_hint
+            .range(..self.alloc_hint.min(last_start + 1))
+            .copied()
+            .collect::<Vec<_>>();
+        for start in below_hint
+            .into_iter()
+            .chain(self.alloc_hint..=last_start)
+        {
             let end = start + block_count;
             if self.block_entries[start..end]
                 .iter()
@@ -5996,6 +6033,10 @@ impl DaxPmemBlockRegion {
                     entry.used = 1;
                     entry.list_num = ListKind::Used as i16;
                 }
+                for block in start..end {
+                    self.freed_below_hint.remove(&block);
+                }
+                self.advance_alloc_hint();
                 // Persist fresh EMPTY framing before ANY new Active span.
                 // Failed initialization keeps its RAM reservation until rebuild.
                 let table = self.block_table_offset();
@@ -7199,6 +7240,8 @@ impl DaxPmemBlockRegion {
         for entry in &mut self.block_entries {
             *entry = BlockEntry::default();
         }
+        self.alloc_hint = 0;
+        self.freed_below_hint.clear();
         self.streams.clear();
     }
 
@@ -7497,6 +7540,7 @@ impl PersistentGcRegion for DaxPmemBlockRegion {
         let _mutation = self.native_mutation_guard()?;
         self.block_entries[block] = BlockEntry::default();
         self.block_entries[block].list_num = ListKind::LargeFree as i16;
+        self.note_block_freed(block);
         Ok(())
     }
 
@@ -7599,6 +7643,11 @@ pub(crate) struct FileBackedMemoryBlockRegion {
     trusted_stores: u64,
     // Set during a rebuild that follows only this handle's own stores.
     rebuild_after_own_stores_only: bool,
+    // First-fit acceleration: every block below `alloc_hint` is in use or in
+    // `freed_below_hint`. Allocation tries those freed blocks in order, then
+    // scans from the hint, which is the same choice as a scan from block 0.
+    alloc_hint: usize,
+    freed_below_hint: BTreeSet<usize>,
 }
 
 impl FileBackedMemoryBlockRegion {
@@ -7637,6 +7686,8 @@ impl FileBackedMemoryBlockRegion {
             image_stamp: None,
             trusted_stores: 0,
             rebuild_after_own_stores_only: false,
+            alloc_hint: 0,
+            freed_below_hint: BTreeSet::new(),
             append_policy_revision: AppendPolicyRevision::default(),
             raw_copy_slot: Arc::new(gc_copy::RawCopySlot::default()),
         })
@@ -7907,7 +7958,25 @@ impl FileBackedMemoryBlockRegion {
         );
 
         let last_start = self.num_blocks() - block_count;
-        for start in 0..=last_start {
+        #[cfg(test)]
+        ensure!(
+            !image_refresh_counter::check_skips()
+                || self.block_entries[..self.alloc_hint.min(self.block_entries.len())]
+                .iter()
+                .enumerate()
+                .all(|(block, entry)| entry.used != 0 || self.freed_below_hint.contains(&block)),
+            "allocation hint {} passes an untracked unused block",
+            self.alloc_hint
+        );
+        let below_hint = self
+            .freed_below_hint
+            .range(..self.alloc_hint.min(last_start + 1))
+            .copied()
+            .collect::<Vec<_>>();
+        for start in below_hint
+            .into_iter()
+            .chain(self.alloc_hint..=last_start)
+        {
             let end = start + block_count;
             if self.block_entries[start..end]
                 .iter()
@@ -7940,6 +8009,10 @@ impl FileBackedMemoryBlockRegion {
                     entry.used = 1;
                     entry.list_num = ListKind::Used as i16;
                 }
+                for block in start..end {
+                    self.freed_below_hint.remove(&block);
+                }
+                self.advance_alloc_hint();
                 // Persist fresh EMPTY framing before ANY new Active span.
                 // Failed initialization keeps its RAM reservation until rebuild.
                 let table = self.block_table_offset();
@@ -8893,6 +8966,8 @@ impl FileBackedMemoryBlockRegion {
         for entry in &mut self.block_entries {
             *entry = BlockEntry::default();
         }
+        self.alloc_hint = 0;
+        self.freed_below_hint.clear();
         self.streams.clear();
     }
 
@@ -9140,6 +9215,7 @@ impl PersistentGcRegion for FileBackedMemoryBlockRegion {
         let _mutation = self.native_mutation_guard()?;
         self.block_entries[block] = BlockEntry::default();
         self.block_entries[block].list_num = ListKind::LargeFree as i16;
+        self.note_block_freed(block);
         Ok(())
     }
 

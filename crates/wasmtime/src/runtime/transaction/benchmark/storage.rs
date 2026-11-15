@@ -114,11 +114,20 @@ impl BenchmarkStorage {
                 let tmemory_path = directory.path().join("tmemory.bin");
                 let transaction_log = directory.path().join("transaction-log.bin");
                 let runtime = TransactionRegionRuntime::default();
+                // Nothing reclaims a committed transaction's 512 KiB log block
+                // without a persistent GC cycle (and Undo/Redo builds never
+                // reclaim them), so a cell needs room for every commit it makes.
+                let log_blocks = match std::env::var(super::config::PMEM_LOG_BLOCKS_ENV) {
+                    Ok(value) => value.parse::<u32>().with_context(|| {
+                        format!("{} must be a block count", super::config::PMEM_LOG_BLOCKS_ENV)
+                    })?,
+                    Err(_) => 4096,
+                };
                 runtime.transition_to_created_persistent_storage(
                     crate::runtime::transaction::storage::PersistentStorageBackend::OptanePmem,
                     &tmemory_path,
                     &transaction_log,
-                    4096,
+                    log_blocks,
                     |shared| {
                         let mut state = TransactionState::default();
                         state.set_shared_region_runtime(Some(runtime.clone()));
@@ -530,7 +539,10 @@ mod tests {
         let _cleanup = clear_current_thread_transaction_on_drop_for_test();
         let storage = BenchmarkStorage::new(BackendKind::OptanePmem).unwrap();
         let mut state = storage.new_transaction_state().unwrap();
-        let commits = 500u64;
+        let commits = std::env::var("WASMTIME_TX_PROFILE_COMMITS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(500);
         use crate::runtime::vm::block_region::image_refresh_counter;
         let check = std::env::var_os("WASMTIME_TX_CHECK_REFRESH_SKIPS").is_some();
         if !check {
@@ -538,11 +550,24 @@ mod tests {
         }
         let _ = image_refresh_counter::take();
         let started = std::time::Instant::now();
-        for _ in 0..commits {
+        let window = commits.min(1000);
+        let mut window_started = started;
+        for i in 0..commits {
             storage.begin(&mut state).unwrap();
             let value = storage.read_u64(&mut state, 0).unwrap();
             storage.stage_u64(&mut state, 0, value + 1).unwrap();
             assert!(storage.commit(&mut state).unwrap().wrote);
+            if (i + 1) % window == 0 && (i + 1 == window || i + 1 == commits) {
+                eprintln!(
+                    "  commits {}..{}: mean {:?}",
+                    i + 1 - window,
+                    i + 1,
+                    window_started.elapsed() / u32::try_from(window).unwrap()
+                );
+            }
+            if (i + 1) % window == 0 {
+                window_started = std::time::Instant::now();
+            }
         }
         eprintln!(
             "optane-commit-profile: {commits} commits, mean {:?}",

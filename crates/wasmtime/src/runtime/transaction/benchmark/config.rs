@@ -18,6 +18,8 @@ pub(super) enum BackendKind {
 
 /// Directory for `optane-pmem` benchmark storage.
 pub(super) const PMEM_DIRECTORY_ENV: &str = "WASMTIME_TRANSACTION_BENCH_PMEM_DIR";
+/// Log blocks (512 KiB each) per `optane-pmem` cell; default 4096 (2 GiB).
+pub(super) const PMEM_LOG_BLOCKS_ENV: &str = "WASMTIME_TRANSACTION_BENCH_PMEM_LOG_BLOCKS";
 
 impl BackendKind {
     pub(super) fn name(self) -> &'static str {
