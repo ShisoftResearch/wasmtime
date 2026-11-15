@@ -322,6 +322,10 @@ impl StorageBackingPin {
 #[derive(Debug)]
 pub(crate) struct FileBackedMapping {
     inner: Arc<FileBackedMappingInner>,
+    // Stores made through this handle (a clone counts its own). Compared with
+    // the backing's store count, it tells a region whether anyone else wrote
+    // since its last allocator rebuild (see `ImageStoreStamp`).
+    own_stores: AtomicU64,
     // Context belongs to this handle/clone, never to the shared mapping inner.
     requested_owner: std::sync::Mutex<Option<Arc<StorageExecutionOwner>>>,
     preparation_writer:
@@ -338,6 +342,7 @@ impl Clone for FileBackedMapping {
         Self {
             inner: self.inner.clone(),
             requested_owner: std::sync::Mutex::new(requested),
+            own_stores: AtomicU64::new(0),
             preparation_writer: std::sync::Mutex::new(None),
         }
     }
@@ -369,6 +374,225 @@ impl FileMappingPolicy {
         }
     }
 }
+
+/// Store counts at a region's last full allocator rebuild. A region whose
+/// mapping handle made every store to the backing since then, all inside
+/// operations that keep its allocator state current, may skip the next
+/// rebuild: the image it would read is the one it already holds.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ImageStoreStamp {
+    backing: usize,
+    num_blocks: usize,
+    backing_stores: u64,
+    own_stores: u64,
+}
+
+impl ImageStoreStamp {
+    /// `trusted` counts the stores this handle made since the stamp inside
+    /// allocator-consistent operations.
+    fn unchanged_except(self, now: Self, trusted: u64) -> bool {
+        self.backing == now.backing
+            && self.num_blocks == now.num_blocks
+            && now.own_stores.checked_sub(self.own_stores) == Some(trusted)
+            && now.backing_stores.checked_sub(self.backing_stores) == Some(trusted)
+    }
+}
+
+/// Streams with allocator state. `stream_cursor` inserts empty entries that a
+/// rebuild does not recreate; they carry no state.
+fn live_streams(streams: &BTreeMap<u32, StreamState>) -> Vec<(u32, StreamState)> {
+    streams
+        .iter()
+        .filter(|(_, state)| **state != StreamState::default())
+        .map(|(id, state)| (*id, *state))
+        .collect()
+}
+
+#[cfg(test)]
+pub(crate) mod image_refresh_counter {
+    use core::cell::Cell;
+    std::thread_local! {
+        static SKIPPED: Cell<u64> = const { Cell::new(0) };
+        static REBUILT: Cell<u64> = const { Cell::new(0) };
+        static CHECK: Cell<bool> = const { Cell::new(true) };
+    }
+    /// Whether a skipped refresh is cross-checked by rebuilding (default).
+    /// Timing tests turn it off to measure the skip itself.
+    pub(crate) fn set_check_skips(check: bool) {
+        CHECK.with(|c| c.set(check));
+    }
+    pub(crate) fn check_skips() -> bool {
+        CHECK.with(|c| c.get())
+    }
+    pub(super) fn skipped() {
+        SKIPPED.with(|c| c.set(c.get() + 1));
+    }
+    pub(super) fn rebuilt() {
+        REBUILT.with(|c| c.set(c.get() + 1));
+    }
+    /// (skipped, rebuilt) refreshes on this thread since the last call.
+    pub(crate) fn take() -> (u64, u64) {
+        (SKIPPED.with(|c| c.replace(0)), REBUILT.with(|c| c.replace(0)))
+    }
+}
+
+/// Allocator refresh shared by the file-backed and DAX regions.
+///
+/// A refresh rebuilds the allocator's RAM state (free lists, block metadata,
+/// stream tails) from the mapped image, repairing interrupted allocations and
+/// retirements, so that a handle sees what other handles of the same backing
+/// did. When no store reached the backing since this handle's last rebuild
+/// other than its own allocator-consistent operations (`trusted_image_op`),
+/// and no GC copy claim or append policy is active, the rebuild would read the
+/// image this handle already holds, and it is skipped. Test builds rebuild
+/// anyway and fail if the rebuilt state differs or the rebuild had to write.
+macro_rules! image_refresh_methods {
+    ($ty:ty) => {
+        impl $ty {
+            fn refresh_from_image_unless_current(&mut self) -> Result<()> {
+                if self.image_is_current()? {
+                    #[cfg(test)]
+                    if image_refresh_counter::check_skips() {
+                        return self.check_skipped_refresh();
+                    }
+                    #[cfg(test)]
+                    image_refresh_counter::skipped();
+                    return Ok(());
+                }
+                self.full_refresh_from_image()
+            }
+
+            fn full_refresh_from_image(&mut self) -> Result<()> {
+                let now = self.image_store_stamp();
+                let own_only = self.image_stamp.is_some_and(|stamp| {
+                    stamp.backing == now.backing
+                        && stamp.num_blocks == now.num_blocks
+                        && now.own_stores.checked_sub(stamp.own_stores)
+                            == now.backing_stores.checked_sub(stamp.backing_stores)
+                });
+                self.image_stamp = None;
+                self.rebuild_after_own_stores_only = own_only;
+                let rebuilt = self.rebuild_from_image();
+                self.rebuild_after_own_stores_only = false;
+                rebuilt?;
+                self.image_stamp = Some(self.image_store_stamp());
+                self.trusted_stores = 0;
+                #[cfg(test)]
+                image_refresh_counter::rebuilt();
+                Ok(())
+            }
+
+            fn image_is_current(&self) -> Result<bool> {
+                let Some(stamp) = self.image_stamp else {
+                    return Ok(false);
+                };
+                if !stamp.unchanged_except(self.image_store_stamp(), self.trusted_stores)
+                    || !self.raw_copy_slot.is_idle()?
+                {
+                    return Ok(false);
+                }
+                let (revision, policy) = self.raw_append_policy_slot()?.writer_state()?;
+                Ok(policy.is_none() && revision == self.append_policy_revision)
+            }
+
+            #[cfg(test)]
+            fn check_skipped_refresh(&mut self) -> Result<()> {
+                let held = self.image_snapshot_for_check();
+                let before = self.image_store_stamp();
+                self.full_refresh_from_image()?;
+                let after = self.image_store_stamp();
+                ensure!(
+                    before == after,
+                    "skipped allocator refresh: the rebuild had to write ({before:?} -> {after:?})"
+                );
+                let rebuilt = self.image_snapshot_for_check();
+                ensure!(
+                    held == rebuilt,
+                    "skipped allocator refresh: held state differs from a rebuild\n\
+                     held: {held:?}\nrebuilt: {rebuilt:?}"
+                );
+                image_refresh_counter::skipped();
+                Ok(())
+            }
+
+            /// Retire an undo or redo image chunk and leave the allocator state
+            /// a rebuild would derive: no stream state for a stream with no
+            /// live block left, and default entries for the freed blocks.
+            /// Otherwise the next refresh rebuilds.
+            pub(crate) fn retire_image_chunk_generation_consistently(
+                &mut self,
+                chunk_start_block: u32,
+                expected_generation: u32,
+            ) -> Result<bool> {
+                let meta = *self
+                    .block_metas
+                    .get(chunk_start_block as usize)
+                    .context("retired image chunk outside region")?;
+                let was_live = meta.is_active_or_sealed()?;
+                let retired = <Self as PersistentGcRegion>::retire_linear_undo_chunk_generation(
+                    self,
+                    chunk_start_block,
+                    expected_generation,
+                )?;
+                if !(retired && was_live) {
+                    return Ok(retired);
+                }
+                let start = meta.chunk_start as usize;
+                let end = start + meta.chunk_blocks as usize;
+                for entry in &mut self.block_entries[start..end] {
+                    *entry = BlockEntry::default();
+                }
+                let owner_live = self.block_metas.iter().any(|m| {
+                    m.owner_thread == meta.owner_thread && m.is_active_or_sealed().unwrap_or(true)
+                });
+                let in_extent = |block: Option<u32>| {
+                    block.is_some_and(|b| (start..end).contains(&(b as usize)))
+                };
+                let stale = self
+                    .streams
+                    .iter()
+                    .filter(|(_, state)| {
+                        in_extent(state.current_data_chunk_start)
+                            || in_extent(state.current_log_block_start)
+                    })
+                    .map(|(id, _)| *id)
+                    .collect::<Vec<_>>();
+                if owner_live || stale.iter().any(|id| *id != meta.owner_thread) {
+                    self.image_stamp = None;
+                } else {
+                    for id in stale {
+                        self.streams.remove(&id);
+                    }
+                }
+                Ok(true)
+            }
+
+            /// Run an operation that keeps this handle's allocator state equal
+            /// to what a rebuild of the image it leaves would produce. Its
+            /// stores do not force the next refresh to rebuild.
+            pub(crate) fn trusted_image_op<T>(
+                &mut self,
+                op: impl FnOnce(&mut Self) -> Result<T>,
+            ) -> Result<T> {
+                let before = self.own_store_count();
+                let stamped = self.image_stamp;
+                let result = op(self);
+                match (&result, stamped == self.image_stamp) {
+                    (Ok(_), true) => {
+                        self.trusted_stores += self.own_store_count() - before;
+                    }
+                    // A rebuild inside `op` restamped; stores before it are
+                    // already in the new stamp, later ones are not trusted.
+                    (Ok(_), false) => {}
+                    (Err(_), _) => self.image_stamp = None,
+                }
+                result
+            }
+        }
+    };
+}
+image_refresh_methods!(DaxPmemBlockRegion);
+image_refresh_methods!(FileBackedMemoryBlockRegion);
 
 #[derive(Debug)]
 struct FileBackedMappingInner {
@@ -465,6 +689,7 @@ impl FileBackedMapping {
         let clone = Self {
             inner: self.inner.clone(),
             requested_owner: std::sync::Mutex::new(None),
+            own_stores: AtomicU64::new(0),
             preparation_writer: std::sync::Mutex::new(None),
         };
         clone.bind_execution_owner(requested)?;
@@ -474,6 +699,7 @@ impl FileBackedMapping {
         Self {
             inner: self.inner.clone(),
             requested_owner: std::sync::Mutex::new(None),
+            own_stores: AtomicU64::new(0),
             preparation_writer: std::sync::Mutex::new(None),
         }
     }
@@ -768,7 +994,7 @@ impl FileBackedMapping {
                 bytes.len(),
             );
         }
-        self.inner.native_exclusion.mark_dirty(offset, bytes.len())?;
+        self.record_store(offset, bytes.len())?;
         #[cfg(test)]
         measurement.success(0);
         #[cfg(test)]
@@ -779,6 +1005,22 @@ impl FileBackedMapping {
     pub(crate) fn flush(&self, offset: usize, len: usize) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
         self.flush_bytes(offset, len)
+    }
+    /// Count a completed store through this handle and on the backing.
+    fn record_store(&self, offset: usize, len: usize) -> Result<()> {
+        self.own_stores.fetch_add(1, AtomicOrdering::AcqRel);
+        self.inner.native_exclusion.record_store(offset, len)
+    }
+    fn own_store_count(&self) -> u64 {
+        self.own_stores.load(AtomicOrdering::Acquire)
+    }
+    fn image_store_stamp(&self, num_blocks: usize) -> ImageStoreStamp {
+        ImageStoreStamp {
+            backing: Arc::as_ptr(&self.inner) as usize,
+            num_blocks,
+            backing_stores: self.inner.native_exclusion.store_count(),
+            own_stores: self.own_stores.load(AtomicOrdering::Acquire),
+        }
     }
     /// Publish one naturally aligned persistence authority word. This is not a
     /// forward cell: zero and every other bit pattern are valid metadata gates.
@@ -817,7 +1059,7 @@ impl FileBackedMapping {
         // this temporary AtomicU64 view. Native endian preserves encoded bytes.
         unsafe { AtomicU64::from_ptr(pointer) }
             .store(u64::from_ne_bytes(bytes), AtomicOrdering::Release);
-        self.inner.native_exclusion.mark_dirty(offset, 8)?;
+        self.record_store(offset, 8)?;
         #[cfg(test)]
         measurement.success(0);
         #[cfg(test)]
@@ -947,6 +1189,8 @@ impl FileBackedMapping {
         #[cfg(all(test, target_os = "linux"))]
         persistence_sim::reject_resize(self)?;
         let _mutation = self.native_mutation_guard()?;
+        // A length change invalidates every handle's allocator image.
+        self.inner.native_exclusion.count_layout_change();
         #[cfg(unix)]
         {
             #[cfg(target_os = "linux")]
@@ -966,6 +1210,12 @@ impl FileBackedMapping {
                         self.inner.path.display()
                     )
                 })?;
+                prezero_sync_dax_range(
+                    &self.inner.file,
+                    old_len,
+                    new_len,
+                    self.inner.mapping_policy,
+                )?;
                 let new_memory = match unsafe {
                     map_shared_file_in_window(
                         &self.inner.file,
@@ -1004,6 +1254,12 @@ impl FileBackedMapping {
                         self.inner.path.display()
                     )
                 })?;
+            prezero_sync_dax_range(
+                &self.inner.file,
+                old_len,
+                new_len,
+                self.inner.mapping_policy,
+            )?;
             let new_memory = match unsafe {
                 map_shared_file(&self.inner.file, new_len, self.inner.mapping_policy)
             } {
@@ -1165,7 +1421,7 @@ impl FileBackedMapping {
             .is_ok()
         })?;
         if changed {
-            self.inner.native_exclusion.mark_dirty(offset, 8)?;
+            self.record_store(offset, 8)?;
         }
         #[cfg(test)]
         if changed {
@@ -1194,7 +1450,7 @@ impl FileBackedMapping {
         self.with_atomic_forward_cell(offset, |cell| {
             cell.store(value.to_le(), AtomicOrdering::Release);
         })?;
-        self.inner.native_exclusion.mark_dirty(offset, 8)?;
+        self.record_store(offset, 8)?;
         #[cfg(test)]
         measurement.success(0);
         Ok(())
@@ -2015,6 +2271,7 @@ fn finish_existing_file_backed_mapping(
     let memory = unsafe { map_shared_file(&file, len, mapping_policy)? };
     Ok(FileBackedMapping {
         requested_owner: std::sync::Mutex::new(None),
+        own_stores: AtomicU64::new(0),
         preparation_writer: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
             native_exclusion,
@@ -2050,6 +2307,7 @@ fn finish_existing_file_backed_mapping_in_window(
     let memory = unsafe { map_new_shared_file_in_window(&file, len, window, mapping_policy)? };
     Ok(FileBackedMapping {
         requested_owner: std::sync::Mutex::new(None),
+        own_stores: AtomicU64::new(0),
         preparation_writer: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
             native_exclusion,
@@ -2084,6 +2342,35 @@ fn finish_file_backed_mapping(
     )
 }
 
+/// Write zeros over a new range of a strict DAX (MAP_SYNC) file before
+/// mapping it. The first store to a block the filesystem has not written yet
+/// faults, and under MAP_SYNC that fault allocates the block and commits the
+/// filesystem metadata synchronously: about 150 µs on Optane fsdax, for each
+/// fresh log block, sparse or preallocated alike. Written zeros make every
+/// later first touch an ordinary mapping fault. The bytes are zero either way.
+#[cfg(unix)]
+fn prezero_sync_dax_range(
+    file: &File,
+    start: usize,
+    end: usize,
+    mapping_policy: FileMappingPolicy,
+) -> Result<()> {
+    use std::os::unix::fs::FileExt;
+    if mapping_policy != FileMappingPolicy::SyncDax || end <= start {
+        return Ok(());
+    }
+    let zeros = vec![0u8; 1 << 20];
+    let mut offset = start;
+    while offset < end {
+        let len = zeros.len().min(end - offset);
+        file.write_all_at(&zeros[..len], u64::try_from(offset)?)
+            .context("failed to pre-zero strict DAX file range")?;
+        offset += len;
+    }
+    file.sync_data()
+        .context("failed to sync pre-zeroed strict DAX file range")
+}
+
 #[cfg(unix)]
 fn finish_file_backed_mapping_with_execution_owner(
     file: File,
@@ -2110,6 +2397,12 @@ fn finish_file_backed_mapping_with_execution_owner(
         }
         return Err(error);
     }
+    if let Err(error) = prezero_sync_dax_range(&file, 0, len, mapping_policy) {
+        if unlink_on_drop {
+            cleanup_created_file_path(&file, &path);
+        }
+        return Err(error);
+    }
     let memory = match unsafe { map_shared_file(&file, len, mapping_policy) } {
         Ok(memory) => memory,
         Err(error) => {
@@ -2121,6 +2414,7 @@ fn finish_file_backed_mapping_with_execution_owner(
     };
     Ok(FileBackedMapping {
         requested_owner: std::sync::Mutex::new(requested_owner),
+        own_stores: AtomicU64::new(0),
         preparation_writer: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
             native_exclusion,
@@ -2190,6 +2484,12 @@ fn finish_file_backed_mapping_in_window_with_execution_owner(
         }
         return Err(error);
     }
+    if let Err(error) = prezero_sync_dax_range(&file, 0, len, mapping_policy) {
+        if unlink_on_drop {
+            cleanup_created_file_path(&file, &path);
+        }
+        return Err(error);
+    }
     let memory = match unsafe { map_new_shared_file_in_window(&file, len, window, mapping_policy) }
     {
         Ok(memory) => memory,
@@ -2202,6 +2502,7 @@ fn finish_file_backed_mapping_in_window_with_execution_owner(
     };
     Ok(FileBackedMapping {
         requested_owner: std::sync::Mutex::new(requested_owner),
+        own_stores: AtomicU64::new(0),
         preparation_writer: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
             native_exclusion,
@@ -5200,6 +5501,11 @@ pub(crate) struct DaxPmemBlockRegion {
     append_policy_revision: AppendPolicyRevision,
     native_exclusion: Arc<append_policy::NativeExclusion>,
     append_policy_slot: std::sync::OnceLock<Arc<AppendPolicySlot>>,
+    // Allocator image currency, see `ImageStoreStamp`.
+    image_stamp: Option<ImageStoreStamp>,
+    trusted_stores: u64,
+    // Set during a rebuild that follows only this handle's own stores.
+    rebuild_after_own_stores_only: bool,
 }
 
 impl DaxPmemBlockRegion {
@@ -5354,6 +5660,9 @@ impl DaxPmemBlockRegion {
             streams: BTreeMap::new(),
             native_exclusion,
             append_policy_slot: std::sync::OnceLock::new(),
+            image_stamp: None,
+            trusted_stores: 0,
+            rebuild_after_own_stores_only: false,
             append_policy_revision: AppendPolicyRevision::default(),
             raw_copy_slot: Arc::new(gc_copy::RawCopySlot::default()),
             linear_payload_chunk: None,
@@ -5711,7 +6020,30 @@ impl DaxPmemBlockRegion {
 
     pub(crate) fn refresh_from_image(&mut self) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
+        self.refresh_from_image_unless_current()
+    }
+
+    fn rebuild_from_image(&mut self) -> Result<()> {
         self.load_region_image()
+    }
+
+    fn image_store_stamp(&self) -> ImageStoreStamp {
+        self.mapping.mapping.image_store_stamp(self.num_blocks())
+    }
+
+    fn own_store_count(&self) -> u64 {
+        self.mapping.mapping.own_store_count()
+    }
+
+    fn image_snapshot_for_check(&self) -> impl PartialEq + core::fmt::Debug + use<> {
+        (
+            self.block_entries.clone(),
+            self.block_metas.clone(),
+            self.line_marks.clone(),
+            live_streams(&self.streams),
+            self.append_policy_revision,
+            self.linear_payload_chunk,
+        )
     }
 
     pub(crate) fn stream_cursor(&mut self, stream_id: u32) -> StreamCursor {
@@ -7254,6 +7586,11 @@ pub(crate) struct FileBackedMemoryBlockRegion {
     append_policy_revision: AppendPolicyRevision,
     native_exclusion: Arc<append_policy::NativeExclusion>,
     append_policy_slot: std::sync::OnceLock<Arc<AppendPolicySlot>>,
+    // Allocator image currency, see `ImageStoreStamp`.
+    image_stamp: Option<ImageStoreStamp>,
+    trusted_stores: u64,
+    // Set during a rebuild that follows only this handle's own stores.
+    rebuild_after_own_stores_only: bool,
 }
 
 impl FileBackedMemoryBlockRegion {
@@ -7289,6 +7626,9 @@ impl FileBackedMemoryBlockRegion {
             streams: BTreeMap::new(),
             native_exclusion,
             append_policy_slot: std::sync::OnceLock::new(),
+            image_stamp: None,
+            trusted_stores: 0,
+            rebuild_after_own_stores_only: false,
             append_policy_revision: AppendPolicyRevision::default(),
             raw_copy_slot: Arc::new(gc_copy::RawCopySlot::default()),
         })
@@ -7496,10 +7836,32 @@ impl FileBackedMemoryBlockRegion {
 
     pub(crate) fn refresh_from_image(&mut self) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
+        self.refresh_from_image_unless_current()
+    }
+
+    fn rebuild_from_image(&mut self) -> Result<()> {
         let header = self.region_header()?;
         self.validate_region_header(header)?;
         self.load_block_meta_table(header)?;
         self.rebuild_state_from_image()
+    }
+
+    fn image_store_stamp(&self) -> ImageStoreStamp {
+        self.mapping.image_store_stamp(self.num_blocks())
+    }
+
+    fn own_store_count(&self) -> u64 {
+        self.mapping.own_store_count()
+    }
+
+    fn image_snapshot_for_check(&self) -> impl PartialEq + core::fmt::Debug + use<> {
+        (
+            self.block_entries.clone(),
+            self.block_metas.clone(),
+            self.line_marks.clone(),
+            live_streams(&self.streams),
+            self.append_policy_revision,
+        )
     }
 
     pub(crate) fn alloc_chunk(&mut self, block_count: usize) -> Result<RegionChunk> {

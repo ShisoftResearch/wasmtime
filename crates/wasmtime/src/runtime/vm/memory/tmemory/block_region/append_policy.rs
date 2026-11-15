@@ -488,6 +488,15 @@ impl AppendPolicySlot {
     pub(crate) fn revision(&self) -> Result<AppendPolicyRevision> {
         Ok(self.lock()?.revision)
     }
+    /// The shared stream issuer's next stream, if one is attached.
+    #[cfg(test)]
+    pub(crate) fn shared_issuer_next(&self) -> Result<Option<u32>> {
+        self.lock()?
+            .issuer
+            .as_ref()
+            .map(|binding| binding.issuer.next_stream_id())
+            .transpose()
+    }
     #[cfg(test)]
     pub(crate) fn active_writers_for_test(&self) -> Result<u64> {
         Ok(self.lock()?.active_writers)
@@ -633,7 +642,9 @@ impl AppendPolicySlot {
         }
         Ok(())
     }
-    fn writer_state(&self) -> Result<(AppendPolicyRevision, Option<Arc<RegionAppendPolicy>>)> {
+    pub(super) fn writer_state(
+        &self,
+    ) -> Result<(AppendPolicyRevision, Option<Arc<RegionAppendPolicy>>)> {
         let state = self.lock()?;
         ensure!(
             !state.recovery_required,
@@ -751,8 +762,13 @@ macro_rules! native_policy_accessors {
                 view: &BlockRegionBackendView<'_>,
             ) -> Result<(AppendPolicyRevision, Option<BTreeMap<u32, StreamState>>)> {
                 let slot = self.raw_append_policy_slot()?;
+                // A control allocation invalidates the shared slot itself, so
+                // only another handle's stores can make the cached unsealed
+                // verification stale.
                 #[cfg(not(feature = "transaction-address-offset"))]
-                slot.invalidate_unsealed(false)?;
+                if !self.rebuild_after_own_stores_only {
+                    slot.invalidate_unsealed(false)?;
+                }
                 #[cfg(feature = "transaction-address-offset")]
                 slot.refresh_unsealed_observation(&self.view(), view)?;
                 let (revision, policy) = slot.writer_state()?;

@@ -50,6 +50,10 @@ enum SlotState {
 pub(super) struct RawCopySlot(Mutex<SlotState>);
 
 impl RawCopySlot {
+    /// No GC copy claim exists, so an allocator rebuild has no claim to check.
+    pub(super) fn is_idle(&self) -> Result<bool> {
+        Ok(self.snapshot()? == SlotState::Idle)
+    }
     fn snapshot(&self) -> Result<SlotState> {
         Ok(*self
             .0

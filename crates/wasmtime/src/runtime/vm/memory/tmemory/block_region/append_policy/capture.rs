@@ -45,6 +45,8 @@ pub(crate) struct NativeExclusion {
     /// Lines stored to through any mapping of this backing and not yet written
     /// back (see `dirty_lines`).
     dirty: Mutex<super::super::dirty_lines::DirtyLines>,
+    /// Stores through any mapping of this backing; see `ImageStoreStamp`.
+    stores: AtomicU64,
 }
 struct NativeRegistration {
     live: Weak<NativeExclusion>,
@@ -77,6 +79,7 @@ impl NativeExclusion {
             #[cfg(feature = "transaction-address-offset")]
             mapping_bytes: std::sync::RwLock::new(()),
             dirty: Mutex::new(Default::default()),
+            stores: AtomicU64::new(0),
         });
         registry.insert(
             key,
@@ -95,6 +98,18 @@ impl NativeExclusion {
             .map_err(|_| crate::format_err!("dirty line set poisoned"))?
             .mark(offset, len);
         Ok(())
+    }
+    /// A new store (not a re-mark after a failed flush): dirty and counted.
+    pub(in super::super) fn record_store(&self, offset: usize, len: usize) -> Result<()> {
+        self.mark_dirty(offset, len)?;
+        self.stores.fetch_add(1, Ordering::AcqRel);
+        Ok(())
+    }
+    pub(in super::super) fn count_layout_change(&self) {
+        self.stores.fetch_add(1, Ordering::AcqRel);
+    }
+    pub(in super::super) fn store_count(&self) -> u64 {
+        self.stores.load(Ordering::Acquire)
     }
     /// Remove and return the dirty lines of `offset..offset + len`.
     pub(in super::super) fn take_dirty(

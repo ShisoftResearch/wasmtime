@@ -425,6 +425,40 @@ mod tests {
         assert_eq!(committed_u64(&storage, 0), 1);
     }
 
+    /// Steady-state commits keep their own allocator image current: after
+    /// the first, refreshes are skipped (each checked against a rebuild in
+    /// test builds), with no rebuild left per commit.
+    #[test]
+    fn file_backed_commits_skip_allocator_rebuilds() {
+        use crate::runtime::vm::block_region::image_refresh_counter;
+        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        let storage = BenchmarkStorage::new(BackendKind::FileBacked).unwrap();
+        let mut state = storage.new_transaction_state().unwrap();
+        let commit = |state: &mut _| {
+            storage.begin(state).unwrap();
+            let value = storage.read_u64(state, 0).unwrap();
+            storage.stage_u64(state, 0, value + 1).unwrap();
+            assert!(storage.commit(state).unwrap().wrote);
+        };
+        commit(&mut state);
+        let _ = image_refresh_counter::take();
+        for _ in 0..16 {
+            commit(&mut state);
+        }
+        let (skipped, _checked_rebuilds) = image_refresh_counter::take();
+        assert!(skipped >= 16, "only {skipped} of 16 commits skipped a refresh");
+        image_refresh_counter::set_check_skips(false);
+        let _ = image_refresh_counter::take();
+        for _ in 0..16 {
+            commit(&mut state);
+        }
+        let (skipped, rebuilt) = image_refresh_counter::take();
+        image_refresh_counter::set_check_skips(true);
+        assert_eq!(rebuilt, 0, "{rebuilt} rebuilds in 16 steady-state commits");
+        assert!(skipped >= 16);
+        assert_eq!(committed_u64(&storage, 0), 33);
+    }
+
     #[test]
     fn file_backed_rmw_flushes_and_removes_temporary_directory() {
         let _cleanup = clear_current_thread_transaction_on_drop_for_test();
@@ -497,6 +531,10 @@ mod tests {
         let storage = BenchmarkStorage::new(BackendKind::OptanePmem).unwrap();
         let mut state = storage.new_transaction_state().unwrap();
         let commits = 500u64;
+        use crate::runtime::vm::block_region::image_refresh_counter;
+        let check = std::env::var_os("WASMTIME_TX_CHECK_REFRESH_SKIPS").is_some();
+        image_refresh_counter::set_check_skips(check);
+        let _ = image_refresh_counter::take();
         let started = std::time::Instant::now();
         for _ in 0..commits {
             storage.begin(&mut state).unwrap();
@@ -508,6 +546,9 @@ mod tests {
             "optane-commit-profile: {commits} commits, mean {:?}",
             started.elapsed() / u32::try_from(commits).unwrap()
         );
+        let (skipped, rebuilt) = image_refresh_counter::take();
+        eprintln!("  allocator refreshes: {skipped} skipped, {rebuilt} rebuilt (checked: {check})");
+        image_refresh_counter::set_check_skips(true);
         for (phase, calls, nanos) in crate::runtime::transaction::state::commit_phase_timer::take() {
             eprintln!(
                 "  phase {phase}: {calls} calls, mean {} ns",

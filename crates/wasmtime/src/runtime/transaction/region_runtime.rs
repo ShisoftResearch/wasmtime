@@ -2597,6 +2597,26 @@ impl TransactionRegionRuntime {
     /// Called after a complete stable cohort scan, before first user admission.
     /// Revalidation during an existing publication may confirm the exact same
     /// authority, but cannot install another revision or another issuer.
+    /// Whether the stream issuer is attached for exactly this cohort and
+    /// authority, with no selected control authority: the state a repeated
+    /// publication bootstrap would only revalidate.
+    pub(crate) fn durable_stream_issuer_is_current(
+        &self,
+        slots: &[Arc<AppendPolicySlot>],
+        authority: &[(ControlScope, AppendPolicyRevision)],
+    ) -> Result<bool> {
+        let registry = self.lock_log_segments()?;
+        Ok(registry.shared_issuer.is_some()
+            && registry.selected_birth_floor.is_none()
+            && registry.publication_authority.as_deref() == Some(authority)
+            && registry.publication_slots.len() == slots.len()
+            && registry
+                .publication_slots
+                .iter()
+                .zip(slots)
+                .all(|(old, new)| Arc::ptr_eq(old, new)))
+    }
+
     pub(crate) fn attach_durable_stream_issuer(
         &self,
         issuer: Arc<DurableStreamIssuer>,

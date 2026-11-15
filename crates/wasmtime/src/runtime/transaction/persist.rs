@@ -2459,7 +2459,8 @@ where
 
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {
     fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
-        overwrite_object_home_in_region(self, write)
+        // Only record bytes change; no allocator state reads them.
+        self.trusted_image_op(|r| overwrite_object_home_in_region(r, write))
     }
     #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
@@ -2589,7 +2590,9 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
         stream: StreamCursor,
         record: &[u8],
     ) -> Result<DurableDataRecordPointer> {
-        let location = FileBackedMemoryBlockRegion::append_data_record(self, stream, record)?;
+        let location = self.trusted_image_op(|r| {
+            FileBackedMemoryBlockRegion::append_data_record(r, stream, record)
+        })?;
         Ok(DurableDataRecordPointer {
             chunk_start_block: location.chunk_start_block,
             data_block: location.data_block,
@@ -2615,7 +2618,9 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
         stream: StreamCursor,
         entry: TxLogEntry,
     ) -> Result<NativeLogAppendReceipt> {
-        FileBackedMemoryBlockRegion::append_log_entry_with_receipt(self, stream, entry)
+        self.trusted_image_op(|r| {
+            FileBackedMemoryBlockRegion::append_log_entry_with_receipt(r, stream, entry)
+        })
     }
 
     fn append_log_entry_requires_allocation(&self, stream: StreamCursor) -> Result<bool> {
@@ -2627,11 +2632,10 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
         stream: StreamCursor,
         marker: PendingCommitLogEntry,
     ) -> Result<u32> {
-        FileBackedMemoryBlockRegion::mark_last_log_entry_committed(
-            self,
-            stream,
-            marker.receipt.native_receipt()?,
-        )
+        let receipt = marker.receipt.native_receipt()?;
+        self.trusted_image_op(|r| {
+            FileBackedMemoryBlockRegion::mark_last_log_entry_committed(r, stream, receipt)
+        })
     }
 
     fn flush_data_chunk(&self, chunk_start_block: u32) -> Result<()> {
@@ -2666,11 +2670,9 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
         chunk_start_block: u32,
         expected_generation: u32,
     ) -> Result<bool> {
-        FileBackedMemoryBlockRegion::retire_linear_undo_chunk_generation(
-            self,
-            chunk_start_block,
-            expected_generation,
-        )
+        self.trusted_image_op(|r| {
+            r.retire_image_chunk_generation_consistently(chunk_start_block, expected_generation)
+        })
     }
 
     fn recover_region_snapshot(&self) -> Result<crate::runtime::vm::RecoveredRegion> {
@@ -2705,7 +2707,8 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
 
 impl DurableRegionStorage for DaxPmemBlockRegion {
     fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
-        overwrite_object_home_in_region(self, write)
+        // Only record bytes change; no allocator state reads them.
+        self.trusted_image_op(|r| overwrite_object_home_in_region(r, write))
     }
     #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
@@ -2835,7 +2838,9 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         stream: StreamCursor,
         record: &[u8],
     ) -> Result<DurableDataRecordPointer> {
-        let location = DaxPmemBlockRegion::append_data_record(self, stream, record)?;
+        let location = self.trusted_image_op(|r| {
+            DaxPmemBlockRegion::append_data_record(r, stream, record)
+        })?;
         Ok(DurableDataRecordPointer {
             chunk_start_block: location.chunk_start_block,
             data_block: location.data_block,
@@ -2858,7 +2863,9 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         stream: StreamCursor,
         entry: TxLogEntry,
     ) -> Result<NativeLogAppendReceipt> {
-        DaxPmemBlockRegion::append_log_entry_with_receipt(self, stream, entry)
+        self.trusted_image_op(|r| {
+            DaxPmemBlockRegion::append_log_entry_with_receipt(r, stream, entry)
+        })
     }
 
     fn append_log_entry_requires_allocation(&self, stream: StreamCursor) -> Result<bool> {
@@ -2870,11 +2877,10 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         stream: StreamCursor,
         marker: PendingCommitLogEntry,
     ) -> Result<u32> {
-        DaxPmemBlockRegion::mark_last_log_entry_committed(
-            self,
-            stream,
-            marker.receipt.native_receipt()?,
-        )
+        let receipt = marker.receipt.native_receipt()?;
+        self.trusted_image_op(|r| {
+            DaxPmemBlockRegion::mark_last_log_entry_committed(r, stream, receipt)
+        })
     }
 
     fn flush_data_chunk(&self, chunk_start_block: u32) -> Result<()> {
@@ -2909,11 +2915,9 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         chunk_start_block: u32,
         expected_generation: u32,
     ) -> Result<bool> {
-        DaxPmemBlockRegion::retire_linear_undo_chunk_generation(
-            self,
-            chunk_start_block,
-            expected_generation,
-        )
+        self.trusted_image_op(|r| {
+            r.retire_image_chunk_generation_consistently(chunk_start_block, expected_generation)
+        })
     }
 
     fn recover_region_snapshot(&self) -> Result<crate::runtime::vm::RecoveredRegion> {

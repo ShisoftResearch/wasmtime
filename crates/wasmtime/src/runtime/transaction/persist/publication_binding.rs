@@ -151,11 +151,45 @@ impl TxDurableLog {
             execution_owner.claim(pins)?;
             self.storage.bind_execution_owner(execution_owner)?;
         }
+        let current = publication_bootstrap_is_current(runtime, &regions)?;
+        // Test builds bootstrap anyway (unless a timing test turned the
+        // cross-checks off) and check that skipping was harmless.
+        #[cfg(test)]
+        let check = crate::runtime::vm::block_region::image_refresh_counter::check_skips();
+        #[cfg(not(test))]
+        let check = false;
+        if current && !check {
+            return Ok(());
+        }
         // Reader construction takes per-region operation locks; do this before
         // acquiring the complete cohort lock set below.
         let reader = self.gc_page_reader()?;
-        bootstrap_region_metadata(runtime, regions, reader)
+        bootstrap_region_metadata_checking_skip(runtime, regions, reader, current)
     }
+}
+
+/// A publication bootstrap scans every region's control inventory to derive
+/// the stream issuer's floor and validate selected control authority. Once the
+/// issuer is attached for this cohort, application streams are issued only by
+/// that shared issuer, so a repeated scan finds nothing above its floor. Skip
+/// it while every region still has no append policy and the same revision.
+fn publication_bootstrap_is_current(
+    runtime: &TransactionRegionRuntime,
+    regions: &[PublicationBootstrapRegion],
+) -> Result<bool> {
+    let mut authority = Vec::with_capacity(regions.len());
+    for (index, region) in regions.iter().enumerate() {
+        if region.scope.region as usize != index || region.slot.policy()?.is_some() {
+            return Ok(false);
+        }
+        let revision = region.slot.revision()?;
+        if revision.batch.is_some() {
+            return Ok(false);
+        }
+        authority.push((region.scope, revision));
+    }
+    let slots = regions.iter().map(|r| r.slot.clone()).collect::<Vec<_>>();
+    runtime.durable_stream_issuer_is_current(&slots, &authority)
 }
 
 /// Metadata admission shared by ordinary bootstrap and execution reopen. Call
@@ -165,6 +199,21 @@ pub(super) fn bootstrap_region_metadata(
     regions: Vec<PublicationBootstrapRegion>,
     reader: GcPageReader,
 ) -> Result<()> {
+    bootstrap_region_metadata_checking_skip(runtime, regions, reader, false)
+}
+
+/// `skippable`: the caller found the bootstrap current (test builds still run
+/// it). Then every application stream the scan observes must already be below
+/// the shared issuer's floor, which the issuer raises past every stream it
+/// issues; one above it would be a stream a skipped scan missed.
+fn bootstrap_region_metadata_checking_skip(
+    runtime: &TransactionRegionRuntime,
+    regions: Vec<PublicationBootstrapRegion>,
+    reader: GcPageReader,
+    skippable: bool,
+) -> Result<()> {
+    let _ = skippable;
+    let mut observed_floor = 0u32;
     let mut floor = runtime.durable_stream_allocator_floor()?;
     let scopes = regions.iter().map(|r| r.scope).collect::<Vec<_>>();
     let mut ordered = regions.iter().collect::<Vec<_>>();
@@ -256,14 +305,27 @@ pub(super) fn bootstrap_region_metadata(
             authority.push((region.scope, revision));
             for &stream in inventory.streams.keys() {
                 if crate::runtime::vm::block_region::is_application_log_stream(stream) {
-                    floor = floor.max(
-                        stream
-                            .checked_add(1)
-                            .context("observed ordinary stream high-water overflow")?,
-                    );
+                    let above = stream
+                        .checked_add(1)
+                        .context("observed ordinary stream high-water overflow")?;
+                    floor = floor.max(above);
+                    observed_floor = observed_floor.max(above);
                 }
             }
         }
+        #[cfg(test)]
+        if skippable {
+            let issuer_next = regions[0]
+                .slot
+                .shared_issuer_next()?
+                .context("skippable publication bootstrap without a shared issuer")?;
+            ensure!(
+                observed_floor <= issuer_next,
+                "skipped publication bootstrap would have missed stream floor \
+                 {observed_floor} (issuer at {issuer_next})"
+            );
+        }
+        let _ = observed_floor;
         floor = floor.max(selected_floor.unwrap_or(0));
         let participants = regions
             .iter()
