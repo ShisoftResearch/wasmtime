@@ -390,6 +390,12 @@ impl AppendPolicySlot {
             .collect();
         let mut order: Vec<_> = (0..participants.len()).collect();
         order.sort_by(|a, b| participants[*a].0.backing.cmp(&participants[*b].0.backing));
+        // Commit operations no longer take the operation locks the caller
+        // holds: wait for in-flight ones and hold new ones off instead.
+        let _drains: Vec<_> = order
+            .iter()
+            .map(|i| participants[*i].0.native.commit_gate().drain())
+            .collect();
         let mut states = Vec::with_capacity(order.len());
         for i in &order {
             states.push(participants[*i].0.lock()?);
@@ -591,6 +597,11 @@ impl AppendPolicySlot {
         state.revision = revision;
         Ok(revision)
     }
+    /// Whether `verify_unsealed` can answer without scanning.
+    fn unsealed_verified(&self) -> Result<bool> {
+        let state = self.lock()?;
+        Ok(state.policy.is_some() || state.unsealed_verified)
+    }
     fn verify_unsealed(&self, view: &BlockRegionBackendView<'_>) -> Result<()> {
         {
             let state = self.lock()?;
@@ -741,6 +752,13 @@ macro_rules! native_policy_accessors {
             }
             pub(crate) fn append_policy_slot(&self) -> Result<Arc<AppendPolicySlot>> {
                 let slot = self.raw_append_policy_slot()?;
+                // An unverified slot scans every block-table entry: hold all
+                // arenas so no concurrent metadata write is half-read.
+                let _arenas = if slot.unsealed_verified()? {
+                    None
+                } else {
+                    Some(self.exclusive_arenas_ref()?)
+                };
                 slot.verify_unsealed(&self.view())?;
                 Ok(slot)
             }
@@ -800,6 +818,11 @@ macro_rules! native_policy_accessors {
                     return Ok(revision != self.append_policy_revision);
                 }
                 if is_application_log_stream(stream & 0x3fff_ffff) {
+                    let _arenas = if slot.unsealed_verified()? {
+                        None
+                    } else {
+                        Some(self.exclusive_arenas_ref()?)
+                    };
                     slot.verify_unsealed(&self.view())?;
                 }
                 Ok(false)

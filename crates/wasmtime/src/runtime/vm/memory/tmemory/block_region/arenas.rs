@@ -176,6 +176,164 @@ impl ArenaTable {
     }
 }
 
+/// Per-file change counters for streams, shared by every handle of a backing.
+/// A handle bumps a stream's slot whenever it changes that stream's durable
+/// metadata or chunk headers; a handle that finds a slot moved by someone
+/// else refreshes before it touches the stream. Streams hash into a fixed
+/// table, so a collision only costs a spurious refresh. Lock-free.
+#[derive(Debug)]
+pub(crate) struct StreamVersions {
+    slots: Box<[AtomicU64]>,
+}
+
+impl Default for StreamVersions {
+    fn default() -> Self {
+        Self {
+            slots: (0..Self::SLOTS).map(|_| AtomicU64::new(0)).collect(),
+        }
+    }
+}
+
+impl StreamVersions {
+    pub(crate) const SLOTS: usize = 1 << 12;
+
+    pub(crate) fn slot(stream: u32) -> usize {
+        (u64::from(stream).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 52) as usize
+    }
+
+    pub(crate) fn load(&self, slot: usize) -> u64 {
+        self.slots[slot].load(Ordering::Acquire)
+    }
+
+    /// Bump `slot` and return its value before the bump.
+    pub(crate) fn bump(&self, slot: usize) -> u64 {
+        self.slots[slot].fetch_add(1, Ordering::AcqRel)
+    }
+}
+
+/// Admission of commit operations against exclusive maintenance on one
+/// backing. A commit operation registers on its thread's stripe (no shared
+/// lock, no shared cache line in the common case); maintenance raises the
+/// drain flag, waits until every admitted operation has left, and holds new
+/// ones off until it is done. This replaces the exclusion commits used to get
+/// from the file's operation lock.
+#[derive(Debug)]
+pub(crate) struct CommitGate {
+    draining: AtomicU64,
+    stripes: Box<[PaddedCounter]>,
+}
+
+#[derive(Debug, Default)]
+#[repr(align(128))]
+struct PaddedCounter(AtomicU64);
+
+impl Default for CommitGate {
+    fn default() -> Self {
+        Self {
+            draining: AtomicU64::new(0),
+            stripes: (0..Self::STRIPES).map(|_| PaddedCounter::default()).collect(),
+        }
+    }
+}
+
+std::thread_local! {
+    static THREAD_TOKEN: u8 = const { 0 };
+    /// Commit admissions this thread holds (on any gate).
+    static ADMITTED: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
+}
+
+fn thread_token() -> u64 {
+    THREAD_TOKEN.with(|token| token as *const u8 as u64)
+}
+
+/// How long maintenance waits for admitted commits before proceeding anyway
+/// (and letting its own quiescence checks report the conflict).
+const DRAIN_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+impl CommitGate {
+    const STRIPES: usize = 64;
+
+    fn stripe(&self) -> &AtomicU64 {
+        let index = (thread_token().wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 58) as usize;
+        &self.stripes[index % Self::STRIPES].0
+    }
+
+    /// Admit one commit operation; waits while maintenance runs on another
+    /// thread. Nested admissions and the draining thread pass straight in.
+    pub(crate) fn admit(self: &std::sync::Arc<Self>) -> CommitAdmission {
+        let me = thread_token();
+        loop {
+            self.stripe().fetch_add(1, Ordering::SeqCst);
+            let draining = self.draining.load(Ordering::SeqCst);
+            if draining == 0 || draining == me || ADMITTED.with(|a| a.get()) > 0 {
+                ADMITTED.with(|a| a.set(a.get() + 1));
+                return CommitAdmission { gate: self.clone() };
+            }
+            self.stripe().fetch_sub(1, Ordering::SeqCst);
+            while self.draining.load(Ordering::SeqCst) != 0 {
+                std::thread::yield_now();
+            }
+        }
+    }
+
+    fn admitted(&self) -> u64 {
+        self.stripes.iter().map(|s| s.0.load(Ordering::SeqCst)).sum()
+    }
+
+    /// Exclusive maintenance: stop new commit operations and wait for the
+    /// admitted ones (other than this thread's own) to finish.
+    pub(crate) fn drain(self: &std::sync::Arc<Self>) -> CommitDrain {
+        let me = thread_token();
+        if self.draining.load(Ordering::SeqCst) == me {
+            return CommitDrain { gate: None };
+        }
+        let deadline = std::time::Instant::now() + DRAIN_WAIT;
+        while self
+            .draining
+            .compare_exchange(0, me, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            if std::time::Instant::now() > deadline {
+                // Another drainer is stuck on this thread's admissions.
+                return CommitDrain { gate: None };
+            }
+            std::thread::yield_now();
+        }
+        let own = ADMITTED.with(|a| a.get());
+        while self.admitted() > own && std::time::Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+        CommitDrain {
+            gate: Some(self.clone()),
+        }
+    }
+}
+
+/// One admitted commit operation; leaves on drop.
+pub(crate) struct CommitAdmission {
+    gate: std::sync::Arc<CommitGate>,
+}
+
+impl Drop for CommitAdmission {
+    fn drop(&mut self) {
+        self.gate.stripe().fetch_sub(1, Ordering::SeqCst);
+        ADMITTED.with(|a| a.set(a.get() - 1));
+    }
+}
+
+/// Maintenance holding commits off; reopens the gate on drop.
+pub(crate) struct CommitDrain {
+    gate: Option<std::sync::Arc<CommitGate>>,
+}
+
+impl Drop for CommitDrain {
+    fn drop(&mut self) {
+        if let Some(gate) = &self.gate {
+            gate.draining.store(0, Ordering::SeqCst);
+        }
+    }
+}
+
 /// Holds a contiguous run of arenas locked; unlocks on drop.
 pub(crate) struct ArenaGuard {
     table: std::sync::Arc<ArenaTable>,

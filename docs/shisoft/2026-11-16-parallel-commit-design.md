@@ -78,6 +78,49 @@ The design gives every one of them an owner.
    granule one writer at a time. The benchmark's `Mutex<TMemory>` then goes.
    This is the largest change and comes last.
 
+## As built (stage A2)
+
+The implementation differs from the plan above in four ways. The full suites
+found the gaps that the last three close.
+
+- **Arenas are locked, not owned.** Each arena has a reentrant lock (holder =
+  the handle) and a version that moves on every block-table write. Affinity is
+  advisory: a handle prefers its own arenas, claims one more only when they are
+  full, and as a last resort scans every arena. Under an arena's lock, a handle
+  whose last-seen version differs re-reads that arena's durable entries.
+  So a stale handle catches up and allocates around live chunks; it no longer
+  refuses (the stale-allocation tests now check this).
+- **Stream versions.** Arena resync refreshes block entries, not a handle's
+  cached stream states (tail chunk, sequence numbers). Commits no longer
+  refresh per operation, so a handle could append after another handle had
+  retired and reused its tail chunk, or extended the same stream. Each file now
+  has 4,096 lock-free stream-version slots (streams hash into them). Every
+  block-table write bumps the old and new owners' slots, and every chunk or
+  log-block header write bumps its stream's slot. Before an append, a commit
+  marker or a log retirement, a handle compares one slot with its snapshot. If
+  another handle moved it, the handle refreshes, holding every arena, and
+  snapshots again. A collision costs only a spurious refresh. The terminal-tail
+  guard stays behind this as a second check.
+- **Commit gate.** Maintenance (control capture, the shared issuer, GC steps)
+  used to exclude commits through the storage operation lock, and its
+  quiescence checks (`active == 0`) began failing once commits ran without
+  that lock. A commit operation now registers on one of 64 padded per-thread
+  stripes. Maintenance raises a drain flag and waits for the stripes to empty,
+  excluding its own thread's admissions, and new commit operations wait while
+  the flag is up. Waiting is bounded (30 s); after that, maintenance proceeds,
+  and its own checks report the conflict as before.
+- **Failed writes invalidate.** If a block-table write or an allocation fails
+  part way, RAM and durable state can differ. The arenas involved get a new
+  version, and this handle marks them unseen, so every handle re-reads them.
+  A block retired without an acknowledged fence stays used in its handle's
+  RAM. The test-only check therefore rejects only the unsafe direction: RAM
+  believing a live block free.
+
+Remaining shared state on the commit path, in order of cost: the
+`NativeExclusion::state` mutex per mutation guard, the runtime `lock_authority`
+for concurrency control, the dirty-line and journal mutexes, and the direct
+object-append path, which still takes the storage lock.
+
 ## What does not change
 
 - The durable formats, the logging schemes, recovery and the model-checked

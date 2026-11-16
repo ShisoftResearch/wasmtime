@@ -51,6 +51,10 @@ pub(crate) struct NativeExclusion {
     journal: Mutex<super::super::AllocJournal>,
     /// Per-arena metadata exclusion (see `block_region::arenas`).
     arenas: Arc<super::super::arenas::ArenaTable>,
+    /// Per-stream change counters (see `arenas::StreamVersions`).
+    stream_versions: super::super::arenas::StreamVersions,
+    /// Commit admission against exclusive maintenance.
+    commit_gate: Arc<super::super::arenas::CommitGate>,
 }
 struct NativeRegistration {
     live: Weak<NativeExclusion>,
@@ -86,6 +90,8 @@ impl NativeExclusion {
             stores: AtomicU64::new(0),
             journal: Mutex::new(Default::default()),
             arenas: Arc::new(Default::default()),
+            stream_versions: Default::default(),
+            commit_gate: Default::default(),
         });
         registry.insert(
             key,
@@ -113,6 +119,12 @@ impl NativeExclusion {
     }
     pub(in super::super) fn count_layout_change(&self) {
         self.stores.fetch_add(1, Ordering::AcqRel);
+    }
+    pub(crate) fn stream_versions(&self) -> &super::super::arenas::StreamVersions {
+        &self.stream_versions
+    }
+    pub(crate) fn commit_gate(&self) -> &Arc<super::super::arenas::CommitGate> {
+        &self.commit_gate
     }
     pub(in super::super) fn arenas(&self) -> Arc<super::super::arenas::ArenaTable> {
         self.arenas.clone()

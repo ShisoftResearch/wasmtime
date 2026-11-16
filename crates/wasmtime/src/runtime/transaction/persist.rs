@@ -1200,6 +1200,31 @@ pub(crate) struct MultiRegionRecoveryTimingForTest {
 }
 
 pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
+    /// Every arena locked, and this handle's view of changed arenas re-read.
+    fn exclusive_arenas(
+        &mut self,
+    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+        Ok(None)
+    }
+    /// Every arena locked (read-only callers).
+    fn exclusive_arenas_ref(
+        &self,
+    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+        Ok(None)
+    }
+    /// Admit one commit operation (see `arenas::CommitGate`).
+    fn admit_commit(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitAdmission> {
+        None
+    }
+    /// Hold commit operations off for exclusive maintenance.
+    fn drain_commits(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitDrain> {
+        None
+    }
+    /// A control capture changed the append policy since this handle's last
+    /// rebuild.
+    fn policy_refresh_needed(&self) -> Result<bool> {
+        Ok(false)
+    }
     fn has_live_image_chunks(&self) -> bool {
         false
     }
@@ -2541,6 +2566,25 @@ where
 }
 
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {
+    fn exclusive_arenas(
+        &mut self,
+    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+        FileBackedMemoryBlockRegion::exclusive_arenas(self).map(Some)
+    }
+    fn exclusive_arenas_ref(
+        &self,
+    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+        FileBackedMemoryBlockRegion::exclusive_arenas_ref(self).map(Some)
+    }
+    fn admit_commit(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitAdmission> {
+        Some(FileBackedMemoryBlockRegion::admit_commit(self))
+    }
+    fn drain_commits(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitDrain> {
+        Some(FileBackedMemoryBlockRegion::drain_commits(self))
+    }
+    fn policy_refresh_needed(&self) -> Result<bool> {
+        FileBackedMemoryBlockRegion::policy_refresh_needed(self)
+    }
     fn has_live_image_chunks(&self) -> bool {
         FileBackedMemoryBlockRegion::has_live_image_chunks(self)
     }
@@ -2554,7 +2598,11 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
         repair_object_homes(self, recovered)
     }
     fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
-        // Only record bytes change; no allocator state reads them.
+        // Only record bytes change; no allocator state reads them. The home's
+        // arena keeps GC readers of that chunk out while it is rewritten.
+        let block = usize::try_from(write.data_record_offset)?
+            / crate::runtime::vm::block_region::BLOCK_SIZE;
+        let _arena = self.lock_blocks(block, 1)?;
         self.trusted_image_op(&[], |r| overwrite_object_home_in_region(r, write))
     }
     #[cfg(feature = "transaction-address-offset")]
@@ -2728,6 +2776,7 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
         marker: PendingCommitLogEntry,
     ) -> Result<u32> {
         let receipt = marker.receipt.native_receipt()?;
+        let _arena = self.lock_blocks(receipt.block() as usize, 1)?;
         self.trusted_image_op(&[stream.stream_id()], |r| {
             FileBackedMemoryBlockRegion::mark_last_log_entry_committed(r, stream, receipt)
         })
@@ -2801,6 +2850,25 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
 }
 
 impl DurableRegionStorage for DaxPmemBlockRegion {
+    fn exclusive_arenas(
+        &mut self,
+    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+        DaxPmemBlockRegion::exclusive_arenas(self).map(Some)
+    }
+    fn exclusive_arenas_ref(
+        &self,
+    ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+        DaxPmemBlockRegion::exclusive_arenas_ref(self).map(Some)
+    }
+    fn admit_commit(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitAdmission> {
+        Some(DaxPmemBlockRegion::admit_commit(self))
+    }
+    fn drain_commits(&self) -> Option<crate::runtime::vm::block_region::arenas::CommitDrain> {
+        Some(DaxPmemBlockRegion::drain_commits(self))
+    }
+    fn policy_refresh_needed(&self) -> Result<bool> {
+        DaxPmemBlockRegion::policy_refresh_needed(self)
+    }
     fn has_live_image_chunks(&self) -> bool {
         DaxPmemBlockRegion::has_live_image_chunks(self)
     }
@@ -2814,7 +2882,11 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         repair_object_homes(self, recovered)
     }
     fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
-        // Only record bytes change; no allocator state reads them.
+        // Only record bytes change; no allocator state reads them. The home's
+        // arena keeps GC readers of that chunk out while it is rewritten.
+        let block = usize::try_from(write.data_record_offset)?
+            / crate::runtime::vm::block_region::BLOCK_SIZE;
+        let _arena = self.lock_blocks(block, 1)?;
         self.trusted_image_op(&[], |r| overwrite_object_home_in_region(r, write))
     }
     #[cfg(feature = "transaction-address-offset")]
@@ -2985,6 +3057,7 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         marker: PendingCommitLogEntry,
     ) -> Result<u32> {
         let receipt = marker.receipt.native_receipt()?;
+        let _arena = self.lock_blocks(receipt.block() as usize, 1)?;
         self.trusted_image_op(&[stream.stream_id()], |r| {
             DaxPmemBlockRegion::mark_last_log_entry_committed(r, stream, receipt)
         })
@@ -3105,9 +3178,46 @@ where
         })
     }
 
+    /// Exclusive maintenance (GC steps, recovery, layout updates): the file's
+    /// operation lock plus every arena, so no commit changes metadata while
+    /// `f` runs. Commits themselves take neither (`with_commit_handle`).
     fn with_shared_storage_lock<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         let shared_allocator_lock = self.shared_allocator_lock.clone();
         if let Some(lock) = shared_allocator_lock {
+            let _guard = lock
+                .lock()
+                .map_err(|_| crate::format_err!("shared durable log operation lock poisoned"))?;
+            self.ensure_storage_incarnation()?;
+            let _drain = self.region.drain_commits();
+            let _arenas = self.region.exclusive_arenas()?;
+            return f(self);
+        }
+        self.ensure_storage_incarnation()?;
+        let _drain = self.region.drain_commits();
+        let _arenas = self.region.exclusive_arenas()?;
+        f(self)
+    }
+
+    fn with_shared_storage_lock_ref<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
+        if let Some(lock) = self.shared_allocator_lock.as_ref() {
+            let _guard = lock
+                .lock()
+                .map_err(|_| crate::format_err!("shared durable log operation lock poisoned"))?;
+            self.ensure_storage_incarnation()?;
+            let _drain = self.region.drain_commits();
+            let _arenas = self.region.exclusive_arenas_ref()?;
+            return f(self);
+        }
+        self.ensure_storage_incarnation()?;
+        let _drain = self.region.drain_commits();
+        let _arenas = self.region.exclusive_arenas_ref()?;
+        f(self)
+    }
+
+    /// The file's operation lock only, for coordination that touches no
+    /// block metadata (publication leases).
+    fn with_operation_lock_ref<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
+        if let Some(lock) = self.shared_allocator_lock.as_ref() {
             let _guard = lock
                 .lock()
                 .map_err(|_| crate::format_err!("shared durable log operation lock poisoned"))?;
@@ -3118,15 +3228,59 @@ where
         f(self)
     }
 
-    fn with_shared_storage_lock_ref<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
-        if let Some(lock) = self.shared_allocator_lock.as_ref() {
-            let _guard = lock
-                .lock()
-                .map_err(|_| crate::format_err!("shared durable log operation lock poisoned"))?;
-            self.ensure_storage_incarnation()?;
-            return f(self);
-        }
+    fn append_gc_log_entry(
+        &mut self,
+        transaction_stream_id: u32,
+        entry: TxLogEntry,
+    ) -> Result<LogAppendReceipt> {
+        self.with_shared_storage_lock(|this| {
+            let stream = this.stream_cursor(transaction_stream_id)?;
+            if this.region.append_log_entry_requires_allocation(stream)? {
+                this.region.refresh_from_image()?;
+            }
+            let stream = this.stream_cursor(transaction_stream_id)?;
+            if entry.role()? == TxLogEntryRole::Gc && entry.tx_meta & 1 != 0 {
+                validate_gc_transaction_boundary(entry, this.region.last_log_entry(stream)?)?;
+            }
+            let receipt = this.region.append_log_entry(stream, entry)?;
+            let log_block = receipt.block();
+            this.pending_log_blocks.insert(log_block);
+            if entry.role()? == TxLogEntryRole::Gc && entry.tx_meta & 1 != 0 {
+                let view = this.region.view();
+                let header = view.log_block_header(log_block)?;
+                this.last_gc_commit = Some(GcCommittedPosition {
+                    incarnation_high: this.storage_incarnation.high,
+                    incarnation_low: this.storage_incarnation.low,
+                    region: 0,
+                    stream: transaction_stream_id,
+                    log_block,
+                    log_generation: view.block_generation(log_block)?,
+                    block_sequence: header.block_seq,
+                    entry: header.entry_count - 1,
+                });
+            }
+            Ok(LogAppendReceipt::native(receipt))
+        })
+    }
+
+    /// Read-only commit-path work on fixed identities (publication setup).
+    pub(super) fn with_commit_handle_ref<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
+        let _admitted = self.region.admit_commit();
         self.ensure_storage_incarnation()?;
+        f(self)
+    }
+
+    /// A transaction's own commit work: appends, commit marker, flushes,
+    /// fences, home writes and post-commit retirement. Region metadata writes
+    /// take their block's arena lock; nothing here is shared by all workers.
+    fn with_commit_handle<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        let _admitted = self.region.admit_commit();
+        self.ensure_storage_incarnation()?;
+        if self.region.policy_refresh_needed()? {
+            // A control capture changed the append policy: rebuild once,
+            // exclusively.
+            self.with_shared_storage_lock(|this| this.region.refresh_from_image())?;
+        }
         f(self)
     }
 
@@ -3529,14 +3683,7 @@ where
         record: &[u8],
     ) -> Result<DurableDataRecordPointer> {
         let data_stream_id = data_stream.file_backed_stream_id(transaction_stream_id)?;
-        self.with_shared_storage_lock(|this| {
-            let stream = this.stream_cursor(data_stream_id)?;
-            if this
-                .region
-                .append_data_record_requires_allocation(stream, record)?
-            {
-                this.region.refresh_from_image()?;
-            }
+        self.with_commit_handle(|this| {
             let stream = this.stream_cursor(data_stream_id)?;
             let pointer = this.region.append_data_record(stream, record)?;
             this.pending_data_chunks.insert(pointer.chunk_start_block);
@@ -3549,32 +3696,14 @@ where
         transaction_stream_id: u32,
         entry: TxLogEntry,
     ) -> Result<LogAppendReceipt> {
-        self.with_shared_storage_lock(|this| {
+        if entry.role()? == TxLogEntryRole::Gc {
+            // GC streams keep their exclusive path (see `with_shared_storage_lock`).
+            return self.append_gc_log_entry(transaction_stream_id, entry);
+        }
+        self.with_commit_handle(|this| {
             let stream = this.stream_cursor(transaction_stream_id)?;
-            if this.region.append_log_entry_requires_allocation(stream)? {
-                this.region.refresh_from_image()?;
-            }
-            let stream = this.stream_cursor(transaction_stream_id)?;
-            if entry.role()? == TxLogEntryRole::Gc && entry.tx_meta & 1 != 0 {
-                validate_gc_transaction_boundary(entry, this.region.last_log_entry(stream)?)?;
-            }
             let receipt = this.region.append_log_entry(stream, entry)?;
-            let log_block = receipt.block();
-            this.pending_log_blocks.insert(log_block);
-            if entry.role()? == TxLogEntryRole::Gc && entry.tx_meta & 1 != 0 {
-                let view = this.region.view();
-                let header = view.log_block_header(log_block)?;
-                this.last_gc_commit = Some(GcCommittedPosition {
-                    incarnation_high: this.storage_incarnation.high,
-                    incarnation_low: this.storage_incarnation.low,
-                    region: 0,
-                    stream: transaction_stream_id,
-                    log_block,
-                    log_generation: view.block_generation(log_block)?,
-                    block_sequence: header.block_seq,
-                    entry: header.entry_count - 1,
-                });
-            }
+            this.pending_log_blocks.insert(receipt.block());
             Ok(LogAppendReceipt::native(receipt))
         })
     }
@@ -3585,7 +3714,7 @@ where
         marker: PendingCommitLogEntry,
     ) -> Result<()> {
         marker.validate_receipt(transaction_stream_id)?;
-        self.with_shared_storage_lock(|this| {
+        self.with_commit_handle(|this| {
             let stream = this.stream_cursor(transaction_stream_id)?;
             let log_block = this.region.mark_last_log_entry_committed(stream, marker)?;
             this.pending_log_blocks.insert(log_block);
@@ -3594,7 +3723,7 @@ where
     }
 
     fn flush_log_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
-        self.with_shared_storage_lock(|this| {
+        self.with_commit_handle(|this| {
             let native = receipt.native_receipt()?;
             native.validate_current(&this.region.view())?;
             this.region.flush_log_block(native.block())?;
@@ -3604,7 +3733,7 @@ where
     }
 
     fn fence_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
-        self.with_shared_storage_lock(|this| {
+        self.with_commit_handle(|this| {
             receipt
                 .native_receipt()?
                 .validate_current(&this.region.view())?;
@@ -3613,7 +3742,7 @@ where
     }
 
     fn flush_data(&mut self) -> Result<()> {
-        self.with_shared_storage_lock(|this| {
+        self.with_commit_handle(|this| {
             for chunk in core::mem::take(&mut this.pending_data_chunks) {
                 this.region.flush_data_chunk(chunk)?;
             }
@@ -3622,7 +3751,7 @@ where
     }
 
     fn flush_log(&mut self) -> Result<()> {
-        self.with_shared_storage_lock(|this| {
+        self.with_commit_handle(|this| {
             for block in core::mem::take(&mut this.pending_log_blocks) {
                 this.region.flush_log_block(block)?;
             }
@@ -3631,11 +3760,11 @@ where
     }
 
     fn fence(&mut self) -> Result<()> {
-        self.with_shared_storage_lock(|this| this.region.fence())
+        self.with_commit_handle(|this| this.region.fence())
     }
 
     fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
-        self.with_shared_storage_lock(|this| this.region.overwrite_object_home(write))
+        self.with_commit_handle(|this| this.region.overwrite_object_home(write))
     }
 
     fn supports_in_place_object_homes(&self) -> bool {
@@ -3655,7 +3784,7 @@ where
     }
 
     fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool> {
-        self.with_shared_allocator_lock(|this| {
+        self.with_commit_handle(|this| {
             let retired = this.region.retire_committed_image_log_block(block, stream)?;
             if retired {
                 this.pending_log_blocks.remove(&block);
@@ -3665,7 +3794,7 @@ where
     }
 
     fn retire_committed_linear_undo_chunk(&mut self, chunk: LinearUndoChunkId) -> Result<()> {
-        self.with_shared_allocator_lock(|this| {
+        self.with_commit_handle(|this| {
             ensure!(
                 this.region.retire_linear_undo_chunk_generation(
                     chunk.chunk_start_block,
@@ -3673,7 +3802,7 @@ where
                 )?,
                 "linear undo cleanup target generation no longer matches durable storage"
             );
-            this.region.refresh_from_image()
+            Ok(())
         })
     }
 

@@ -457,9 +457,8 @@ mod tests {
         );
     }
 
-    /// Steady-state commits keep their own allocator image current: after
-    /// the first, refreshes are skipped (each checked against a rebuild in
-    /// test builds), with no rebuild left per commit.
+    /// Steady-state commits never refresh the allocator image: they allocate
+    /// inside arenas (see `block_region::arenas`).
     #[test]
     fn file_backed_commits_skip_allocator_rebuilds() {
         use crate::runtime::vm::block_region::image_refresh_counter;
@@ -477,18 +476,11 @@ mod tests {
         for _ in 0..16 {
             commit(&mut state);
         }
-        let (skipped, _checked_rebuilds) = image_refresh_counter::take();
-        assert!(skipped >= 16, "only {skipped} of 16 commits skipped a refresh");
-        image_refresh_counter::set_check_skips(false);
-        let _ = image_refresh_counter::take();
-        for _ in 0..16 {
-            commit(&mut state);
-        }
+        // Commits allocate inside arenas and never refresh the whole image.
         let (skipped, rebuilt) = image_refresh_counter::take();
-        image_refresh_counter::set_check_skips(true);
         assert_eq!(rebuilt, 0, "{rebuilt} rebuilds in 16 steady-state commits");
-        assert!(skipped >= 16);
-        assert_eq!(committed_u64(&storage, 0), 33);
+        assert_eq!(skipped, 0, "{skipped} refreshes on the commit path");
+        assert_eq!(committed_u64(&storage, 0), 17);
     }
 
     #[test]
@@ -638,12 +630,17 @@ mod tests {
             .and_then(|value| value.parse::<u64>().ok())
             .unwrap_or(500);
         let storage = BenchmarkStorage::new(BackendKind::OptanePmem).unwrap();
+        // Every worker opens its durable log handle before any commits:
+        // restoring control-writer authority requires an idle cohort.
+        let opened = Arc::new(Barrier::new(usize::try_from(workers).unwrap()));
         let handles = (0..workers)
             .map(|worker| {
                 let storage = storage.clone();
+                let opened = opened.clone();
                 std::thread::spawn(move || {
                     let _cleanup = clear_current_thread_transaction_on_drop_for_test();
                     let mut state = storage.new_transaction_state().unwrap();
+                    opened.wait();
                     let _ = image_refresh_counter::take();
                     let _ = crate::runtime::transaction::state::commit_phase_timer::take();
                     let started = std::time::Instant::now();

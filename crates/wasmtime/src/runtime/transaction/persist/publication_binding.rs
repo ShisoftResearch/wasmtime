@@ -624,7 +624,9 @@ impl<R: DurableRegionStorage> DurableRegionLog<R> {
         &self,
         region: u32,
     ) -> Result<PublicationBootstrapRegion> {
-        self.with_shared_storage_lock_ref(|this| {
+        // Per transaction: a descriptor of fixed identities, no block
+        // metadata, so no storage lock.
+        self.with_commit_handle_ref(|this| {
             Ok(PublicationBootstrapRegion {
                 scope: ControlScope {
                     incarnation_high: this.storage_incarnation.high,
@@ -674,7 +676,9 @@ impl<R: DurableRegionStorage> DurableRegionLog<R> {
         &self,
         region: u32,
     ) -> Result<OwnedAppendLease> {
-        self.with_shared_storage_lock_ref(|this| {
+        // Per transaction. The lease coordinates with control capture through
+        // the slot and native exclusion, not the storage lock.
+        self.with_commit_handle_ref(|this| {
             this.region
                 .append_policy_slot()?
                 .acquire_writer(ControlScope {

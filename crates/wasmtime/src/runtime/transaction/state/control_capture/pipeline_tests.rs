@@ -643,7 +643,7 @@ fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Resul
                 let error = log
                     .retire_control_history_step(&mut retirement, &runtime, &admitted, 1)
                     .unwrap_err();
-                assert!(format!("{error:#}").contains("injected actual mapping"));
+                assert!(format!("{error:#}").contains("injected actual mapping"), "{error:#}");
             }
             drop(admitted);
             assert!(runtime.begin_user_transaction_region().is_err());

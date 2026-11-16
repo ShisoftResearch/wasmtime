@@ -2,7 +2,7 @@ use super::*;
 
 #[cfg(unix)]
 #[test]
-fn stale_allocation_dax_alias_preserves_live_header() {
+fn stale_allocation_dax_alias_resyncs_around_live_header() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("dax-stale-allocation");
     let mapping = DaxPmemMapping {
@@ -24,16 +24,8 @@ fn stale_allocation_dax_alias_preserves_live_header() {
     writer.flush_data_chunk(live.chunk_start_block).unwrap();
     writer.fence().unwrap();
     let header = writer.data_chunk_header(live.chunk_start_block).unwrap();
-    let image = writer.read(0, writer.bytes_len()).unwrap();
-    let cached = stale.block_metas.clone();
-    assert!(
-        stale
-            .alloc_data_chunk_for_kind(0x4000_0008, 0, BlockKind::ObjectData, 64)
-            .is_err()
-    );
-    assert_eq!(stale.block_metas, cached);
-    assert_eq!(writer.read(0, writer.bytes_len()).unwrap(), image);
-    stale.refresh_from_image().unwrap();
+    // The stale handle re-reads the arena the writer changed and allocates
+    // around the live chunk, leaving its header intact.
     let next = stale
         .alloc_data_chunk_for_kind(0x4000_0008, 0, BlockKind::ObjectData, 64)
         .unwrap();
@@ -45,7 +37,7 @@ fn stale_allocation_dax_alias_preserves_live_header() {
 }
 
 #[test]
-fn stale_allocation_late_span_generation_checked_before_ram_reservation() {
+fn stale_allocation_late_span_generation_resynced_before_ram_reservation() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("late-span");
     let mut stale = FileBackedMemoryBlockRegion::create_for_test(&path, 64).unwrap();
@@ -57,29 +49,18 @@ fn stale_allocation_late_span_generation_checked_before_ram_reservation() {
     writer.write_block_meta(late, changed).unwrap();
     writer.flush_block_meta_range(late, 1).unwrap();
     writer.fence().unwrap();
-    let image = writer.read(0, writer.bytes_len()).unwrap();
-    let cached = stale.block_metas.clone();
-    let entries = stale
-        .block_entries
-        .iter()
-        .map(|e| (e.used, e.list_num))
-        .collect::<Vec<_>>();
-    {
-        let _measurement = io_measurement::begin();
-        let error = stale
-            .alloc_data_chunk(DATA_STREAM, 0, 16 * BLOCK_SIZE)
-            .unwrap_err();
-        assert!(error.to_string().contains("stale"), "{error}");
-        assert_no_file_writes();
+    // The changed generation moved the arena's version: the stale handle
+    // re-reads it before reserving, so its allocation stages from the
+    // durable generation rather than its stale copy.
+    stale
+        .alloc_data_chunk(DATA_STREAM, 0, 16 * BLOCK_SIZE)
+        .unwrap();
+    for block in 0..stale.num_blocks() {
+        assert_eq!(
+            stale.block_metas[block],
+            stale.current_block_meta(u32::try_from(block).unwrap()).unwrap(),
+            "block {block}"
+        );
     }
-    assert_eq!(stale.block_metas, cached);
-    assert_eq!(
-        stale
-            .block_entries
-            .iter()
-            .map(|e| (e.used, e.list_num))
-            .collect::<Vec<_>>(),
-        entries
-    );
-    assert_eq!(writer.read(0, writer.bytes_len()).unwrap(), image);
+    assert!(stale.block_metas[late].generation >= changed.generation);
 }
