@@ -1,7 +1,16 @@
+//! Optimistic certification latches.
+//!
+//! The latch table is sharded by granule. An acquisition locks the shards of
+//! its whole footprint in ascending order, so it reserves all or nothing,
+//! and commits on different granules share no lock. A blocked acquisition
+//! waits on the first incompatible shard alone, rechecking under its lock.
+//! See `tests/transaction_gc_tla/certification_shards` for the checked model.
 use super::super::{GranuleId, TransactionId};
 use crate::prelude::*;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
+#[cfg(feature = "transaction-address-offset")]
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -57,37 +66,101 @@ impl LatchState {
     }
 }
 
-#[derive(Debug, Default)]
-struct CertificationState {
-    granules: BTreeMap<GranuleId, LatchState>,
-    #[cfg(feature = "transaction-address-offset")]
-    recovery_required: bool,
-    #[cfg(feature = "transaction-address-offset")]
-    waiting_acquisitions: usize,
-    #[cfg(test)]
-    blocked_transactions: BTreeSet<TransactionId>,
-    #[cfg(test)]
-    acquisitions: usize,
-    #[cfg(test)]
-    active_permits: usize,
-    #[cfg(test)]
-    last_reservations: Vec<(GranuleId, CertificationMode)>,
+const SHARDS: usize = 64;
+
+fn shard_of(granule: &GranuleId) -> usize {
+    (super::granule_hash(granule) >> (64 - SHARDS.trailing_zeros())) as usize
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct OptimisticCertificationAuthority {
-    state: Mutex<CertificationState>,
+struct ShardState {
+    granules: BTreeMap<GranuleId, LatchState>,
+    /// Acquisitions waiting on this shard's `changed`.
+    waiters: usize,
+}
+
+#[derive(Debug, Default)]
+#[repr(align(128))]
+struct Shard {
+    state: Mutex<ShardState>,
     changed: Condvar,
 }
 
+#[cfg(test)]
+#[derive(Debug, Default)]
+struct TestState {
+    blocked_transactions: BTreeSet<TransactionId>,
+    acquisitions: usize,
+    active_permits: usize,
+    last_reservations: Vec<(GranuleId, CertificationMode)>,
+}
+
+#[derive(Debug)]
+pub(crate) struct OptimisticCertificationAuthority {
+    shards: [Shard; SHARDS],
+    /// Set and cleared with every shard locked; read under any one.
+    #[cfg(feature = "transaction-address-offset")]
+    recovery_required: AtomicBool,
+    #[cfg(feature = "transaction-address-offset")]
+    waiting_acquisitions: AtomicUsize,
+    #[cfg(test)]
+    test: Mutex<TestState>,
+    #[cfg(test)]
+    test_changed: Condvar,
+}
+
+impl Default for OptimisticCertificationAuthority {
+    fn default() -> Self {
+        Self {
+            shards: core::array::from_fn(|_| Shard::default()),
+            #[cfg(feature = "transaction-address-offset")]
+            recovery_required: AtomicBool::new(false),
+            #[cfg(feature = "transaction-address-offset")]
+            waiting_acquisitions: AtomicUsize::new(0),
+            #[cfg(test)]
+            test: Mutex::default(),
+            #[cfg(test)]
+            test_changed: Condvar::new(),
+        }
+    }
+}
+
+fn poisoned() -> crate::Error {
+    crate::format_err!("optimistic certification authority lock is poisoned")
+}
+
 impl OptimisticCertificationAuthority {
+    fn lock_shard(&self, shard: usize) -> Result<MutexGuard<'_, ShardState>> {
+        self.shards[shard].state.lock().map_err(|_| poisoned())
+    }
+
+    /// Every shard, ascending.
+    #[cfg(feature = "transaction-address-offset")]
+    fn lock_all(&self) -> Vec<MutexGuard<'_, ShardState>> {
+        self.shards
+            .iter()
+            .map(|shard| shard.state.lock().unwrap_or_else(|error| error.into_inner()))
+            .collect()
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    fn ensure_not_quarantined(&self) -> Result<()> {
+        ensure!(
+            !self.recovery_required.load(Ordering::Acquire),
+            "optimistic certification recovery required"
+        );
+        Ok(())
+    }
+
     /// Wake and reject waiters without releasing the uncertain owner's latches.
     #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn quarantine_for_recovery(&self) -> Result<()> {
-        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
-        state.recovery_required = true;
-        drop(state);
-        self.changed.notify_all();
+        let all = self.lock_all();
+        self.recovery_required.store(true, Ordering::Release);
+        drop(all);
+        for shard in &self.shards {
+            shard.changed.notify_all();
+        }
         Ok(())
     }
 
@@ -96,16 +169,20 @@ impl OptimisticCertificationAuthority {
     /// must also unwind before reset, so none can escape into the new epoch.
     #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn reset_after_validated_recovery(&self) -> Result<()> {
-        let mut state = self.lock()?;
+        let all = self
+            .shards
+            .iter()
+            .map(|shard| shard.state.lock().map_err(|_| poisoned()))
+            .collect::<Result<Vec<_>>>()?;
         ensure!(
-            state.granules.is_empty(),
+            all.iter().all(|shard| shard.granules.is_empty()),
             "certification permits are active"
         );
         ensure!(
-            state.waiting_acquisitions == 0,
+            self.waiting_acquisitions.load(Ordering::Acquire) == 0,
             "certification waiters have not unwound"
         );
-        state.recovery_required = false;
+        self.recovery_required.store(false, Ordering::Release);
         Ok(())
     }
 
@@ -115,69 +192,112 @@ impl OptimisticCertificationAuthority {
         reads: &BTreeSet<GranuleId>,
         writes: &BTreeSet<GranuleId>,
     ) -> Result<OptimisticCertificationPermit> {
-        let reservations = sorted_reservations(reads, writes);
+        let reservations = sharded_reservations(reads, writes);
         let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_certify");
-        let mut state = self.lock()?;
         loop {
             #[cfg(feature = "transaction-address-offset")]
-            ensure!(
-                !state.recovery_required,
-                "optimistic certification recovery required"
-            );
-            if reservations.iter().all(|(granule, mode)| {
-                state
+            self.ensure_not_quarantined()?;
+            // Ascending shard order; `reservations` is sorted by shard.
+            let mut held: Vec<(usize, MutexGuard<'_, ShardState>)> = Vec::new();
+            let mut blocked = None;
+            for (shard, granule, mode) in reservations.iter() {
+                if held.last().is_none_or(|(last, _)| last != shard) {
+                    held.push((*shard, self.lock_shard(*shard)?));
+                }
+                let state = &held.last().unwrap().1;
+                if !state
                     .granules
                     .get(granule)
                     .is_none_or(|latch| latch.is_compatible(*mode))
-            }) {
-                break;
+                {
+                    blocked = Some(*shard);
+                    break;
+                }
+            }
+            #[cfg(feature = "transaction-address-offset")]
+            if !held.is_empty() {
+                // Quarantine sets the flag with every shard locked.
+                self.ensure_not_quarantined()?;
+            }
+            let Some(blocked) = blocked else {
+                let mut held = held.into_iter();
+                let mut current = held.next();
+                for (shard, granule, mode) in reservations.iter() {
+                    while current.as_ref().is_some_and(|(index, _)| index != shard) {
+                        current = held.next();
+                    }
+                    current
+                        .as_mut()
+                        .expect("every reserved shard is held")
+                        .1
+                        .granules
+                        .entry(*granule)
+                        .or_default()
+                        .reserve(transaction, *mode);
+                }
+                drop(current);
+                drop(held);
+                #[cfg(test)]
+                {
+                    let mut test = self.test.lock().map_err(|_| poisoned())?;
+                    test.acquisitions += 1;
+                    test.active_permits += 1;
+                    test.last_reservations = sorted_reservations(reads, writes);
+                }
+                return Ok(OptimisticCertificationPermit {
+                    authority: self.clone(),
+                    transaction,
+                    reservations,
+                });
+            };
+            // Wait on the blocking shard alone; recheck it under its lock.
+            let mut state = held.pop().expect("blocking shard is held").1;
+            drop(held);
+            let still_blocked = reservations
+                .iter()
+                .filter(|(shard, _, _)| *shard == blocked)
+                .any(|(_, granule, mode)| {
+                    !state
+                        .granules
+                        .get(granule)
+                        .is_none_or(|latch| latch.is_compatible(*mode))
+                });
+            if !still_blocked {
+                continue;
             }
             #[cfg(feature = "transaction-address-offset")]
             {
-                state.waiting_acquisitions = state
-                    .waiting_acquisitions
-                    .checked_add(1)
-                    .context("certification waiter count overflow")?;
+                self.ensure_not_quarantined()?;
+                self.waiting_acquisitions.fetch_add(1, Ordering::AcqRel);
             }
             #[cfg(test)]
             {
-                state.blocked_transactions.insert(transaction);
-                self.changed.notify_all();
+                self.test
+                    .lock()
+                    .map_err(|_| poisoned())?
+                    .blocked_transactions
+                    .insert(transaction);
+                self.test_changed.notify_all();
             }
-            let waited = self.changed.wait(state);
-            let poisoned = waited.is_err();
-            state = waited.unwrap_or_else(|error| error.into_inner());
+            state.waiters += 1;
+            let waited = self.shards[blocked].changed.wait(state);
+            let poisoned_wait = waited.is_err();
+            let mut state = waited.unwrap_or_else(|error| error.into_inner());
+            state.waiters -= 1;
+            drop(state);
             #[cfg(feature = "transaction-address-offset")]
-            {
-                state.waiting_acquisitions -= 1;
-            }
+            self.waiting_acquisitions.fetch_sub(1, Ordering::AcqRel);
             #[cfg(test)]
-            state.blocked_transactions.remove(&transaction);
+            self.test
+                .lock()
+                .map_err(|_| poisoned())?
+                .blocked_transactions
+                .remove(&transaction);
             ensure!(
-                !poisoned,
+                !poisoned_wait,
                 "optimistic certification authority lock is poisoned"
             );
         }
-
-        for (granule, mode) in reservations.iter().copied() {
-            state
-                .granules
-                .entry(granule)
-                .or_default()
-                .reserve(transaction, mode);
-        }
-        #[cfg(test)]
-        {
-            state.acquisitions += 1;
-            state.active_permits += 1;
-            state.last_reservations = reservations.clone();
-        }
-        drop(state);
-        Ok(OptimisticCertificationPermit {
-            authority: self.clone(),
-            transaction,
-            reservations,
-        })
     }
 
     #[cfg(test)]
@@ -186,34 +306,55 @@ impl OptimisticCertificationAuthority {
         transaction: TransactionId,
         timeout: std::time::Duration,
     ) -> Result<bool> {
-        let state = self.lock()?;
-        let (state, _) = self
-            .changed
-            .wait_timeout_while(state, timeout, |state| {
-                !state.blocked_transactions.contains(&transaction)
+        let test = self.test.lock().map_err(|_| poisoned())?;
+        let (test, _) = self
+            .test_changed
+            .wait_timeout_while(test, timeout, |test| {
+                !test.blocked_transactions.contains(&transaction)
             })
-            .map_err(|_| {
-                crate::format_err!("optimistic certification authority lock is poisoned")
-            })?;
-        Ok(state.blocked_transactions.contains(&transaction))
+            .map_err(|_| poisoned())?;
+        Ok(test.blocked_transactions.contains(&transaction))
     }
 
     #[cfg(test)]
     pub(crate) fn lifecycle_counts_for_test(&self) -> Result<(usize, usize)> {
-        let state = self.lock()?;
-        Ok((state.acquisitions, state.active_permits))
+        let test = self.test.lock().map_err(|_| poisoned())?;
+        Ok((test.acquisitions, test.active_permits))
     }
 
     #[cfg(test)]
     pub(crate) fn last_reservations_for_test(&self) -> Result<Vec<(GranuleId, CertificationMode)>> {
-        Ok(self.lock()?.last_reservations.clone())
+        Ok(self.test.lock().map_err(|_| poisoned())?.last_reservations.clone())
     }
 
-    fn lock(&self) -> Result<MutexGuard<'_, CertificationState>> {
-        self.state
-            .lock()
-            .map_err(|_| crate::format_err!("optimistic certification authority lock is poisoned"))
+    /// Every reserved latch, for assertions.
+    #[cfg(all(test, feature = "transaction-address-offset"))]
+    fn granules_for_test(&self) -> BTreeMap<GranuleId, (Option<TransactionId>, usize)> {
+        self.lock_all()
+            .iter()
+            .flat_map(|shard| {
+                shard
+                    .granules
+                    .iter()
+                    .map(|(granule, latch)| (*granule, (latch.writer, latch.readers.len())))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     }
+}
+
+/// Reservations sorted by shard, then granule, each granule once: a write
+/// subsumes a read.
+fn sharded_reservations(
+    reads: &BTreeSet<GranuleId>,
+    writes: &BTreeSet<GranuleId>,
+) -> Vec<(usize, GranuleId, CertificationMode)> {
+    let mut reservations = sorted_reservations(reads, writes)
+        .into_iter()
+        .map(|(granule, mode)| (shard_of(&granule), granule, mode))
+        .collect::<Vec<_>>();
+    reservations.sort_by_key(|(shard, _, _)| *shard);
+    reservations
 }
 
 fn sorted_reservations(
@@ -234,13 +375,20 @@ fn sorted_reservations(
 pub(crate) struct OptimisticCertificationPermit {
     authority: Arc<OptimisticCertificationAuthority>,
     transaction: TransactionId,
-    reservations: Vec<(GranuleId, CertificationMode)>,
+    /// Sorted by shard.
+    reservations: Vec<(usize, GranuleId, CertificationMode)>,
 }
 
 impl OptimisticCertificationPermit {
     #[cfg(test)]
-    pub(crate) fn reservations_for_test(&self) -> &[(GranuleId, CertificationMode)] {
-        &self.reservations
+    pub(crate) fn reservations_for_test(&self) -> Vec<(GranuleId, CertificationMode)> {
+        let mut reservations = self
+            .reservations
+            .iter()
+            .map(|(_, granule, mode)| (*granule, *mode))
+            .collect::<Vec<_>>();
+        reservations.sort_by_key(|(granule, _)| *granule);
+        reservations
     }
 }
 
@@ -248,29 +396,41 @@ impl Drop for OptimisticCertificationPermit {
     fn drop(&mut self) {
         let _timed =
             crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_certify_release");
-        let mut state = match self.authority.state.lock() {
-            Ok(state) => state,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        for (granule, mode) in self.reservations.iter().copied() {
-            let remove = {
+        // One shard at a time: a waiter rechecks the shard it waits on.
+        let mut index = 0;
+        while index < self.reservations.len() {
+            let shard = self.reservations[index].0;
+            let mut state = self.authority.shards[shard]
+                .state
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            while index < self.reservations.len() && self.reservations[index].0 == shard {
+                let (_, granule, mode) = self.reservations[index];
                 let latch = state
                     .granules
                     .get_mut(&granule)
                     .expect("certification permit reservation must exist");
                 latch.release(self.transaction, mode);
-                latch.is_empty()
-            };
-            if remove {
-                state.granules.remove(&granule);
+                if latch.is_empty() {
+                    state.granules.remove(&granule);
+                }
+                index += 1;
+            }
+            let wake = state.waiters != 0;
+            drop(state);
+            if wake {
+                self.authority.shards[shard].changed.notify_all();
             }
         }
         #[cfg(test)]
         {
-            state.active_permits -= 1;
+            let mut test = self
+                .authority
+                .test
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            test.active_permits -= 1;
         }
-        drop(state);
-        self.authority.changed.notify_all();
     }
 }
 
@@ -316,14 +476,11 @@ mod quarantine_tests {
         assert!(error.contains("recovery required"), "{error}");
         assert_eq!(authority.lifecycle_counts_for_test().unwrap(), (1, 1));
         {
-            let state = authority.lock().unwrap();
-            assert_eq!(state.granules.len(), 1);
-            assert_eq!(
-                state.granules[footprint(0).first().unwrap()].writer,
-                Some(first_id)
-            );
-            assert!(state.blocked_transactions.is_empty());
-            assert_eq!(state.waiting_acquisitions, 0);
+            let granules = authority.granules_for_test();
+            assert_eq!(granules.len(), 1);
+            assert_eq!(granules[footprint(0).first().unwrap()].0, Some(first_id));
+            assert!(authority.test.lock().unwrap().blocked_transactions.is_empty());
+            assert_eq!(authority.waiting_acquisitions.load(Ordering::Acquire), 0);
         }
         let next_id = TransactionId::from_raw(3);
         assert!(

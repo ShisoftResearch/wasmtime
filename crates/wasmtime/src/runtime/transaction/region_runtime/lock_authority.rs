@@ -126,43 +126,9 @@ impl Default for LockAuthority {
     }
 }
 
-/// Fx-style mixing over the derived `Hash` of a granule.
-struct ShardHasher(u64);
-
-impl core::hash::Hasher for ShardHasher {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for chunk in bytes.chunks(8) {
-            let mut word = [0u8; 8];
-            word[..chunk.len()].copy_from_slice(chunk);
-            self.write_u64(u64::from_le_bytes(word));
-        }
-    }
-    fn write_u8(&mut self, value: u8) {
-        self.write_u64(value.into());
-    }
-    fn write_u32(&mut self, value: u32) {
-        self.write_u64(value.into());
-    }
-    fn write_u64(&mut self, value: u64) {
-        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x51_7cc1_b727_220a_95);
-    }
-    fn write_usize(&mut self, value: usize) {
-        self.write_u64(value as u64);
-    }
-    fn write_isize(&mut self, value: isize) {
-        self.write_u64(value as u64);
-    }
-}
-
 pub(super) fn granule_shard(granule: &GranuleId) -> usize {
-    use core::hash::{Hash, Hasher};
-    let mut hasher = ShardHasher(0);
-    granule.hash(&mut hasher);
     // The top bits carry the most mixing.
-    (hasher.finish() >> (64 - SHARDS.trailing_zeros())) as usize
+    (super::super::concurrency::granule_hash(granule) >> (64 - SHARDS.trailing_zeros())) as usize
 }
 
 /// Granule versions already split by shard, so installing them moves maps.
@@ -399,6 +365,15 @@ impl LockAuthority {
     pub(super) fn optimistic_certification(&self) -> Result<Arc<OptimisticCertificationAuthority>> {
         ensure!(!self.is_poisoned(), "{POISONED}");
         Ok(self.certification.clone())
+    }
+
+    /// `optimistic_certification` without touching the shared count.
+    #[cfg(not(feature = "transaction-cc-strict-2pl"))]
+    pub(super) fn optimistic_certification_ref(
+        &self,
+    ) -> Result<&Arc<OptimisticCertificationAuthority>> {
+        ensure!(!self.is_poisoned(), "{POISONED}");
+        Ok(&self.certification)
     }
 
     #[cfg(feature = "transaction-mvcc")]

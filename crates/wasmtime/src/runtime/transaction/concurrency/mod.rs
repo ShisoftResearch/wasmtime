@@ -8,6 +8,45 @@ use alloc::sync::Arc;
 
 use super::{ConcurrencyControl, GranuleId, TransactionId};
 
+/// Fx-style mixing over the derived `Hash` of a granule.
+struct ShardHasher(u64);
+
+impl core::hash::Hasher for ShardHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(8) {
+            let mut word = [0u8; 8];
+            word[..chunk.len()].copy_from_slice(chunk);
+            self.write_u64(u64::from_le_bytes(word));
+        }
+    }
+    fn write_u8(&mut self, value: u8) {
+        self.write_u64(value.into());
+    }
+    fn write_u32(&mut self, value: u32) {
+        self.write_u64(value.into());
+    }
+    fn write_u64(&mut self, value: u64) {
+        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x51_7cc1_b727_220a_95);
+    }
+    fn write_usize(&mut self, value: usize) {
+        self.write_u64(value as u64);
+    }
+    fn write_isize(&mut self, value: isize) {
+        self.write_u64(value as u64);
+    }
+}
+
+/// A well-mixed hash of a granule; shard by its top bits.
+pub(crate) fn granule_hash(granule: &GranuleId) -> u64 {
+    use core::hash::{Hash, Hasher};
+    let mut hasher = ShardHasher(0);
+    granule.hash(&mut hasher);
+    hasher.finish()
+}
+
 #[cfg(any(feature = "transaction-cc-lockbased", not(feature = "transaction")))]
 mod lock_based;
 #[cfg(feature = "transaction-cc-nowait-abort")]

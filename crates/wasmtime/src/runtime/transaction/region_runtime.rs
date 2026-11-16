@@ -3348,9 +3348,11 @@ impl TransactionRegionRuntime {
         reads: &BTreeSet<GranuleId>,
         writes: &BTreeSet<GranuleId>,
     ) -> Result<OptimisticCertificationPermit> {
-        let permit =
-            self.optimistic_certification_authority()?
-                .acquire(transaction, reads, writes)?;
+        let permit = self
+            .0
+            .lock_authority
+            .optimistic_certification_ref()?
+            .acquire(transaction, reads, writes)?;
         #[cfg(test)]
         let gate = self
             .0

@@ -1,0 +1,84 @@
+{
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "CertificationShards.tla": "5574419410867d41f50b803b57cd3d9e7c7c070948528cba60497c54cfea222d",
+    "check.py": "3d1f2e79383e72c4e40388aa0a9785dc01e46ea4a1d0f68407140c391749630e",
+    "README.md": "ccd419404fb518be1b7c9d8cf9e98da790159e8eb8df255cb2e7e8c6033894d4",
+    "check_unlocked.cfg": "b2a764a3da05a8da465d1fd762c81ce73816c744e1f64f39921edd82eb09cf77",
+    "notify_without_count.cfg": "5278350f1b8a46fc1c74ea966de259c24d64c6e9836771646af92dc1c31551e6",
+    "parallel_witness.cfg": "4909e97302a240239103314fecdd31183555e4c8d1103d7a44af9a5945ac2e65",
+    "safe.cfg": "03657f8f7ab5d6f23a7512fd74cfb490a595f31a740d671ebdd5b7255a04b5de",
+    "skip_notify.cfg": "772b094c46776bccba192154187352617920ec716812f4c1d3cc33f0146975eb",
+    "waited_witness.cfg": "b16b37aea34f08e262398edabe42884ab3ac0bfbe942fb41d69758bdd95b6f2d"
+  },
+  "results": [
+    {
+      "case": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 289765,
+        "distinct": 77273,
+        "queued": 0
+      }
+    },
+    {
+      "case": "skip_notify",
+      "expected_invariant": "NoStrandedWaiter",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 645,
+        "distinct": 294,
+        "queued": 119
+      }
+    },
+    {
+      "case": "notify_without_count",
+      "expected_invariant": "NoStrandedWaiter",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 799,
+        "distinct": 359,
+        "queued": 145
+      }
+    },
+    {
+      "case": "check_unlocked",
+      "expected_invariant": "LatchesExclusive",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 253,
+        "distinct": 132,
+        "queued": 67
+      }
+    },
+    {
+      "case": "waited_witness",
+      "expected_invariant": "NoWaitedWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 3453,
+        "distinct": 1399,
+        "queued": 468
+      }
+    },
+    {
+      "case": "parallel_witness",
+      "expected_invariant": "NoParallelWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 173,
+        "distinct": 93,
+        "queued": 46
+      }
+    }
+  ]
+}
