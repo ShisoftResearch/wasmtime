@@ -12,16 +12,22 @@
 //! fail if a store is ever left unrecorded.
 
 use crate::prelude::*;
-use std::collections::BTreeMap;
+use smallvec::SmallVec;
 use std::ops::Range;
 
 /// Granularity of tracking and of hardware write-back.
 pub(crate) const LINE: usize = 64;
 
-/// Disjoint, non-adjacent line-aligned ranges keyed by start.
+/// Ranges one `take` returns; a flush rarely finds more than a few.
+pub(crate) type TakenLines = SmallVec<[Range<usize>; 4]>;
+
+/// Disjoint, non-adjacent line-aligned ranges, sorted by start. A shard holds
+/// few at a time, and the vector keeps its capacity, so marking and taking
+/// allocate nothing in steady state (a map would free and reallocate a node
+/// whenever it emptied, often on another thread).
 #[derive(Debug, Default)]
 pub(crate) struct DirtyLines {
-    ranges: BTreeMap<usize, usize>,
+    ranges: Vec<(usize, usize)>,
 }
 
 fn line_range(offset: usize, len: usize) -> Option<Range<usize>> {
@@ -36,69 +42,68 @@ fn line_range(offset: usize, len: usize) -> Option<Range<usize>> {
 impl DirtyLines {
     /// Record bytes `offset..offset + len` as stored but not yet written back.
     pub(crate) fn mark(&mut self, offset: usize, len: usize) {
-        let Some(Range { mut start, mut end }) = line_range(offset, len) else {
+        let Some(Range { start, end }) = line_range(offset, len) else {
             return;
         };
-        // Merge with every range that overlaps or touches `start..end`.
-        if let Some((&before, &before_end)) = self.ranges.range(..=start).next_back() {
-            if before_end >= start {
-                start = before;
-                end = end.max(before_end);
-                self.ranges.remove(&before);
-            }
+        // Ranges `first..last` overlap or touch `start..end`; ends are sorted
+        // too, since the ranges are disjoint.
+        let first = self.ranges.partition_point(|&(_, e)| e < start);
+        let last = self.ranges.partition_point(|&(s, _)| s <= end);
+        if first == last {
+            self.ranges.insert(first, (start, end));
+            return;
         }
-        while let Some((&next, &next_end)) = self.ranges.range(start..=end).next() {
-            end = end.max(next_end);
-            self.ranges.remove(&next);
-        }
-        self.ranges.insert(start, end);
+        let merged = (
+            start.min(self.ranges[first].0),
+            end.max(self.ranges[last - 1].1),
+        );
+        self.ranges[first] = merged;
+        self.ranges.drain(first + 1..last);
     }
 
-    /// Remove and return the dirty parts of `offset..offset + len`, widened to
-    /// whole lines. Parts of a dirty range outside the request stay dirty.
-    pub(crate) fn take(&mut self, offset: usize, len: usize) -> Vec<Range<usize>> {
+    /// Remove the dirty parts of `offset..offset + len`, widened to whole
+    /// lines, passing each to `taken` in address order. Parts of a dirty range
+    /// outside the request stay dirty.
+    pub(crate) fn take_each(
+        &mut self,
+        offset: usize,
+        len: usize,
+        mut taken: impl FnMut(Range<usize>),
+    ) {
         let Some(request) = line_range(offset, len) else {
-            return Vec::new();
+            return;
         };
-        let mut overlapping = Vec::new();
-        if let Some((&before, &before_end)) = self.ranges.range(..request.start).next_back() {
-            if before_end > request.start {
-                overlapping.push((before, before_end));
-            }
+        let first = self.ranges.partition_point(|&(_, e)| e <= request.start);
+        let last = self.ranges.partition_point(|&(s, _)| s < request.end);
+        if first == last {
+            return;
         }
-        overlapping.extend(
-            self.ranges
-                .range(request.start..request.end)
-                .map(|(&start, &end)| (start, end)),
-        );
-        let mut taken = Vec::with_capacity(overlapping.len());
-        for (start, end) in overlapping {
-            self.ranges.remove(&start);
-            if start < request.start {
-                self.ranges.insert(start, request.start);
-            }
-            if end > request.end {
-                self.ranges.insert(request.end, end);
-            }
-            taken.push(start.max(request.start)..end.min(request.end));
+        for &(start, end) in &self.ranges[first..last] {
+            taken(start.max(request.start)..end.min(request.end));
         }
+        let (left, right) = (self.ranges[first].0, self.ranges[last - 1].1);
+        let keep_left = (left < request.start).then_some((left, request.start));
+        let keep_right = (right > request.end).then_some((request.end, right));
+        self.ranges
+            .splice(first..last, keep_left.into_iter().chain(keep_right));
+    }
+
+    /// `take_each`, collected.
+    #[cfg(test)]
+    pub(crate) fn take(&mut self, offset: usize, len: usize) -> Vec<Range<usize>> {
+        let mut taken = Vec::new();
+        self.take_each(offset, len, |range| taken.push(range));
         taken
     }
 
     /// Remove and return every dirty range.
     pub(crate) fn drain(&mut self) -> Vec<Range<usize>> {
-        core::mem::take(&mut self.ranges)
-            .into_iter()
-            .map(|(start, end)| start..end)
-            .collect()
+        self.ranges.drain(..).map(|(start, end)| start..end).collect()
     }
 
     #[cfg(test)]
     pub(crate) fn ranges(&self) -> Vec<Range<usize>> {
-        self.ranges
-            .iter()
-            .map(|(&start, &end)| start..end)
-            .collect()
+        self.ranges.iter().map(|&(start, end)| start..end).collect()
     }
 }
 
@@ -216,16 +221,15 @@ impl ShardedDirtyLines {
         self.for_each_piece(offset, len, |lines, offset, len| lines.mark(offset, len))
     }
 
-    /// `DirtyLines::take`, with pieces that meet at a piece boundary rejoined.
-    pub(crate) fn take(&self, offset: usize, len: usize) -> Result<Vec<Range<usize>>> {
-        let mut taken: Vec<Range<usize>> = Vec::new();
+    /// `DirtyLines::take_each`, collected, with pieces that meet at a piece
+    /// boundary rejoined.
+    pub(crate) fn take(&self, offset: usize, len: usize) -> Result<TakenLines> {
+        let mut taken = TakenLines::new();
         self.for_each_piece(offset, len, |lines, offset, len| {
-            for range in lines.take(offset, len) {
-                match taken.last_mut() {
-                    Some(last) if last.end == range.start => last.end = range.end,
-                    _ => taken.push(range),
-                }
-            }
+            lines.take_each(offset, len, |range| match taken.last_mut() {
+                Some(last) if last.end == range.start => last.end = range.end,
+                _ => taken.push(range),
+            })
         })?;
         Ok(taken)
     }
@@ -294,7 +298,7 @@ mod tests {
         dirty.mark(limit - 64, 128)?;
         // Re-cutting keeps every dirty line findable.
         dirty.set_fine_limit(limit)?;
-        assert_eq!(dirty.take(limit - 128, 256)?, vec![limit - 64..limit + 64]);
+        assert_eq!(dirty.take(limit - 128, 256)?.to_vec(), vec![limit - 64..limit + 64]);
         for (span, base) in [
             (ShardedDirtyLines::FINE_SPAN, 0),
             (ShardedDirtyLines::SPAN, 8 * ShardedDirtyLines::SPAN),
@@ -302,14 +306,76 @@ mod tests {
             dirty.mark(base + span - 64, 128)?;
             dirty.mark(base + 5 * span + 64, 64)?;
             assert_eq!(dirty.ranges()?.len(), 2);
-            assert_eq!(dirty.take(base, 2 * span)?, vec![base + span - 64..base + span + 64]);
+            assert_eq!(
+                dirty.take(base, 2 * span)?.to_vec(),
+                vec![base + span - 64..base + span + 64]
+            );
             assert_eq!(dirty.ranges()?.len(), 1);
             assert_eq!(dirty.take(base, 6 * span)?.len(), 1);
         }
         dirty.mark(10, 4000)?;
         dirty.set_fine_limit(0)?;
-        assert_eq!(dirty.take(0, 8192)?, vec![0..4032]);
+        assert_eq!(dirty.take(0, 8192)?.to_vec(), vec![0..4032]);
         Ok(())
+    }
+
+    /// Random marks and takes against a per-line bitmap.
+    #[test]
+    fn random_marks_and_takes_match_a_line_bitmap() {
+        const LINES: usize = 96;
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move |bound: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % bound as u64) as usize
+        };
+        let mut dirty = DirtyLines::default();
+        let mut model = [false; LINES];
+        for _ in 0..20_000 {
+            let offset = next(LINES * LINE);
+            let len = next(12 * LINE).min(LINES * LINE - offset);
+            let lines = if len == 0 {
+                0..0
+            } else {
+                offset / LINE..(offset + len).div_ceil(LINE)
+            };
+            if next(3) == 0 {
+                let mut expected = Vec::new();
+                for line in lines.clone() {
+                    if core::mem::take(&mut model[line]) {
+                        expected.push(line * LINE..(line + 1) * LINE);
+                    }
+                }
+                let mut taken = dirty.take(offset, len);
+                // The model is per line; join adjacent lines to compare.
+                let mut joined: Vec<Range<usize>> = Vec::new();
+                for range in expected {
+                    match joined.last_mut() {
+                        Some(last) if last.end == range.start => last.end = range.end,
+                        _ => joined.push(range),
+                    }
+                }
+                taken.retain(|range| !range.is_empty());
+                assert_eq!(taken, joined);
+            } else {
+                dirty.mark(offset, len);
+                for line in lines {
+                    model[line] = true;
+                }
+            }
+            // Ranges stay sorted, disjoint, non-adjacent and exact.
+            let ranges = dirty.ranges();
+            assert!(ranges.windows(2).all(|w| w[0].end < w[1].start));
+            let mut held = [false; LINES];
+            for range in &ranges {
+                assert!(range.start < range.end && range.start % LINE == 0);
+                for line in range.start / LINE..range.end / LINE {
+                    held[line] = true;
+                }
+            }
+            assert_eq!(held, model);
+        }
     }
 
     #[test]

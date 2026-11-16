@@ -67,7 +67,9 @@ pub(crate) struct NativeExclusion {
     /// mutations then take the mutex path. Raised before any check of the
     /// active count, so either the check sees a fast mutation or the mutation
     /// sees the flag.
-    exclusive: AtomicU64,
+    // Written whenever the state mutex is taken: a line of its own, away from
+    // `key`, which every policy-slot lookup reads.
+    exclusive: super::super::arenas::CachePadded<AtomicU64>,
     capture_installed: AtomicBool,
 }
 struct NativeRegistration {
@@ -108,7 +110,7 @@ impl NativeExclusion {
             stream_versions: Default::default(),
             commit_gate: Default::default(),
             fast_active: Default::default(),
-            exclusive: AtomicU64::new(0),
+            exclusive: super::super::arenas::CachePadded(AtomicU64::new(0)),
             capture_installed: AtomicBool::new(false),
         });
         registry.insert(
@@ -168,7 +170,7 @@ impl NativeExclusion {
         &self,
         offset: usize,
         len: usize,
-    ) -> Result<Vec<core::ops::Range<usize>>> {
+    ) -> Result<super::super::dirty_lines::TakenLines> {
         let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_dirty_take");
         self.dirty.take(offset, len)
     }

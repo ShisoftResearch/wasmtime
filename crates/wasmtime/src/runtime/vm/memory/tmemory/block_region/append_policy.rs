@@ -349,16 +349,18 @@ struct SharedIssuerBinding {
 
 #[derive(Debug)]
 pub(crate) struct AppendPolicySlot {
+    // Every operation reads the identity; the state mutex and `plain` change
+    // on every policy acquire and release, so each has lines of its own.
     backing: StorageCoordinationKey,
     incarnation: StorageIncarnation,
-    state: Mutex<SharedState>,
+    state: super::arenas::CachePadded<Mutex<SharedState>>,
     native: Arc<NativeExclusion>,
     /// Lock-free snapshot of the common state, for the per-operation checks:
     /// `revision + 1` while no policy or control batch is installed, the
     /// unsealed scan is verified and nothing requires recovery or authority;
     /// 0 otherwise (readers then take the mutex). Republished as every state
     /// guard drops.
-    plain: core::sync::atomic::AtomicU64,
+    plain: super::arenas::CachePadded<core::sync::atomic::AtomicU64>,
 }
 
 /// The slot's state mutex; republishes `AppendPolicySlot::plain` on drop.
@@ -525,8 +527,8 @@ impl AppendPolicySlot {
             native,
             backing,
             incarnation,
-            state: Mutex::new(SharedState::default()),
-            plain: core::sync::atomic::AtomicU64::new(0),
+            state: super::arenas::CachePadded(Mutex::new(SharedState::default())),
+            plain: super::arenas::CachePadded(core::sync::atomic::AtomicU64::new(0)),
         });
         registry.insert(key, Arc::downgrade(&slot));
         Ok(slot)

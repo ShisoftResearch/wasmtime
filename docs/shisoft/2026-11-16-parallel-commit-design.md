@@ -130,9 +130,16 @@ NUMA node 0. Total throughput is workers ÷ mean commit time.
 | Per-handle references, sharded dirty lines | 36 µs | 55 µs (36k/s) | 96 µs (42k/s) | 170 µs (47k/s) |
 | Own-cleanup claims, cached owner claims | 30.5 µs | 49 µs (41k/s) | 70 µs (57k/s) | 145 µs (55k/s) |
 | Tail-checked stream changes, per-arena dirty shards | 30.6 µs (32.6k/s) | 45 µs (44k/s) | 63 µs (63k/s) | 104 µs (77k/s) |
-| Sharded CC authority, lock-free lease validation | **31.1 µs (32.2k/s)** | **42 µs (47–48k/s)** | **58–60 µs (67–69k/s)** | **74–81 µs (99–108k/s)** |
+| Sharded CC authority, lock-free lease validation | 31.1 µs (32.2k/s) | 42 µs (47–48k/s) | 58–60 µs (67–69k/s) | 74–81 µs (99–108k/s) |
+| Striped user permits | 31.3 µs | – | 56–59 µs (68–72k/s) | 73–77 µs (104–109k/s) |
+| Padded shared lines, sharded undo cleanup | 31 µs | – | 44.5 µs (90k/s) | 62–66 µs (121–128k/s) |
+| Sharded log-segment registry | 31 µs | – | 43 µs (92–94k/s) | 55–60 µs (132–146k/s) |
+| Sharded certification latches | 30.7 µs (32.6k/s) | – | 42–45 µs (88–96k/s) | 56–61 µs (132–143k/s) |
+| Allocation-free dirty lines and reads, padded policy slot | **28 µs (35.6k/s)** | **33 µs (60.5k/s)** | **38–39 µs (103–105k/s)** | **51–55 µs (146–158k/s)** |
 
-The last row is the range of two runs.
+From "Padded shared lines" on, runs use 4,000 commits per worker; earlier
+rows use 2,000. Ranges span two or three runs. A dash marks a worker count
+not measured at that step.
 
 The file-backed backend (page cache over `/dev/shm`; later runs use an SSD)
 had the same shape at every step, so the limits were software, not Optane.
@@ -184,14 +191,56 @@ Selene without root):
   lease's is sufficient: plain means no recovery pending, revisions only
   grow, and the scope is fixed once the lease bound it.
 
-Remaining shared state on the commit path at 8 workers, from the waits
-profile (per commit; 1-worker cost in parentheses): dirty-line mark and take,
-7.5 µs (3.1); the runtime `gc_state` mutex, 3.8 µs over 7 calls (0.17); the
-runtime `log_segments` mutex, 1.5 µs (0.17); the optimistic certification
-authority, 1.4 µs (0.46); the arena slots, 1.3 µs (0.8); and the journal,
-1 µs (0.13). Flushes cost 841 ns each against 466 ns alone, so Optane
-bandwidth now takes a share as well: log images take 36 µs per commit against
-19.6 µs with one worker.
+- **User admission.** Every transaction took the runtime `gc_state` mutex to
+  count itself in and out. Permits now count on 64 padded per-thread stripes,
+  each with a `CLOSED` bit. A permit enters lock-free with one
+  compare-exchange on its own stripe; a `gc_state` holder that needs an exact
+  count freezes every stripe, and closing the admission mirror freezes first.
+  Model: `tests/transaction_gc_tla/user_permit_stripes`.
+- **Padding and undo cleanup.** The backing's state and journal mutexes, the
+  profiling flags and the test-build flush counters shared lines with fields
+  every worker reads; each now has its own line. The deferred undo-cleanup
+  map, locked seven times per commit, is 64 stream shards with two padded
+  counters for the lock-free "anything pending" checks.
+- **Log-segment registry.** Each transaction's stream lease, binding and
+  release took the runtime `log_segments` mutex seven times. Stream state is
+  now 64 shards keyed by stream id, names come from an atomic issuer, and the
+  read-mostly cohort authority is served from a per-thread copy validated by
+  a process-unique version. Model: `tests/transaction_gc_tla/stream_authority_cache`.
+- **Certification latches.** The optimistic certification authority is 64
+  granule shards. An acquisition locks its footprint's shards in ascending
+  order and waits on the one that blocks it; release notifies only shards
+  with waiters. Throughput did not change (the lock was short), but no
+  runtime-wide lock remains on the commit path. Model:
+  `tests/transaction_gc_tla/certification_shards`.
+- **Allocation.** Dirty-line shards were `BTreeMap`s, which free their node
+  whenever they empty and allocate it again on the next mark; log-block
+  shards are shared by workers, so one worker freed another's node. They are
+  now sorted vectors that keep their capacity, and a take returns its ranges
+  inline. Block metadata, block magic and the region header are read into
+  stack arrays instead of a fresh vector. The policy slot's identity, read on
+  every operation, no longer shares a line with its mutex and snapshot. This
+  helped every worker count, one worker included (31 to 28 µs).
+
+### Hardware ceiling
+
+Replaying the exact per-commit persistence pattern (10 writes, 6 atomic
+words, 15 flushes and 15 fences, recorded with the io trace) on Selene's
+fsdax mount with nothing else costs 6–6.7 µs per commit on one thread and
+8 µs on eight, whether threads share lines or not. The clock drops from 2.96
+to 2.75 GHz with eight busy cores. The earlier reading that Optane bandwidth
+took a growing share came from the wait timers, which inflate small costs;
+it does not hold. The commit path's cost and its growth with workers are
+software.
+
+### Remaining state
+
+At 8 workers no lock wait exceeds about 1.5 µs per commit (arena locks), and
+the allocation journal accounts for under 1% of cross-core cache misses.
+What remains is a fixed per-commit cost, about a quarter of one worker's
+cycles in mutation guards, mapping read locks (about 160 per commit) and
+allocation, and cross-thread frees, still the largest single source of
+cross-core misses.
 
 ## What does not change
 

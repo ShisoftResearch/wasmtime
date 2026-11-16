@@ -1886,6 +1886,16 @@ impl FileBackedMapping {
         f(slice)
     }
 
+    /// `read` into a fixed-size array, without allocating.
+    pub(crate) fn read_array<const N: usize>(&self, offset: usize) -> Result<[u8; N]> {
+        let mut bytes = [0u8; N];
+        self.with_mapped_slice(offset, N, &mut |slice| {
+            bytes.copy_from_slice(slice);
+            Ok(())
+        })?;
+        Ok(bytes)
+    }
+
     pub(crate) fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
         let mut bytes = Vec::with_capacity(len);
         self.with_mapped_slice(offset, len, &mut |slice| {
@@ -7598,8 +7608,7 @@ impl DaxPmemBlockRegion {
     }
 
     fn block_magic(&self, start_block: u32) -> Result<u32> {
-        let bytes = self.read_header_bytes(start_block, size_of::<u32>())?;
-        Ok(u32::from_le_bytes(bytes.try_into().unwrap()))
+        Ok(u32::from_le_bytes(self.read_array(self.block_offset(start_block)?)?))
     }
 
     pub(crate) fn block_generation(&self, block: u32) -> Result<u32> {
@@ -7670,6 +7679,18 @@ impl DaxPmemBlockRegion {
             self.fence()?;
         }
         Ok(())
+    }
+
+    /// `read` into a fixed-size array, without allocating.
+    pub(crate) fn read_array<const N: usize>(&self, offset: usize) -> Result<[u8; N]> {
+        let end = offset
+            .checked_add(N)
+            .context("transactional DAX PMEM block read range overflow")?;
+        ensure!(
+            end <= self.mapping.len(),
+            "transactional DAX PMEM block read range out of bounds"
+        );
+        self.mapping.mapping.read_array(offset)
     }
 
     pub(crate) fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
@@ -7935,7 +7956,7 @@ impl DaxPmemBlockRegion {
 
     fn current_block_meta(&self, block: u32) -> Result<BlockMeta> {
         let block = usize::try_from(block).context("transactional block index overflow")?;
-        BlockMeta::from_bytes(self.read(self.block_meta_offset(block)?, BlockMeta::BYTE_LEN)?)
+        BlockMeta::from_bytes(self.read_array::<{ BlockMeta::BYTE_LEN }>(self.block_meta_offset(block)?)?)
     }
 
     fn initialize_region_image(&mut self) -> Result<()> {
@@ -8331,7 +8352,7 @@ impl DaxPmemBlockRegion {
     }
 
     fn region_header(&self) -> Result<RegionHeader> {
-        RegionHeader::from_bytes(self.mapping.read(0, size_of::<RegionHeader>())?)
+        RegionHeader::from_bytes(self.mapping.mapping.read_array::<{ size_of::<RegionHeader>() }>(0)?)
     }
 
     pub(crate) fn storage_incarnation(&self) -> Result<StorageIncarnation> {
@@ -9577,6 +9598,11 @@ impl FileBackedMemoryBlockRegion {
         (BLOCK_SIZE - size_of::<LogBlockHeader>()) / size_of::<TxLogEntry>()
     }
 
+    /// `read` into a fixed-size array, without allocating.
+    pub(crate) fn read_array<const N: usize>(&self, offset: usize) -> Result<[u8; N]> {
+        self.mapping.read_array(offset)
+    }
+
     pub(crate) fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
         self.mapping.read(offset, len)
     }
@@ -9790,7 +9816,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn region_header(&self) -> Result<RegionHeader> {
-        RegionHeader::from_bytes(self.mapping.read(0, size_of::<RegionHeader>())?)
+        RegionHeader::from_bytes(self.mapping.read_array::<{ size_of::<RegionHeader>() }>(0)?)
     }
 
     pub(crate) fn storage_incarnation(&self) -> Result<StorageIncarnation> {
@@ -10067,8 +10093,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn block_magic(&self, start_block: u32) -> Result<u32> {
-        let bytes = self.read_header_bytes(start_block, size_of::<u32>())?;
-        Ok(u32::from_le_bytes(bytes.try_into().unwrap()))
+        Ok(u32::from_le_bytes(self.read_array(self.block_offset(start_block)?)?))
     }
 
     fn alloc_data_chunk_for_class(
@@ -10231,7 +10256,7 @@ impl FileBackedMemoryBlockRegion {
 
     fn current_block_meta(&self, block: u32) -> Result<BlockMeta> {
         let block = usize::try_from(block).context("transactional block index overflow")?;
-        BlockMeta::from_bytes(self.read(self.block_meta_offset(block)?, BlockMeta::BYTE_LEN)?)
+        BlockMeta::from_bytes(self.read_array::<{ BlockMeta::BYTE_LEN }>(self.block_meta_offset(block)?)?)
     }
 
     pub(crate) fn block_generation(&self, block: u32) -> Result<u32> {
