@@ -171,8 +171,7 @@ impl PendingNativeRegion {
                 }
                 native.streams = streams;
                 native.append_policy_revision = revision;
-                native.alloc_hint = 0;
-                native.freed_below_hint.clear();
+                native.arena_seen.clear();
             }};
         }
         match self {

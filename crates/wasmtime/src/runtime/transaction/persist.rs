@@ -3458,7 +3458,9 @@ where
     }
     fn gc_storage_incarnation(&self, region: u32) -> Result<StorageIncarnation> {
         ensure!(region == 0, "GC durable region is out of bounds");
-        self.with_shared_storage_lock_ref(|this| Ok(this.storage_incarnation))
+        // Fixed for this log's lifetime; every sink operation validates its
+        // binding against it, so it must not take the storage lock.
+        Ok(self.storage_incarnation)
     }
 
     fn gc_reader_regions(

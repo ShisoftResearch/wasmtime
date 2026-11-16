@@ -49,6 +49,8 @@ pub(crate) struct NativeExclusion {
     stores: AtomicU64,
     /// Allocator changes by trusted operations of every handle.
     journal: Mutex<super::super::AllocJournal>,
+    /// Per-arena metadata exclusion (see `block_region::arenas`).
+    arenas: Arc<super::super::arenas::ArenaTable>,
 }
 struct NativeRegistration {
     live: Weak<NativeExclusion>,
@@ -83,6 +85,7 @@ impl NativeExclusion {
             dirty: Mutex::new(Default::default()),
             stores: AtomicU64::new(0),
             journal: Mutex::new(Default::default()),
+            arenas: Arc::new(Default::default()),
         });
         registry.insert(
             key,
@@ -110,6 +113,9 @@ impl NativeExclusion {
     }
     pub(in super::super) fn count_layout_change(&self) {
         self.stores.fetch_add(1, Ordering::AcqRel);
+    }
+    pub(in super::super) fn arenas(&self) -> Arc<super::super::arenas::ArenaTable> {
+        self.arenas.clone()
     }
     pub(in super::super) fn journal(
         &self,

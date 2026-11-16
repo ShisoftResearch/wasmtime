@@ -724,8 +724,15 @@ macro_rules! native_policy_accessors {
             pub(super) fn raw_append_policy_slot(&self) -> Result<Arc<AppendPolicySlot>> {
                 let backing = ($backing)(self)?;
                 let incarnation = self.storage_incarnation()?;
-                let candidate = AppendPolicySlot::shared(backing.clone(), incarnation)?;
-                let slot = self.append_policy_slot.get_or_init(|| candidate);
+                // The process-wide slot registry is consulted only until this
+                // handle has its slot; the identity checks below still run.
+                let slot = match self.append_policy_slot.get() {
+                    Some(slot) => slot,
+                    None => {
+                        let candidate = AppendPolicySlot::shared(backing.clone(), incarnation)?;
+                        self.append_policy_slot.get_or_init(|| candidate)
+                    }
+                };
                 ensure!(
                     slot.backing == backing && slot.incarnation == incarnation,
                     "native append backing changed"

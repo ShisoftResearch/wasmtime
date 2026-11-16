@@ -44,6 +44,7 @@ pub(crate) use mapping_io_fault::{
 };
 
 mod dirty_lines;
+pub(crate) mod arenas;
 mod execution_owner;
 pub(crate) use execution_owner::{StorageExecutionOwner, check_storage_execution_owner};
 mod immutable_read;
@@ -637,11 +638,6 @@ macro_rules! image_refresh_methods {
                         };
                         *slot = entry_value;
                         self.block_metas[block] = meta;
-                        if entry_value.used == 0 {
-                            self.note_block_freed(block);
-                        } else {
-                            self.freed_below_hint.remove(&block);
-                        }
                     }
                     for &(stream, state) in &entry.streams {
                         match state {
@@ -654,7 +650,6 @@ macro_rules! image_refresh_methods {
                         }
                     }
                 }
-                self.advance_alloc_hint();
                 self.journal_next = journal.next();
                 drop(journal);
                 self.image_stamp = Some(now);
@@ -696,22 +691,147 @@ macro_rules! image_refresh_methods {
                 Ok(())
             }
 
-            /// Record a block that became unused (see `alloc_hint`).
-            fn note_block_freed(&mut self, block: usize) {
-                if block < self.alloc_hint {
-                    self.freed_below_hint.insert(block);
+            /// Arena runs to try for a chunk of `block_count` blocks, in order:
+            /// this handle's arenas, one arena nobody prefers yet (claimed
+            /// now), then every other run so a free extent is always found.
+            fn allocation_arena_runs(
+                &mut self,
+                block_count: usize,
+            ) -> Result<Vec<core::ops::Range<usize>>> {
+                let table = self.native_exclusion.arenas();
+                let me = self.journal_writer;
+                let count = table.arena_count(self.num_blocks());
+                let need = block_count.div_ceil(table.blocks_per_arena()).max(1);
+                let mut runs = Vec::new();
+                if need == 1 {
+                    for &arena in &self.affine_arenas {
+                        let skip = match self.full_arenas.get(&arena) {
+                            Some(&version) => table.version(arena)? == version,
+                            None => false,
+                        };
+                        if !skip && arena < count {
+                            runs.push(arena..arena + 1);
+                        }
+                    }
+                }
+                let mut claimed = false;
+                let mut others = Vec::new();
+                for start in 0..count.saturating_sub(need - 1) {
+                    let run = start..start + need;
+                    let unclaimed = run
+                        .clone()
+                        .map(|arena| table.affinity(arena))
+                        .collect::<Result<Vec<_>>>()?
+                        .iter()
+                        .all(|&owner| owner == 0);
+                    if unclaimed && !claimed {
+                        let mut taken = Vec::new();
+                        for arena in run.clone() {
+                            if table.claim_affinity(arena, me)? {
+                                taken.push(arena);
+                            } else {
+                                break;
+                            }
+                        }
+                        if taken.len() == need {
+                            self.affine_arenas.extend(taken);
+                            runs.push(run);
+                            claimed = true;
+                            continue;
+                        }
+                        for arena in taken {
+                            table.release_affinity(arena, me);
+                        }
+                    }
+                    others.push(run);
+                }
+                runs.extend(others);
+                Ok(runs)
+            }
+
+            /// After a failed attempt: skip this arena until its version moves.
+            fn note_arena_run_full(&mut self, run: core::ops::Range<usize>) {
+                if run.len() == 1 {
+                    if let Ok(version) = self.native_exclusion.arenas().version(run.start) {
+                        self.full_arenas.insert(run.start, version);
+                    }
                 }
             }
 
-            /// Move the first-fit hint past blocks now in use.
-            fn advance_alloc_hint(&mut self) {
-                while self
-                    .block_entries
-                    .get(self.alloc_hint)
-                    .is_some_and(|entry| entry.used != 0)
-                {
-                    self.alloc_hint += 1;
+            fn arena_seen(&self, arena: usize) -> u64 {
+                self.arena_seen.get(arena).copied().unwrap_or(0)
+            }
+
+            fn set_arena_seen(&mut self, arena: usize, version: u64) {
+                if self.arena_seen.len() <= arena {
+                    self.arena_seen.resize(arena + 1, 0);
                 }
+                self.arena_seen[arena] = version;
+            }
+
+            /// A block-table entry changed through this handle: bump its arena's
+            /// version, and keep this handle's RAM (already current) in step.
+            fn note_arena_changed(&mut self, block: usize) -> Result<()> {
+                let table = self.native_exclusion.arenas();
+                let arena = table.arena_of(block);
+                let version = table.bump(arena)?;
+                self.set_arena_seen(arena, version);
+                self.full_arenas.remove(&arena);
+                Ok(())
+            }
+
+            /// After a whole-image rebuild this handle's RAM is current for
+            /// every arena.
+            fn sync_arena_versions(&mut self) -> Result<()> {
+                let table = self.native_exclusion.arenas();
+                for arena in 0..table.arena_count(self.num_blocks()) {
+                    let version = table.version(arena)?;
+                    self.set_arena_seen(arena, version);
+                }
+                Ok(())
+            }
+
+            /// With `run` held locked: re-read the durable entries of every arena
+            /// another handle changed since this one last saw it.
+            fn resync_arenas(&mut self, run: core::ops::Range<usize>) -> Result<()> {
+                let table = self.native_exclusion.arenas();
+                let reserved = reserved_metadata_blocks(self.num_blocks())?;
+                for arena in run {
+                    let version = table.version(arena)?;
+                    let current = self.arena_seen(arena) == version;
+                    #[cfg(not(test))]
+                    if current {
+                        continue;
+                    }
+                    for block in table.arena_blocks(arena, self.num_blocks()) {
+                        let durable =
+                            self.current_block_meta(u32::try_from(block)?)?;
+                        let used = block < reserved || durable.is_active_or_sealed()?;
+                        if current {
+                            // Test builds: an unchanged version must mean an
+                            // exact RAM copy of the durable entries.
+                            ensure!(
+                                self.block_metas[block] == durable
+                                    && (self.block_entries[block].used != 0) == used,
+                                "arena {arena} RAM differs from durable block {block} at an \
+                                 unchanged version"
+                            );
+                            continue;
+                        }
+                        self.block_metas[block] = durable;
+                        self.block_entries[block] = if used {
+                            BlockEntry {
+                                used: 1,
+                                list_num: ListKind::Used as i16,
+                                ..BlockEntry::default()
+                            }
+                        } else {
+                            BlockEntry::default()
+                        };
+                    }
+                    self.set_arena_seen(arena, version);
+                }
+                Ok(())
             }
 
             /// Retire an undo or redo image chunk and leave the allocator state
@@ -740,9 +860,6 @@ macro_rules! image_refresh_methods {
                 let end = start + meta.chunk_blocks as usize;
                 for entry in &mut self.block_entries[start..end] {
                     *entry = BlockEntry::default();
-                }
-                for block in start..end {
-                    self.note_block_freed(block);
                 }
                 // The common case is a stream whose only chunk was this one:
                 // its first chunk (sequence 0), still its tail. A rebuild then
@@ -833,7 +950,6 @@ macro_rules! image_refresh_methods {
                 self.retire_chunk_for_gc(block, BlockKind::Log)?;
                 self.gc_fence()?;
                 self.block_entries[block as usize] = BlockEntry::default();
-                self.note_block_freed(block as usize);
                 // A rebuild derives no state for a stream with no live block.
                 self.note_stream_touched(stream);
                 if self.streams.get(&stream).is_some_and(|state| {
@@ -913,6 +1029,21 @@ macro_rules! image_refresh_methods {
 }
 image_refresh_methods!(DaxPmemBlockRegion);
 image_refresh_methods!(FileBackedMemoryBlockRegion);
+
+macro_rules! release_arena_affinity_on_drop {
+    ($ty:ty) => {
+        impl Drop for $ty {
+            fn drop(&mut self) {
+                let table = self.native_exclusion.arenas();
+                for &arena in &self.affine_arenas {
+                    table.release_affinity(arena, self.journal_writer);
+                }
+            }
+        }
+    };
+}
+release_arena_affinity_on_drop!(DaxPmemBlockRegion);
+release_arena_affinity_on_drop!(FileBackedMemoryBlockRegion);
 
 #[derive(Debug)]
 struct FileBackedMappingInner {
@@ -5832,11 +5963,12 @@ pub(crate) struct DaxPmemBlockRegion {
     trusted_stores: u64,
     // Set during a rebuild that follows only this handle's own stores.
     rebuild_after_own_stores_only: bool,
-    // First-fit acceleration: every block below `alloc_hint` is in use or in
-    // `freed_below_hint`. Allocation tries those freed blocks in order, then
-    // scans from the hint, which is the same choice as a scan from block 0.
-    alloc_hint: usize,
-    freed_below_hint: BTreeSet<usize>,
+    // Allocation arenas (see `arenas`): the version this handle last saw of
+    // each arena, the arenas it prefers to allocate in, and those it found
+    // full at a given version.
+    arena_seen: Vec<u64>,
+    affine_arenas: Vec<usize>,
+    full_arenas: BTreeMap<usize, u64>,
     // Allocation journal (see `AllocJournal`): this handle's identity, the
     // next journal entry it has not applied, and what the trusted operation
     // in progress touched.
@@ -6002,8 +6134,9 @@ impl DaxPmemBlockRegion {
             image_stamp: None,
             trusted_stores: 0,
             rebuild_after_own_stores_only: false,
-            alloc_hint: 0,
-            freed_below_hint: BTreeSet::new(),
+            arena_seen: Vec::new(),
+            affine_arenas: Vec::new(),
+            full_arenas: BTreeMap::new(),
             journal_writer: next_journal_writer(),
             journal_next: 0,
             journal_recording: false,
@@ -6300,26 +6433,20 @@ impl DaxPmemBlockRegion {
             "transactional DAX PMEM chunk allocations require a durable non-free kind"
         );
 
-        let last_start = self.num_blocks() - block_count;
-        #[cfg(test)]
-        ensure!(
-            !image_refresh_counter::check_skips()
-                || self.block_entries[..self.alloc_hint.min(self.block_entries.len())]
-                .iter()
-                .enumerate()
-                .all(|(block, entry)| entry.used != 0 || self.freed_below_hint.contains(&block)),
-            "allocation hint {} passes an untracked unused block",
-            self.alloc_hint
-        );
-        let below_hint = self
-            .freed_below_hint
-            .range(..self.alloc_hint.min(last_start + 1))
-            .copied()
-            .collect::<Vec<_>>();
-        for start in below_hint
-            .into_iter()
-            .chain(self.alloc_hint..=last_start)
-        {
+        // Allocate only inside arenas held locked (see `arenas`): preferred
+        // arenas first, then one newly claimed, then any other.
+        let arena_table = self.native_exclusion.arenas();
+        let holder = self.journal_writer;
+        for run in self.allocation_arena_runs(block_count)? {
+            let _arenas = arenas::ArenaGuard::lock(&arena_table, holder, run.clone())?;
+            self.resync_arenas(run.clone())?;
+            let num_blocks = self.num_blocks();
+            let span = arena_table.arena_blocks(run.start, num_blocks).start
+                ..arena_table.arena_blocks(run.end - 1, num_blocks).end;
+            if span.len() < block_count {
+                continue;
+            }
+            for start in span.start..=span.end - block_count {
             let end = start + block_count;
             if self.block_entries[start..end]
                 .iter()
@@ -6352,10 +6479,6 @@ impl DaxPmemBlockRegion {
                     entry.used = 1;
                     entry.list_num = ListKind::Used as i16;
                 }
-                for block in start..end {
-                    self.freed_below_hint.remove(&block);
-                }
-                self.advance_alloc_hint();
                 // Persist fresh EMPTY framing before ANY new Active span.
                 // Failed initialization keeps its RAM reservation until rebuild.
                 let table = self.block_table_offset();
@@ -6381,6 +6504,8 @@ impl DaxPmemBlockRegion {
                     block_count,
                 });
             }
+            }
+            self.note_arena_run_full(run);
         }
 
         bail!("transactional DAX PMEM block region is out of contiguous chunks")
@@ -7552,15 +7677,14 @@ impl DaxPmemBlockRegion {
         }
         self.append_policy_revision = policy_revision;
         self.gc_finish_copy_rebuild()?;
-        Ok(())
+        self.full_arenas.clear();
+        self.sync_arena_versions()
     }
 
     fn reset_recovered_state(&mut self) {
         for entry in &mut self.block_entries {
             *entry = BlockEntry::default();
         }
-        self.alloc_hint = 0;
-        self.freed_below_hint.clear();
         self.streams.clear();
     }
 
@@ -7603,7 +7727,8 @@ impl DaxPmemBlockRegion {
         let _mutation = self.native_mutation_guard()?;
         self.note_block_touched(block);
         let table = self.block_table_offset();
-        write_persistent_block_meta(&mut self.mapping, &mut self.block_metas, table, block, meta)
+        write_persistent_block_meta(&mut self.mapping, &mut self.block_metas, table, block, meta)?;
+        self.note_arena_changed(block)
     }
 
     fn flush_block_meta_range(&self, start: usize, count: usize) -> Result<()> {
@@ -7860,7 +7985,6 @@ impl PersistentGcRegion for DaxPmemBlockRegion {
         let _mutation = self.native_mutation_guard()?;
         self.block_entries[block] = BlockEntry::default();
         self.block_entries[block].list_num = ListKind::LargeFree as i16;
-        self.note_block_freed(block);
         Ok(())
     }
 
@@ -7963,11 +8087,12 @@ pub(crate) struct FileBackedMemoryBlockRegion {
     trusted_stores: u64,
     // Set during a rebuild that follows only this handle's own stores.
     rebuild_after_own_stores_only: bool,
-    // First-fit acceleration: every block below `alloc_hint` is in use or in
-    // `freed_below_hint`. Allocation tries those freed blocks in order, then
-    // scans from the hint, which is the same choice as a scan from block 0.
-    alloc_hint: usize,
-    freed_below_hint: BTreeSet<usize>,
+    // Allocation arenas (see `arenas`): the version this handle last saw of
+    // each arena, the arenas it prefers to allocate in, and those it found
+    // full at a given version.
+    arena_seen: Vec<u64>,
+    affine_arenas: Vec<usize>,
+    full_arenas: BTreeMap<usize, u64>,
     // Allocation journal (see `AllocJournal`): this handle's identity, the
     // next journal entry it has not applied, and what the trusted operation
     // in progress touched.
@@ -8014,8 +8139,9 @@ impl FileBackedMemoryBlockRegion {
             image_stamp: None,
             trusted_stores: 0,
             rebuild_after_own_stores_only: false,
-            alloc_hint: 0,
-            freed_below_hint: BTreeSet::new(),
+            arena_seen: Vec::new(),
+            affine_arenas: Vec::new(),
+            full_arenas: BTreeMap::new(),
             journal_writer: next_journal_writer(),
             journal_next: 0,
             journal_recording: false,
@@ -8290,26 +8416,20 @@ impl FileBackedMemoryBlockRegion {
             "transactional FileBackedMemory chunk allocations require a durable non-free kind"
         );
 
-        let last_start = self.num_blocks() - block_count;
-        #[cfg(test)]
-        ensure!(
-            !image_refresh_counter::check_skips()
-                || self.block_entries[..self.alloc_hint.min(self.block_entries.len())]
-                .iter()
-                .enumerate()
-                .all(|(block, entry)| entry.used != 0 || self.freed_below_hint.contains(&block)),
-            "allocation hint {} passes an untracked unused block",
-            self.alloc_hint
-        );
-        let below_hint = self
-            .freed_below_hint
-            .range(..self.alloc_hint.min(last_start + 1))
-            .copied()
-            .collect::<Vec<_>>();
-        for start in below_hint
-            .into_iter()
-            .chain(self.alloc_hint..=last_start)
-        {
+        // Allocate only inside arenas held locked (see `arenas`): preferred
+        // arenas first, then one newly claimed, then any other.
+        let arena_table = self.native_exclusion.arenas();
+        let holder = self.journal_writer;
+        for run in self.allocation_arena_runs(block_count)? {
+            let _arenas = arenas::ArenaGuard::lock(&arena_table, holder, run.clone())?;
+            self.resync_arenas(run.clone())?;
+            let num_blocks = self.num_blocks();
+            let span = arena_table.arena_blocks(run.start, num_blocks).start
+                ..arena_table.arena_blocks(run.end - 1, num_blocks).end;
+            if span.len() < block_count {
+                continue;
+            }
+            for start in span.start..=span.end - block_count {
             let end = start + block_count;
             if self.block_entries[start..end]
                 .iter()
@@ -8342,10 +8462,6 @@ impl FileBackedMemoryBlockRegion {
                     entry.used = 1;
                     entry.list_num = ListKind::Used as i16;
                 }
-                for block in start..end {
-                    self.freed_below_hint.remove(&block);
-                }
-                self.advance_alloc_hint();
                 // Persist fresh EMPTY framing before ANY new Active span.
                 // Failed initialization keeps its RAM reservation until rebuild.
                 let table = self.block_table_offset();
@@ -8371,6 +8487,8 @@ impl FileBackedMemoryBlockRegion {
                     block_count,
                 });
             }
+            }
+            self.note_arena_run_full(run);
         }
 
         bail!("transactional FileBackedMemory block region is out of contiguous chunks")
@@ -8901,7 +9019,8 @@ impl FileBackedMemoryBlockRegion {
             });
         let _mutation = self.native_mutation_guard()?;
         let table = self.block_table_offset();
-        write_persistent_block_meta(&mut self.mapping, &mut self.block_metas, table, block, meta)
+        write_persistent_block_meta(&mut self.mapping, &mut self.block_metas, table, block, meta)?;
+        self.note_arena_changed(block)
     }
 
     fn flush_block_meta_range(&self, start: usize, count: usize) -> Result<()> {
@@ -9293,15 +9412,14 @@ impl FileBackedMemoryBlockRegion {
         }
         self.append_policy_revision = policy_revision;
         self.gc_finish_copy_rebuild()?;
-        Ok(())
+        self.full_arenas.clear();
+        self.sync_arena_versions()
     }
 
     fn reset_recovered_state(&mut self) {
         for entry in &mut self.block_entries {
             *entry = BlockEntry::default();
         }
-        self.alloc_hint = 0;
-        self.freed_below_hint.clear();
         self.streams.clear();
     }
 
@@ -9549,7 +9667,6 @@ impl PersistentGcRegion for FileBackedMemoryBlockRegion {
         let _mutation = self.native_mutation_guard()?;
         self.block_entries[block] = BlockEntry::default();
         self.block_entries[block].list_num = ListKind::LargeFree as i16;
-        self.note_block_freed(block);
         Ok(())
     }
 

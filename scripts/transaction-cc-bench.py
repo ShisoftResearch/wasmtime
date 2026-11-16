@@ -259,6 +259,13 @@ def argument_parser() -> argparse.ArgumentParser:
         default="zero",
         help="primary durability logging scheme compiled into the benchmark build",
     )
+    parser.add_argument(
+        "--arena-blocks",
+        type=_positive_integer,
+        default=None,
+        help="blocks per allocation arena (even, 2-4096; WASMTIME_TX_ARENA_BLOCKS); "
+        "default: the runtime's",
+    )
     return parser
 
 
@@ -357,6 +364,8 @@ def run_policy(
     environment = os.environ.copy()
     environment["WASMTIME_TRANSACTION_BENCH_REQUEST"] = str(request_path.resolve())
     environment["WASMTIME_TRANSACTION_BENCH_OUTPUT"] = str(output_path.resolve())
+    if args.arena_blocks is not None:
+        environment["WASMTIME_TX_ARENA_BLOCKS"] = str(args.arena_blocks)
     started_utc = _utc_now()
     started = time.perf_counter()
     returncode = 127
@@ -537,6 +546,7 @@ def run(args: argparse.Namespace, argv: Sequence[str] | None = None) -> int:
             "workloads": list(args.workloads),
             "workers": list(args.workers),
             "logging": args.logging,
+            "arena_blocks": args.arena_blocks,
         },
     )
 
