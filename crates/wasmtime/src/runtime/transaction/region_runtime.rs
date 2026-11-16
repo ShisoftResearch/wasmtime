@@ -585,6 +585,9 @@ enum LogSegmentRelease {
 struct DeferredLinearUndoCleanup {
     durable_log: DurableLogCleanupIdentity,
     chunks: BTreeSet<LinearUndoChunkId>,
+    /// Its committing state is retiring these chunks itself right now; other
+    /// states' sweeps leave the entry alone until the claim is released.
+    claimed: bool,
 }
 
 #[derive(Debug, Default)]
@@ -1048,6 +1051,7 @@ impl TransactionRegionRuntime {
     }
 
     fn lock_log_segments(&self) -> Result<MutexGuard<'_, DurableLogSegmentRegistry>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_rt_log_segments");
         self.0
             .log_segments
             .lock()
@@ -1110,6 +1114,7 @@ impl TransactionRegionRuntime {
 
     #[cfg(not(feature = "transaction-mvcc"))]
     fn lock_authority(&self) -> Result<AuthorityGuard<'_>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_authority");
         let guard = self.0.lock_authority.lock().map_err(|_| {
             self.0.authority_epoch.store(0, Ordering::Release);
             crate::format_err!("transaction lock authority lock poisoned")
@@ -1118,6 +1123,7 @@ impl TransactionRegionRuntime {
     }
 
     fn lock_persistent_metadata(&self) -> Result<MutexGuard<'_, PersistentMetadataState>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_rt_metadata");
         self.0
             .persistent_metadata
             .lock()
@@ -1125,6 +1131,7 @@ impl TransactionRegionRuntime {
     }
 
     fn lock_object_directory(&self) -> Result<MutexGuard<'_, PersistentObjectDirectoryState>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_rt_objdir");
         self.0
             .object_directory
             .lock()
@@ -1141,6 +1148,7 @@ impl TransactionRegionRuntime {
     }
 
     fn lock_gc_state(&self) -> Result<MutexGuard<'_, GcCoordinationState>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_rt_gc_state");
         self.0
             .gc_state
             .lock()
@@ -3056,6 +3064,39 @@ impl TransactionRegionRuntime {
         durable_log: DurableLogCleanupIdentity,
         chunks: BTreeSet<LinearUndoChunkId>,
     ) -> Result<()> {
+        self.defer_linear_undo_cleanup_with_claim(stream_id, durable_log, chunks, false)
+    }
+
+    /// `defer_linear_undo_cleanup` for the committing state, which retires
+    /// the chunks itself next and then calls
+    /// `release_linear_undo_cleanup_claim`. Until then other states' sweeps
+    /// (`deferred_linear_undo_cleanup_streams`) skip the entry: with many
+    /// workers they otherwise retire each other's fresh chunks, contending on
+    /// each other's arenas on every commit.
+    pub(crate) fn defer_claimed_linear_undo_cleanup(
+        &self,
+        stream_id: u32,
+        durable_log: DurableLogCleanupIdentity,
+        chunks: BTreeSet<LinearUndoChunkId>,
+    ) -> Result<()> {
+        self.defer_linear_undo_cleanup_with_claim(stream_id, durable_log, chunks, true)
+    }
+
+    /// Let other states' sweeps retry whatever the claimant left.
+    pub(crate) fn release_linear_undo_cleanup_claim(&self, stream_id: u32) -> Result<()> {
+        if let Some(cleanup) = self.lock_deferred_linear_undo_cleanup()?.get_mut(&stream_id) {
+            cleanup.claimed = false;
+        }
+        Ok(())
+    }
+
+    fn defer_linear_undo_cleanup_with_claim(
+        &self,
+        stream_id: u32,
+        durable_log: DurableLogCleanupIdentity,
+        chunks: BTreeSet<LinearUndoChunkId>,
+        claimed: bool,
+    ) -> Result<()> {
         if chunks.is_empty() {
             return Ok(());
         }
@@ -3065,6 +3106,7 @@ impl TransactionRegionRuntime {
                 entry.insert(DeferredLinearUndoCleanup {
                     durable_log,
                     chunks,
+                    claimed,
                 });
             }
             Entry::Occupied(mut entry) => {
@@ -3073,6 +3115,7 @@ impl TransactionRegionRuntime {
                     "deferred linear undo cleanup stream belongs to a different durable log"
                 );
                 entry.get_mut().chunks.extend(chunks);
+                entry.get_mut().claimed |= claimed;
             }
         }
         Ok(())
@@ -3104,7 +3147,7 @@ impl TransactionRegionRuntime {
             .lock_deferred_linear_undo_cleanup()?
             .iter()
             .filter_map(|(stream_id, cleanup)| {
-                (&cleanup.durable_log == durable_log).then_some(*stream_id)
+                (&cleanup.durable_log == durable_log && !cleanup.claimed).then_some(*stream_id)
             })
             .collect())
     }

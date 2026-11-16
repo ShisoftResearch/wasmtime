@@ -62,13 +62,13 @@ pub(crate) fn restore_control_cohort(
         .collect::<Result<Vec<_>>>()?;
     let native_states = order
         .iter()
-        .map(|&i| slots[i].native.check_unclaimed())
+        .map(|&i| slots[i].native.check_unclaimed_exclusive())
         .collect::<Result<Vec<_>>>()?;
     for (state, native) in states.iter().zip(&native_states) {
         ensure!(
             !state.recovery_required
                 && state.active_writers == 0
-                && native.active == 0
+                && native.active_total() == 0
                 && native.append_leases == 0,
             "cold writer restoration requires idle nonquarantined cohort"
         );

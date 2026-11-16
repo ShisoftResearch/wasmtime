@@ -54,7 +54,7 @@ pub(crate) fn shared_granule_versions(
     Ok(append_policy::NativeExclusion::shared(key.clone())?.granule_versions())
 }
 mod execution_owner;
-pub(crate) use execution_owner::{StorageExecutionOwner, check_storage_execution_owner};
+pub(crate) use execution_owner::{StorageExecutionOwner, check_storage_execution_owner, owner_epoch};
 mod immutable_read;
 pub(crate) use immutable_read::{ImmutableMappedRange, StableReadRange};
 mod append_policy;
@@ -418,6 +418,63 @@ fn live_streams(streams: &BTreeMap<u32, StreamState>) -> Vec<(u32, StreamState)>
 }
 
 #[cfg(test)]
+/// Test-build diagnostics: time spent waiting on shared locks and in
+/// persistence calls on this thread, enabled by the multi-worker profile with
+/// `WASMTIME_TX_PROFILE_WAITS=1` (off otherwise: no clock reads).
+pub(crate) mod wait_timer {
+    static ENABLED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+    #[cfg(test)]
+    std::thread_local! {
+        static TOTALS: core::cell::RefCell<std::collections::BTreeMap<&'static str, (u64, u64)>> =
+            Default::default();
+    }
+    pub(crate) fn enable() {
+        ENABLED.store(true, core::sync::atomic::Ordering::Relaxed);
+    }
+    #[inline]
+    pub(crate) fn start() -> Option<std::time::Instant> {
+        (cfg!(test) && ENABLED.load(core::sync::atomic::Ordering::Relaxed))
+            .then(std::time::Instant::now)
+    }
+    #[inline]
+    pub(crate) fn stop(_what: &'static str, _started: Option<std::time::Instant>) {
+        #[cfg(test)]
+        if let Some(started) = _started {
+            let nanos = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+            TOTALS.with(|totals| {
+                let mut totals = totals.borrow_mut();
+                let entry = totals.entry(_what).or_default();
+                entry.0 += 1;
+                entry.1 += nanos;
+            });
+        }
+    }
+    /// Times its scope.
+    pub(crate) struct Timed(&'static str, Option<std::time::Instant>);
+    impl Timed {
+        #[inline]
+        pub(crate) fn new(what: &'static str) -> Self {
+            Self(what, start())
+        }
+    }
+    impl Drop for Timed {
+        #[inline]
+        fn drop(&mut self) {
+            stop(self.0, self.1.take());
+        }
+    }
+    /// (what, calls, total nanoseconds), then reset.
+    #[cfg(test)]
+    pub(crate) fn take() -> alloc::vec::Vec<(&'static str, u64, u64)> {
+        TOTALS.with(|totals| {
+            core::mem::take(&mut *totals.borrow_mut())
+                .into_iter()
+                .map(|(what, (calls, nanos))| (what, calls, nanos))
+                .collect()
+        })
+    }
+}
+
 pub(crate) mod image_refresh_counter {
     use core::cell::Cell;
     std::thread_local! {
@@ -715,7 +772,7 @@ macro_rules! image_refresh_methods {
                 start: usize,
                 count: usize,
             ) -> Result<arenas::ArenaGuard> {
-                let table = self.native_exclusion.arenas();
+                let table = self.arena_handle.clone();
                 let first = table.arena_of(start);
                 let last = table.arena_of(start + count.max(1) - 1);
                 let guard = arenas::ArenaGuard::lock(&table, self.journal_writer, first..last + 1)?;
@@ -726,34 +783,69 @@ macro_rules! image_refresh_methods {
             /// Lock one block's arena without re-reading it (for writes that
             /// change no allocator state, such as headers and records).
             fn lock_block_arena_ref(&self, block: usize) -> Result<arenas::ArenaGuard> {
-                let table = self.native_exclusion.arenas();
+                let table = self.arena_handle.clone();
                 let arena = table.arena_of(block);
                 arenas::ArenaGuard::lock(&table, self.journal_writer, arena..arena + 1)
             }
 
             /// Every arena, for exclusive maintenance; changed ones re-read.
             pub(crate) fn exclusive_arenas(&mut self) -> Result<arenas::ArenaGuard> {
-                let table = self.native_exclusion.arenas();
+                let table = self.arena_handle.clone();
                 let count = table.arena_count(self.num_blocks()).max(1);
+                #[cfg(test)]
+                {
+                    let held = (0..count)
+                        .filter(|&arena| table.holds(arena, self.journal_writer).unwrap_or(false))
+                        .count();
+                    ensure!(
+                        held == 0 || held == count,
+                        "exclusive arenas taken while holding {held} of {count}: lock order\n{}",
+                        std::backtrace::Backtrace::force_capture()
+                    );
+                }
                 let guard = arenas::ArenaGuard::lock(&table, self.journal_writer, 0..count)?;
                 self.resync_arenas_checking(0..table.arena_count(self.num_blocks()), false)?;
                 Ok(guard)
             }
 
+            /// Whether this handle holds any arena lock now.
+            pub(crate) fn holds_any_arena(&self) -> Result<bool> {
+                let table = self.arena_handle.clone();
+                for arena in 0..table.arena_count(self.num_blocks()).max(1) {
+                    if table.holds(arena, self.journal_writer)? {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
+            }
+
             /// Admit one commit operation (see `arenas::CommitGate`).
             pub(crate) fn admit_commit(&self) -> arenas::CommitAdmission {
-                self.native_exclusion.commit_gate().admit()
+                arenas::CommitGate::admit(&self.gate_handle)
             }
 
             /// Hold this backing's commit operations off for maintenance.
             pub(crate) fn drain_commits(&self) -> arenas::CommitDrain {
-                self.native_exclusion.commit_gate().drain()
+                arenas::CommitGate::drain(&self.gate_handle)
             }
 
-            /// Every arena, for exclusive read-only maintenance.
+            /// Every arena, for exclusive read-only maintenance. Taken in
+            /// ascending order and never while this handle holds a single arena
+            /// (two such handles would deadlock); test builds check.
             pub(crate) fn exclusive_arenas_ref(&self) -> Result<arenas::ArenaGuard> {
-                let table = self.native_exclusion.arenas();
+                let table = self.arena_handle.clone();
                 let count = table.arena_count(self.num_blocks()).max(1);
+                #[cfg(test)]
+                {
+                    let held = (0..count)
+                        .filter(|&arena| table.holds(arena, self.journal_writer).unwrap_or(false))
+                        .count();
+                    ensure!(
+                        held == 0 || held == count,
+                        "exclusive arenas taken while holding {held} of {count}: lock order\n{}",
+                        std::backtrace::Backtrace::force_capture()
+                    );
+                }
                 arenas::ArenaGuard::lock(&table, self.journal_writer, 0..count)
             }
 
@@ -774,7 +866,7 @@ macro_rules! image_refresh_methods {
                 block_count: usize,
                 stage: u8,
             ) -> Result<Vec<core::ops::Range<usize>>> {
-                let table = self.native_exclusion.arenas();
+                let table = self.arena_handle.clone();
                 let me = self.journal_writer;
                 let count = table.arena_count(self.num_blocks());
                 let need = block_count.div_ceil(table.blocks_per_arena()).max(1);
@@ -829,7 +921,7 @@ macro_rules! image_refresh_methods {
             /// After a failed attempt: skip this arena until its version moves.
             fn note_arena_run_full(&mut self, run: core::ops::Range<usize>) {
                 if run.len() == 1 {
-                    if let Ok(version) = self.native_exclusion.arenas().version(run.start) {
+                    if let Ok(version) = self.arena_handle.clone().version(run.start) {
                         self.full_arenas.insert(run.start, version);
                     }
                 }
@@ -849,7 +941,7 @@ macro_rules! image_refresh_methods {
             /// A block-table entry changed through this handle: bump its arena's
             /// version, and keep this handle's RAM (already current) in step.
             fn note_arena_changed(&mut self, block: usize) -> Result<()> {
-                let table = self.native_exclusion.arenas();
+                let table = self.arena_handle.clone();
                 let arena = table.arena_of(block);
                 let version = table.bump(arena)?;
                 self.set_arena_seen(arena, version);
@@ -862,10 +954,10 @@ macro_rules! image_refresh_methods {
             /// changed it since this one last looked.
             fn note_stream_changed(&mut self, stream: u32) {
                 let slot = arenas::StreamVersions::slot(stream);
-                let before = self.native_exclusion.stream_versions().bump(slot);
+                let (before, after) = self.native_exclusion.stream_versions().bump(stream);
                 if let Some(seen) = self.stream_seen.get_mut(slot) {
                     if *seen == before {
-                        *seen = before + 1;
+                        *seen = after;
                     }
                 }
             }
@@ -880,12 +972,83 @@ macro_rules! image_refresh_methods {
                     return Ok(());
                 }
                 let slot = arenas::StreamVersions::slot(stream);
-                let versions = self.native_exclusion.stream_versions();
-                if self.stream_seen.get(slot) == Some(&versions.load(slot)) {
+                let now = self.native_exclusion.stream_versions().load(slot);
+                let Some(&seen) = self.stream_seen.get(slot) else {
+                    return self.refresh_streams_exclusively();
+                };
+                if now == seen {
                     return Ok(());
                 }
-                // Stream versions move only under an arena lock, so holding
-                // them all makes the refresh and the snapshot consistent.
+                // The slot moved: another handle changed this stream, or
+                // another stream collided with it. This handle's state for a
+                // stream is its tail chunk and log block with their sequence
+                // numbers; tail headers are read live, so appends by another
+                // handle into the tail need nothing, and a relinked, retired
+                // or reused tail fails `stream_tails_current`. Only then, or
+                // for a stream this handle has no state for that another
+                // handle did change (not a collision), refresh.
+                let collided = arenas::StreamVersions::tag(now) != stream;
+                // Sequence numbers without a tail (every chunk retired) are not
+                // checkable this way: another handle may have started the
+                // next chunk, so such a stream refreshes unless it collided.
+                let holds_state = self.streams.get(&stream).is_some_and(|state| {
+                    state.current_data_chunk_start.is_some()
+                        || state.current_log_block_start.is_some()
+                });
+                let has_sequences = self.streams.get(&stream).is_some_and(|state| {
+                    state.next_data_chunk_seq != 0 || state.next_log_block_seq != 0
+                });
+                if holds_state {
+                    if self.stream_tails_current(stream)? {
+                        return Ok(());
+                    }
+                } else if collided && !has_sequences {
+                    return Ok(());
+                }
+                self.refresh_streams_exclusively()
+            }
+
+            /// Whether this handle's cached tail chunk and log block of
+            /// `stream` are still that stream's durable tails.
+            fn stream_tails_current(&self, stream: u32) -> Result<bool> {
+                let Some(state) = self.streams.get(&stream).copied() else {
+                    return Ok(true);
+                };
+                if let Some(start) = state.current_data_chunk_start {
+                    let cached = self.block_meta(start)?;
+                    let Ok(kind) = cached.kind() else {
+                        return Ok(false);
+                    };
+                    if !data_chunk_is_current_stream_tail(
+                        &state,
+                        stream,
+                        start,
+                        kind,
+                        cached,
+                        self.current_block_meta(start)?,
+                        self.data_chunk_header(start)?,
+                    )? {
+                        return Ok(false);
+                    }
+                }
+                if let Some(start) = state.current_log_block_start {
+                    if !log_block_is_current_stream_tail(
+                        &state,
+                        stream,
+                        start,
+                        self.block_meta(start)?,
+                        self.current_block_meta(start)?,
+                        self.log_block_header(start)?,
+                    )? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+
+            /// Refresh holding every arena (stream versions move only under an
+            /// arena lock), then snapshot every slot.
+            fn refresh_streams_exclusively(&mut self) -> Result<()> {
                 let _all = self.exclusive_arenas_ref()?;
                 self.refresh_from_image_unless_current()?;
                 self.sync_stream_versions();
@@ -893,7 +1056,7 @@ macro_rules! image_refresh_methods {
             }
 
             /// `refresh_if_stream_changed`, keeping the stream allocated.
-            fn refresh_stream_before_use(&mut self, stream: u32) -> Result<()> {
+            pub(crate) fn refresh_stream_before_use(&mut self, stream: u32) -> Result<()> {
                 self.refresh_if_stream_changed(stream)?;
                 self.streams.entry(stream).or_default();
                 Ok(())
@@ -923,7 +1086,7 @@ macro_rules! image_refresh_methods {
             /// from durable state. Move the arenas' versions so other handles
             /// re-read them, and mark them unseen so this one does too.
             fn invalidate_arenas_after_failure(&mut self, blocks: core::ops::Range<usize>) {
-                let table = self.native_exclusion.arenas();
+                let table = self.arena_handle.clone();
                 let first = table.arena_of(blocks.start);
                 let last = table.arena_of(blocks.end.max(blocks.start + 1) - 1);
                 for arena in first..=last {
@@ -936,7 +1099,12 @@ macro_rules! image_refresh_methods {
             /// After a whole-image rebuild this handle's RAM is current for
             /// every arena.
             fn sync_arena_versions(&mut self) -> Result<()> {
-                let table = self.native_exclusion.arenas();
+                // Rebuilds see the current size: cut dirty-line tracking of
+                // the block table per arena (see `ShardedDirtyLines`).
+                self.native_exclusion.set_dirty_fine_limit(
+                    reserved_metadata_blocks(self.num_blocks())? * BLOCK_SIZE,
+                )?;
+                let table = self.arena_handle.clone();
                 for arena in 0..table.arena_count(self.num_blocks()) {
                     let version = table.version(arena)?;
                     self.set_arena_seen(arena, version);
@@ -958,7 +1126,7 @@ macro_rules! image_refresh_methods {
                 run: core::ops::Range<usize>,
                 deep: bool,
             ) -> Result<()> {
-                let table = self.native_exclusion.arenas();
+                let table = self.arena_handle.clone();
                 let reserved = reserved_metadata_blocks(self.num_blocks())?;
                 for arena in run {
                     let version = table.version(arena)?;
@@ -1223,7 +1391,7 @@ macro_rules! release_arena_affinity_on_drop {
     ($ty:ty) => {
         impl Drop for $ty {
             fn drop(&mut self) {
-                let table = self.native_exclusion.arenas();
+                let table = self.arena_handle.clone();
                 for &arena in &self.affine_arenas {
                     table.release_affinity(arena, self.journal_writer);
                 }
@@ -1237,6 +1405,9 @@ release_arena_affinity_on_drop!(FileBackedMemoryBlockRegion);
 #[derive(Debug)]
 struct FileBackedMappingInner {
     native_exclusion: Arc<append_policy::NativeExclusion>,
+    /// This mapping's own reference to `native_exclusion` for fast mutation
+    /// guards (see `NativeHandleRef`).
+    native_handle: Arc<append_policy::NativeHandleRef>,
     #[cfg(test)]
     measurement: io_measurement::Mapping,
     file: File,
@@ -1252,7 +1423,12 @@ struct FileBackedMappingInner {
 
 impl FileBackedMapping {
     fn native_mutation_guard(&self) -> Result<append_policy::NativeMutationGuard> {
-        let requested = self.requested_execution_owner()?;
+        // Borrowed under this mapping's own mutex: cloning the runtime-wide
+        // owner Arc per guard bounced its count between every worker.
+        let requested = self
+            .requested_owner
+            .lock()
+            .map_err(|_| crate::format_err!("mapping owner context poisoned"))?;
         let grant = self
             .preparation_writer
             .lock()
@@ -1264,7 +1440,9 @@ impl FileBackedMapping {
                 .native_exclusion
                 .begin_preparation_mutation(&requested, &grant)
         } else {
-            self.inner.native_exclusion.begin_mutation(&requested)
+            self.inner
+                .native_exclusion
+                .begin_mutation_with_handle(&self.inner.native_handle, &requested)
         }
     }
     fn preparation_live_guard(
@@ -1299,6 +1477,15 @@ impl FileBackedMapping {
         pin.validate_key()?;
         Ok(pin)
     }
+    /// Whether this mapping is bound to exactly `owner`.
+    pub(crate) fn is_bound_to(&self, owner: &Arc<StorageExecutionOwner>) -> Result<bool> {
+        Ok(self
+            .requested_owner
+            .lock()
+            .map_err(|_| crate::format_err!("mapping owner context poisoned"))?
+            .as_ref()
+            .is_some_and(|current| Arc::ptr_eq(current, owner)))
+    }
     pub(crate) fn requested_execution_owner(&self) -> Result<Option<Arc<StorageExecutionOwner>>> {
         Ok(self
             .requested_owner
@@ -1310,6 +1497,19 @@ impl FileBackedMapping {
         &self,
         requested: Option<Arc<StorageExecutionOwner>>,
     ) -> Result<()> {
+        // Rebinding the bound owner changes nothing: its check passed when it
+        // was bound, and a live owner keeps its backings.
+        {
+            let context = self
+                .requested_owner
+                .lock()
+                .map_err(|_| crate::format_err!("mapping owner context poisoned"))?;
+            if let (Some(current), Some(requested)) = (context.as_ref(), requested.as_ref()) {
+                if Arc::ptr_eq(current, requested) {
+                    return Ok(());
+                }
+            }
+        }
         check_storage_execution_owner(&self.storage_coordination_key()?, requested.as_ref())?;
         let previous = {
             let mut context = self
@@ -2529,6 +2729,7 @@ impl DurableMappedBytes for DaxPmemMapping {
     }
 
     fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
+        let _timed = wait_timer::Timed::new("io_write");
         self.mapping.write(offset, bytes)
     }
 
@@ -2537,6 +2738,7 @@ impl DurableMappedBytes for DaxPmemMapping {
     }
 
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
+        let _timed = wait_timer::Timed::new("io_flush");
         let _mutation = self.mapping.native_mutation_guard()?;
         let end = offset
             .checked_add(len)
@@ -2560,6 +2762,7 @@ impl DurableMappedBytes for DaxPmemMapping {
     }
 
     fn fence(&self) -> Result<()> {
+        let _timed = wait_timer::Timed::new("io_fence");
         let _mutation = self.mapping.native_mutation_guard()?;
         self.persist.fence()
     }
@@ -2914,6 +3117,7 @@ fn finish_existing_file_backed_mapping(
         own_stores: AtomicU64::new(0),
         preparation_writer: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
+            native_handle: Arc::new(append_policy::NativeHandleRef::new(&native_exclusion)),
             native_exclusion,
             #[cfg(test)]
             measurement: io_measurement::Mapping::new(),
@@ -2950,6 +3154,7 @@ fn finish_existing_file_backed_mapping_in_window(
         own_stores: AtomicU64::new(0),
         preparation_writer: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
+            native_handle: Arc::new(append_policy::NativeHandleRef::new(&native_exclusion)),
             native_exclusion,
             #[cfg(test)]
             measurement: io_measurement::Mapping::new(),
@@ -3057,6 +3262,7 @@ fn finish_file_backed_mapping_with_execution_owner(
         own_stores: AtomicU64::new(0),
         preparation_writer: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
+            native_handle: Arc::new(append_policy::NativeHandleRef::new(&native_exclusion)),
             native_exclusion,
             #[cfg(test)]
             measurement: io_measurement::Mapping::new(),
@@ -3145,6 +3351,7 @@ fn finish_file_backed_mapping_in_window_with_execution_owner(
         own_stores: AtomicU64::new(0),
         preparation_writer: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
+            native_handle: Arc::new(append_policy::NativeHandleRef::new(&native_exclusion)),
             native_exclusion,
             #[cfg(test)]
             measurement: io_measurement::Mapping::new(),
@@ -6156,6 +6363,10 @@ pub(crate) struct DaxPmemBlockRegion {
     // each arena, the arenas it prefers to allocate in, and those it found
     // full at a given version.
     arena_seen: Vec<u64>,
+    /// This handle's own references to the backing's arena table and commit
+    /// gate (see `arenas::HandleRef`).
+    arena_handle: Arc<arenas::HandleRef<arenas::ArenaTable>>,
+    gate_handle: Arc<arenas::HandleRef<arenas::CommitGate>>,
     /// Stream versions this handle's stream states reflect (see
     /// `arenas::StreamVersions`).
     stream_seen: Vec<u64>,
@@ -6310,6 +6521,8 @@ impl DaxPmemBlockRegion {
         let line_count = bytes_len / IMMIX_LINE_SIZE;
         let native_exclusion =
             append_policy::NativeExclusion::shared(mapping.mapping.storage_coordination_key()?)?;
+        let arena_handle = arenas::HandleRef::new(native_exclusion.arenas());
+        let gate_handle = arenas::HandleRef::new(native_exclusion.commit_gate().clone());
         Ok(Self {
             mapping,
             block_entries: vec![BlockEntry::default(); num_blocks],
@@ -6327,6 +6540,8 @@ impl DaxPmemBlockRegion {
             trusted_stores: 0,
             rebuild_after_own_stores_only: false,
             arena_seen: Vec::new(),
+            arena_handle,
+            gate_handle,
             stream_seen: Vec::new(),
             affine_arenas: Vec::new(),
             full_arenas: BTreeMap::new(),
@@ -6409,6 +6624,14 @@ impl DaxPmemBlockRegion {
         requested: Option<Arc<StorageExecutionOwner>>,
     ) -> Result<()> {
         if let Some(owner) = &requested {
+            // Per transaction: skip the re-claim (descriptor duplication,
+            // stats, the process-wide registry) once this mapping is bound to
+            // an owner that already holds the backing.
+            if self.mapping.mapping.is_bound_to(owner)?
+                && owner.owns_all(&[self.mapping.mapping.storage_coordination_key()?])?
+            {
+                return Ok(());
+            }
             owner.claim(vec![self.mapping.mapping.backing_lifetime_pin()?])?;
         }
         self.mapping.mapping.bind_execution_owner(requested)?;
@@ -6628,7 +6851,7 @@ impl DaxPmemBlockRegion {
 
         // Allocate only inside arenas held locked (see `arenas`): preferred
         // arenas first, then one newly claimed, then any other.
-        let arena_table = self.native_exclusion.arenas();
+        let arena_table = self.arena_handle.clone();
         let holder = self.journal_writer;
         // First this handle's arenas and one newly claimed; only if none
         // fits, every other run.
@@ -8322,6 +8545,10 @@ pub(crate) struct FileBackedMemoryBlockRegion {
     // each arena, the arenas it prefers to allocate in, and those it found
     // full at a given version.
     arena_seen: Vec<u64>,
+    /// This handle's own references to the backing's arena table and commit
+    /// gate (see `arenas::HandleRef`).
+    arena_handle: Arc<arenas::HandleRef<arenas::ArenaTable>>,
+    gate_handle: Arc<arenas::HandleRef<arenas::CommitGate>>,
     /// Stream versions this handle's stream states reflect (see
     /// `arenas::StreamVersions`).
     stream_seen: Vec<u64>,
@@ -8357,6 +8584,8 @@ impl FileBackedMemoryBlockRegion {
         let line_count = bytes_len / IMMIX_LINE_SIZE;
         let native_exclusion =
             append_policy::NativeExclusion::shared(mapping.storage_coordination_key()?)?;
+        let arena_handle = arenas::HandleRef::new(native_exclusion.arenas());
+        let gate_handle = arenas::HandleRef::new(native_exclusion.commit_gate().clone());
         Ok(Self {
             mapping,
             block_entries: vec![BlockEntry::default(); num_blocks],
@@ -8374,6 +8603,8 @@ impl FileBackedMemoryBlockRegion {
             trusted_stores: 0,
             rebuild_after_own_stores_only: false,
             arena_seen: Vec::new(),
+            arena_handle,
+            gate_handle,
             stream_seen: Vec::new(),
             affine_arenas: Vec::new(),
             full_arenas: BTreeMap::new(),
@@ -8546,6 +8777,14 @@ impl FileBackedMemoryBlockRegion {
         requested: Option<Arc<StorageExecutionOwner>>,
     ) -> Result<()> {
         if let Some(owner) = &requested {
+            // Per transaction: skip the re-claim (descriptor duplication,
+            // stats, the process-wide registry) once this mapping is bound to
+            // an owner that already holds the backing.
+            if self.mapping.is_bound_to(owner)?
+                && owner.owns_all(&[self.mapping.storage_coordination_key()?])?
+            {
+                return Ok(());
+            }
             owner.claim(vec![self.mapping.backing_lifetime_pin()?])?;
         }
         self.mapping.bind_execution_owner(requested)?;
@@ -8653,7 +8892,7 @@ impl FileBackedMemoryBlockRegion {
 
         // Allocate only inside arenas held locked (see `arenas`): preferred
         // arenas first, then one newly claimed, then any other.
-        let arena_table = self.native_exclusion.arenas();
+        let arena_table = self.arena_handle.clone();
         let holder = self.journal_writer;
         // First this handle's arenas and one newly claimed; only if none
         // fits, every other run.

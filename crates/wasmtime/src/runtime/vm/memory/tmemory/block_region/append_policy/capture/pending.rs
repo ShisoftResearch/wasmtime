@@ -60,7 +60,7 @@ pub(crate) fn lookup_pending_control_cohort(
             .context("pending backing lost its capture identity")?;
         ensure!(
             identity.pending.load(Ordering::Acquire)
-                && state.active == 0
+                && state.active_total() == 0
                 && state.append_leases == 0,
             "pending backing is not idle quarantine"
         );
@@ -89,7 +89,7 @@ pub(crate) fn lookup_pending_control_cohort(
         )?;
         let state = slot.native.lock()?;
         ensure!(
-            state.active == 0
+            state.active_total() == 0
                 && state.append_leases == 0
                 && state
                     .capture
@@ -174,7 +174,7 @@ impl PendingRecoveryAdoption {
                 slot.revision == r.revision
                     && !slot.recovery_required
                     && slot.active_writers == 0
-                    && native.active == 0
+                    && native.active_total() == 0
                     && native.append_leases == 0
                     && native
                         .capture

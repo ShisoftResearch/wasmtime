@@ -13,6 +13,13 @@ pub(crate) struct StorageExecutionOwner {
 
 type Owners = BTreeMap<StorageCoordinationKey, Weak<StorageExecutionOwner>>;
 static OWNERS: OnceLock<Mutex<Owners>> = OnceLock::new();
+/// Moves whenever a claim publishes owners, so a cached successful
+/// `check_storage_execution_owner` stays valid exactly while it is unchanged.
+static OWNER_EPOCH: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn owner_epoch() -> u64 {
+    OWNER_EPOCH.load(core::sync::atomic::Ordering::SeqCst)
+}
 
 fn owners() -> Result<std::sync::MutexGuard<'static, Owners>> {
     OWNERS
@@ -109,11 +116,63 @@ impl StorageExecutionOwner {
         // The global mutex makes the complete claim visible together. No I/O
         // or fallible validation follows the first registry publication.
         registry.retain(|_, owner| owner.strong_count() != 0);
+        let mut changed = false;
         for (key, pin) in proposed {
             retained.entry(key.clone()).or_insert(pin);
-            registry.insert(key, Arc::downgrade(self));
+            let same = registry
+                .get(&key)
+                .and_then(Weak::upgrade)
+                .is_some_and(|current| Arc::ptr_eq(&current, self));
+            if !same {
+                registry.insert(key, Arc::downgrade(self));
+                changed = true;
+            }
+        }
+        // Only a claim that changes the registry invalidates cached checks;
+        // re-claiming what this owner already holds changes nothing.
+        if changed {
+            OWNER_EPOCH.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
         }
         Ok(())
+    }
+
+    /// Whether this owner is the registered owner of every key. Positive
+    /// answers are cached per thread while the owner epoch is unchanged: a
+    /// live owner cannot lose a backing without another claim moving it.
+    pub(crate) fn owns_all(self: &Arc<Self>, keys: &[StorageCoordinationKey]) -> Result<bool> {
+        type Entry = (Weak<StorageExecutionOwner>, Vec<StorageCoordinationKey>, u64);
+        std::thread_local! {
+            static OWNED: core::cell::RefCell<Vec<Entry>> = const { core::cell::RefCell::new(Vec::new()) };
+        }
+        let epoch = owner_epoch();
+        let hit = OWNED.with(|owned| {
+            owned.borrow().iter().any(|(owner, owned_keys, at)| {
+                *at == epoch && core::ptr::eq(owner.as_ptr(), Arc::as_ptr(self)) && owned_keys == keys
+            })
+        });
+        if hit {
+            return Ok(true);
+        }
+        let all = {
+            let registry = owners()?;
+            keys.iter().all(|key| {
+                registry
+                    .get(key)
+                    .and_then(Weak::upgrade)
+                    .is_some_and(|current| Arc::ptr_eq(&current, self))
+            })
+        };
+        if all {
+            OWNED.with(|owned| {
+                let mut owned = owned.borrow_mut();
+                owned.retain(|(owner, _, at)| *at == epoch && owner.strong_count() > 0);
+                if owned.len() >= 16 {
+                    owned.clear();
+                }
+                owned.push((Arc::downgrade(self), keys.to_vec(), epoch));
+            });
+        }
+        Ok(all)
     }
 
     /// Validate exact ownership for an already authenticated backing, without

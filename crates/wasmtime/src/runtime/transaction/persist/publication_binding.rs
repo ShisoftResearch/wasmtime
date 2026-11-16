@@ -132,13 +132,25 @@ impl TxDurableLog {
             return Ok(());
         }
         let execution_owner = runtime.storage_execution_owner()?;
-        for region in &regions {
-            crate::runtime::vm::block_region::check_storage_execution_owner(
-                &region.backing,
-                Some(&execution_owner),
-            )?;
+        // Per transaction: once this owner holds every region, skip the
+        // registry checks and the re-claim (which duplicates and stats every
+        // backing's descriptor and takes the process-wide owner registry).
+        let keys = regions
+            .iter()
+            .map(|region| region.backing.clone())
+            .collect::<Vec<_>>();
+        let owned = execution_owner.owns_all(&keys)?;
+        if !owned {
+            for region in &regions {
+                crate::runtime::vm::block_region::check_storage_execution_owner(
+                    &region.backing,
+                    Some(&execution_owner),
+                )?;
+            }
         }
-        if runtime.has_attached_stores()? {
+        if runtime.has_attached_stores()? && owned {
+            self.storage.bind_execution_owner(execution_owner)?;
+        } else if runtime.has_attached_stores()? {
             let pins = regions
                 .iter()
                 .map(|region| {

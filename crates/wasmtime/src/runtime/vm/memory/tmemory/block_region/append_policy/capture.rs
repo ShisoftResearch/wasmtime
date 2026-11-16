@@ -25,7 +25,7 @@ pub(in super::super) struct CaptureIdentity {
 }
 
 #[derive(Debug, Default)]
-pub(super) struct NativeState {
+pub(in super::super) struct NativeState {
     pub(super) active: u64,
     pub(super) append_leases: u64,
     capture: Option<Arc<CaptureIdentity>>,
@@ -44,9 +44,9 @@ pub(crate) struct NativeExclusion {
     mapping_bytes: std::sync::RwLock<()>,
     /// Lines stored to through any mapping of this backing and not yet written
     /// back (see `dirty_lines`).
-    dirty: Mutex<super::super::dirty_lines::DirtyLines>,
+    dirty: super::super::dirty_lines::ShardedDirtyLines,
     /// Stores through any mapping of this backing; see `ImageStoreStamp`.
-    stores: AtomicU64,
+    stores: super::super::arenas::StripedCounter,
     /// Allocator changes by trusted operations of every handle.
     journal: Mutex<super::super::AllocJournal>,
     /// Per-arena metadata exclusion (see `block_region::arenas`).
@@ -58,6 +58,15 @@ pub(crate) struct NativeExclusion {
     stream_versions: super::super::arenas::StreamVersions,
     /// Commit admission against exclusive maintenance.
     commit_gate: Arc<super::super::arenas::CommitGate>,
+    /// Mutation guards admitted without the state mutex (see
+    /// `begin_mutation`); `NativeState::active` counts the others.
+    fast_active: super::super::arenas::StripedCounter,
+    /// Nonzero while a state guard is held or a capture is installed: new
+    /// mutations then take the mutex path. Raised before any check of the
+    /// active count, so either the check sees a fast mutation or the mutation
+    /// sees the flag.
+    exclusive: AtomicU64,
+    capture_installed: AtomicBool,
 }
 struct NativeRegistration {
     live: Weak<NativeExclusion>,
@@ -89,13 +98,16 @@ impl NativeExclusion {
             operation: OnceLock::new(),
             #[cfg(feature = "transaction-address-offset")]
             mapping_bytes: std::sync::RwLock::new(()),
-            dirty: Mutex::new(Default::default()),
-            stores: AtomicU64::new(0),
+            dirty: Default::default(),
+            stores: Default::default(),
             journal: Mutex::new(Default::default()),
             arenas: Arc::new(Default::default()),
             granule_versions: Arc::new(Default::default()),
             stream_versions: Default::default(),
             commit_gate: Default::default(),
+            fast_active: Default::default(),
+            exclusive: AtomicU64::new(0),
+            capture_installed: AtomicBool::new(false),
         });
         registry.insert(
             key,
@@ -108,21 +120,23 @@ impl NativeExclusion {
     }
     /// Record a completed store. Call after the bytes are in the mapping, so a
     /// concurrent flush that misses the record leaves it for the next flush.
-    pub(in super::super) fn mark_dirty(&self, offset: usize, len: usize) -> Result<()> {
-        self.dirty
-            .lock()
-            .map_err(|_| crate::format_err!("dirty line set poisoned"))?
-            .mark(offset, len);
-        Ok(())
+    /// The end of the block-table area, which dirty-line tracking cuts finer.
+    pub(in super::super) fn set_dirty_fine_limit(&self, limit: usize) -> Result<()> {
+        self.dirty.set_fine_limit(limit)
     }
+    pub(in super::super) fn mark_dirty(&self, offset: usize, len: usize) -> Result<()> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_dirty_mark");
+        self.dirty.mark(offset, len)
+    }
+
     /// A new store (not a re-mark after a failed flush): dirty and counted.
     pub(in super::super) fn record_store(&self, offset: usize, len: usize) -> Result<()> {
         self.mark_dirty(offset, len)?;
-        self.stores.fetch_add(1, Ordering::AcqRel);
+        self.stores.increment(super::super::arenas::StripedCounter::stripe());
         Ok(())
     }
     pub(in super::super) fn count_layout_change(&self) {
-        self.stores.fetch_add(1, Ordering::AcqRel);
+        self.stores.increment(super::super::arenas::StripedCounter::stripe());
     }
     pub(crate) fn granule_versions(&self) -> Arc<super::super::arenas::SharedCounters> {
         self.granule_versions.clone()
@@ -139,12 +153,13 @@ impl NativeExclusion {
     pub(in super::super) fn journal(
         &self,
     ) -> Result<std::sync::MutexGuard<'_, super::super::AllocJournal>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_journal");
         self.journal
             .lock()
             .map_err(|_| crate::format_err!("allocation journal poisoned"))
     }
     pub(in super::super) fn store_count(&self) -> u64 {
-        self.stores.load(Ordering::Acquire)
+        self.stores.sum()
     }
     /// Remove and return the dirty lines of `offset..offset + len`.
     pub(in super::super) fn take_dirty(
@@ -152,11 +167,8 @@ impl NativeExclusion {
         offset: usize,
         len: usize,
     ) -> Result<Vec<core::ops::Range<usize>>> {
-        Ok(self
-            .dirty
-            .lock()
-            .map_err(|_| crate::format_err!("dirty line set poisoned"))?
-            .take(offset, len))
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_dirty_take");
+        self.dirty.take(offset, len)
     }
     /// Byte-access exclusion is separate from admission and operation locks.
     /// Acquire it before a mapping's pointer lock, and retain both for the
@@ -171,12 +183,91 @@ impl NativeExclusion {
     pub(in super::super) fn file_coordination_key(&self) -> &StorageCoordinationKey {
         &self.key
     }
-    fn lock(&self) -> Result<std::sync::MutexGuard<'_, NativeState>> {
-        self.state
-            .lock()
-            .map_err(|_| crate::format_err!("native exclusion poisoned"))
+    /// The state mutex with fast admission closed: required to read
+    /// `active_total` or to change `capture`.
+    fn lock(&self) -> Result<NativeStateGuard<'_>> {
+        self.lock_with(true)
     }
-    pub(super) fn check_unclaimed(&self) -> Result<std::sync::MutexGuard<'_, NativeState>> {
+    /// The state mutex alone, for bookkeeping that neither reads the active
+    /// count nor changes capture (mutex-path mutations, append leases).
+    /// Closing fast admission here would push every concurrent mutation onto
+    /// the mutex, whose holders would close it again.
+    fn lock_plain(&self) -> Result<NativeStateGuard<'_>> {
+        self.lock_with(false)
+    }
+    fn lock_with(&self, exclusive: bool) -> Result<NativeStateGuard<'_>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_native_state");
+        // Raise the flag before taking the mutex: from here on, new
+        // mutations take the mutex path, and `active_total` sees every fast
+        // one that started before.
+        if exclusive {
+            self.exclusive.fetch_add(1, Ordering::SeqCst);
+        }
+        match self.state.lock() {
+            Ok(state) => Ok(NativeStateGuard {
+                native: self,
+                state: Some(state),
+                exclusive,
+            }),
+            Err(_) => {
+                if exclusive {
+                    self.exclusive.fetch_sub(1, Ordering::SeqCst);
+                }
+                Err(crate::format_err!("native exclusion poisoned"))
+            }
+        }
+    }
+    /// Execution-owner check, cached per thread while no claim publishes new
+    /// owners (see `owner_epoch`). The uncached check takes the process-wide
+    /// owner registry.
+    fn check_owner_cached(
+        self: &Arc<Self>,
+        requested_owner: &Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<()> {
+        type Entry = (Weak<NativeExclusion>, Option<Weak<StorageExecutionOwner>>, u64);
+        std::thread_local! {
+            static CHECKED: core::cell::RefCell<Vec<Entry>> = const { core::cell::RefCell::new(Vec::new()) };
+        }
+        let epoch = crate::runtime::vm::block_region::owner_epoch();
+        let matches = |(native, owner, at): &Entry| {
+            *at == epoch
+                && core::ptr::eq(native.as_ptr(), Arc::as_ptr(self))
+                && match (owner, requested_owner) {
+                    (None, None) => true,
+                    (Some(owner), Some(requested)) => core::ptr::eq(owner.as_ptr(), Arc::as_ptr(requested)),
+                    _ => false,
+                }
+        };
+        if CHECKED.with(|checked| checked.borrow().iter().any(matches)) {
+            return Ok(());
+        }
+        check_storage_execution_owner(&self.key, requested_owner.as_ref())?;
+        // Held weak references keep both addresses from being reused.
+        CHECKED.with(|checked| {
+            let mut checked = checked.borrow_mut();
+            checked.retain(|(native, _, at)| *at == epoch && native.strong_count() > 0);
+            if checked.len() >= 32 {
+                checked.clear();
+            }
+            checked.push((
+                Arc::downgrade(self),
+                requested_owner.as_ref().map(Arc::downgrade),
+                epoch,
+            ));
+        });
+        Ok(())
+    }
+    pub(super) fn check_unclaimed(&self) -> Result<NativeStateGuard<'_>> {
+        let state = self.lock_plain()?;
+        ensure!(
+            state.capture.is_none(),
+            "native storage is excluded by a capture or pending preparation"
+        );
+        Ok(state)
+    }
+    /// `check_unclaimed` with fast admission closed, for callers that read
+    /// `active_total`.
+    pub(super) fn check_unclaimed_exclusive(&self) -> Result<NativeStateGuard<'_>> {
         let state = self.lock()?;
         ensure!(
             state.capture.is_none(),
@@ -188,6 +279,47 @@ impl NativeExclusion {
         self: &Arc<Self>,
         requested_owner: &Option<Arc<StorageExecutionOwner>>,
     ) -> Result<NativeMutationGuard> {
+        self.begin_mutation_inner(None, requested_owner)
+    }
+    /// `begin_mutation` for a handle holding its own `NativeHandleRef`: the
+    /// fast guard then retains only that per-handle reference.
+    pub(in super::super) fn begin_mutation_with_handle(
+        self: &Arc<Self>,
+        handle: &Arc<NativeHandleRef>,
+        requested_owner: &Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<NativeMutationGuard> {
+        debug_assert!(Arc::ptr_eq(&handle.0, self));
+        self.begin_mutation_inner(Some(handle), requested_owner)
+    }
+    fn begin_mutation_inner(
+        self: &Arc<Self>,
+        handle: Option<&Arc<NativeHandleRef>>,
+        requested_owner: &Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<NativeMutationGuard> {
+        // Fast path: count on this thread's stripe, then look for exclusion.
+        // The guard keeps the backing alive through the handle's own
+        // reference when there is one, and does not retain the owner (the
+        // handle does): shared reference counts bounce between workers.
+        let stripe = super::super::arenas::StripedCounter::stripe();
+        self.fast_active.increment(stripe);
+        if self.exclusive.load(Ordering::SeqCst) == 0
+            && !self.capture_installed.load(Ordering::SeqCst)
+        {
+            if let Err(error) = self.check_owner_cached(requested_owner) {
+                self.fast_active.decrement(stripe);
+                return Err(error);
+            }
+            return Ok(NativeMutationGuard {
+                native: match handle {
+                    Some(handle) => GuardNative::Handle(handle.clone()),
+                    None => GuardNative::Shared(self.clone()),
+                },
+                _owner: None,
+                preparation: None,
+                fast_stripe: Some(stripe),
+            });
+        }
+        self.fast_active.decrement(stripe);
         let mut state = self.check_unclaimed()?;
         check_storage_execution_owner(&self.key, requested_owner.as_ref())?;
         state.active = state
@@ -195,9 +327,10 @@ impl NativeExclusion {
             .checked_add(1)
             .context("native mutation counter overflow")?;
         Ok(NativeMutationGuard {
-            native: self.clone(),
+            native: GuardNative::Shared(self.clone()),
             _owner: requested_owner.clone(),
             preparation: None,
+            fast_stripe: None,
         })
     }
     /// Optional cache maintenance must not turn a captured read into an error.
@@ -220,9 +353,10 @@ impl NativeExclusion {
             .checked_add(1)
             .context("native mutation counter overflow")?;
         let _mutation = NativeMutationGuard {
-            native: self.clone(),
+            native: GuardNative::Shared(self.clone()),
             _owner: requested_owner.clone(),
             preparation: None,
+            fast_stripe: None,
         };
         drop(state);
         callback().map(Some)
@@ -254,15 +388,16 @@ impl NativeExclusion {
         grant.retain_live()?;
         state.active = active;
         Ok(NativeMutationGuard {
-            native: self.clone(),
+            native: GuardNative::Shared(self.clone()),
             _owner: requested_owner.clone(),
             preparation: Some(grant.clone()),
+            fast_stripe: None,
         })
     }
     pub(in super::super) fn begin_owner_claim(&self) -> Result<NativeOwnershipClaimGuard<'_>> {
-        let state = self.check_unclaimed()?;
+        let state = self.check_unclaimed_exclusive()?;
         ensure!(
-            state.active == 0 && state.append_leases == 0,
+            state.active_total() == 0 && state.append_leases == 0,
             "native mutation or append lease is in flight during owner claim"
         );
         Ok(NativeOwnershipClaimGuard { _state: state })
@@ -286,20 +421,92 @@ impl NativeExclusion {
 }
 
 pub(in super::super) struct NativeOwnershipClaimGuard<'a> {
-    _state: std::sync::MutexGuard<'a, NativeState>,
+    _state: NativeStateGuard<'a>,
+}
+
+/// The state mutex held, with fast admission closed (see `NativeExclusion::lock`).
+pub(in super::super) struct NativeStateGuard<'a> {
+    native: &'a NativeExclusion,
+    state: Option<std::sync::MutexGuard<'a, NativeState>>,
+    exclusive: bool,
+}
+impl NativeStateGuard<'_> {
+    /// Every admitted mutation: mutex-path ones plus fast ones.
+    pub(in super::super) fn active_total(&self) -> u64 {
+        debug_assert!(self.exclusive, "active count read without closing fast admission");
+        self.active + self.native.fast_active.sum()
+    }
+}
+impl core::ops::Deref for NativeStateGuard<'_> {
+    type Target = NativeState;
+    fn deref(&self) -> &NativeState {
+        self.state.as_ref().unwrap()
+    }
+}
+impl core::ops::DerefMut for NativeStateGuard<'_> {
+    fn deref_mut(&mut self) -> &mut NativeState {
+        self.state.as_mut().unwrap()
+    }
+}
+impl Drop for NativeStateGuard<'_> {
+    fn drop(&mut self) {
+        if let Some(state) = self.state.take() {
+            if self.exclusive {
+                // Publish capture before reopening fast admission.
+                self.native
+                    .capture_installed
+                    .store(state.capture.is_some(), Ordering::SeqCst);
+            }
+            drop(state);
+        }
+        if self.exclusive {
+            self.native.exclusive.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
 }
 
 /// Private construction; a whole native operation retains its count through
 /// nested writes, flushes and fences. Drop performs no I/O or allocation.
 #[derive(Debug)]
 pub(crate) struct NativeMutationGuard {
-    native: Arc<NativeExclusion>,
+    native: GuardNative,
     _owner: Option<Arc<StorageExecutionOwner>>,
     preparation: Option<Arc<CaptureIdentity>>,
+    /// Admitted on this stripe without the mutex.
+    fast_stripe: Option<usize>,
 }
+/// A handle's own strong reference to its backing's exclusion. Fast mutation
+/// guards clone this per-handle Arc, whose count stays in that worker's
+/// cache, instead of the backing's Arc shared by every worker.
+#[derive(Debug)]
+pub(crate) struct NativeHandleRef(Arc<NativeExclusion>);
+impl NativeHandleRef {
+    pub(crate) fn new(native: &Arc<NativeExclusion>) -> Self {
+        Self(native.clone())
+    }
+}
+
+#[derive(Debug)]
+enum GuardNative {
+    Shared(Arc<NativeExclusion>),
+    Handle(Arc<NativeHandleRef>),
+}
+impl GuardNative {
+    fn get(&self) -> &Arc<NativeExclusion> {
+        match self {
+            Self::Shared(native) => native,
+            Self::Handle(handle) => &handle.0,
+        }
+    }
+}
+
 impl Drop for NativeMutationGuard {
     fn drop(&mut self) {
-        let mut state = self.native.state.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(stripe) = self.fast_stripe {
+            self.native.get().fast_active.decrement(stripe);
+            return;
+        }
+        let mut state = self.native.get().state.lock().unwrap_or_else(|e| e.into_inner());
         state.active = state
             .active
             .checked_sub(1)
@@ -352,7 +559,7 @@ mod forward_cell_admission_tests {
             None
         );
         assert_eq!(mapping.read(CELL, 8)?, 1u64.to_le_bytes());
-        assert_eq!(native.lock()?.active, 0);
+        assert_eq!(native.lock()?.active_total(), 0);
         native.lock()?.capture = None;
         assert!(mapping.try_replace_rebuildable_forward_cell_with_owner(CELL, 1, 2, &owner)?);
         Ok(())
@@ -365,14 +572,14 @@ mod forward_cell_admission_tests {
         owner.claim(vec![mapping.backing_lifetime_pin()?])?;
         let native = &mapping.inner.native_exclusion;
         let result = native.try_with_mutation(&Some(owner.clone()), || -> Result<()> {
-            assert_eq!(native.lock()?.active, 1);
+            assert_eq!(native.lock()?.active_total(), 1);
             assert!(native.begin_owner_claim().is_err());
             bail!("callback failure")
         });
         assert!(result.unwrap_err().to_string().contains("callback failure"));
-        assert_eq!(native.lock()?.active, 0);
+        assert_eq!(native.lock()?.active_total(), 0);
         assert_eq!(native.try_with_mutation(&Some(owner), || Ok(7))?, Some(7));
-        assert_eq!(native.lock()?.active, 0);
+        assert_eq!(native.lock()?.active_total(), 0);
         Ok(())
     }
 
@@ -589,7 +796,7 @@ impl<'gc> CaptureBarrier<'gc> {
             }
             check_storage_execution_owner(&p.slot.backing, Some(&requested_owner))?;
             ensure!(
-                natives[i].active == 0
+                natives[i].active_total() == 0
                     && natives[i].append_leases == 0
                     && natives[i].capture.is_none(),
                 "native operation or existing preparation prevents capture"
@@ -709,7 +916,7 @@ impl<'gc> CaptureBarrier<'gc> {
             let owner = self.runtime.storage_execution_owner()?;
             check_storage_execution_owner(&p.slot.backing, Some(&owner))?;
             ensure!(
-                native.active == 0
+                native.active_total() == 0
                     && native
                         .capture
                         .as_ref()
@@ -837,6 +1044,7 @@ impl Drop for CaptureBarrier<'_> {
                 .is_some_and(|id| Arc::ptr_eq(id, &self.identity))
             {
                 native.capture = None;
+                p.slot.native.capture_installed.store(false, Ordering::SeqCst);
             }
         }
     }
@@ -968,6 +1176,7 @@ impl CaptureIdentity {
                     .is_some_and(|id| std::ptr::eq(id.as_ref(), self))
                 {
                     state.capture = None;
+                    native.capture_installed.store(false, Ordering::SeqCst);
                 }
             }
         }
@@ -1057,7 +1266,7 @@ impl PreparationExclusion {
                 && barrier
                     .participants
                     .iter()
-                    .any(|p| Arc::ptr_eq(&p.slot.native, &guard.native)),
+                    .any(|p| Arc::ptr_eq(&p.slot.native, guard.native.get())),
             "direct batch belongs to another preparation"
         );
         grant
@@ -1066,9 +1275,9 @@ impl PreparationExclusion {
             .context("preparation lacks runtime session")?
             .validate()?;
         {
-            let native = guard.native.lock()?;
+            let native = guard.native.get().lock()?;
             ensure!(
-                native.active == 1
+                native.active_total() == 1
                     && native
                         .capture
                         .as_ref()
@@ -1148,7 +1357,7 @@ impl PreparationExclusion {
                 slot.revision == p.revision
                     && slot.active_writers == 0
                     && !slot.recovery_required
-                    && native.active == 0
+                    && native.active_total() == 0
                     && native
                         .capture
                         .as_ref()

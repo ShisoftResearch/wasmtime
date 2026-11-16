@@ -85,12 +85,162 @@ impl DirtyLines {
         taken
     }
 
+    /// Remove and return every dirty range.
+    pub(crate) fn drain(&mut self) -> Vec<Range<usize>> {
+        core::mem::take(&mut self.ranges)
+            .into_iter()
+            .map(|(start, end)| start..end)
+            .collect()
+    }
+
     #[cfg(test)]
     pub(crate) fn ranges(&self) -> Vec<Range<usize>> {
         self.ranges
             .iter()
             .map(|(&start, &end)| start..end)
             .collect()
+    }
+}
+
+/// `DirtyLines` split by address into independently locked shards, so
+/// handles storing into different arenas never share a lock or cache line.
+/// The block-table area at the start of a file (below `fine_limit`, set by
+/// the region) is cut into `FINE_SPAN` pieces, one arena's block-table
+/// entries each; the rest into one piece per block. A piece's span index
+/// modulo `SHARDS` picks its shard; ranges are split at piece boundaries.
+#[derive(Debug)]
+pub(crate) struct ShardedDirtyLines {
+    shards: Box<[Shard]>,
+    fine_limit: core::sync::atomic::AtomicUsize,
+}
+
+#[derive(Debug, Default)]
+#[repr(align(128))]
+struct Shard(std::sync::Mutex<DirtyLines>);
+
+impl Default for ShardedDirtyLines {
+    fn default() -> Self {
+        Self {
+            shards: (0..Self::SHARDS).map(|_| Shard::default()).collect(),
+            fine_limit: core::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+}
+
+impl ShardedDirtyLines {
+    const SHARDS: usize = 64;
+    /// 64 block-table entries of 32 bytes: one default arena.
+    const FINE_SPAN: usize = 2 * 1024;
+    const SPAN: usize = super::BLOCK_SIZE;
+
+    /// The piece of `at..end` starting at `at`: (shard, piece end).
+    fn piece(at: usize, end: usize, fine_limit: usize) -> (usize, usize) {
+        let (shard, piece_end) = if at < fine_limit {
+            let span = at / Self::FINE_SPAN;
+            (span % Self::SHARDS, ((span + 1) * Self::FINE_SPAN).min(fine_limit))
+        } else {
+            let span = at / Self::SPAN;
+            // Offset so coarse spans do not all start at shard 0.
+            ((span + Self::SHARDS / 2) % Self::SHARDS, (span + 1) * Self::SPAN)
+        };
+        (shard, piece_end.min(end))
+    }
+
+    fn shard(&self, index: usize) -> Result<std::sync::MutexGuard<'_, DirtyLines>> {
+        self.shards[index]
+            .0
+            .lock()
+            .map_err(|_| crate::format_err!("dirty line set poisoned"))
+    }
+
+    /// Run `f` on each piece of `offset..offset + len` with its shard locked.
+    /// A piece is cut by the limit read before locking and rechecked after,
+    /// so a concurrent `set_fine_limit` (which holds every shard) is seen.
+    fn for_each_piece(
+        &self,
+        offset: usize,
+        len: usize,
+        mut f: impl FnMut(&mut DirtyLines, usize, usize),
+    ) -> Result<()> {
+        use core::sync::atomic::Ordering;
+        let end = offset.saturating_add(len);
+        let mut at = offset;
+        while at < end {
+            let limit = self.fine_limit.load(Ordering::Acquire);
+            let (shard, piece_end) = Self::piece(at, end, limit);
+            let mut lines = self.shard(shard)?;
+            if self.fine_limit.load(Ordering::Acquire) != limit {
+                continue;
+            }
+            f(&mut lines, at, piece_end - at);
+            at = piece_end;
+        }
+        Ok(())
+    }
+
+    /// Set the end of the block-table area. Re-files every dirty range under
+    /// the new cut, holding every shard, so none is looked for in a shard it
+    /// is not in.
+    pub(crate) fn set_fine_limit(&self, limit: usize) -> Result<()> {
+        use core::sync::atomic::Ordering;
+        if self.fine_limit.load(Ordering::Acquire) == limit {
+            return Ok(());
+        }
+        let mut shards = (0..Self::SHARDS)
+            .map(|index| self.shard(index))
+            .collect::<Result<Vec<_>>>()?;
+        if self.fine_limit.load(Ordering::Acquire) == limit {
+            return Ok(());
+        }
+        let mut all = Vec::new();
+        for lines in &mut shards {
+            all.extend(lines.drain());
+        }
+        self.fine_limit.store(limit, Ordering::Release);
+        for range in all {
+            let mut at = range.start;
+            while at < range.end {
+                let (shard, piece_end) = Self::piece(at, range.end, limit);
+                shards[shard].mark(at, piece_end - at);
+                at = piece_end;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn mark(&self, offset: usize, len: usize) -> Result<()> {
+        self.for_each_piece(offset, len, |lines, offset, len| lines.mark(offset, len))
+    }
+
+    /// `DirtyLines::take`, with pieces that meet at a piece boundary rejoined.
+    pub(crate) fn take(&self, offset: usize, len: usize) -> Result<Vec<Range<usize>>> {
+        let mut taken: Vec<Range<usize>> = Vec::new();
+        self.for_each_piece(offset, len, |lines, offset, len| {
+            for range in lines.take(offset, len) {
+                match taken.last_mut() {
+                    Some(last) if last.end == range.start => last.end = range.end,
+                    _ => taken.push(range),
+                }
+            }
+        })?;
+        Ok(taken)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn ranges(&self) -> Result<Vec<Range<usize>>> {
+        let mut all = Vec::new();
+        for shard in 0..Self::SHARDS {
+            all.extend(self.shard(shard)?.ranges());
+        }
+        all.sort_by_key(|range| range.start);
+        let mut merged: Vec<Range<usize>> = Vec::new();
+        for range in all {
+            match merged.last_mut() {
+                Some(last) if last.end == range.start => last.end = range.end,
+                _ => merged.push(range),
+            }
+        }
+        Ok(merged)
     }
 }
 
@@ -131,6 +281,31 @@ mod tests {
         dirty.mark(0, 1024);
         assert_eq!(dirty.take(128, 64), vec![128..192]);
         assert_eq!(dirty.ranges(), vec![0..128, 192..1024]);
+    }
+
+    #[test]
+    fn sharded_take_rejoins_pieces_across_spans() -> Result<()> {
+        let dirty = ShardedDirtyLines::default();
+        let limit = 64 * ShardedDirtyLines::FINE_SPAN;
+        dirty.mark(limit - 64, 128)?;
+        // Re-cutting keeps every dirty line findable.
+        dirty.set_fine_limit(limit)?;
+        assert_eq!(dirty.take(limit - 128, 256)?, vec![limit - 64..limit + 64]);
+        for (span, base) in [
+            (ShardedDirtyLines::FINE_SPAN, 0),
+            (ShardedDirtyLines::SPAN, 8 * ShardedDirtyLines::SPAN),
+        ] {
+            dirty.mark(base + span - 64, 128)?;
+            dirty.mark(base + 5 * span + 64, 64)?;
+            assert_eq!(dirty.ranges()?.len(), 2);
+            assert_eq!(dirty.take(base, 2 * span)?, vec![base + span - 64..base + span + 64]);
+            assert_eq!(dirty.ranges()?.len(), 1);
+            assert_eq!(dirty.take(base, 6 * span)?.len(), 1);
+        }
+        dirty.mark(10, 4000)?;
+        dirty.set_fine_limit(0)?;
+        assert_eq!(dirty.take(0, 8192)?, vec![0..4032]);
+        Ok(())
     }
 
     #[test]

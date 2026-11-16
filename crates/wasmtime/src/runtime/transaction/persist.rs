@@ -2602,6 +2602,9 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
         // arena keeps GC readers of that chunk out while it is rewritten.
         let block = usize::try_from(write.data_record_offset)?
             / crate::runtime::vm::block_region::BLOCK_SIZE;
+        // Verify the append policy first: an unverified slot takes every
+        // arena, which must never happen while holding one (lock order).
+        self.append_policy_slot()?;
         let _arena = self.lock_blocks(block, 1)?;
         self.trusted_image_op(&[], |r| overwrite_object_home_in_region(r, write))
     }
@@ -2776,6 +2779,10 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
         marker: PendingCommitLogEntry,
     ) -> Result<u32> {
         let receipt = marker.receipt.native_receipt()?;
+        // Refresh the stream and verify the append policy first: both may
+        // take every arena, which must never happen while holding one.
+        self.refresh_stream_before_use(stream.stream_id())?;
+        self.append_policy_slot()?;
         let _arena = self.lock_blocks(receipt.block() as usize, 1)?;
         self.trusted_image_op(&[stream.stream_id()], |r| {
             FileBackedMemoryBlockRegion::mark_last_log_entry_committed(r, stream, receipt)
@@ -2886,6 +2893,9 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         // arena keeps GC readers of that chunk out while it is rewritten.
         let block = usize::try_from(write.data_record_offset)?
             / crate::runtime::vm::block_region::BLOCK_SIZE;
+        // Verify the append policy first: an unverified slot takes every
+        // arena, which must never happen while holding one (lock order).
+        self.append_policy_slot()?;
         let _arena = self.lock_blocks(block, 1)?;
         self.trusted_image_op(&[], |r| overwrite_object_home_in_region(r, write))
     }
@@ -3057,6 +3067,10 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         marker: PendingCommitLogEntry,
     ) -> Result<u32> {
         let receipt = marker.receipt.native_receipt()?;
+        // Refresh the stream and verify the append policy first: both may
+        // take every arena, which must never happen while holding one.
+        self.refresh_stream_before_use(stream.stream_id())?;
+        self.append_policy_slot()?;
         let _arena = self.lock_blocks(receipt.block() as usize, 1)?;
         self.trusted_image_op(&[stream.stream_id()], |r| {
             DaxPmemBlockRegion::mark_last_log_entry_committed(r, stream, receipt)

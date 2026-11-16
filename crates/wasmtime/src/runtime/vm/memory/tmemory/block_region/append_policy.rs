@@ -18,7 +18,7 @@ pub(crate) use recovery_admission::restore_control_cohort;
 
 pub(super) mod capture;
 pub(super) use capture::NativeExclusion;
-pub(crate) use capture::NativeMutationGuard;
+pub(crate) use capture::{NativeHandleRef, NativeMutationGuard};
 pub(crate) use capture::{
     CaptureAccess, CaptureBarrier, CaptureReadObservation, ControlInitializationExclusion,
     InitializationReadObservation, PendingControlRecovery, PendingRecoveryAdoption,
@@ -353,6 +353,44 @@ pub(crate) struct AppendPolicySlot {
     incarnation: StorageIncarnation,
     state: Mutex<SharedState>,
     native: Arc<NativeExclusion>,
+    /// Lock-free snapshot of the common state, for the per-operation checks:
+    /// `revision + 1` while no policy or control batch is installed, the
+    /// unsealed scan is verified and nothing requires recovery or authority;
+    /// 0 otherwise (readers then take the mutex). Republished as every state
+    /// guard drops.
+    plain: core::sync::atomic::AtomicU64,
+}
+
+/// The slot's state mutex; republishes `AppendPolicySlot::plain` on drop.
+struct SlotStateGuard<'a> {
+    slot: &'a AppendPolicySlot,
+    state: Option<std::sync::MutexGuard<'a, SharedState>>,
+}
+impl core::ops::Deref for SlotStateGuard<'_> {
+    type Target = SharedState;
+    fn deref(&self) -> &SharedState {
+        self.state.as_ref().unwrap()
+    }
+}
+impl core::ops::DerefMut for SlotStateGuard<'_> {
+    fn deref_mut(&mut self) -> &mut SharedState {
+        self.state.as_mut().unwrap()
+    }
+}
+impl Drop for SlotStateGuard<'_> {
+    fn drop(&mut self) {
+        if let Some(state) = self.state.take() {
+            let plain = state.policy.is_none()
+                && state.revision.batch.is_none()
+                && state.unsealed_verified
+                && !state.recovery_required
+                && !state.authority_required;
+            self.slot.plain.store(
+                if plain { state.revision.revision.saturating_add(1) } else { 0 },
+                core::sync::atomic::Ordering::SeqCst,
+            );
+        }
+    }
 }
 
 type Registry = BTreeMap<(StorageCoordinationKey, StorageIncarnation), Weak<AppendPolicySlot>>;
@@ -394,7 +432,13 @@ impl AppendPolicySlot {
         // holds: wait for in-flight ones and hold new ones off instead.
         let _drains: Vec<_> = order
             .iter()
-            .map(|i| participants[*i].0.native.commit_gate().drain())
+            .map(|i| {
+                crate::runtime::vm::block_region::arenas::CommitGate::drain(
+                    &crate::runtime::vm::block_region::arenas::HandleRef::new(
+                        participants[*i].0.native.commit_gate().clone(),
+                    ),
+                )
+            })
             .collect();
         let mut states = Vec::with_capacity(order.len());
         for i in &order {
@@ -402,13 +446,13 @@ impl AppendPolicySlot {
         }
         let mut natives = Vec::with_capacity(order.len());
         for i in &order {
-            natives.push(participants[*i].0.native.check_unclaimed()?);
+            natives.push(participants[*i].0.native.check_unclaimed_exclusive()?);
         }
         let selected = states[0].policy.as_ref().map(|p| p.selected.id());
         let existing = states.iter().find_map(|s| s.issuer.clone());
         for ((i, state), native) in order.iter().zip(&states).zip(&natives) {
             ensure!(
-                !state.recovery_required && native.active == 0,
+                !state.recovery_required && native.active_total() == 0,
                 "shared issuer requires quiescent backing coordination"
             );
             ensure!(
@@ -482,16 +526,36 @@ impl AppendPolicySlot {
             backing,
             incarnation,
             state: Mutex::new(SharedState::default()),
+            plain: core::sync::atomic::AtomicU64::new(0),
         });
         registry.insert(key, Arc::downgrade(&slot));
         Ok(slot)
     }
-    fn lock(&self) -> Result<std::sync::MutexGuard<'_, SharedState>> {
-        self.state
+    fn lock(&self) -> Result<SlotStateGuard<'_>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_policy_slot");
+        let state = self
+            .state
             .lock()
-            .map_err(|_| crate::format_err!("append policy coordinator poisoned"))
+            .map_err(|_| crate::format_err!("append policy coordinator poisoned"))?;
+        Ok(SlotStateGuard {
+            slot: self,
+            state: Some(state),
+        })
+    }
+    /// The plain revision (see `plain`), if the state is plain.
+    fn plain_revision(&self) -> Option<AppendPolicyRevision> {
+        match self.plain.load(core::sync::atomic::Ordering::SeqCst) {
+            0 => None,
+            plus_one => Some(AppendPolicyRevision {
+                revision: plus_one - 1,
+                batch: None,
+            }),
+        }
     }
     pub(crate) fn revision(&self) -> Result<AppendPolicyRevision> {
+        if let Some(revision) = self.plain_revision() {
+            return Ok(revision);
+        }
         Ok(self.lock()?.revision)
     }
     /// The shared stream issuer's next stream, if one is attached.
@@ -508,6 +572,9 @@ impl AppendPolicySlot {
         Ok(self.lock()?.active_writers)
     }
     pub(crate) fn policy(&self) -> Result<Option<Arc<RegionAppendPolicy>>> {
+        if self.plain_revision().is_some() {
+            return Ok(None);
+        }
         Ok(self.lock()?.policy.clone())
     }
     pub(crate) fn acquire_writer(
@@ -599,10 +666,16 @@ impl AppendPolicySlot {
     }
     /// Whether `verify_unsealed` can answer without scanning.
     fn unsealed_verified(&self) -> Result<bool> {
+        if self.plain_revision().is_some() {
+            return Ok(true);
+        }
         let state = self.lock()?;
         Ok(state.policy.is_some() || state.unsealed_verified)
     }
     fn verify_unsealed(&self, view: &BlockRegionBackendView<'_>) -> Result<()> {
+        if self.plain_revision().is_some() {
+            return Ok(());
+        }
         {
             let state = self.lock()?;
             if state.policy.is_some() || state.unsealed_verified {
@@ -660,6 +733,9 @@ impl AppendPolicySlot {
     pub(super) fn writer_state(
         &self,
     ) -> Result<(AppendPolicyRevision, Option<Arc<RegionAppendPolicy>>)> {
+        if let Some(revision) = self.plain_revision() {
+            return Ok((revision, None));
+        }
         let state = self.lock()?;
         ensure!(
             !state.recovery_required,
@@ -750,14 +826,23 @@ macro_rules! native_policy_accessors {
                 );
                 Ok(slot.clone())
             }
+            /// Arenas to hold while scanning the block table for control
+            /// blocks: all of them, unless this handle already holds one (an
+            /// exclusive lock then could deadlock against another handle).
+            /// The scan looks only for GC control blocks, which only drained
+            /// maintenance creates, so reading alongside commits cannot miss one.
+            fn unsealed_scan_arenas(&self) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
+                if self.holds_any_arena()? {
+                    return Ok(None);
+                }
+                Ok(Some(self.exclusive_arenas_ref()?))
+            }
             pub(crate) fn append_policy_slot(&self) -> Result<Arc<AppendPolicySlot>> {
                 let slot = self.raw_append_policy_slot()?;
-                // An unverified slot scans every block-table entry: hold all
-                // arenas so no concurrent metadata write is half-read.
                 let _arenas = if slot.unsealed_verified()? {
                     None
                 } else {
-                    Some(self.exclusive_arenas_ref()?)
+                    self.unsealed_scan_arenas()?
                 };
                 slot.verify_unsealed(&self.view())?;
                 Ok(slot)
@@ -821,7 +906,7 @@ macro_rules! native_policy_accessors {
                     let _arenas = if slot.unsealed_verified()? {
                         None
                     } else {
-                        Some(self.exclusive_arenas_ref()?)
+                        self.unsealed_scan_arenas()?
                     };
                     slot.verify_unsealed(&self.view())?;
                 }

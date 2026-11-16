@@ -31,7 +31,10 @@ const MAX_ARENA_BLOCKS: usize = 4096;
 const SEGMENT_ARENAS: usize = 1024;
 const SEGMENTS: usize = 4096;
 
+/// One cache-line pair per arena, so handles working in neighbouring arenas
+/// never bounce a line between them.
 #[derive(Debug, Default)]
+#[repr(align(128))]
 struct ArenaSlot {
     lock: AtomicU64,
     depth: AtomicU64,
@@ -104,22 +107,42 @@ impl ArenaTable {
 
     /// Acquire `arena` for `holder` (nonzero), waiting while another holds it.
     pub(crate) fn lock(&self, arena: usize, holder: u64) -> Result<()> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_arena");
+        #[cfg(test)]
+        let _long = contention::LongWait::new();
         let slot = self.slot(arena)?;
         if slot.lock.load(Ordering::Acquire) == holder {
             slot.depth.fetch_add(1, Ordering::Relaxed);
             return Ok(());
         }
         let mut spins = 0u32;
+        let mut stall = None;
+        #[cfg(test)]
+        let mut noted = false;
         while slot
             .lock
             .compare_exchange_weak(0, holder, Ordering::Acquire, Ordering::Relaxed)
             .is_err()
         {
             spins += 1;
+            #[cfg(test)]
+            if !noted {
+                noted = true;
+                contention::note(arena);
+            }
             if spins < 64 {
                 core::hint::spin_loop();
             } else {
                 std::thread::yield_now();
+                if spins % 4096 == 0 {
+                    report_stall(&mut stall, || {
+                        format!(
+                            "arena {arena} wanted by {holder}, held by {} depth {}",
+                            slot.lock.load(Ordering::Relaxed),
+                            slot.depth.load(Ordering::Relaxed)
+                        )
+                    });
+                }
             }
         }
         slot.depth.store(1, Ordering::Relaxed);
@@ -229,7 +252,10 @@ impl SharedCounters {
 /// A handle bumps a stream's slot whenever it changes that stream's durable
 /// metadata or chunk headers; a handle that finds a slot moved by someone
 /// else refreshes before it touches the stream. Streams hash into a fixed
-/// table, so a collision only costs a spurious refresh. Lock-free.
+/// table; each slot holds the last stream to bump it (high 32 bits) and a
+/// counter (low 32 bits) that only grows, so a handle can tell its own stream's
+/// changes from another stream's collision (see
+/// `refresh_if_stream_changed`). Lock-free.
 #[derive(Debug)]
 pub(crate) struct StreamVersions {
     slots: Box<[AtomicU64]>,
@@ -244,19 +270,32 @@ impl Default for StreamVersions {
 }
 
 impl StreamVersions {
-    pub(crate) const SLOTS: usize = 1 << 12;
+    pub(crate) const SLOTS: usize = 1 << 14;
 
     pub(crate) fn slot(stream: u32) -> usize {
-        (u64::from(stream).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 52) as usize
+        (u64::from(stream).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 50) as usize
+    }
+
+    /// The stream that last bumped a slot value.
+    pub(crate) fn tag(value: u64) -> u32 {
+        (value >> 32) as u32
     }
 
     pub(crate) fn load(&self, slot: usize) -> u64 {
         self.slots[slot].load(Ordering::Acquire)
     }
 
-    /// Bump `slot` and return its value before the bump.
-    pub(crate) fn bump(&self, slot: usize) -> u64 {
-        self.slots[slot].fetch_add(1, Ordering::AcqRel)
+    /// Bump `stream`'s slot; return its values before and after.
+    pub(crate) fn bump(&self, stream: u32) -> (u64, u64) {
+        let counter = &self.slots[Self::slot(stream)];
+        let mut current = counter.load(Ordering::Acquire);
+        loop {
+            let next = (u64::from(stream) << 32) | u64::from((current as u32).wrapping_add(1));
+            match counter.compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => return (current, next),
+                Err(actual) => current = actual,
+            }
+        }
     }
 }
 
@@ -295,6 +334,73 @@ fn thread_token() -> u64 {
     THREAD_TOKEN.with(|token| token as *const u8 as u64)
 }
 
+/// Test-build diagnostics: how often each arena's lock was found held.
+#[cfg(test)]
+pub(crate) mod contention {
+    use crate::prelude::*;
+    use core::sync::atomic::{AtomicU64, Ordering};
+    const SLOTS: usize = 4096;
+    static COUNTS: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
+    pub(super) fn note(arena: usize) {
+        COUNTS[arena % SLOTS].fetch_add(1, Ordering::Relaxed);
+    }
+    static LONG: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+    /// Times an acquisition; buckets: >1 µs, >10 µs, >100 µs, >1 ms.
+    pub(super) struct LongWait(std::time::Instant);
+    impl LongWait {
+        pub(super) fn new() -> Self {
+            Self(std::time::Instant::now())
+        }
+    }
+    impl Drop for LongWait {
+        fn drop(&mut self) {
+            let nanos = self.0.elapsed().as_nanos();
+            for (bucket, limit) in [1_000u128, 10_000, 100_000, 1_000_000].iter().enumerate() {
+                if nanos > *limit {
+                    LONG[bucket].fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
+    }
+    pub(crate) fn take_long() -> [u64; 4] {
+        core::array::from_fn(|i| LONG[i].swap(0, Ordering::Relaxed))
+    }
+    /// The most contended arenas (arena, count), then reset.
+    pub(crate) fn take_top(n: usize) -> Vec<(usize, u64)> {
+        let mut all: Vec<_> = COUNTS
+            .iter()
+            .enumerate()
+            .map(|(arena, count)| (arena, count.swap(0, Ordering::Relaxed)))
+            .filter(|(_, count)| *count > 0)
+            .collect();
+        all.sort_by(|a, b| b.1.cmp(&a.1));
+        all.truncate(n);
+        all
+    }
+}
+
+/// Diagnostics: a wait that lasts over ten seconds prints where it is
+/// (once per wait), so a livelock shows itself instead of spinning silently.
+fn report_stall(started: &mut Option<std::time::Instant>, what: impl FnOnce() -> String) {
+    if !cfg!(test) {
+        return;
+    }
+    let now = std::time::Instant::now();
+    match started {
+        None => *started = Some(now),
+        Some(at) if now.duration_since(*at) > std::time::Duration::from_secs(10) => {
+            eprintln!(
+                "STALL {:?}: {}\n{}",
+                std::thread::current().name(),
+                what(),
+                std::backtrace::Backtrace::force_capture()
+            );
+            *started = Some(now + std::time::Duration::from_secs(3600));
+        }
+        Some(_) => {}
+    }
+}
+
 /// How long maintenance waits for admitted commits before proceeding anyway
 /// (and letting its own quiescence checks report the conflict).
 const DRAIN_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -309,18 +415,26 @@ impl CommitGate {
 
     /// Admit one commit operation; waits while maintenance runs on another
     /// thread. Nested admissions and the draining thread pass straight in.
-    pub(crate) fn admit(self: &std::sync::Arc<Self>) -> CommitAdmission {
+    pub(crate) fn admit(handle: &std::sync::Arc<HandleRef<Self>>) -> CommitAdmission {
+        let this: &Self = handle;
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_gate");
         let me = thread_token();
         loop {
-            self.stripe().fetch_add(1, Ordering::SeqCst);
-            let draining = self.draining.load(Ordering::SeqCst);
+            this.stripe().fetch_add(1, Ordering::SeqCst);
+            let draining = this.draining.load(Ordering::SeqCst);
             if draining == 0 || draining == me || ADMITTED.with(|a| a.get()) > 0 {
                 ADMITTED.with(|a| a.set(a.get() + 1));
-                return CommitAdmission { gate: self.clone() };
+                return CommitAdmission {
+                    gate: handle.clone(),
+                };
             }
-            self.stripe().fetch_sub(1, Ordering::SeqCst);
-            while self.draining.load(Ordering::SeqCst) != 0 {
+            this.stripe().fetch_sub(1, Ordering::SeqCst);
+            let mut stall = None;
+            while this.draining.load(Ordering::SeqCst) != 0 {
                 std::thread::yield_now();
+                report_stall(&mut stall, || {
+                    format!("commit admission waits on drainer {}", this.draining.load(Ordering::Relaxed))
+                });
             }
         }
     }
@@ -331,13 +445,14 @@ impl CommitGate {
 
     /// Exclusive maintenance: stop new commit operations and wait for the
     /// admitted ones (other than this thread's own) to finish.
-    pub(crate) fn drain(self: &std::sync::Arc<Self>) -> CommitDrain {
+    pub(crate) fn drain(handle: &std::sync::Arc<HandleRef<Self>>) -> CommitDrain {
+        let this: &Self = handle;
         let me = thread_token();
-        if self.draining.load(Ordering::SeqCst) == me {
+        if this.draining.load(Ordering::SeqCst) == me {
             return CommitDrain { gate: None };
         }
         let deadline = std::time::Instant::now() + DRAIN_WAIT;
-        while self
+        while this
             .draining
             .compare_exchange(0, me, Ordering::SeqCst, Ordering::SeqCst)
             .is_err()
@@ -349,18 +464,22 @@ impl CommitGate {
             std::thread::yield_now();
         }
         let own = ADMITTED.with(|a| a.get());
-        while self.admitted() > own && std::time::Instant::now() < deadline {
+        let mut stall = None;
+        while this.admitted() > own && std::time::Instant::now() < deadline {
             std::thread::yield_now();
+            report_stall(&mut stall, || {
+                format!("drain waits: {} admitted, {own} own", this.admitted())
+            });
         }
         CommitDrain {
-            gate: Some(self.clone()),
+            gate: Some(handle.clone()),
         }
     }
 }
 
 /// One admitted commit operation; leaves on drop.
 pub(crate) struct CommitAdmission {
-    gate: std::sync::Arc<CommitGate>,
+    gate: std::sync::Arc<HandleRef<CommitGate>>,
 }
 
 impl Drop for CommitAdmission {
@@ -372,7 +491,7 @@ impl Drop for CommitAdmission {
 
 /// Maintenance holding commits off; reopens the gate on drop.
 pub(crate) struct CommitDrain {
-    gate: Option<std::sync::Arc<CommitGate>>,
+    gate: Option<std::sync::Arc<HandleRef<CommitGate>>>,
 }
 
 impl Drop for CommitDrain {
@@ -383,9 +502,60 @@ impl Drop for CommitDrain {
     }
 }
 
+/// A counter split over padded per-thread stripes, so threads counting on
+/// one backing never share a cache line. Readers sum the stripes.
+#[derive(Debug)]
+pub(crate) struct StripedCounter {
+    stripes: Box<[PaddedCounter]>,
+}
+
+impl Default for StripedCounter {
+    fn default() -> Self {
+        Self {
+            stripes: (0..CommitGate::STRIPES).map(|_| PaddedCounter::default()).collect(),
+        }
+    }
+}
+
+impl StripedCounter {
+    /// This thread's stripe.
+    pub(crate) fn stripe() -> usize {
+        (thread_token().wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 58) as usize % CommitGate::STRIPES
+    }
+    pub(crate) fn increment(&self, stripe: usize) {
+        self.stripes[stripe].0.fetch_add(1, Ordering::SeqCst);
+    }
+    pub(crate) fn decrement(&self, stripe: usize) {
+        self.stripes[stripe].0.fetch_sub(1, Ordering::SeqCst);
+    }
+    pub(crate) fn sum(&self) -> u64 {
+        self.stripes.iter().map(|s| s.0.load(Ordering::SeqCst)).sum()
+    }
+}
+
+/// A handle's own reference to per-backing shared state. Guards clone this
+/// per-handle Arc, whose count stays in that worker's cache, instead of the
+/// backing's Arc that every worker shares (its count would bounce between
+/// cores on every lock and admission).
+#[derive(Debug)]
+pub(crate) struct HandleRef<T>(std::sync::Arc<T>);
+
+impl<T> HandleRef<T> {
+    pub(crate) fn new(shared: std::sync::Arc<T>) -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self(shared))
+    }
+}
+
+impl<T> core::ops::Deref for HandleRef<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
 /// Holds a contiguous run of arenas locked; unlocks on drop.
 pub(crate) struct ArenaGuard {
-    table: std::sync::Arc<ArenaTable>,
+    table: std::sync::Arc<HandleRef<ArenaTable>>,
     holder: u64,
     arenas: core::ops::Range<usize>,
 }
@@ -393,7 +563,7 @@ pub(crate) struct ArenaGuard {
 impl ArenaGuard {
     /// Lock `arenas` in increasing order (the order every holder uses).
     pub(crate) fn lock(
-        table: &std::sync::Arc<ArenaTable>,
+        table: &std::sync::Arc<HandleRef<ArenaTable>>,
         holder: u64,
         arenas: core::ops::Range<usize>,
     ) -> Result<Self> {
@@ -432,7 +602,7 @@ mod tests {
 
     #[test]
     fn arena_lock_is_exclusive_and_reentrant() -> Result<()> {
-        let table = Arc::new(ArenaTable::default());
+        let table = HandleRef::new(Arc::new(ArenaTable::default()));
         table.lock(3, 7)?;
         table.lock(3, 7)?;
         assert!(table.holds(3, 7)?);

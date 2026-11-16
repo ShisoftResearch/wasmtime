@@ -672,7 +672,16 @@ mod tests {
             .ok()
             .and_then(|value| value.parse::<u64>().ok())
             .unwrap_or(500);
-        let storage = BenchmarkStorage::new(BackendKind::OptanePmem).unwrap();
+        if std::env::var_os("WASMTIME_TX_PROFILE_WAITS").is_some() {
+            crate::runtime::vm::block_region::wait_timer::enable();
+        }
+        // `WASMTIME_TX_PROFILE_BACKEND=file` profiles the file-backed backend
+        // (page cache, msync) to separate Optane effects from software ones.
+        let backend = match std::env::var("WASMTIME_TX_PROFILE_BACKEND").as_deref() {
+            Ok("file") => BackendKind::FileBacked,
+            _ => BackendKind::OptanePmem,
+        };
+        let storage = BenchmarkStorage::new(backend).unwrap();
         // Every worker opens its durable log handle before any commits:
         // restoring control-writer authority requires an idle cohort.
         let opened = Arc::new(Barrier::new(usize::try_from(workers).unwrap()));
@@ -686,6 +695,7 @@ mod tests {
                     opened.wait();
                     let _ = image_refresh_counter::take();
                     let _ = crate::runtime::transaction::state::commit_phase_timer::take();
+                    let _ = crate::runtime::vm::block_region::wait_timer::take();
                     let started = std::time::Instant::now();
                     let mut committed = 0u64;
                     while committed < commits {
@@ -702,14 +712,25 @@ mod tests {
                     let elapsed = started.elapsed();
                     let (skipped, rebuilt) = image_refresh_counter::take();
                     let costs = image_refresh_counter::take_costs();
-                    let phases = crate::runtime::transaction::state::commit_phase_timer::take();
+                    let mut phases = crate::runtime::transaction::state::commit_phase_timer::take();
+                    phases.extend(crate::runtime::vm::block_region::wait_timer::take());
                     (worker, elapsed / u32::try_from(commits).unwrap(), skipped, rebuilt, costs, phases)
                 })
             })
             .collect::<Vec<_>>();
-        for handle in handles {
-            let (worker, mean, skipped, rebuilt, (rebuild_ns, scans, scan_ns), phases) =
-                handle.join().unwrap();
+        let joined = handles.into_iter().map(|h| h.join().unwrap()).collect::<Vec<_>>();
+        if std::env::var_os("WASMTIME_TX_PROFILE_WAITS").is_some() {
+            eprintln!(
+                "contended arenas (arena, times found held): {:?}",
+                crate::runtime::vm::block_region::arenas::contention::take_top(12)
+            );
+            eprintln!(
+                "arena acquisitions over 1us/10us/100us/1ms: {:?}",
+                crate::runtime::vm::block_region::arenas::contention::take_long()
+            );
+        }
+        for joined in joined {
+            let (worker, mean, skipped, rebuilt, (rebuild_ns, scans, scan_ns), phases) = joined;
             eprintln!(
                 "worker {worker}: {commits} commits, mean {mean:?}; refreshes {skipped} skipped, \
                  {rebuilt} rebuilt (mean {} µs); unsealed full scans {scans} (mean {} µs)",
@@ -717,7 +738,11 @@ mod tests {
                 scan_ns / scans.max(1) / 1000
             );
             for (phase, calls, nanos) in phases {
-                eprintln!("  phase {phase}: {calls} calls, mean {} ns", nanos / calls.max(1));
+                eprintln!(
+                    "  phase {phase}: {calls} calls, mean {} ns, {} ns per commit",
+                    nanos / calls.max(1),
+                    nanos / commits.max(1)
+                );
             }
         }
     }

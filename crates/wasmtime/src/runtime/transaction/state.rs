@@ -2670,7 +2670,7 @@ impl TransactionState {
         if let Some(chunk_starts) = self.pending_linear_undo_chunks.remove(&stream_id) {
             let shared = self.shared_region_runtime.as_ref().is_some_and(|runtime| {
                 runtime
-                    .defer_linear_undo_cleanup(
+                    .defer_claimed_linear_undo_cleanup(
                         stream_id,
                         self.durable_log.cleanup_identity().clone(),
                         chunk_starts.clone(),
@@ -2685,6 +2685,10 @@ impl TransactionState {
             }
         }
         self.retry_post_commit_linear_undo_retirement_for_stream(stream_id);
+        // Whatever this state could not retire, any state may retry later.
+        if let Some(runtime) = &self.shared_region_runtime {
+            let _ = runtime.release_linear_undo_cleanup_claim(stream_id);
+        }
         self.retire_committed_image_logs(stream_id);
     }
 

@@ -162,7 +162,7 @@ impl<'gc, 'a> PreparedControlInstall<'gc, 'a> {
                     && slot.scope == Some(p.scope)
                     && !slot.recovery_required
                     && slot.active_writers == 0
-                    && native.active == 0
+                    && native.active_total() == 0
                     && native.append_leases == 0
                     && native.capture.as_ref().is_some_and(|id| Arc::ptr_eq(
                         id,

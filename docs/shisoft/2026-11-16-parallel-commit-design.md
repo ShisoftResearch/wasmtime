@@ -116,9 +116,63 @@ found the gaps that the last three close.
   RAM. The test-only check therefore rejects only the unsafe direction: RAM
   believing a live block free.
 
-Remaining shared state on the commit path, in order of cost: the
-`NativeExclusion::state` mutex per mutation guard, the runtime `lock_authority`
-for concurrency control, the dirty-line and journal mutexes, and the direct
+## Scaling (2026-11-16)
+
+Optane profile (`optane_pmem_multi_worker_commit_profile`), 2,000 commits per
+worker on disjoint granules, release test build in measurement mode, Selene
+NUMA node 0. Total throughput is workers ÷ mean commit time.
+
+| Step | 1 worker | 2 | 4 | 8 |
+|---|---|---|---|---|
+| A2 + C as committed | 39 µs (25.6k/s) | 99 µs (20k/s) | 255 µs (16k/s) | livelock |
+| Lock-order and stream-collision fixes | 36 µs | 65 µs (31k/s) | 150 µs (27k/s) | 417 µs (19k/s) |
+| Lock-free mutation guards, policy snapshot | 36 µs | 65 µs | 137 µs (29k/s) | 360 µs (22k/s) |
+| Per-handle references, sharded dirty lines | 36 µs | 55 µs (36k/s) | 96 µs (42k/s) | 170 µs (47k/s) |
+| Own-cleanup claims, cached owner claims | 30.5 µs | 49 µs (41k/s) | 70 µs (57k/s) | 145 µs (55k/s) |
+| Tail-checked stream changes, per-arena dirty shards | **30.6 µs (32.6k/s)** | **45 µs (44k/s)** | **63 µs (63k/s)** | **104 µs (77k/s)** |
+
+The file-backed backend (page cache over `/dev/shm`; later runs use an SSD)
+had the same shape at every step, so the limits were software, not Optane.
+
+What each step removed (found with `WASMTIME_TX_PROFILE_WAITS=1`, which times
+every shared lock and persistence call per thread; perf cannot attach on
+Selene without root):
+
+- **Livelock.** Two workers, each holding one arena, took every arena in
+  order to verify the append policy. Verification and the stream refresh now
+  happen before an arena is taken, the nested scan never takes them all, and
+  test builds reject any exclusive acquisition made while holding an arena.
+- **Stream-version collisions.** Streams are issued per transaction, so over a
+  run the other workers bump most slots, and an untagged table forced a full
+  rebuild with every arena held. Slots now carry the bumping stream's id. A
+  change to a stream whose tail this handle caches is checked against durable
+  tail metadata (a few reads) instead of rebuilding.
+- **Mutation-guard mutex.** It was taken 184 times per commit, each time also
+  taking the process-wide owner registry. Guards now count on padded
+  per-thread stripes, with an exclusion flag that only capture-related lock
+  holders raise. Owner checks are cached per thread under an owner epoch that
+  moves only when a claim changes the registry.
+- **Shared reference counts.** Guards cloned the backing's, the owner's, the
+  arena table's and the gate's `Arc`s, which every worker shares. Each handle
+  now holds its own reference (`HandleRef`), so the counts stay in its cache.
+- **Policy-slot mutex.** It was taken 57 times per commit. A lock-free
+  snapshot covers the common state: no policy installed, verified, no
+  recovery required.
+- **Dirty lines.** They are sharded by address: one shard per arena's 2 KiB of
+  block-table entries, below the boundary the region sets, and one per 512 KiB
+  block above it.
+- **Cross-worker retirement.** Every commit's post-commit sweep retired other
+  workers' just-committed undo chunks, locking their arenas once per commit.
+  The committing state now claims its own entry until it has tried itself.
+- **Per-transaction syscalls.** Publication bootstrap re-claimed ownership on
+  every transaction: duplicated fds, `statx`, the global registry. It now
+  skips the claim when the handle is already bound to an owner that holds
+  every region.
+
+Remaining shared state on the commit path at 8 workers, in order of cost: the
+runtime `lock_authority` for concurrency control (about 14 µs per commit,
+one mutex for all granules); arena-slot and dirty-shard cache traffic; the
+journal and runtime `gc_state`/`log_segments` mutexes; and the direct
 object-append path, which still takes the storage lock.
 
 ## What does not change

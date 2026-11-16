@@ -221,7 +221,7 @@ impl ControlInitializationExclusion {
                     "initialization issuer requires nonquarantined idle slots"
                 );
                 ensure!(
-                    native.active == 0
+                    native.active_total() == 0
                         && native.append_leases == 0
                         && native
                             .capture
