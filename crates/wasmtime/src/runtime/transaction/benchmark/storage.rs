@@ -675,6 +675,12 @@ mod tests {
         if std::env::var_os("WASMTIME_TX_PROFILE_WAITS").is_some() {
             crate::runtime::vm::block_region::wait_timer::enable();
         }
+        // `WASMTIME_TX_PROFILE_TRACE=<dir>` writes each worker's DAX writes,
+        // flushed ranges and fences during its commits to `<dir>/trace-<n>.txt`.
+        let trace_dir = std::env::var_os("WASMTIME_TX_PROFILE_TRACE").map(std::path::PathBuf::from);
+        if trace_dir.is_some() {
+            crate::runtime::vm::block_region::io_trace::enable();
+        }
         // `WASMTIME_TX_PROFILE_BACKEND=file` profiles the file-backed backend
         // (page cache, msync) to separate Optane effects from software ones.
         let backend = match std::env::var("WASMTIME_TX_PROFILE_BACKEND").as_deref() {
@@ -682,6 +688,7 @@ mod tests {
             _ => BackendKind::OptanePmem,
         };
         let storage = BenchmarkStorage::new(backend).unwrap();
+        let trace_dir = std::sync::Arc::new(trace_dir);
         // Every worker opens its durable log handle before any commits:
         // restoring control-writer authority requires an idle cohort.
         let opened = Arc::new(Barrier::new(usize::try_from(workers).unwrap()));
@@ -689,6 +696,7 @@ mod tests {
             .map(|worker| {
                 let storage = storage.clone();
                 let opened = opened.clone();
+                let trace_dir = trace_dir.clone();
                 std::thread::spawn(move || {
                     let _cleanup = clear_current_thread_transaction_on_drop_for_test();
                     let mut state = storage.new_transaction_state().unwrap();
@@ -696,6 +704,7 @@ mod tests {
                     let _ = image_refresh_counter::take();
                     let _ = crate::runtime::transaction::state::commit_phase_timer::take();
                     let _ = crate::runtime::vm::block_region::wait_timer::take();
+                    let _ = crate::runtime::vm::block_region::io_trace::take();
                     let started = std::time::Instant::now();
                     let mut committed = 0u64;
                     while committed < commits {
@@ -710,6 +719,16 @@ mod tests {
                         }
                     }
                     let elapsed = started.elapsed();
+                    let trace = crate::runtime::vm::block_region::io_trace::take();
+                    if let Some(dir) = trace_dir.as_ref() {
+                        use std::io::Write;
+                        let mut out = std::io::BufWriter::new(
+                            std::fs::File::create(dir.join(format!("trace-{worker}.txt"))).unwrap(),
+                        );
+                        for (op, mapping, offset, len) in trace {
+                            writeln!(out, "{} {mapping:x} {offset} {len}", op as char).unwrap();
+                        }
+                    }
                     let (skipped, rebuilt) = image_refresh_counter::take();
                     let costs = image_refresh_counter::take_costs();
                     let mut phases = crate::runtime::transaction::state::commit_phase_timer::take();

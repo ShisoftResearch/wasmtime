@@ -10,6 +10,7 @@ mod atomic_read_witness;
 mod control_authority;
 mod lock_authority;
 use lock_authority::{GranuleGuard, LockAuthority, StatusGuard};
+mod undo_cleanup;
 mod user_permits;
 use user_permits::{GcStateGuard, UserPermitStripes};
 pub(crate) use allocator_capture::DurableStreamAllocatorHeader;
@@ -522,7 +523,7 @@ struct TransactionRegionRuntimeInner {
     #[cfg(feature = "transaction-address-offset")]
     direct_chain: super::direct_chain::DirectChain,
     log_segments: Mutex<DurableLogSegmentRegistry>,
-    deferred_linear_undo_cleanup: Mutex<BTreeMap<u32, DeferredLinearUndoCleanup>>,
+    deferred_linear_undo_cleanup: undo_cleanup::DeferredCleanupShards,
     lock_authority: LockAuthority,
     user_admission_open: std::sync::atomic::AtomicBool,
     /// User permits; see `user_permits`.
@@ -864,7 +865,7 @@ impl Default for TransactionRegionRuntimeInner {
             #[cfg(feature = "transaction-address-offset")]
             direct_chain: super::direct_chain::DirectChain::default(),
             log_segments: Mutex::new(DurableLogSegmentRegistry::default()),
-            deferred_linear_undo_cleanup: Mutex::new(BTreeMap::new()),
+            deferred_linear_undo_cleanup: Default::default(),
             lock_authority: LockAuthority::default(),
             user_admission_open: std::sync::atomic::AtomicBool::new(true),
             user_permits: UserPermitStripes::default(),
@@ -1056,13 +1057,22 @@ impl TransactionRegionRuntime {
             .map_err(|_| crate::format_err!("transaction log segment registry lock poisoned"))
     }
 
-    fn lock_deferred_linear_undo_cleanup(
+    #[track_caller]
+    fn lock_deferred_cleanup_stream(&self, stream_id: u32) -> Result<undo_cleanup::CleanupShard<'_>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
+            crate::runtime::vm::block_region::wait_timer::site(
+                "w_rt_undo_cleanup",
+                core::panic::Location::caller(),
+            ),
+        );
+        self.0.deferred_linear_undo_cleanup.stream(stream_id)
+    }
+
+    /// Every cleanup shard: excludes every cleanup operation.
+    fn lock_all_deferred_cleanup(
         &self,
-    ) -> Result<MutexGuard<'_, BTreeMap<u32, DeferredLinearUndoCleanup>>> {
-        self.0
-            .deferred_linear_undo_cleanup
-            .lock()
-            .map_err(|_| crate::format_err!("deferred linear undo cleanup lock poisoned"))
+    ) -> Result<Vec<MutexGuard<'_, BTreeMap<u32, DeferredLinearUndoCleanup>>>> {
+        self.0.deferred_linear_undo_cleanup.all()
     }
 
     pub(crate) fn ensure_deferred_cleanup_matches_durable_log(
@@ -1070,9 +1080,9 @@ impl TransactionRegionRuntime {
         durable_log: &DurableLogCleanupIdentity,
     ) -> Result<()> {
         ensure!(
-            self.lock_deferred_linear_undo_cleanup()?
-                .values()
-                .all(|cleanup| &cleanup.durable_log == durable_log),
+            self.lock_all_deferred_cleanup()?
+                .iter()
+                .all(|shard| shard.values().all(|cleanup| &cleanup.durable_log == durable_log)),
             "cannot replace shared durable storage while cleanup for another backend is pending"
         );
         Ok(())
@@ -1080,7 +1090,7 @@ impl TransactionRegionRuntime {
 
     pub(crate) fn ensure_no_deferred_cleanup_before_storage_creation(&self) -> Result<()> {
         ensure!(
-            self.lock_deferred_linear_undo_cleanup()?.is_empty(),
+            self.lock_all_deferred_cleanup()?.iter().all(|shard| shard.is_empty()),
             "cannot replace shared durable storage while cleanup for another backend is pending"
         );
         Ok(())
@@ -1094,9 +1104,9 @@ impl TransactionRegionRuntime {
         // regions while the cleanup map lock excludes direct cleanup handoff.
         // Together they make check/create/install one atomic transition.
         let _storage_replacement_permit = self.begin_persistent_gc()?;
-        let deferred_cleanup = self.lock_deferred_linear_undo_cleanup()?;
+        let deferred_cleanup = self.lock_all_deferred_cleanup()?;
         ensure!(
-            deferred_cleanup.is_empty(),
+            deferred_cleanup.iter().all(|shard| shard.is_empty()),
             "cannot replace shared durable storage while cleanup for another backend is pending"
         );
         f()
@@ -2525,9 +2535,9 @@ impl TransactionRegionRuntime {
     ) -> Result<T> {
         storage_backend.validate_available()?;
         self.validate_capture_admission(permit)?;
-        let cleanup = self.lock_deferred_linear_undo_cleanup()?;
+        let cleanup = self.lock_all_deferred_cleanup()?;
         ensure!(
-            cleanup.is_empty(),
+            cleanup.iter().all(|shard| shard.is_empty()),
             "cannot replace storage while deferred cleanup is pending"
         );
         {
@@ -2580,7 +2590,7 @@ impl TransactionRegionRuntime {
     /// left by an earlier process: log retirement waits until none is.
     pub(crate) fn image_chunks_outstanding(&self) -> Result<bool> {
         Ok(self.0.leftover_image_chunks.load(Ordering::Acquire)
-            || !self.lock_deferred_linear_undo_cleanup()?.is_empty())
+            || self.0.deferred_linear_undo_cleanup.may_have_entries())
     }
 
     /// The stream floor below which log retirement must leave streams to
@@ -3165,9 +3175,8 @@ impl TransactionRegionRuntime {
 
     /// Let other states' sweeps retry whatever the claimant left.
     pub(crate) fn release_linear_undo_cleanup_claim(&self, stream_id: u32) -> Result<()> {
-        if let Some(cleanup) = self.lock_deferred_linear_undo_cleanup()?.get_mut(&stream_id) {
-            cleanup.claimed = false;
-        }
+        self.lock_deferred_cleanup_stream(stream_id)?
+            .set_claimed(stream_id, false);
         Ok(())
     }
 
@@ -3181,22 +3190,25 @@ impl TransactionRegionRuntime {
         if chunks.is_empty() {
             return Ok(());
         }
-        use alloc::collections::btree_map::Entry;
-        match self.lock_deferred_linear_undo_cleanup()?.entry(stream_id) {
-            Entry::Vacant(entry) => {
-                entry.insert(DeferredLinearUndoCleanup {
+        let mut shard = self.lock_deferred_cleanup_stream(stream_id)?;
+        match shard.get(stream_id) {
+            None => shard.insert(
+                stream_id,
+                DeferredLinearUndoCleanup {
                     durable_log,
                     chunks,
                     claimed,
-                });
-            }
-            Entry::Occupied(mut entry) => {
+                },
+            ),
+            Some(existing) => {
                 ensure!(
-                    entry.get().durable_log == durable_log,
+                    existing.durable_log == durable_log,
                     "deferred linear undo cleanup stream belongs to a different durable log"
                 );
-                entry.get_mut().chunks.extend(chunks);
-                entry.get_mut().claimed |= claimed;
+                shard.extend(stream_id, chunks);
+                if claimed {
+                    shard.set_claimed(stream_id, true);
+                }
             }
         }
         Ok(())
@@ -3208,29 +3220,26 @@ impl TransactionRegionRuntime {
         durable_log: &DurableLogCleanupIdentity,
     ) -> Result<Option<BTreeSet<LinearUndoChunkId>>> {
         Ok(self
-            .lock_deferred_linear_undo_cleanup()?
-            .get(&stream_id)
+            .lock_deferred_cleanup_stream(stream_id)?
+            .get(stream_id)
             .filter(|cleanup| &cleanup.durable_log == durable_log)
             .map(|cleanup| cleanup.chunks.clone()))
     }
 
     pub(crate) fn has_deferred_linear_undo_cleanup(&self, stream_id: u32) -> Result<bool> {
         Ok(self
-            .lock_deferred_linear_undo_cleanup()?
-            .contains_key(&stream_id))
+            .lock_deferred_cleanup_stream(stream_id)?
+            .get(stream_id)
+            .is_some())
     }
 
     pub(crate) fn deferred_linear_undo_cleanup_streams(
         &self,
         durable_log: &DurableLogCleanupIdentity,
     ) -> Result<Vec<u32>> {
-        Ok(self
-            .lock_deferred_linear_undo_cleanup()?
-            .iter()
-            .filter_map(|(stream_id, cleanup)| {
-                (&cleanup.durable_log == durable_log && !cleanup.claimed).then_some(*stream_id)
-            })
-            .collect())
+        self.0
+            .deferred_linear_undo_cleanup
+            .unclaimed_streams(durable_log)
     }
 
     pub(crate) fn acknowledge_linear_undo_cleanup_and_reclaim_stream(
@@ -3239,17 +3248,14 @@ impl TransactionRegionRuntime {
         durable_log: &DurableLogCleanupIdentity,
         chunk: LinearUndoChunkId,
     ) -> Result<()> {
-        let mut cleanup = self.lock_deferred_linear_undo_cleanup()?;
-        let Some(stream_cleanup) = cleanup.get_mut(&stream_id) else {
-            return Ok(());
-        };
-        if &stream_cleanup.durable_log != durable_log
-            || !stream_cleanup.chunks.remove(&chunk)
-            || !stream_cleanup.chunks.is_empty()
+        let mut cleanup = self.lock_deferred_cleanup_stream(stream_id)?;
+        if cleanup
+            .get(stream_id)
+            .is_none_or(|stream_cleanup| &stream_cleanup.durable_log != durable_log)
+            || !cleanup.remove_chunk(stream_id, &chunk)
         {
             return Ok(());
         }
-        cleanup.remove(&stream_id);
 
         // Keep cleanup removal and retirement accounting one transition.
         // Completing cleanup never recycles the numeric name as a birth.

@@ -85,11 +85,11 @@ impl PendingControlRegistration {
                 .context("pending native participant absent")?;
             let (slot, transport) = match participant {
                 ControlReservationRegion::File { native, .. } => (
-                    native.raw_append_policy_slot()?,
+                    native.raw_append_policy_slot()?.clone(),
                     PendingNativeTransport::capture_file(native),
                 ),
                 ControlReservationRegion::Dax { native, .. } => (
-                    native.raw_append_policy_slot()?,
+                    native.raw_append_policy_slot()?.clone(),
                     PendingNativeTransport::capture_dax(native),
                 ),
             };

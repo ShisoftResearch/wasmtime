@@ -36,7 +36,9 @@ pub(in super::super) struct NativeState {
 #[derive(Debug)]
 pub(crate) struct NativeExclusion {
     key: StorageCoordinationKey,
-    state: Mutex<NativeState>,
+    // The two mutexes every commit takes sit on lines of their own, away from
+    // the fields every mutation only reads (`fast_active`, `exclusive`, ...).
+    state: super::super::arenas::CachePadded<Mutex<NativeState>>,
     operation: OnceLock<Arc<Mutex<()>>>,
     // Shared by independently opened mappings of the same actual backing,
     // including ownerless metadata readers and hard-link aliases.
@@ -48,7 +50,7 @@ pub(crate) struct NativeExclusion {
     /// Stores through any mapping of this backing; see `ImageStoreStamp`.
     stores: super::super::arenas::StripedCounter,
     /// Allocator changes by trusted operations of every handle.
-    journal: Mutex<super::super::AllocJournal>,
+    journal: super::super::arenas::CachePadded<Mutex<super::super::AllocJournal>>,
     /// Per-arena metadata exclusion (see `block_region::arenas`).
     arenas: Arc<super::super::arenas::ArenaTable>,
     /// Linear-memory record versions per granule, shared by every TMemory
@@ -94,13 +96,13 @@ impl NativeExclusion {
         }
         let state = Arc::new(Self {
             key: key.clone(),
-            state: Mutex::new(NativeState::default()),
+            state: super::super::arenas::CachePadded(Mutex::new(NativeState::default())),
             operation: OnceLock::new(),
             #[cfg(feature = "transaction-address-offset")]
             mapping_bytes: std::sync::RwLock::new(()),
             dirty: Default::default(),
             stores: Default::default(),
-            journal: Mutex::new(Default::default()),
+            journal: super::super::arenas::CachePadded(Mutex::new(Default::default())),
             arenas: Arc::new(Default::default()),
             granule_versions: Arc::new(Default::default()),
             stream_versions: Default::default(),

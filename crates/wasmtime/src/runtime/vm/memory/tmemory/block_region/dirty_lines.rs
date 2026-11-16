@@ -168,6 +168,10 @@ impl ShardedDirtyLines {
         while at < end {
             let limit = self.fine_limit.load(Ordering::Acquire);
             let (shard, piece_end) = Self::piece(at, end, limit);
+            let _timed = super::wait_timer::Timed::new(super::wait_timer::indexed(
+                if at < limit { "w_dirty_fine" } else { "w_dirty_block" },
+                shard,
+            ));
             let mut lines = self.shard(shard)?;
             if self.fine_limit.load(Ordering::Acquire) != limit {
                 continue;

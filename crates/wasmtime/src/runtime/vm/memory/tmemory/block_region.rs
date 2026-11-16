@@ -421,8 +421,13 @@ fn live_streams(streams: &BTreeMap<u32, StreamState>) -> Vec<(u32, StreamState)>
 /// persistence calls on this thread, enabled by the multi-worker profile with
 /// `WASMTIME_TX_PROFILE_WAITS=1` (off otherwise: no clock reads). Other builds
 /// compile the timers to nothing.
+/// A read-mostly flag on its own cache lines, so no written static shares them.
+#[repr(align(128))]
+pub(crate) struct PaddedFlag(pub(crate) core::sync::atomic::AtomicBool);
+
 pub(crate) mod wait_timer {
-    static ENABLED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+    static ENABLED: super::PaddedFlag =
+        super::PaddedFlag(core::sync::atomic::AtomicBool::new(false));
     #[cfg(test)]
     std::thread_local! {
         static TOTALS: core::cell::RefCell<std::collections::BTreeMap<&'static str, (u64, u64)>> =
@@ -430,11 +435,11 @@ pub(crate) mod wait_timer {
     }
     #[cfg(test)]
     pub(crate) fn enable() {
-        ENABLED.store(true, core::sync::atomic::Ordering::Relaxed);
+        ENABLED.0.store(true, core::sync::atomic::Ordering::Relaxed);
     }
     #[inline]
     pub(crate) fn start() -> Option<std::time::Instant> {
-        (cfg!(test) && ENABLED.load(core::sync::atomic::Ordering::Relaxed))
+        (cfg!(test) && ENABLED.0.load(core::sync::atomic::Ordering::Relaxed))
             .then(std::time::Instant::now)
     }
     #[inline]
@@ -458,7 +463,7 @@ pub(crate) mod wait_timer {
         _at: &'static core::panic::Location<'static>,
     ) -> &'static str {
         #[cfg(test)]
-        if ENABLED.load(core::sync::atomic::Ordering::Relaxed) {
+        if ENABLED.0.load(core::sync::atomic::Ordering::Relaxed) {
             std::thread_local! {
                 static SITES: core::cell::RefCell<
                     std::collections::BTreeMap<(usize, usize, u32), &'static str>,
@@ -472,6 +477,29 @@ pub(crate) mod wait_timer {
                         alloc::format!("{what}@{file}:{}", _at.line()).into_boxed_str(),
                     )
                 })
+            });
+        }
+        what
+    }
+    /// `what#index` when timing is enabled; plain `what` otherwise.
+    #[inline]
+    pub(crate) fn indexed(what: &'static str, _index: usize) -> &'static str {
+        #[cfg(test)]
+        if ENABLED.0.load(core::sync::atomic::Ordering::Relaxed) {
+            std::thread_local! {
+                static INDEXED: core::cell::RefCell<
+                    std::collections::BTreeMap<(usize, usize), &'static str>,
+                > = Default::default();
+            }
+            return INDEXED.with(|labels| {
+                *labels
+                    .borrow_mut()
+                    .entry((what.as_ptr() as usize, _index))
+                    .or_insert_with(|| {
+                        alloc::boxed::Box::leak(
+                            alloc::format!("{what}#{_index}").into_boxed_str(),
+                        )
+                    })
             });
         }
         what
@@ -502,6 +530,35 @@ pub(crate) mod wait_timer {
     }
 }
 
+/// Test-only per-thread record of DAX writes, flushed ranges and fences, to
+/// replay the exact persistence pattern outside the runtime.
+pub(crate) mod io_trace {
+    static ENABLED: super::PaddedFlag =
+        super::PaddedFlag(core::sync::atomic::AtomicBool::new(false));
+    #[cfg(test)]
+    std::thread_local! {
+        static TRACE: core::cell::RefCell<alloc::vec::Vec<(u8, usize, usize, usize)>> =
+            Default::default();
+    }
+    #[cfg(test)]
+    pub(crate) fn enable() {
+        ENABLED.0.store(true, core::sync::atomic::Ordering::Relaxed);
+    }
+    /// `op`: b'W' write, b'A' atomic word, b'F' flushed range, b'S' fence.
+    #[inline]
+    pub(crate) fn record(_op: u8, _mapping: usize, _offset: usize, _len: usize) {
+        #[cfg(test)]
+        if ENABLED.0.load(core::sync::atomic::Ordering::Relaxed) {
+            TRACE.with(|trace| trace.borrow_mut().push((_op, _mapping, _offset, _len)));
+        }
+    }
+    /// (op, mapping, offset, len) since the last call, then reset.
+    #[cfg(test)]
+    pub(crate) fn take() -> alloc::vec::Vec<(u8, usize, usize, usize)> {
+        TRACE.with(|trace| core::mem::take(&mut *trace.borrow_mut()))
+    }
+}
+
 pub(crate) mod image_refresh_counter {
     use core::cell::Cell;
     std::thread_local! {
@@ -527,8 +584,8 @@ pub(crate) mod image_refresh_counter {
         let (scans, nanos) = UNSEALED_SCANS.with(|c| c.replace((0, 0)));
         (rebuild, scans, nanos)
     }
-    static MEASURING: core::sync::atomic::AtomicBool =
-        core::sync::atomic::AtomicBool::new(false);
+    static MEASURING: super::PaddedFlag =
+        super::PaddedFlag(core::sync::atomic::AtomicBool::new(false));
     /// Whether a skipped refresh is cross-checked by rebuilding (default),
     /// for this thread. A test of the skip itself turns it off.
     pub(crate) fn set_check_skips(check: bool) {
@@ -538,7 +595,7 @@ pub(crate) mod image_refresh_counter {
     /// and timing tests run in test builds but measure the real skip, and
     /// their workers run on threads of their own.
     pub(crate) fn measure_without_checks() {
-        MEASURING.store(true, core::sync::atomic::Ordering::Relaxed);
+        MEASURING.0.store(true, core::sync::atomic::Ordering::Relaxed);
     }
     /// Whether appends refresh a stream another handle changed (default).
     /// Tests of the terminal-tail guard behind it turn it off.
@@ -549,7 +606,7 @@ pub(crate) mod image_refresh_counter {
         STREAM_REFRESH.with(|c| c.get())
     }
     pub(crate) fn check_skips() -> bool {
-        !MEASURING.load(core::sync::atomic::Ordering::Relaxed) && CHECK.with(|c| c.get())
+        !MEASURING.0.load(core::sync::atomic::Ordering::Relaxed) && CHECK.with(|c| c.get())
     }
     pub(super) fn skipped() {
         SKIPPED.with(|c| c.set(c.get() + 1));
@@ -1429,6 +1486,21 @@ macro_rules! release_arena_affinity_on_drop {
 release_arena_affinity_on_drop!(DaxPmemBlockRegion);
 release_arena_affinity_on_drop!(FileBackedMemoryBlockRegion);
 
+impl FileBackedMappingInner {
+    #[track_caller]
+    fn memory_read(&self) -> impl core::ops::Deref<Target = SendSyncPtr<[u8]>> + '_ {
+        let _timed = wait_timer::Timed::new(wait_timer::site(
+            "w_map_read",
+            core::panic::Location::caller(),
+        ));
+        self.memory.read()
+    }
+    fn memory_write(&self) -> impl core::ops::DerefMut<Target = SendSyncPtr<[u8]>> + '_ {
+        let _timed = wait_timer::Timed::new("w_map_write");
+        self.memory.write()
+    }
+}
+
 #[derive(Debug)]
 struct FileBackedMappingInner {
     native_exclusion: Arc<append_policy::NativeExclusion>,
@@ -1738,8 +1810,9 @@ impl FileBackedMapping {
         new_file_backed_mapping_in_window(path, len, unlink_on_drop, window)
     }
 
+    #[track_caller]
     pub(crate) fn len(&self) -> usize {
-        self.inner.memory.read().len()
+        self.inner.memory_read().len()
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -1794,7 +1867,7 @@ impl FileBackedMapping {
             .mapping_bytes()
             .write()
             .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
-        let memory = self.inner.memory.read();
+        let memory = self.inner.memory_read();
         let end = offset
             .checked_add(len)
             .context("file-backed mapping read range overflow")?;
@@ -1841,7 +1914,7 @@ impl FileBackedMapping {
             .mapping_bytes()
             .write()
             .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
-        let memory = self.inner.memory.write();
+        let memory = self.inner.memory_write();
         let end = offset
             .checked_add(bytes.len())
             .context("file-backed mapping write range overflow")?;
@@ -1900,7 +1973,7 @@ impl FileBackedMapping {
             .mapping_bytes()
             .write()
             .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
-        let memory = self.inner.memory.write();
+        let memory = self.inner.memory_write();
         ensure!(
             offset.checked_add(8).is_some_and(|end| end <= memory.len()),
             "atomic metadata word out of bounds"
@@ -1941,7 +2014,7 @@ impl FileBackedMapping {
             offset,
             len,
         );
-        let memory = self.inner.memory.read();
+        let memory = self.inner.memory_read();
         let end = offset
             .checked_add(len)
             .context("file-backed mapping flush range overflow")?;
@@ -2065,7 +2138,7 @@ impl FileBackedMapping {
                 validate_mapped_address_window(window, new_len)?;
                 let new_len_u64 =
                     u64::try_from(new_len).context("file-backed tmemory length overflow")?;
-                let mut memory = self.inner.memory.write();
+                let mut memory = self.inner.memory_write();
                 let old_len = memory.len();
                 ensure!(
                     new_len >= old_len,
@@ -2111,7 +2184,7 @@ impl FileBackedMapping {
                 drop(memory);
                 return self.fence_all();
             }
-            let old_len = self.inner.memory.read().len();
+            let old_len = self.inner.memory_read().len();
             self.inner
                 .file
                 .set_len(u64::try_from(new_len).context("file-backed tmemory length overflow")?)
@@ -2147,7 +2220,7 @@ impl FileBackedMapping {
                 }
             };
             let old_memory = {
-                let mut memory = self.inner.memory.write();
+                let mut memory = self.inner.memory_write();
                 core::mem::replace(&mut *memory, new_memory)
             };
             unsafe { unmap_shared_file(old_memory)? };
@@ -2162,7 +2235,7 @@ impl FileBackedMapping {
 
     #[cfg(all(test, target_os = "linux"))]
     fn base_addr_for_test(&self) -> Option<usize> {
-        let memory = self.inner.memory.read();
+        let memory = self.inner.memory_read();
         if memory.len() == 0 {
             None
         } else {
@@ -2246,7 +2319,7 @@ impl FileBackedMapping {
             .mapping_bytes()
             .read()
             .map_err(|_| crate::format_err!("mapped backing byte-access lock poisoned"))?;
-        let memory = self.inner.memory.read();
+        let memory = self.inner.memory_read();
         let end = offset
             .checked_add(size_of::<u64>())
             .context("rebuildable forward cell range overflow")?;
@@ -2737,6 +2810,13 @@ fn sync_parent_dir(_path: &Path) -> Result<()> {
     Ok(())
 }
 
+impl DaxPmemMapping {
+    /// Identity of the mapped file for `io_trace`.
+    fn trace_id(&self) -> usize {
+        &*self.mapping.inner as *const FileBackedMappingInner as usize
+    }
+}
+
 impl DurableMappedBytes for DaxPmemMapping {
     fn len(&self) -> usize {
         self.mapping.len()
@@ -2757,10 +2837,12 @@ impl DurableMappedBytes for DaxPmemMapping {
 
     fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
         let _timed = wait_timer::Timed::new("io_write");
+        io_trace::record(b'W', self.trace_id(), offset, bytes.len());
         self.mapping.write(offset, bytes)
     }
 
     fn store_atomic_word(&mut self, offset: usize, bytes: [u8; 8]) -> Result<()> {
+        io_trace::record(b'A', self.trace_id(), offset, 8);
         self.mapping.store_atomic_word(offset, bytes)
     }
 
@@ -2779,6 +2861,7 @@ impl DurableMappedBytes for DaxPmemMapping {
         // when clean (see `dirty_lines`).
         for range in self.mapping.inner.native_exclusion.take_dirty(offset, len)? {
             let range_len = range.end.min(self.mapping.len()) - range.start;
+            io_trace::record(b'F', self.trace_id(), range.start, range_len);
             self.with_mapped_slice(range.start, range_len, &mut |bytes| {
                 let ptr =
                     NonNull::new(bytes.as_ptr() as *mut u8).unwrap_or_else(NonNull::dangling);
@@ -2790,6 +2873,7 @@ impl DurableMappedBytes for DaxPmemMapping {
 
     fn fence(&self) -> Result<()> {
         let _timed = wait_timer::Timed::new("io_fence");
+        io_trace::record(b'S', self.trace_id(), 0, 0);
         let _mutation = self.mapping.native_mutation_guard()?;
         self.persist.fence()
     }
@@ -3829,16 +3913,21 @@ fn flush_file_backed_mapping(
 /// Unit-test counters for PMEM flush calls and flushed bytes, process-wide.
 #[cfg(test)]
 pub(crate) mod pmem_flush_counters_for_test {
-    use core::sync::atomic::{AtomicU64, Ordering};
-    static CALLS: AtomicU64 = AtomicU64::new(0);
-    static BYTES: AtomicU64 = AtomicU64::new(0);
-    pub(super) fn record(len: usize) {
-        CALLS.fetch_add(1, Ordering::Relaxed);
-        BYTES.fetch_add(len as u64, Ordering::Relaxed);
+    use core::cell::Cell;
+    // Per thread: a process-wide counter would be written by every worker's
+    // every flush.
+    std::thread_local! {
+        static COUNTS: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
     }
-    /// Returns (calls, bytes) since process start.
+    pub(super) fn record(len: usize) {
+        COUNTS.with(|counts| {
+            let (calls, bytes) = counts.get();
+            counts.set((calls + 1, bytes + len as u64));
+        });
+    }
+    /// Returns this thread's (calls, bytes) since it started.
     pub(crate) fn snapshot() -> (u64, u64) {
-        (CALLS.load(Ordering::Relaxed), BYTES.load(Ordering::Relaxed))
+        COUNTS.with(Cell::get)
     }
 }
 

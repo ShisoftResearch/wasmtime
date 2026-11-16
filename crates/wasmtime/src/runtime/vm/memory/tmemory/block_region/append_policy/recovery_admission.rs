@@ -16,8 +16,8 @@ pub(crate) fn restore_control_cohort(
     let mut scopes = Vec::new();
     for (region, writer) in writers.iter().enumerate() {
         let (slot, view) = match writer {
-            ControlRegionWriter::File(native) => (native.raw_append_policy_slot()?, native.view()),
-            ControlRegionWriter::Dax(native) => (native.raw_append_policy_slot()?, native.view()),
+            ControlRegionWriter::File(native) => (native.raw_append_policy_slot()?.clone(), native.view()),
+            ControlRegionWriter::Dax(native) => (native.raw_append_policy_slot()?.clone(), native.view()),
         };
         let scope = reader.with_region_view(region as u32, |actual| {
             ensure!(

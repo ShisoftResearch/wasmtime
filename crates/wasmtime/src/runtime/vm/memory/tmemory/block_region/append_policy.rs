@@ -820,7 +820,9 @@ macro_rules! native_policy_accessors {
             pub(super) fn preparation_live_guard(&self) -> Result<Option<capture::PreparationLiveGuard>> {
                 self.$($mapping).+.preparation_live_guard()
             }
-            pub(super) fn raw_append_policy_slot(&self) -> Result<Arc<AppendPolicySlot>> {
+            /// Borrowed: every handle of a backing shares the slot, so a
+            /// clone per call would bounce its reference count between workers.
+            pub(super) fn raw_append_policy_slot(&self) -> Result<&Arc<AppendPolicySlot>> {
                 let backing = ($backing)(self)?;
                 let incarnation = self.storage_incarnation()?;
                 // The process-wide slot registry is consulted only until this
@@ -836,7 +838,7 @@ macro_rules! native_policy_accessors {
                     slot.backing == backing && slot.incarnation == incarnation,
                     "native append backing changed"
                 );
-                Ok(slot.clone())
+                Ok(slot)
             }
             /// Arenas to hold while scanning the block table for control
             /// blocks: all of them, unless this handle already holds one (an
@@ -857,13 +859,13 @@ macro_rules! native_policy_accessors {
                     self.unsealed_scan_arenas()?
                 };
                 slot.verify_unsealed(&self.view())?;
-                Ok(slot)
+                Ok(slot.clone())
             }
             /// Initialization observes physical headers through its ranged
             /// cursor before deciding the ordinary unsealed-policy gates.
             /// This accessor grants neither append nor preparation authority.
             pub(crate) fn control_initialization_slot(&self) -> Result<Arc<AppendPolicySlot>> {
-                self.raw_append_policy_slot()
+                self.raw_append_policy_slot().cloned()
             }
             pub(crate) fn prepare_append_policy(
                 &self,

@@ -315,6 +315,18 @@ pub(crate) struct CommitGate {
 #[repr(align(128))]
 struct PaddedCounter(AtomicU64);
 
+/// A value on cache lines of its own.
+#[derive(Debug, Default)]
+#[repr(align(128))]
+pub(crate) struct CachePadded<T>(pub(crate) T);
+
+impl<T> core::ops::Deref for CachePadded<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
 impl Default for CommitGate {
     fn default() -> Self {
         Self {
