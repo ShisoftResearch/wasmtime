@@ -532,7 +532,11 @@ impl AppendPolicySlot {
         Ok(slot)
     }
     fn lock(&self) -> Result<SlotStateGuard<'_>> {
-        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_policy_slot");
+        self.lock_as("w_policy_slot")
+    }
+    /// `lock`, timed under its call site's name.
+    fn lock_as(&self, what: &'static str) -> Result<SlotStateGuard<'_>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(what);
         let state = self
             .state
             .lock()
@@ -556,7 +560,7 @@ impl AppendPolicySlot {
         if let Some(revision) = self.plain_revision() {
             return Ok(revision);
         }
-        Ok(self.lock()?.revision)
+        Ok(self.lock_as("w_policy_revision")?.revision)
     }
     /// The shared stream issuer's next stream, if one is attached.
     #[cfg(test)]
@@ -575,7 +579,7 @@ impl AppendPolicySlot {
         if self.plain_revision().is_some() {
             return Ok(None);
         }
-        Ok(self.lock()?.policy.clone())
+        Ok(self.lock_as("w_policy_policy")?.policy.clone())
     }
     pub(crate) fn acquire_writer(
         self: &Arc<Self>,
@@ -586,7 +590,7 @@ impl AppendPolicySlot {
                 && scope.incarnation_low == self.incarnation.low,
             "append lease incarnation mismatch"
         );
-        let mut state = self.lock()?;
+        let mut state = self.lock_as("w_policy_acquire")?;
         let mut native = self.native.check_unclaimed()?;
         ensure!(
             !state.recovery_required,
@@ -736,7 +740,7 @@ impl AppendPolicySlot {
         if let Some(revision) = self.plain_revision() {
             return Ok((revision, None));
         }
-        let state = self.lock()?;
+        let state = self.lock_as("w_policy_writer_state")?;
         ensure!(
             !state.recovery_required,
             "append coordinator requires publication recovery"
@@ -774,7 +778,13 @@ impl OwnedAppendLease {
         self.policy.as_ref()
     }
     pub(crate) fn validate(&self) -> Result<()> {
-        let state = self.slot.lock()?;
+        // A plain snapshot has no recovery pending, and its revision only
+        // moves forward. The scope is fixed once bound, and acquiring this
+        // lease bound it, so a matching plain revision is the whole check.
+        if self.slot.plain_revision() == Some(self.revision) {
+            return Ok(());
+        }
+        let state = self.slot.lock_as("w_policy_validate")?;
         ensure!(
             !state.recovery_required
                 && state.revision == self.revision
@@ -790,6 +800,8 @@ impl OwnedAppendLease {
 }
 impl Drop for OwnedAppendLease {
     fn drop(&mut self) {
+        let _timed =
+            crate::runtime::vm::block_region::wait_timer::Timed::new("w_policy_release");
         let mut state = self.slot.state.lock().unwrap_or_else(|e| e.into_inner());
         state.active_writers = state
             .active_writers

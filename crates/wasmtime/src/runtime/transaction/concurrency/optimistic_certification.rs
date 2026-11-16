@@ -116,6 +116,7 @@ impl OptimisticCertificationAuthority {
         writes: &BTreeSet<GranuleId>,
     ) -> Result<OptimisticCertificationPermit> {
         let reservations = sorted_reservations(reads, writes);
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_certify");
         let mut state = self.lock()?;
         loop {
             #[cfg(feature = "transaction-address-offset")]
@@ -245,6 +246,8 @@ impl OptimisticCertificationPermit {
 
 impl Drop for OptimisticCertificationPermit {
     fn drop(&mut self) {
+        let _timed =
+            crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_certify_release");
         let mut state = match self.authority.state.lock() {
             Ok(state) => state,
             Err(poisoned) => poisoned.into_inner(),

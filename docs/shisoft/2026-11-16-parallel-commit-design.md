@@ -129,7 +129,10 @@ NUMA node 0. Total throughput is workers ÷ mean commit time.
 | Lock-free mutation guards, policy snapshot | 36 µs | 65 µs | 137 µs (29k/s) | 360 µs (22k/s) |
 | Per-handle references, sharded dirty lines | 36 µs | 55 µs (36k/s) | 96 µs (42k/s) | 170 µs (47k/s) |
 | Own-cleanup claims, cached owner claims | 30.5 µs | 49 µs (41k/s) | 70 µs (57k/s) | 145 µs (55k/s) |
-| Tail-checked stream changes, per-arena dirty shards | **30.6 µs (32.6k/s)** | **45 µs (44k/s)** | **63 µs (63k/s)** | **104 µs (77k/s)** |
+| Tail-checked stream changes, per-arena dirty shards | 30.6 µs (32.6k/s) | 45 µs (44k/s) | 63 µs (63k/s) | 104 µs (77k/s) |
+| Sharded CC authority, lock-free lease validation | **31.1 µs (32.2k/s)** | **42 µs (47–48k/s)** | **58–60 µs (67–69k/s)** | **74–81 µs (99–108k/s)** |
+
+The last row is the range of two runs.
 
 The file-backed backend (page cache over `/dev/shm`; later runs use an SSD)
 had the same shape at every step, so the limits were software, not Optane.
@@ -168,12 +171,27 @@ Selene without root):
   every transaction: duplicated fds, `statx`, the global registry. It now
   skips the claim when the handle is already bound to an owner that holds
   every region.
+- **CC authority.** One mutex guarded every granule's lock state, version
+  and the terminal-commit bookkeeping (about 17.5 µs per commit at 8
+  workers). It is now 64 granule shards, keyed by a hash of the granule, and
+  64 status shards, keyed by transaction id. Acquiring a granule with no
+  foreign owner locks its shard only. A foreign owner, which may need to
+  abort another transaction, takes every shard in order. Read witnesses
+  carry the shard's epoch and a global terminal generation. A panic poisons
+  all shards at once. At 8 workers the wait is 0.8 µs per commit.
+- **Lease validation.** Each commit validated its append lease 16 times
+  under the policy-slot mutex. A plain snapshot whose revision equals the
+  lease's is sufficient: plain means no recovery pending, revisions only
+  grow, and the scope is fixed once the lease bound it.
 
-Remaining shared state on the commit path at 8 workers, in order of cost: the
-runtime `lock_authority` for concurrency control (about 14 µs per commit,
-one mutex for all granules); arena-slot and dirty-shard cache traffic; the
-journal and runtime `gc_state`/`log_segments` mutexes; and the direct
-object-append path, which still takes the storage lock.
+Remaining shared state on the commit path at 8 workers, from the waits
+profile (per commit; 1-worker cost in parentheses): dirty-line mark and take,
+7.5 µs (3.1); the runtime `gc_state` mutex, 3.8 µs over 7 calls (0.17); the
+runtime `log_segments` mutex, 1.5 µs (0.17); the optimistic certification
+authority, 1.4 µs (0.46); the arena slots, 1.3 µs (0.8); and the journal,
+1 µs (0.13). Flushes cost 841 ns each against 466 ns alone, so Optane
+bandwidth now takes a share as well: log images take 36 µs per commit against
+19.6 µs with one worker.
 
 ## What does not change
 

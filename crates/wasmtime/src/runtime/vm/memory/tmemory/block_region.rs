@@ -417,10 +417,10 @@ fn live_streams(streams: &BTreeMap<u32, StreamState>) -> Vec<(u32, StreamState)>
         .collect()
 }
 
-#[cfg(test)]
 /// Test-build diagnostics: time spent waiting on shared locks and in
 /// persistence calls on this thread, enabled by the multi-worker profile with
-/// `WASMTIME_TX_PROFILE_WAITS=1` (off otherwise: no clock reads).
+/// `WASMTIME_TX_PROFILE_WAITS=1` (off otherwise: no clock reads). Other builds
+/// compile the timers to nothing.
 pub(crate) mod wait_timer {
     static ENABLED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
     #[cfg(test)]
@@ -428,6 +428,7 @@ pub(crate) mod wait_timer {
         static TOTALS: core::cell::RefCell<std::collections::BTreeMap<&'static str, (u64, u64)>> =
             Default::default();
     }
+    #[cfg(test)]
     pub(crate) fn enable() {
         ENABLED.store(true, core::sync::atomic::Ordering::Relaxed);
     }

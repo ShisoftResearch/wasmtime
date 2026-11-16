@@ -8,7 +8,7 @@ pub(crate) struct PreparedRecoveredRuntimeInstall {
     runtime: TransactionRegionRuntime,
     metadata: PersistentMetadataState,
     directory: PersistentObjectDirectoryState,
-    granule_versions: BTreeMap<GranuleId, u64>,
+    granule_versions: super::lock_authority::ShardedGranuleVersions,
     #[cfg(feature = "transaction-address-offset")]
     direct_chain: crate::runtime::transaction::direct_chain::PreparedDirectChainState,
     pending_gc: bool,
@@ -43,12 +43,12 @@ impl TransactionRegionRuntime {
         // Moved-in allocations keep their original allocation origin.
         #[cfg(all(test, target_os = "linux"))]
         let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
-        let original_versions = self.lock_authority()?.granule_versions.clone();
+        let original_versions = self.lock_authority()?.granule_versions();
         let original_metadata = self.lock_persistent_metadata()?;
         let original_directory = self.lock_object_directory()?;
         let mut metadata = core::mem::take(&mut *staged.lock_persistent_metadata()?);
         let mut directory = core::mem::take(&mut *staged.lock_object_directory()?);
-        let mut granule_versions = core::mem::take(&mut staged.lock_authority()?.granule_versions);
+        let mut granule_versions = staged.lock_authority()?.take_granule_versions();
         for (granule, version) in original_versions {
             granule_versions
                 .entry(granule)
@@ -102,7 +102,7 @@ impl TransactionRegionRuntime {
             runtime: self.clone(),
             metadata,
             directory,
-            granule_versions,
+            granule_versions: super::lock_authority::split_granule_versions(granule_versions),
             #[cfg(feature = "transaction-address-offset")]
             direct_chain,
             pending_gc,
@@ -158,16 +158,16 @@ impl PreparedRecoveredRuntimeInstall {
             .visibility
             .runtime()
             .prepare_recovered_install(self.direct_chain.timestamp_floor())?;
-        // Both certification accessors share one authority. Obtain it through
-        // the guard already held, rather than recursively locking authority.
+        // Both certification accessors share one authority, held outside the
+        // shard locks, so this does not lock authority again.
         #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
-        let certification = authority.concurrency.mvcc_certification_authority();
+        let certification = self.runtime.0.lock_authority.mvcc_certification()?;
         #[cfg(all(
             feature = "transaction-address-offset",
             not(feature = "transaction-mvcc"),
             not(feature = "transaction-cc-strict-2pl")
         ))]
-        let certification = authority.concurrency.optimistic_certification_authority();
+        let certification = self.runtime.0.lock_authority.optimistic_certification()?;
         // FINAL fallible operation: live permits and sleeping acquisitions must
         // have unwound. The authority and outer admission guards exclude new
         // actors; every following action is an infallible move/swap.
@@ -184,8 +184,7 @@ impl PreparedRecoveredRuntimeInstall {
         #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
         let old_mvcc = mvcc.install();
         // No validation, allocation or I/O follows the first shared move.
-        let old_versions =
-            core::mem::replace(&mut authority.granule_versions, self.granule_versions);
+        let old_versions = authority.swap_granule_versions(self.granule_versions);
         let old_metadata = core::mem::replace(&mut *metadata, self.metadata);
         let old_directory = core::mem::replace(&mut *directory, self.directory);
         admission.durable_gc_pending = self.pending_gc;

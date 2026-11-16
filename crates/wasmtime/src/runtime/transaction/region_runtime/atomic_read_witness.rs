@@ -1,67 +1,5 @@
 //! Atomic observations of mutex-protected authority, never replacement authority.
 use super::*;
-#[cfg(not(feature = "transaction-mvcc"))]
-use core::ops::{Deref, DerefMut};
-
-/// Every authority access invalidates older read witnesses before exposing the
-/// protected state, including accesses which later fail or only read metadata.
-/// The inner MutexGuard is dropped after our Drop publishes the stable epoch.
-#[cfg(not(feature = "transaction-mvcc"))]
-pub(super) struct AuthorityGuard<'a> {
-    guard: MutexGuard<'a, LockAuthorityState>,
-    epoch: &'a AtomicU64,
-    future_even: u64,
-}
-
-#[cfg(not(feature = "transaction-mvcc"))]
-impl<'a> AuthorityGuard<'a> {
-    pub(super) fn new(guard: MutexGuard<'a, LockAuthorityState>, epoch: &'a AtomicU64) -> Self {
-        let current = epoch.load(Ordering::Relaxed);
-        let future_even = if current != 0 && current % 2 == 0 {
-            current.checked_add(2).unwrap_or(0)
-        } else {
-            0
-        };
-        // AcqRel prevents protected accesses moving before invalidation. Zero
-        // is sticky: exhaustion never wraps into a previously issued witness.
-        epoch.swap(
-            if future_even == 0 { 0 } else { current + 1 },
-            Ordering::AcqRel,
-        );
-        Self {
-            guard,
-            epoch,
-            future_even,
-        }
-    }
-}
-
-#[cfg(not(feature = "transaction-mvcc"))]
-impl Deref for AuthorityGuard<'_> {
-    type Target = LockAuthorityState;
-    fn deref(&self) -> &Self::Target {
-        &self.guard
-    }
-}
-
-#[cfg(not(feature = "transaction-mvcc"))]
-impl DerefMut for AuthorityGuard<'_> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.guard
-    }
-}
-
-#[cfg(not(feature = "transaction-mvcc"))]
-impl Drop for AuthorityGuard<'_> {
-    fn drop(&mut self) {
-        let even = if std::thread::panicking() {
-            0
-        } else {
-            self.future_even
-        };
-        self.epoch.store(even, Ordering::Release);
-    }
-}
 
 impl TransactionRegionRuntime {
     /// Must precede canonical admission-closing mutation under gc_state.
@@ -124,15 +62,21 @@ impl TransactionRegionRuntime {
             crate::runtime::transaction::read_cost_event!(CanonicalRefused);
             return Ok(None);
         }
-        let authority = self.lock_authority()?;
+        let shard = lock_authority::granule_shard(&granule);
+        let authority = self.lock_authority_shard(shard)?;
         // An independent certification/terminal-publication lifecycle is not
-        // certified by a mutex epoch. Conservatively refuse any pending terminal
-        // decision, even for an unrelated granule, rather than infer authority.
-        if !authority.terminal_commits.is_empty()
-            || authority
+        // certified by a shard epoch. Conservatively refuse any pending
+        // terminal decision, even for an unrelated granule, rather than infer
+        // authority; a later begin moves the generation the witness carries.
+        let Some(generation) = self.0.lock_authority.witness_terminal_generation() else {
+            crate::runtime::transaction::read_cost_event!(CanonicalRefused);
+            return Ok(None);
+        };
+        if authority.future_even == 0
+            || self
+                .lock_authority_status(transaction)?
                 .conflict_aborted_transactions
                 .contains(&transaction)
-            || authority.future_even == 0
         {
             crate::runtime::transaction::read_cost_event!(CanonicalRefused);
             return Ok(None);
@@ -146,12 +90,13 @@ impl TransactionRegionRuntime {
             crate::runtime::transaction::read_cost_event!(CanonicalRefused);
             return Ok(None);
         }
-        Self::check_terminal_owner_conflict(&authority, transaction, granule, false)?;
+        // With no terminal commit pending, the owner-terminal check passes;
+        // the policy still rejects a foreign owner.
         authority
             .concurrency
             .validate_read(transaction, granule, current)?;
         crate::runtime::transaction::read_cost_event!(CanonicalAccepted);
-        Ok(Some(authority.future_even))
+        Ok(LockAuthority::witness(generation, authority.future_even))
     }
 
     /// Linearizes at the Acquire load. This is a read observation, not a lock
@@ -159,10 +104,7 @@ impl TransactionRegionRuntime {
     #[cfg(not(feature = "transaction-mvcc"))]
     pub(crate) fn validate_object_read_witness(&self, witness: u64) -> bool {
         crate::runtime::transaction::read_cost_event!(WitnessCheck);
-        let valid = witness != 0
-            && witness % 2 == 0
-            && self.0.authority_epoch.load(Ordering::Acquire) == witness
-            && !self.0.lock_authority.is_poisoned();
+        let valid = self.0.lock_authority.validate_witness(witness);
         crate::runtime::transaction::read_cost_event!(WitnessValid, u64::from(valid));
         valid
     }
@@ -184,7 +126,7 @@ mod tests {
     fn witness_requires_completed_guard_and_invalidates_on_authority_access() -> Result<()> {
         let runtime = TransactionRegionRuntime::default();
         let guard = runtime.lock_authority()?;
-        let witness = guard.future_even;
+        let witness = guard.future_even();
         assert!(!runtime.validate_object_read_witness(witness));
         drop(guard);
         assert!(runtime.validate_object_read_witness(witness));
@@ -228,22 +170,26 @@ mod tests {
     #[cfg(not(feature = "transaction-mvcc"))]
     fn epoch_exhaustion_and_authority_poison_never_revalidate() -> Result<()> {
         let runtime = TransactionRegionRuntime::default();
-        runtime
-            .0
-            .authority_epoch
-            .store(u64::MAX - 1, Ordering::Release);
-        drop(runtime.lock_authority()?);
-        assert_eq!(runtime.0.authority_epoch.load(Ordering::Acquire), 0);
-        drop(runtime.lock_authority()?);
-        assert_eq!(runtime.0.authority_epoch.load(Ordering::Acquire), 0);
+        let shard = lock_authority::granule_shard(&object());
+        // The last epoch below the 32-bit witness limit for this shard.
+        let last = (1u64 << 32) - 2 * lock_authority::SHARDS as u64 + 2 * shard as u64;
+        runtime.0.lock_authority.set_epoch_for_test(shard, last);
+        drop(runtime.lock_granule_authority(object())?);
+        assert_eq!(runtime.0.lock_authority.epoch_for_test(shard), 0);
+        drop(runtime.lock_granule_authority(object())?);
+        assert_eq!(runtime.0.lock_authority.epoch_for_test(shard), 0);
         assert!(!runtime.validate_object_read_witness(0));
+        let tx = runtime.allocate_transaction_id()?;
+        runtime.acquire_granule_read(tx, object(), 0)?;
+        assert!(runtime.capture_object_read_witness(tx, object(), 0)?.is_none());
         let runtime = TransactionRegionRuntime::default();
         let guard = runtime.lock_authority()?;
-        let witness = guard.future_even;
+        let witness = guard.future_even();
         drop(guard);
+        assert!(runtime.validate_object_read_witness(witness));
         runtime.poison_lock_authority_for_test();
         assert!(!runtime.validate_object_read_witness(witness));
-        assert_eq!(runtime.0.authority_epoch.load(Ordering::Acquire), 0);
+        assert_eq!(runtime.0.lock_authority.epoch_for_test(0), 0);
         Ok(())
     }
 

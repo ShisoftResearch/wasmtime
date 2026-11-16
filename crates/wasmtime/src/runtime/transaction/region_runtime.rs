@@ -8,9 +8,9 @@ use crate::runtime::vm::block_region::{
 mod allocator_capture;
 mod atomic_read_witness;
 mod control_authority;
+mod lock_authority;
+use lock_authority::{GranuleGuard, LockAuthority, StatusGuard};
 pub(crate) use allocator_capture::DurableStreamAllocatorHeader;
-#[cfg(not(feature = "transaction-mvcc"))]
-use atomic_read_witness::AuthorityGuard;
 mod source_leases;
 pub(crate) use control_authority::PreparedControlRuntimeAuthority;
 #[cfg(feature = "transaction-address-offset")]
@@ -520,9 +520,7 @@ struct TransactionRegionRuntimeInner {
     direct_chain: super::direct_chain::DirectChain,
     log_segments: Mutex<DurableLogSegmentRegistry>,
     deferred_linear_undo_cleanup: Mutex<BTreeMap<u32, DeferredLinearUndoCleanup>>,
-    lock_authority: Mutex<LockAuthorityState>,
-    #[cfg(not(feature = "transaction-mvcc"))]
-    authority_epoch: AtomicU64,
+    lock_authority: LockAuthority,
     user_admission_open: std::sync::atomic::AtomicBool,
     /// Bumped (under `gc_state`) before every admission closure and every
     /// zero-permit storage authority change. Physical facts authenticated
@@ -588,18 +586,6 @@ struct DeferredLinearUndoCleanup {
     /// Its committing state is retiring these chunks itself right now; other
     /// states' sweeps leave the entry alone until the claim is released.
     claimed: bool,
-}
-
-#[derive(Debug, Default)]
-struct LockAuthorityState {
-    concurrency: ConcurrencyControlState,
-    conflict_aborted_transactions: BTreeSet<TransactionId>,
-    terminal_commits: BTreeSet<TransactionId>,
-    granule_versions: BTreeMap<GranuleId, u64>,
-    #[cfg(test)]
-    fail_release_transaction_once_for_test: bool,
-    #[cfg(test)]
-    fail_commit_transaction_once_for_test: bool,
 }
 
 /// Exact retained map counts for quiescent measurement, not slice accounting.
@@ -873,9 +859,7 @@ impl Default for TransactionRegionRuntimeInner {
             direct_chain: super::direct_chain::DirectChain::default(),
             log_segments: Mutex::new(DurableLogSegmentRegistry::default()),
             deferred_linear_undo_cleanup: Mutex::new(BTreeMap::new()),
-            lock_authority: Mutex::new(LockAuthorityState::default()),
-            #[cfg(not(feature = "transaction-mvcc"))]
-            authority_epoch: AtomicU64::new(2),
+            lock_authority: LockAuthority::default(),
             user_admission_open: std::sync::atomic::AtomicBool::new(true),
             collective_generation: AtomicU64::new(1),
             persistent_metadata: Mutex::new(PersistentMetadataState::default()),
@@ -1104,22 +1088,27 @@ impl TransactionRegionRuntime {
         f()
     }
 
-    #[cfg(feature = "transaction-mvcc")]
-    fn lock_authority(&self) -> Result<MutexGuard<'_, LockAuthorityState>> {
-        self.0
-            .lock_authority
-            .lock()
-            .map_err(|_| crate::format_err!("transaction lock authority lock poisoned"))
+    /// Every authority shard: maintenance, and operations that may act on
+    /// another transaction.
+    fn lock_authority(&self) -> Result<lock_authority::AllGuard<'_>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_authority");
+        self.0.lock_authority.all()
     }
 
-    #[cfg(not(feature = "transaction-mvcc"))]
-    fn lock_authority(&self) -> Result<AuthorityGuard<'_>> {
+    fn lock_authority_shard(&self, shard: usize) -> Result<GranuleGuard<'_>> {
         let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_authority");
-        let guard = self.0.lock_authority.lock().map_err(|_| {
-            self.0.authority_epoch.store(0, Ordering::Release);
-            crate::format_err!("transaction lock authority lock poisoned")
-        })?;
-        Ok(AuthorityGuard::new(guard, &self.0.authority_epoch))
+        self.0.lock_authority.granule(shard)
+    }
+
+    fn lock_granule_authority(&self, granule: GranuleId) -> Result<GranuleGuard<'_>> {
+        self.lock_authority_shard(lock_authority::granule_shard(&granule))
+    }
+
+    fn lock_authority_status(&self, transaction: TransactionId) -> Result<StatusGuard<'_>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_status");
+        self.0
+            .lock_authority
+            .status(lock_authority::status_shard(transaction))
     }
 
     fn lock_persistent_metadata(&self) -> Result<MutexGuard<'_, PersistentMetadataState>> {
@@ -3184,22 +3173,63 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
+    /// Runs a granule acquisition in the granule's shard alone when no other
+    /// transaction owns it. Otherwise it runs under every shard: the terminal
+    /// check reads the owner's status, and a conflict may abort the owner,
+    /// which releases its state in every shard.
+    fn acquire_granule_with(
+        &self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        is_write: bool,
+        mut acquire: impl FnMut(&mut ConcurrencyControlState) -> Result<TransactionConflictAction>,
+    ) -> Result<TransactionConflictAction> {
+        let shard = lock_authority::granule_shard(&granule);
+        {
+            let mut held = self.lock_authority_shard(shard)?;
+            if held
+                .concurrency
+                .owner_for_granule(granule)
+                .is_none_or(|owner| owner == transaction)
+            {
+                self.0.lock_authority.note_touched(transaction, shard)?;
+                let action = acquire(&mut held.concurrency)?;
+                let Some(aborted) = action.aborted_transaction() else {
+                    return Ok(action);
+                };
+                // No policy aborts without a foreign owner; if one did, finish
+                // the abort everywhere rather than leave its other shards.
+                drop(held);
+                let mut all = self.lock_authority()?;
+                all.release_policy_everywhere(aborted);
+                all.status_mut(aborted)
+                    .conflict_aborted_transactions
+                    .insert(aborted);
+                return Ok(action);
+            }
+        }
+        let mut all = self.lock_authority()?;
+        Self::check_terminal_owner_conflict(&all, transaction, granule, is_write)?;
+        all.note_touched(transaction, granule);
+        let action = acquire(&mut all.shard_mut(granule).concurrency)?;
+        if let Some(aborted) = action.aborted_transaction() {
+            all.release_policy_everywhere(aborted);
+            all.status_mut(aborted)
+                .conflict_aborted_transactions
+                .insert(aborted);
+        }
+        Ok(action)
+    }
+
     pub(crate) fn acquire_granule_read(
         &self,
         transaction: TransactionId,
         granule: GranuleId,
         current_version: u64,
     ) -> Result<TransactionConflictAction> {
-        let mut runtime = self.lock_authority()?;
-        Self::check_terminal_owner_conflict(&runtime, transaction, granule, false)?;
-        let action =
-            runtime
-                .concurrency
-                .acquire_granule_read(transaction, granule, current_version)?;
-        if let Some(aborted) = action.aborted_transaction() {
-            runtime.conflict_aborted_transactions.insert(aborted);
-        }
-        Ok(action)
+        self.acquire_granule_with(transaction, granule, false, |concurrency| {
+            concurrency.acquire_granule_read(transaction, granule, current_version)
+        })
     }
 
     pub(crate) fn acquire_granule_write(
@@ -3208,16 +3238,9 @@ impl TransactionRegionRuntime {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<TransactionConflictAction> {
-        let mut runtime = self.lock_authority()?;
-        Self::check_terminal_owner_conflict(&runtime, transaction, granule, true)?;
-        let action =
-            runtime
-                .concurrency
-                .acquire_granule_write(transaction, granule, current_version)?;
-        if let Some(aborted) = action.aborted_transaction() {
-            runtime.conflict_aborted_transactions.insert(aborted);
-        }
-        Ok(action)
+        self.acquire_granule_with(transaction, granule, true, |concurrency| {
+            concurrency.acquire_granule_write(transaction, granule, current_version)
+        })
     }
 
     #[cfg(feature = "transaction-mvcc")]
@@ -3227,17 +3250,9 @@ impl TransactionRegionRuntime {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<TransactionConflictAction> {
-        let mut runtime = self.lock_authority()?;
-        Self::check_terminal_owner_conflict(&runtime, transaction, granule, true)?;
-        let action = runtime.concurrency.acquire_mvcc_granule_write(
-            transaction,
-            granule,
-            current_version,
-        )?;
-        if let Some(aborted) = action.aborted_transaction() {
-            runtime.conflict_aborted_transactions.insert(aborted);
-        }
-        Ok(action)
+        self.acquire_granule_with(transaction, granule, true, |concurrency| {
+            concurrency.acquire_mvcc_granule_write(transaction, granule, current_version)
+        })
     }
 
     pub(crate) fn validate_granule_read(
@@ -3246,7 +3261,7 @@ impl TransactionRegionRuntime {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        self.lock_authority()?
+        self.lock_granule_authority(granule)?
             .concurrency
             .validate_read(transaction, granule, current_version)
     }
@@ -3257,7 +3272,7 @@ impl TransactionRegionRuntime {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        self.lock_authority()?
+        self.lock_granule_authority(granule)?
             .concurrency
             .validate_write(transaction, granule, current_version)
     }
@@ -3268,33 +3283,70 @@ impl TransactionRegionRuntime {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        self.lock_authority()?.concurrency.refresh_read_version(
-            transaction,
-            granule,
-            current_version,
-        );
+        self.lock_granule_authority(granule)?
+            .concurrency
+            .refresh_read_version(transaction, granule, current_version);
         Ok(())
     }
 
+    /// Releases every shard the transaction touched, atomically: the shards
+    /// in ascending order, then its status shard.
     pub(crate) fn release_transaction(&self, transaction: TransactionId) -> Result<()> {
-        let mut runtime = self.lock_authority()?;
-        runtime.concurrency.release_transaction(transaction);
-        runtime.conflict_aborted_transactions.remove(&transaction);
-        runtime.terminal_commits.remove(&transaction);
+        let authority = &self.0.lock_authority;
+        let mut mask = authority.touched(transaction)?;
+        loop {
+            let mut shards = {
+                let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
+                    "w_cc_authority",
+                );
+                authority.granules(mask)?
+            };
+            let mut status = self.lock_authority_status(transaction)?;
+            let touched = status.touched_by(transaction);
+            if touched & !mask != 0 {
+                // Only this transaction adds to its mask; take the new shards.
+                mask |= touched;
+                continue;
+            }
+            for (_, shard) in &mut shards {
+                shard.concurrency.release_transaction(transaction);
+            }
+            status.conflict_aborted_transactions.remove(&transaction);
+            if status.terminal_commits.remove(&transaction) {
+                authority.terminal_ended();
+            }
+            status.forget_touched(transaction);
+            break;
+        }
         #[cfg(test)]
-        if core::mem::take(&mut runtime.fail_release_transaction_once_for_test) {
+        if authority
+            .fail_release_transaction_once_for_test
+            .swap(false, Ordering::AcqRel)
+        {
             bail!("injected release transaction failure");
         }
         Ok(())
     }
 
     pub(crate) fn commit_transaction_result(&self, transaction: TransactionId) -> Result<()> {
-        let mut runtime = self.lock_authority()?;
+        let authority = &self.0.lock_authority;
+        let mask = authority.touched(transaction)?;
+        let mut shards = {
+            let _timed =
+                crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_authority");
+            authority.granules(mask)?
+        };
         #[cfg(test)]
-        if core::mem::take(&mut runtime.fail_commit_transaction_once_for_test) {
+        if authority
+            .fail_commit_transaction_once_for_test
+            .swap(false, Ordering::AcqRel)
+        {
             bail!("injected commit transaction failure");
         }
-        runtime.concurrency.commit_transaction_result(transaction)
+        for (_, shard) in &mut shards {
+            shard.concurrency.commit_transaction_result(transaction)?;
+        }
+        Ok(())
     }
 
     #[cfg(not(feature = "transaction-cc-strict-2pl"))]
@@ -3323,10 +3375,7 @@ impl TransactionRegionRuntime {
 
     #[cfg(not(feature = "transaction-cc-strict-2pl"))]
     fn optimistic_certification_authority(&self) -> Result<Arc<OptimisticCertificationAuthority>> {
-        Ok(self
-            .lock_authority()?
-            .concurrency
-            .optimistic_certification_authority())
+        self.0.lock_authority.optimistic_certification()
     }
 
     #[cfg(feature = "transaction-mvcc")]
@@ -3373,10 +3422,7 @@ impl TransactionRegionRuntime {
 
     #[cfg(feature = "transaction-mvcc")]
     fn mvcc_certification_authority(&self) -> Result<Arc<MvccCertificationAuthority>> {
-        Ok(self
-            .lock_authority()?
-            .concurrency
-            .mvcc_certification_authority())
+        self.0.lock_authority.mvcc_certification()
     }
 
     #[cfg(all(test, not(feature = "transaction-cc-strict-2pl")))]
@@ -3404,40 +3450,45 @@ impl TransactionRegionRuntime {
         transaction: TransactionId,
     ) -> Result<bool> {
         Ok(self
-            .lock_authority()?
+            .lock_authority_status(transaction)?
             .conflict_aborted_transactions
             .remove(&transaction))
     }
 
     pub(crate) fn begin_terminal_commit(&self, transaction: TransactionId) -> Result<()> {
-        let mut runtime = self.lock_authority()?;
+        let mut status = self.lock_authority_status(transaction)?;
         ensure!(
-            !runtime.conflict_aborted_transactions.remove(&transaction),
+            !status.conflict_aborted_transactions.remove(&transaction),
             "transaction was conflict-aborted by another transaction"
         );
-        runtime.terminal_commits.insert(transaction);
+        if status.terminal_commits.insert(transaction) {
+            self.0.lock_authority.terminal_began();
+        }
         Ok(())
     }
 
     pub(crate) fn end_terminal_commit(&self, transaction: TransactionId) -> Result<()> {
-        self.lock_authority()?.terminal_commits.remove(&transaction);
+        let mut status = self.lock_authority_status(transaction)?;
+        if status.terminal_commits.remove(&transaction) {
+            self.0.lock_authority.terminal_ended();
+        }
         Ok(())
     }
 
     pub(crate) fn versioned_granule_version(&self, granule: GranuleId) -> Result<u64> {
         Ok(self
-            .lock_authority()?
+            .lock_granule_authority(granule)?
             .granule_versions
             .get(&granule)
             .copied()
             .unwrap_or(0))
     }
 
+    /// Bumps the granules' versions together, holding each of their shards.
     pub(crate) fn bump_versioned_granules<I>(&self, granules: I) -> Result<()>
     where
         I: IntoIterator<Item = GranuleId>,
     {
-        let mut runtime = self.lock_authority()?;
         #[cfg(all(
             not(feature = "transaction-mvcc"),
             not(feature = "transaction-cc-strict-2pl")
@@ -3446,7 +3497,7 @@ impl TransactionRegionRuntime {
             feature = "transaction-cc-optimistic-validation",
             feature = "transaction-cc-timestamp-ordering"
         )) || self.has_shared_file_backed_storage();
-        let updates = granules
+        let granules = granules
             .into_iter()
             .filter(|granule| {
                 #[cfg(all(
@@ -3473,19 +3524,40 @@ impl TransactionRegionRuntime {
                         )
                 }
             })
-            .map(|granule| {
-                let version = runtime
+            .map(|granule| (lock_authority::granule_shard(&granule), granule))
+            .collect::<Vec<_>>();
+        let mask = granules
+            .iter()
+            .fold(0u64, |mask, (shard, _)| mask | (1 << shard));
+        let mut shards = {
+            let _timed =
+                crate::runtime::vm::block_region::wait_timer::Timed::new("w_cc_authority");
+            self.0.lock_authority.granules(mask)?
+        };
+        let held = |shard: usize| {
+            let index = shards
+                .iter()
+                .position(|(held, _)| *held == shard)
+                .expect("every bumped granule's shard is held");
+            index
+        };
+        let updates = granules
+            .iter()
+            .map(|(shard, granule)| {
+                let index = held(*shard);
+                let version = shards[index]
+                    .1
                     .granule_versions
-                    .get(&granule)
+                    .get(granule)
                     .copied()
                     .unwrap_or(0)
                     .checked_add(1)
                     .context("transaction granule version overflow")?;
-                Ok((granule, version))
+                Ok((index, *granule, version))
             })
             .collect::<Result<Vec<_>>>()?;
-        for (granule, version) in updates {
-            runtime.granule_versions.insert(granule, version);
+        for (index, granule, version) in updates {
+            shards[index].1.granule_versions.insert(granule, version);
         }
         Ok(())
     }
@@ -3691,9 +3763,7 @@ impl TransactionRegionRuntime {
         // root and unrelated (including burned reservation) version floors.
         directory.entries.remove(&object);
         metadata.object_versions.remove(&object);
-        authority
-            .granule_versions
-            .remove(&GranuleId::Object { object_id: object });
+        authority.remove_granule_version(GranuleId::Object { object_id: object });
         Ok(())
     }
 
@@ -3836,16 +3906,15 @@ impl TransactionRegionRuntime {
     }
 
     fn check_terminal_owner_conflict(
-        runtime: &LockAuthorityState,
+        runtime: &lock_authority::AllGuard<'_>,
         transaction: TransactionId,
         granule: GranuleId,
         is_write: bool,
     ) -> Result<()> {
-        let Some(owner) = runtime.concurrency.owner_for_granule(granule) else {
+        let Some(owner) = runtime.owner_for_granule(granule) else {
             return Ok(());
         };
-        if owner == transaction || transaction > owner || !runtime.terminal_commits.contains(&owner)
-        {
+        if owner == transaction || transaction > owner || !runtime.is_terminal(owner) {
             return Ok(());
         }
         if is_write {
@@ -3994,7 +4063,6 @@ impl TransactionRegionRuntime {
     ) -> Result<Vec<GranuleId>> {
         Ok(self
             .lock_authority()?
-            .concurrency
             .read_granules_for_transaction(transaction))
     }
 
@@ -4005,7 +4073,6 @@ impl TransactionRegionRuntime {
     ) -> Result<Vec<GranuleId>> {
         Ok(self
             .lock_authority()?
-            .concurrency
             .write_granules_for_transaction(transaction))
     }
 
@@ -4037,10 +4104,7 @@ impl TransactionRegionRuntime {
         &self,
         transaction: TransactionId,
     ) -> Result<bool> {
-        Ok(self
-            .lock_authority()?
-            .terminal_commits
-            .contains(&transaction))
+        Ok(self.lock_authority()?.is_terminal(transaction))
     }
 
     /// Observe at the same quiescent boundary as Store heap counters. This
@@ -4051,14 +4115,14 @@ impl TransactionRegionRuntime {
         let metadata = self.lock_persistent_metadata()?;
         let directory = self.lock_object_directory()?;
         let object_granule_versions = authority
-            .granule_versions
-            .keys()
+            .granule_version_keys()
             .filter(|key| matches!(key, GranuleId::Object { .. }))
             .count();
+        let granule_versions = authority.granule_version_keys().count();
         Ok(RuntimeMetadataCounts {
             object_versions: metadata.object_versions.len(),
             object_granule_versions,
-            other_granule_versions: authority.granule_versions.len() - object_granule_versions,
+            other_granule_versions: granule_versions - object_granule_versions,
             directory_entries: directory.entries.len(),
             directory_reservations: directory.reservations.len(),
             next_object_index: metadata.next_object_index,
@@ -4067,7 +4131,7 @@ impl TransactionRegionRuntime {
 
     #[cfg(all(test, not(feature = "transaction-cc-strict-2pl")))]
     pub(crate) fn terminal_commit_count_for_test(&self) -> Result<usize> {
-        Ok(self.lock_authority()?.terminal_commits.len())
+        Ok(self.lock_authority()?.terminal_commit_count())
     }
 
     #[cfg(all(test, not(feature = "transaction-cc-strict-2pl")))]
@@ -4191,16 +4255,18 @@ impl TransactionRegionRuntime {
 
     #[cfg(test)]
     pub(crate) fn fail_release_transaction_once_for_test(&self) {
-        self.lock_authority()
-            .unwrap()
-            .fail_release_transaction_once_for_test = true;
+        self.0
+            .lock_authority
+            .fail_release_transaction_once_for_test
+            .store(true, Ordering::Release);
     }
 
     #[cfg(test)]
     pub(crate) fn fail_commit_transaction_once_for_test(&self) {
-        self.lock_authority()
-            .unwrap()
-            .fail_commit_transaction_once_for_test = true;
+        self.0
+            .lock_authority
+            .fail_commit_transaction_once_for_test
+            .store(true, Ordering::Release);
     }
 
     #[cfg(test)]
@@ -4226,26 +4292,23 @@ impl TransactionRegionRuntime {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<TransactionConflictAction> {
-        let runtime = match self.0.lock_authority.try_lock() {
-            Ok(runtime) => runtime,
-            Err(TryLockError::WouldBlock) => {
-                bail!("transaction lock authority lock was unexpectedly held")
-            }
-            Err(TryLockError::Poisoned(_)) => {
-                bail!("transaction lock authority lock poisoned")
-            }
-        };
-        #[cfg(not(feature = "transaction-mvcc"))]
-        let mut runtime = AuthorityGuard::new(runtime, &self.0.authority_epoch);
-        #[cfg(feature = "transaction-mvcc")]
-        let mut runtime = runtime;
+        // The test holds no other authority shard; contention on the
+        // granule's own shard is what this probe reports.
+        let shard = lock_authority::granule_shard(&granule);
+        drop(self.0.lock_authority.try_granule(shard)?);
+        let mut runtime = self.lock_authority()?;
         Self::check_terminal_owner_conflict(&runtime, transaction, granule, true)?;
-        let action =
-            runtime
-                .concurrency
-                .acquire_granule_write(transaction, granule, current_version)?;
+        runtime.note_touched(transaction, granule);
+        let action = runtime
+            .shard_mut(granule)
+            .concurrency
+            .acquire_granule_write(transaction, granule, current_version)?;
         if let Some(aborted) = action.aborted_transaction() {
-            runtime.conflict_aborted_transactions.insert(aborted);
+            runtime.release_policy_everywhere(aborted);
+            runtime
+                .status_mut(aborted)
+                .conflict_aborted_transactions
+                .insert(aborted);
         }
         Ok(action)
     }
@@ -4739,13 +4802,9 @@ mod gc_access_tests {
             .unwrap();
         {
             let mut authority = runtime.lock_authority().unwrap();
-            authority
-                .granule_versions
-                .insert(GranuleId::Object { object_id: dead }, 3);
-            authority
-                .granule_versions
-                .insert(GranuleId::Object { object_id: live }, 5);
-            authority.granule_versions.insert(
+            authority.set_granule_version(GranuleId::Object { object_id: dead }, 3);
+            authority.set_granule_version(GranuleId::Object { object_id: live }, 5);
+            authority.set_granule_version(
                 GranuleId::TMemorySize {
                     instance: None,
                     memory_index: 0,
@@ -4844,10 +4903,8 @@ mod gc_access_tests {
             .unwrap();
         {
             let mut authority = runtime.lock_authority().unwrap();
-            authority
-                .granule_versions
-                .insert(GranuleId::Object { object_id: object }, 3);
-            authority.granule_versions.insert(
+            authority.set_granule_version(GranuleId::Object { object_id: object }, 3);
+            authority.set_granule_version(
                 GranuleId::TMemorySize {
                     instance: None,
                     memory_index: 0,

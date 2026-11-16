@@ -244,6 +244,19 @@ impl ConcurrencyControlState {
         Ok(Self::default())
     }
 
+    /// Empty policy state for another shard of the same authority: every shard
+    /// certifies commits through one certification authority.
+    pub(crate) fn sharing_certification(&self) -> Self {
+        Self {
+            policy: SelectedConcurrencyControl::default(),
+            #[cfg(any(
+                not(feature = "transaction-cc-strict-2pl"),
+                feature = "transaction-mvcc"
+            ))]
+            commit_certification: self.commit_certification.clone(),
+        }
+    }
+
     pub(crate) fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,
