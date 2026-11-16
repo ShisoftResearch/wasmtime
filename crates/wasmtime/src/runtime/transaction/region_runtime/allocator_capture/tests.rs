@@ -65,8 +65,7 @@ fn same_count_scope_and_lease_substitution_invalidates_before_exposure() -> Resu
         let replacement = lease.lease_id.checked_add(1).unwrap();
         registry.invalidate_capture_observation();
         registry
-            .assigned_log_segment_stream_ids
-            .get_mut(&lease.stream_id())
+            .assigned_mut(lease.stream_id())
             .unwrap()
             .lease_id = replacement;
     }

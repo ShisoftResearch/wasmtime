@@ -13,15 +13,11 @@ struct Snapshot {
 fn snapshot(runtime: &TransactionRegionRuntime) -> Snapshot {
     let state = runtime.lock_log_segments().unwrap();
     Snapshot {
-        next: state.next_log_segment_stream_id,
+        next: state.current_next().unwrap(),
         selected: state.selected_birth_floor,
-        assigned: state
-            .assigned_log_segment_stream_ids
-            .iter()
-            .map(|(&name, &lease)| (name, lease))
-            .collect(),
-        retired: state.retired_log_segment_stream_ids.clone(),
-        completed: state.reclaim_on_release_stream_ids.clone(),
+        assigned: state.assigned_all(),
+        retired: state.retired_all(),
+        completed: state.reclaim_on_release_all(),
     }
 }
 
@@ -36,16 +32,11 @@ fn assigned_name(
     let issued = runtime.acquire_log_segment().unwrap();
     let mut registry = runtime.lock_log_segments().unwrap();
     let mut state = registry
-        .assigned_log_segment_stream_ids
-        .remove(&issued.stream_id)
+        .shard_mut(issued.stream_id)
+        .remove_assigned(issued.stream_id)
         .unwrap();
     state.scope = scope;
-    assert!(
-        registry
-            .assigned_log_segment_stream_ids
-            .insert(name, state)
-            .is_none()
-    );
+    assert!(registry.shard_mut(name).insert_assigned(name, state));
     DurableLogSegment {
         stream_id: name,
         lease_id: issued.lease_id,
@@ -235,8 +226,7 @@ fn stream_allocator_cross_scope_rebind_keeps_old_history_for_cleanup() {
     runtime
         .lock_log_segments()
         .unwrap()
-        .assigned_log_segment_stream_ids
-        .get_mut(&old.stream_id)
+        .assigned_mut(old.stream_id)
         .unwrap()
         .scope = Some(previous_scope);
     let new = runtime
@@ -540,7 +530,8 @@ fn stream_allocator_gc_issuance_authenticates_permit_and_assigns_fresh_scoped_na
         runtime
             .lock_log_segments()
             .unwrap()
-            .assigned_log_segment_stream_ids[&b.stream_id]
+            .assigned(b.stream_id)
+            .unwrap()
             .scope,
         Some(scope)
     );

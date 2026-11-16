@@ -1,11 +1,10 @@
 //! Ranged RAM allocator observation under actual capture admission.
 //! A header is an observation, not a permit or publication authority.
 use super::*;
-use core::ops::Bound::{Excluded, Unbounded};
 
 #[derive(Clone, Debug)]
 pub(crate) struct DurableStreamAllocatorHeader {
-    epoch: Arc<()>,
+    epoch: u64,
     pub(crate) next_stream_id: u32,
     pub(crate) selected_birth_floor: Option<u32>,
     pub(crate) assigned_len: usize,
@@ -13,7 +12,7 @@ pub(crate) struct DurableStreamAllocatorHeader {
 
 impl PartialEq for DurableStreamAllocatorHeader {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.epoch, &other.epoch)
+        self.epoch == other.epoch
             && self.next_stream_id == other.next_stream_id
             && self.selected_birth_floor == other.selected_birth_floor
             && self.assigned_len == other.assigned_len
@@ -21,28 +20,14 @@ impl PartialEq for DurableStreamAllocatorHeader {
 }
 impl Eq for DurableStreamAllocatorHeader {}
 
-impl DurableLogSegmentRegistry {
-    pub(super) fn invalidate_capture_observation(&mut self) {
-        self.observation_epoch = Arc::new(());
-    }
-
-    pub(super) fn set_assigned_scope(&mut self, stream: u32, scope: ControlScope) {
-        if self.assigned_log_segment_stream_ids[&stream].scope != Some(scope) {
-            self.invalidate_capture_observation();
-            self.assigned_log_segment_stream_ids
-                .get_mut(&stream)
-                .unwrap()
-                .scope = Some(scope);
-        }
-    }
-
+impl log_streams::LogSegmentsGuard<'_> {
     fn capture_header(&self) -> Result<DurableStreamAllocatorHeader> {
         Ok(DurableStreamAllocatorHeader {
-            epoch: self.observation_epoch.clone(),
+            epoch: self.observation_epoch(),
             // A shared issuer can advance without mutating this registry.
             next_stream_id: self.current_next()?,
             selected_birth_floor: self.selected_birth_floor,
-            assigned_len: self.assigned_log_segment_stream_ids.len(),
+            assigned_len: self.assigned_len(),
         })
     }
 }
@@ -51,7 +36,7 @@ impl TransactionRegionRuntime {
     fn with_capture_allocator<R>(
         &self,
         permit: &PersistentGcRegionPermit,
-        read: impl FnOnce(&DurableLogSegmentRegistry) -> Result<R>,
+        read: impl FnOnce(&log_streams::LogSegmentsGuard<'_>) -> Result<R>,
     ) -> Result<R> {
         ensure!(
             Arc::ptr_eq(&self.0, &permit.runtime.0),
@@ -88,12 +73,9 @@ impl TransactionRegionRuntime {
                 registry.capture_header()? == *expected,
                 "stream allocator changed during control metadata capture"
             );
-            let start = after.map_or(Unbounded, Excluded);
             Ok(registry
-                .assigned_log_segment_stream_ids
-                .range((start, Unbounded))
-                .next()
-                .map(|(&stream_id, assigned)| {
+                .assigned_after(after)
+                .map(|(stream_id, assigned)| {
                     (
                         DurableLogSegment {
                             stream_id,

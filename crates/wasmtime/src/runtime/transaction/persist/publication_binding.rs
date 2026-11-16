@@ -468,7 +468,7 @@ impl PreparedTarget {
         let segment = if let Some(lease) = self.regions.leases.get(self.regions.selected as usize) {
             match lease.selected() {
                 Some(selected) => runtime
-                    .bind_log_segment_for_scope(segment, lease.scope(), selected)?
+                    .bind_log_segment_for_permit(segment, lease.scope(), selected, &self.permit)?
                     .segment(),
                 None => runtime.bind_unsealed_log_segment_for_permit(
                     segment,

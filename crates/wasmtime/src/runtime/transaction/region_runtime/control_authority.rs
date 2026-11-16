@@ -76,8 +76,8 @@ impl TransactionRegionRuntime {
             "selected control birth floor regressed"
         );
         let issuer = registry
-            .shared_issuer
-            .clone()
+            .shared_issuer()
+            .cloned()
             .context("control installation lacks shared stream issuer")?;
         #[cfg(feature = "transaction-address-offset")]
         let direct_chain = self.prepare_checkpoint_direct_chain(selected)?;
@@ -138,24 +138,21 @@ impl PreparedControlRuntimeAuthority {
         ensure!(
             registry.publication_authority.as_ref() == Some(&self.previous)
                 && registry
-                    .shared_issuer
-                    .as_ref()
+                    .shared_issuer()
                     .is_some_and(|issuer| Arc::ptr_eq(issuer, &self.issuer)),
             "runtime control authority changed after preparation"
         );
-        let mut issued = self
-            .issuer
-            .next
-            .lock()
-            .map_err(|_| crate::format_err!("shared stream issuer poisoned"))?;
         let next = registry
-            .next_log_segment_stream_id
-            .max(*issued)
+            .local_next()
+            .max(self.issuer.next_stream_id()?)
             .max(self.birth_floor);
         ensure!(
             next <= EXHAUSTED_DURABLE_LOG_SEGMENT_STREAM_ID,
             "control stream floor exceeds namespace"
         );
+        // Raise the shared high-water now, so no cohort alias issues a name
+        // below it meanwhile; a raise only burns names if a later check fails.
+        self.issuer.raise_to(next);
         let mut metadata = self.runtime.lock_persistent_metadata()?;
         #[cfg(feature = "transaction-address-offset")]
         let mut chain = self.runtime.direct_chain().lock_recovered_install()?;
@@ -171,15 +168,13 @@ impl PreparedControlRuntimeAuthority {
         // The native closure also installs the already prepared local GC state.
         registry.invalidate_capture_observation();
         install_native_and_local();
-        *issued = next;
-        registry.next_log_segment_stream_id = next;
+        registry.raise_local_next(next);
         registry.selected_birth_floor = Some(self.birth_floor);
         registry.publication_authority = Some(self.replacement);
         metadata.next_object_index = metadata.next_object_index.max(self.object_frontier);
         #[cfg(feature = "transaction-address-offset")]
         drop(chain);
         drop(metadata);
-        drop(issued);
         drop(registry);
         self.runtime.publish_user_admission_fast(&admission);
         drop(admission);
