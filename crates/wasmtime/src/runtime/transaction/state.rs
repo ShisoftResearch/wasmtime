@@ -1986,7 +1986,7 @@ impl TransactionState {
                 // Target preparation acquires actual admission and freezes the
                 // destination/revision before even attempting lease binding.
                 let target = self.durable_log.prepare_publication_target(&runtime)?;
-                let segment = runtime.acquire_log_segment()?;
+                let segment = runtime.acquire_log_segment_for_permit(target.permit())?;
                 let mut lease = DurableLogSegmentLease::new(runtime.clone(), segment);
                 let (segment, binding) = target.bind(&runtime, segment, txid)?;
                 // No fallible operation may intervene after successful rebinding:
@@ -2114,7 +2114,7 @@ impl TransactionState {
             self.set_shared_region_runtime(Some(runtime.clone()));
         }
         let target = self.durable_log.prepare_publication_target(&runtime)?;
-        let segment = runtime.acquire_log_segment()?;
+        let segment = runtime.acquire_log_segment_for_permit(target.permit())?;
         let mut lease = DurableLogSegmentLease::new(runtime.clone(), segment);
         let (segment, binding) = target.bind(&runtime, segment, txid)?;
         lease.segment = Some(segment);

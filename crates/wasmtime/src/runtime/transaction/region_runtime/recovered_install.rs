@@ -126,7 +126,7 @@ impl PreparedRecoveredRuntimeInstall {
         let mut admission = self.runtime.lock_gc_state()?;
         ensure!(
             admission.gc_active
-                && admission.active_user_commits == 0
+                && admission.user_commits() == 0
                 && admission.attached_stores == 1
                 && admission.capture_session.upgrade().is_none()
                 && admission.persistent_gc_epoch == self.previous_gc_epoch,

@@ -426,6 +426,13 @@ pub(crate) struct PreparedTarget {
     regions: PreparedRegions,
 }
 
+impl PreparedTarget {
+    /// The user permit this target holds until publication ends.
+    pub(crate) fn permit(&self) -> &UserTransactionRegionPermit {
+        &self.permit
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct BoundPublication {
     instance: u64,
@@ -463,7 +470,11 @@ impl PreparedTarget {
                 Some(selected) => runtime
                     .bind_log_segment_for_scope(segment, lease.scope(), selected)?
                     .segment(),
-                None => runtime.bind_unsealed_log_segment_for_scope(segment, lease.scope())?,
+                None => runtime.bind_unsealed_log_segment_for_permit(
+                    segment,
+                    lease.scope(),
+                    &self.permit,
+                )?,
             }
         } else {
             segment

@@ -7,6 +7,9 @@ impl TransactionRegionRuntime {
         // Every closure starts a new collective generation, so physical facts
         // memoized under an earlier admission cannot cross it.
         self.bump_collective_generation();
+        // Freeze first: a lock-free permit entry either is counted by the
+        // closer or fails and takes the canonical path under gc_state.
+        self.0.user_permits.freeze();
         self.0.user_admission_open.store(false, Ordering::Release);
     }
 

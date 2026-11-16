@@ -31,7 +31,7 @@ fn quarantined_chain_owner_cancels_an_already_waiting_store() -> Result<()> {
         "uncertain owner's guard is retained"
     );
     assert_eq!(
-        state.active_user_commits, 1,
+        state.user_commits(), 1,
         "waiter's user permit was released"
     );
     drop(state);

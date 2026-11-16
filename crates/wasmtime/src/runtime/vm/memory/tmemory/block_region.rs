@@ -450,6 +450,32 @@ pub(crate) mod wait_timer {
             });
         }
     }
+    /// `what@file:line` when timing is enabled, so one lock's waits split by
+    /// call site; plain `what` otherwise.
+    #[inline]
+    pub(crate) fn site(
+        what: &'static str,
+        _at: &'static core::panic::Location<'static>,
+    ) -> &'static str {
+        #[cfg(test)]
+        if ENABLED.load(core::sync::atomic::Ordering::Relaxed) {
+            std::thread_local! {
+                static SITES: core::cell::RefCell<
+                    std::collections::BTreeMap<(usize, usize, u32), &'static str>,
+                > = Default::default();
+            }
+            let key = (what.as_ptr() as usize, _at.file().as_ptr() as usize, _at.line());
+            return SITES.with(|sites| {
+                *sites.borrow_mut().entry(key).or_insert_with(|| {
+                    let file = _at.file().rsplit('/').next().unwrap_or(_at.file());
+                    alloc::boxed::Box::leak(
+                        alloc::format!("{what}@{file}:{}", _at.line()).into_boxed_str(),
+                    )
+                })
+            });
+        }
+        what
+    }
     /// Times its scope.
     pub(crate) struct Timed(&'static str, Option<std::time::Instant>);
     impl Timed {

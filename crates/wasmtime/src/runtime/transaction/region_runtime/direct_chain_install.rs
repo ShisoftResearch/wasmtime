@@ -102,7 +102,7 @@ impl TransactionRegionRuntime {
         let admission = self.lock_gc_state()?;
         ensure!(
             admission.attached_stores == 0
-                && admission.active_user_commits == 0
+                && admission.user_commits() == 0
                 && !admission.gc_active,
             "direct-chain staging requires an isolated recovery runtime"
         );
@@ -136,7 +136,7 @@ impl TransactionRegionRuntime {
         let mut admission = self.lock_gc_state()?;
         ensure!(
             admission.gc_active
-                && admission.active_user_commits == 0
+                && admission.user_commits() == 0
                 && admission.attached_stores == 1
                 && admission.capture_session.upgrade().is_none(),
             "direct-chain repair requires exclusive recovery admission"
@@ -198,7 +198,7 @@ impl TransactionRegionRuntime {
                 && admission.durable_gc_pending
                 && admission.direct_reference_relocation_active
                 && admission.attached_stores == 1
-                && admission.active_user_commits == 0
+                && admission.user_commits() == 0
                 && admission.capture_session.upgrade().is_none(),
             "normalization capture requires exclusive pending relocation"
         );
@@ -227,7 +227,7 @@ impl TransactionRegionRuntime {
                 && admission.durable_gc_pending
                 && admission.direct_reference_relocation_active
                 && admission.attached_stores == 1
-                && admission.active_user_commits == 0,
+                && admission.user_commits() == 0,
             "normalized retirement requires exclusive pending relocation"
         );
         admission

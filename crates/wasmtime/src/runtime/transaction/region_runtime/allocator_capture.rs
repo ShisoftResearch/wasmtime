@@ -61,7 +61,7 @@ impl TransactionRegionRuntime {
         // the fixed header or one actual BTree entry has been observed.
         let admission = self.lock_gc_state()?;
         ensure!(
-            admission.gc_active && admission.active_user_commits == 0,
+            admission.gc_active && admission.user_commits() == 0,
             "stream capture requires active quiescent GC admission"
         );
         let registry = self.lock_log_segments()?;

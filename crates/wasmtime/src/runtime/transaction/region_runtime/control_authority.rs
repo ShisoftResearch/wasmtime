@@ -126,7 +126,7 @@ impl PreparedControlRuntimeAuthority {
             admission.gc_active
                 && admission.durable_gc_pending
                 && admission.attached_stores == 1
-                && admission.active_user_commits == 0
+                && admission.user_commits() == 0
                 && admission
                     .capture_session
                     .upgrade()

@@ -10,6 +10,8 @@ mod atomic_read_witness;
 mod control_authority;
 mod lock_authority;
 use lock_authority::{GranuleGuard, LockAuthority, StatusGuard};
+mod user_permits;
+use user_permits::{GcStateGuard, UserPermitStripes};
 pub(crate) use allocator_capture::DurableStreamAllocatorHeader;
 mod source_leases;
 pub(crate) use control_authority::PreparedControlRuntimeAuthority;
@@ -183,6 +185,7 @@ pub(crate) struct TransactionRegionRuntime(Arc<TransactionRegionRuntimeInner>);
 #[derive(Debug)]
 pub(crate) struct UserTransactionRegionPermit {
     runtime: TransactionRegionRuntime,
+    stripe: usize,
 }
 
 #[derive(Debug)]
@@ -244,7 +247,7 @@ impl PersistentGcCaptureSession {
             admission.gc_active
                 && admission.durable_gc_pending
                 && admission.attached_stores == 1
-                && admission.active_user_commits == 0
+                && admission.user_commits() == 0
                 && admission
                     .capture_session
                     .upgrade()
@@ -522,6 +525,10 @@ struct TransactionRegionRuntimeInner {
     deferred_linear_undo_cleanup: Mutex<BTreeMap<u32, DeferredLinearUndoCleanup>>,
     lock_authority: LockAuthority,
     user_admission_open: std::sync::atomic::AtomicBool,
+    /// User permits; see `user_permits`.
+    user_permits: UserPermitStripes,
+    /// `GcCoordinationState::attached_stores` as of the last `gc_state` release.
+    attached_stores_hint: AtomicU64,
     /// Bumped (under `gc_state`) before every admission closure and every
     /// zero-permit storage authority change. Physical facts authenticated
     /// under one collective admission generation stay valid in a later
@@ -712,7 +719,6 @@ struct PersistentObjectReservation {
 
 #[derive(Debug, Default)]
 struct GcCoordinationState {
-    active_user_commits: u32,
     attached_stores: u64,
     #[cfg(feature = "transaction-address-offset")]
     direct_reference_relocation_active: bool,
@@ -861,6 +867,8 @@ impl Default for TransactionRegionRuntimeInner {
             deferred_linear_undo_cleanup: Mutex::new(BTreeMap::new()),
             lock_authority: LockAuthority::default(),
             user_admission_open: std::sync::atomic::AtomicBool::new(true),
+            user_permits: UserPermitStripes::default(),
+            attached_stores_hint: AtomicU64::new(0),
             collective_generation: AtomicU64::new(1),
             persistent_metadata: Mutex::new(PersistentMetadataState::default()),
             object_directory: Mutex::new(PersistentObjectDirectoryState::default()),
@@ -927,7 +935,7 @@ impl TransactionRegionRuntime {
         }
         let state = self.lock_gc_state()?;
         ensure!(
-            !state.gc_active && state.user_admission_open() && state.active_user_commits > 0,
+            !state.gc_active && state.user_admission_open() && state.user_commits_observed() > 0,
             "source access requires active user admission"
         );
         Ok(())
@@ -965,7 +973,7 @@ impl TransactionRegionRuntime {
         }
         let state = self.lock_gc_state()?;
         ensure!(
-            !state.gc_active && state.user_admission_open() && state.active_user_commits > 0,
+            !state.gc_active && state.user_admission_open() && state.user_commits_observed() > 0,
             "collective source access requires active user admission"
         );
         let clean = match &state.source_leases {
@@ -1021,7 +1029,7 @@ impl TransactionRegionRuntime {
         let mut gc_state = self.lock_gc_state()?;
         ensure!(!gc_state.gc_active, "persistent GC is already active");
         ensure!(
-            gc_state.active_user_commits == 0,
+            gc_state.user_commits() == 0,
             "user transaction commit is active"
         );
         let next_epoch = gc_state
@@ -1034,8 +1042,14 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
+    #[track_caller]
     fn lock_log_segments(&self) -> Result<MutexGuard<'_, DurableLogSegmentRegistry>> {
-        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_rt_log_segments");
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
+            crate::runtime::vm::block_region::wait_timer::site(
+                "w_rt_log_segments",
+                core::panic::Location::caller(),
+            ),
+        );
         self.0
             .log_segments
             .lock()
@@ -1136,11 +1150,18 @@ impl TransactionRegionRuntime {
             .map_err(|_| crate::format_err!("shared file-backed storage config lock poisoned"))
     }
 
-    fn lock_gc_state(&self) -> Result<MutexGuard<'_, GcCoordinationState>> {
-        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new("w_rt_gc_state");
+    #[track_caller]
+    fn lock_gc_state(&self) -> Result<GcStateGuard<'_>> {
+        let _timed = crate::runtime::vm::block_region::wait_timer::Timed::new(
+            crate::runtime::vm::block_region::wait_timer::site(
+                "w_rt_gc_state",
+                core::panic::Location::caller(),
+            ),
+        );
         self.0
             .gc_state
             .lock()
+            .map(|guard| GcStateGuard::new(guard, &self.0))
             .map_err(|_| crate::format_err!("transaction GC coordination lock poisoned"))
     }
 
@@ -1563,7 +1584,7 @@ impl TransactionRegionRuntime {
                 && admission.gc_active
                 && admission.durable_gc_pending
                 && admission.attached_stores == 1
-                && admission.active_user_commits == 0,
+                && admission.user_commits() == 0,
             "moving RAM installation requires exclusive pending direct GC"
         );
         Ok(())
@@ -1647,7 +1668,7 @@ impl TransactionRegionRuntime {
                 state.gc_active
                     && state.durable_gc_pending
                     && state.attached_stores == 1
-                    && state.active_user_commits == 0,
+                    && state.user_commits() == 0,
                 "recovered source reconciliation requires exclusive pending GC"
             );
         }
@@ -1727,7 +1748,7 @@ impl TransactionRegionRuntime {
         );
         let mut state = self.lock_gc_state()?;
         ensure!(
-            !state.gc_active && state.user_admission_open() && state.active_user_commits > 0,
+            !state.gc_active && state.user_admission_open() && state.user_commits_observed() > 0,
             "source access requires active user admission"
         );
         state
@@ -1750,7 +1771,7 @@ impl TransactionRegionRuntime {
         );
         let mut state = self.lock_gc_state()?;
         ensure!(
-            state.gc_active && state.attached_stores == 1 && state.active_user_commits == 0,
+            state.gc_active && state.attached_stores == 1 && state.user_commits() == 0,
             "direct source access requires exclusive GC admission"
         );
         state
@@ -1785,7 +1806,7 @@ impl TransactionRegionRuntime {
     fn lock_source_maintenance(
         &self,
         admission: &PersistentGcRegionPermit,
-    ) -> Result<MutexGuard<'_, GcCoordinationState>> {
+    ) -> Result<GcStateGuard<'_>> {
         ensure!(
             Arc::ptr_eq(&self.0, &admission.runtime.0),
             "retirement admission belongs to another runtime"
@@ -1796,7 +1817,7 @@ impl TransactionRegionRuntime {
                 && state.durable_gc_pending
                 && !state.retains_graph()
                 && state.attached_stores == 1
-                && state.active_user_commits == 0,
+                && state.user_commits() == 0,
             "source retirement requires pending exclusive GC admission"
         );
         Ok(state)
@@ -1849,7 +1870,7 @@ impl TransactionRegionRuntime {
             state.gc_active
                 && state.durable_gc_pending
                 && state.attached_stores == 1
-                && state.active_user_commits == 0,
+                && state.user_commits() == 0,
             "source pin probe requires exclusive pending GC"
         );
         match &state.source_leases {
@@ -1860,18 +1881,25 @@ impl TransactionRegionRuntime {
 
     pub(crate) fn begin_user_transaction_region(&self) -> Result<UserTransactionRegionPermit> {
         crate::runtime::transaction::read_cost_event!(UserAdmission);
-        let mut inner = self.lock_gc_state()?;
+        // Open stripes imply an open mirror: closing freezes them first.
+        if self.0.user_admission_open.load(Ordering::Acquire) && !self.0.gc_state.is_poisoned() {
+            if let Some(stripe) = self.0.user_permits.try_enter() {
+                return Ok(UserTransactionRegionPermit {
+                    runtime: self.clone(),
+                    stripe,
+                });
+            }
+        }
+        let inner = self.lock_gc_state()?;
         ensure!(!inner.gc_active, "persistent GC is active");
         ensure!(
             inner.user_admission_open(),
             "durable persistent GC must be resumed before mutation"
         );
-        inner.active_user_commits = inner
-            .active_user_commits
-            .checked_add(1)
-            .context("active transaction commit count overflow")?;
+        let stripe = self.0.user_permits.enter_locked(&inner)?;
         Ok(UserTransactionRegionPermit {
             runtime: self.clone(),
+            stripe,
         })
     }
 
@@ -1883,7 +1911,7 @@ impl TransactionRegionRuntime {
             "durable persistent GC must be resumed first"
         );
         ensure!(
-            inner.active_user_commits == 0,
+            inner.user_commits() == 0,
             "user transaction commit is active"
         );
         self.close_user_admission_fast();
@@ -1926,7 +1954,7 @@ impl TransactionRegionRuntime {
             state.gc_active
                 && state.durable_gc_pending
                 && state.attached_stores == 1
-                && state.active_user_commits == 0,
+                && state.user_commits() == 0,
             "retained view transition requires exclusive pending GC"
         );
         self.close_user_admission_fast();
@@ -1939,7 +1967,7 @@ impl TransactionRegionRuntime {
     pub(crate) fn close_retained_gc_admission(&self) -> Result<()> {
         let mut state = self.lock_gc_state()?;
         ensure!(
-            state.gc_active && state.active_user_commits == 0,
+            state.gc_active && state.user_commits() == 0,
             "retained maintenance latch requires GC admission"
         );
         if state.retained_phase == Some(RetainedGcAdmission::OpenTrace) {
@@ -1965,7 +1993,7 @@ impl TransactionRegionRuntime {
                 && admission.durable_gc_pending
                 && !admission.retains_graph()
                 && admission.attached_stores == 1
-                && admission.active_user_commits == 0,
+                && admission.user_commits() == 0,
             "capture session requires exclusive pending GC with one attached Store"
         );
         ensure!(
@@ -1981,7 +2009,12 @@ impl TransactionRegionRuntime {
     }
 
     pub(crate) fn has_attached_stores(&self) -> Result<bool> {
-        Ok(self.lock_gc_state()?.attached_stores != 0)
+        // A snapshot either way; every change is published at lock release.
+        ensure!(
+            !self.0.gc_state.is_poisoned(),
+            "transaction GC coordination lock poisoned"
+        );
+        Ok(self.0.attached_stores_hint.load(Ordering::Acquire) != 0)
     }
 
     /// Attach the actual new Store to a quarantined capture's original runtime.
@@ -2004,7 +2037,7 @@ impl TransactionRegionRuntime {
         ensure!(
             admission.attached_stores == 0
                 && !admission.gc_active
-                && admission.active_user_commits == 0
+                && admission.user_commits() == 0
                 && admission.durable_gc_pending
                 && admission
                     .capture_session
@@ -2056,11 +2089,9 @@ impl TransactionRegionRuntime {
             if let Some(waiting) = state.direct_chain_waiting.take() {
                 let _ = waiting.send(());
             }
-            state = self
-                .0
-                .direct_chain_publication_changed
-                .wait(state)
-                .map_err(|_| crate::format_err!("direct publication gate is poisoned"))?;
+            state = state
+                .wait(&self.0.direct_chain_publication_changed)
+                .context("direct publication gate is poisoned")?;
         }
         ensure!(
             !state.direct_chain_recovery_required,
@@ -2134,13 +2165,11 @@ impl TransactionRegionRuntime {
     }
 
     pub(super) fn attach_store(&self) -> RegionStoreAttachment {
-        let mut state = self.0.gc_state.lock().unwrap();
+        let mut state = self.lock_gc_state().unwrap();
         #[cfg(feature = "transaction-address-offset")]
-        {
-            state = self
-                .0
-                .direct_reference_relocation_changed
-                .wait_while(state, |state| state.direct_reference_relocation_active)
+        while state.direct_reference_relocation_active {
+            state = state
+                .wait(&self.0.direct_reference_relocation_changed)
                 .unwrap();
         }
         state.attached_stores += 1;
@@ -2177,7 +2206,7 @@ impl TransactionRegionRuntime {
     pub(crate) fn with_gc_observation<T>(&self, observe: impl FnOnce() -> Result<T>) -> Result<T> {
         let state = self.lock_gc_state()?;
         ensure!(
-            !state.gc_active && state.active_user_commits == 0 && state.attached_stores == 1,
+            !state.gc_active && state.user_commits() == 0 && state.attached_stores == 1,
             "persistent GC observation requires one quiescent Store"
         );
         let result = observe();
@@ -2186,6 +2215,10 @@ impl TransactionRegionRuntime {
     }
 
     pub(crate) fn ensure_durable_gc_mutation_allowed(&self) -> Result<()> {
+        // The mirror closes before any canonical closure and reopens after it.
+        if self.0.user_admission_open.load(Ordering::Acquire) && !self.0.gc_state.is_poisoned() {
+            return Ok(());
+        }
         let state = self.lock_gc_state()?;
         ensure!(
             !state.gc_active && state.user_admission_open(),
@@ -2204,7 +2237,7 @@ impl TransactionRegionRuntime {
                 && state.durable_gc_pending
                 && !state.retains_graph()
                 && state.attached_stores == 1
-                && state.active_user_commits == 0,
+                && state.user_commits() == 0,
             "mixed cleaner requires exclusive pending GC with one attached Store"
         );
         Ok(())
@@ -2222,7 +2255,7 @@ impl TransactionRegionRuntime {
             "durable persistent GC requires exactly one attached Store"
         );
         ensure!(
-            gc_state.active_user_commits == 0,
+            gc_state.user_commits() == 0,
             "user transaction commit is active"
         );
         let policy = self.lock_persistent_gc_policy()?.clone();
@@ -2554,6 +2587,19 @@ impl TransactionRegionRuntime {
     /// persistent GC (they belong to the selected control seal), or None
     /// while a control capture is in progress.
     pub(crate) fn image_log_retirement_window(&self) -> Result<Option<u32>> {
+        // Every admission closure bumps the generation before closing the
+        // mirror, and a capture changes the floor only while closed. A floor
+        // read between two equal generations with the mirror open is therefore
+        // one no capture was changing.
+        let generation = self.0.collective_generation.load(Ordering::Acquire);
+        if self.0.user_admission_open.load(Ordering::Acquire) && !self.0.gc_state.is_poisoned() {
+            let floor = self.lock_log_segments()?.selected_birth_floor;
+            if self.0.user_admission_open.load(Ordering::Acquire)
+                && self.0.collective_generation.load(Ordering::Acquire) == generation
+            {
+                return Ok(Some(floor.unwrap_or(0)));
+            }
+        }
         let admission = self.lock_gc_state()?;
         if admission.gc_active {
             return Ok(None);
@@ -2568,6 +2614,25 @@ impl TransactionRegionRuntime {
             shared.record_tmemory_pages(tmemory_pages);
         }
         Ok(())
+    }
+
+    /// Whether `permit` is this runtime's and the admission mirror is open.
+    /// With a live permit GC cannot begin, so this equals the canonical check.
+    fn user_admitted_fast(&self, permit: &UserTransactionRegionPermit) -> bool {
+        self.same_instance(&permit.runtime)
+            && self.0.user_admission_open.load(Ordering::Acquire)
+            && !self.0.gc_state.is_poisoned()
+    }
+
+    /// `acquire_log_segment` for a caller that holds a user permit.
+    pub(crate) fn acquire_log_segment_for_permit(
+        &self,
+        permit: &UserTransactionRegionPermit,
+    ) -> Result<DurableLogSegment> {
+        if !self.user_admitted_fast(permit) {
+            return self.acquire_log_segment();
+        }
+        self.lock_log_segments()?.issue_fresh()
     }
 
     pub(crate) fn acquire_log_segment(&self) -> Result<DurableLogSegment> {
@@ -2590,7 +2655,7 @@ impl TransactionRegionRuntime {
         );
         let admission = self.lock_gc_state()?;
         ensure!(
-            admission.gc_active && admission.active_user_commits == 0,
+            admission.gc_active && admission.user_commits() == 0,
             "stream capture requires active quiescent GC admission"
         );
         Ok(())
@@ -2606,7 +2671,7 @@ impl TransactionRegionRuntime {
         );
         let admission = self.lock_gc_state()?;
         ensure!(
-            admission.gc_active && admission.active_user_commits == 0,
+            admission.gc_active && admission.user_commits() == 0,
             "stream capture requires active quiescent GC admission"
         );
         self.durable_stream_snapshot_inner()
@@ -2703,7 +2768,7 @@ impl TransactionRegionRuntime {
         let unchanged = registry.publication_authority.as_ref() == Some(&authority)
             && registry.selected_birth_floor == selected_floor;
         ensure!(
-            unchanged || admission.active_user_commits == 0,
+            unchanged || admission.user_commits() == 0,
             "stream allocator authority must be restored before user admission"
         );
         if !unchanged {
@@ -2756,7 +2821,7 @@ impl TransactionRegionRuntime {
                 && admission.durable_gc_pending
                 && admission.retains_graph()
                 && admission.attached_stores == 1
-                && admission.active_user_commits == 0,
+                && admission.user_commits() == 0,
             "GC preparation observation requires exclusive pending admission"
         );
         Ok(self.lock_log_segments()?.publication_authority.clone())
@@ -2793,7 +2858,7 @@ impl TransactionRegionRuntime {
         }
         let admission = self.lock_gc_state()?;
         ensure!(
-            admission.active_user_commits == 0,
+            admission.user_commits() == 0,
             "stream restoration requires quiescent admission"
         );
         self.bump_collective_generation();
@@ -2844,7 +2909,7 @@ impl TransactionRegionRuntime {
         }
         let admission = self.lock_gc_state()?;
         ensure!(
-            admission.gc_active && admission.active_user_commits == 0,
+            admission.gc_active && admission.user_commits() == 0,
             "maintenance stream issuance requires exclusive GC admission"
         );
         let mut registry = self.lock_log_segments()?;
@@ -2886,9 +2951,36 @@ impl TransactionRegionRuntime {
         ensure!(
             !admission.gc_active
                 && admission.user_admission_open()
-                && admission.active_user_commits > 0,
+                && admission.user_commits_observed() > 0,
             "unsealed stream binding requires current user admission"
         );
+        self.bind_unsealed_log_segment_admitted(old, scope)
+    }
+
+    /// `bind_unsealed_log_segment_for_scope` for a caller that holds a user
+    /// permit. The permit excludes GC entry, so an open mirror stands in for
+    /// the canonical admission check.
+    pub(crate) fn bind_unsealed_log_segment_for_permit(
+        &self,
+        old: DurableLogSegment,
+        scope: ControlScope,
+        permit: &UserTransactionRegionPermit,
+    ) -> Result<DurableLogSegment> {
+        if !self.user_admitted_fast(permit) {
+            return self.bind_unsealed_log_segment_for_scope(old, scope);
+        }
+        ensure!(
+            scope.incarnation_high != 0 || scope.incarnation_low != 0,
+            "zero unsealed stream scope incarnation"
+        );
+        self.bind_unsealed_log_segment_admitted(old, scope)
+    }
+
+    fn bind_unsealed_log_segment_admitted(
+        &self,
+        old: DurableLogSegment,
+        scope: ControlScope,
+    ) -> Result<DurableLogSegment> {
         let mut registry = self.lock_log_segments()?;
         ensure!(
             registry.selected_birth_floor.is_none(),
@@ -4333,12 +4425,7 @@ impl UserTransactionRegionPermit {
 
 impl Drop for UserTransactionRegionPermit {
     fn drop(&mut self) {
-        let Ok(mut inner) = self.runtime.0.gc_state.lock() else {
-            return;
-        };
-        if inner.active_user_commits > 0 {
-            inner.active_user_commits -= 1;
-        }
+        self.runtime.0.user_permits.exit(self.stripe);
     }
 }
 
@@ -4354,7 +4441,7 @@ impl Drop for DirectChainPublicationGuard {
 
 impl Drop for PersistentGcRegionPermit {
     fn drop(&mut self) {
-        let Ok(mut inner) = self.runtime.0.gc_state.lock() else {
+        let Ok(mut inner) = self.runtime.lock_gc_state() else {
             return;
         };
         // GC entry closed the mirror before canonical mutation. Reopening is
@@ -4385,7 +4472,7 @@ impl Drop for DirectReferenceRelocationGuard {
 
 impl Drop for RegionStoreAttachment {
     fn drop(&mut self) {
-        if let Ok(mut state) = self.runtime.0.gc_state.lock() {
+        if let Ok(mut state) = self.runtime.lock_gc_state() {
             state.attached_stores -= 1;
         }
     }
@@ -5335,7 +5422,7 @@ impl TransactionRegionRuntime {
     ) -> Result<T> {
         let state = self.lock_gc_state()?;
         ensure!(
-            !state.gc_active && state.active_user_commits == 0 && state.attached_stores == 1,
+            !state.gc_active && state.user_commits() == 0 && state.attached_stores == 1,
             "protection observation requires one quiescent Store"
         );
         let probe = |key: SourceKey| {
