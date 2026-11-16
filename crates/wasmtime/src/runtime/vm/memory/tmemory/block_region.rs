@@ -46,6 +46,13 @@ pub(crate) use mapping_io_fault::{
 mod dirty_lines;
 pub(crate) mod arenas;
 
+/// The per-file linear-memory record-version counters of `key`'s backing,
+/// shared by every TMemory instance over it.
+pub(crate) fn shared_granule_versions(
+    key: &StorageCoordinationKey,
+) -> Result<Arc<arenas::SharedCounters>> {
+    Ok(append_policy::NativeExclusion::shared(key.clone())?.granule_versions())
+}
 mod execution_owner;
 pub(crate) use execution_owner::{StorageExecutionOwner, check_storage_execution_owner};
 mod immutable_read;

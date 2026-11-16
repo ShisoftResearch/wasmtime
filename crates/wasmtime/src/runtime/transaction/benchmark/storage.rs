@@ -21,7 +21,10 @@ const CONFLICT_MARKERS: &[&str] = &[
 pub(super) struct BenchmarkStorage {
     backend: BackendKind,
     runtime: TransactionRegionRuntime,
-    tmemory: Mutex<TMemory>,
+    tmemory: Arc<Mutex<TMemory>>,
+    /// Identifies this storage's per-worker TMemory instances (see
+    /// `worker_tmemory`); they die with it.
+    worker_token: Arc<()>,
     file_paths: Option<BenchmarkFilePaths>,
     object_table: Mutex<ObjectTable>,
     mvcc_versions_created: AtomicU64,
@@ -163,7 +166,8 @@ impl BenchmarkStorage {
         Ok(Arc::new(Self {
             backend,
             runtime,
-            tmemory: Mutex::new(tmemory),
+            tmemory: Arc::new(Mutex::new(tmemory)),
+            worker_token: Arc::new(()),
             file_paths,
             object_table: Mutex::new(object_table),
             mvcc_versions_created: AtomicU64::new(0),
@@ -187,13 +191,51 @@ impl BenchmarkStorage {
         state.begin_with_region_runtime(&self.runtime).map(|_| ())
     }
 
+    /// The TMemory this worker thread commits through. Durable backends give
+    /// every worker its own instance over the shared file, as separate Stores
+    /// do: concurrency control lives in the shared region runtime, record
+    /// versions in the file's shared counters, so workers never share a lock.
+    /// Volatile memory has no shared file, and the MVCC benchmark path may
+    /// resize its instance, so both keep the one shared instance.
+    fn worker_tmemory(&self) -> Result<Arc<Mutex<TMemory>>> {
+        if !self.backend.is_durable() || cfg!(feature = "transaction-mvcc") {
+            return Ok(self.tmemory.clone());
+        }
+        std::thread_local! {
+            static WORKER_TMEMORY: core::cell::RefCell<
+                Vec<(std::sync::Weak<()>, Arc<Mutex<TMemory>>)>,
+            > = const { core::cell::RefCell::new(Vec::new()) };
+        }
+        let token = Arc::downgrade(&self.worker_token);
+        if let Some(found) = WORKER_TMEMORY.with(|workers| {
+            let mut workers = workers.borrow_mut();
+            workers.retain(|(owner, _)| owner.strong_count() > 0);
+            workers
+                .iter()
+                .find(|(owner, _)| owner.ptr_eq(&token))
+                .map(|(_, tmemory)| tmemory.clone())
+        }) {
+            return Ok(found);
+        }
+        let shared = self
+            .runtime
+            .shared_file_backed_storage_for_store_adoption()?
+            .context("benchmark durable runtime has no shared storage config")?;
+        let mut tmemory = TMemory::new_with_execution_owner(
+            shared.transaction_config()?,
+            1,
+            Some(1),
+            self.runtime.storage_execution_owner()?,
+        )?;
+        tmemory.seed_granule_version_floor(self.runtime.shared_file_backed_tmemory_version_floor()?)?;
+        let tmemory = Arc::new(Mutex::new(tmemory));
+        WORKER_TMEMORY.with(|workers| workers.borrow_mut().push((token, tmemory.clone())));
+        Ok(tmemory)
+    }
+
     pub(super) fn read_u64(&self, state: &mut TransactionState, addr: u64) -> Result<u64> {
-        // Keep the backing-memory lock until the concurrency-control policy has
-        // registered the observed version. Otherwise a writer can publish new
-        // bytes after the snapshot and before registration, causing the stale
-        // bytes to be associated with the writer's newer shared version.
-        let tmemory = self
-            .tmemory
+        let tmemory = self.worker_tmemory()?;
+        let tmemory = tmemory
             .lock()
             .map_err(|_| crate::format_err!("benchmark tmemory lock poisoned"))?;
         let bytes = state.read_tmemory_owned(None, 0, addr, size_of::<u64>(), &tmemory)?;
@@ -208,8 +250,8 @@ impl BenchmarkStorage {
         addr: u64,
         value: u64,
     ) -> Result<()> {
-        let tmemory = self
-            .tmemory
+        let tmemory = self.worker_tmemory()?;
+        let tmemory = tmemory
             .lock()
             .map_err(|_| crate::format_err!("benchmark tmemory lock poisoned"))?;
         state.stage_tmemory_write_owned(None, 0, addr, &value.to_le_bytes(), &tmemory)
@@ -221,7 +263,8 @@ impl BenchmarkStorage {
         #[cfg(not(feature = "transaction-mvcc"))]
         let staged_versions = 0;
 
-        let commit = state.commit_single_tmemory_for_benchmark(&self.tmemory);
+        let tmemory = self.worker_tmemory()?;
+        let commit = state.commit_single_tmemory_for_benchmark(&tmemory);
         #[cfg(feature = "transaction-mvcc")]
         self.record_mvcc_versions_created(
             state.take_benchmark_committed_mvcc_versions_after_error(),

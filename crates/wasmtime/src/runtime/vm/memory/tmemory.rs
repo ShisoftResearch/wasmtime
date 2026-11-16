@@ -93,6 +93,9 @@ pub(crate) struct TMemory {
     /// recovered committed version, so new undo records sort above that
     /// history and their rollbacks are never judged obsolete.
     granule_version_floor: u64,
+    /// Record versions shared by every instance over the same backing file
+    /// (None for volatile memory), fetched once on first use.
+    shared_versions: std::sync::OnceLock<Option<Arc<block_region::arenas::SharedCounters>>>,
 }
 
 /// Per-instance transactional memories keyed by native transactional-memory index.
@@ -403,6 +406,7 @@ impl TMemory {
         let first_granule = addr / TMEMORY_GRANULE_SIZE;
         let last_granule = last_byte / TMEMORY_GRANULE_SIZE;
 
+        let shared = self.shared_granule_versions().cloned();
         for granule in first_granule..=last_granule {
             let mut info = self.storage.granule_info(granule)?;
             info.owner = 0;
@@ -410,10 +414,42 @@ impl TMemory {
                 .version
                 .checked_add(1)
                 .context("tmemory granule version overflow")?;
+            // Follow the shared counter, which a record for this write (or
+            // another instance's) already advanced.
+            if let Some(shared) = &shared {
+                info.version = info.version.max(shared.load(granule)?);
+            }
             self.storage.set_granule_info(granule, info)?;
         }
 
         Ok(())
+    }
+
+    /// Counters shared with every other instance over this backing file.
+    fn shared_granule_versions(&self) -> Option<&Arc<block_region::arenas::SharedCounters>> {
+        self.shared_versions
+            .get_or_init(|| {
+                let pins = self.storage.storage_backing_pins().ok()?;
+                let pin = pins.first()?;
+                block_region::shared_granule_versions(pin.key()).ok()
+            })
+            .as_ref()
+    }
+
+    /// The version for a new undo or redo record of `granule`: one above its
+    /// current version. With several instances over one file (one per worker
+    /// or Store) the shared counter numbers every instance's records in one
+    /// order, as recovery requires; concurrency control gives each granule a
+    /// single writer at a time.
+    fn next_record_version(&self, granule: usize) -> Result<u32> {
+        let local = self.granule_version(granule)?;
+        let next = match self.shared_granule_versions() {
+            Some(shared) => shared.advance(granule, local)?,
+            None => local
+                .checked_add(1)
+                .context("tmemory granule version overflow")?,
+        };
+        u32::try_from(next).context("tmemory granule version does not fit durable log")
     }
 
     pub(crate) fn prepare_tmemory_undo_record(
@@ -432,13 +468,7 @@ impl TMemory {
         );
 
         let old_bytes = self.read_committed(range)?;
-        let current_version = self.granule_version(granule)?;
-        let version = u32::try_from(
-            current_version
-                .checked_add(1)
-                .context("tmemory granule version overflow")?,
-        )
-        .context("tmemory granule version does not fit durable log")?;
+        let version = self.next_record_version(granule)?;
         let logical_id = pack_tmemory_granule_id(owner_instance, memory_index, granule_index)?;
         Ok(PendingGranuleUndo::tmemory(logical_id, version, old_bytes))
     }
@@ -460,13 +490,7 @@ impl TMemory {
             bytes.len() == range.end - range.start,
             "persistent tmemory staged granule length mismatch"
         );
-        let current_version = self.granule_version(granule)?;
-        let version = u32::try_from(
-            current_version
-                .checked_add(1)
-                .context("tmemory granule version overflow")?,
-        )
-        .context("tmemory granule version does not fit durable log")?;
+        let version = self.next_record_version(granule)?;
         let logical_id = pack_tmemory_granule_id(owner_instance, memory_index, granule_index)?;
         Ok(PendingGranuleRedo::tmemory(logical_id, version, bytes.to_vec()))
     }
@@ -724,6 +748,7 @@ impl TMemory {
         Ok(Self {
             storage,
             granule_version_floor: 0,
+            shared_versions: std::sync::OnceLock::new(),
         })
     }
 }

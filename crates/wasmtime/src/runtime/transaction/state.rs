@@ -4741,7 +4741,46 @@ impl TransactionState {
         tmemory: &TMemory,
     ) -> Result<Vec<u8>> {
         let snapshot = collect_tmemory_access_snapshot(tmemory, addr, len)?;
-        self.read_tmemory_owned_from_snapshot(owner_instance, memory_index, addr, len, &snapshot)
+        let bytes =
+            self.read_tmemory_owned_from_snapshot(owner_instance, memory_index, addr, len, &snapshot)?;
+        if !self.rereads_tmemory_after_registration() {
+            return Ok(bytes);
+        }
+        let fresh = collect_tmemory_access_snapshot(tmemory, addr, len)?;
+        self.tmemory_bytes_from_snapshot(owner_instance, memory_index, addr, len, &fresh)
+    }
+
+    /// Whether other TMemory instances (other workers or Stores over the same
+    /// shared storage) can write these bytes. Then a read copies them only
+    /// after registering: a writer that committed between an earlier copy and
+    /// the registration would otherwise leave stale bytes paired with its new
+    /// version. Under lock-based concurrency control a registered granule
+    /// cannot change; under the optimistic schemes a later writer fails the
+    /// reader's validation.
+    pub(crate) fn rereads_tmemory_after_registration(&self) -> bool {
+        self.shared_region_runtime.is_some()
+    }
+
+    /// The bytes of `addr..addr + len` from `snapshot`, merged with this
+    /// transaction's own staged writes, without registering a read.
+    pub(crate) fn tmemory_bytes_from_snapshot(
+        &self,
+        owner_instance: Option<InstanceId>,
+        memory_index: u32,
+        addr: u64,
+        len: usize,
+        snapshot: &TMemoryAccessSnapshot,
+    ) -> Result<Vec<u8>> {
+        checked_tmemory_range(addr, len, snapshot.byte_len)?;
+        self.merge_staged_tmemory_range(
+            granule_instance(owner_instance),
+            memory_index,
+            addr,
+            len,
+            snapshot.base,
+            &snapshot.bytes,
+            snapshot.byte_len,
+        )
     }
 
     #[cfg(not(feature = "transaction-mvcc"))]

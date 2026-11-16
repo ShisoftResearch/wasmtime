@@ -4625,15 +4625,57 @@ fn transaction_tmemory_load_impl(
         collect_defined_tmemory_snapshot(store, instance, memory, effective, len)?;
     let owner_instance_key = tmemory_transaction_owner_key(store, instance, memory_index)?;
 
-    let state = store.store_opaque_mut().transaction_state_mut();
-    let bytes = state.read_tmemory_owned_from_snapshot(
+    let bytes = store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .read_tmemory_owned_from_snapshot(
+            owner_instance_key,
+            memory_index.as_u32(),
+            effective,
+            len,
+            &snapshot,
+        )?;
+    let bytes = reread_registered_tmemory(
+        store,
+        instance,
+        memory,
+        effective,
+        len,
+        owner_instance_key,
+        bytes,
+    )?;
+    Ok(store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .set_scratch(bytes))
+}
+
+/// See `TransactionState::rereads_tmemory_after_registration`.
+fn reread_registered_tmemory(
+    store: &mut dyn VMStore,
+    instance: InstanceId,
+    memory: u32,
+    effective: u64,
+    len: usize,
+    owner_instance_key: Option<InstanceId>,
+    bytes: Vec<u8>,
+) -> Result<Vec<u8>> {
+    if !store
+        .store_opaque()
+        .transaction_state()
+        .rereads_tmemory_after_registration()
+    {
+        return Ok(bytes);
+    }
+    let (memory_index, fresh) =
+        collect_defined_tmemory_snapshot(store, instance, memory, effective, len)?;
+    store.store_opaque().transaction_state().tmemory_bytes_from_snapshot(
         owner_instance_key,
         memory_index.as_u32(),
         effective,
         len,
-        &snapshot,
-    )?;
-    Ok(state.set_scratch(bytes))
+        &fresh,
+    )
 }
 
 fn transaction_tmemory_store(
@@ -4664,14 +4706,26 @@ fn transaction_tmemory_store_impl(
         collect_defined_tmemory_snapshot(store, instance, memory, effective, len)?;
     let owner_instance_key = tmemory_transaction_owner_key(store, instance, memory_index)?;
 
-    let state = store.store_opaque_mut().transaction_state_mut();
-    let bytes = state.read_tmemory_owned_from_snapshot(
-        owner_instance_key,
-        memory_index.as_u32(),
+    let bytes = store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .read_tmemory_owned_from_snapshot(
+            owner_instance_key,
+            memory_index.as_u32(),
+            effective,
+            len,
+            &snapshot,
+        )?;
+    let bytes = reread_registered_tmemory(
+        store,
+        instance,
+        memory,
         effective,
         len,
-        &snapshot,
+        owner_instance_key,
+        bytes,
     )?;
+    let state = store.store_opaque_mut().transaction_state_mut();
     state.set_tmemory_store_scratch(
         instance,
         owner_instance_key,
@@ -4845,6 +4899,15 @@ fn transaction_tmemory_copy_impl(
             len,
             &src_snapshot,
         )?;
+    let bytes = reread_registered_tmemory(
+        store,
+        src_instance,
+        src_memory,
+        src,
+        len,
+        src_owner_instance_key,
+        bytes,
+    )?;
     let (dst_memory_index, dst_snapshot) =
         collect_defined_tmemory_snapshot(store, dst_instance, dst_memory, dst, len)?;
     let dst_owner_instance_key =

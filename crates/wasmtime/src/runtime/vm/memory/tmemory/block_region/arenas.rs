@@ -176,6 +176,55 @@ impl ArenaTable {
     }
 }
 
+/// Per-file counters indexed by granule, shared by every handle of a
+/// linear-memory backing. Lock-free; grows by whole segments.
+#[derive(Debug)]
+pub(crate) struct SharedCounters {
+    segments: Box<[OnceLock<Box<[AtomicU64]>>]>,
+}
+
+impl Default for SharedCounters {
+    fn default() -> Self {
+        Self {
+            segments: (0..SEGMENTS).map(|_| OnceLock::new()).collect(),
+        }
+    }
+}
+
+impl SharedCounters {
+    const PER_SEGMENT: usize = 1 << 14;
+
+    fn counter(&self, index: usize) -> Result<&AtomicU64> {
+        let segment = self
+            .segments
+            .get(index / Self::PER_SEGMENT)
+            .context("shared counter index out of range")?
+            .get_or_init(|| (0..Self::PER_SEGMENT).map(|_| AtomicU64::new(0)).collect());
+        Ok(&segment[index % Self::PER_SEGMENT])
+    }
+
+    pub(crate) fn load(&self, index: usize) -> Result<u64> {
+        Ok(self.counter(index)?.load(Ordering::Acquire))
+    }
+
+    /// Advance to one above both the current value and `at_least`, and
+    /// return the new value.
+    pub(crate) fn advance(&self, index: usize, at_least: u64) -> Result<u64> {
+        let counter = self.counter(index)?;
+        let mut current = counter.load(Ordering::Acquire);
+        loop {
+            let next = current
+                .max(at_least)
+                .checked_add(1)
+                .context("shared counter overflow")?;
+            match counter.compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => return Ok(next),
+                Err(actual) => current = actual,
+            }
+        }
+    }
+}
+
 /// Per-file change counters for streams, shared by every handle of a backing.
 /// A handle bumps a stream's slot whenever it changes that stream's durable
 /// metadata or chunk headers; a handle that finds a slot moved by someone
@@ -408,6 +457,17 @@ mod tests {
             thread.join().unwrap();
         }
         assert_eq!(counter.load(Ordering::Relaxed), 8000);
+        Ok(())
+    }
+
+    #[test]
+    fn shared_counters_advance_above_both() -> Result<()> {
+        let counters = SharedCounters::default();
+        assert_eq!(counters.advance(5, 0)?, 1);
+        assert_eq!(counters.advance(5, 10)?, 11);
+        assert_eq!(counters.advance(5, 3)?, 12);
+        assert_eq!(counters.load(5)?, 12);
+        assert_eq!(counters.load(70_000)?, 0);
         Ok(())
     }
 
