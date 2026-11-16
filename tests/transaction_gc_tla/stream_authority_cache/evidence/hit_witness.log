@@ -1,0 +1,124 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 124 and seed 232624553803482469 with 4 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 1811332] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-schemes-2026-11-14/tests/transaction_gc_tla/stream_authority_cache/StreamAuthorityCache.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module StreamAuthorityCache
+Starting... (2026-11-16 15:00:50)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-16 15:00:50.
+Error: Invariant NoHitWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ result = [x1 |-> "none", x2 |-> "none"]
+/\ nextVer = <<3, 3>>
+/\ seen = [x1 |-> {}, x2 |-> {}]
+/\ rpc = [x1 |-> "idle", x2 |-> "idle"]
+/\ target = [x1 |-> "none", x2 |-> "none"]
+/\ wpc = "idle"
+/\ committed = <<1, 0>>
+/\ value = <<1, 0>>
+/\ cache = [x1 |-> [ver |-> 0, val |-> 0], x2 |-> [ver |-> 0, val |-> 0]]
+/\ version = <<1, 2>>
+/\ writes = 0
+/\ wrt = "none"
+/\ lockedBy = <<"none", "none">>
+
+State 2: <ReadStart line 106, col 5 to line 111, col 27 of module StreamAuthorityCache>
+/\ result = [x1 |-> "none", x2 |-> "none"]
+/\ nextVer = <<3, 3>>
+/\ seen = [x1 |-> {1}, x2 |-> {}]
+/\ rpc = [x1 |-> "load", x2 |-> "idle"]
+/\ target = [x1 |-> 1, x2 |-> "none"]
+/\ wpc = "idle"
+/\ committed = <<1, 0>>
+/\ value = <<1, 0>>
+/\ cache = [x1 |-> [ver |-> 0, val |-> 0], x2 |-> [ver |-> 0, val |-> 0]]
+/\ version = <<1, 2>>
+/\ writes = 0
+/\ wrt = "none"
+/\ lockedBy = <<"none", "none">>
+
+State 3: <WriterLock line 68, col 5 to line 72, col 33 of module StreamAuthorityCache>
+/\ result = [x1 |-> "none", x2 |-> "none"]
+/\ nextVer = <<3, 3>>
+/\ seen = [x1 |-> {1}, x2 |-> {}]
+/\ rpc = [x1 |-> "load", x2 |-> "idle"]
+/\ target = [x1 |-> 1, x2 |-> "none"]
+/\ wpc = "locked"
+/\ committed = <<1, 0>>
+/\ value = <<1, 0>>
+/\ cache = [x1 |-> [ver |-> 0, val |-> 0], x2 |-> [ver |-> 0, val |-> 0]]
+/\ version = <<1, 2>>
+/\ writes = 0
+/\ wrt = 1
+/\ lockedBy = <<"w", "none">>
+
+State 4: <WriterChange line 75, col 5 to line 79, col 46 of module StreamAuthorityCache>
+/\ result = [x1 |-> "none", x2 |-> "none"]
+/\ nextVer = <<3, 3>>
+/\ seen = [x1 |-> {1}, x2 |-> {}]
+/\ rpc = [x1 |-> "load", x2 |-> "idle"]
+/\ target = [x1 |-> 1, x2 |-> "none"]
+/\ wpc = "changed"
+/\ committed = <<1, 0>>
+/\ value = <<0, 0>>
+/\ cache = [x1 |-> [ver |-> 0, val |-> 0], x2 |-> [ver |-> 0, val |-> 0]]
+/\ version = <<1, 2>>
+/\ writes = 0
+/\ wrt = 1
+/\ lockedBy = <<"w", "none">>
+
+State 5: <WriterPublish line 83, col 5 to line 94, col 77 of module StreamAuthorityCache>
+/\ result = [x1 |-> "none", x2 |-> "none"]
+/\ nextVer = <<4, 4>>
+/\ seen = [x1 |-> {0, 1}, x2 |-> {}]
+/\ rpc = [x1 |-> "load", x2 |-> "idle"]
+/\ target = [x1 |-> 1, x2 |-> "none"]
+/\ wpc = "publish"
+/\ committed = <<0, 0>>
+/\ value = <<0, 0>>
+/\ cache = [x1 |-> [ver |-> 0, val |-> 0], x2 |-> [ver |-> 0, val |-> 0]]
+/\ version = <<3, 2>>
+/\ writes = 0
+/\ wrt = 1
+/\ lockedBy = <<"w", "none">>
+
+State 6: <WriterUnlock line 97, col 5 to line 101, col 89 of module StreamAuthorityCache>
+/\ result = [x1 |-> "none", x2 |-> "none"]
+/\ nextVer = <<4, 4>>
+/\ seen = [x1 |-> {0, 1}, x2 |-> {}]
+/\ rpc = [x1 |-> "load", x2 |-> "idle"]
+/\ target = [x1 |-> 1, x2 |-> "none"]
+/\ wpc = "idle"
+/\ committed = <<0, 0>>
+/\ value = <<0, 0>>
+/\ cache = [x1 |-> [ver |-> 0, val |-> 0], x2 |-> [ver |-> 0, val |-> 0]]
+/\ version = <<3, 2>>
+/\ writes = 1
+/\ wrt = "none"
+/\ lockedBy = <<"none", "none">>
+
+State 7: <ReadLoad line 116, col 5 to line 123, col 33 of module StreamAuthorityCache>
+/\ result = [x1 |-> "none", x2 |-> "none"]
+/\ nextVer = <<4, 4>>
+/\ seen = [x1 |-> {0, 1}, x2 |-> {}]
+/\ rpc = [x1 |-> "miss", x2 |-> "idle"]
+/\ target = [x1 |-> 1, x2 |-> "none"]
+/\ wpc = "idle"
+/\ committed = <<0, 0>>
+/\ value = <<0, 0>>
+/\ cache = [x1 |-> [ver |-> 0, val |-> 0], x2 |-> [ver |-> 0, val |-> 0]]
+/\ version = <<3, 2>>
+/\ writes = 1
+/\ wrt = "none"
+/\ lockedBy = <<"none", "none">>
+
+1144 states generated, 573 distinct states found, 260 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 6 and the 95th percentile is 4).
+Finished in 00s at (2026-11-16 15:00:50)

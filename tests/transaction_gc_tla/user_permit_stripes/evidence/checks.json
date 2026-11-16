@@ -1,0 +1,108 @@
+{
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "UserPermitStripes.tla": "a04795fe7e1efdd0cc4a2e3b5be7dace97d24d0d1d188ff896a8461c0081c5b4",
+    "check.py": "74f91fb04bd71565244fed0e41371003d56eb869e8a0d66f6d6f543d0455558f",
+    "README.md": "ab5a78a49e6bd31826c014f20e9be32ad001bd68ac04e1542623b5cb33574d5f",
+    "count_without_freeze.cfg": "ec3f697fd260df8e28046e7b29946f9ba56f6d5b701f75185a392d2673d256dc",
+    "enter_ignores_closed.cfg": "cf1dfaad956b9ad97ca94bb4f56bab47bafdb55ff3a8d151887d0ff362db58d7",
+    "fast_after_gc_witness.cfg": "d838a5fe415872832390067b7924bac197fe3fda554fbc0346420b6d0ef0eb00",
+    "gc_witness.cfg": "ab32a975c9ab1e6f3a5f9c6ca3b5d8978af1dd718666e169ce1d62fb178c2ae9",
+    "locked_entry_witness.cfg": "a9f5536837fa73976420b83ff408c62ef1d844f1deb0d0b368ec4a518bbbcd44",
+    "quiescent_witness.cfg": "6e0019f2a1197e736553a62bc0920e1accf6633237655eb1c2c8dab7f9c195a6",
+    "safe.cfg": "b3f72d0893f9580cb392ea8a3b89cfed5a4e9a20afe9e272abda531da00eb8af",
+    "thaw_always.cfg": "ec806e0c411cb6c2e3f4864e4eb8252cbd3e2a2783e8a16feb75a0d17827cca7"
+  },
+  "results": [
+    {
+      "case": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 3414116,
+        "distinct": 862121,
+        "queued": 0
+      }
+    },
+    {
+      "case": "count_without_freeze",
+      "expected_invariant": "GcExcludesUsers",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 2900,
+        "distinct": 1004,
+        "queued": 327
+      }
+    },
+    {
+      "case": "thaw_always",
+      "expected_invariant": "GcExcludesUsers",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 5831,
+        "distinct": 2185,
+        "queued": 570
+      }
+    },
+    {
+      "case": "enter_ignores_closed",
+      "expected_invariant": "GcExcludesUsers",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 2482,
+        "distinct": 855,
+        "queued": 237
+      }
+    },
+    {
+      "case": "gc_witness",
+      "expected_invariant": "NoGcWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1785,
+        "distinct": 702,
+        "queued": 217
+      }
+    },
+    {
+      "case": "quiescent_witness",
+      "expected_invariant": "NoQuiescentWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 483,
+        "distinct": 201,
+        "queued": 81
+      }
+    },
+    {
+      "case": "fast_after_gc_witness",
+      "expected_invariant": "NoFastAfterGcWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 7374,
+        "distinct": 2717,
+        "queued": 735
+      }
+    },
+    {
+      "case": "locked_entry_witness",
+      "expected_invariant": "NoLockedEntryWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 5978,
+        "distinct": 2232,
+        "queued": 618
+      }
+    }
+  ]
+}

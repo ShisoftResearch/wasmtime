@@ -1,0 +1,240 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 7 and seed -6099928757924790399 with 4 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 1812051] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-schemes-2026-11-14/tests/transaction_gc_tla/user_permit_stripes/UserPermitStripes.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module UserPermitStripes
+Starting... (2026-11-16 15:01:01)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-16 15:01:01.
+Error: Invariant NoLockedEntryWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> FALSE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = FALSE
+/\ lock = "none"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 0, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "idle"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 1]
+/\ closed = [s1 |-> FALSE, s2 |-> FALSE]
+/\ upc = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle"]
+
+State 2: <UserStart line 108, col 5 to line 111, col 66 of module UserPermitStripes>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> FALSE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = FALSE
+/\ lock = "none"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 0, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "idle"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 1]
+/\ closed = [s1 |-> FALSE, s2 |-> FALSE]
+/\ upc = [u1 |-> "fast", u2 |-> "idle", u3 |-> "idle"]
+
+State 3: <QLock line 251, col 5 to line 259, col 40 of module UserPermitStripes>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> FALSE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = TRUE
+/\ lock = "q"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 0, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "count"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 1]
+/\ closed = [s1 |-> FALSE, s2 |-> FALSE]
+/\ upc = [u1 |-> "fast", u2 |-> "idle", u3 |-> "idle"]
+
+State 4: <QCount line 262, col 5 to line 271, col 75 of module UserPermitStripes>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> FALSE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = TRUE
+/\ lock = "q"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 0, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "count"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 2]
+/\ closed = [s1 |-> TRUE, s2 |-> FALSE]
+/\ upc = [u1 |-> "fast", u2 |-> "idle", u3 |-> "idle"]
+
+State 5: <UserTryEnter line 116, col 5 to line 124, col 53 of module UserPermitStripes>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> FALSE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = TRUE
+/\ lock = "q"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 0, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "count"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 2]
+/\ closed = [s1 |-> TRUE, s2 |-> FALSE]
+/\ upc = [u1 |-> "slow", u2 |-> "idle", u3 |-> "idle"]
+
+State 6: <QCount line 262, col 5 to line 271, col 75 of module UserPermitStripes>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> FALSE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = TRUE
+/\ lock = "q"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 0, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "count"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 3]
+/\ closed = [s1 |-> TRUE, s2 |-> TRUE]
+/\ upc = [u1 |-> "slow", u2 |-> "idle", u3 |-> "idle"]
+
+State 7: <QCount line 262, col 5 to line 271, col 75 of module UserPermitStripes>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> FALSE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = TRUE
+/\ lock = "q"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 0, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "critical"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 3]
+/\ closed = [s1 |-> TRUE, s2 |-> TRUE]
+/\ upc = [u1 |-> "slow", u2 |-> "idle", u3 |-> "idle"]
+
+State 8: <QAct line 275, col 5 to line 279, col 32 of module UserPermitStripes>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> TRUE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = FALSE
+/\ lock = "q"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 0, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "releasing"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 1]
+/\ closed = [s1 |-> TRUE, s2 |-> TRUE]
+/\ upc = [u1 |-> "slow", u2 |-> "idle", u3 |-> "idle"]
+
+State 9: <QThaw line 282, col 5 to line 285, col 40 of module UserPermitStripes>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> TRUE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = FALSE
+/\ lock = "q"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 0, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "releasing"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 2]
+/\ closed = [s1 |-> FALSE, s2 |-> TRUE]
+/\ upc = [u1 |-> "slow", u2 |-> "idle", u3 |-> "idle"]
+
+State 10: <QThaw line 282, col 5 to line 285, col 40 of module UserPermitStripes>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> TRUE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = FALSE
+/\ lock = "q"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 0, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "releasing"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 3]
+/\ closed = [s1 |-> FALSE, s2 |-> FALSE]
+/\ upc = [u1 |-> "slow", u2 |-> "idle", u3 |-> "idle"]
+
+State 11: <QThaw line 282, col 5 to line 285, col 40 of module UserPermitStripes>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> FALSE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = FALSE
+/\ lock = "none"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 0, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "releasing"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 3]
+/\ closed = [s1 |-> FALSE, s2 |-> FALSE]
+/\ upc = [u1 |-> "slow", u2 |-> "idle", u3 |-> "idle"]
+
+State 12: <UserLock line 127, col 5 to line 132, col 66 of module UserPermitStripes>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> FALSE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = FALSE
+/\ lock = "u1"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 0, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "idle", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "releasing"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 3]
+/\ closed = [s1 |-> FALSE, s2 |-> FALSE]
+/\ upc = [u1 |-> "locked", u2 |-> "idle", u3 |-> "idle"]
+
+State 13: <UserLockedEnter line 137, col 5 to line 146, col 23 of module UserPermitStripes>
+/\ thawing = [u1 |-> FALSE, u2 |-> FALSE, u3 |-> FALSE, gc |-> FALSE, q |-> FALSE]
+/\ mirror = TRUE
+/\ fastAfterGc = FALSE
+/\ sum = [u1 |-> 0, u2 |-> 0, u3 |-> 0, gc |-> 0, q |-> 0]
+/\ gcDone = FALSE
+/\ frozen = FALSE
+/\ lock = "none"
+/\ gcActive = FALSE
+/\ count = [s1 |-> 1, s2 |-> 0]
+/\ gpc = "idle"
+/\ after = [u1 |-> "holding", u2 |-> "idle", u3 |-> "idle", gc |-> "idle", q |-> "idle"]
+/\ qpc = "releasing"
+/\ idx = [u1 |-> 1, u2 |-> 1, u3 |-> 1, gc |-> 1, q |-> 3]
+/\ closed = [s1 |-> FALSE, s2 |-> FALSE]
+/\ upc = [u1 |-> "lockedHolding", u2 |-> "idle", u3 |-> "idle"]
+
+5978 states generated, 2232 distinct states found, 618 states left on queue.
+The depth of the complete state graph search is 14.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 5 and the 95th percentile is 3).
+Finished in 00s at (2026-11-16 15:01:01)

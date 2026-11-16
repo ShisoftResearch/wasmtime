@@ -1,0 +1,60 @@
+{
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.cache/wasmtime-gc-tlc/offset-abi-2026-11-10/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "StreamAuthorityCache.tla": "da70462e03869b510f119b35e41d69448298d0f0201d86a1ee49e30c7749556c",
+    "check.py": "3090a6478fd1bcb8f4b0cdc5151897e9e5ab1d82dc564e7a3af147e8421d2934",
+    "README.md": "6ebdd1fa3be23de93c60827ae1eb980c8ade11034843771212c814952677a7f3",
+    "hit_witness.cfg": "1739f844f10873bc11747e705193d7700d5b4a0fa8b953a48acc533094713007",
+    "per_runtime_versions.cfg": "6d1c9dd6c94363d312d354a308d1f44fc3e128fe1f6a7240a16f7fb7437a9751",
+    "safe.cfg": "8ca45036efa698550c1fbae1758c17cb74e8e87d7d59ac108d0799b36ede7fc1",
+    "skip_publish.cfg": "dc1fc7a5746f6b5e6a677baaedcd86936b7205ac7dd64087529b080483bbdead"
+  },
+  "results": [
+    {
+      "case": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 289977,
+        "distinct": 96635,
+        "queued": 0
+      }
+    },
+    {
+      "case": "skip_publish",
+      "expected_invariant": "Linearizable",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 6214,
+        "distinct": 2747,
+        "queued": 980
+      }
+    },
+    {
+      "case": "per_runtime_versions",
+      "expected_invariant": "Linearizable",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1075,
+        "distinct": 541,
+        "queued": 245
+      }
+    },
+    {
+      "case": "hit_witness",
+      "expected_invariant": "NoHitWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1144,
+        "distinct": 573,
+        "queued": 260
+      }
+    }
+  ]
+}
