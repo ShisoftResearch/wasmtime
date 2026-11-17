@@ -45,6 +45,12 @@ impl<'tx> Tx<'tx> {
         PMut::from_id(root.persistent_id())
     }
 
+    /// Fail this transaction with `code`; nothing it staged takes effect.
+    #[inline(always)]
+    pub fn abort(&mut self, code: u32) -> ! {
+        crate::marker::abort(code)
+    }
+
     pub fn write_root<T: Persist>(&mut self, root: &(impl PersistentRoot<T> + ?Sized), value: T) {
         crate::marker::mark_transaction_func();
 

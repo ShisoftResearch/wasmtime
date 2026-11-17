@@ -20,11 +20,21 @@ fn rust_target_available() -> bool {
 }
 
 fn build_guest(manifest: &str, output: &Path) -> Result<()> {
+    build_guest_profile(manifest, output, false)
+}
+
+/// Builds an optimized guest, as applications and benchmarks run them.
+fn build_release_guest(manifest: &str, output: &Path) -> Result<()> {
+    build_guest_profile(manifest, output, true)
+}
+
+fn build_guest_profile(manifest: &str, output: &Path, release: bool) -> Result<()> {
     if !rust_target_available() {
         bail!("wasm32-unknown-unknown target is not installed");
     }
 
-    let status = Command::new(env!("CARGO"))
+    let mut command = Command::new(env!("CARGO"));
+    command
         .args([
             "run",
             "-p",
@@ -37,8 +47,11 @@ fn build_guest(manifest: &str, output: &Path) -> Result<()> {
             manifest,
             "--output",
         ])
-        .arg(output)
-        .status()
+        .arg(output);
+    if release {
+        command.arg("--release");
+    }
+    let status = command.status()
         .context("failed to run twasm-rust build")?;
 
     if !status.success() {
@@ -236,6 +249,184 @@ fn rust_heap_guest_survives_file_backed_recovery() -> Result<()> {
         assert_eq!(score.call(&mut store, 1)?, 20);
         assert_eq!(score.call(&mut store, 2)?, 30);
         assert_eq!(bonus.call(&mut store, ())?, 99);
+    }
+
+    Ok(())
+}
+
+/// Requires `result` to be an uncaught transaction failure with `code`.
+fn expect_abort<R>(result: wasmtime::Result<R>, code: u32) -> Result<()> {
+    match result {
+        Ok(_) => bail!("expected a transaction abort with code {code}"),
+        Err(error) => {
+            let text = format!("{error:#}");
+            ensure!(
+                text.contains(&format!("uncaught transaction failure with code {code}")),
+                "expected abort code {code}, got: {text}"
+            );
+            Ok(())
+        }
+    }
+}
+
+fn recover_accounts(tmemory_path: &Path, tx_log_path: &Path) -> Result<()> {
+    let tmemory_pages = file_backed_tmemory_pages(tmemory_path)?;
+    recover_file_backed_tmemory_for_test(
+        tx_log_path,
+        tmemory_path,
+        tmemory_pages,
+        Some(tmemory_pages),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn rust_accounts_guest_aborts_roll_back_and_recover() -> Result<()> {
+    const INSUFFICIENT_FUNDS: u32 = 1;
+    const NO_SUCH_ACCOUNT: u32 = 2;
+    const REQUESTED: u32 = 3;
+
+    let temp = tempfile::tempdir()?;
+    let wasm_path: PathBuf = temp.path().join("accounts.twasm.wasm");
+    let tmemory_path = temp.path().join("accounts.tmemory");
+    let tx_log_path = temp.path().join("accounts.txlog");
+
+    build_release_guest("examples/transaction-rust/accounts/Cargo.toml", &wasm_path)?;
+
+    for phase in 0..3 {
+        let (mut store, instance) =
+            instantiate(&wasm_path, &tmemory_path, &tx_log_path, phase == 0)?;
+        let open = get_func(&mut store, &instance, "open_account")?.typed::<i64, u32>(&store)?;
+        let open_then_abort =
+            get_func(&mut store, &instance, "open_account_then_abort")?.typed::<i64, ()>(&store)?;
+        let count = get_func(&mut store, &instance, "count")?.typed::<(), u32>(&store)?;
+        let balance = get_func(&mut store, &instance, "balance")?.typed::<u32, i64>(&store)?;
+        let total = get_func(&mut store, &instance, "total")?.typed::<(), i64>(&store)?;
+        let deposit =
+            get_func(&mut store, &instance, "deposit")?.typed::<(u32, i64), i64>(&store)?;
+        let withdraw =
+            get_func(&mut store, &instance, "withdraw")?.typed::<(u32, i64), i64>(&store)?;
+        let transfer =
+            get_func(&mut store, &instance, "transfer")?.typed::<(u32, u32, i64), ()>(&store)?;
+        let balances = |store: &mut Store<()>| -> wasmtime::Result<Vec<i64>> {
+            (0..count.call(&mut *store, ())?)
+                .map(|id| balance.call(&mut *store, id))
+                .collect()
+        };
+
+        match phase {
+            0 => {
+                get_func(&mut store, &instance, "init")?
+                    .typed::<(), ()>(&store)?
+                    .call(&mut store, ())?;
+                ensure!(open.call(&mut store, 100)? == 0);
+                ensure!(open.call(&mut store, 50)? == 1);
+                ensure!(open.call(&mut store, 0)? == 2);
+                ensure!(deposit.call(&mut store, (2, 5))? == 5);
+
+                expect_abort(withdraw.call(&mut store, (1, 51)), INSUFFICIENT_FUNDS)?;
+                expect_abort(balance.call(&mut store, 9), NO_SUCH_ACCOUNT)?;
+                transfer.call(&mut store, (0, 2, 70))?;
+                // Credits account 2 before failing the debit of account 1.
+                expect_abort(transfer.call(&mut store, (1, 2, 80)), INSUFFICIENT_FUNDS)?;
+                // Allocates (the Vec grows) before aborting.
+                expect_abort(open_then_abort.call(&mut store, 999), REQUESTED)?;
+
+                ensure!(balances(&mut store)? == [30, 50, 75]);
+                ensure!(total.call(&mut store, ())? == 155);
+            }
+            1 => {
+                ensure!(balances(&mut store)? == [30, 50, 75]);
+                // Grow the Vec well past its pre-crash capacity.
+                for initial in 0..20 {
+                    ensure!(open.call(&mut store, initial)? == 3 + initial as u32);
+                }
+                expect_abort(withdraw.call(&mut store, (0, 31)), INSUFFICIENT_FUNDS)?;
+                ensure!(count.call(&mut store, ())? == 23);
+                ensure!(total.call(&mut store, ())? == 155 + 190);
+            }
+            _ => {
+                let all = balances(&mut store)?;
+                ensure!(all.len() == 23);
+                ensure!(all[..3] == [30, 50, 75]);
+                ensure!(all[3..].iter().copied().eq(0..20));
+                ensure!(total.call(&mut store, ())? == 155 + 190);
+            }
+        }
+        drop(store);
+        recover_accounts(&tmemory_path, &tx_log_path)?;
+    }
+
+    Ok(())
+}
+
+/// Known gap: `BTreeMap` passes node handles by reference through the
+/// shadow stack. Persistent-pointer taint does not flow through that memory,
+/// so the rewriter emits ordinary loads of persistent node addresses (wrong
+/// memory) beside transactional stores, and validation rejects the node-split
+/// function ("transactional control effect is only permitted in a transaction
+/// context"). Debug builds fail earlier, on `NonNull::new_unchecked`'s
+/// out-of-line precondition check.
+#[test]
+#[ignore = "persistent-pointer taint does not flow through memory; see the comment"]
+fn rust_btreemap_guest_splits_merges_aborts_and_recovers() -> Result<()> {
+    const NOT_FOUND: u32 = 2;
+    const REQUESTED: u32 = 3;
+
+    let temp = tempfile::tempdir()?;
+    let wasm_path: PathBuf = temp.path().join("kv.twasm.wasm");
+    let tmemory_path = temp.path().join("kv.tmemory");
+    let tx_log_path = temp.path().join("kv.txlog");
+
+    build_release_guest("examples/transaction-rust/kv/Cargo.toml", &wasm_path)?;
+
+    let mut model = std::collections::BTreeMap::<u64, i64>::new();
+    for phase in 0..3u64 {
+        let (mut store, instance) =
+            instantiate(&wasm_path, &tmemory_path, &tx_log_path, phase == 0)?;
+        let put = get_func(&mut store, &instance, "put")?.typed::<(u64, i64), i64>(&store)?;
+        let put_then_abort =
+            get_func(&mut store, &instance, "put_then_abort")?.typed::<(u64, i64), ()>(&store)?;
+        let get = get_func(&mut store, &instance, "get")?.typed::<u64, i64>(&store)?;
+        let remove = get_func(&mut store, &instance, "remove")?.typed::<u64, i64>(&store)?;
+        let len = get_func(&mut store, &instance, "len")?.typed::<(), u32>(&store)?;
+        let range_sum =
+            get_func(&mut store, &instance, "range_sum")?.typed::<(u64, u64), i64>(&store)?;
+
+        if phase == 0 {
+            get_func(&mut store, &instance, "init")?
+                .typed::<(), ()>(&store)?
+                .call(&mut store, ())?;
+        }
+        // Everything committed before the last recovery is still there.
+        ensure!(len.call(&mut store, ())? as usize == model.len());
+        for (key, value) in &model {
+            ensure!(get.call(&mut store, *key)? == *value, "key {key} after recovery");
+        }
+
+        if phase < 2 {
+            // Scrambled inserts split nodes; removals merge them.
+            let base = phase * 300;
+            for i in 0..300 {
+                let key = base + (i * 37) % 300;
+                let value = (key * 10) as i64;
+                let previous = put.call(&mut store, (key, value))?;
+                ensure!(previous == model.insert(key, value).unwrap_or(i64::MIN));
+            }
+            for key in (base..base + 300).step_by(2 + phase as usize) {
+                ensure!(remove.call(&mut store, key)? == model.remove(&key).unwrap());
+            }
+            expect_abort(remove.call(&mut store, base), NOT_FOUND)?;
+            expect_abort(put_then_abort.call(&mut store, (base + 1, -1)), REQUESTED)?;
+            expect_abort(put_then_abort.call(&mut store, (10_000, -1)), REQUESTED)?;
+            expect_abort(get.call(&mut store, 10_000), NOT_FOUND)?;
+        }
+
+        ensure!(len.call(&mut store, ())? as usize == model.len());
+        let expected: i64 = model.range(50..450).map(|(_, value)| value).sum();
+        ensure!(range_sum.call(&mut store, (50, 450))? == expected);
+        drop(store);
+        recover_accounts(&tmemory_path, &tx_log_path)?;
     }
 
     Ok(())

@@ -15,6 +15,9 @@ unsafe extern "C" {
 
     #[link_name = "__twasm_mark_persistent_arg"]
     fn wasm_mark_persistent_arg(index: u32);
+
+    #[link_name = "__twasm_abort"]
+    fn wasm_abort(code: u32);
 }
 
 #[inline(always)]
@@ -48,4 +51,19 @@ pub fn mark_persistent_arg(index: u32) {
 
     #[cfg(not(target_arch = "wasm32"))]
     let _ = index;
+}
+
+/// Fail the running transaction with `code`. The rewriter lowers the call to
+/// `tfail`: staged transactional state is discarded, and a host that called
+/// the transaction sees an uncaught transaction failure carrying `code`.
+#[inline(always)]
+pub fn abort(code: u32) -> ! {
+    #[cfg(target_arch = "wasm32")]
+    unsafe {
+        wasm_abort(code);
+        core::arch::wasm32::unreachable()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    panic!("transaction abort with code {code} outside a wasm32 transaction guest")
 }

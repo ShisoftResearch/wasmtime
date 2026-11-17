@@ -14,6 +14,7 @@ const INTRINSIC_MODULE: &str = "twasm_intrinsics";
 const PERSISTENT_ADDR_MUT: &str = "__twasm_persistent_addr_mut";
 const MARK_TRANSACTION_FUNC: &str = "__twasm_mark_transaction_func";
 const MARK_PERSISTENT_ARG: &str = "__twasm_mark_persistent_arg";
+const ABORT: &str = "__twasm_abort";
 const NAME_CUSTOM_SECTION: &str = "name";
 const OBSOLETE_TRANSACTION_OBJECTS_CUSTOM_SECTION: &str = "shisoft.transaction.objects";
 const PERSISTENT_ADDR_MASK: i64 = 0x0fff_ffff_ffff_ffff;
@@ -30,6 +31,8 @@ pub struct RewriteReport {
     pub i64_tstores: usize,
     pub f32_tstores: usize,
     pub f64_tstores: usize,
+    /// `__twasm_abort` calls lowered to `tfail`.
+    pub transaction_aborts: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -37,6 +40,8 @@ enum IntrinsicKind {
     PersistentAddrMut,
     MarkTransactionFunc,
     MarkPersistentArg,
+    /// `[i32] -> []`, lowered to `tfail`.
+    Abort,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -604,6 +609,11 @@ fn rewrite_function_body(
                         bail!(
                             "expected i32.const before __twasm_mark_persistent_arg in function index {old_index}"
                         );
+                    }
+                    Some(IntrinsicKind::Abort) => {
+                        pop_analysis_taint(&mut stack);
+                        function.instruction(&Instruction::TFail);
+                        report.transaction_aborts += 1;
                     }
                     None => {
                         let callee_sig = function_sig(layout, function_index)?;
@@ -1704,6 +1714,9 @@ fn analyze_function_taints_for_body(
                         pop_analysis_taint(&mut stack);
                         stack.push(AnalysisValue::tainted());
                     }
+                    Some(IntrinsicKind::Abort) => {
+                        pop_analysis_taint(&mut stack);
+                    }
                     Some(IntrinsicKind::MarkPersistentArg) => {
                         bail!(
                             "expected i32.const before __twasm_mark_persistent_arg in function index {old_index}"
@@ -2060,6 +2073,7 @@ fn intrinsic_kind(module: &str, name: &str) -> Option<IntrinsicKind> {
         PERSISTENT_ADDR_MUT => Some(IntrinsicKind::PersistentAddrMut),
         MARK_TRANSACTION_FUNC => Some(IntrinsicKind::MarkTransactionFunc),
         MARK_PERSISTENT_ARG => Some(IntrinsicKind::MarkPersistentArg),
+        ABORT => Some(IntrinsicKind::Abort),
         _ => None,
     }
 }

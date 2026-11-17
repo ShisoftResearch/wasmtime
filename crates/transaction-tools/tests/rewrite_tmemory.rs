@@ -185,6 +185,7 @@ fn rewrite_lowers_scalar_tmemory_roots_to_native_spaces() {
             i64_tstores: 1,
             f32_tstores: 1,
             f64_tstores: 1,
+            transaction_aborts: 0,
         }
     );
     assert!(!printed.contains("__twasm_persistent_addr_mut"));

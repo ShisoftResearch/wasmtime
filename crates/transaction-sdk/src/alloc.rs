@@ -243,7 +243,10 @@ unsafe fn persistent_alloc_zeroed(layout: Layout) -> *mut u8 {
 unsafe fn persistent_dealloc(ptr: *mut u8, _layout: Layout) {
     marker::mark_transaction_func();
     marker::mark_persistent_arg(0);
-    let _ = ptr;
+    // The heap does not reclaim yet. Keep `ptr` used: optimized builds would
+    // otherwise drop the parameter, leaving the marker above pointing at a
+    // parameter that no longer exists.
+    core::hint::black_box(ptr);
 }
 
 #[inline(never)]
