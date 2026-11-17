@@ -114,9 +114,53 @@ The first end-to-end test should:
 5. reopen the guest and read back lengths, bytes, and numeric values through
    real guest Wasm exports.
 
+## Persistent Pointer Tagging
+
+Decided 2026-11-17. Pointer taint does not flow through memory: a persistent
+pointer saved to the shadow stack and reloaded is untracked, and its
+dereference stays an ordinary load. A persistent address is an offset into a
+different memory, so that load silently returned the ordinary memory's bytes
+at the same offset. `BTreeMap`, which passes node handles by reference, hit
+this (`examples/transaction-rust/kv`).
+
+Every persistent pointer now carries `PERSISTENT_POINTER_TAG` (bit 31), set
+where `__twasm_persistent_addr_mut` is lowered and cleared before each
+`tload`, `tstore` and `tmemory.copy` operand. Both memories are capped at
+2 GiB. An ordinary access through a persistent pointer, or a transactional
+access through an ordinary one, is out of bounds and traps. A missed taint is
+now a trap, not a wrong value. `rust_untracked_persistent_pointer_traps_*`
+checks this. Against the untagged rewriter, the same test reads the sentinel.
+
+Options considered:
+
+- Making all of linear memory transactional was rejected. Shadow-stack and
+  static addresses are the same in every instance sharing one `tmemory`, so
+  every pair of transactions would conflict.
+- A sound pointer analysis through memory alone was rejected. It is not
+  achievable for `alloc` code, and each miss is a silent wrong read.
+- Keeping Rust at `Vec`/`String`/`Box` was rejected. It gives up the
+  Rust-versus-Kotlin application comparison.
+
+Next steps:
+
+- Every function reachable from a tfunc gets a tfunc clone, including
+  address-taken functions through a parallel table.
+- Inside clones, accesses taint cannot prove dispatch at run time on the tag:
+  `addr < 0 ? tload : load`.
+- Taint then only removes checks.
+- `RewriteReport` should count the checks emitted and the checks eliminated.
+
+Stored pointers are tagged, so images written before this change are not
+compatible.
+
 ## Known Limits
 
 - The initial allocator is append-only.
+- Every allocating transaction writes the one persistent cursor, so
+  concurrent allocating transactions conflict on it. Per-worker chunks are
+  needed before concurrent benchmarks.
+- Persistent `BTreeMap` does not build yet: its node-split function needs
+  the tfunc clones described above.
 - Deallocation is a no-op for persistent allocations.
 - Persistent allocator metadata is minimal and may be rebuilt or replaced later.
 - This does not implement persistent GC for Wasm GC objects.

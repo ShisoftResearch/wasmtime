@@ -431,3 +431,55 @@ fn rust_btreemap_guest_splits_merges_aborts_and_recovers() -> Result<()> {
 
     Ok(())
 }
+
+/// The bug behind the `BTreeMap` gap, in miniature: a persistent pointer
+/// saved to ordinary memory and reloaded is no longer tracked, so its
+/// dereference stays an ordinary load. Ordinary memory holds a sentinel 7 at
+/// the same offset; the pointer tag must make that load trap rather than
+/// silently return 7.
+#[test]
+fn rust_untracked_persistent_pointer_traps_instead_of_reading_ordinary_memory() -> Result<()> {
+    let wat = r#"(module
+      (import "twasm_intrinsics" "__twasm_mark_transaction_func" (func $mark))
+      (import "twasm_intrinsics" "__twasm_persistent_addr_mut"
+        (func $addr (param i64) (result i32)))
+      (memory 1)
+      (data (i32.const 1024) "\07\00\00\00")
+      (func (export "write") (param i32)
+        call $mark
+        (i32.store (call $addr (i64.const 1024)) (local.get 0)))
+      (func (export "read") (result i32)
+        call $mark
+        (i32.load (call $addr (i64.const 1024))))
+      (func (export "read_spilled") (result i32)
+        (local $base i32)
+        call $mark
+        (i32.store (i32.const 16) (call $addr (i64.const 1024)))
+        (i32.load (i32.load offset=16 (local.get $base)))))"#;
+    let (rewritten, _) = wasmtime_transaction_tools::rewrite_module(&wat::parse_str(wat)?)?;
+    let temp = tempfile::tempdir()?;
+    let wasm_path = temp.path().join("spill.twasm.wasm");
+    std::fs::write(&wasm_path, rewritten)?;
+    let (mut store, instance) = instantiate(
+        &wasm_path,
+        &temp.path().join("spill.tmemory"),
+        &temp.path().join("spill.txlog"),
+        true,
+    )?;
+    get_func(&mut store, &instance, "write")?
+        .typed::<i32, ()>(&store)?
+        .call(&mut store, 42)?;
+    let read = get_func(&mut store, &instance, "read")?.typed::<(), i32>(&store)?;
+    ensure!(read.call(&mut store, ())? == 42);
+    let spilled = get_func(&mut store, &instance, "read_spilled")?
+        .typed::<(), i32>(&store)?
+        .call(&mut store, ());
+    match spilled {
+        Ok(value) => bail!("untracked persistent pointer read ordinary memory: {value}"),
+        Err(error) => {
+            let text = format!("{error:#}");
+            ensure!(text.contains("out of bounds"), "unexpected failure: {text}");
+        }
+    }
+    Ok(())
+}

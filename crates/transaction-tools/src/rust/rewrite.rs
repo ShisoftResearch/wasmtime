@@ -18,6 +18,14 @@ const ABORT: &str = "__twasm_abort";
 const NAME_CUSTOM_SECTION: &str = "name";
 const OBSOLETE_TRANSACTION_OBJECTS_CUSTOM_SECTION: &str = "shisoft.transaction.objects";
 const PERSISTENT_ADDR_MASK: i64 = 0x0fff_ffff_ffff_ffff;
+/// Set in every persistent pointer and cleared before each transactional
+/// access. Both memories are capped below it, so an ordinary access through a
+/// persistent pointer, or a transactional access through an ordinary one, is
+/// out of bounds and traps instead of reading the other memory's bytes at the
+/// same offset.
+const PERSISTENT_POINTER_TAG: i32 = i32::MIN;
+/// 2 GiB in 64 KiB pages: every offset stays below `PERSISTENT_POINTER_TAG`.
+const MAX_REWRITTEN_MEMORY_PAGES: u64 = 32_768;
 
 #[derive(Debug, Default, Serialize, Eq, PartialEq)]
 pub struct RewriteReport {
@@ -233,13 +241,17 @@ pub fn rewrite_module(input: &[u8]) -> Result<(Vec<u8>, RewriteReport)> {
             Payload::MemorySection(section) => {
                 let mut memories = wasm_encoder::MemorySection::new();
                 let transactional = section.clone();
-                remapper.parse_memory_section(&mut memories, section)?;
                 if native_rewrite {
+                    for memory in section {
+                        memories.memory(capped_memory_type(remapper.memory_type(memory?)?)?);
+                    }
                     for memory in transactional {
-                        let mut ty = remapper.memory_type(memory?)?;
+                        let mut ty = capped_memory_type(remapper.memory_type(memory?)?)?;
                         ty.namespace = EntityNamespace::Transactional;
                         memories.memory(ty);
                     }
+                } else {
+                    remapper.parse_memory_section(&mut memories, section)?;
                 }
                 module.section(&memories);
             }
@@ -548,12 +560,34 @@ fn rewrite_function_body(
     if memory_copy_scratch.is_some() {
         function_locals.push((3, ValType::I32));
     }
+    let scratch_first = sig.params
+        + original_local_count
+        + usize::from(memory_copy_scratch.is_some()) * 3;
+    let store_scratch = operators
+        .iter()
+        .any(|op| ScalarStore::of(op).is_some())
+        .then(|| {
+            let first =
+                u32::try_from(scratch_first).context("function local count does not fit wasm index")?;
+            Ok::<_, anyhow::Error>(StoreScratch {
+                i32: first,
+                i64: first + 1,
+                f32: first + 2,
+                f64: first + 3,
+            })
+        })
+        .transpose()?;
+    if store_scratch.is_some() {
+        function_locals.extend([
+            (1, ValType::I32),
+            (1, ValType::I64),
+            (1, ValType::F32),
+            (1, ValType::F64),
+        ]);
+    }
     let mut function = Function::new(function_locals);
     let mut local_taints =
-        vec![
-            false;
-            sig.params + original_local_count + usize::from(memory_copy_scratch.is_some()) * 3
-        ];
+        vec![false; scratch_first + usize::from(store_scratch.is_some()) * 4];
     if let Some(params) = layout.persistent_param_markers.get(&old_index) {
         for param in params {
             if (*param as usize) < sig.params {
@@ -602,6 +636,8 @@ fn rewrite_function_body(
                         function.instruction(&Instruction::I64Const(PERSISTENT_ADDR_MASK));
                         function.instruction(&Instruction::I64And);
                         function.instruction(&Instruction::I32WrapI64);
+                        function.instruction(&Instruction::I32Const(PERSISTENT_POINTER_TAG));
+                        function.instruction(&Instruction::I32Or);
                         stack.push(AnalysisValue::tainted());
                         report.persistent_addr_markers += 1;
                     }
@@ -1006,6 +1042,7 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
+                    store_scratch.context("missing store scratch locals")?,
                     address.tainted,
                     memarg,
                     report,
@@ -1022,6 +1059,7 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
+                    store_scratch.context("missing store scratch locals")?,
                     pop_analysis_taint(&mut stack),
                     memarg,
                     report,
@@ -1033,6 +1071,7 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
+                    store_scratch.context("missing store scratch locals")?,
                     pop_analysis_taint(&mut stack),
                     memarg,
                     report,
@@ -1044,6 +1083,7 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
+                    store_scratch.context("missing store scratch locals")?,
                     pop_analysis_taint(&mut stack),
                     memarg,
                     report,
@@ -1055,6 +1095,7 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
+                    store_scratch.context("missing store scratch locals")?,
                     pop_analysis_taint(&mut stack),
                     memarg,
                     report,
@@ -1066,6 +1107,7 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
+                    store_scratch.context("missing store scratch locals")?,
                     pop_analysis_taint(&mut stack),
                     memarg,
                     report,
@@ -1077,6 +1119,7 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
+                    store_scratch.context("missing store scratch locals")?,
                     pop_analysis_taint(&mut stack),
                     memarg,
                     report,
@@ -1088,6 +1131,7 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
+                    store_scratch.context("missing store scratch locals")?,
                     pop_analysis_taint(&mut stack),
                     memarg,
                     report,
@@ -1099,6 +1143,7 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
+                    store_scratch.context("missing store scratch locals")?,
                     pop_analysis_taint(&mut stack),
                     memarg,
                     report,
@@ -1171,6 +1216,62 @@ enum ScalarStore {
     F64,
 }
 
+impl ScalarStore {
+    fn of(operator: &Operator<'_>) -> Option<Self> {
+        Some(match operator {
+            Operator::I32Store { .. } => Self::I32,
+            Operator::I32Store8 { .. } => Self::I32Store8,
+            Operator::I32Store16 { .. } => Self::I32Store16,
+            Operator::I64Store { .. } => Self::I64,
+            Operator::I64Store8 { .. } => Self::I64Store8,
+            Operator::I64Store16 { .. } => Self::I64Store16,
+            Operator::I64Store32 { .. } => Self::I64Store32,
+            Operator::F32Store { .. } => Self::F32,
+            Operator::F64Store { .. } => Self::F64,
+            _ => return None,
+        })
+    }
+}
+
+/// One local per stored value type, holding the value while the address
+/// under it is untagged.
+#[derive(Clone, Copy)]
+struct StoreScratch {
+    i32: u32,
+    i64: u32,
+    f32: u32,
+    f64: u32,
+}
+
+/// Clears `PERSISTENT_POINTER_TAG` from the address on top of the stack.
+fn emit_untag(function: &mut Function) {
+    function.instruction(&Instruction::I32Const(PERSISTENT_POINTER_TAG));
+    function.instruction(&Instruction::I32Xor);
+}
+
+fn untag_local(function: &mut Function, local: u32) {
+    function.instruction(&Instruction::LocalGet(local));
+    emit_untag(function);
+    function.instruction(&Instruction::LocalSet(local));
+}
+
+fn capped_memory_type(mut ty: wasm_encoder::MemoryType) -> Result<wasm_encoder::MemoryType> {
+    if ty.memory64 || ty.page_size_log2.is_some() || ty.shared {
+        bail!("native transaction rewrite requires an unshared 32-bit memory with 64 KiB pages");
+    }
+    if ty.minimum > MAX_REWRITTEN_MEMORY_PAGES {
+        bail!(
+            "memory minimum of {} pages exceeds the {MAX_REWRITTEN_MEMORY_PAGES}-page limit that keeps persistent pointers tagged",
+            ty.minimum
+        );
+    }
+    ty.maximum = Some(
+        ty.maximum
+            .map_or(MAX_REWRITTEN_MEMORY_PAGES, |max| max.min(MAX_REWRITTEN_MEMORY_PAGES)),
+    );
+    Ok(ty)
+}
+
 #[derive(Clone, Copy)]
 struct MemoryCopyScratch {
     dst: u32,
@@ -1192,6 +1293,7 @@ fn rewrite_load(
 ) -> Result<()> {
     let memarg = remapper.mem_arg(memarg)?;
     if tainted_address {
+        emit_untag(function);
         match kind {
             ScalarLoad::I32 => {
                 function.instruction(&Instruction::I32TLoad { memarg });
@@ -1274,6 +1376,7 @@ fn rewrite_load(
 fn rewrite_store(
     function: &mut Function,
     remapper: &mut IndexRemapper,
+    scratch: StoreScratch,
     tainted_address: bool,
     memarg: wasmparser::MemArg,
     report: &mut RewriteReport,
@@ -1281,6 +1384,18 @@ fn rewrite_store(
 ) -> Result<()> {
     let memarg = remapper.mem_arg(memarg)?;
     if tainted_address {
+        let value = match kind {
+            ScalarStore::I32 | ScalarStore::I32Store8 | ScalarStore::I32Store16 => scratch.i32,
+            ScalarStore::I64
+            | ScalarStore::I64Store8
+            | ScalarStore::I64Store16
+            | ScalarStore::I64Store32 => scratch.i64,
+            ScalarStore::F32 => scratch.f32,
+            ScalarStore::F64 => scratch.f64,
+        };
+        function.instruction(&Instruction::LocalSet(value));
+        emit_untag(function);
+        function.instruction(&Instruction::LocalGet(value));
         match kind {
             ScalarStore::I32 => {
                 function.instruction(&Instruction::I32TStore { memarg });
@@ -1347,11 +1462,25 @@ fn rewrite_memory_copy(
 ) -> Result<()> {
     let dst_mem = remapper.memory_index(dst_mem)?;
     let src_mem = remapper.memory_index(src_mem)?;
+    if dst_tainted || src_tainted {
+        function.instruction(&Instruction::LocalSet(scratch.len));
+        function.instruction(&Instruction::LocalSet(scratch.src));
+        function.instruction(&Instruction::LocalSet(scratch.dst));
+        if dst_tainted {
+            untag_local(function, scratch.dst);
+        }
+        if src_tainted {
+            untag_local(function, scratch.src);
+        }
+    }
     match (dst_tainted, src_tainted) {
         (false, false) => {
             function.instruction(&Instruction::MemoryCopy { src_mem, dst_mem });
         }
         (true, true) => {
+            function.instruction(&Instruction::LocalGet(scratch.dst));
+            function.instruction(&Instruction::LocalGet(scratch.src));
+            function.instruction(&Instruction::LocalGet(scratch.len));
             function.instruction(&Instruction::TMemoryCopy { src_mem, dst_mem });
         }
         (true, false) => {
@@ -1373,10 +1502,7 @@ fn rewrite_mixed_memory_copy_loop(
     dst_mem: u32,
     src_mem: u32,
 ) {
-    function.instruction(&Instruction::LocalSet(scratch.len));
-    function.instruction(&Instruction::LocalSet(scratch.src));
-    function.instruction(&Instruction::LocalSet(scratch.dst));
-
+    // The caller left dst, src and len in `scratch`, untagged.
     emit_memory_copy_bounds_check(function, scratch.dst, scratch.len, dst_mem, dst_is_tmemory);
     emit_memory_copy_bounds_check(function, scratch.src, scratch.len, src_mem, !dst_is_tmemory);
 
