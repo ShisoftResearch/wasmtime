@@ -220,8 +220,10 @@ fn rewrite_lowers_narrow_i32_tmemory_ops() {
     let wat = r#"
         (module
           (import "twasm_intrinsics" "__twasm_persistent_addr_mut" (func $persistent_addr (param i64) (result i32)))
+          (import "twasm_intrinsics" "__twasm_mark_transaction_func" (func $mark_transaction))
           (memory 1)
           (func (export "roundtrip") (param $root i64) (param $value i32) (result i32)
+            call $mark_transaction
             local.get $root
             call $persistent_addr
             local.get $value
@@ -245,9 +247,11 @@ fn rewrite_lowers_mixed_memory_copy_to_tmemory_store_loop() {
     let wat = r#"
         (module
           (import "twasm_intrinsics" "__twasm_persistent_addr_mut" (func $persistent_addr (param i64) (result i32)))
+          (import "twasm_intrinsics" "__twasm_mark_transaction_func" (func $mark_transaction))
           (memory 1)
           (data (i32.const 32) "hello")
           (func (export "copy")
+            call $mark_transaction
             i64.const 256
             call $persistent_addr
             i32.const 32
@@ -257,11 +261,13 @@ fn rewrite_lowers_mixed_memory_copy_to_tmemory_store_loop() {
 
     let (_output, report, printed) = rewrite_and_print(wat);
 
+    // The destination is proven persistent; the source is tested at run time.
+    // An untagged source selects the ordinary-to-transactional byte loop.
     assert_eq!(report.persistent_addr_markers, 1);
-    assert_eq!(report.i32_tstores, 1);
+    assert_eq!(report.dispatched_stores, 1);
     assert!(printed.contains("i32.load8_u"));
     assert!(printed.contains("i32.tstore8"));
-    assert!(!printed.contains("memory.copy"));
+    assert!(printed.contains("tmemory.copy"));
 }
 
 #[test]
@@ -287,7 +293,10 @@ fn rewrite_lowers_memory_copy_when_destination_is_persistent_helper_result() {
 
     let (_output, report, printed) = rewrite_and_print(wat);
 
-    assert_eq!(report.persistent_addr_markers, 1);
+    // The helper reached from the transaction function gets a tfunc clone,
+    // so its marker is lowered in the original and in the clone.
+    assert_eq!(report.persistent_addr_markers, 2);
+    assert_eq!(report.transaction_clones, 1);
     assert_eq!(report.i32_tloads, 0);
     assert_eq!(report.i32_tstores, 0);
     assert!(printed.contains("tmemory.copy"));
@@ -331,9 +340,12 @@ fn rewrite_propagates_persistent_helper_result_spilled_through_linear_memory() {
 
     let (_output, report, printed) = rewrite_and_print(wat);
 
-    assert_eq!(report.persistent_addr_markers, 1);
-    assert_eq!(report.i32_tloads, 0);
-    assert_eq!(report.i32_tstores, 0);
+    // The helper reached from the transaction function gets a tfunc clone,
+    // so its marker is lowered in the original and in the clone.
+    assert_eq!(report.persistent_addr_markers, 2);
+    assert_eq!(report.transaction_clones, 1);
+    // The spill slot's store and reload test the tag at run time, which
+    // carries the persistent pointer through linear memory to the copy.
     assert!(printed.contains("tmemory.copy"));
 }
 
@@ -370,9 +382,12 @@ fn rewrite_clears_spilled_persistent_helper_result_after_definite_overwrite() {
 
     let (_output, report, printed) = rewrite_and_print(wat);
 
-    assert_eq!(report.persistent_addr_markers, 1);
-    assert_eq!(report.i32_tloads, 0);
-    assert_eq!(report.i32_tstores, 0);
+    // The helper reached from the transaction function gets a tfunc clone,
+    // so its marker is lowered in the original and in the clone.
+    assert_eq!(report.persistent_addr_markers, 2);
+    assert_eq!(report.transaction_clones, 1);
+    // The overwritten slot holds an untagged value at run time, so the
+    // dispatched copy keeps its ordinary memory.copy branch.
     assert!(
         printed
             .lines()
@@ -466,7 +481,10 @@ fn rewrite_propagates_persistent_pointer_written_through_out_param() {
     let (_output, report, printed) = rewrite_and_print(wat);
 
     assert_eq!(report.persistent_addr_markers, 1);
-    assert_eq!(report.i32_tloads, 3);
+    // Accesses whose pointer arrives through memory test the tag at run time;
+    // the stack-slot reload is one of them and takes its ordinary branch.
+    assert_eq!(report.i32_tloads, 4);
+    assert_eq!(report.dispatched_loads, 4);
     assert!(printed.contains("i32.tload offset=4"));
     assert!(printed.contains("i32.tload8_u"));
 }
@@ -476,12 +494,14 @@ fn rewrite_propagates_full_i32_load_results_as_persistent_pointers() {
     let wat = r#"
         (module
           (import "twasm_intrinsics" "__twasm_persistent_addr_mut" (func $persistent_addr (param i64) (result i32)))
+          (import "twasm_intrinsics" "__twasm_mark_transaction_func" (func $mark_transaction))
           (memory 1)
           (func $field_ptr (param $root i64) (result i32)
             local.get $root
             call $persistent_addr
             i32.load)
           (func (export "read") (param $root i64) (result i32)
+            call $mark_transaction
             local.get $root
             call $field_ptr
             i32.load))
@@ -489,7 +509,8 @@ fn rewrite_propagates_full_i32_load_results_as_persistent_pointers() {
 
     let (_output, report, printed) = rewrite_and_print(wat);
 
-    assert_eq!(report.persistent_addr_markers, 1);
+    assert_eq!(report.persistent_addr_markers, 2);
+    assert_eq!(report.transaction_clones, 1);
     assert_eq!(report.i32_tloads, 2);
     assert_eq!(printed.matches("i32.tload").count(), 2);
 }
@@ -499,12 +520,14 @@ fn rewrite_does_not_propagate_narrow_i32_load_results_as_persistent_pointers() {
     let wat = r#"
         (module
           (import "twasm_intrinsics" "__twasm_persistent_addr_mut" (func $persistent_addr (param i64) (result i32)))
+          (import "twasm_intrinsics" "__twasm_mark_transaction_func" (func $mark_transaction))
           (memory 1)
           (func $byte_value (param $root i64) (result i32)
             local.get $root
             call $persistent_addr
             i32.load8_u)
           (func (export "read") (param $root i64) (result i32)
+            call $mark_transaction
             local.get $root
             call $byte_value
             i32.load))
@@ -512,8 +535,10 @@ fn rewrite_does_not_propagate_narrow_i32_load_results_as_persistent_pointers() {
 
     let (_output, report, printed) = rewrite_and_print(wat);
 
-    assert_eq!(report.persistent_addr_markers, 1);
-    assert_eq!(report.i32_tloads, 1);
+    // A narrow load's result is not a proven pointer: the load through it is
+    // dispatched on the tag instead of lowered statically.
+    assert_eq!(report.persistent_addr_markers, 2);
+    assert_eq!(report.dispatched_loads, 1);
     assert!(printed.contains("i32.tload8_u"));
     assert!(printed.contains("i32.load"));
 }
@@ -821,7 +846,9 @@ fn rewrite_propagates_branchy_out_param_allocator_result_to_i64_store() {
     let (_output, report, printed) = rewrite_and_print(wat);
 
     assert_eq!(report.transaction_functions, 1);
-    assert_eq!(report.persistent_addr_markers, 1);
+    // Both helpers get tfunc clones; the marker is lowered in the original
+    // allocator and in its clone.
+    assert_eq!(report.persistent_addr_markers, 2);
     assert_eq!(report.i64_tstores, 1);
     assert!(printed.contains("i64.tstore"));
 }
@@ -958,7 +985,7 @@ fn rewrite_preserves_non_tainted_scalar_memory_ops() {
 }
 
 #[test]
-fn rewrite_rejects_persistent_pointer_escape_to_unrecognized_call() {
+fn rewrite_rejects_persistent_pointer_escape_to_import() {
     let wat = r#"
         (module
           (import "env" "sink" (func $sink (param i32)))
@@ -973,7 +1000,7 @@ fn rewrite_rejects_persistent_pointer_escape_to_unrecognized_call() {
     let input = wat::parse_str(wat).expect("fixture parses");
     let err = rewrite_module(&input).unwrap_err().to_string();
 
-    assert!(err.contains("persistent pointer escapes to unrecognized call in function index 2"));
+    assert!(err.contains("persistent pointer escapes to imported function 0 from function index 2"));
 }
 
 #[test]
@@ -998,7 +1025,7 @@ fn rewrite_allows_persistent_pointer_escape_to_immediate_trap_call() {
 }
 
 #[test]
-fn rewrite_rejects_persistent_pointer_forward_from_unmarked_caller() {
+fn rewrite_allows_persistent_pointer_forward_from_unmarked_caller() {
     let wat = r#"
         (module
           (import "twasm_intrinsics" "__twasm_persistent_addr_mut" (func $persistent_addr (param i64) (result i32)))
@@ -1018,14 +1045,17 @@ fn rewrite_rejects_persistent_pointer_forward_from_unmarked_caller() {
             call $callee))
     "#;
 
-    let input = wat::parse_str(wat).expect("fixture parses");
-    let err = rewrite_module(&input).unwrap_err().to_string();
+    let (_output, report, printed) = rewrite_and_print(wat);
 
-    assert!(err.contains("persistent pointer escapes to unrecognized call in function index 4"));
+    // The marked callee is a transaction function that declares its pointer
+    // parameter persistent; the tagged argument reaches its static tload.
+    assert_eq!(report.transaction_functions, 1);
+    assert_eq!(report.i32_tloads, 1);
+    assert!(printed.contains("i32.tload"));
 }
 
 #[test]
-fn rewrite_rejects_persistent_pointer_forward_to_unmarked_callee() {
+fn rewrite_routes_persistent_pointer_forward_to_unmarked_callee_through_clone() {
     let wat = r#"
         (module
           (import "twasm_intrinsics" "__twasm_persistent_addr_mut" (func $persistent_addr (param i64) (result i32)))
@@ -1045,10 +1075,14 @@ fn rewrite_rejects_persistent_pointer_forward_to_unmarked_callee() {
             call $callee))
     "#;
 
-    let input = wat::parse_str(wat).expect("fixture parses");
-    let err = rewrite_module(&input).unwrap_err().to_string();
+    let (_output, report, printed) = rewrite_and_print(wat);
 
-    assert!(err.contains("persistent pointer escapes to unrecognized call in function index 4"));
+    // The callee gets a tfunc clone that the transaction function tcalls;
+    // the ordinary original keeps its plain load, so a tagged pointer traps.
+    assert_eq!(report.transaction_clones, 1);
+    assert_eq!(report.i32_tloads, 1);
+    assert!(printed.contains("tcall"));
+    assert!(printed.contains("i32.tload"));
 }
 
 #[test]
@@ -1075,7 +1109,7 @@ fn rewrite_rejects_persistent_pointer_escape_to_call_indirect() {
 }
 
 #[test]
-fn rewrite_rejects_persistent_pointer_escape_to_return_call() {
+fn rewrite_routes_persistent_pointer_return_call_through_clone() {
     let wat = r#"
         (module
           (import "twasm_intrinsics" "__twasm_persistent_addr_mut" (func $persistent_addr (param i64) (result i32)))
@@ -1095,8 +1129,11 @@ fn rewrite_rejects_persistent_pointer_escape_to_return_call() {
             return_call $callee))
     "#;
 
-    let input = wat::parse_str(wat).expect("fixture parses");
-    let err = rewrite_module(&input).unwrap_err().to_string();
+    let (_output, report, printed) = rewrite_and_print(wat);
 
-    assert!(err.contains("persistent pointer escapes to unrecognized call in function index 4"));
+    // A tail call from a transaction function becomes a tail tcall into the
+    // callee's tfunc clone.
+    assert_eq!(report.transaction_clones, 1);
+    assert_eq!(report.i32_tloads, 1);
+    assert!(printed.contains("return_tcall"));
 }
