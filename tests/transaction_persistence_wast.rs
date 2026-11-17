@@ -89,7 +89,7 @@ fn transaction_wast_loose_end_tmemory_write_is_recovered() -> Result<()> {
         true,
     )?;
 
-    assert_pre_lp_tmemory_file_bytes(&tmemory_path, &[0; 4], &[0x88, 0x77, 0x66, 0x55])?;
+    assert_pre_lp_tmemory_file_bytes(&tmemory_path, &[0; 4])?;
     recover_file_backed_tmemory_for_test(&tx_log_path, &tmemory_path, 1, Some(1))?;
 
     run_wast_phase(
@@ -120,7 +120,7 @@ fn transaction_wast_recovery_resets_stale_loose_end_log() -> Result<()> {
         true,
         true,
     )?;
-    assert_pre_lp_tmemory_file_bytes(&tmemory_path, &[0; 4], &[0x88, 0x77, 0x66, 0x55])?;
+    assert_pre_lp_tmemory_file_bytes(&tmemory_path, &[0; 4])?;
     recover_file_backed_tmemory_for_test(&tx_log_path, &tmemory_path, 1, Some(1))?;
     run_wast_phase(
         &engine,
@@ -157,11 +157,7 @@ fn transaction_wast_recovery_resets_stale_loose_end_log() -> Result<()> {
         false,
         true,
     )?;
-    assert_pre_lp_tmemory_file_bytes(
-        &tmemory_path,
-        &[0x44, 0x33, 0x22, 0x11],
-        &[0xcc, 0xbb, 0xaa, 0x99],
-    )?;
+    assert_pre_lp_tmemory_file_bytes(&tmemory_path, &[0x44, 0x33, 0x22, 0x11])?;
     recover_file_backed_tmemory_for_test(&tx_log_path, &tmemory_path, 1, Some(1))?;
     run_wast_phase(
         &engine,
@@ -229,15 +225,15 @@ fn assert_tmemory_file_bytes(tmemory_path: &Path, offset: usize, expected: &[u8]
     Ok(())
 }
 
+/// An injected failure before the commit point is an ordinary error, so the
+/// failed commit rolls its in-place install back in process (`CommitUndo`):
+/// the file holds the predecessor bytes under every logging scheme, and MVCC
+/// never installs before the decision. A crash at that point instead leaves
+/// the installed bytes for recovery; `restart_undo_tests` covers that case by
+/// exiting the process before the commit point.
 fn assert_pre_lp_tmemory_file_bytes(
     tmemory_path: &Path,
     predecessor: &[u8],
-    installed: &[u8],
 ) -> Result<()> {
-    let expected = if cfg!(feature = "transaction-mvcc") {
-        predecessor
-    } else {
-        installed
-    };
-    assert_tmemory_file_bytes(tmemory_path, 64, expected)
+    assert_tmemory_file_bytes(tmemory_path, 64, predecessor)
 }
