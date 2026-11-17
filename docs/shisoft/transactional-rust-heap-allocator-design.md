@@ -228,6 +228,12 @@ continued. That is untested, and pre-tagging images are incompatible anyway.
 
 - The allocator is append-only.
 - Chunk claims still serialize on the global cursor, once per chunk.
+- An aborted claim can leave two workers sharing a chunk until it fills.
+  Under the default concurrency control this is rare and short. Under MVCC,
+  optimistic certification can make one sharer lose many times in a row
+  (hundreds of retries in `rust_lane_workers_allocate_from_separate_chunks`)
+  until the other stops allocating there. Preventing the sharing needs a
+  per-instance identity or an abort notification from the host.
 - The allocator doesn't grow tmemory; an allocation past its end traps.
 - Calls through tables or function references from transactional code reach
   ordinary functions, which trap on persistent pointers.
