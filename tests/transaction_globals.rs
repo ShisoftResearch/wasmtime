@@ -70,6 +70,19 @@ fn instantiate(store: &mut Store<()>, module: &Module, bytes: &[u8]) -> wasmtime
     )
 }
 
+/// Recovers a byte copy of the durable log, as a restart after a crash at this
+/// point would. The live Store keeps execution ownership of the original files,
+/// which rejects recovering them in place.
+fn recover_crash_image(
+    log: &std::path::Path,
+) -> wasmtime::Result<wasmtime::_internal::transaction_persistence::TransactionPersistenceRecoveredRegion>
+{
+    let directory = tempfile::tempdir()?;
+    let image = directory.path().join("log");
+    std::fs::copy(log, &image)?;
+    reopen_and_recover_file_backed_region(&image)
+}
+
 #[test]
 fn binary_flags_exports_and_roundtrip_preserve_the_split() -> wasmtime::Result<()> {
     let bytes = wat::parse_str(
@@ -330,7 +343,7 @@ fn volatile_globals_keep_cycles_alive_without_publishing_and_are_reclaimed() -> 
             (10, 10, 1)
         );
         assert!(
-            reopen_and_recover_file_backed_region(&log)?
+            recover_crash_image(&log)?
                 .root_object_ids
                 .is_empty()
         );
@@ -379,7 +392,7 @@ fn mixed_globals_promote_without_changing_aliases_and_only_pglobal_recovers() ->
             .get_typed_func::<i32, ()>(&mut store, "allocate")?
             .call(&mut store, 10)?;
         assert!(
-            reopen_and_recover_file_backed_region(&log)?
+            recover_crash_image(&log)?
                 .root_object_ids
                 .is_empty()
         );
@@ -390,7 +403,7 @@ fn mixed_globals_promote_without_changing_aliases_and_only_pglobal_recovers() ->
             17
         );
         assert!(
-            reopen_and_recover_file_backed_region(&log)?
+            recover_crash_image(&log)?
                 .root_object_ids
                 .is_empty()
         );
@@ -426,7 +439,7 @@ fn mixed_globals_promote_without_changing_aliases_and_only_pglobal_recovers() ->
             (42, 10, 1)
         );
         store.transaction_gc()?;
-        let roots = reopen_and_recover_file_backed_region(&log)?.root_object_ids;
+        let roots = recover_crash_image(&log)?.root_object_ids;
         assert_eq!(roots.len(), 1);
         drop(store);
         let mut reopened = Store::new(&engine, ());
@@ -442,7 +455,7 @@ fn mixed_globals_promote_without_changing_aliases_and_only_pglobal_recovers() ->
             .get_typed_func::<(), ()>(&mut reopened, "clear_bank")?
             .call(&mut reopened, ())?;
         assert!(
-            reopen_and_recover_file_backed_region(&log)?
+            recover_crash_image(&log)?
                 .root_object_ids
                 .is_empty()
         );
@@ -489,7 +502,7 @@ fn pglobal_only_initializers_and_object_updates_survive_reopen() -> wasmtime::Re
             )?;
             let instance = instantiate(&mut store, &module, &bytes)?;
             assert_eq!(
-                reopen_and_recover_file_backed_region(&log)?
+                recover_crash_image(&log)?
                     .root_object_ids
                     .len(),
                 1
@@ -574,7 +587,7 @@ fn volatile_globals_are_store_local_even_with_a_shared_region() -> wasmtime::Res
             assert_eq!(second.transaction_gc()?.live_objects, 1);
         }
         assert!(
-            reopen_and_recover_file_backed_region(&log)?
+            recover_crash_image(&log)?
                 .root_object_ids
                 .is_empty()
         );

@@ -3,7 +3,7 @@
 use wasmtime::_internal::transaction_persistence::reopen_and_recover_file_backed_region;
 use wasmtime::{
     Caller, Collector, Config, Engine, Func, Instance, Module, OptLevel, OwnedTransactionAnyRef,
-    Store, TransactionAnyRef, TypedFunc,
+    Store, TransactionAnyRef, TransactionPersistentGcConfig, TypedFunc,
 };
 
 const NODE_COUNT: usize = 6;
@@ -197,6 +197,19 @@ fn next_random(state: &mut u64) -> u64 {
     *state ^ (*state >> 32)
 }
 
+/// Recovers a byte copy of the durable log, as a restart after a crash at this
+/// point would. The live Store keeps execution ownership of the original files,
+/// which rejects recovering them in place.
+fn recover_crash_image(
+    log: &std::path::Path,
+) -> wasmtime::Result<wasmtime::_internal::transaction_persistence::TransactionPersistenceRecoveredRegion>
+{
+    let directory = tempfile::tempdir()?;
+    let image = directory.path().join("log");
+    std::fs::copy(log, &image)?;
+    reopen_and_recover_file_backed_region(&image)
+}
+
 #[test]
 fn seeded_graph_histories_preserve_identity_through_gc_rollback_and_reopen() -> wasmtime::Result<()>
 {
@@ -228,7 +241,7 @@ fn seeded_graph_histories_preserve_identity_through_gc_rollback_and_reopen() -> 
                 }
                 store.gc(None)?;
                 if durable {
-                    let recovered = reopen_and_recover_file_backed_region(&log)?;
+                    let recovered = recover_crash_image(&log)?;
                     assert!(recovered.root_object_ids.is_empty());
                     assert!(recovered.object_winners.is_empty());
                 }
@@ -318,6 +331,15 @@ fn seeded_graph_histories_preserve_identity_through_gc_rollback_and_reopen() -> 
                     };
                     assert_eq!(result, if abort == 0 { 0 } else { 7 });
                     store.gc(None)?;
+                    // Every committed object transaction writes its own durable
+                    // stream, so the 64-block log lasts only while durable
+                    // collection reclaims superseded chunks.
+                    if durable && step % 8 == 7 {
+                        let report = store.transaction_persistent_gc(
+                            TransactionPersistentGcConfig::default(),
+                        )?;
+                        assert!(report.complete, "{seed}/{step}");
+                    }
                     let context = format!(
                         "seed={seed}, step={step}, collector={collector:?}, optimization={optimization:?}, durable={durable}, operation={operation}, abort={abort}"
                     );
@@ -356,7 +378,7 @@ fn seeded_graph_histories_preserve_identity_through_gc_rollback_and_reopen() -> 
                 )?;
                 drop(store);
                 if durable {
-                    let roots = reopen_and_recover_file_backed_region(&log)?.root_object_ids;
+                    let roots = recover_crash_image(&log)?.root_object_ids;
                     for round in 0..2 {
                         let reopened_engine = self::engine(collector, optimization)?;
                         let _unrelated =
@@ -411,7 +433,7 @@ fn seeded_graph_histories_preserve_identity_through_gc_rollback_and_reopen() -> 
                         )?;
                         drop(reopened);
                         assert_eq!(
-                            reopen_and_recover_file_backed_region(&log)?.root_object_ids,
+                            recover_crash_image(&log)?.root_object_ids,
                             roots
                         );
                     }
@@ -440,7 +462,7 @@ fn aborted_graph_handles_never_resurrect_during_allocation_churn() -> wasmtime::
             let original = api.make.call(&mut store, (0, 42))?;
             api.publish.call(&mut store, (Some(original), 0))?;
             let roots = if durable {
-                Some(reopen_and_recover_file_backed_region(&log)?.root_object_ids)
+                Some(recover_crash_image(&log)?.root_object_ids)
             } else {
                 None
             };
@@ -488,7 +510,7 @@ fn aborted_graph_handles_never_resurrect_during_allocation_churn() -> wasmtime::
                 );
             }
             if let Some(roots) = roots {
-                let recovered = reopen_and_recover_file_backed_region(&log)?;
+                let recovered = recover_crash_image(&log)?;
                 assert_eq!(recovered.root_object_ids, roots);
                 assert_eq!(recovered.object_winners.len(), 2);
             }
@@ -597,7 +619,7 @@ fn wide_caller_frames_and_operand_stacks_keep_aliases_across_promotion() -> wasm
                     );
                     store.gc(None)?;
                     if durable {
-                        let recovered = reopen_and_recover_file_backed_region(&log)?;
+                        let recovered = recover_crash_image(&log)?;
                         assert_eq!(recovered.root_object_ids.len(), 1);
                         assert_eq!(recovered.object_winners.len(), 1);
                     }

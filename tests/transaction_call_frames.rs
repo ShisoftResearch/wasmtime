@@ -6,6 +6,19 @@ use wasmtime::{
     TransactionAnyRef,
 };
 
+/// Recovers a byte copy of the durable log, as a restart after a crash at this
+/// point would. The live Store keeps execution ownership of the original files,
+/// which rejects recovering them in place.
+fn recover_crash_image(
+    log: &std::path::Path,
+) -> wasmtime::Result<wasmtime::_internal::transaction_persistence::TransactionPersistenceRecoveredRegion>
+{
+    let directory = tempfile::tempdir()?;
+    let image = directory.path().join("log");
+    std::fs::copy(log, &image)?;
+    reopen_and_recover_file_backed_region(&image)
+}
+
 #[test]
 fn ordinary_cross_module_tail_target_finishes_transferred_transaction() -> wasmtime::Result<()> {
     let source = r#"
@@ -413,7 +426,7 @@ fn caller_frames_preserve_volatile_graphs_and_transaction_authority() -> wasmtim
                         }
                         store.gc(None)?;
                         if durable {
-                            let recovered = reopen_and_recover_file_backed_region(&log)?;
+                            let recovered = recover_crash_image(&log)?;
                             assert!(recovered.root_object_ids.is_empty(), "route {route}");
                             assert!(recovered.object_winners.is_empty(), "route {route}");
                         }
@@ -521,7 +534,7 @@ fn host_tail_results_retain_fresh_joined_allocations() -> wasmtime::Result<()> {
                 );
                 if durable {
                     assert!(
-                        reopen_and_recover_file_backed_region(&log)?
+                        recover_crash_image(&log)?
                             .object_winners
                             .is_empty(),
                         "host route {route}"
@@ -629,7 +642,7 @@ fn structured_frame_exits_preserve_results_and_clear_authority() -> wasmtime::Re
                         (1, 42, 1, abort), "exit {name}, abort={abort}");
                     if durable {
                         assert!(
-                            reopen_and_recover_file_backed_region(&log)?
+                            recover_crash_image(&log)?
                                 .object_winners
                                 .is_empty(),
                             "exit {name}"
@@ -755,7 +768,7 @@ fn permission_results_require_reacquisition_and_stale_locals_cannot_access_objec
             );
             if durable {
                 assert!(
-                    reopen_and_recover_file_backed_region(&log)?
+                    recover_crash_image(&log)?
                         .object_winners
                         .is_empty()
                 );
@@ -843,7 +856,7 @@ fn mixed_ordinary_transactional_tail_chain_keeps_owner_without_growing_frames()
             store.gc(None)?;
             if durable {
                 assert!(
-                    reopen_and_recover_file_backed_region(&log)?
+                    recover_crash_image(&log)?
                         .object_winners
                         .is_empty()
                 );
@@ -983,7 +996,7 @@ fn failed_call_and_tail_targets_abort_graphs_and_clear_pending_ownership() -> wa
                     let advance =
                         instance.get_typed_func::<TransactionAnyRef, ()>(&mut store, "advance")?;
                     let roots = if durable {
-                        Some(reopen_and_recover_file_backed_region(&log)?.root_object_ids)
+                        Some(recover_crash_image(&log)?.root_object_ids)
                     } else {
                         None
                     };
@@ -1043,7 +1056,7 @@ fn failed_call_and_tail_targets_abort_graphs_and_clear_pending_ownership() -> wa
                             "{context}, {export}: subsequent owner"
                         );
                         if let Some(roots) = &roots {
-                            let recovered = reopen_and_recover_file_backed_region(&log)?;
+                            let recovered = recover_crash_image(&log)?;
                             assert_eq!(&recovered.root_object_ids, roots, "{context}");
                             assert_eq!(recovered.object_winners.len(), 1, "{context}");
                         }
