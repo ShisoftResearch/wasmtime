@@ -424,6 +424,7 @@ fn kotlin_annotated_global_initialization_is_atomic_and_idempotent() -> Result<(
                 result.is_err(),
                 "aborted initializer unexpectedly completed startup"
             );
+            drop(store);
             let recovered = reopen_and_recover_file_backed_region(&log)?;
             ensure!(
                 recovered.root_object_ids.is_empty(),
@@ -459,6 +460,7 @@ fn kotlin_annotated_global_initialization_is_atomic_and_idempotent() -> Result<(
                 rollback.call(&mut store, ())? == 1,
                 "global assignment did not roll back with identity intact"
             );
+            drop(store);
             let recovered = reopen_and_recover_file_backed_region(&log)?;
             ensure!(
                 recovered.root_object_ids.len() == 1,
@@ -820,6 +822,7 @@ fn kotlin_rewritten_bank_executes_and_recovers_file_backed_roots() -> Result<()>
             "Kotlin cyclic graph identity, permissions, or abort restoration failed on repetition {repetition}"
         );
     }
+    drop(store);
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     ensure!(
@@ -948,7 +951,10 @@ fn kotlin_successful_detach_preserves_identity_and_scalar_readout() -> Result<()
         "detach example must lower reads and writes into native transactional operations"
     );
     for collector in [Collector::Copying, Collector::DeferredReferenceCounting] {
-        for durable in [false, true] {
+        // Recovery needs the storage's runtime gone, so the durable check
+        // compares two runs: startup alone, and startup plus three detaches.
+        let mut startup_objects = None;
+        for (durable, repetitions) in [(false, 3), (true, 0), (true, 3)] {
             let directory = tempfile::tempdir()?;
             let mut config = Config::new();
             config
@@ -991,29 +997,24 @@ fn kotlin_successful_detach_preserves_identity_and_scalar_readout() -> Result<()
                 .call(&mut store, ())?;
             let detach =
                 instance.get_typed_func::<(), i32>(&mut store, "successfulDetachExample")?;
-            let durable_objects = if durable {
-                Some(
-                    reopen_and_recover_file_backed_region(&directory.path().join("log"))?
-                        .object_winners
-                        .len(),
-                )
-            } else {
-                None
-            };
-            for repetition in 0..3 {
+            for repetition in 0..repetitions {
                 store.gc(None)?;
                 ensure!(
                     detach.call(&mut store, ())? == 1,
                     "successful detach lost identity, authority, or scalar readout: {collector:?}, durable={durable}, repetition={repetition}"
                 );
-                if let Some(expected) = durable_objects {
-                    ensure!(
-                        reopen_and_recover_file_backed_region(&directory.path().join("log"))?
-                            .object_winners
-                            .len()
-                            == expected,
-                        "local-only Kotlin detach graph must not add durable object records"
-                    );
+            }
+            if durable {
+                drop(store);
+                let objects = reopen_and_recover_file_backed_region(&directory.path().join("log"))?
+                    .object_winners
+                    .len();
+                match startup_objects {
+                    None => startup_objects = Some(objects),
+                    Some(expected) => ensure!(
+                        objects == expected,
+                        "local-only Kotlin detach graph must not add durable object records: {objects} after detaches, {expected} after startup"
+                    ),
                 }
             }
         }
@@ -1268,6 +1269,7 @@ fn kotlin_promotes_ordinary_wasmgc_objects() -> Result<()> {
     let instance = Instance::new(&mut store, &module, &[])?;
     let publish = instance.get_typed_func::<(), ()>(&mut store, "publish")?;
     publish.call(&mut store, ())?;
+    drop(store);
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     ensure!(

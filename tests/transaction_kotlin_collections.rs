@@ -4,11 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
-use wasmtime::_internal::transaction_persistence::{
-    create_file_backed_storage_for_test, module_fingerprint_bytes_for_test,
-    register_module_defined_durable_func_refs_with_fingerprint_for_test,
-    reopen_and_recover_file_backed_region,
-};
+use wasmtime::_internal::transaction_persistence::reopen_and_recover_file_backed_region;
 use wasmtime::anyhow::{Context, Result, bail, ensure};
 use wasmtime::{Config, Engine, Linker, Module, Store};
 use wasmtime_transaction_tools::kotlin_metadata::parse_kotlin_sidecar;
@@ -42,26 +38,20 @@ fn kotlin_collections_execute_and_recover_object_graph() -> Result<()> {
         .wasm_gc(true)
         .wasm_reference_types(true)
         .wasm_function_references(true)
-        .wasm_tail_call(true);
+        .wasm_tail_call(true)
+        .retain_wasm_bytecode(true);
     let engine = Engine::new(&config)?;
     let module = Module::new(&engine, &rewritten)?;
     let mut linker = Linker::new(&engine);
     wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |ctx| ctx)?;
     let mut store = Store::new(&engine, wasmtime_wasi::WasiCtxBuilder::new().build_p1());
-    create_file_backed_storage_for_test(&mut store, tmemory_path, tx_log_path.clone(), 64)?;
+    // Checked module storage registers the module's durable function
+    // identities, which promoting Kotlin's collection objects needs.
+    store.create_transaction_storage(&module, tmemory_path, tx_log_path.clone(), 64)?;
     let instance = linker.instantiate(&mut store, &module)?;
-    let module_fingerprint = module_fingerprint_bytes_for_test(&rewritten);
-    let registered_funcs = register_module_defined_durable_func_refs_with_fingerprint_for_test(
-        &mut store,
-        &instance,
-        module_fingerprint,
-    )?;
-    ensure!(
-        !registered_funcs.is_empty(),
-        "expected Kotlin collections module to register durable identities for defined functions"
-    );
     let start = instance.get_typed_func::<(), ()>(&mut store, "_start")?;
     start.call(&mut store, ())?;
+    drop(store);
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     ensure!(

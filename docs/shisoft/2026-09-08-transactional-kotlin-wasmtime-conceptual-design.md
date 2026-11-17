@@ -1035,6 +1035,13 @@ marker produces a success flag independently of the abort code, so abort code
 zero is still failure. The old void `end` marker remains supported for existing
 Wasm fixtures; the current SDK uses the checked marker.
 
+The exception carries the code (`TransactionAbortedException.code`, added
+2026-11-17). On failure the rewriter keeps the code in a function local, and
+the `abort_code` marker reads it after the block ends. The SDK's inline
+`transaction` reads it in the same function, right after `end_result`, so no
+global state is involved. `examples/transaction-kotlin/accounts` uses it to
+report the same abort codes as the Rust accounts guest.
+
 Scalar results are copied values. Returned native references are none-permission
 identities preserved by local-root promotion at commit. Reading or writing
 mutable object fields still requires another transaction; returning a reference

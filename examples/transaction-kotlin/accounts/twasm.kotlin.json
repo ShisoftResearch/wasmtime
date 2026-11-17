@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "module": "transaction-kotlin-accounts",
+  "gcWasm": {
+    "capture": "allModuleGcTypes",
+    "denyTypes": [
+      "kotlin.coroutines.*",
+      "kotlin.Throwable"
+    ]
+  },
+  "persistentTypes": [
+    {
+      "name": "Account",
+      "kind": "struct",
+      "fields": [
+        { "name": "balance", "kind": "i64", "nullable": false }
+      ]
+    },
+    {
+      "name": "Bank",
+      "kind": "struct",
+      "fields": [
+        { "name": "accounts", "kind": "ref", "type": "kotlin.Any", "nullable": true }
+      ]
+    }
+  ],
+  "transactionFunctions": [],
+  "roots": []
+}

@@ -12,6 +12,10 @@ internal external fun wasmTransactionBegin()
 @WasmImport("twasm.transaction", "end_result")
 internal external fun wasmTransactionEnd(): Boolean
 
+@PublishedApi
+@WasmImport("twasm.transaction", "abort_code")
+internal external fun wasmTransactionAbortCode(): Int
+
 @WasmImport("twasm.transaction", "abort")
 @PublishedApi
 internal external fun wasmTransactionAbort(code: Int)
@@ -20,7 +24,7 @@ actual inline fun <T> transaction(block: () -> T): T {
     wasmTransactionBegin()
     val result = block()
     if (!wasmTransactionEnd()) {
-        throw TransactionAbortedException()
+        throw TransactionAbortedException(wasmTransactionAbortCode())
     }
     return result
 }

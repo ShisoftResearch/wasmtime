@@ -34,6 +34,8 @@ enum TransactionMarker {
     End,
     EndResult,
     Abort,
+    /// The code of the last failed transaction block in this function.
+    AbortCode,
 }
 
 fn transaction_markers(input: &[u8]) -> Result<BTreeMap<u32, TransactionMarker>> {
@@ -51,6 +53,7 @@ fn transaction_markers(input: &[u8]) -> Result<BTreeMap<u32, TransactionMarker>>
                             "end" => TransactionMarker::End,
                             "end_result" => TransactionMarker::EndResult,
                             "abort" => TransactionMarker::Abort,
+                            "abort_code" => TransactionMarker::AbortCode,
                             name => bail!("unknown Kotlin transaction marker {name}"),
                         };
                         let signature = signatures
@@ -61,7 +64,10 @@ fn transaction_markers(input: &[u8]) -> Result<BTreeMap<u32, TransactionMarker>>
                         } else {
                             &[][..]
                         };
-                        let results = if marker == TransactionMarker::EndResult {
+                        let results = if matches!(
+                            marker,
+                            TransactionMarker::EndResult | TransactionMarker::AbortCode
+                        ) {
                             &[ParserValType::I32][..]
                         } else {
                             &[][..]
@@ -1746,12 +1752,13 @@ fn rewrite_function_body(
         local_decls_with_temps(index_remapper, body, &local_types, required_temps)?;
     let has_transaction = body.get_operators_reader()?.into_iter().any(|op| matches!(op, Ok(Operator::Call { function_index }) if transaction_markers.get(&function_index) == Some(&TransactionMarker::Begin)));
     let mut snapshots = Vec::new();
-    let transaction_status = if has_transaction {
+    // An i32 status (1 committed, 0 failed) and the failure's code.
+    let (transaction_status, transaction_abort_code) = if has_transaction {
         let local = params.len() as u32 + local_decls.iter().map(|(count, _)| *count).sum::<u32>();
-        local_decls.push((1, EncoderValType::I32));
-        Some(local)
+        local_decls.push((2, EncoderValType::I32));
+        (Some(local), Some(local + 1))
     } else {
-        None
+        (None, None)
     };
     if has_transaction {
         let first_snapshot =
@@ -1840,7 +1847,10 @@ fn rewrite_function_body(
                             "Kotlin transaction end requires an empty operand stack"
                         );
                         function.instruction(&Instruction::Else);
-                        function.instruction(&Instruction::Drop);
+                        function.instruction(&Instruction::LocalSet(
+                            transaction_abort_code
+                                .context("missing Kotlin transaction abort code local")?,
+                        ));
                         function.instruction(&Instruction::I32Const(0));
                         function.instruction(&Instruction::LocalSet(
                             transaction_status
@@ -1888,6 +1898,16 @@ fn rewrite_function_body(
                         );
                         value_stack.pop();
                         function.instruction(&Instruction::TFail);
+                    }
+                    TransactionMarker::AbortCode => {
+                        ensure!(
+                            transaction_depth.is_none(),
+                            "Kotlin abort code is only readable after a transaction block ends"
+                        );
+                        function.instruction(&Instruction::LocalGet(transaction_abort_code.context(
+                            "Kotlin abort code requires a transaction block in the same function",
+                        )?));
+                        value_stack.push(StackValue::non_ref());
                     }
                 }
                 index += 1;
@@ -5887,7 +5907,14 @@ fn validate_ref_field(
         bail!("{context} references unknown persistent type: {target_name}");
     };
 
-    if !is_copyable_type(info, actual_type_index) {
+    // A field may hold a copyable type (strings, `TxCopyable` classes, declared
+    // persistent classes). It may also hold a captured standard-library type,
+    // such as the `kotlin.Any` behind a `MutableList` field: users cannot
+    // annotate those. An undeclared user type is still rejected.
+    let captured_library_type = target_name.starts_with("kotlin.")
+        && (info.persistent.structs.contains(&actual_type_index)
+            || info.persistent.arrays.contains(&actual_type_index));
+    if !is_copyable_type(info, actual_type_index) && !captured_library_type {
         bail!(
             "{context} points at non-copyable GC type index {}",
             actual_type_index

@@ -30,7 +30,9 @@ fun <T> TxRef<T>.get(): T =
 
 expect inline fun abortTransaction(code: Int = 1)
 
-class TransactionAbortedException : IllegalStateException("transaction aborted")
+/** A transaction block failed; [code] is what `abortTransaction` passed. */
+class TransactionAbortedException(val code: Int = 1) :
+    IllegalStateException("transaction aborted with code $code")
 
 expect inline fun <T> transaction(block: () -> T): T
 

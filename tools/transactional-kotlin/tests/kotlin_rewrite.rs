@@ -1929,6 +1929,37 @@ fn rewrite_accepts_default_sidecar_builtin_copyable_ref_target() {
     assert!(printed.contains("tstruct.new $Bank"), "{printed}");
 }
 
+/// A `MutableList` field compiles to a ref to `kotlin.Any`. Users cannot
+/// annotate standard-library types, so a captured one may back a persistent
+/// field, unlike the undeclared user type above.
+#[test]
+fn rewrite_accepts_captured_library_type_in_persistent_field() {
+    let input = wat::parse_str(
+        r#"
+        (module
+          (type $kotlin.Any (struct (field (mut i32))))
+          (type $Bank (struct (field (mut (ref null $kotlin.Any)))))
+          (func (export "publish") (result (ref null $Bank))
+            i32.const 7
+            struct.new $kotlin.Any
+            struct.new $Bank))
+        "#,
+    )
+    .unwrap();
+    let mut sidecar = sidecar(
+        vec![struct_type_with_fields(
+            "Bank",
+            vec![nullable_ref_field("items", "kotlin.Any")],
+        )],
+        &["publish"],
+        vec![],
+    );
+    sidecar.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
+
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar).unwrap();
+    assert_valid_module(&output);
+}
+
 #[test]
 fn rewrite_rejects_transaction_local_noncopyable_ref_into_persistent_field() {
     let input = wat::parse_str(
