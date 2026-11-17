@@ -229,8 +229,12 @@ impl Mapping {
             dax: AtomicBool::new(false),
         }
     }
+    /// Called on every DAX access: only the first call writes, so the
+    /// mapping's line stays shared between the workers using it.
     pub(super) fn exclude_dax(&self) {
-        self.dax.store(true, Ordering::Relaxed);
+        if !self.dax.load(Ordering::Relaxed) {
+            self.dax.store(true, Ordering::Relaxed);
+        }
     }
 }
 

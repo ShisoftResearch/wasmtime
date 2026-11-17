@@ -652,6 +652,25 @@ impl AllocJournal {
     fn next(&self) -> u64 {
         self.first + self.entries.len() as u64
     }
+    /// An entry to fill and `push`: once the journal is full, the oldest,
+    /// evicted, keeping its vectors. Entries are written by every handle, so
+    /// dropping the evicted one would free another thread's allocations on
+    /// each commit.
+    fn recycled(&mut self) -> AllocJournalEntry {
+        if self.entries.len() < ALLOC_JOURNAL_CAPACITY {
+            return AllocJournalEntry {
+                writer: 0,
+                stores: 0,
+                blocks: Vec::new(),
+                streams: Vec::new(),
+            };
+        }
+        self.first += 1;
+        let mut entry = self.entries.pop_front().expect("journal is full");
+        entry.blocks.clear();
+        entry.streams.clear();
+        entry
+    }
     fn push(&mut self, entry: AllocJournalEntry) {
         self.entries.push_back(entry);
         while self.entries.len() > ALLOC_JOURNAL_CAPACITY {
@@ -1438,22 +1457,19 @@ macro_rules! image_refresh_methods {
                     self.touched_blocks.dedup();
                     self.touched_streams.sort_unstable();
                     self.touched_streams.dedup();
-                    let entry = AllocJournalEntry {
-                        writer: self.journal_writer,
-                        stores,
-                        blocks: self
-                            .touched_blocks
-                            .iter()
-                            .map(|&block| (block, self.block_entries[block], self.block_metas[block]))
-                            .collect(),
-                        streams: self
-                            .touched_streams
-                            .iter()
-                            .map(|&stream| (stream, self.streams.get(&stream).copied()))
-                            .collect(),
-                    };
                     match self.native_exclusion.journal() {
                         Ok(mut journal) => {
+                            let mut entry = journal.recycled();
+                            entry.writer = self.journal_writer;
+                            entry.stores = stores;
+                            entry.blocks.extend(self.touched_blocks.iter().map(|&block| {
+                                (block, self.block_entries[block], self.block_metas[block])
+                            }));
+                            entry.streams.extend(
+                                self.touched_streams
+                                    .iter()
+                                    .map(|&stream| (stream, self.streams.get(&stream).copied())),
+                            );
                             journal.push(entry);
                             // Own entries need no replay here.
                             if self.journal_next + 1 == journal.next() {

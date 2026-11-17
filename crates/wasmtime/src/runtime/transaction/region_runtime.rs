@@ -567,6 +567,16 @@ struct TransactionRegionRuntimeInner {
         )
     ))]
     optimistic_certification_gate_for_test: Mutex<Option<Arc<TransactionTestGate>>>,
+    /// Whether a gate was ever set, so commits in test builds skip the
+    /// runtime-wide gate mutex until a test uses it.
+    #[cfg(all(
+        test,
+        any(
+            not(feature = "transaction-cc-strict-2pl"),
+            feature = "transaction-mvcc"
+        )
+    ))]
+    optimistic_certification_gate_used_for_test: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Debug)]
@@ -837,6 +847,14 @@ impl Default for TransactionRegionRuntimeInner {
                 )
             ))]
             optimistic_certification_gate_for_test: Mutex::new(None),
+            #[cfg(all(
+                test,
+                any(
+                    not(feature = "transaction-cc-strict-2pl"),
+                    feature = "transaction-mvcc"
+                )
+            ))]
+            optimistic_certification_gate_used_for_test: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }
@@ -1113,7 +1131,11 @@ impl TransactionRegionRuntime {
         if self
             .0
             .fail_allocate_transaction_id_once_for_test
-            .swap(false, Ordering::Relaxed)
+            .load(Ordering::Relaxed)
+            && self
+                .0
+                .fail_allocate_transaction_id_once_for_test
+                .swap(false, Ordering::Relaxed)
         {
             bail!("injected transaction id allocation failure");
         }
@@ -3311,9 +3333,10 @@ impl TransactionRegionRuntime {
             break;
         }
         #[cfg(test)]
-        if authority
-            .fail_release_transaction_once_for_test
-            .swap(false, Ordering::AcqRel)
+        if authority.fail_release_transaction_once_for_test.load(Ordering::Acquire)
+            && authority
+                .fail_release_transaction_once_for_test
+                .swap(false, Ordering::AcqRel)
         {
             bail!("injected release transaction failure");
         }
@@ -3329,9 +3352,10 @@ impl TransactionRegionRuntime {
             authority.granules(mask)?
         };
         #[cfg(test)]
-        if authority
-            .fail_commit_transaction_once_for_test
-            .swap(false, Ordering::AcqRel)
+        if authority.fail_commit_transaction_once_for_test.load(Ordering::Acquire)
+            && authority
+                .fail_commit_transaction_once_for_test
+                .swap(false, Ordering::AcqRel)
         {
             bail!("injected commit transaction failure");
         }
@@ -3354,16 +3378,7 @@ impl TransactionRegionRuntime {
             .optimistic_certification_ref()?
             .acquire(transaction, reads, writes)?;
         #[cfg(test)]
-        let gate = self
-            .0
-            .optimistic_certification_gate_for_test
-            .lock()
-            .map_err(|_| crate::format_err!("optimistic certification test gate is poisoned"))?
-            .clone();
-        #[cfg(test)]
-        if let Some(gate) = gate {
-            gate.wait()?;
-        }
+        self.wait_certification_gate_for_test()?;
         Ok(permit)
     }
 
@@ -3385,16 +3400,7 @@ impl TransactionRegionRuntime {
             .mvcc_certification_authority()?
             .acquire(transaction, reads, writes)?;
         #[cfg(test)]
-        let gate = self
-            .0
-            .optimistic_certification_gate_for_test
-            .lock()
-            .map_err(|_| crate::format_err!("optimistic certification test gate is poisoned"))?
-            .clone();
-        #[cfg(test)]
-        if let Some(gate) = gate {
-            gate.wait()?;
-        }
+        self.wait_certification_gate_for_test()?;
         for granule in reads.union(writes).copied() {
             let timestamp = visibility.latest_committed_timestamp(granule)?;
             #[cfg(feature = "transaction-address-offset")]
@@ -4128,11 +4134,41 @@ impl TransactionRegionRuntime {
         Ok(self.lock_authority()?.terminal_commit_count())
     }
 
+    #[cfg(all(
+        test,
+        any(
+            not(feature = "transaction-cc-strict-2pl"),
+            feature = "transaction-mvcc"
+        )
+    ))]
+    fn wait_certification_gate_for_test(&self) -> Result<()> {
+        if !self
+            .0
+            .optimistic_certification_gate_used_for_test
+            .load(Ordering::Acquire)
+        {
+            return Ok(());
+        }
+        let gate = self
+            .0
+            .optimistic_certification_gate_for_test
+            .lock()
+            .map_err(|_| crate::format_err!("optimistic certification test gate is poisoned"))?
+            .clone();
+        if let Some(gate) = gate {
+            gate.wait()?;
+        }
+        Ok(())
+    }
+
     #[cfg(all(test, not(feature = "transaction-cc-strict-2pl")))]
     pub(crate) fn set_optimistic_certification_gate_for_test(
         &self,
         gate: Option<Arc<TransactionTestGate>>,
     ) -> Result<()> {
+        self.0
+            .optimistic_certification_gate_used_for_test
+            .store(true, Ordering::Release);
         *self
             .0
             .optimistic_certification_gate_for_test

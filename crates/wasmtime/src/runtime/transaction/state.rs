@@ -10547,7 +10547,9 @@ mod projection_tests;
 #[path = "state/publication_tests.rs"]
 mod publication_tests;
 
-/// Unit-test-only per-phase commit timing, accumulated per thread.
+/// Unit-test-only per-phase commit timing, accumulated per thread. Active
+/// only while the wait timers are (`wait_timer::enable`), so test-build
+/// commits do not read the clock otherwise.
 pub(crate) mod commit_phase_timer {
     #[cfg(test)]
     std::thread_local! {
@@ -10555,7 +10557,7 @@ pub(crate) mod commit_phase_timer {
             Default::default();
     }
     pub(crate) fn start() -> Option<std::time::Instant> {
-        cfg!(test).then(std::time::Instant::now)
+        crate::runtime::vm::block_region::wait_timer::start()
     }
     pub(crate) fn stop(_phase: &'static str, _started: Option<std::time::Instant>) {
         #[cfg(test)]

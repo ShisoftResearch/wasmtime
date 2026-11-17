@@ -77,6 +77,13 @@ struct ShardState {
     granules: BTreeMap<GranuleId, LatchState>,
     /// Acquisitions waiting on this shard's `changed`.
     waiters: usize,
+    /// Permits whose footprint starts at this shard (tests only). Counting
+    /// under a shard the permit locks anyway keeps test builds free of a
+    /// runtime-wide lock that release builds do not have.
+    #[cfg(test)]
+    acquisitions: usize,
+    #[cfg(test)]
+    active_permits: usize,
 }
 
 #[derive(Debug, Default)]
@@ -90,8 +97,10 @@ struct Shard {
 #[derive(Debug, Default)]
 struct TestState {
     blocked_transactions: BTreeSet<TransactionId>,
+    /// Permits with an empty footprint, which lock no shard.
     acquisitions: usize,
     active_permits: usize,
+    /// Recorded by MVCC builds only, whose tests read it.
     last_reservations: Vec<(GranuleId, CertificationMode)>,
 }
 
@@ -220,6 +229,18 @@ impl OptimisticCertificationAuthority {
                 self.ensure_not_quarantined()?;
             }
             let Some(blocked) = blocked else {
+                #[cfg(test)]
+                match held.first_mut() {
+                    Some((_, first)) => {
+                        first.acquisitions += 1;
+                        first.active_permits += 1;
+                    }
+                    None => {
+                        let mut test = self.test.lock().map_err(|_| poisoned())?;
+                        test.acquisitions += 1;
+                        test.active_permits += 1;
+                    }
+                }
                 let mut held = held.into_iter();
                 let mut current = held.next();
                 for (shard, granule, mode) in reservations.iter() {
@@ -237,12 +258,10 @@ impl OptimisticCertificationAuthority {
                 }
                 drop(current);
                 drop(held);
-                #[cfg(test)]
+                #[cfg(all(test, feature = "transaction-mvcc"))]
                 {
-                    let mut test = self.test.lock().map_err(|_| poisoned())?;
-                    test.acquisitions += 1;
-                    test.active_permits += 1;
-                    test.last_reservations = sorted_reservations(reads, writes);
+                    self.test.lock().map_err(|_| poisoned())?.last_reservations =
+                        sorted_reservations(reads, writes);
                 }
                 return Ok(OptimisticCertificationPermit {
                     authority: self.clone(),
@@ -319,7 +338,14 @@ impl OptimisticCertificationAuthority {
     #[cfg(test)]
     pub(crate) fn lifecycle_counts_for_test(&self) -> Result<(usize, usize)> {
         let test = self.test.lock().map_err(|_| poisoned())?;
-        Ok((test.acquisitions, test.active_permits))
+        let mut counts = (test.acquisitions, test.active_permits);
+        drop(test);
+        for shard in 0..SHARDS {
+            let state = self.lock_shard(shard)?;
+            counts.0 += state.acquisitions;
+            counts.1 += state.active_permits;
+        }
+        Ok(counts)
     }
 
     #[cfg(test)]
@@ -404,6 +430,10 @@ impl Drop for OptimisticCertificationPermit {
                 .state
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
+            #[cfg(test)]
+            if index == 0 {
+                state.active_permits -= 1;
+            }
             while index < self.reservations.len() && self.reservations[index].0 == shard {
                 let (_, granule, mode) = self.reservations[index];
                 let latch = state
@@ -423,7 +453,7 @@ impl Drop for OptimisticCertificationPermit {
             }
         }
         #[cfg(test)]
-        {
+        if self.reservations.is_empty() {
             let mut test = self
                 .authority
                 .test

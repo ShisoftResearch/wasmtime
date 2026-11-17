@@ -595,6 +595,10 @@ mod tests {
     #[ignore = "profiling aid; needs WASMTIME_TRANSACTION_BENCH_PMEM_DIR on fsdax"]
     fn optane_pmem_commit_profile() {
         let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        // Commit phases are timed only with the wait timers on.
+        if std::env::var_os("WASMTIME_TX_PROFILE_WAITS").is_some() {
+            crate::runtime::vm::block_region::wait_timer::enable();
+        }
         let storage = BenchmarkStorage::new(BackendKind::OptanePmem).unwrap();
         let mut state = storage.new_transaction_state().unwrap();
         let commits = std::env::var("WASMTIME_TX_PROFILE_COMMITS")
