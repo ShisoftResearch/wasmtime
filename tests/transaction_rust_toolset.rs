@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use wasmtime::_internal::transaction_persistence::{
-    create_file_backed_storage_for_test, open_file_backed_storage_for_test,
+    adopt_shared_runtime_for_test, create_file_backed_storage_for_test,
+    create_shared_file_backed_runtime_for_test, open_file_backed_storage_for_test,
     recover_file_backed_tmemory_for_test,
 };
 use wasmtime::anyhow::{Context, Result, bail, ensure};
@@ -29,6 +30,15 @@ fn build_release_guest(manifest: &str, output: &Path) -> Result<()> {
 }
 
 fn build_guest_profile(manifest: &str, output: &Path, release: bool) -> Result<()> {
+    build_guest_with_env(manifest, output, release, &[])
+}
+
+fn build_guest_with_env(
+    manifest: &str,
+    output: &Path,
+    release: bool,
+    env: &[(&str, &str)],
+) -> Result<()> {
     if !rust_target_available() {
         bail!("wasm32-unknown-unknown target is not installed");
     }
@@ -51,8 +61,8 @@ fn build_guest_profile(manifest: &str, output: &Path, release: bool) -> Result<(
     if release {
         command.arg("--release");
     }
-    let status = command.status()
-        .context("failed to run twasm-rust build")?;
+    command.envs(env.iter().copied());
+    let status = command.status().context("failed to run twasm-rust build")?;
 
     if !status.success() {
         bail!("twasm-rust build failed with {status}");
@@ -61,12 +71,7 @@ fn build_guest_profile(manifest: &str, output: &Path, release: bool) -> Result<(
     Ok(())
 }
 
-fn instantiate(
-    path: &Path,
-    tmemory_path: &Path,
-    tx_log_path: &Path,
-    create: bool,
-) -> Result<(Store<()>, Instance)> {
+fn guest_config() -> Config {
     let mut config = Config::new();
     config
         .wasm_bulk_memory(true)
@@ -74,7 +79,16 @@ fn instantiate(
         .wasm_reference_types(true)
         .wasm_function_references(true)
         .wasm_tail_call(true);
-    let engine = Engine::new(&config)?;
+    config
+}
+
+fn instantiate(
+    path: &Path,
+    tmemory_path: &Path,
+    tx_log_path: &Path,
+    create: bool,
+) -> Result<(Store<()>, Instance)> {
+    let engine = Engine::new(&guest_config())?;
     let module = Module::from_file(&engine, path)?;
     let mut store = Store::new(&engine, ());
 
@@ -396,7 +410,10 @@ fn rust_btreemap_guest_splits_merges_aborts_and_recovers() -> Result<()> {
         // Everything committed before the last recovery is still there.
         ensure!(len.call(&mut store, ())? as usize == model.len());
         for (key, value) in &model {
-            ensure!(get.call(&mut store, *key)? == *value, "key {key} after recovery");
+            ensure!(
+                get.call(&mut store, *key)? == *value,
+                "key {key} after recovery"
+            );
         }
 
         if phase < 2 {
@@ -455,7 +472,10 @@ fn rust_untracked_persistent_pointer_dispatches_or_traps() -> Result<()> {
       (func (export "read_spilled_outside_transaction") (result i32)
         (i32.load (i32.load (i32.const 16)))))"#;
     let (rewritten, report) = wasmtime_transaction_tools::rewrite_module(&wat::parse_str(wat)?)?;
-    ensure!(report.dispatched_loads > 0, "nothing dispatched: {report:?}");
+    ensure!(
+        report.dispatched_loads > 0,
+        "nothing dispatched: {report:?}"
+    );
     let temp = tempfile::tempdir()?;
     let wasm_path = temp.path().join("spill.twasm.wasm");
     std::fs::write(&wasm_path, rewritten)?;
@@ -478,11 +498,201 @@ fn rust_untracked_persistent_pointer_dispatches_or_traps() -> Result<()> {
         .typed::<(), i32>(&store)?
         .call(&mut store, ());
     match outside {
-        Ok(value) => bail!("ordinary code read ordinary memory through a persistent pointer: {value}"),
+        Ok(value) => {
+            bail!("ordinary code read ordinary memory through a persistent pointer: {value}")
+        }
         Err(error) => {
             let text = format!("{error:#}");
             ensure!(text.contains("out of bounds"), "unexpected failure: {text}");
         }
     }
+    Ok(())
+}
+
+const CONFLICT_MARKERS: &[&str] = &[
+    "transaction read conflict",
+    "transaction write conflict",
+    "transaction conflict would wait",
+    "transaction was conflict-aborted",
+    "transaction MVCC certification conflict",
+];
+
+fn is_conflict(error: &wasmtime::Error) -> bool {
+    let text = format!("{error:#}");
+    CONFLICT_MARKERS.iter().any(|marker| text.contains(marker))
+}
+
+/// Workers that share no application data should not conflict through the
+/// allocator either: each one bumps its own chunk, and only a push that claims
+/// a fresh chunk touches the shared cursor.
+#[test]
+fn rust_lane_workers_allocate_from_separate_chunks() -> Result<()> {
+    use std::sync::{Arc, Barrier, Mutex};
+
+    const WORKERS: u32 = 4;
+    const PUSHES: u32 = 200;
+    // Small chunks so every worker claims several times: each 16-byte node
+    // takes one sixtieth of a chunk.
+    const CHUNK_BYTES: &str = "1024";
+
+    #[derive(Debug, Default)]
+    struct Lane {
+        claims: u32,
+        claim_conflicts: u32,
+        other_conflicts: u32,
+        chunk: u32,
+    }
+
+    let temp = tempfile::tempdir()?;
+    let wasm_path: PathBuf = temp.path().join("lanes.twasm.wasm");
+    let tmemory_path = temp.path().join("lanes.tmemory");
+    let tx_log_path = temp.path().join("lanes.txlog");
+    build_guest_with_env(
+        "examples/transaction-rust/lanes/Cargo.toml",
+        &wasm_path,
+        true,
+        &[("TWASM_ALLOC_CHUNK_BYTES", CHUNK_BYTES)],
+    )?;
+
+    let engine = Engine::new(&guest_config())?;
+    let module = Module::from_file(&engine, &wasm_path)?;
+    let runtime =
+        create_shared_file_backed_runtime_for_test(tmemory_path.clone(), tx_log_path.clone(), 512)?;
+    let worker_instance = |engine: &Engine| -> Result<(Store<()>, Instance)> {
+        let mut store = Store::new(engine, ());
+        adopt_shared_runtime_for_test(&mut store, &runtime)?;
+        let instance = Instance::new(&mut store, &module, &[])?;
+        Ok((store, instance))
+    };
+    {
+        let (mut store, instance) = worker_instance(&engine)?;
+        get_func(&mut store, &instance, "init")?
+            .typed::<(), ()>(&store)?
+            .call(&mut store, ())?;
+    }
+
+    let barrier = Arc::new(Barrier::new(WORKERS as usize));
+    let setup = Arc::new(Mutex::new(()));
+    let lanes = std::thread::scope(|scope| {
+        let handles = (0..WORKERS)
+            .map(|lane| {
+                let barrier = barrier.clone();
+                let setup = setup.clone();
+                let engine = engine.clone();
+                let worker_instance = &worker_instance;
+                scope.spawn(move || -> Result<Lane> {
+                    let (mut store, instance) = {
+                        let _setup = setup.lock().unwrap();
+                        worker_instance(&engine)?
+                    };
+                    let push = get_func(&mut store, &instance, "push")?
+                        .typed::<(u32, i64), u32>(&store)?;
+                    let current_chunk = get_func(&mut store, &instance, "current_chunk")?
+                        .typed::<(), u32>(&store)?;
+                    barrier.wait();
+                    let mut stats = Lane::default();
+                    for i in 0..PUSHES {
+                        let value = i64::from(lane * 1_000_000 + i);
+                        let mut conflicts = 0u32;
+                        loop {
+                            match push.call(&mut store, (lane, value)) {
+                                Ok(len) => {
+                                    ensure!(
+                                        len == i + 1,
+                                        "lane {lane}: length {len} after push {i}"
+                                    );
+                                    break;
+                                }
+                                Err(error) if is_conflict(&error) => {
+                                    conflicts += 1;
+                                    ensure!(conflicts < 1000, "lane {lane}: retry bound exceeded");
+                                    std::thread::sleep(std::time::Duration::from_micros(
+                                        20 << conflicts.min(6),
+                                    ));
+                                }
+                                Err(error) => return Err(error.into()),
+                            }
+                        }
+                        let chunk = current_chunk.call(&mut store, ())?;
+                        if chunk != stats.chunk {
+                            stats.claims += 1;
+                            stats.claim_conflicts += conflicts;
+                            stats.chunk = chunk;
+                        } else {
+                            stats.other_conflicts += conflicts;
+                        }
+                    }
+                    Ok(stats)
+                })
+            })
+            .collect::<Vec<_>>();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().expect("worker thread panicked"))
+            .collect::<Result<Vec<_>>>()
+    })?;
+
+    println!("lane workers: {WORKERS} x {PUSHES} pushes, {CHUNK_BYTES}-byte chunks: {lanes:x?}");
+    for (lane, stats) in lanes.iter().enumerate() {
+        ensure!(
+            stats.claims >= 3,
+            "lane {lane} claimed only {} chunks",
+            stats.claims
+        );
+        ensure!(
+            stats.other_conflicts == 0,
+            "lane {lane} conflicted {} times while bumping its own chunk",
+            stats.other_conflicts
+        );
+    }
+    let mut chunks: Vec<u32> = lanes.iter().map(|stats| stats.chunk).collect();
+    chunks.sort_unstable();
+    chunks.dedup();
+    ensure!(
+        chunks.len() == WORKERS as usize,
+        "workers ended on shared chunks: {lanes:x?}"
+    );
+
+    let expected_sum =
+        |lane: u32| -> i64 { (0..PUSHES).map(|i| i64::from(lane * 1_000_000 + i)).sum() };
+    let check = |store: &mut Store<()>, instance: &Instance| -> Result<()> {
+        let len = get_func(store, instance, "len")?.typed::<u32, u32>(&*store)?;
+        let walk = get_func(store, instance, "walk")?.typed::<u32, i64>(&*store)?;
+        for lane in 0..WORKERS {
+            ensure!(len.call(&mut *store, lane)? == PUSHES, "lane {lane} length");
+            ensure!(
+                walk.call(&mut *store, lane)? == expected_sum(lane),
+                "lane {lane} sum"
+            );
+        }
+        ensure!(
+            len.call(&mut *store, WORKERS)? == 0,
+            "untouched lane is not empty"
+        );
+        Ok(())
+    };
+    {
+        let (mut store, instance) = worker_instance(&engine)?;
+        check(&mut store, &instance)?;
+    }
+    drop(worker_instance);
+    drop(runtime);
+
+    recover_accounts(&tmemory_path, &tx_log_path)?;
+    let (mut store, instance) = instantiate(&wasm_path, &tmemory_path, &tx_log_path, false)?;
+    check(&mut store, &instance)?;
+    // After a restart the hint is gone: the next push claims a fresh chunk.
+    let push = get_func(&mut store, &instance, "push")?.typed::<(u32, i64), u32>(&store)?;
+    ensure!(
+        push.call(&mut store, (WORKERS, 7))? == 1,
+        "push after recovery"
+    );
+    let current_chunk =
+        get_func(&mut store, &instance, "current_chunk")?.typed::<(), u32>(&store)?;
+    let fresh = current_chunk.call(&mut store, ())?;
+    ensure!(
+        fresh > *chunks.last().unwrap(),
+        "post-restart chunk {fresh:x} is not past the pre-restart chunks {chunks:x?}"
+    );
     Ok(())
 }

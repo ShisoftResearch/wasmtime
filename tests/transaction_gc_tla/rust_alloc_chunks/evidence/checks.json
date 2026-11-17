@@ -1,0 +1,84 @@
+{
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "RustAllocChunks.tla": "701c62b9a68e45e0083ca6d8ae8cf51115441aad2db478b873764c99a9a33c30",
+    "check.py": "c8dc16278cc353bb2f8db9ef0876f133bc1d4f4193e89cc9973171617caa8136",
+    "README.md": "b84314cd430dba4a13ee6472468a66d36a1e58bf0ac42386a0b255c46810ddf9",
+    "adopt_unclaimed.cfg": "b9b8bd7e23a59b0d3dc4087b67980f5c20cfcb706b9ce22e524c07602483b333",
+    "disjoint_chunks_witness.cfg": "9d5f4c0ccc80d4ea8a521fbcecf355ae7359959042b1142d0416501573c6a683",
+    "large_hint_interior.cfg": "5f0d7d90c2efbe4fb1d7cad939cf91f5ec5495b061f08570f98ff89caf242d0c",
+    "safe.cfg": "061d552d00acadd6c151451b9664dabb985227529970a56ecd22cf36935cd387",
+    "shared_chunk_witness.cfg": "c53e519aaa79857987c59809cd55c1c6f06d135a801387dc430c82c25a53611f",
+    "zombie_hint.cfg": "a7b9f298b63a3e7c53479be6cb1ae83c8287a3f4e16da74859c0b8c2817883f2"
+  },
+  "results": [
+    {
+      "case": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 3883676,
+        "distinct": 262413,
+        "queued": 0
+      }
+    },
+    {
+      "case": "adopt_unclaimed",
+      "expected_invariant": "NoClobber",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 308,
+        "distinct": 168,
+        "queued": 150
+      }
+    },
+    {
+      "case": "large_hint_interior",
+      "expected_invariant": "HintSafe",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 105,
+        "distinct": 75,
+        "queued": 59
+      }
+    },
+    {
+      "case": "zombie_hint",
+      "expected_invariant": "HintSafe",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 810,
+        "distinct": 261,
+        "queued": 249
+      }
+    },
+    {
+      "case": "shared_chunk_witness",
+      "expected_invariant": "NoSharedChunk",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 121,
+        "distinct": 74,
+        "queued": 64
+      }
+    },
+    {
+      "case": "disjoint_chunks_witness",
+      "expected_invariant": "NoDisjointChunks",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 87,
+        "distinct": 48,
+        "queued": 36
+      }
+    }
+  ]
+}

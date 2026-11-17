@@ -69,10 +69,10 @@ with type-aware pointer-field metadata emitted by `Persist`.
 
 ## Allocator Metadata
 
-The first allocator is a bump allocator with persistent cursor storage. It does
-not reclaim dropped allocations. This is acceptable for the initial demo and
-matches the current append-first persistence direction. Reclamation and durable
-free-list recovery remain future work tied to GC/recovery design.
+The allocator bumps through per-worker chunks claimed from one persistent
+cursor (see Per-Worker Chunks below). It does not reclaim dropped allocations.
+Reclamation and durable free-list recovery remain future work tied to the
+GC/recovery design.
 
 Persistent root and allocator placement is linker-driven. Guests declare roots
 as zero-initialized statics:
@@ -177,12 +177,58 @@ Remaining work:
 Stored pointers are tagged, so images written before this change are not
 compatible.
 
+## Per-Worker Chunks
+
+Decided 2026-11-17. With one bump cursor, every allocating transaction wrote
+the same word, so concurrent allocating transactions always conflicted. On
+`examples/transaction-rust/lanes` (four workers, each pushing a node onto its
+own list in its own granule, so the workers share no application data), 800
+pushes needed 12,973 conflict retries.
+
+The heap is now a sequence of chunks claimed from the global cursor, which has
+a granule to itself. A chunk's first granule is its header `[bump, end]`.
+Each worker instance keeps the base of its current chunk in ordinary memory,
+so steady-state allocation reads and writes only its own chunk header.
+
+- **Claims.** A block that doesn't fit claims `ceil((64 + size) / chunk)`
+  chunks at the cursor. A one-chunk claim becomes the worker's chunk; a larger
+  claim holds one large block and leaves the current chunk alone.
+- **The hint is only a hint.** An abort keeps the volatile hint while the
+  claim rolls back. A hinted header that reads as zero is never initialized in
+  place, since the cursor may hand that chunk to another worker. The allocator
+  claims at the cursor instead. Two workers can end up sharing a chunk this
+  way; every header access is transactional, so that is contended but correct.
+- **Restart.** Hints start at zero, so each worker claims a fresh chunk. The
+  unused tails of the chunks held before the restart are lost, at most one
+  chunk per worker per restart.
+- **Growth in place.** `realloc` extends the block when it is the last one
+  bumped from the current chunk and the chunk has room, which is the common
+  case for a growing `Vec`. A shrinking `realloc` keeps the block.
+- **Chunk size.** 16 KiB by default; `TWASM_ALLOC_CHUNK_BYTES` overrides it at
+  guest build time (a multiple of 64, at least 128).
+- **Model.** `tests/transaction_gc_tla/rust_alloc_chunks` checks with TLC that
+  no two objects, or an object and a header, overlap, and that a hint never
+  names object bytes. Its negative controls show that initializing a hinted
+  zero header in place, or hinting into a large claim, breaks the invariants.
+  It assumes the concurrency control gives each transaction, aborted ones
+  included, a consistent snapshot. The Rust path needs that anyway, since a
+  doomed transaction reading inconsistent data can make wild ordinary stores.
+
+Result, `rust_lane_workers_allocate_from_separate_chunks` (1 KiB chunks so
+each worker claims four times; three runs): no conflicts on pushes that bump a
+worker's own chunk. The 9 to 42 retries per worker all came on pushes that
+claimed a chunk. The test also checks that the lists survive recovery, and
+that the first push after a restart claims past every earlier chunk.
+
+The chunk format keeps the cursor's meaning (everything below it is in use),
+and the first claim rounds it up to a granule, so a single-cursor heap can be
+continued. That is untested, and pre-tagging images are incompatible anyway.
+
 ## Known Limits
 
-- The initial allocator is append-only.
-- Every allocating transaction writes the one persistent cursor, so
-  concurrent allocating transactions conflict on it. Per-worker chunks are
-  needed before concurrent benchmarks.
+- The allocator is append-only.
+- Chunk claims still serialize on the global cursor, once per chunk.
+- The allocator doesn't grow tmemory; an allocation past its end traps.
 - Calls through tables or function references from transactional code reach
   ordinary functions, which trap on persistent pointers.
 - Deallocation is a no-op for persistent allocations.

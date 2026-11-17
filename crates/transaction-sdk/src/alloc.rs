@@ -7,12 +7,75 @@ use crate::{PersistentId, marker};
 #[cfg(target_arch = "wasm32")]
 const WASM_PAGE_SIZE: u32 = 64 * 1024;
 
+/// Transactional-memory conflict granule. Allocator metadata that different
+/// workers touch gets a granule of its own so it never shares one with data.
+pub const TMEMORY_GRANULE: u32 = 64;
+
+/// Bytes a worker claims from the global cursor at a time. Override at build
+/// time with `TWASM_ALLOC_CHUNK_BYTES` (a multiple of 64, at least 128).
+pub const CHUNK_BYTES: u32 = chunk_bytes(option_env!("TWASM_ALLOC_CHUNK_BYTES"));
+
+const fn chunk_bytes(text: Option<&str>) -> u32 {
+    let Some(text) = text else {
+        return 16 * 1024;
+    };
+    let bytes = text.as_bytes();
+    assert!(!bytes.is_empty(), "TWASM_ALLOC_CHUNK_BYTES is empty");
+    let mut value: u32 = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        let digit = bytes[i];
+        assert!(
+            digit.is_ascii_digit(),
+            "TWASM_ALLOC_CHUNK_BYTES is not a decimal number"
+        );
+        value = match value.checked_mul(10) {
+            Some(v) => match v.checked_add((digit - b'0') as u32) {
+                Some(v) => v,
+                None => panic!("TWASM_ALLOC_CHUNK_BYTES overflows u32"),
+            },
+            None => panic!("TWASM_ALLOC_CHUNK_BYTES overflows u32"),
+        };
+        i += 1;
+    }
+    assert!(
+        value >= 2 * TMEMORY_GRANULE && value % TMEMORY_GRANULE == 0,
+        "TWASM_ALLOC_CHUNK_BYTES must be a multiple of 64 and at least 128"
+    );
+    value
+}
+
+// The persistent heap is a sequence of chunks claimed from one global cursor.
+// A chunk's first granule is its header: `[bump, end]`, both absolute tmemory
+// offsets. Objects follow the header and are bump-allocated up to `end`.
+//
+// Each worker instance remembers the chunk it allocates from in ordinary
+// memory (`CHUNK_HINT`), so steady-state allocation touches only that chunk's
+// header and never the global cursor. The hint is only a hint: an aborted
+// transaction keeps its hint while its claim rolls back, and two workers may
+// then share a chunk, which stays correct because every header access is
+// transactional. Safety rests on three rules, checked in
+// `tests/transaction_gc_tla/rust_alloc_chunks`:
+// - a hint is only ever a chunk base computed from the committed cursor;
+// - a hinted header that reads as zero is unclaimed and is never initialized in
+//   place; the allocator claims from the cursor instead;
+// - a claim larger than one chunk does not become the hint.
+//
 // This zero-initialized symbol lives below `__heap_base`. Its linked address is
-// used as the transactional-memory location of the persistent bump cursor.
-// Making it mutable gives the cursor unique linker storage even though SDK code
-// accesses the corresponding transactional-memory address after rewriting.
+// the transactional-memory location of the global cursor. Making it mutable
+// gives the cursor unique linker storage even though SDK code accesses the
+// corresponding transactional-memory address after rewriting. The alignment
+// keeps it alone in its conflict granule.
 #[cfg(target_arch = "wasm32")]
-static mut PERSISTENT_HEAP_CURSOR: u32 = 0;
+#[repr(C, align(64))]
+struct CursorCell([u32; 16]);
+
+#[cfg(target_arch = "wasm32")]
+static mut PERSISTENT_HEAP_CURSOR: CursorCell = CursorCell([0; 16]);
+
+// Base of this instance's current chunk, in ordinary memory; zero for none.
+#[cfg(target_arch = "wasm32")]
+static mut CHUNK_HINT: u32 = 0;
 
 static TRANSACTION_DEPTH: AtomicU32 = AtomicU32::new(0);
 
@@ -199,8 +262,42 @@ unsafe extern "C" {
 unsafe fn persistent_alloc(layout: Layout) -> *mut u8 {
     marker::mark_transaction_func();
 
-    let size = layout.size().max(1);
+    let size = u32::try_from(layout.size().max(1)).unwrap_or(u32::MAX);
     let align = layout.align().max(1);
+
+    // Fast path: bump within this worker's chunk.
+    let hint = chunk_hint();
+    if hint != 0 {
+        let header =
+            unsafe { marker::persistent_addr_mut(PersistentId::tmemory_offset(hint)) } as *mut u32;
+        let bump = unsafe { header.read() };
+        let end = unsafe { header.add(1).read() };
+        // A zero header is a chunk whose claim rolled back. Never initialize it
+        // in place: the cursor may hand it to another worker later.
+        if end != 0 {
+            if let Some(start) = align_up_u32(bump, align) {
+                if let Some(next) = start.checked_add(size) {
+                    if next <= end {
+                        unsafe {
+                            header.write(next);
+                            return marker::persistent_addr_mut(PersistentId::tmemory_offset(
+                                start,
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    unsafe { claim_chunk(size, align) }
+}
+
+// Claim fresh chunks at the global cursor and allocate the block from them.
+#[inline(never)]
+unsafe fn claim_chunk(size: u32, align: usize) -> *mut u8 {
+    marker::mark_transaction_func();
+
     let cursor_ptr =
         unsafe { marker::persistent_addr_mut(persistent_heap_cursor_id()) } as *mut u32;
     let cursor = unsafe { cursor_ptr.read() };
@@ -210,17 +307,38 @@ unsafe fn persistent_alloc(layout: Layout) -> *mut u8 {
     } else {
         cursor
     };
-
-    let Some(aligned) = align_up_u32(cursor, align) else {
+    // Images written before chunking may leave the cursor mid-granule.
+    let Some(base) = align_up_u32(cursor, TMEMORY_GRANULE as usize) else {
         return ptr::null_mut();
     };
-    let Some(end) = aligned.checked_add(u32::try_from(size).unwrap_or(u32::MAX)) else {
+    let Some(payload) = base.checked_add(TMEMORY_GRANULE) else {
+        return ptr::null_mut();
+    };
+    let Some(start) = align_up_u32(payload, align) else {
+        return ptr::null_mut();
+    };
+    let Some(next) = start.checked_add(size) else {
+        return ptr::null_mut();
+    };
+    let used = next - base;
+    let chunks = used.div_ceil(CHUNK_BYTES).max(1);
+    let Some(span) = chunks.checked_mul(CHUNK_BYTES) else {
+        return ptr::null_mut();
+    };
+    let Some(end) = base.checked_add(span) else {
         return ptr::null_mut();
     };
 
     unsafe {
         cursor_ptr.write(end);
-        marker::persistent_addr_mut(PersistentId::tmemory_offset(aligned))
+        let header = marker::persistent_addr_mut(PersistentId::tmemory_offset(base)) as *mut u32;
+        header.write(next);
+        header.add(1).write(end);
+        // A multi-chunk claim holds one large block; keep the current chunk.
+        if chunks == 1 {
+            set_chunk_hint(base);
+        }
+        marker::persistent_addr_mut(PersistentId::tmemory_offset(start))
     }
 }
 
@@ -254,6 +372,14 @@ unsafe fn persistent_realloc(ptr: *mut u8, layout: Layout, new_size: usize) -> *
     marker::mark_transaction_func();
     marker::mark_persistent_arg(0);
 
+    let old_size = layout.size();
+    if new_size <= old_size {
+        return ptr;
+    }
+    if unsafe { grow_in_place(ptr, old_size, new_size) } {
+        return ptr;
+    }
+
     let new_ptr = unsafe {
         persistent_alloc(Layout::from_size_align_unchecked(
             new_size,
@@ -261,7 +387,7 @@ unsafe fn persistent_realloc(ptr: *mut u8, layout: Layout, new_size: usize) -> *
         ))
     };
     if !new_ptr.is_null() {
-        for offset in 0..layout.size().min(new_size) {
+        for offset in 0..old_size {
             unsafe {
                 let byte = ptr.add(offset).read();
                 new_ptr.add(offset).write(byte);
@@ -270,6 +396,64 @@ unsafe fn persistent_realloc(ptr: *mut u8, layout: Layout, new_size: usize) -> *
     }
     new_ptr
 }
+
+// Extend the block in place when it is the last one bumped from this worker's
+// chunk and the chunk has room, which is the common case for a growing `Vec`.
+#[inline(never)]
+unsafe fn grow_in_place(ptr: *mut u8, old_size: usize, new_size: usize) -> bool {
+    marker::mark_transaction_func();
+    marker::mark_persistent_arg(0);
+
+    let hint = chunk_hint();
+    if hint == 0 {
+        return false;
+    }
+    let header =
+        unsafe { marker::persistent_addr_mut(PersistentId::tmemory_offset(hint)) } as *mut u32;
+    let bump = unsafe { header.read() };
+    let end = unsafe { header.add(1).read() };
+    if end == 0 {
+        return false;
+    }
+    let bump_ptr = unsafe { marker::persistent_addr_mut(PersistentId::tmemory_offset(bump)) };
+    if unsafe { ptr.add(old_size) } != bump_ptr {
+        return false;
+    }
+    let Ok(extra) = u32::try_from(new_size - old_size) else {
+        return false;
+    };
+    match bump.checked_add(extra) {
+        Some(next) if next <= end => {
+            unsafe { header.write(next) };
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Base offset of the chunk this instance currently allocates from, or zero.
+/// For diagnostics and tests: the value is a hint, not an ownership claim.
+pub fn current_chunk() -> u32 {
+    chunk_hint()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn chunk_hint() -> u32 {
+    unsafe { core::ptr::addr_of!(CHUNK_HINT).read() }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn set_chunk_hint(base: u32) {
+    unsafe { core::ptr::addr_of_mut!(CHUNK_HINT).write(base) }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn chunk_hint() -> u32 {
+    0
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn set_chunk_hint(_base: u32) {}
 
 #[cfg(target_arch = "wasm32")]
 fn align_up_usize(value: usize, align: usize) -> usize {
@@ -321,6 +505,19 @@ fn persistent_heap_base() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chunk_size_parses_and_defaults() {
+        assert_eq!(chunk_bytes(None), 16 * 1024);
+        assert_eq!(chunk_bytes(Some("4096")), 4096);
+        assert_eq!(chunk_bytes(Some("128")), 128);
+    }
+
+    #[test]
+    #[should_panic(expected = "multiple of 64")]
+    fn chunk_size_rejects_unaligned() {
+        chunk_bytes(Some("100"));
+    }
 
     #[test]
     fn transaction_guard_tracks_nested_depth() {
