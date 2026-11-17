@@ -39,6 +39,11 @@ fn rewritten_example(project: &str, production: bool) -> Result<Option<Vec<u8>>>
         format!("build/compileSync/wasmWasi/main/developmentExecutable/kotlin/transaction-kotlin-{project}.wasm")
     });
     if gradle_available() {
+        // Tests run in parallel; one Gradle build of the examples at a time.
+        static GRADLE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _gradle = GRADLE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let task = if production {
             format!(":{project}:compileProductionExecutableKotlinWasmWasi")
         } else {
@@ -252,12 +257,7 @@ fn kotlin_accounts_aborts_roll_back_and_recover() -> Result<()> {
     run_accounts(false)
 }
 
-/// The production build calls the lazy `<init properties>` initializer both
-/// inside transactions and at every export's entry. The Kotlin rewriter makes
-/// it a transaction function and so emits a `tcall` outside a transaction.
-/// Like the Rust rewriter, it needs transactional clones of shared helpers.
 #[test]
-#[ignore = "Kotlin rewriter lacks clones for helpers shared inside and outside transactions"]
 fn kotlin_production_accounts_aborts_roll_back_and_recover() -> Result<()> {
     run_accounts(true)
 }

@@ -1929,6 +1929,43 @@ fn rewrite_accepts_default_sidecar_builtin_copyable_ref_target() {
     assert!(printed.contains("tstruct.new $Bank"), "{printed}");
 }
 
+/// Optimized Kotlin inlines field getters into code between transaction
+/// blocks, such as reading `TransactionAbortedException.code` in a catch
+/// handler. Native field reads are only valid inside a transaction, so the
+/// read goes through a generated accessor transaction function.
+#[test]
+fn rewrite_routes_field_reads_between_transaction_blocks_through_accessors() {
+    let input = wat::parse_str(
+        r#"
+        (module
+          (type $Note (struct (field $code (mut i32)) (field $flag (mut i8))))
+          (import "twasm.transaction" "begin" (func $begin))
+          (import "twasm.transaction" "end_result" (func $end (result i32)))
+          (func $run (export "run") (param $note (ref null $Note)) (result i32)
+            call $begin
+            call $end
+            drop
+            local.get $note
+            struct.get $Note $code
+            local.get $note
+            struct.get_s $Note $flag
+            i32.add))
+        "#,
+    )
+    .unwrap();
+    let mut sidecar = sidecar(vec![], &[], vec![]);
+    sidecar.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
+
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar).unwrap();
+    assert_valid_module(&output);
+    let printed = wasmprinter::print_bytes(&output).unwrap();
+    let run = printed
+        .split("(func ")
+        .find(|body| body.starts_with("$run"))
+        .expect("rewritten module keeps the run function");
+    assert!(!run.contains("tstruct.get"), "{printed}");
+}
+
 /// A `MutableList` field compiles to a ref to `kotlin.Any`. Users cannot
 /// annotate standard-library types, so a captured one may back a persistent
 /// field, unlike the undeclared user type above.

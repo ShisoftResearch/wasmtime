@@ -1042,6 +1042,17 @@ the `abort_code` marker reads it after the block ends. The SDK's inline
 global state is involved. `examples/transaction-kotlin/accounts` uses it to
 report the same abort codes as the Rust accounts guest.
 
+Field reads between transaction blocks (2026-11-17). A function holding
+transaction blocks is ordinary code between them. The production Kotlin
+build inlines field getters there, for example `aborted.code` in the catch
+handler, and a native field read is only valid inside a transaction. The
+rewriter now routes each such read through a generated accessor transaction
+function, as it already did for boxed scalars. That is what the development
+build's getter call does anyway. The production (pre-Binaryen) build of
+`examples/transaction-kotlin/accounts` now rewrites and passes the same
+scenario as the development build. Binaryen-optimized output still cannot be
+rewritten, because it strips the type names the rewriter maps by.
+
 Scalar results are copied values. Returned native references are none-permission
 identities preserved by local-root promotion at commit. Reading or writing
 mutable object fields still requires another transaction; returning a reference

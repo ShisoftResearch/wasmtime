@@ -118,6 +118,60 @@ fn inline_transaction_functions(
     Ok(functions)
 }
 
+/// `(struct, field, sign extension)` of every field read outside the
+/// transaction blocks of functions that hold them.
+fn fields_read_between_transaction_blocks(
+    input: &[u8],
+    imported_function_count: u32,
+    markers: &BTreeMap<u32, TransactionMarker>,
+    inline_transaction_functions: &BTreeSet<u32>,
+) -> Result<BTreeSet<(u32, u32, Option<bool>)>> {
+    let mut reads = BTreeSet::new();
+    let mut function_index = imported_function_count;
+    for payload in Parser::new(0).parse_all(input) {
+        let Payload::CodeSectionEntry(body) = payload? else {
+            continue;
+        };
+        let this = function_index;
+        function_index += 1;
+        if !inline_transaction_functions.contains(&this) {
+            continue;
+        }
+        let mut depth = 0u32;
+        for op in body.get_operators_reader()? {
+            match op? {
+                Operator::Call { function_index } => match markers.get(&function_index) {
+                    Some(TransactionMarker::Begin) => depth += 1,
+                    Some(TransactionMarker::End | TransactionMarker::EndResult) => {
+                        depth = depth.saturating_sub(1)
+                    }
+                    _ => {}
+                },
+                Operator::StructGet {
+                    struct_type_index,
+                    field_index,
+                } if depth == 0 => {
+                    reads.insert((struct_type_index, field_index, None));
+                }
+                Operator::StructGetS {
+                    struct_type_index,
+                    field_index,
+                } if depth == 0 => {
+                    reads.insert((struct_type_index, field_index, Some(true)));
+                }
+                Operator::StructGetU {
+                    struct_type_index,
+                    field_index,
+                } if depth == 0 => {
+                    reads.insert((struct_type_index, field_index, Some(false)));
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(reads)
+}
+
 fn transaction_abort_forwarders(
     input: &[u8],
     markers: &BTreeMap<u32, TransactionMarker>,
@@ -1246,6 +1300,46 @@ pub fn rewrite_kotlin_module(
                 );
             }
         }
+        // A function holding transaction blocks is ordinary code between them.
+        // An optimizing compiler inlines field getters there, such as reading
+        // `TransactionAbortedException.code` in a catch handler, and a native
+        // field read is only valid inside a transaction. Route each such read
+        // through an accessor transaction function, as the boxed scalars above
+        // are, which is what calling the getter would have done.
+        for (struct_type, field, extension) in fields_read_between_transaction_blocks(
+            input,
+            imported_function_count,
+            &transaction_markers,
+            &inline_transaction_functions,
+        )? {
+            if !gc_type_info.is_transaction_struct(struct_type)
+                || index_remapper.boxed_scalar_accessors.contains_key(&(
+                    struct_type,
+                    field,
+                    extension,
+                ))
+            {
+                continue;
+            }
+            let storage = gc_type_info
+                .struct_field_storage
+                .get(&(struct_type, field))
+                .copied()
+                .context("missing Kotlin field storage for an accessor")?;
+            let ordinal = u32::try_from(index_remapper.boxed_scalar_accessors.len())?;
+            index_remapper.boxed_scalar_accessors.insert(
+                (struct_type, field, extension),
+                BoxedScalarAccessor {
+                    type_index: first_accessor_type
+                        .checked_add(ordinal)
+                        .context("Kotlin accessor type overflow")?,
+                    function_index: first_accessor_function
+                        .checked_add(ordinal)
+                        .context("Kotlin accessor function overflow")?,
+                    result: storage.unpack(),
+                },
+            );
+        }
         for struct_type in scalar_structs {
             let ordinal = u32::try_from(
                 index_remapper.boxed_scalar_accessors.len()
@@ -1904,7 +1998,8 @@ fn rewrite_function_body(
                             transaction_depth.is_none(),
                             "Kotlin abort code is only readable after a transaction block ends"
                         );
-                        function.instruction(&Instruction::LocalGet(transaction_abort_code.context(
+                        function
+                            .instruction(&Instruction::LocalGet(transaction_abort_code.context(
                             "Kotlin abort code requires a transaction block in the same function",
                         )?));
                         value_stack.push(StackValue::non_ref());
