@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "module": "transaction-kotlin-kv",
+  "gcWasm": {
+    "capture": "allModuleGcTypes",
+    "denyTypes": [
+      "kotlin.coroutines.*",
+      "kotlin.Throwable"
+    ]
+  },
+  "persistentTypes": [
+    {
+      "name": "Store",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "map",
+          "kind": "ref",
+          "type": "kotlin.collections.HashMap",
+          "nullable": true
+        }
+      ]
+    }
+  ],
+  "transactionFunctions": [],
+  "roots": []
+}

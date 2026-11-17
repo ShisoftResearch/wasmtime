@@ -20,6 +20,11 @@ const EXAMPLES: &str = "examples/transaction-kotlin";
 /// Returned by a Kotlin export whose transaction aborted; `lastAbortCode`
 /// reports why.
 const ABORTED: i64 = i64::MIN;
+/// Durable log size for a new store, in 512 KiB blocks. Every transaction
+/// that creates objects takes a fresh object-data chunk under every logging
+/// scheme, and nothing reclaims it without a durable GC, so the key-value
+/// scenario's ~650 transactions need far more than the Rust guests' 64.
+const LOG_BLOCKS: u32 = 4096;
 
 fn gradle_available() -> bool {
     Command::new("gradle")
@@ -97,7 +102,7 @@ fn instantiate(
     wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |ctx| ctx)?;
     let mut store = Store::new(engine, wasmtime_wasi::WasiCtxBuilder::new().build_p1());
     if create {
-        store.create_transaction_storage(module, memory, log, 64)?;
+        store.create_transaction_storage(module, memory, log, LOG_BLOCKS)?;
     } else {
         store.open_transaction_storage(module, memory, log)?;
     }
@@ -260,4 +265,92 @@ fn kotlin_accounts_aborts_roll_back_and_recover() -> Result<()> {
 #[test]
 fn kotlin_production_accounts_aborts_roll_back_and_recover() -> Result<()> {
     run_accounts(true)
+}
+
+/// The scenario of `rust_btreemap_guest_splits_merges_aborts_and_recovers`,
+/// on a `HashMap`: scrambled inserts grow and rehash the table, removals
+/// shrink it, and aborts must leave no trace across two recoveries.
+fn run_kv(production: bool) -> Result<()> {
+    const NOT_FOUND: i32 = 2;
+    const REQUESTED: i32 = 3;
+    /// `put`'s result when the key was absent.
+    const ABSENT: i64 = i64::MIN + 1;
+
+    let Some(wasm) = rewritten_example("kv", production)? else {
+        return Ok(());
+    };
+    let temp = tempfile::tempdir()?;
+    let memory: PathBuf = temp.path().join("kv.memory");
+    let log = temp.path().join("kv.log");
+
+    let mut model = std::collections::BTreeMap::<i64, i64>::new();
+    for phase in 0..3i64 {
+        let engine = engine()?;
+        let module = Module::new(&engine, &wasm)?;
+        let (mut store, instance) = instantiate(&engine, &module, &memory, &log, phase == 0)?;
+        let s = &mut store;
+        let put = instance.get_typed_func::<(i64, i64), i64>(&mut *s, "put")?;
+        let put_then_abort = instance.get_typed_func::<(i64, i64), i64>(&mut *s, "putThenAbort")?;
+        let get = instance.get_typed_func::<i64, i64>(&mut *s, "get")?;
+        let remove = instance.get_typed_func::<i64, i64>(&mut *s, "remove")?;
+        let len = instance.get_typed_func::<(), i64>(&mut *s, "len")?;
+        let range_sum = instance.get_typed_func::<(i64, i64), i64>(&mut *s, "rangeSum")?;
+        let last_abort_code = instance.get_typed_func::<(), i32>(&mut *s, "lastAbortCode")?;
+        let expect_abort = |s: &mut Store<WasiP1Ctx>, value: i64, code: i32| -> Result<()> {
+            ensure!(
+                value == ABORTED,
+                "expected an abort with code {code}, got {value}"
+            );
+            let actual = last_abort_code.call(s, ())?;
+            ensure!(actual == code, "expected abort code {code}, got {actual}");
+            Ok(())
+        };
+
+        // Everything committed before the last recovery is still there.
+        ensure!(len.call(&mut *s, ())? as usize == model.len());
+        for (key, value) in &model {
+            ensure!(
+                get.call(&mut *s, *key)? == *value,
+                "key {key} after recovery"
+            );
+        }
+
+        if phase < 2 {
+            let base = phase * 300;
+            for i in 0..300 {
+                let key = base + (i * 37) % 300;
+                let value = key * 10;
+                let previous = put.call(&mut *s, (key, value))?;
+                ensure!(previous == model.insert(key, value).unwrap_or(ABSENT));
+            }
+            for key in (base..base + 300).step_by(2 + phase as usize) {
+                ensure!(remove.call(&mut *s, key)? == model.remove(&key).unwrap());
+            }
+            let value = remove.call(&mut *s, base)?;
+            expect_abort(s, value, NOT_FOUND)?;
+            let value = put_then_abort.call(&mut *s, (base + 1, -1))?;
+            expect_abort(s, value, REQUESTED)?;
+            let value = put_then_abort.call(&mut *s, (10_000, -1))?;
+            expect_abort(s, value, REQUESTED)?;
+            let value = get.call(&mut *s, 10_000)?;
+            expect_abort(s, value, NOT_FOUND)?;
+        }
+
+        ensure!(len.call(&mut *s, ())? as usize == model.len());
+        let expected: i64 = model.range(50..450).map(|(_, value)| value).sum();
+        ensure!(range_sum.call(&mut *s, (50, 450))? == expected);
+        drop(store);
+        reopen_and_recover_file_backed_region(&log)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn kotlin_kv_aborts_roll_back_and_recover() -> Result<()> {
+    run_kv(false)
+}
+
+#[test]
+fn kotlin_production_kv_aborts_roll_back_and_recover() -> Result<()> {
+    run_kv(true)
 }
