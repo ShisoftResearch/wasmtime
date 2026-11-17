@@ -360,15 +360,10 @@ fn rust_accounts_guest_aborts_roll_back_and_recover() -> Result<()> {
     Ok(())
 }
 
-/// Known gap: `BTreeMap` passes node handles by reference through the
-/// shadow stack. Persistent-pointer taint does not flow through that memory,
-/// so the rewriter emits ordinary loads of persistent node addresses (wrong
-/// memory) beside transactional stores, and validation rejects the node-split
-/// function ("transactional control effect is only permitted in a transaction
-/// context"). Debug builds fail earlier, on `NonNull::new_unchecked`'s
-/// out-of-line precondition check.
+/// `BTreeMap` passes node handles by reference through the shadow stack, so
+/// persistent node pointers are reloaded untracked. Its functions run as
+/// tfunc clones that dispatch on the pointer tag.
 #[test]
-#[ignore = "persistent-pointer taint does not flow through memory; see the comment"]
 fn rust_btreemap_guest_splits_merges_aborts_and_recovers() -> Result<()> {
     const NOT_FOUND: u32 = 2;
     const REQUESTED: u32 = 3;
@@ -433,12 +428,13 @@ fn rust_btreemap_guest_splits_merges_aborts_and_recovers() -> Result<()> {
 }
 
 /// The bug behind the `BTreeMap` gap, in miniature: a persistent pointer
-/// saved to ordinary memory and reloaded is no longer tracked, so its
-/// dereference stays an ordinary load. Ordinary memory holds a sentinel 7 at
-/// the same offset; the pointer tag must make that load trap rather than
-/// silently return 7.
+/// saved to ordinary memory and reloaded is no longer tracked. Ordinary
+/// memory holds a sentinel 7 at the same offset. Inside a transaction the
+/// pointer tag picks transactional memory at run time, so the reload reads
+/// the persistent 42. Ordinary code reaching the same pointer must trap, not
+/// return 7.
 #[test]
-fn rust_untracked_persistent_pointer_traps_instead_of_reading_ordinary_memory() -> Result<()> {
+fn rust_untracked_persistent_pointer_dispatches_or_traps() -> Result<()> {
     let wat = r#"(module
       (import "twasm_intrinsics" "__twasm_mark_transaction_func" (func $mark))
       (import "twasm_intrinsics" "__twasm_persistent_addr_mut"
@@ -455,8 +451,11 @@ fn rust_untracked_persistent_pointer_traps_instead_of_reading_ordinary_memory() 
         (local $base i32)
         call $mark
         (i32.store (i32.const 16) (call $addr (i64.const 1024)))
-        (i32.load (i32.load offset=16 (local.get $base)))))"#;
-    let (rewritten, _) = wasmtime_transaction_tools::rewrite_module(&wat::parse_str(wat)?)?;
+        (i32.load (i32.load offset=16 (local.get $base))))
+      (func (export "read_spilled_outside_transaction") (result i32)
+        (i32.load (i32.load (i32.const 16)))))"#;
+    let (rewritten, report) = wasmtime_transaction_tools::rewrite_module(&wat::parse_str(wat)?)?;
+    ensure!(report.dispatched_loads > 0, "nothing dispatched: {report:?}");
     let temp = tempfile::tempdir()?;
     let wasm_path = temp.path().join("spill.twasm.wasm");
     std::fs::write(&wasm_path, rewritten)?;
@@ -473,9 +472,13 @@ fn rust_untracked_persistent_pointer_traps_instead_of_reading_ordinary_memory() 
     ensure!(read.call(&mut store, ())? == 42);
     let spilled = get_func(&mut store, &instance, "read_spilled")?
         .typed::<(), i32>(&store)?
+        .call(&mut store, ())?;
+    ensure!(spilled == 42, "reloaded persistent pointer read {spilled}");
+    let outside = get_func(&mut store, &instance, "read_spilled_outside_transaction")?
+        .typed::<(), i32>(&store)?
         .call(&mut store, ());
-    match spilled {
-        Ok(value) => bail!("untracked persistent pointer read ordinary memory: {value}"),
+    match outside {
+        Ok(value) => bail!("ordinary code read ordinary memory through a persistent pointer: {value}"),
         Err(error) => {
             let text = format!("{error:#}");
             ensure!(text.contains("out of bounds"), "unexpected failure: {text}");

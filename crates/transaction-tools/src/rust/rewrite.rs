@@ -41,6 +41,12 @@ pub struct RewriteReport {
     pub f64_tstores: usize,
     /// `__twasm_abort` calls lowered to `tfail`.
     pub transaction_aborts: usize,
+    /// Tfunc clones of functions reachable from transaction functions.
+    pub transaction_clones: usize,
+    /// Accesses in transactional code whose memory is chosen at run time
+    /// from the pointer tag.
+    pub dispatched_loads: usize,
+    pub dispatched_stores: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -162,8 +168,9 @@ pub fn rewrite_module(input: &[u8]) -> Result<(Vec<u8>, RewriteReport)> {
             layout.memory_count
         );
     }
+    let clones = transactional_clones(input, &layout)?;
     let mut transaction_source_types = BTreeSet::new();
-    for function in &layout.transaction_func_markers {
+    for function in layout.transaction_func_markers.iter().chain(clones.keys()) {
         let ty = *layout
             .func_type_indices
             .get(*function as usize)
@@ -230,6 +237,18 @@ pub fn rewrite_module(input: &[u8]) -> Result<(Vec<u8>, RewriteReport)> {
                         remapper.type_index(ty)?
                     };
                     functions.function(ty);
+                }
+                for old in clones.keys() {
+                    let ty = *layout
+                        .func_type_indices
+                        .get(*old as usize)
+                        .context("transaction clone referenced missing type")?;
+                    functions.function(
+                        *remapper
+                            .transaction_type_indices
+                            .get(&ty)
+                            .context("missing transaction clone type")?,
+                    );
                 }
                 module.section(&functions);
             }
@@ -344,6 +363,7 @@ pub fn rewrite_module(input: &[u8]) -> Result<(Vec<u8>, RewriteReport)> {
                 let reader = BinaryReader::new(body_bytes, range.start);
                 let section = CodeSectionReader::new(reader)?;
                 let mut code = CodeSection::new();
+                let mut bodies = Vec::new();
 
                 for body in section {
                     let old_index = layout.imported_function_count + next_defined_func;
@@ -355,9 +375,29 @@ pub fn rewrite_module(input: &[u8]) -> Result<(Vec<u8>, RewriteReport)> {
                         &body,
                         &mut report,
                         &mut transaction_functions,
+                        BodyMode::Original,
+                        &clones,
                     )?;
                     code.function(&function);
+                    bodies.push(body);
                     next_defined_func += 1;
+                }
+                for old_index in clones.keys() {
+                    let body = bodies
+                        .get((*old_index - layout.imported_function_count) as usize)
+                        .context("transaction clone of a function without a body")?;
+                    let function = rewrite_function_body(
+                        &mut remapper,
+                        &layout,
+                        *old_index,
+                        body,
+                        &mut report,
+                        &mut transaction_functions,
+                        BodyMode::Clone,
+                        &clones,
+                    )?;
+                    code.function(&function);
+                    report.transaction_clones += 1;
                 }
 
                 module.section(&code);
@@ -525,7 +565,20 @@ fn rewrite_function_body(
     body: &wasmparser::FunctionBody<'_>,
     report: &mut RewriteReport,
     transaction_functions: &mut BTreeSet<u32>,
+    mode: BodyMode,
+    clones: &BTreeMap<u32, u32>,
 ) -> Result<Function> {
+    // Transaction functions and clones are tfuncs: accesses through proven
+    // persistent pointers are transactional, the rest dispatch on the tag.
+    // Ordinary functions keep plain accesses; a tagged pointer reaching one
+    // traps.
+    let transactional_context =
+        mode == BodyMode::Clone || layout.transaction_func_markers.contains(&old_index);
+    let access_for = move |tainted: bool| match (transactional_context, tainted) {
+        (false, _) => Access::Plain,
+        (true, true) => Access::Transactional,
+        (true, false) => Access::Dispatch,
+    };
     let sig = *layout
         .func_sigs
         .get(old_index as usize)
@@ -541,7 +594,7 @@ fn rewrite_function_body(
         .sum::<usize>();
     let memory_copy_scratch = operators
         .iter()
-        .any(|op| matches!(op, Operator::MemoryCopy { .. }))
+        .any(|op| matches!(op, Operator::MemoryCopy { .. } | Operator::MemoryFill { .. }))
         .then(|| {
             let first = sig
                 .params
@@ -563,23 +616,24 @@ fn rewrite_function_body(
     let scratch_first = sig.params
         + original_local_count
         + usize::from(memory_copy_scratch.is_some()) * 3;
-    let store_scratch = operators
+    let access_scratch = operators
         .iter()
-        .any(|op| ScalarStore::of(op).is_some())
+        .any(|op| ScalarStore::of(op).is_some() || ScalarLoad::of(op).is_some())
         .then(|| {
             let first =
                 u32::try_from(scratch_first).context("function local count does not fit wasm index")?;
-            Ok::<_, anyhow::Error>(StoreScratch {
-                i32: first,
-                i64: first + 1,
-                f32: first + 2,
-                f64: first + 3,
+            Ok::<_, anyhow::Error>(AccessScratch {
+                addr: first,
+                i32: first + 1,
+                i64: first + 2,
+                f32: first + 3,
+                f64: first + 4,
             })
         })
         .transpose()?;
-    if store_scratch.is_some() {
+    if access_scratch.is_some() {
         function_locals.extend([
-            (1, ValType::I32),
+            (2, ValType::I32),
             (1, ValType::I64),
             (1, ValType::F32),
             (1, ValType::F64),
@@ -587,7 +641,7 @@ fn rewrite_function_body(
     }
     let mut function = Function::new(function_locals);
     let mut local_taints =
-        vec![false; scratch_first + usize::from(store_scratch.is_some()) * 4];
+        vec![false; scratch_first + usize::from(access_scratch.is_some()) * 5];
     if let Some(params) = layout.persistent_param_markers.get(&old_index) {
         for param in params {
             if (*param as usize) < sig.params {
@@ -598,7 +652,12 @@ fn rewrite_function_body(
     let mut stack = Vec::<AnalysisValue>::new();
     let mut spilled_taints = BTreeMap::<AnalysisStackSlot, bool>::new();
     let mut marked_transactional = false;
-    let current_new_index = remapper.remap_function_index(old_index)?;
+    let current_new_index = match mode {
+        BodyMode::Original => remapper.remap_function_index(old_index)?,
+        BodyMode::Clone => *clones
+            .get(&old_index)
+            .context("clone body without a clone index")?,
+    };
 
     let mut i = 0usize;
     while i < operators.len() {
@@ -656,22 +715,23 @@ fn rewrite_function_body(
                         let args = pop_analysis_call_args(&mut stack, callee_sig.params);
                         let arg_taints = analysis_arg_taints(&args);
                         if !call_is_immediately_unreachable(&operators, i) {
-                            reject_unallowed_direct_tainted_args(
+                            reject_tainted_import_args(
                                 layout,
                                 old_index,
                                 function_index,
                                 &arg_taints,
                             )?;
                         }
-                        let transactional =
-                            layout.transaction_func_markers.contains(&function_index);
-                        let remapped_function_index =
-                            remapper.remap_function_index(function_index)?;
-                        if transactional {
-                            function.instruction(&Instruction::TCall(remapped_function_index));
-                        } else {
-                            function.instruction(&Instruction::Call(remapped_function_index));
-                        }
+                        match call_target(
+                            remapper,
+                            layout,
+                            clones,
+                            transactional_context,
+                            function_index,
+                        )? {
+                            (true, index) => function.instruction(&Instruction::TCall(index)),
+                            (false, index) => function.instruction(&Instruction::Call(index)),
+                        };
                         apply_callee_param_store_taints(
                             layout,
                             function_index,
@@ -694,19 +754,17 @@ fn rewrite_function_body(
                 let callee_sig = function_sig(layout, function_index)?;
                 let args = pop_analysis_call_args(&mut stack, callee_sig.params);
                 let arg_taints = analysis_arg_taints(&args);
-                reject_unallowed_direct_tainted_args(
+                reject_tainted_import_args(layout, old_index, function_index, &arg_taints)?;
+                match call_target(
+                    remapper,
                     layout,
-                    old_index,
+                    clones,
+                    transactional_context,
                     function_index,
-                    &arg_taints,
-                )?;
-                let transactional = layout.transaction_func_markers.contains(&function_index);
-                let function_index = remapper.remap_function_index(function_index)?;
-                if transactional {
-                    function.instruction(&Instruction::ReturnTCall(function_index));
-                } else {
-                    function.instruction(&Instruction::ReturnCall(function_index));
-                }
+                )? {
+                    (true, index) => function.instruction(&Instruction::ReturnTCall(index)),
+                    (false, index) => function.instruction(&Instruction::ReturnCall(index)),
+                };
                 stack.clear();
             }
             Operator::CallIndirect {
@@ -832,7 +890,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    address.tainted,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(address.tainted),
                     memarg,
                     report,
                     ScalarLoad::I32,
@@ -846,7 +905,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::I32Load8S,
@@ -861,7 +921,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::I32Load8U,
@@ -876,7 +937,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::I32Load16S,
@@ -891,7 +953,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::I32Load16U,
@@ -906,7 +969,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::I64,
@@ -921,7 +985,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::I64Load8S,
@@ -936,7 +1001,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::I64Load8U,
@@ -951,7 +1017,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::I64Load16S,
@@ -966,7 +1033,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::I64Load16U,
@@ -981,7 +1049,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::I64Load32S,
@@ -996,7 +1065,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::I64Load32U,
@@ -1011,7 +1081,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::F32,
@@ -1026,7 +1097,8 @@ fn rewrite_function_body(
                 rewrite_load(
                     &mut function,
                     remapper,
-                    tainted_address,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(tainted_address),
                     memarg,
                     report,
                     ScalarLoad::F64,
@@ -1042,8 +1114,8 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
-                    store_scratch.context("missing store scratch locals")?,
-                    address.tainted,
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(address.tainted),
                     memarg,
                     report,
                     ScalarStore::I32,
@@ -1059,8 +1131,8 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
-                    store_scratch.context("missing store scratch locals")?,
-                    pop_analysis_taint(&mut stack),
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(pop_analysis_taint(&mut stack)),
                     memarg,
                     report,
                     ScalarStore::I32Store8,
@@ -1071,8 +1143,8 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
-                    store_scratch.context("missing store scratch locals")?,
-                    pop_analysis_taint(&mut stack),
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(pop_analysis_taint(&mut stack)),
                     memarg,
                     report,
                     ScalarStore::I32Store16,
@@ -1083,8 +1155,8 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
-                    store_scratch.context("missing store scratch locals")?,
-                    pop_analysis_taint(&mut stack),
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(pop_analysis_taint(&mut stack)),
                     memarg,
                     report,
                     ScalarStore::I64,
@@ -1095,8 +1167,8 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
-                    store_scratch.context("missing store scratch locals")?,
-                    pop_analysis_taint(&mut stack),
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(pop_analysis_taint(&mut stack)),
                     memarg,
                     report,
                     ScalarStore::I64Store8,
@@ -1107,8 +1179,8 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
-                    store_scratch.context("missing store scratch locals")?,
-                    pop_analysis_taint(&mut stack),
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(pop_analysis_taint(&mut stack)),
                     memarg,
                     report,
                     ScalarStore::I64Store16,
@@ -1119,8 +1191,8 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
-                    store_scratch.context("missing store scratch locals")?,
-                    pop_analysis_taint(&mut stack),
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(pop_analysis_taint(&mut stack)),
                     memarg,
                     report,
                     ScalarStore::I64Store32,
@@ -1131,8 +1203,8 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
-                    store_scratch.context("missing store scratch locals")?,
-                    pop_analysis_taint(&mut stack),
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(pop_analysis_taint(&mut stack)),
                     memarg,
                     report,
                     ScalarStore::F32,
@@ -1143,8 +1215,8 @@ fn rewrite_function_body(
                 rewrite_store(
                     &mut function,
                     remapper,
-                    store_scratch.context("missing store scratch locals")?,
-                    pop_analysis_taint(&mut stack),
+                    access_scratch.context("missing access scratch locals")?,
+                    access_for(pop_analysis_taint(&mut stack)),
                     memarg,
                     report,
                     ScalarStore::F64,
@@ -1161,10 +1233,23 @@ fn rewrite_function_body(
                     report,
                     dst_mem,
                     src_mem,
-                    dst_tainted,
-                    src_tainted,
+                    access_for(dst_tainted),
+                    access_for(src_tainted),
                 )?;
                 let _ = len_tainted;
+            }
+            Operator::MemoryFill { mem } => {
+                pop_analysis_taint(&mut stack);
+                pop_analysis_taint(&mut stack);
+                let dst_tainted = pop_analysis_taint(&mut stack);
+                rewrite_memory_fill(
+                    &mut function,
+                    remapper,
+                    memory_copy_scratch.context("missing memory.fill scratch locals")?,
+                    report,
+                    mem,
+                    access_for(dst_tainted),
+                )?;
             }
             op if apply_analysis_value_taint_stack_effect(&op, &mut stack) => {
                 function.instruction(&remapper.instruction(op)?);
@@ -1216,6 +1301,39 @@ enum ScalarStore {
     F64,
 }
 
+impl ScalarLoad {
+    fn of(operator: &Operator<'_>) -> Option<Self> {
+        Some(match operator {
+            Operator::I32Load { .. } => Self::I32,
+            Operator::I32Load8S { .. } => Self::I32Load8S,
+            Operator::I32Load8U { .. } => Self::I32Load8U,
+            Operator::I32Load16S { .. } => Self::I32Load16S,
+            Operator::I32Load16U { .. } => Self::I32Load16U,
+            Operator::I64Load { .. } => Self::I64,
+            Operator::I64Load8S { .. } => Self::I64Load8S,
+            Operator::I64Load8U { .. } => Self::I64Load8U,
+            Operator::I64Load16S { .. } => Self::I64Load16S,
+            Operator::I64Load16U { .. } => Self::I64Load16U,
+            Operator::I64Load32S { .. } => Self::I64Load32S,
+            Operator::I64Load32U { .. } => Self::I64Load32U,
+            Operator::F32Load { .. } => Self::F32,
+            Operator::F64Load { .. } => Self::F64,
+            _ => return None,
+        })
+    }
+
+    fn result_type(self) -> ValType {
+        match self {
+            Self::I32 | Self::I32Load8S | Self::I32Load8U | Self::I32Load16S | Self::I32Load16U => {
+                ValType::I32
+            }
+            Self::F32 => ValType::F32,
+            Self::F64 => ValType::F64,
+            _ => ValType::I64,
+        }
+    }
+}
+
 impl ScalarStore {
     fn of(operator: &Operator<'_>) -> Option<Self> {
         Some(match operator {
@@ -1233,14 +1351,138 @@ impl ScalarStore {
     }
 }
 
-/// One local per stored value type, holding the value while the address
-/// under it is untagged.
+/// Locals for tag handling: the address being dispatched, and one local per
+/// stored value type, holding the value while the address under it is
+/// untagged or tested.
 #[derive(Clone, Copy)]
-struct StoreScratch {
+struct AccessScratch {
+    addr: u32,
     i32: u32,
     i64: u32,
     f32: u32,
     f64: u32,
+}
+
+impl AccessScratch {
+    fn value_for(self, kind: ScalarStore) -> u32 {
+        match kind {
+            ScalarStore::I32 | ScalarStore::I32Store8 | ScalarStore::I32Store16 => self.i32,
+            ScalarStore::I64
+            | ScalarStore::I64Store8
+            | ScalarStore::I64Store16
+            | ScalarStore::I64Store32 => self.i64,
+            ScalarStore::F32 => self.f32,
+            ScalarStore::F64 => self.f64,
+        }
+    }
+}
+
+/// How one memory access is emitted.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Access {
+    /// Ordinary code: the access stays as written.
+    Plain,
+    /// The address is a proven persistent pointer.
+    Transactional,
+    /// Transactional code, unproven address: the tag picks the memory.
+    Dispatch,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum BodyMode {
+    Original,
+    /// The tfunc clone of an ordinary function reachable from a transaction.
+    Clone,
+}
+
+/// Pushes `addr < 0`, i.e. whether `addr` is a tagged persistent pointer.
+fn emit_is_tagged(function: &mut Function, addr: u32) {
+    function.instruction(&Instruction::LocalGet(addr));
+    function.instruction(&Instruction::I32Const(0));
+    function.instruction(&Instruction::I32LtS);
+}
+
+/// The callee and call kind for a direct call. Transactional code calls
+/// transaction functions and clones with `tcall`; ordinary code reaches
+/// transaction functions with `tcall` (starting a transaction) and
+/// everything else with `call`.
+fn call_target(
+    remapper: &mut IndexRemapper,
+    layout: &ModuleLayout,
+    clones: &BTreeMap<u32, u32>,
+    transactional_context: bool,
+    function_index: u32,
+) -> Result<(bool, u32)> {
+    if layout.transaction_func_markers.contains(&function_index) {
+        return Ok((true, remapper.remap_function_index(function_index)?));
+    }
+    if transactional_context {
+        if let Some(clone) = clones.get(&function_index) {
+            return Ok((true, *clone));
+        }
+    }
+    Ok((false, remapper.remap_function_index(function_index)?))
+}
+
+/// Host imports cannot dereference persistent pointers.
+fn reject_tainted_import_args(
+    layout: &ModuleLayout,
+    caller_index: u32,
+    callee_index: u32,
+    arg_taints: &[bool],
+) -> Result<()> {
+    if callee_index < layout.imported_function_count && arg_taints.iter().any(|tainted| *tainted)
+    {
+        bail!(
+            "persistent pointer escapes to imported function {callee_index} from function \
+             index {caller_index} with tainted args {arg_taints:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Every defined function reachable by direct calls from a transaction
+/// function, other than transaction functions, gets a tfunc clone. Clones are
+/// numbered after the module's last function, in source order.
+fn transactional_clones(input: &[u8], layout: &ModuleLayout) -> Result<BTreeMap<u32, u32>> {
+    let mut callees = BTreeMap::<u32, BTreeSet<u32>>::new();
+    let mut next = layout.imported_function_count;
+    for payload in Parser::new(0).parse_all(input) {
+        if let Payload::CodeSectionEntry(body) = payload? {
+            let edges = callees.entry(next).or_default();
+            for operator in body.get_operators_reader()? {
+                if let Operator::Call { function_index }
+                | Operator::ReturnCall { function_index } = operator?
+                {
+                    edges.insert(function_index);
+                }
+            }
+            next += 1;
+        }
+    }
+    let mut reached = BTreeSet::new();
+    let mut work = layout
+        .transaction_func_markers
+        .iter()
+        .copied()
+        .collect::<Vec<_>>();
+    while let Some(function) = work.pop() {
+        for callee in callees.get(&function).into_iter().flatten() {
+            if *callee >= layout.imported_function_count
+                && !layout.transaction_func_markers.contains(callee)
+                && reached.insert(*callee)
+            {
+                work.push(*callee);
+            }
+        }
+    }
+    let base = u32::try_from(layout.func_index_map.iter().flatten().count())
+        .context("function count overflow")?;
+    Ok(reached
+        .into_iter()
+        .enumerate()
+        .map(|(ordinal, old)| (old, base + ordinal as u32))
+        .collect())
 }
 
 /// Clears `PERSISTENT_POINTER_TAG` from the address on top of the stack.
@@ -1286,168 +1528,220 @@ fn load_result_taint(kind: ScalarLoad, tainted_address: bool) -> bool {
 fn rewrite_load(
     function: &mut Function,
     remapper: &mut IndexRemapper,
-    tainted_address: bool,
+    scratch: AccessScratch,
+    access: Access,
     memarg: wasmparser::MemArg,
     report: &mut RewriteReport,
     kind: ScalarLoad,
 ) -> Result<()> {
     let memarg = remapper.mem_arg(memarg)?;
-    if tainted_address {
-        emit_untag(function);
-        match kind {
-            ScalarLoad::I32 => {
-                function.instruction(&Instruction::I32TLoad { memarg });
-                report.i32_tloads += 1;
-            }
-            ScalarLoad::I32Load8S => {
-                function.instruction(&Instruction::I32TLoad8S { memarg });
-                report.i32_tloads += 1;
-            }
-            ScalarLoad::I32Load8U => {
-                function.instruction(&Instruction::I32TLoad8U { memarg });
-                report.i32_tloads += 1;
-            }
-            ScalarLoad::I32Load16S => {
-                function.instruction(&Instruction::I32TLoad16S { memarg });
-                report.i32_tloads += 1;
-            }
-            ScalarLoad::I32Load16U => {
-                function.instruction(&Instruction::I32TLoad16U { memarg });
-                report.i32_tloads += 1;
-            }
-            ScalarLoad::I64 => {
-                function.instruction(&Instruction::I64TLoad { memarg });
-                report.i64_tloads += 1;
-            }
-            ScalarLoad::I64Load8S => {
-                function.instruction(&Instruction::I64TLoad8S { memarg });
-                report.i64_tloads += 1;
-            }
-            ScalarLoad::I64Load8U => {
-                function.instruction(&Instruction::I64TLoad8U { memarg });
-                report.i64_tloads += 1;
-            }
-            ScalarLoad::I64Load16S => {
-                function.instruction(&Instruction::I64TLoad16S { memarg });
-                report.i64_tloads += 1;
-            }
-            ScalarLoad::I64Load16U => {
-                function.instruction(&Instruction::I64TLoad16U { memarg });
-                report.i64_tloads += 1;
-            }
-            ScalarLoad::I64Load32S => {
-                function.instruction(&Instruction::I64TLoad32S { memarg });
-                report.i64_tloads += 1;
-            }
-            ScalarLoad::I64Load32U => {
-                function.instruction(&Instruction::I64TLoad32U { memarg });
-                report.i64_tloads += 1;
-            }
-            ScalarLoad::F32 => {
-                function.instruction(&Instruction::F32TLoad { memarg });
-                report.f32_tloads += 1;
-            }
-            ScalarLoad::F64 => {
-                function.instruction(&Instruction::F64TLoad { memarg });
-                report.f64_tloads += 1;
-            }
+    match access {
+        Access::Plain => emit_plain_load(function, memarg, kind),
+        Access::Transactional => {
+            emit_untag(function);
+            emit_tload(function, memarg, report, kind);
         }
-    } else {
-        match kind {
-            ScalarLoad::I32 => function.instruction(&Instruction::I32Load(memarg)),
-            ScalarLoad::I32Load8S => function.instruction(&Instruction::I32Load8S(memarg)),
-            ScalarLoad::I32Load8U => function.instruction(&Instruction::I32Load8U(memarg)),
-            ScalarLoad::I32Load16S => function.instruction(&Instruction::I32Load16S(memarg)),
-            ScalarLoad::I32Load16U => function.instruction(&Instruction::I32Load16U(memarg)),
-            ScalarLoad::I64 => function.instruction(&Instruction::I64Load(memarg)),
-            ScalarLoad::I64Load8S => function.instruction(&Instruction::I64Load8S(memarg)),
-            ScalarLoad::I64Load8U => function.instruction(&Instruction::I64Load8U(memarg)),
-            ScalarLoad::I64Load16S => function.instruction(&Instruction::I64Load16S(memarg)),
-            ScalarLoad::I64Load16U => function.instruction(&Instruction::I64Load16U(memarg)),
-            ScalarLoad::I64Load32S => function.instruction(&Instruction::I64Load32S(memarg)),
-            ScalarLoad::I64Load32U => function.instruction(&Instruction::I64Load32U(memarg)),
-            ScalarLoad::F32 => function.instruction(&Instruction::F32Load(memarg)),
-            ScalarLoad::F64 => function.instruction(&Instruction::F64Load(memarg)),
-        };
+        Access::Dispatch => {
+            function.instruction(&Instruction::LocalSet(scratch.addr));
+            emit_is_tagged(function, scratch.addr);
+            function.instruction(&Instruction::If(wasm_encoder::BlockType::Result(
+                kind.result_type(),
+            )));
+            function.instruction(&Instruction::LocalGet(scratch.addr));
+            emit_untag(function);
+            emit_tload(function, memarg, report, kind);
+            function.instruction(&Instruction::Else);
+            function.instruction(&Instruction::LocalGet(scratch.addr));
+            emit_plain_load(function, memarg, kind);
+            function.instruction(&Instruction::End);
+            report.dispatched_loads += 1;
+        }
     }
     Ok(())
+}
+
+fn emit_tload(
+    function: &mut Function,
+    memarg: wasm_encoder::MemArg,
+    report: &mut RewriteReport,
+    kind: ScalarLoad,
+) {
+    match kind {
+        ScalarLoad::I32 => {
+            function.instruction(&Instruction::I32TLoad { memarg });
+            report.i32_tloads += 1;
+        }
+        ScalarLoad::I32Load8S => {
+            function.instruction(&Instruction::I32TLoad8S { memarg });
+            report.i32_tloads += 1;
+        }
+        ScalarLoad::I32Load8U => {
+            function.instruction(&Instruction::I32TLoad8U { memarg });
+            report.i32_tloads += 1;
+        }
+        ScalarLoad::I32Load16S => {
+            function.instruction(&Instruction::I32TLoad16S { memarg });
+            report.i32_tloads += 1;
+        }
+        ScalarLoad::I32Load16U => {
+            function.instruction(&Instruction::I32TLoad16U { memarg });
+            report.i32_tloads += 1;
+        }
+        ScalarLoad::I64 => {
+            function.instruction(&Instruction::I64TLoad { memarg });
+            report.i64_tloads += 1;
+        }
+        ScalarLoad::I64Load8S => {
+            function.instruction(&Instruction::I64TLoad8S { memarg });
+            report.i64_tloads += 1;
+        }
+        ScalarLoad::I64Load8U => {
+            function.instruction(&Instruction::I64TLoad8U { memarg });
+            report.i64_tloads += 1;
+        }
+        ScalarLoad::I64Load16S => {
+            function.instruction(&Instruction::I64TLoad16S { memarg });
+            report.i64_tloads += 1;
+        }
+        ScalarLoad::I64Load16U => {
+            function.instruction(&Instruction::I64TLoad16U { memarg });
+            report.i64_tloads += 1;
+        }
+        ScalarLoad::I64Load32S => {
+            function.instruction(&Instruction::I64TLoad32S { memarg });
+            report.i64_tloads += 1;
+        }
+        ScalarLoad::I64Load32U => {
+            function.instruction(&Instruction::I64TLoad32U { memarg });
+            report.i64_tloads += 1;
+        }
+        ScalarLoad::F32 => {
+            function.instruction(&Instruction::F32TLoad { memarg });
+            report.f32_tloads += 1;
+        }
+        ScalarLoad::F64 => {
+            function.instruction(&Instruction::F64TLoad { memarg });
+            report.f64_tloads += 1;
+        }
+    }
+}
+
+fn emit_plain_load(function: &mut Function, memarg: wasm_encoder::MemArg, kind: ScalarLoad) {
+    match kind {
+        ScalarLoad::I32 => function.instruction(&Instruction::I32Load(memarg)),
+        ScalarLoad::I32Load8S => function.instruction(&Instruction::I32Load8S(memarg)),
+        ScalarLoad::I32Load8U => function.instruction(&Instruction::I32Load8U(memarg)),
+        ScalarLoad::I32Load16S => function.instruction(&Instruction::I32Load16S(memarg)),
+        ScalarLoad::I32Load16U => function.instruction(&Instruction::I32Load16U(memarg)),
+        ScalarLoad::I64 => function.instruction(&Instruction::I64Load(memarg)),
+        ScalarLoad::I64Load8S => function.instruction(&Instruction::I64Load8S(memarg)),
+        ScalarLoad::I64Load8U => function.instruction(&Instruction::I64Load8U(memarg)),
+        ScalarLoad::I64Load16S => function.instruction(&Instruction::I64Load16S(memarg)),
+        ScalarLoad::I64Load16U => function.instruction(&Instruction::I64Load16U(memarg)),
+        ScalarLoad::I64Load32S => function.instruction(&Instruction::I64Load32S(memarg)),
+        ScalarLoad::I64Load32U => function.instruction(&Instruction::I64Load32U(memarg)),
+        ScalarLoad::F32 => function.instruction(&Instruction::F32Load(memarg)),
+        ScalarLoad::F64 => function.instruction(&Instruction::F64Load(memarg)),
+    };
 }
 
 fn rewrite_store(
     function: &mut Function,
     remapper: &mut IndexRemapper,
-    scratch: StoreScratch,
-    tainted_address: bool,
+    scratch: AccessScratch,
+    access: Access,
     memarg: wasmparser::MemArg,
     report: &mut RewriteReport,
     kind: ScalarStore,
 ) -> Result<()> {
     let memarg = remapper.mem_arg(memarg)?;
-    if tainted_address {
-        let value = match kind {
-            ScalarStore::I32 | ScalarStore::I32Store8 | ScalarStore::I32Store16 => scratch.i32,
-            ScalarStore::I64
-            | ScalarStore::I64Store8
-            | ScalarStore::I64Store16
-            | ScalarStore::I64Store32 => scratch.i64,
-            ScalarStore::F32 => scratch.f32,
-            ScalarStore::F64 => scratch.f64,
-        };
-        function.instruction(&Instruction::LocalSet(value));
-        emit_untag(function);
-        function.instruction(&Instruction::LocalGet(value));
-        match kind {
-            ScalarStore::I32 => {
-                function.instruction(&Instruction::I32TStore { memarg });
-                report.i32_tstores += 1;
-            }
-            ScalarStore::I32Store8 => {
-                function.instruction(&Instruction::I32TStore8 { memarg });
-                report.i32_tstores += 1;
-            }
-            ScalarStore::I32Store16 => {
-                function.instruction(&Instruction::I32TStore16 { memarg });
-                report.i32_tstores += 1;
-            }
-            ScalarStore::I64 => {
-                function.instruction(&Instruction::I64TStore { memarg });
-                report.i64_tstores += 1;
-            }
-            ScalarStore::I64Store8 => {
-                function.instruction(&Instruction::I64TStore8 { memarg });
-                report.i64_tstores += 1;
-            }
-            ScalarStore::I64Store16 => {
-                function.instruction(&Instruction::I64TStore16 { memarg });
-                report.i64_tstores += 1;
-            }
-            ScalarStore::I64Store32 => {
-                function.instruction(&Instruction::I64TStore32 { memarg });
-                report.i64_tstores += 1;
-            }
-            ScalarStore::F32 => {
-                function.instruction(&Instruction::F32TStore { memarg });
-                report.f32_tstores += 1;
-            }
-            ScalarStore::F64 => {
-                function.instruction(&Instruction::F64TStore { memarg });
-                report.f64_tstores += 1;
-            }
+    let value = scratch.value_for(kind);
+    match access {
+        Access::Plain => emit_plain_store(function, memarg, kind),
+        Access::Transactional => {
+            function.instruction(&Instruction::LocalSet(value));
+            emit_untag(function);
+            function.instruction(&Instruction::LocalGet(value));
+            emit_tstore(function, memarg, report, kind);
         }
-    } else {
-        match kind {
-            ScalarStore::I32 => function.instruction(&Instruction::I32Store(memarg)),
-            ScalarStore::I32Store8 => function.instruction(&Instruction::I32Store8(memarg)),
-            ScalarStore::I32Store16 => function.instruction(&Instruction::I32Store16(memarg)),
-            ScalarStore::I64 => function.instruction(&Instruction::I64Store(memarg)),
-            ScalarStore::I64Store8 => function.instruction(&Instruction::I64Store8(memarg)),
-            ScalarStore::I64Store16 => function.instruction(&Instruction::I64Store16(memarg)),
-            ScalarStore::I64Store32 => function.instruction(&Instruction::I64Store32(memarg)),
-            ScalarStore::F32 => function.instruction(&Instruction::F32Store(memarg)),
-            ScalarStore::F64 => function.instruction(&Instruction::F64Store(memarg)),
-        };
+        Access::Dispatch => {
+            function.instruction(&Instruction::LocalSet(value));
+            function.instruction(&Instruction::LocalSet(scratch.addr));
+            emit_is_tagged(function, scratch.addr);
+            function.instruction(&Instruction::If(wasm_encoder::BlockType::Empty));
+            function.instruction(&Instruction::LocalGet(scratch.addr));
+            emit_untag(function);
+            function.instruction(&Instruction::LocalGet(value));
+            emit_tstore(function, memarg, report, kind);
+            function.instruction(&Instruction::Else);
+            function.instruction(&Instruction::LocalGet(scratch.addr));
+            function.instruction(&Instruction::LocalGet(value));
+            emit_plain_store(function, memarg, kind);
+            function.instruction(&Instruction::End);
+            report.dispatched_stores += 1;
+        }
     }
     Ok(())
+}
+
+fn emit_tstore(
+    function: &mut Function,
+    memarg: wasm_encoder::MemArg,
+    report: &mut RewriteReport,
+    kind: ScalarStore,
+) {
+    match kind {
+        ScalarStore::I32 => {
+            function.instruction(&Instruction::I32TStore { memarg });
+            report.i32_tstores += 1;
+        }
+        ScalarStore::I32Store8 => {
+            function.instruction(&Instruction::I32TStore8 { memarg });
+            report.i32_tstores += 1;
+        }
+        ScalarStore::I32Store16 => {
+            function.instruction(&Instruction::I32TStore16 { memarg });
+            report.i32_tstores += 1;
+        }
+        ScalarStore::I64 => {
+            function.instruction(&Instruction::I64TStore { memarg });
+            report.i64_tstores += 1;
+        }
+        ScalarStore::I64Store8 => {
+            function.instruction(&Instruction::I64TStore8 { memarg });
+            report.i64_tstores += 1;
+        }
+        ScalarStore::I64Store16 => {
+            function.instruction(&Instruction::I64TStore16 { memarg });
+            report.i64_tstores += 1;
+        }
+        ScalarStore::I64Store32 => {
+            function.instruction(&Instruction::I64TStore32 { memarg });
+            report.i64_tstores += 1;
+        }
+        ScalarStore::F32 => {
+            function.instruction(&Instruction::F32TStore { memarg });
+            report.f32_tstores += 1;
+        }
+        ScalarStore::F64 => {
+            function.instruction(&Instruction::F64TStore { memarg });
+            report.f64_tstores += 1;
+        }
+    }
+}
+
+fn emit_plain_store(function: &mut Function, memarg: wasm_encoder::MemArg, kind: ScalarStore) {
+    match kind {
+        ScalarStore::I32 => function.instruction(&Instruction::I32Store(memarg)),
+        ScalarStore::I32Store8 => function.instruction(&Instruction::I32Store8(memarg)),
+        ScalarStore::I32Store16 => function.instruction(&Instruction::I32Store16(memarg)),
+        ScalarStore::I64 => function.instruction(&Instruction::I64Store(memarg)),
+        ScalarStore::I64Store8 => function.instruction(&Instruction::I64Store8(memarg)),
+        ScalarStore::I64Store16 => function.instruction(&Instruction::I64Store16(memarg)),
+        ScalarStore::I64Store32 => function.instruction(&Instruction::I64Store32(memarg)),
+        ScalarStore::F32 => function.instruction(&Instruction::F32Store(memarg)),
+        ScalarStore::F64 => function.instruction(&Instruction::F64Store(memarg)),
+    };
 }
 
 fn rewrite_memory_copy(
@@ -1457,11 +1751,48 @@ fn rewrite_memory_copy(
     report: &mut RewriteReport,
     dst_mem: u32,
     src_mem: u32,
-    dst_tainted: bool,
-    src_tainted: bool,
+    dst_access: Access,
+    src_access: Access,
 ) -> Result<()> {
     let dst_mem = remapper.memory_index(dst_mem)?;
     let src_mem = remapper.memory_index(src_mem)?;
+    if dst_access == Access::Dispatch || src_access == Access::Dispatch {
+        // Transactional code with an unproven operand: choose among the four
+        // copies at run time. A proven operand is tagged, so it takes the
+        // tagged branch.
+        function.instruction(&Instruction::LocalSet(scratch.len));
+        function.instruction(&Instruction::LocalSet(scratch.src));
+        function.instruction(&Instruction::LocalSet(scratch.dst));
+        emit_is_tagged(function, scratch.dst);
+        function.instruction(&Instruction::If(wasm_encoder::BlockType::Empty));
+        untag_local(function, scratch.dst);
+        emit_is_tagged(function, scratch.src);
+        function.instruction(&Instruction::If(wasm_encoder::BlockType::Empty));
+        untag_local(function, scratch.src);
+        function.instruction(&Instruction::LocalGet(scratch.dst));
+        function.instruction(&Instruction::LocalGet(scratch.src));
+        function.instruction(&Instruction::LocalGet(scratch.len));
+        function.instruction(&Instruction::TMemoryCopy { src_mem, dst_mem });
+        function.instruction(&Instruction::Else);
+        rewrite_mixed_memory_copy_loop(function, scratch, true, dst_mem, src_mem);
+        function.instruction(&Instruction::End);
+        function.instruction(&Instruction::Else);
+        emit_is_tagged(function, scratch.src);
+        function.instruction(&Instruction::If(wasm_encoder::BlockType::Empty));
+        untag_local(function, scratch.src);
+        rewrite_mixed_memory_copy_loop(function, scratch, false, dst_mem, src_mem);
+        function.instruction(&Instruction::Else);
+        function.instruction(&Instruction::LocalGet(scratch.dst));
+        function.instruction(&Instruction::LocalGet(scratch.src));
+        function.instruction(&Instruction::LocalGet(scratch.len));
+        function.instruction(&Instruction::MemoryCopy { src_mem, dst_mem });
+        function.instruction(&Instruction::End);
+        function.instruction(&Instruction::End);
+        report.dispatched_stores += 1;
+        return Ok(());
+    }
+    let dst_tainted = dst_access == Access::Transactional;
+    let src_tainted = src_access == Access::Transactional;
     if dst_tainted || src_tainted {
         function.instruction(&Instruction::LocalSet(scratch.len));
         function.instruction(&Instruction::LocalSet(scratch.src));
@@ -1491,6 +1822,45 @@ fn rewrite_memory_copy(
             rewrite_mixed_memory_copy_loop(function, scratch, false, dst_mem, src_mem);
             report.i32_tloads += 1;
         }
+    }
+    Ok(())
+}
+
+fn rewrite_memory_fill(
+    function: &mut Function,
+    remapper: &mut IndexRemapper,
+    scratch: MemoryCopyScratch,
+    report: &mut RewriteReport,
+    mem: u32,
+    dst_access: Access,
+) -> Result<()> {
+    let mem = remapper.memory_index(mem)?;
+    if dst_access == Access::Plain {
+        function.instruction(&Instruction::MemoryFill(mem));
+        return Ok(());
+    }
+    // `src` holds the fill value.
+    function.instruction(&Instruction::LocalSet(scratch.len));
+    function.instruction(&Instruction::LocalSet(scratch.src));
+    function.instruction(&Instruction::LocalSet(scratch.dst));
+    if dst_access == Access::Dispatch {
+        emit_is_tagged(function, scratch.dst);
+        function.instruction(&Instruction::If(wasm_encoder::BlockType::Empty));
+    }
+    untag_local(function, scratch.dst);
+    function.instruction(&Instruction::LocalGet(scratch.dst));
+    function.instruction(&Instruction::LocalGet(scratch.src));
+    function.instruction(&Instruction::LocalGet(scratch.len));
+    function.instruction(&Instruction::TMemoryFill(mem));
+    report.i32_tstores += 1;
+    if dst_access == Access::Dispatch {
+        function.instruction(&Instruction::Else);
+        function.instruction(&Instruction::LocalGet(scratch.dst));
+        function.instruction(&Instruction::LocalGet(scratch.src));
+        function.instruction(&Instruction::LocalGet(scratch.len));
+        function.instruction(&Instruction::MemoryFill(mem));
+        function.instruction(&Instruction::End);
+        report.dispatched_stores += 1;
     }
     Ok(())
 }
@@ -1681,21 +2051,12 @@ fn recompute_function_return_taints(
                 *param_store_entry = analysis.param_store_taints;
                 changed = true;
             }
-            for (callee_index, params) in analysis.inferred_persistent_params {
-                if callee_index < layout.imported_function_count {
-                    continue;
-                }
-                let entry = layout
-                    .persistent_param_markers
-                    .entry(callee_index)
-                    .or_default();
-                for param in params {
-                    if entry.insert(param) {
-                        layout.transaction_func_markers.insert(callee_index);
-                        changed = true;
-                    }
-                }
-            }
+            // Inferred persistent parameters no longer promote callees to
+            // tfuncs: a callee may also receive ordinary pointers, and
+            // promotion made its ordinary callers start transactions.
+            // Callees reachable from transactions get tfunc clones instead,
+            // which dispatch on the pointer tag.
+            let _ = analysis.inferred_persistent_params;
         }
 
         if !changed {
@@ -2648,32 +3009,6 @@ fn is_taint_dropping_binary_result_op(op: &Operator<'_>) -> bool {
             | Operator::F64Ge
             | Operator::RefEq
     )
-}
-
-fn reject_unallowed_direct_tainted_args(
-    layout: &ModuleLayout,
-    caller_index: u32,
-    callee_index: u32,
-    arg_taints: &[bool],
-) -> Result<()> {
-    let caller_transactional = layout.transaction_func_markers.contains(&caller_index);
-    let callee_transactional = layout.transaction_func_markers.contains(&callee_index);
-    let persistent_params = layout.persistent_param_markers.get(&callee_index);
-    let has_unmarked_tainted_arg = arg_taints.iter().enumerate().any(|(param_index, tainted)| {
-        *tainted
-            && !(caller_transactional
-                && callee_transactional
-                && persistent_params.is_some_and(|params| params.contains(&(param_index as u32))))
-    });
-
-    if has_unmarked_tainted_arg {
-        bail!(
-            "persistent pointer escapes to unrecognized call in function index {caller_index} \
-             calling {callee_index} with tainted args {arg_taints:?}"
-        );
-    }
-
-    Ok(())
 }
 
 fn reject_any_tainted_call_operand(

@@ -141,14 +141,38 @@ Options considered:
 - Keeping Rust at `Vec`/`String`/`Box` was rejected. It gives up the
   Rust-versus-Kotlin application comparison.
 
-Next steps:
+Transactional clones and dispatch (also 2026-11-17):
 
-- Every function reachable from a tfunc gets a tfunc clone, including
-  address-taken functions through a parallel table.
-- Inside clones, accesses taint cannot prove dispatch at run time on the tag:
-  `addr < 0 ? tload : load`.
-- Taint then only removes checks.
-- `RewriteReport` should count the checks emitted and the checks eliminated.
+- Every defined function reachable by direct calls from a transaction
+  function gets a tfunc clone.
+- Transaction functions and clones call each other with `tcall`. Ordinary
+  code keeps the originals, whose accesses stay plain, so a tagged pointer
+  reaching ordinary code traps.
+- Inside tfuncs, an access through a proven persistent pointer is
+  transactional. Every other access tests the tag at run time:
+  `addr < 0 ? tload : load`, and the same for stores, `memory.copy` and
+  `memory.fill`.
+- Inferred persistent parameters no longer promote callees to tfuncs.
+  Promotion made ordinary callers start transactions, and it gave a callee's
+  ordinary-pointer callers static transactional accesses.
+- Explicit `mark_persistent_arg` parameters are still trusted, as
+  declarations.
+- `RewriteReport` counts clones and dispatched accesses. For the release
+  guests:
+
+  | Guest | Clones | Static accesses | Dispatched accesses |
+  |---|---|---|---|
+  | accounts | 15 | 166 | 106 |
+  | heap | 15 | 221 | 135 |
+  | kv (`BTreeMap`) | 18 | 547 | 453 |
+
+Remaining work:
+
+- Indirect calls (`call_indirect`, `call_ref`) from tfuncs still reach the
+  ordinary originals. A tagged argument there traps. Handling them needs a
+  parallel table of clones.
+- Accesses known to be volatile, such as shadow-stack slots, still dispatch.
+  A "proven ordinary" taint value would remove those checks.
 
 Stored pointers are tagged, so images written before this change are not
 compatible.
@@ -159,8 +183,8 @@ compatible.
 - Every allocating transaction writes the one persistent cursor, so
   concurrent allocating transactions conflict on it. Per-worker chunks are
   needed before concurrent benchmarks.
-- Persistent `BTreeMap` does not build yet: its node-split function needs
-  the tfunc clones described above.
+- Calls through tables or function references from transactional code reach
+  ordinary functions, which trap on persistent pointers.
 - Deallocation is a no-op for persistent allocations.
 - Persistent allocator metadata is minimal and may be rebuilt or replaced later.
 - This does not implement persistent GC for Wasm GC objects.
