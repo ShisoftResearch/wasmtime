@@ -338,6 +338,9 @@ pub(crate) struct RetainedGcMetadataUsage {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum PagedPostmark {
     WholeDead,
+    /// In-place object homes (Undo/Redo): one quiescent compaction of mixed
+    /// chunks after the whole-dead pass, in a single step.
+    InPlaceCompact,
     Mixed,
     Control,
     ControlRetire,
@@ -7698,12 +7701,48 @@ impl TransactionState {
                     report.reclaimed_chunks.extend(retired.retired_data_chunks);
                     if retired.done {
                         cycle.postmark = if in_place {
-                            PagedPostmark::Complete
+                            PagedPostmark::InPlaceCompact
                         } else {
                             PagedPostmark::Mixed
                         };
                     }
                 }
+            }
+            PagedPostmark::InPlaceCompact => {
+                // The sliced mixed cleaner copies under certificates that later
+                // in-place writes would invalidate. This step instead runs the
+                // whole compaction inside one call: the admission checked above
+                // (`ensure_quiescent_cleaner_admission`) holds exclusive GC with
+                // one attached Store and no user commit, and this Store has no
+                // active transaction, so no write lock predates the move.
+                ensure!(in_place, "in-place compaction outside an in-place build");
+                let identities = self.selected_persistent_object_identities()?;
+                let (reachable, unreachable) = {
+                    let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
+                    let frontier = cycle.collector.view().birth_frontier;
+                    let mut reachable = BTreeSet::new();
+                    let mut unreachable = BTreeSet::new();
+                    for id in identities {
+                        let object_id = ObjectId { object_index: id };
+                        if id >= frontier || marks.contains_live(id)? {
+                            reachable.insert(object_id);
+                        } else {
+                            unreachable.insert(object_id);
+                        }
+                    }
+                    (reachable, unreachable)
+                };
+                if !unreachable.is_empty() {
+                    let compacted = self.compact_persistent_object_chunks_with_liveness(
+                        objects,
+                        &reachable,
+                        &unreachable,
+                        permit,
+                    )?;
+                    report.copied_objects += compacted.copied_objects.len() as u64;
+                    report.reclaimed_chunks.extend(compacted.retired_chunks);
+                }
+                cycle.postmark = PagedPostmark::Complete;
             }
             PagedPostmark::Mixed => {
                 let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
@@ -8370,6 +8409,22 @@ impl TransactionState {
         )
     }
 
+    /// Every object identity with a selected committed record, rooted or not.
+    fn selected_persistent_object_identities(&mut self) -> Result<Vec<u64>> {
+        let mut identities = Vec::new();
+        let consumed = self
+            .durable_log
+            .with_recovered_region_snapshot(&mut |recovered, _| {
+                identities = recovered.selected_object_identities()?;
+                Ok(())
+            })?;
+        ensure!(
+            consumed,
+            "persistent object compaction requires a durable block region backend"
+        );
+        Ok(identities)
+    }
+
     pub(super) fn compact_persistent_object_chunks_uncoordinated(
         &mut self,
         objects: &mut ObjectTable,
@@ -8377,7 +8432,28 @@ impl TransactionState {
         permit: Option<&region_runtime::PersistentGcRegionPermit>,
     ) -> Result<PersistentObjectCompactionReport> {
         recovery_report.mark.ensure_sweepable()?;
+        self.compact_persistent_object_chunks_with_liveness(
+            objects,
+            &recovery_report.mark.reachable,
+            &recovery_report.mark.unreachable_persistent,
+            permit,
+        )
+    }
 
+    /// Copy the live objects out of chunks that also hold dead records, then
+    /// retire those chunks. `reachable` must name EVERY live identity with a
+    /// committed record: retirement refuses a chunk only for a listed live
+    /// record or retained metadata, so an unlisted live record would be lost.
+    /// `unreachable` only nominates chunks. Runs to completion under exclusive
+    /// GC admission; no transaction may interleave (in-place homes would
+    /// otherwise be written after their bytes were copied).
+    fn compact_persistent_object_chunks_with_liveness(
+        &mut self,
+        objects: &mut ObjectTable,
+        reachable: &BTreeSet<ObjectId>,
+        unreachable: &BTreeSet<ObjectId>,
+        permit: Option<&region_runtime::PersistentGcRegionPermit>,
+    ) -> Result<PersistentObjectCompactionReport> {
         #[derive(Default)]
         struct ChunkCandidate {
             reachable_objects: BTreeSet<ObjectId>,
@@ -8389,16 +8465,11 @@ impl TransactionState {
         // live/dead candidates, including unrooted dead records. Root-only
         // recovery would hide those records and stall mixed-chunk reclamation.
         // Do not trace dead graphs or materialize unrelated selected bodies.
-        let candidate_ids = recovery_report
-            .mark
-            .reachable
+        let unreachable_ids = unreachable
             .iter()
-            .chain(recovery_report.mark.unreachable_persistent.iter())
             .map(|id| id.object_index)
             .collect::<Vec<_>>();
-        let reachable_ids = recovery_report
-            .mark
-            .reachable
+        let reachable_ids = reachable
             .iter()
             .map(|id| id.object_index)
             .collect::<Vec<_>>();
@@ -8408,7 +8479,12 @@ impl TransactionState {
                 .with_recovered_region_snapshot(&mut |recovered, mapped_source| {
                     let _mapped_source = mapped_source
                         .context("persistent object compaction requires mapped durable region")?;
-                    let winners = recovered.materialize_selected_object_records(&candidate_ids)?;
+                    // Live records must all be present. A dead record whose body
+                    // is gone (its chunk already retired) nominates nothing.
+                    let mut winners = recovered.materialize_selected_object_records(&reachable_ids)?;
+                    winners.extend(
+                        recovered.materialize_present_selected_object_records(&unreachable_ids)?,
+                    );
                     for winner in &winners {
                         let object_id = ObjectId {
                             object_index: winner.object_id,
@@ -8421,14 +8497,10 @@ impl TransactionState {
                         };
                         let location = recovered_record_location_from_winner(winner);
                         let chunk = chunks.entry(chunk_start).or_default();
-                        if recovery_report.mark.reachable.contains(&object_id) {
+                        if reachable.contains(&object_id) {
                             chunk.reachable_objects.insert(object_id);
                             chunk.old_locations.push(location);
-                        } else if recovery_report
-                            .mark
-                            .unreachable_persistent
-                            .contains(&object_id)
-                        {
+                        } else if unreachable.contains(&object_id) {
                             chunk.has_unreachable = true;
                             chunk.old_locations.push(location);
                         }
@@ -8445,7 +8517,16 @@ impl TransactionState {
         let mut old_locations = Vec::new();
         let mut skipped_chunks = Vec::new();
         for (chunk_start, chunk) in chunks {
-            if chunk.reachable_objects.is_empty() || !chunk.has_unreachable {
+            // A copy is built from the resident slot. A chunk whose survivors
+            // are not all resident stays; its live records keep it unretired.
+            if chunk.reachable_objects.is_empty()
+                || !chunk.has_unreachable
+                || chunk.reachable_objects.iter().any(|id| {
+                    !objects
+                        .live_slot(*id)
+                        .is_ok_and(|slot| slot.persistent)
+                })
+            {
                 skipped_chunks.push(chunk_start);
                 continue;
             }
@@ -8534,9 +8615,7 @@ impl TransactionState {
                             let object_id = ObjectId {
                                 object_index: winner.object_id,
                             };
-                            recovery_report
-                                .mark
-                                .reachable
+                            reachable
                                 .contains(&object_id)
                                 .then(|| recovered_record_location_from_winner(winner))
                         })

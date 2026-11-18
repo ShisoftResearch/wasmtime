@@ -1115,6 +1115,21 @@ impl RecoveredRegion {
         )
     }
 
+    /// Selected records of dead-candidate identities whose bodies are still
+    /// present; grants no liveness or retirement proof.
+    pub(crate) fn materialize_present_selected_object_records(
+        &self,
+        ids: &[u64],
+    ) -> Result<Vec<RecoveredObjectWinner>> {
+        self.object_metadata.materialize_present_selected_records(ids)
+    }
+
+    /// Identities of every selected committed object record, rooted or not.
+    /// Grants no liveness; callers classify them with their own evidence.
+    pub(crate) fn selected_object_identities(&self) -> Result<Vec<u64>> {
+        self.object_metadata.selected_identities()
+    }
+
     /// Materialize only explicitly requested current records, without tracing
     /// references or applying durable-root selection. This is for callers with
     /// their own checked GC selection; it grants no liveness or retirement proof.

@@ -232,11 +232,13 @@ const GC_PROGRAM: &str = r#"(module
     (tstruct.get $N 0 (tref.cast_read (tglobal.get $root)))
     (tstruct.get $N 1 (tref.cast_read (tglobal.get $root)))))"#;
 
-/// Persistent GC around in-place updates: collection must keep the home
-/// writable (no copy certificates over a mutable home), later updates must
-/// stay in place, and everything must survive reopen.
+/// Persistent GC around in-place updates. Garbage shares chunks with the
+/// live root (a Store keeps one stream and data chunk across transactions).
+/// Whole dead chunks are retired; under Undo/Redo the mixed chunk is compacted
+/// in one quiescent step: the root is copied to a new home, its old chunk
+/// retired, and later updates go in place at the new home.
 #[test]
-fn persistent_gc_preserves_in_place_homes() -> Result<()> {
+fn persistent_gc_compacts_mixed_chunks_with_in_place_homes() -> Result<()> {
     use crate::TransactionPersistentGcConfig;
     let mut config = Config::new();
     config.wasm_gc(true).retain_wasm_bytecode(true);
@@ -244,12 +246,12 @@ fn persistent_gc_preserves_in_place_homes() -> Result<()> {
     let module = Module::new(&engine, GC_PROGRAM)?;
     let directory = tempfile::tempdir()?;
     let in_place = TransactionLoggingScheme::compiled().in_place_objects();
+    let moved;
     {
         let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
         call(&mut store, &instance, "seed", 41)?;
-        // Three garbage rounds of about 1 MiB each, in their own transactions,
-        // leave sealed chunks that hold nothing live. With copying disabled
-        // (in-place homes) only such whole dead chunks can be reclaimed.
+        // Three garbage rounds of about 1 MiB each: whole dead chunks, plus
+        // the root's chunk, which also holds garbage.
         for round in 0..3 {
             call(&mut store, &instance, "fill", round)?;
         }
@@ -262,29 +264,164 @@ fn persistent_gc_preserves_in_place_homes() -> Result<()> {
             !report.reclaimed_chunks.is_empty(),
             "collection reclaimed nothing"
         );
+        moved = root_record_offset(&store)?;
         if in_place {
             ensure!(
-                report.copied_objects == 0,
-                "the collector copied {} objects; in-place homes must not move",
+                report.copied_objects > 0 && moved != before,
+                "the mixed chunk was not compacted: copied {}, home {before} -> {moved}",
                 report.copied_objects
-            );
-            ensure!(
-                root_record_offset(&store)? == before,
-                "collection moved the home"
             );
         }
         assert_eq!(get(&mut store, &instance)?, (42, 42));
         call(&mut store, &instance, "set", 43)?;
         assert_eq!(get(&mut store, &instance)?, (43, 43));
+        if in_place {
+            ensure!(
+                root_record_offset(&store)? == moved,
+                "an update after compaction left the new home"
+            );
+        }
     }
     let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
     assert_eq!(get(&mut store, &instance)?, (43, 43));
+    if in_place {
+        ensure!(
+            root_record_offset(&store)? == moved,
+            "reopen selected the old home"
+        );
+    }
     let report = store.transaction_persistent_gc(TransactionPersistentGcConfig::default())?;
     ensure!(report.complete, "second collection did not complete");
     call(&mut store, &instance, "set", 44)?;
     drop((store, instance));
     let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
     assert_eq!(get(&mut store, &instance)?, (44, 44));
+    Ok(())
+}
+
+const LITTER_PROGRAM: &str = r#"(module
+  (type $N (tstruct (field (mut i32)) (field (mut i32))))
+  (type $A (tarray (mut (tref null $N))))
+  (pglobal $root (mut (tref null $N)) (tref.null $N))
+  (pglobal $garbage (mut (tref null $A)) (tref.null $A))
+  (tfunc (export "seed") (param i32)
+    (local $a (tref null $A)) (local $i i32)
+    (tglobal.set $root (tstruct.new $N (local.get 0) (local.get 0)))
+    (local.set $a (tarray.new $A (tref.null $N) (i32.const 64)))
+    (loop $fill
+      (tarray.set $A (tref.cast_write (local.get $a)) (local.get $i)
+        (tstruct.new $N (local.get $i) (local.get 0)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $fill (i32.lt_u (local.get $i) (i32.const 64))))
+    (tglobal.set $garbage (local.get $a)))
+  (tfunc (export "prune") (param i32) (tglobal.set $garbage (tref.null $A)))
+  (tfunc (export "set") (param i32)
+    (tstruct.set $N 0 (tref.cast_write (tglobal.get $root)) (local.get 0))
+    (tstruct.set $N 1 (tref.cast_write (tglobal.get $root)) (local.get 0)))
+  (tfunc (export "get") (result i32 i32)
+    (tstruct.get $N 0 (tref.cast_read (tglobal.get $root)))
+    (tstruct.get $N 1 (tref.cast_read (tglobal.get $root)))))"#;
+
+/// Cut every flush and fence of a collection that compacts a mixed chunk (the
+/// live root beside 65 dead objects) and retires it. Whatever the cut — copies
+/// without their LP, LP before retirement, partway through retirement — the
+/// recovered root keeps its value, a resumed collection completes, and the
+/// root then takes an in-place update that survives reopen.
+#[test]
+fn mixed_chunk_compaction_recovers_under_every_cut() -> Result<()> {
+    use crate::TransactionPersistentGcConfig;
+    use crate::runtime::vm::block_region::persistence_sim::{Controller, Failure};
+    let mut config = Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, LITTER_PROGRAM)?;
+    let in_place = TransactionLoggingScheme::compiled().in_place_objects();
+    if !in_place {
+        // Zero compacts through the sliced mixed cleaner, covered elsewhere.
+        // (Its collector keeps a mapping alive after a cut collection fails,
+        // which this simulator refuses to restore under.)
+        return Ok(());
+    }
+    let run = |cut: Option<(usize, Failure)>| -> Result<(usize, u64)> {
+        let directory = tempfile::tempdir()?;
+        {
+            let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+            call(&mut store, &instance, "seed", 41)?;
+            call(&mut store, &instance, "set", 42)?;
+            call(&mut store, &instance, "prune", 0)?;
+        }
+        // SAFETY: this test owns the files and runs every Store on this thread.
+        let shadow = unsafe { Controller::attach(&directory.path().join("log"))? };
+        let events;
+        let mut copied = 0;
+        {
+            let _clear = super::clear_current_thread_transaction_on_drop_for_test();
+            let (mut store, _instance) = open(&engine, &module, directory.path(), false)?;
+            match cut {
+                Some((event, failure)) => shadow.arm(event, failure),
+                None => shadow.arm(usize::MAX, Failure::Before),
+            }
+            let result = store.transaction_persistent_gc(TransactionPersistentGcConfig::default());
+            events = shadow.events();
+            match (cut, result) {
+                (None, result) => {
+                    let report = result?;
+                    ensure!(report.complete, "uncut collection did not complete");
+                    copied = report.copied_objects;
+                }
+                (Some(_), Ok(_)) => {}
+                (Some(_), Err(_)) => {
+                    if shadow.pending_words() > 0 {
+                        shadow.drain_word(0)?;
+                    }
+                }
+            }
+        }
+        shadow.restore()?;
+        drop(shadow);
+        // A cut after the collection's durable start leaves it pending. As in
+        // the CXL failure tests, resume it before instantiating (instantiation
+        // mutates); it completes any cut move.
+        let (memory, log) = (directory.path().join("memory"), directory.path().join("log"));
+        let mut store = Store::new(&engine, ());
+        store
+            .open_transaction_storage(&module, &memory, &log)
+            .context("reopen after cut")?;
+        let report = store
+            .transaction_persistent_gc(TransactionPersistentGcConfig::default())
+            .context("collection after cut")?;
+        ensure!(report.complete, "collection after recovery did not complete");
+        let instance = Instance::new(&mut store, &module, &[]).context("instantiate")?;
+        ensure!(
+            get(&mut store, &instance).context("read after collection")? == (42, 42),
+            "root value lost"
+        );
+        call(&mut store, &instance, "set", 43).context("update after collection")?;
+        drop((store, instance));
+        let (mut store, instance) =
+            open(&engine, &module, directory.path(), false).context("final reopen")?;
+        ensure!(get(&mut store, &instance)? == (43, 43), "update after recovery lost");
+        Ok((events, copied))
+    };
+    let (events, copied) = run(None)?;
+    if in_place {
+        ensure!(copied > 0, "the uncut collection compacted nothing");
+    }
+    let mut failures = Vec::new();
+    for event in 1..=events {
+        for failure in [Failure::Before, Failure::After] {
+            if let Err(error) = run(Some((event, failure))) {
+                failures.push(format!("{event}/{events} {failure:?}: {error:#}"));
+            }
+        }
+    }
+    eprintln!(
+        "mixed-compaction-cuts scheme={:?}: {} cuts, {} failures {failures:?}",
+        TransactionLoggingScheme::compiled(),
+        events * 2,
+        failures.len()
+    );
+    ensure!(failures.is_empty(), "compaction cut failures: {failures:?}");
     Ok(())
 }
 

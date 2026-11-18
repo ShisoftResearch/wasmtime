@@ -1,0 +1,72 @@
+{
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "InPlaceHome.tla": "ff42fdb15b8bfb0fc2f3111e7754bbb4fe6e9d5ae9bac93e2d3504054a6b29cf",
+    "check.py": "7c2481ac056a07774248d4cf8651cec81863cadb532409283aa711757f1a2c31",
+    "README.md": "b082f2c2ea7489716d7cbfe874e4e9132b322f124fd16a4effddc21da6cd4f7e",
+    "no_guard.cfg": "77791c315e35102f5d3a3bb354db34ce11436e97b0a1bb8adac18acd98997bff",
+    "reapply_superseded.cfg": "67868104cd1c639fc7d57da404c0dd016386803887c4e378e1859c13eef62600",
+    "safe.cfg": "6109586268c7d30208d11f5852f1041ea90a456fbcae394382f6dfa0149746ac",
+    "stale_slot.cfg": "ec51a502a6b8fe35b7aadba4b5d85c4506c2ceeccb5a95d3b8e4a9feb6f8ce38",
+    "write_after_move_witness.cfg": "10ab1ba2ee2c110e7e2682da2982243b2ff8dae198827c020f12c0db2b4f3869"
+  },
+  "results": [
+    {
+      "case": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 310,
+        "distinct": 183,
+        "queued": 0
+      }
+    },
+    {
+      "case": "no_guard",
+      "expected_invariant": "NoLostUpdate",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 110,
+        "distinct": 78,
+        "queued": 36
+      }
+    },
+    {
+      "case": "stale_slot",
+      "expected_invariant": "NoLostUpdate",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 168,
+        "distinct": 119,
+        "queued": 27
+      }
+    },
+    {
+      "case": "reapply_superseded",
+      "expected_invariant": "RecoveryApplies",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 168,
+        "distinct": 116,
+        "queued": 25
+      }
+    },
+    {
+      "case": "write_after_move_witness",
+      "expected_invariant": "NoWriteAfterMove",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 158,
+        "distinct": 110,
+        "queued": 21
+      }
+    }
+  ]
+}

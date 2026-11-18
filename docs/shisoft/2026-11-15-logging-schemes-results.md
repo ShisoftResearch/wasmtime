@@ -33,9 +33,28 @@ Everything was built and run on the Optane server.
   committed images whose chunks are retired. Placement and guards were decided
   by model checking (design doc, "Log retirement";
   [logging-retirement-model](logging-retirement-model/README.md)).
-- **GC** for in-place stores reclaims whole dead chunks only (no copying, no
-  control capture), so homes never move and no copy certificate covers mutable
-  bytes.
+- **GC** for in-place stores retires whole dead chunks first. Since 2026-11-18,
+  it then compacts mixed chunks (live homes beside dead records) in one quiescent
+  step, `PagedPostmark::InPlaceCompact`:
+  - It runs inside a single GC call under exclusive admission: one attached
+    Store, no user commit, no active transaction. So no write lock predates the
+    move, and no copy certificate covers mutable bytes.
+  - It classifies every selected record identity with the cycle's completed
+    marks.
+  - It copies the resident live homes at higher record versions, publishes them
+    with an LP, installs them in the object directory, and retires the old
+    chunks.
+  - Recovery selects the highest-version record, so a cut before the LP keeps
+    the old home and a cut after it keeps the copy. A writer that locks later
+    refreshes its slot from the directory.
+  - Home repair skips a pending undo or redo image taken from an older record
+    than the selected home. Recovery had already applied that image before the
+    copy was taken; reapplying it to the copy fails the header check.
+
+  Model: [`relocation/in_place`](../../tests/transaction_gc_tla/relocation/in_place/README.md).
+  Tests: `in_place_home_tests::persistent_gc_compacts_mixed_chunks_with_in_place_homes`
+  and `mixed_chunk_compaction_recovers_under_every_cut`. The sliced mixed
+  cleaner and control capture stay disabled for in-place homes.
 
 Restrictions (rejected at setup): single-version visibility, object-table
 addressing, lock-based concurrency control, the reference collector. Logs that
