@@ -233,12 +233,35 @@ impl BenchmarkStorage {
         Ok(tmemory)
     }
 
-    pub(super) fn read_u64(&self, state: &mut TransactionState, addr: u64) -> Result<u64> {
+    /// Run a TMemory access with the worker's TMemory locked. A conflict wait
+    /// (wait-die, wound-wait) must not happen with that lock held: workers on
+    /// the volatile backend share one TMemory, and the lock holder may be the
+    /// transaction being waited for. Such waits are deferred, done unlocked,
+    /// and the access retried; the transaction keeps its locks meanwhile.
+    fn with_tmemory<T>(
+        &self,
+        state: &mut TransactionState,
+        mut access: impl FnMut(&mut TransactionState, &TMemory) -> Result<T>,
+    ) -> Result<T> {
         let tmemory = self.worker_tmemory()?;
-        let tmemory = tmemory
-            .lock()
-            .map_err(|_| crate::format_err!("benchmark tmemory lock poisoned"))?;
-        let bytes = state.read_tmemory_owned(None, 0, addr, size_of::<u64>(), &tmemory)?;
+        loop {
+            let result = {
+                let tmemory = tmemory
+                    .lock()
+                    .map_err(|_| crate::format_err!("benchmark tmemory lock poisoned"))?;
+                state.with_deferred_conflict_waits(|state| access(state, &tmemory))
+            };
+            match state.take_deferred_conflict_wait() {
+                Some(wait) => state.complete_deferred_conflict_wait(wait)?,
+                None => return result,
+            }
+        }
+    }
+
+    pub(super) fn read_u64(&self, state: &mut TransactionState, addr: u64) -> Result<u64> {
+        let bytes = self.with_tmemory(state, |state, tmemory| {
+            state.read_tmemory_owned(None, 0, addr, size_of::<u64>(), tmemory)
+        })?;
         Ok(u64::from_le_bytes(bytes.try_into().map_err(|_| {
             crate::format_err!("benchmark u64 read returned the wrong byte count")
         })?))
@@ -250,11 +273,9 @@ impl BenchmarkStorage {
         addr: u64,
         value: u64,
     ) -> Result<()> {
-        let tmemory = self.worker_tmemory()?;
-        let tmemory = tmemory
-            .lock()
-            .map_err(|_| crate::format_err!("benchmark tmemory lock poisoned"))?;
-        state.stage_tmemory_write_owned(None, 0, addr, &value.to_le_bytes(), &tmemory)
+        self.with_tmemory(state, |state, tmemory| {
+            state.stage_tmemory_write_owned(None, 0, addr, &value.to_le_bytes(), tmemory)
+        })
     }
 
     pub(super) fn commit(&self, state: &mut TransactionState) -> Result<CommitObservation> {

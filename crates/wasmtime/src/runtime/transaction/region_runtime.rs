@@ -75,6 +75,12 @@ const EXHAUSTED_DURABLE_LOG_SEGMENT_STREAM_ID: u32 = MAX_DURABLE_LOG_SEGMENT_STR
 // promise to burn an unused name across a crash before its next capture/header.
 static NEXT_DURABLE_SEGMENT_LEASE_ID: AtomicU64 = AtomicU64::new(1);
 
+/// Upper bound on one wait-die / wound-wait wait. Waits follow timestamp
+/// order, so they cannot form a cycle in the lock table; this bound only
+/// turns an unforeseen dependency (a holder blocked outside the lock table)
+/// into a conflict abort instead of a hang.
+const CONFLICT_WAIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct DurableLogSegment {
     stream_id: u32,
@@ -3208,15 +3214,15 @@ impl TransactionRegionRuntime {
             let mut held = self.lock_authority_shard(shard)?;
             if held
                 .concurrency
-                .owner_for_granule(granule)
-                .is_none_or(|owner| owner == transaction)
+                .conflicting_holders(transaction, granule, is_write)
+                .is_empty()
             {
                 self.0.lock_authority.note_touched(transaction, shard)?;
                 let action = acquire(&mut held.concurrency)?;
                 let Some(aborted) = action.aborted_transaction() else {
                     return Ok(action);
                 };
-                // No policy aborts without a foreign owner; if one did, finish
+                // No policy aborts without a foreign holder; if one did, finish
                 // the abort everywhere rather than leave its other shards.
                 drop(held);
                 let mut all = self.lock_authority()?;
@@ -3224,11 +3230,17 @@ impl TransactionRegionRuntime {
                 all.status_mut(aborted)
                     .conflict_aborted_transactions
                     .insert(aborted);
+                drop(all);
+                self.0.lock_authority.release_signal.notify();
                 return Ok(action);
             }
         }
         let mut all = self.lock_authority()?;
-        Self::check_terminal_owner_conflict(&all, transaction, granule, is_write)?;
+        if let Some(action) =
+            self.check_terminal_owner_conflict(&all, transaction, granule, is_write)?
+        {
+            return Ok(action);
+        }
         all.note_touched(transaction, granule);
         let action = acquire(&mut all.shard_mut(granule).concurrency)?;
         if let Some(aborted) = action.aborted_transaction() {
@@ -3236,6 +3248,9 @@ impl TransactionRegionRuntime {
             all.status_mut(aborted)
                 .conflict_aborted_transactions
                 .insert(aborted);
+            drop(all);
+            // Wake the victim if it is waiting, and anyone waiting on it.
+            self.0.lock_authority.release_signal.notify();
         }
         Ok(action)
     }
@@ -3337,6 +3352,10 @@ impl TransactionRegionRuntime {
             status.forget_touched(transaction);
             break;
         }
+        // Notify before unregistering: a waiter that finds the holder
+        // unregistered then always sees a changed epoch.
+        authority.release_signal.notify();
+        authority.timestamps.unregister(transaction);
         #[cfg(test)]
         if authority.fail_release_transaction_once_for_test.load(Ordering::Acquire)
             && authority
@@ -3474,8 +3493,13 @@ impl TransactionRegionRuntime {
 
     pub(crate) fn end_terminal_commit(&self, transaction: TransactionId) -> Result<()> {
         let mut status = self.lock_authority_status(transaction)?;
-        if status.terminal_commits.remove(&transaction) {
+        let ended = status.terminal_commits.remove(&transaction);
+        if ended {
             self.0.lock_authority.terminal_ended();
+        }
+        drop(status);
+        if ended {
+            self.0.lock_authority.release_signal.notify();
         }
         Ok(())
     }
@@ -3937,22 +3961,138 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
+    /// A holder that has begun its terminal commit can no longer be wounded.
+    /// The waiting policies make an older requester wait for it (the commit
+    /// ends and releases); the others abort that requester, as before.
     fn check_terminal_owner_conflict(
+        &self,
         runtime: &lock_authority::AllGuard<'_>,
         transaction: TransactionId,
         granule: GranuleId,
         is_write: bool,
-    ) -> Result<()> {
+    ) -> Result<Option<TransactionConflictAction>> {
+        if crate::runtime::transaction::concurrency::SELECTED_POLICY_WAITS {
+            let timestamps = &self.0.lock_authority.timestamps;
+            let holders = runtime
+                .shard(granule)
+                .concurrency
+                .conflicting_holders(transaction, granule, is_write);
+            return Ok(holders
+                .into_iter()
+                .find(|holder| {
+                    runtime.is_terminal(*holder) && timestamps.is_older(transaction, *holder)
+                })
+                .map(TransactionConflictAction::WouldWait));
+        }
         let Some(owner) = runtime.owner_for_granule(granule) else {
-            return Ok(());
+            return Ok(None);
         };
         if owner == transaction || transaction > owner || !runtime.is_terminal(owner) {
-            return Ok(());
+            return Ok(None);
         }
         if is_write {
             bail!("transaction write conflict: granule is owned by another transaction")
         } else {
             bail!("transaction read conflict: granule is owned by another transaction")
+        }
+    }
+
+    /// Registers an attempt's priority timestamp (its own id for a first
+    /// attempt, the original timestamp for a conflict restart) and thread.
+    pub(crate) fn register_transaction_timestamp(
+        &self,
+        transaction: TransactionId,
+        timestamp: TransactionId,
+    ) {
+        self.0
+            .lock_authority
+            .timestamps
+            .register(transaction, timestamp);
+    }
+
+    pub(crate) fn transaction_timestamp(&self, transaction: TransactionId) -> TransactionId {
+        self.0.lock_authority.timestamps.timestamp(transaction)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn registered_timestamps_for_test(&self) -> usize {
+        self.0.lock_authority.timestamps.len_for_test()
+    }
+
+    /// The release epoch to read before an acquisition that may wait.
+    pub(crate) fn conflict_wait_epoch(&self) -> u64 {
+        self.0.lock_authority.release_signal.epoch()
+    }
+
+    /// Blocks `transaction` until a lock holder releases, after an
+    /// acquisition returned `WouldWait(holder)`. `epoch` is
+    /// `conflict_wait_epoch()` read before that acquisition, so a release
+    /// between the acquisition and this call is not missed. The caller then
+    /// retries the acquisition.
+    ///
+    /// Fails, as a concurrency-control conflict (the transaction aborts and
+    /// restarts with its timestamp), when: another live transaction runs on
+    /// this thread (blocking would stall it; see the TLA+ model
+    /// `textbook_wait_die_wound_wait`); this transaction was wounded; or
+    /// no release came within `CONFLICT_WAIT_TIMEOUT`, which the waits-for
+    /// order rules out unless a dependency outside the lock table is involved.
+    pub(crate) fn wait_for_conflict_holder(
+        &self,
+        transaction: TransactionId,
+        holder: TransactionId,
+        epoch: u64,
+    ) -> Result<()> {
+        let authority = &self.0.lock_authority;
+        if authority.timestamps.thread(holder).is_none() {
+            // Released since the acquisition (release notifies first): retry.
+            // Otherwise its thread is unknown and waiting could hang.
+            if authority.release_signal.epoch() != epoch {
+                return Ok(());
+            }
+            bail!(
+                "transaction conflict would wait for transaction {}, which has no registered thread",
+                holder.as_raw()
+            );
+        }
+        // Blocking stalls every other transaction on this thread (a
+        // suspended workspace, another Store), including a holder here.
+        ensure!(
+            !authority.timestamps.shares_thread(transaction),
+            "transaction conflict would wait for transaction {} on this thread, which runs other transactions",
+            holder.as_raw()
+        );
+        let deadline = std::time::Instant::now() + CONFLICT_WAIT_TIMEOUT;
+        let seen = epoch;
+        loop {
+            ensure!(
+                !self
+                    .lock_authority_status(transaction)?
+                    .conflict_aborted_transactions
+                    .contains(&transaction),
+                "transaction was conflict-aborted by another transaction"
+            );
+            if authority.release_signal.epoch() != seen {
+                return Ok(());
+            }
+            let now = std::time::Instant::now();
+            if now >= deadline {
+                bail!(
+                    "transaction conflict would wait for transaction {}: timed out after {} s",
+                    holder.as_raw(),
+                    CONFLICT_WAIT_TIMEOUT.as_secs()
+                );
+            }
+            if authority.release_signal.wait_while(seen, deadline - now) {
+                // Recheck the wound before the caller retries.
+                ensure!(
+                    !self
+                        .lock_authority_status(transaction)?
+                        .conflict_aborted_transactions
+                        .contains(&transaction),
+                    "transaction was conflict-aborted by another transaction"
+                );
+                return Ok(());
+            }
         }
     }
 
@@ -4355,7 +4495,11 @@ impl TransactionRegionRuntime {
         let shard = lock_authority::granule_shard(&granule);
         drop(self.0.lock_authority.try_granule(shard)?);
         let mut runtime = self.lock_authority()?;
-        Self::check_terminal_owner_conflict(&runtime, transaction, granule, true)?;
+        if let Some(action) =
+            self.check_terminal_owner_conflict(&runtime, transaction, granule, true)?
+        {
+            return Ok(action);
+        }
         runtime.note_touched(transaction, granule);
         let action = runtime
             .shard_mut(granule)
