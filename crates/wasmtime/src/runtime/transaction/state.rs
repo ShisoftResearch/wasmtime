@@ -678,8 +678,10 @@ pub(super) enum PendingTfuncTailEntry {
     Owner,
 }
 
+/// Transaction state for one persistent addressing mode.
 #[derive(Debug)]
-pub(crate) struct TransactionState {
+pub(crate) struct TransactionStateG<A: Addressing> {
+    pub(super) addressing: core::marker::PhantomData<fn() -> A>,
     #[cfg(feature = "transaction-address-offset")]
     pub(super) direct_mutator: std::sync::Mutex<direct_mutator::DirectMutatorState>,
     #[cfg(not(feature = "transaction-address-offset"))]
@@ -797,6 +799,9 @@ pub(crate) struct TransactionState {
     #[cfg(all(test, feature = "transaction-mvcc"))]
     pub(super) benchmark_mvcc_terminal_commit: Option<BenchmarkMvccTerminalCommitState>,
 }
+
+/// The transaction state of the addressing mode selected for this build.
+pub(crate) type TransactionState = TransactionStateG<SelectedAddressing>;
 
 #[derive(Debug, Default)]
 pub(super) struct TransactionWorkspace {
@@ -1008,6 +1013,7 @@ impl Drop for DurableLogSegmentLease {
 impl Default for TransactionState {
     fn default() -> Self {
         Self {
+            addressing: core::marker::PhantomData,
             #[cfg(feature = "transaction-address-offset")]
             direct_mutator: Default::default(),
             #[cfg(not(feature = "transaction-address-offset"))]

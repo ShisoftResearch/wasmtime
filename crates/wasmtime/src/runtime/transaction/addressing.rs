@@ -25,6 +25,7 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
 
 /// Object-table addressing: stable object identities resolved through the
 /// object table.
+#[derive(Debug)]
 pub(crate) struct ObjectTableAddressing;
 
 impl Addressing for ObjectTableAddressing {
@@ -40,6 +41,7 @@ impl Addressing for ObjectTableAddressing {
 
 /// Persistent-offset addressing: physical storage offsets with generations.
 #[cfg(feature = "transaction-address-offset")]
+#[derive(Debug)]
 pub(crate) struct PersistentOffset;
 
 #[cfg(feature = "transaction-address-offset")]
