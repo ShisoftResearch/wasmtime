@@ -560,6 +560,34 @@ mod test {
     }
 
     #[test]
+    fn transaction_addressing_mismatch_names_both_modes() {
+        use TransactionAddressing::{ObjectTable, PersistentOffset};
+        for (module, host) in [(ObjectTable, PersistentOffset), (PersistentOffset, ObjectTable)] {
+            let error = Metadata::check_transaction_addressing(module, host).unwrap_err();
+            let message = error.to_string();
+            assert!(message.contains("transaction reference ABI"), "{message}");
+            assert!(message.contains(&format!("compiled for {module}")), "{message}");
+            assert!(message.contains(&format!("runtime is {host}")), "{message}");
+        }
+        for mode in [ObjectTable, PersistentOffset] {
+            Metadata::check_transaction_addressing(mode, mode).unwrap();
+        }
+    }
+
+    #[test]
+    fn transaction_addressing_of_engine_matches_build() {
+        let engine = Engine::default();
+        assert_eq!(
+            engine.tunables().transaction_addressing,
+            if cfg!(feature = "transaction-address-offset") {
+                TransactionAddressing::PersistentOffset
+            } else {
+                TransactionAddressing::ObjectTable
+            }
+        );
+    }
+
+    #[test]
     #[cfg(feature = "transaction")]
     fn transaction_tail_handoff_rejects_artifacts_without_ordinary_entry_claims() -> Result<()> {
         use object::{Object, ObjectSection};

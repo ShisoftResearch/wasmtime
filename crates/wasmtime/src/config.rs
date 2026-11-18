@@ -5212,6 +5212,21 @@ mod transaction_compile_policy_tests {
     }
 
     #[test]
+    fn transaction_compile_policy_accepts_matching_addressing() {
+        let mut config = Config::new();
+        config.tunables.transaction_addressing = Some(if cfg!(feature = "transaction-address-offset") {
+            wasmtime_environ::TransactionAddressing::PersistentOffset
+        } else {
+            wasmtime_environ::TransactionAddressing::ObjectTable
+        });
+        let (tunables, _) = config.validate().unwrap();
+        assert_eq!(
+            tunables.uses_persistent_offset(),
+            cfg!(feature = "transaction-address-offset")
+        );
+    }
+
+    #[test]
     #[cfg(feature = "transaction-address-offset")]
     fn transaction_compile_policy_rejects_32_bit_target() {
         let mut config = Config::new();
