@@ -34,7 +34,13 @@ use super::{
     ConcurrencyControl, TransactionAddressingMode, TransactionBuildComponents,
     TransactionPersistentCollector, TransactionVisibilityMode,
 };
+use super::object_table::{ObjectHomeUpdate, ObjectTable};
+use super::persist::{
+    PendingCommitLogEntry, PendingGranuleRedo, PendingGranuleUndo, PendingPublication,
+};
+use super::state::TransactionState;
 use crate::prelude::*;
+use crate::runtime::vm::TMemory;
 
 #[cfg(all(
     feature = "transaction-logging-undo",
@@ -82,6 +88,112 @@ pub(crate) trait LoggingScheme: 'static {
         build: TransactionBuildComponents,
         collector: Option<TransactionPersistentCollector>,
     ) -> Result<()>;
+
+    // ---- prepare: before the commit point --------------------------------
+
+    /// Stage the transaction's changed objects: new-version publications
+    /// (Zero), or in-place home updates (Undo, Redo). Logs that cannot
+    /// overwrite in place (volatile, multi-region) fall back to publications.
+    fn stage_object_payloads(
+        state: &mut TransactionState,
+        object_table: &mut ObjectTable,
+        publications: &mut Vec<PendingPublication>,
+        home_updates: &mut Vec<ObjectHomeUpdate>,
+    ) -> Result<()>;
+
+    /// Log one in-place home's image: the bytes it holds now (Undo) or the
+    /// bytes it will hold (Redo). `version` comes from the object image clock.
+    fn publish_object_image(
+        state: &mut TransactionState,
+        stream_id: u32,
+        txid: u32,
+        update: &ObjectHomeUpdate,
+        version: u32,
+    ) -> Result<PendingCommitLogEntry>;
+
+    /// The image logged for one linear-memory granule: an undo before-image
+    /// (Zero, Undo) or a redo after-image (Redo).
+    type TMemoryImage;
+
+    /// Build the image for one staged granule of `tmemory`.
+    fn prepare_tmemory_image(
+        tmemory: &TMemory,
+        owner_instance: Option<u32>,
+        memory_index: u32,
+        granule_index: u64,
+        bytes: &[u8],
+    ) -> Result<Self::TMemoryImage>;
+
+    /// Log one granule image before the commit point.
+    fn publish_tmemory_image(
+        state: &mut TransactionState,
+        stream_id: u32,
+        txid: u32,
+        image: &Self::TMemoryImage,
+    ) -> Result<PendingCommitLogEntry>;
+}
+
+/// Undo images (Zero's linear memory, and Undo): the bytes a home holds now.
+fn undo_object_image(update: &ObjectHomeUpdate, version: u32) -> PendingGranuleUndo {
+    PendingGranuleUndo {
+        logical_id: update.logical_id,
+        version,
+        kind: update.kind,
+        type_info: update.type_layout_id,
+        old_granule_bytes: update.before.clone(),
+    }
+}
+
+/// Redo images: the bytes a home will hold once installed.
+fn redo_object_image(update: &ObjectHomeUpdate, version: u32) -> PendingGranuleRedo {
+    PendingGranuleRedo {
+        logical_id: update.logical_id,
+        version,
+        kind: update.kind,
+        type_info: update.type_layout_id,
+        new_granule_bytes: update.after.clone(),
+    }
+}
+
+/// The prepare hooks of a scheme that logs undo before-images (Zero's linear
+/// memory, Undo's objects and linear memory).
+macro_rules! undo_image_hooks {
+    () => {
+        type TMemoryImage = PendingGranuleUndo;
+
+        fn publish_object_image(
+            state: &mut TransactionState,
+            stream_id: u32,
+            txid: u32,
+            update: &ObjectHomeUpdate,
+            version: u32,
+        ) -> Result<PendingCommitLogEntry> {
+            state.publish_tmemory_undo_before_in_place_write(
+                stream_id,
+                txid,
+                &undo_object_image(update, version),
+            )
+        }
+
+        fn prepare_tmemory_image(
+            tmemory: &TMemory,
+            owner_instance: Option<u32>,
+            memory_index: u32,
+            granule_index: u64,
+            bytes: &[u8],
+        ) -> Result<PendingGranuleUndo> {
+            tmemory.prepare_tmemory_undo_record(owner_instance, memory_index, granule_index, bytes)
+        }
+
+        fn publish_tmemory_image(
+            state: &mut TransactionState,
+            stream_id: u32,
+            txid: u32,
+            image: &PendingGranuleUndo,
+        ) -> Result<PendingCommitLogEntry> {
+            state.publish_tmemory_undo_before_in_place_write(stream_id, txid, image)
+        }
+    };
 }
 
 /// Objects as out-of-place versions ("the data is the log"); linear memory
@@ -109,6 +221,20 @@ impl LoggingScheme for ZeroLogging {
     ) -> Result<()> {
         Ok(())
     }
+
+    fn stage_object_payloads(
+        state: &mut TransactionState,
+        object_table: &mut ObjectTable,
+        publications: &mut Vec<PendingPublication>,
+        _home_updates: &mut Vec<ObjectHomeUpdate>,
+    ) -> Result<()> {
+        state.commit_object_payloads_into(object_table, publications)?;
+        Ok(())
+    }
+
+    // Zero has no in-place object homes, so `publish_object_image` is never
+    // reached; it shares the undo path its linear memory uses.
+    undo_image_hooks!();
 }
 
 impl LoggingScheme for UndoLogging {
@@ -127,6 +253,18 @@ impl LoggingScheme for UndoLogging {
     ) -> Result<()> {
         validate_in_place_components::<Self>(build, collector)
     }
+
+    fn stage_object_payloads(
+        state: &mut TransactionState,
+        object_table: &mut ObjectTable,
+        publications: &mut Vec<PendingPublication>,
+        home_updates: &mut Vec<ObjectHomeUpdate>,
+    ) -> Result<()> {
+        state.commit_object_payloads_into_with_homes(object_table, publications, home_updates)?;
+        Ok(())
+    }
+
+    undo_image_hooks!();
 }
 
 impl LoggingScheme for RedoLogging {
@@ -144,6 +282,47 @@ impl LoggingScheme for RedoLogging {
         collector: Option<TransactionPersistentCollector>,
     ) -> Result<()> {
         validate_in_place_components::<Self>(build, collector)
+    }
+
+    fn stage_object_payloads(
+        state: &mut TransactionState,
+        object_table: &mut ObjectTable,
+        publications: &mut Vec<PendingPublication>,
+        home_updates: &mut Vec<ObjectHomeUpdate>,
+    ) -> Result<()> {
+        state.commit_object_payloads_into_with_homes(object_table, publications, home_updates)?;
+        Ok(())
+    }
+
+    type TMemoryImage = PendingGranuleRedo;
+
+    fn publish_object_image(
+        state: &mut TransactionState,
+        stream_id: u32,
+        txid: u32,
+        update: &ObjectHomeUpdate,
+        version: u32,
+    ) -> Result<PendingCommitLogEntry> {
+        state.publish_tmemory_redo_before_commit(stream_id, txid, &redo_object_image(update, version))
+    }
+
+    fn prepare_tmemory_image(
+        tmemory: &TMemory,
+        owner_instance: Option<u32>,
+        memory_index: u32,
+        granule_index: u64,
+        bytes: &[u8],
+    ) -> Result<PendingGranuleRedo> {
+        tmemory.prepare_tmemory_redo_record(owner_instance, memory_index, granule_index, bytes)
+    }
+
+    fn publish_tmemory_image(
+        state: &mut TransactionState,
+        stream_id: u32,
+        txid: u32,
+        image: &PendingGranuleRedo,
+    ) -> Result<PendingCommitLogEntry> {
+        state.publish_tmemory_redo_before_commit(stream_id, txid, image)
     }
 }
 

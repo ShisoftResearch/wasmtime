@@ -90,6 +90,8 @@ unsafe impl super::HostResultHasUnwindSentinel for NullableTransactionRef {
 
 use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
+#[cfg(not(feature = "transaction-mvcc"))]
+use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
 #[cfg(feature = "gc")]
 use crate::runtime::transaction::DurableExternRefHostData;
 #[cfg(all(test, feature = "transaction-mvcc"))]
@@ -1459,15 +1461,12 @@ fn transaction_commit_single_version_certified(
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         let mut object_publications = Vec::new();
-        if logging.in_place_objects() {
-            state.commit_object_payloads_into_with_homes(
-                object_table,
-                &mut object_publications,
-                &mut home_updates,
-            )?;
-        } else {
-            state.commit_object_payloads_into(object_table, &mut object_publications)?;
-        }
+        <SelectedLoggingScheme as LoggingScheme>::stage_object_payloads(
+            state,
+            object_table,
+            &mut object_publications,
+            &mut home_updates,
+        )?;
         let root_delta = state.staged_persistent_root_delta(&*object_table)?;
         #[cfg(feature = "transaction-address-offset")]
         direct_commit.validate(state, &object_publications, &root_delta)?;
@@ -7845,11 +7844,9 @@ fn commit_staged_tmemory_records(
     if participants.is_empty() {
         return Ok((None, RedoTMemoryInstalls::default()));
     }
-    let redo = crate::runtime::transaction::TransactionLoggingScheme::compiled()
-        .memory_homes_after_commit();
+    let redo = <SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT;
 
-    let mut persistent_undos = Vec::new();
-    let mut persistent_redos = Vec::new();
+    let mut persistent_images = Vec::new();
     let mut durable = alloc::collections::BTreeSet::new();
     for (participant, staged) in &participants {
         let memory_index = TMemoryIndex::from_u32(participant.memory_index);
@@ -7874,36 +7871,23 @@ fn commit_staged_tmemory_records(
         };
         for (granule_index, bytes) in staged {
             let owner = participant.owner_instance_key.map(InstanceId::as_u32);
-            if redo {
-                persistent_redos.push(tmemory.prepare_tmemory_redo_record(
-                    owner,
-                    participant.memory_index,
-                    *granule_index,
-                    bytes,
-                )?);
-            } else {
-                persistent_undos.push(tmemory.prepare_tmemory_undo_record(
-                    owner,
-                    participant.memory_index,
-                    *granule_index,
-                    bytes,
-                )?);
-            }
+            persistent_images.push(<SelectedLoggingScheme as LoggingScheme>::prepare_tmemory_image(
+                tmemory,
+                owner,
+                participant.memory_index,
+                *granule_index,
+                bytes,
+            )?);
         }
     }
 
     let mut final_marker = None;
-    for undo in &persistent_undos {
+    for image in &persistent_images {
         let marker = {
             let state = store.store_opaque_mut().transaction_state_mut();
-            state.publish_tmemory_undo_before_in_place_write(stream_id, txid, undo)?
-        };
-        final_marker = Some(marker);
-    }
-    for redo in &persistent_redos {
-        let marker = {
-            let state = store.store_opaque_mut().transaction_state_mut();
-            state.publish_tmemory_redo_before_commit(stream_id, txid, redo)?
+            <SelectedLoggingScheme as LoggingScheme>::publish_tmemory_image(
+                state, stream_id, txid, image,
+            )?
         };
         final_marker = Some(marker);
     }

@@ -2488,25 +2488,9 @@ impl TransactionState {
             .as_ref()
             .context("in-place object homes require a shared region runtime")?
             .next_object_image_version()?;
-        if super::TransactionLoggingScheme::compiled().memory_homes_after_commit() {
-            let redo = persist::PendingGranuleRedo {
-                logical_id: update.logical_id,
-                version,
-                kind: update.kind,
-                type_info: update.type_layout_id,
-                new_granule_bytes: update.after.clone(),
-            };
-            self.publish_tmemory_redo_before_commit(stream_id, txid, &redo)
-        } else {
-            let undo = persist::PendingGranuleUndo {
-                logical_id: update.logical_id,
-                version,
-                kind: update.kind,
-                type_info: update.type_layout_id,
-                old_granule_bytes: update.before.clone(),
-            };
-            self.publish_tmemory_undo_before_in_place_write(stream_id, txid, &undo)
-        }
+        <super::SelectedLoggingScheme as super::LoggingScheme>::publish_object_image(
+            self, stream_id, txid, update, version,
+        )
     }
 
     /// Undo/Redo logging: overwrite an object's home with its new record and
@@ -5093,18 +5077,24 @@ impl TransactionState {
             .collect::<Result<Vec<_>>>()?;
         if tmemory.backend() == TMemoryBackend::VMemory {
             tmemory.commit_staged_tmemory_granules_direct(&staged)?;
-        } else if super::TransactionLoggingScheme::compiled().memory_homes_after_commit() {
+        } else if <super::SelectedLoggingScheme as super::LoggingScheme>::HOMES_AFTER_COMMIT {
             // Redo: after-images, then the commit point, then install, then
             // retire. Homes are untouched until the transaction is committed.
             let mut final_marker = None;
             for (granule_index, bytes) in &staged {
-                let redo = tmemory.prepare_tmemory_redo_record(
-                    owner_instance.map(InstanceId::as_u32),
-                    memory_index,
-                    *granule_index,
-                    bytes,
-                )?;
-                final_marker = Some(self.publish_tmemory_redo_before_commit(stream_id, txid, &redo)?);
+                let image =
+                    <super::SelectedLoggingScheme as super::LoggingScheme>::prepare_tmemory_image(
+                        tmemory,
+                        owner_instance.map(InstanceId::as_u32),
+                        memory_index,
+                        *granule_index,
+                        bytes,
+                    )?;
+                final_marker = Some(
+                    <super::SelectedLoggingScheme as super::LoggingScheme>::publish_tmemory_image(
+                        self, stream_id, txid, &image,
+                    )?,
+                );
             }
             if let Some(marker) = final_marker {
                 self.publish_commit_lp(stream_id, txid, marker)?;
@@ -5117,14 +5107,19 @@ impl TransactionState {
             let log_started = commit_phase_timer::start();
             let mut final_marker = None;
             for (granule_index, bytes) in &staged {
-                let undo = tmemory.prepare_tmemory_undo_record(
-                    owner_instance.map(InstanceId::as_u32),
-                    memory_index,
-                    *granule_index,
-                    bytes,
-                )?;
-                final_marker =
-                    Some(self.publish_tmemory_undo_before_in_place_write(stream_id, txid, &undo)?);
+                let image =
+                    <super::SelectedLoggingScheme as super::LoggingScheme>::prepare_tmemory_image(
+                        tmemory,
+                        owner_instance.map(InstanceId::as_u32),
+                        memory_index,
+                        *granule_index,
+                        bytes,
+                    )?;
+                final_marker = Some(
+                    <super::SelectedLoggingScheme as super::LoggingScheme>::publish_tmemory_image(
+                        self, stream_id, txid, &image,
+                    )?,
+                );
             }
             commit_phase_timer::stop("log_images", log_started);
             let home_started = commit_phase_timer::start();
