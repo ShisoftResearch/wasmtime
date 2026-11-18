@@ -20345,6 +20345,10 @@ mod file_backed_object_layout_recovery {
                 u32::try_from(state.active_transaction_required_raw().unwrap()).unwrap();
             commit_active_file_backed_publications_for_test(initial_txid, &mut objects, &mut state)
                 .unwrap();
+            // A Store keeps its stream across transactions, so B would share
+            // A's data chunk. Write B from another stream to leave A's chunk
+            // wholly dead.
+            state.release_held_log_segment_for_test().unwrap();
 
             let second_tx = state.begin().unwrap();
             let object_b = objects
@@ -20839,6 +20843,11 @@ mod file_backed_object_layout_recovery {
         )
         .unwrap();
 
+        // Production compaction writes copies on its own GC segment
+        // (`prepare_maintenance_publication`). This fixture drives the copy
+        // through a user transaction, so give it a fresh stream rather than
+        // the held one whose tail chunk is the one being evacuated.
+        state.release_held_log_segment_for_test().unwrap();
         state.begin().unwrap();
         let publication = objects
             .persistent_gc_copy_publication_for_test(live)
@@ -27100,7 +27109,8 @@ fn persistent_root_only_commit_uses_selected_addressing_publication() {
     );
     let (second_stream, second_txid) = state.prepare_publication_for_test().unwrap();
     assert_eq!(u64::from(second_txid), tx.as_raw());
-    assert_ne!(second_stream, first_stream);
+    // The Store keeps its clean stream lease for the next transaction.
+    assert_eq!(second_stream, first_stream);
     commit_active_file_backed_publications_for_test(second_txid, &mut objects, &mut state).unwrap();
     drop(state);
 
@@ -27108,7 +27118,7 @@ fn persistent_root_only_commit_uses_selected_addressing_publication() {
     assert_eq!(recovered.root_object_ids, vec![root.object_index]);
     assert_eq!(
         recovered.application_frontier,
-        BTreeMap::from([(first_stream, 1), (second_stream, 1)])
+        BTreeMap::from([(first_stream, 2)])
     );
     #[cfg(not(feature = "transaction-address-offset"))]
     assert_eq!(

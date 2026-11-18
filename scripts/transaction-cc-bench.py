@@ -51,6 +51,9 @@ BASE_FEATURES = (
     "debug",
     "compile-time-builtins",
     "wit-parser",
+    # The default persistent collector; without it Store GC entry points fail
+    # with "persistent collector RetainedGraph is unavailable in this build".
+    "transaction-gc-retained",
 )
 
 BASE_POLICIES = {

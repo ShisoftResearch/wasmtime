@@ -2145,6 +2145,17 @@ impl TransactionState {
     /// APIs. The fallback runtime survives successive transactions; no bare IDs
     /// are installed. Offset fixtures attach it before target preparation so
     /// bootstrap claims the execution owner before constructing mapped readers.
+    /// Release the stream lease this state keeps between transactions, so the
+    /// next transaction binds a fresh stream, as a different worker would.
+    /// Tests that need objects in separate data chunks call this.
+    #[cfg(test)]
+    pub(super) fn release_held_log_segment_for_test(&mut self) -> Result<()> {
+        match self.held_log_segment.take() {
+            Some(lease) => lease.release(),
+            None => Ok(()),
+        }
+    }
+
     #[cfg(test)]
     pub(super) fn prepare_publication_for_test(&mut self) -> Result<(u32, u32)> {
         let transaction = self.active_transaction_required()?;
