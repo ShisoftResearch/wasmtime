@@ -2,6 +2,7 @@
 //! uses a separate metadata-only runtime; it never claims execution ownership or
 //! publishes partially validated roots, layouts or object sources to the target.
 use super::*;
+use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 
 #[derive(Debug)]
 pub(crate) struct PreparedRecoveredRuntimeInstall {
@@ -9,8 +10,8 @@ pub(crate) struct PreparedRecoveredRuntimeInstall {
     metadata: PersistentMetadataState,
     directory: PersistentObjectDirectoryState,
     granule_versions: super::lock_authority::ShardedGranuleVersions,
-    #[cfg(feature = "transaction-address-offset")]
-    direct_chain: crate::runtime::transaction::direct_chain::PreparedDirectChainState,
+    /// Staged chain registry; only offset addressing has one.
+    direct_chain: Option<crate::runtime::transaction::direct_chain::PreparedDirectChainState>,
     pending_gc: bool,
     previous_directory_version: u64,
     previous_gc_epoch: u64,
@@ -96,14 +97,14 @@ impl TransactionRegionRuntime {
             entry.directory_version = version;
         }
         directory.next_directory_version = next_version;
-        #[cfg(feature = "transaction-address-offset")]
-        let direct_chain = staged.direct_chain().take_prepared_state()?;
+        let direct_chain = SELECTED_IS_OFFSET
+            .then(|| staged.direct_chain().take_prepared_state())
+            .transpose()?;
         Ok(PreparedRecoveredRuntimeInstall {
             runtime: self.clone(),
             metadata,
             directory,
             granule_versions: super::lock_authority::split_granule_versions(granule_versions),
-            #[cfg(feature = "transaction-address-offset")]
             direct_chain,
             pending_gc,
             previous_directory_version,
@@ -132,10 +133,10 @@ impl PreparedRecoveredRuntimeInstall {
                 && admission.persistent_gc_epoch == self.previous_gc_epoch,
             "recovery installation admission changed"
         );
-        #[cfg(feature = "transaction-address-offset")]
         ensure!(
-            !admission.direct_chain_publication_active
-                && !admission.direct_reference_relocation_active,
+            !SELECTED_IS_OFFSET
+                || (!admission.direct_chain_publication_active
+                    && !admission.direct_reference_relocation_active),
             "recovery installation requires old publication/relocation owners to unwind"
         );
         self.runtime.close_user_admission_fast();
@@ -146,43 +147,53 @@ impl PreparedRecoveredRuntimeInstall {
             directory.next_directory_version == self.previous_directory_version,
             "recovery directory changed after preparation"
         );
-        #[cfg(feature = "transaction-address-offset")]
-        let mut chain = self.runtime.direct_chain().lock_recovered_install()?;
+        let mut chain = SELECTED_IS_OFFSET
+            .then(|| self.runtime.direct_chain().lock_recovered_install())
+            .transpose()?;
         // Coordinator-before-domains preparation holds both locks without
         // changing clocks or histories. Recovery uses the reconstructed floor
         // exactly, including when retired history makes it numerically lower.
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         let mvcc = self
-            .runtime
-            .0
-            .visibility
-            .runtime()
-            .prepare_recovered_install(self.direct_chain.timestamp_floor())?;
+            .direct_chain
+            .as_ref()
+            .map(|chain| {
+                self.runtime
+                    .0
+                    .visibility
+                    .runtime()
+                    .prepare_recovered_install(chain.timestamp_floor())
+            })
+            .transpose()?;
         // Both certification accessors share one authority, held outside the
         // shard locks, so this does not lock authority again.
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
-        let certification = self.runtime.0.lock_authority.mvcc_certification()?;
+        #[cfg(feature = "transaction-mvcc")]
+        let certification = SELECTED_IS_OFFSET
+            .then(|| self.runtime.0.lock_authority.mvcc_certification())
+            .transpose()?;
         #[cfg(all(
-            feature = "transaction-address-offset",
             not(feature = "transaction-mvcc"),
             not(feature = "transaction-cc-strict-2pl")
         ))]
-        let certification = self.runtime.0.lock_authority.optimistic_certification()?;
+        let certification = SELECTED_IS_OFFSET
+            .then(|| self.runtime.0.lock_authority.optimistic_certification())
+            .transpose()?;
         // FINAL fallible operation: live permits and sleeping acquisitions must
         // have unwound. The authority and outer admission guards exclude new
         // actors; every following action is an infallible move/swap.
-        #[cfg(all(
-            feature = "transaction-address-offset",
-            any(
-                feature = "transaction-mvcc",
-                not(feature = "transaction-cc-strict-2pl")
-            )
+        #[cfg(any(
+            feature = "transaction-mvcc",
+            not(feature = "transaction-cc-strict-2pl")
         ))]
-        certification.reset_after_validated_recovery()?;
-        #[cfg(feature = "transaction-address-offset")]
-        let old_chain = chain.install_recovered(self.direct_chain);
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
-        let old_mvcc = mvcc.install();
+        if let Some(certification) = &certification {
+            certification.reset_after_validated_recovery()?;
+        }
+        let old_chain = match (chain.as_mut(), self.direct_chain) {
+            (Some(chain), Some(prepared)) => Some(chain.install_recovered(prepared)),
+            _ => None,
+        };
+        #[cfg(feature = "transaction-mvcc")]
+        let old_mvcc = mvcc.map(|mvcc| mvcc.install());
         // No validation, allocation or I/O follows the first shared move.
         let old_versions = authority.swap_granule_versions(self.granule_versions);
         let old_metadata = core::mem::replace(&mut *metadata, self.metadata);
@@ -190,11 +201,9 @@ impl PreparedRecoveredRuntimeInstall {
         admission.durable_gc_pending = self.pending_gc;
         admission.persistent_gc_epoch = self.next_gc_epoch;
         let result = install_local();
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             admission.direct_chain_recovery_required = false;
         }
-        #[cfg(feature = "transaction-address-offset")]
         drop(chain);
         drop(directory);
         drop(metadata);
@@ -204,12 +213,12 @@ impl PreparedRecoveredRuntimeInstall {
         // Closing old mappings or dropping local states must occur outside all
         // shared locks. The caller likewise receives displaced local state.
         drop((old_versions, old_metadata, old_directory));
-        #[cfg(feature = "transaction-address-offset")]
         drop(old_chain);
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         drop(old_mvcc);
-        #[cfg(feature = "transaction-address-offset")]
-        self.runtime.0.direct_chain_publication_changed.notify_all();
+        if SELECTED_IS_OFFSET {
+            self.runtime.0.direct_chain_publication_changed.notify_all();
+        }
         Ok(result)
     }
 }
