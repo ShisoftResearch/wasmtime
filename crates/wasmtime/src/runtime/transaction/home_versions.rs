@@ -32,9 +32,10 @@
 //! bumps) before the caller touches the home, so a torn home read always sees
 //! a changed generation.
 //!
-//! Not in this module (step 3): decoding record bytes into object payloads
-//! (`decode_record_bytes`, which wraps `object_heap` decode functions and
-//! pulls in storage types) and the wiring into the commit path.
+//! Decoding record bytes into object payloads is
+//! `object_heap::decode_record_bytes`; the commit-path wiring is in
+//! `vm/libcalls` (`CommitSequence for UndoLogging`) and the runtime owner in
+//! `region_runtime/home_store.rs`.
 
 use crate::prelude::*;
 use super::ids::ObjectId;
@@ -1261,6 +1262,32 @@ impl HomeVersionStore {
         shard.chains.get(&id).map_or(0, |object| object.chain.len())
     }
 
+    /// `release_collapsed_chains` for one object: drop its chain when it was
+    /// collapsed to a single committed `InHome` entry. For builds with no
+    /// certification consumer of the chain (no MVCC), which call it right
+    /// after `publish_object` so that, without pins, the store holds nothing.
+    /// Returns whether a chain was released.
+    pub(crate) fn release_collapsed_object(&self, id: ObjectId) -> bool {
+        let index = shard_of(id);
+        let mut shard = self.write_shard(index);
+        let collapsed = shard.chains.get(&id).is_some_and(|object| {
+            object.chain.len() == 1
+                && object.groups.is_empty()
+                && object.chain.iter().all(|version| {
+                    matches!(version.value, HomeBody::InHome)
+                        && is_committed(&version.commit).is_some()
+                })
+        });
+        if collapsed {
+            shard.chains.remove(&id);
+            self.bump_generation(index);
+            self.counters
+                .chains_resident
+                .fetch_sub(1, Ordering::Relaxed);
+        }
+        collapsed
+    }
+
     /// Residency bound: a chain that was collapsed to a single committed
     /// `InHome` entry stays resident for certification. At rebase (no
     /// snapshots, no pending commits) the caller may release such chains.
@@ -2059,5 +2086,32 @@ mod tests {
     #[test]
     fn stress_readers_against_a_redo_installer() {
         run_stress(redo_env(), true);
+    }
+}
+
+#[cfg(test)]
+mod decode_tests {
+    use super::super::object_heap::{decode_record_bytes, encode_object_record};
+    use super::super::object_value::{ObjectKind, ObjectValue};
+    use super::super::ObjectPayload;
+    use crate::prelude::*;
+
+    #[test]
+    fn decode_record_bytes_round_trips_a_staged_record() -> Result<()> {
+        let payload = ObjectPayload::Struct(vec![
+            ObjectValue::I32(-7),
+            ObjectValue::I64(1 << 40),
+            ObjectValue::Ref(None),
+        ]);
+        let record = encode_object_record(9, 3, ObjectKind::Struct as u16, 5, &payload)?;
+        // The store holds the record as shared bytes; decoding reads them back.
+        let held: std::sync::Arc<[u8]> = std::sync::Arc::from(record);
+        assert_eq!(decode_record_bytes(&held)?, payload);
+
+        let array = ObjectPayload::Array(vec![ObjectValue::I32(1), ObjectValue::I32(2)]);
+        let record = encode_object_record(10, 3, ObjectKind::Array as u16, 6, &array)?;
+        assert_eq!(decode_record_bytes(&record)?, array);
+        assert!(decode_record_bytes(&record[..8]).is_err());
+        Ok(())
     }
 }
