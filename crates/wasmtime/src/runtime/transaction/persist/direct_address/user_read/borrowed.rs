@@ -225,7 +225,7 @@ const _: fn() = || {
     send_sync_debug::<DirectBorrowedView>();
 };
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, unix, feature = "transaction-address-offset"))]
 mod tests {
     use super::super::tests::Fixture;
     use super::*;

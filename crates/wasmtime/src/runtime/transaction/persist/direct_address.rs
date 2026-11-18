@@ -913,7 +913,7 @@ fn decode_direct_numeric_abi(bytes: &[u8]) -> Result<Option<ObjectValueAbi>> {
     Ok(Some(ObjectValueAbi::from_parts(tag, low, high)?))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "transaction-address-offset"))]
 mod numeric_abi_tests {
     use super::*;
     use crate::runtime::transaction::ObjectValue;
