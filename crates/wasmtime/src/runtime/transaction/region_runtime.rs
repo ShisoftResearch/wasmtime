@@ -537,7 +537,6 @@ struct TransactionRegionRuntimeInner {
     #[cfg(test)]
     fail_allocate_transaction_id_once_for_test: std::sync::atomic::AtomicBool,
     visibility: SelectedTransactionVisibility,
-    #[cfg(feature = "transaction-address-offset")]
     direct_chain: super::direct_chain::DirectChain,
     log_segments: Mutex<DurableLogSegmentRegistry>,
     log_streams: log_streams::LogStreams,
@@ -823,7 +822,6 @@ impl Default for TransactionRegionRuntimeInner {
             #[cfg(test)]
             fail_allocate_transaction_id_once_for_test: std::sync::atomic::AtomicBool::new(false),
             visibility: SelectedTransactionVisibility::default(),
-            #[cfg(feature = "transaction-address-offset")]
             direct_chain: super::direct_chain::DirectChain::default(),
             log_segments: Mutex::new(DurableLogSegmentRegistry::default()),
             log_streams: Default::default(),
@@ -965,7 +963,6 @@ impl TransactionRegionRuntime {
         );
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn direct_chain(&self) -> &super::direct_chain::DirectChain {
         &self.0.direct_chain
     }

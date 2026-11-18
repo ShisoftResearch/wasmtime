@@ -418,10 +418,11 @@ impl ObjectCandidate {
         let prefix = view.read(absolute, 56)?;
         let outer = TxDataRecordHeader::from_bytes(&prefix[..24])?;
         let inner = TxObjectHeader::read_from_prefix(&prefix[24..])?;
-        #[cfg(feature = "transaction-address-offset")]
         ensure!(
-            inner.flags & crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
-                != 0,
+            !SELECTED_IS_OFFSET
+                || inner.flags
+                    & crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                    != 0,
             "recovered object uses the old non-direct record format"
         );
         let (domain, object) = unpack_object_granule_id(selected.logical_id)?;
@@ -441,13 +442,16 @@ impl ObjectCandidate {
         TypeLayoutId::new(inner.type_layout_id).context("retained source has zero layout")?;
         let encoded_len =
             crate::runtime::transaction::persist::gc_object_immutable_len(outer, inner)?;
-        #[cfg(feature = "transaction-address-offset")]
-        let allocation_len = encoded_len
-            .checked_add(crate::runtime::transaction::persist::direct_chain_format::AUX_ALLOCATION_BYTES
-                - crate::runtime::transaction::persist::direct_chain_format::AUX_IMMUTABLE_BYTES)
-            .context("retained bundle allocation overflow")?;
-        #[cfg(not(feature = "transaction-address-offset"))]
-        let allocation_len = encoded_len;
+        let allocation_len = if SELECTED_IS_OFFSET {
+            encoded_len
+                .checked_add(
+                    crate::runtime::transaction::persist::direct_chain_format::AUX_ALLOCATION_BYTES
+                        - crate::runtime::transaction::persist::direct_chain_format::AUX_IMMUTABLE_BYTES,
+                )
+                .context("retained bundle allocation overflow")?
+        } else {
+            encoded_len
+        };
         let end = absolute
             .checked_add(allocation_len)
             .context("retained source end overflow")?;
@@ -459,8 +463,7 @@ impl ObjectCandidate {
             end <= view.bytes_len() && end <= extent_end,
             "retained body exceeds mapped extent"
         );
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             use crate::runtime::transaction::persist::direct_chain_format::{
                 AUX_IMMUTABLE_BYTES, metadata_from_aux,
             };

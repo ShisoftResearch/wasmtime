@@ -3,7 +3,7 @@
 //! generic-addressing steps live here; later steps extend the trait.
 
 use super::persist::{DurableSink, PendingCommitLogEntry, PendingPublication, StreamPublisher};
-use super::region_runtime::TransactionRegionRuntime;
+use super::region_runtime::{PersistentGcRegionPermit, TransactionRegionRuntime};
 use super::state::{PersistentRootDelta, TransactionState, TransactionStateG};
 #[cfg(feature = "transaction-mvcc")]
 use super::TableGranuleSnapshot;
@@ -16,6 +16,7 @@ use super::mvcc::{CommitRecord, PendingCommitRegistration, PreparedDomainValues}
 use alloc::sync::Arc;
 use crate::prelude::*;
 use crate::runtime::store::StoreOpaque;
+use crate::runtime::vm::RecoveredRegion;
 
 /// What a transactional reference word is, decoded without touching a store.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -57,6 +58,8 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// witness (offsets); otherwise it copies them, batching small ones
     /// (object table).
     const GC_IN_PLACE_SURVIVORS: bool;
+    /// Width of one root slot in a durable root publication payload.
+    const ROOT_SLOT_BYTES: usize;
 
     /// What a persistent reference inside a durable record denotes.
     type PersistentRef: Copy + Eq + core::hash::Hash + core::fmt::Debug;
@@ -78,6 +81,9 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     type Targets;
     /// Chain publication plan handed to the stream publisher.
     type PublicationPlan: Send;
+    /// Recovery work staged inside scan recovery, before the Store takes its
+    /// runtime locks (the physical chain rebuild in offset addressing).
+    type RecoveredInstall: Send;
 
     /// Classify the commit before any effect; must not mutate durable state.
     fn prepare_commit(
@@ -278,6 +284,28 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     fn mutator_segment_active_for_test(state: &TransactionStateG<Self>) -> bool;
     #[cfg(test)]
     fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64;
+
+    /// Decode one durable root slot. `Some` names the physical record the slot
+    /// points at and the object identity cached beside it; `None` is a slot
+    /// that references no object.
+    fn decode_root_slot(
+        slot: &[u8],
+    ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>>;
+
+    /// Stage mode-specific recovery from the recovered region, inside the
+    /// scan-recovery callback.
+    fn prepare_recovered_install(
+        state: &TransactionStateG<Self>,
+        recovered: &RecoveredRegion,
+    ) -> Result<Self::RecoveredInstall>;
+    /// Apply staged recovery after leaving the scan callbacks and every mapped
+    /// read borrow, before live metadata is installed.
+    fn install_recovered_staging(
+        install: Self::RecoveredInstall,
+        runtime: &TransactionRegionRuntime,
+        staged: &TransactionRegionRuntime,
+        permit: &PersistentGcRegionPermit,
+    ) -> Result<()>;
 }
 
 /// Object-table addressing: stable object identities resolved through the
@@ -294,6 +322,7 @@ impl Addressing for ObjectTableAddressing {
     const GC_CLOSURE_TAG: &'static [u8] = b"wasmtime-transaction-control-closure-v4\0";
     const CONTROL_CLASS_COUNT: usize = 7;
     const GC_IN_PLACE_SURVIVORS: bool = false;
+    const ROOT_SLOT_BYTES: usize = 8;
 
     type PersistentRef = super::ObjectId;
     type RefBits = wasmtime_environ::TransactionRefBits;
@@ -305,6 +334,7 @@ impl Addressing for ObjectTableAddressing {
     type CommitAdmission = ();
     type Targets = ();
     type PublicationPlan = ();
+    type RecoveredInstall = ();
 
     #[inline(always)]
     fn prepare_commit(_state: &mut TransactionStateG<Self>, _objects: &ObjectTable) -> Result<()> {
@@ -574,6 +604,28 @@ impl Addressing for ObjectTableAddressing {
     fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64 {
         state.table_mutator_handoffs_for_test()
     }
+
+    fn decode_root_slot(
+        _slot: &[u8],
+    ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>> {
+        bail!("object-table addressing has no direct root slots")
+    }
+    #[inline(always)]
+    fn prepare_recovered_install(
+        _state: &TransactionStateG<Self>,
+        _recovered: &RecoveredRegion,
+    ) -> Result<()> {
+        Ok(())
+    }
+    #[inline(always)]
+    fn install_recovered_staging(
+        _install: (),
+        _runtime: &TransactionRegionRuntime,
+        _staged: &TransactionRegionRuntime,
+        _permit: &PersistentGcRegionPermit,
+    ) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// Persistent-offset addressing: physical storage offsets with generations.
@@ -604,6 +656,7 @@ impl Addressing for PersistentOffset {
     };
     const CONTROL_CLASS_COUNT: usize = 12;
     const GC_IN_PLACE_SURVIVORS: bool = true;
+    const ROOT_SLOT_BYTES: usize = 16;
 
     type PersistentRef = super::direct_address::PersistentDirectRef;
     type RefBits = wasmtime_environ::TransactionRefBits;
@@ -615,6 +668,7 @@ impl Addressing for PersistentOffset {
     type CommitAdmission = super::region_runtime::DirectChainPublicationGuard;
     type Targets = alloc::collections::BTreeMap<super::ObjectId, u64>;
     type PublicationPlan = super::persist::DirectPublicationPlan;
+    type RecoveredInstall = super::state::PreparedDirectChainInstall;
 
     #[inline]
     fn prepare_commit(
@@ -941,6 +995,36 @@ impl Addressing for PersistentOffset {
     #[cfg(test)]
     fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64 {
         state.direct_mutator_handoffs_for_test()
+    }
+
+    fn decode_root_slot(
+        slot: &[u8],
+    ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>> {
+        use super::direct_address::DirectRef;
+        use super::persist::direct_address::{DirectObjectValue, decode_direct_root_slot};
+        Ok(match decode_direct_root_slot(slot)? {
+            DirectObjectValue::Reference {
+                reference: DirectRef::Persistent(reference),
+                identity: Some(identity),
+            } => Some((reference, identity)),
+            _ => None,
+        })
+    }
+    #[inline]
+    fn prepare_recovered_install(
+        state: &TransactionStateG<Self>,
+        recovered: &RecoveredRegion,
+    ) -> Result<Self::RecoveredInstall> {
+        state.prepare_recovered_direct_chain_install(recovered)
+    }
+    #[inline]
+    fn install_recovered_staging(
+        install: Self::RecoveredInstall,
+        runtime: &TransactionRegionRuntime,
+        staged: &TransactionRegionRuntime,
+        permit: &PersistentGcRegionPermit,
+    ) -> Result<()> {
+        install.install_staging(runtime, staged, permit)
     }
 }
 

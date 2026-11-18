@@ -66,7 +66,7 @@ pub(crate) fn capture_copy_certificates_from_cursor(
                     publication,
                 } => {
                     ensure!(
-                        !cfg!(feature = "transaction-address-offset"),
+                        !SELECTED_IS_OFFSET,
                         "direct survivor witnesses require a selected main control seal"
                     );
                     ensure!(

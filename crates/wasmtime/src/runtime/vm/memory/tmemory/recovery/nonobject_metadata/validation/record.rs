@@ -97,7 +97,6 @@ pub(crate) struct RecordCursor {
     offset: u32,
     generation: u32,
     entry: Option<TxLogEntry>,
-    #[cfg(feature = "transaction-address-offset")]
     direct: Option<crate::runtime::transaction::direct_address::PersistentDirectRef>,
     allow_missing: bool,
     validate_span: bool,
@@ -153,7 +152,6 @@ impl RecordCursor {
             false,
         ))
     }
-    #[cfg(feature = "transaction-address-offset")]
     pub(super) fn direct(
         incarnation: StorageIncarnation,
         reference: crate::runtime::transaction::direct_address::PersistentDirectRef,
@@ -185,8 +183,7 @@ impl RecordCursor {
             offset,
             generation,
             entry,
-            #[cfg(feature = "transaction-address-offset")]
-            direct: None,
+                    direct: None,
             allow_missing,
             validate_span,
             phase: Phase::Region,
@@ -311,8 +308,7 @@ impl RecordCursor {
                 )?;
                 if let Some(bytes) = bytes {
                     let m = BlockMeta::from_bytes(bytes)?;
-                    #[cfg(feature = "transaction-address-offset")]
-                    if let Some(reference) = self.direct {
+                                    if let Some(reference) = self.direct {
                         validate_direct_root_allocation(reference, m)?;
                     }
                     let kind = self
