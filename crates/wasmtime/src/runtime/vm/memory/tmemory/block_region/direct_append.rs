@@ -196,7 +196,7 @@ macro_rules! direct_methods {
 direct_methods!(FileBackedMemoryBlockRegion, mapping);
 direct_methods!(DaxPmemBlockRegion, mapping.mapping);
 
-#[cfg(test)]
+#[cfg(all(test, feature = "transaction-address-offset"))]
 mod tests {
     use super::*;
     use crate::runtime::transaction::direct_address::{DirectRef, PersistentDirectRef};

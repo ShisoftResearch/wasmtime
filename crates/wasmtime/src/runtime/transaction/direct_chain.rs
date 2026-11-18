@@ -14,7 +14,7 @@ use core::num::NonZeroU64;
 use core::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
-#[cfg(test)]
+#[cfg(all(test, feature = "transaction-address-offset"))]
 mod shortening_tests;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]

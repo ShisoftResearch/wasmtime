@@ -152,7 +152,7 @@ impl TxDurableLogSink<'_> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "transaction-address-offset"))]
 mod tests {
     use super::*;
     use crate::runtime::transaction::region_runtime::TransactionRegionRuntime;

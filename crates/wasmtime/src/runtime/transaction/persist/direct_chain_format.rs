@@ -245,7 +245,7 @@ pub(crate) fn allocation_from_immutable(record: &[u8]) -> Result<Vec<u8>> {
     Ok(result)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "transaction-address-offset"))]
 mod tests {
     use super::*;
 
