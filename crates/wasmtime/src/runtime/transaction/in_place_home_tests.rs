@@ -545,3 +545,189 @@ fn object_and_memory_commit_atomically_under_every_cut() -> Result<()> {
     );
     Ok(())
 }
+
+/// Undo: the region's home version store holds pre-images only while a pin
+/// needs them and is otherwise empty (step 3 of the in-place MVCC/GC design).
+#[cfg(feature = "transaction-logging-undo")]
+mod undo_home_store {
+    use super::*;
+    use crate::runtime::transaction::home_versions::{
+        BytesRead, HomeIo, HomeLoc, HomeStoreCountersSnapshot,
+    };
+    use crate::runtime::transaction::object_heap::decode_record_bytes;
+    use crate::runtime::transaction::{ObjectId, ObjectPayload, ObjectValue};
+
+    /// Header (32 bytes, padded) plus two 20-byte value slots of the test object.
+    const RECORD_LEN: u32 = 32 + 2 * 20;
+
+    fn counters(store: &Store<()>) -> Result<HomeStoreCountersSnapshot> {
+        store
+            .transaction_state()
+            .shared_region_runtime_for_publication()
+            .and_then(|runtime| runtime.home_store_counters())
+            .context("the Undo build has a home version store")
+    }
+
+    fn root_id(store: &Store<()>) -> Result<ObjectId> {
+        Ok(*store
+            .transaction_state()
+            .persistent_root_ids()?
+            .iter()
+            .next()
+            .context("no persistent root")?)
+    }
+
+    fn pair(bytes: &[u8]) -> Result<(i32, i32)> {
+        let ObjectPayload::Struct(values) = decode_record_bytes(bytes)? else {
+            bail!("the test object is a struct");
+        };
+        match values.as_slice() {
+            [ObjectValue::I32(a), ObjectValue::I32(b)] => Ok((*a, *b)),
+            other => bail!("unexpected test object fields {other:?}"),
+        }
+    }
+
+    fn read_home_pair(store: &Store<()>) -> Result<(i32, i32)> {
+        let runtime = store
+            .transaction_state()
+            .shared_region_runtime_for_publication()
+            .context("shared runtime")?;
+        let io = runtime.home_io().context("home io")?;
+        let home = HomeLoc {
+            data_record_offset: root_record_offset(store)?,
+            record_len: RECORD_LEN,
+            ..HomeLoc::default()
+        };
+        pair(&io.read_home(&home)?)
+    }
+
+    #[test]
+    fn committed_overwrite_without_pins_leaves_the_store_empty() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        assert_eq!(counters(&store)?, HomeStoreCountersSnapshot::default());
+        call(&mut store, &instance, "seed", 1)?;
+        for value in 2..=6 {
+            call(&mut store, &instance, "set", value)?;
+            assert_eq!(get(&mut store, &instance)?, (value, value));
+        }
+        let c = counters(&store)?;
+        assert_eq!(c.preimage_registered, 5);
+        assert_eq!(c.preimage_dropped, 5);
+        assert_eq!(c.preimage_dropped_at_publish, 5);
+        assert_eq!(c.chains_resident, 0);
+        assert_eq!(c.preimage_entries, 0);
+        assert_eq!(c.preimage_bytes_held, 0);
+        assert!(c.preimage_bytes_held_peak > 0);
+        Ok(())
+    }
+
+    #[test]
+    fn aborted_commit_restores_the_home_and_leaves_no_chain_entry() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 10)?;
+        call(&mut store, &instance, "set", 11)?;
+        let before = counters(&store)?;
+        assert_eq!(read_home_pair(&store)?, (11, 11));
+
+        // The failure comes after the home was overwritten and before the
+        // commit point: the home must be put back and the entry removed.
+        store
+            .transaction_state_mut()
+            .fail_next_commit_before_lp_for_test();
+        let failed = call(&mut store, &instance, "set", 12);
+        assert!(failed.is_err(), "the injected commit failure is reported");
+        assert_eq!(read_home_pair(&store)?, (11, 11), "the home was not restored");
+        let after = counters(&store)?;
+        assert_eq!(after.preimage_registered, before.preimage_registered + 1);
+        assert_eq!(after.preimage_dropped_at_publish, before.preimage_dropped_at_publish);
+        assert_eq!(after.chains_resident, 0);
+        assert_eq!(after.preimage_entries, 0);
+        assert_eq!(after.preimage_bytes_held, 0);
+        let runtime = store
+            .transaction_state()
+            .shared_region_runtime_for_publication()
+            .unwrap();
+        assert_eq!(runtime.home_versions().unwrap().chain_len(root_id(&store)?), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_gc_pin_retains_the_pre_image_until_it_is_released() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 20)?;
+        call(&mut store, &instance, "set", 21)?;
+        let runtime = store
+            .transaction_state()
+            .shared_region_runtime_for_publication()
+            .context("shared runtime")?
+            .clone();
+        let id = root_id(&store)?;
+        let home_store = runtime.home_versions().unwrap().clone();
+
+        // E is taken with no commit pending; the pin stays until released.
+        let e = home_store.clock_now();
+        runtime.home_gc_pins().unwrap().pin(1, e);
+        let counters_before = counters(&store)?;
+        call(&mut store, &instance, "set", 22)?;
+        assert_eq!(get(&mut store, &instance)?, (22, 22));
+
+        let base = counters_before;
+        let held = counters(&store)?;
+        assert_eq!(held.chains_resident, 1);
+        assert_eq!(held.preimage_entries, 1);
+        assert!(held.preimage_bytes_held > 0);
+        assert_eq!(held.preimage_dropped, base.preimage_dropped);
+        match home_store.read_bytes(id, e).map_err(|e| format_err!("{e}"))? {
+            BytesRead::Overlay(bytes) => assert_eq!(pair(&bytes)?, (21, 21)),
+            other => bail!("expected the pre-image at E, got {other:?}"),
+        }
+        // A newer snapshot sees the home.
+        match home_store.read_bytes(id, home_store.clock_now()).map_err(|e| format_err!("{e}"))? {
+            BytesRead::Home(bytes) => assert_eq!(pair(&bytes)?, (22, 22)),
+            other => bail!("expected the home, got {other:?}"),
+        }
+
+        assert!(runtime.home_gc_pins().unwrap().release(1));
+        home_store.advance_object(id).map_err(|e| format_err!("{e}"))?;
+        assert!(home_store.release_collapsed_object(id));
+        let released = counters(&store)?;
+        assert_eq!(released.chains_resident, 0);
+        assert_eq!(released.preimage_entries, 0);
+        assert_eq!(released.preimage_bytes_held, 0);
+        assert_eq!(released.preimage_dropped, base.preimage_dropped + 1);
+        assert!(matches!(home_store.read_bytes(id, e).map_err(|e| format_err!("{e}"))?, BytesRead::NoChain));
+        Ok(())
+    }
+
+    #[test]
+    fn reopen_starts_with_an_empty_store_even_after_a_pinned_run() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        {
+            let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+            call(&mut store, &instance, "seed", 30)?;
+            let runtime = store
+                .transaction_state()
+                .shared_region_runtime_for_publication()
+                .context("shared runtime")?
+                .clone();
+            // The pin is never released: the Store goes away holding a chain.
+            runtime.home_gc_pins().unwrap().pin(1, runtime.home_versions().unwrap().clock_now());
+            call(&mut store, &instance, "set", 31)?;
+            assert_eq!(counters(&store)?.chains_resident, 1);
+        }
+        let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
+        assert_eq!(counters(&store)?, HomeStoreCountersSnapshot::default());
+        assert_eq!(get(&mut store, &instance)?, (31, 31));
+        call(&mut store, &instance, "set", 32)?;
+        assert_eq!(get(&mut store, &instance)?, (32, 32));
+        assert_eq!(counters(&store)?.chains_resident, 0);
+        Ok(())
+    }
+}

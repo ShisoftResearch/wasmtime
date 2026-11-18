@@ -2616,17 +2616,75 @@ impl TransactionState {
         txid: u32,
         update: &super::object_table::ObjectHomeUpdate,
     ) -> Result<()> {
+        self.overwrite_home_record(
+            stream_id,
+            txid,
+            update.data_record_offset,
+            update.logical_id,
+            update.home_version,
+            &update.after,
+        )
+    }
+
+    /// Undo: put an object's pre-commit record back into its home before the
+    /// commit point. This is the same durable overwrite recovery performs from
+    /// the undo image, so the two restores are interchangeable.
+    #[cfg(feature = "transaction-logging-undo")]
+    pub(crate) fn restore_object_home(
+        &mut self,
+        stream_id: u32,
+        txid: u32,
+        home: &super::home_versions::HomeLoc,
+        before: &[u8],
+    ) -> Result<()> {
+        self.overwrite_home_record(
+            stream_id,
+            txid,
+            home.data_record_offset,
+            home.logical_id,
+            home.home_version,
+            before,
+        )
+    }
+
+    fn overwrite_home_record(
+        &mut self,
+        stream_id: u32,
+        txid: u32,
+        data_record_offset: u64,
+        logical_id: u64,
+        home_version: u32,
+        record: &[u8],
+    ) -> Result<()> {
         let binding = self.publication_binding(stream_id, txid)?;
         let mut sink = self.durable_log.bound_stream_sink(&binding)?;
         persist::DurableSink::overwrite_object_home(
             &mut sink,
             &persist::ObjectHomeWrite {
-                data_record_offset: update.data_record_offset,
-                logical_id: update.logical_id,
-                home_version: update.home_version,
-                record: &update.after,
+                data_record_offset,
+                logical_id,
+                home_version,
+                record,
             },
         )
+    }
+
+    /// Give the region's home store a reader over this Store's mapped region,
+    /// once per storage configuration.
+    #[cfg(feature = "transaction-logging-undo")]
+    pub(crate) fn attach_home_store_source(&self) {
+        let Some(io) = self
+            .shared_region_runtime
+            .as_ref()
+            .and_then(|runtime| runtime.home_io())
+        else {
+            return;
+        };
+        if !io.has_reader() {
+            if let Some(source) = self.durable_log.cloned_mapped_region_source() {
+                io.attach_reader(source);
+            }
+        }
     }
 
     /// Redo: every after-image of `stream_id` has been installed in its home

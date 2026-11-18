@@ -73,6 +73,11 @@ mod granule;
     reason = "step 2 of the in-place MVCC/GC design: the store has no callers until the commit path is wired in step 3"
 )]
 mod home_versions;
+#[cfg(all(
+    feature = "transaction-logging-undo",
+    not(feature = "transaction-mvcc")
+))]
+pub(crate) use home_versions::{HomeLoc, HomeVersionStore};
 mod ids;
 pub(crate) mod logging;
 #[cfg(feature = "transaction-mvcc")]

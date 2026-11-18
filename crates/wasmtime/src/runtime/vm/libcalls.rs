@@ -1372,8 +1372,15 @@ impl CommitSequence for crate::runtime::transaction::logging::UndoLogging {
         if home_updates.is_empty() {
             return Ok(());
         }
+        // Pre-images first: an entry must exist before its home is touched.
+        #[cfg(feature = "transaction-logging-undo")]
+        undo.register_home_pre_images(store, stream_id, txid, home_updates)?;
         undo.mark_irreversible_install();
-        for update in home_updates {
+        for (index, update) in home_updates.iter().enumerate() {
+            #[cfg(feature = "transaction-logging-undo")]
+            undo.mark_home_write_started(index);
+            #[cfg(not(feature = "transaction-logging-undo"))]
+            let _ = index;
             store
                 .store_opaque_mut()
                 .transaction_state_mut()
@@ -1541,6 +1548,8 @@ fn transaction_commit_single_version_certified(
             bail!("transaction test failure before commit LP");
         }
         crash_before_commit_lp_for_test();
+        #[cfg(feature = "transaction-logging-undo")]
+        undo.mark_lp_attempted();
         publish_transaction_commit_authority(
             store,
             stream_id,
@@ -1551,6 +1560,9 @@ fn transaction_commit_single_version_certified(
             &prepared_commit,
         )?;
         lp_published = true;
+        // Undo: stamp the commit and drop the pre-images no pin needs.
+        #[cfg(feature = "transaction-logging-undo")]
+        undo.publish_homes()?;
         crash_after_commit_lp_for_test();
     }
 
