@@ -798,6 +798,13 @@ pub(crate) trait DurableSink {
     fn flush_data(&mut self) -> Result<()>;
     fn flush_log(&mut self) -> Result<()>;
     fn fence(&mut self) -> Result<()>;
+    /// True when `flush_*` returns only after the flushed bytes are durable
+    /// (file-backed `msync(MS_SYNC)`), so no fence is needed to order them
+    /// before a later write. False on DAX/CXL, where a flush only starts
+    /// write-back; the default keeps the fence.
+    fn flush_orders_writes(&mut self) -> Result<bool> {
+        Ok(false)
+    }
     fn retire_committed_linear_undo_chunk(&mut self, _chunk: LinearUndoChunkId) -> Result<()> {
         Ok(())
     }
@@ -822,6 +829,10 @@ pub(crate) struct TxDurableLog {
 /// fence primitives for log entries and role-specific data records. File-backed
 /// storage is one implementation of this trait, not a separate commit path.
 pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
+    /// See `DurableSink::flush_orders_writes`.
+    fn flush_orders_writes(&self) -> bool {
+        false
+    }
     /// Undo/Redo logging: overwrite a committed object's home in place.
     fn overwrite_object_home(&mut self, _write: &ObjectHomeWrite<'_>) -> Result<()> {
         bail!("this durable log backend does not support in-place object homes")
@@ -1200,6 +1211,10 @@ pub(crate) struct MultiRegionRecoveryTimingForTest {
 }
 
 pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
+    /// See `DurableSink::flush_orders_writes`.
+    fn flush_is_synchronous(&self) -> bool {
+        false
+    }
     /// Every arena locked, and this handle's view of changed arenas re-read.
     fn exclusive_arenas(
         &mut self,
@@ -2566,6 +2581,11 @@ where
 }
 
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {
+    fn flush_is_synchronous(&self) -> bool {
+        // `flush` is `msync(MS_SYNC)` over the range.
+        true
+    }
+
     fn exclusive_arenas(
         &mut self,
     ) -> Result<Option<crate::runtime::vm::block_region::arenas::ArenaGuard>> {
@@ -3366,6 +3386,10 @@ impl<R> TxDurableLogBackend for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
+    fn flush_orders_writes(&self) -> bool {
+        self.region.flush_is_synchronous()
+    }
+
     #[cfg(feature = "transaction-gc-offset-moving")]
     fn prepare_gc_direct_records(
         &mut self,
@@ -4061,6 +4085,10 @@ impl DurableSink for TxDurableLogSink<'_> {
         self.publication_backend()?.fence()
     }
 
+    fn flush_orders_writes(&mut self) -> Result<bool> {
+        Ok(self.publication_backend()?.flush_orders_writes())
+    }
+
     fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
         self.publication_backend()?.overwrite_object_home(write)
     }
@@ -4412,9 +4440,13 @@ where
         }
         // The commit LP sets a bit in the last of these entries. On DAX and
         // CXL a flush only starts write-back; without this fence the commit
-        // bit could reach media before the transaction's other entries.
+        // bit could reach media before the transaction's other entries. A
+        // synchronous file flush is already durable and ordered, and its
+        // fence is an fdatasync, so it is skipped there.
         self.sink.flush_log()?;
-        self.sink.fence()?;
+        if !self.sink.flush_orders_writes()? {
+            self.sink.fence()?;
+        }
 
         Ok(markers)
     }
