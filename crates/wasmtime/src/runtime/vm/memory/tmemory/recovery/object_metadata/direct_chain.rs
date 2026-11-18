@@ -1,4 +1,5 @@
 //! Export canonical committed-member authority without probing retired bodies.
+#![allow(dead_code)]
 use super::*;
 use crate::runtime::transaction::direct_address::PersistentDirectRef;
 use crate::runtime::transaction::direct_chain::DirectPublicationKey;
