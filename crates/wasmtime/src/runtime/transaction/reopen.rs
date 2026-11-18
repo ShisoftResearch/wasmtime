@@ -93,6 +93,16 @@ impl CheckedModule {
             Engine::same(engine, module.engine()),
             "cross-engine persistent module"
         );
+        // Persistent-offset commits must inventory the live Wasm frames, and
+        // guest-debug instrumentation changes the frame slot layout in a way
+        // the stack-map inventory cannot describe. Reject at the storage
+        // boundary rather than failing at the first commit.
+        #[cfg(feature = "transaction-address-offset")]
+        ensure!(
+            !engine.tunables().debug_guest,
+            "transaction-address-offset storage cannot be used with Config::guest_debug: \
+             stack roots cannot inventory guest-debug frame slots"
+        );
         ensure!(
             module.env_module().ttables.is_empty(),
             "checked module storage does not support transactional tables"
