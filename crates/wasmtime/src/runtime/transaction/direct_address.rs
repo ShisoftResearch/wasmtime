@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 //! The 64-bit transactional direct-reference codec. Native WasmGC is separate.
 //!
 //! Persistent offsets are relative to an explicitly admitted storage image;

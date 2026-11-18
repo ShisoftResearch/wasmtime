@@ -46,7 +46,6 @@ mod allocation_measurement;
 #[cfg(test)]
 mod benchmark;
 pub(crate) mod collector;
-#[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
 pub(crate) mod commit_record;
 #[cfg(feature = "transaction")]
 mod components;
@@ -56,7 +55,6 @@ pub use collector::TransactionPersistentCollector;
 pub(crate) mod chain_test_api;
 mod config;
 mod copy_batch;
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_address;
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_chain;
