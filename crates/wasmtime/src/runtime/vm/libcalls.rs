@@ -1379,6 +1379,76 @@ fn transaction_commit_single_version_impl(
     )
 }
 
+/// The steps of a logging scheme's single-version commit sequence that need
+/// the VM store and the commit's undo guard. The scheme types implement it
+/// beside [`LoggingScheme`]; the commit point between these steps is shared.
+#[cfg(not(feature = "transaction-mvcc"))]
+trait CommitSequence: LoggingScheme {
+    /// Before the commit point, after every image is durable: Undo writes the
+    /// object homes in place. The install can then no longer be rolled back in
+    /// memory. Zero and Redo do nothing here.
+    fn install_homes_before_commit(
+        _store: &mut dyn VMStore,
+        _stream_id: u32,
+        _txid: u32,
+        _home_updates: &[crate::runtime::transaction::ObjectHomeUpdate],
+        _undo: &mut single_version_commit::CommitUndo,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    /// After the commit point: install the committed linear memory (Redo; the
+    /// installs are empty otherwise) and, for Redo, the object homes.
+    fn finish_after_commit(
+        store: &mut dyn VMStore,
+        stream_id: u32,
+        txid: u32,
+        redo_installs: RedoTMemoryInstalls,
+        _home_updates: &[crate::runtime::transaction::ObjectHomeUpdate],
+    ) -> Result<()> {
+        install_redo_tmemory_after_commit_point(store, stream_id, txid, redo_installs, &[])
+    }
+}
+
+#[cfg(not(feature = "transaction-mvcc"))]
+impl CommitSequence for crate::runtime::transaction::logging::ZeroLogging {}
+
+#[cfg(not(feature = "transaction-mvcc"))]
+impl CommitSequence for crate::runtime::transaction::logging::UndoLogging {
+    fn install_homes_before_commit(
+        store: &mut dyn VMStore,
+        stream_id: u32,
+        txid: u32,
+        home_updates: &[crate::runtime::transaction::ObjectHomeUpdate],
+        undo: &mut single_version_commit::CommitUndo,
+    ) -> Result<()> {
+        if home_updates.is_empty() {
+            return Ok(());
+        }
+        undo.mark_irreversible_install();
+        for update in home_updates {
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .write_object_home(stream_id, txid, update)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(feature = "transaction-mvcc"))]
+impl CommitSequence for crate::runtime::transaction::logging::RedoLogging {
+    fn finish_after_commit(
+        store: &mut dyn VMStore,
+        stream_id: u32,
+        txid: u32,
+        redo_installs: RedoTMemoryInstalls,
+        home_updates: &[crate::runtime::transaction::ObjectHomeUpdate],
+    ) -> Result<()> {
+        install_redo_tmemory_after_commit_point(store, stream_id, txid, redo_installs, home_updates)
+    }
+}
+
 #[cfg(not(feature = "transaction-mvcc"))]
 fn transaction_commit_single_version_certified(
     store: &mut dyn VMStore,
@@ -1455,7 +1525,6 @@ fn transaction_commit_single_version_certified(
         }
     }
 
-    let logging = crate::runtime::transaction::TransactionLoggingScheme::compiled();
     let mut home_updates = Vec::new();
     let (durable_publications, root_delta, mut persistent_gc_delta) = {
         let store = store.store_opaque_mut();
@@ -1506,15 +1575,13 @@ fn transaction_commit_single_version_certified(
             .publish_object_image_before_commit(stream_id, txid, update)?;
         final_marker = Some(marker);
     }
-    if !home_updates.is_empty() && !logging.memory_homes_after_commit() {
-        undo.mark_irreversible_install();
-        for update in &home_updates {
-            store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .write_object_home(stream_id, txid, update)?;
-        }
-    }
+    <SelectedLoggingScheme as CommitSequence>::install_homes_before_commit(
+        store,
+        stream_id,
+        txid,
+        &home_updates,
+        undo,
+    )?;
     let mut lp_published = false;
     if let Some(marker) = final_marker {
         if store
@@ -1542,16 +1609,12 @@ fn transaction_commit_single_version_certified(
     // Redo linear memory installs only after the commit point. Without a
     // commit point nothing was logged, so there is nothing to install.
     if lp_published {
-        if let Err(error) = install_redo_tmemory_after_commit_point(
+        if let Err(error) = <SelectedLoggingScheme as CommitSequence>::finish_after_commit(
             store,
             stream_id,
             txid,
             redo_installs,
-            if logging.memory_homes_after_commit() {
-                &home_updates
-            } else {
-                &[]
-            },
+            &home_updates,
         ) {
             let quarantine = store
                 .store_opaque_mut()
