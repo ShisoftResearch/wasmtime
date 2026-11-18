@@ -1,7 +1,9 @@
 //! Durable log segment assignment, sharded by stream.
 //!
-//! Every transaction leases a fresh stream, binds it to a scope, and releases
-//! or retires it; each of those names one stream, and consecutive names land
+//! A Store leases a fresh stream, binds it to a scope, and keeps it across
+//! transactions while their outcomes are clean (`TransactionState::
+//! held_log_segment`); it releases or retires the stream otherwise. Names are
+//! never reissued. Each operation names one stream, and consecutive names land
 //! in different shards. Names come from an atomic high-water (the cohort's
 //! shared issuer once attached, a local one before), so issuing takes no lock
 //! beyond the new name's shard.
