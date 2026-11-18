@@ -50,6 +50,21 @@ compile_error!(
     "select at most one primary logging scheme: transaction-logging-undo or transaction-logging-redo"
 );
 
+/// The store that keeps the versions an in-place home overwrites, so that a
+/// reader can still see an older version of an object.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum VersionStoreKind {
+    /// No store: the homes are not overwritten in place, or nothing reads
+    /// older versions of them.
+    None,
+    /// Before-images: an overwritten home keeps its old bytes until no
+    /// snapshot needs them (Undo).
+    PreImage,
+    /// Delayed install: committed after-images wait in the store until they
+    /// are installed into the home (Redo).
+    DelayedInstall,
+}
+
 /// A durability logging scheme. Its constants describe where object and
 /// linear-memory data lives and which commit sequence it owns; the hooks are
 /// the scheme-specific steps of that sequence. The commit point itself (the
@@ -79,7 +94,15 @@ pub(crate) trait LoggingScheme: 'static {
     /// capture, the mixed-chunk cleaner). A copy certificate checksums bytes
     /// that later in-place writes change, so in-place homes never allow it.
     const CERTIFIED_COPY_ALLOWED: bool = !Self::IN_PLACE_OBJECTS;
+    /// The store for versions an in-place home overwrites. Nothing reads it
+    /// yet, so the build behaves as if every scheme had `None`.
+    const VERSION_STORE: VersionStoreKind;
+    /// The persistent collectors this scheme supports. A collector outside
+    /// this list is rejected when the components are validated.
+    const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector];
     /// The only persistent collector this scheme supports, if it is restricted.
+    /// Superseded by `ALLOWED_COLLECTORS`; kept until the collector default
+    /// no longer reads it.
     const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> = None;
 
     /// Reject build and collector choices this scheme does not support, with
@@ -213,6 +236,12 @@ impl LoggingScheme for ZeroLogging {
     const IN_PLACE_OBJECTS: bool = false;
     const HOMES_AFTER_COMMIT: bool = false;
     const ACCEPTS_REDO_RECORDS: bool = false;
+    const VERSION_STORE: VersionStoreKind = VersionStoreKind::None;
+    const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector] = &[
+        TransactionPersistentCollector::Reference,
+        TransactionPersistentCollector::RetainedGraph,
+        TransactionPersistentCollector::ParallelSnapshot,
+    ];
 
     /// Zero supports everything it supported before the schemes existed.
     fn validate_components(
@@ -244,6 +273,9 @@ impl LoggingScheme for UndoLogging {
     const IN_PLACE_OBJECTS: bool = true;
     const HOMES_AFTER_COMMIT: bool = false;
     const ACCEPTS_REDO_RECORDS: bool = false;
+    const VERSION_STORE: VersionStoreKind = VersionStoreKind::PreImage;
+    const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector] =
+        &[TransactionPersistentCollector::Reference];
     const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> =
         Some(TransactionPersistentCollector::Reference);
 
@@ -274,6 +306,9 @@ impl LoggingScheme for RedoLogging {
     const IN_PLACE_OBJECTS: bool = true;
     const HOMES_AFTER_COMMIT: bool = true;
     const ACCEPTS_REDO_RECORDS: bool = true;
+    const VERSION_STORE: VersionStoreKind = VersionStoreKind::DelayedInstall;
+    const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector] =
+        &[TransactionPersistentCollector::Reference];
     const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> =
         Some(TransactionPersistentCollector::Reference);
 
@@ -449,9 +484,9 @@ fn validate_in_place_components<S: LoggingScheme>(
         "{scheme:?} logging requires a lock-based concurrency control policy, not {:?}",
         build.concurrency_control
     );
-    if let (Some(collector), Some(required)) = (collector, S::REQUIRED_COLLECTOR) {
+    if let Some(collector) = collector {
         ensure!(
-            collector == required,
+            S::ALLOWED_COLLECTORS.contains(&collector),
             "{scheme:?} logging requires the reference persistent collector, not {collector:?}"
         );
     }
