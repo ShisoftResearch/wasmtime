@@ -63,7 +63,21 @@ fn public_storage_reopens_guest_debug_created_manifest_without_debugging() -> wa
     let engine = Engine::new(&config)?;
     let module = Module::new(&engine, BANK)?;
     let mut store = Store::new(&engine, ());
-    store.create_transaction_storage(&module, &memory, &log, 64)?;
+    // Persistent-offset addressing cannot inventory guest-debug frame slots at
+    // commit, so that mode rejects the Engine up front, before any file I/O.
+    // (The root-package feature may be off while `wasmtime/` has it on, so the
+    // mode is detected from the error rather than from a cfg.) The object-table
+    // build must accept it and satisfy the full reopen contract below.
+    if let Err(error) = store.create_transaction_storage(&module, &memory, &log, 64) {
+        assert!(
+            format!("{error:#}").contains(
+                "transaction-address-offset storage cannot be used with Config::guest_debug"
+            ),
+            "{error:#}"
+        );
+        assert!(!memory.exists() && !log.exists() && !manifest.exists());
+        return Ok(());
+    }
     let instance = Instance::new(&mut store, &module, &[])?;
     assert_eq!(
         instance
