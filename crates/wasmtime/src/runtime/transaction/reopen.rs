@@ -246,7 +246,7 @@ impl CheckedModule {
         let (&format, payload) = payload
             .split_first()
             .context("invalid persistent module manifest")?;
-        let logging = TransactionLoggingScheme::compiled();
+        let logging = <super::SelectedLoggingScheme as super::LoggingScheme>::KIND;
         let stored_logging = TransactionLoggingScheme::from_manifest_bits(format)?;
         ensure!(
             stored_logging == logging,
