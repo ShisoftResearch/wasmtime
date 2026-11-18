@@ -3876,61 +3876,17 @@ impl TransactionState {
     where
         F: Fn(u32) -> bool,
     {
-        #[cfg(feature = "transaction-address-offset")]
-        if !self.local_object_table.contains(object_id) {
-            if let Some(source) = object_table.persistent_record_source(object_id)? {
-                if let Some(raw) = self.cached_direct_reference_for_record(
-                    object_id,
-                    source.location.data_record_offset,
-                ) {
-                    return Ok(raw);
-                }
-                // A miss inside an admitted segment resolves through the
-                // segment's collective scope, exactly as a cold read does, and
-                // records the frame so the following identity lookup and read
-                // hit it. Outside a segment the leased resolution is unchanged.
-                if let Some(grant) = self.direct_mutator_grant()? {
-                    let (raw, facts) = {
-                        let scope = grant.space.collective_scope(
-                            &grant.guard,
-                            &grant.collective,
-                            grant.nonce,
-                        )?;
-                        let record =
-                            scope.reference_at_record_offset(source.location.data_record_offset)?;
-                        (record.reference().as_raw(), record.frame_facts()?)
-                    };
-                    self.cache_frame(raw, facts)?;
-                    return Ok(raw);
-                }
-                let runtime = self
-                    .shared_region_runtime
-                    .as_ref()
-                    .context("direct persistent reference requires an attached storage runtime")?;
-                let permit = runtime.begin_user_transaction_region()?;
-                let space = self
-                    .durable_log
-                    .direct_user_address_space(runtime.clone())?;
-                let scope = space.scope(&permit)?;
-                return Ok(scope
-                    .reference_at_record_offset(source.location.data_record_offset)?
-                    .reference()
-                    .as_raw());
-            }
+        if let Some(raw) =
+            SelectedAddressing::persistent_reference_for_object(self, object_table, object_id)?
+        {
+            return Ok(raw);
         }
         let handle = self.volatile_handle_for_object_id_avoiding(
             object_table,
             object_id,
             is_reserved_live_ref_raw,
         )?;
-        #[cfg(feature = "transaction-address-offset")]
-        {
-            super::direct_address::DirectRef::Volatile(handle).as_raw()
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            Ok(handle)
-        }
+        SelectedAddressing::encode_volatile(handle)
     }
 
     pub(crate) fn known_object_id_for_transaction_ref_handle(
@@ -3947,49 +3903,7 @@ impl TransactionState {
         object_table: &ObjectTable,
         handle: TransactionRefBits,
     ) -> Result<ObjectId> {
-        #[cfg(feature = "transaction-address-offset")]
-        {
-            use super::direct_address::DirectRef;
-            match DirectRef::decode(handle)? {
-                DirectRef::Volatile(handle) => {
-                    self.object_id_for_volatile_handle(object_table, handle)
-                }
-                DirectRef::Persistent(reference) => {
-                    if let Some(object) = self.cached_direct_identity_shared(handle) {
-                        return Ok(object);
-                    }
-                    if let Some(grant) = self.direct_mutator_grant()? {
-                        let scope = grant.space.collective_scope(
-                            &grant.guard,
-                            &grant.collective,
-                            grant.nonce,
-                        )?;
-                        let record = if let Some(facts) = self.cached_frame(handle) {
-                            scope.attach_frame(&facts)?
-                        } else {
-                            scope.resolve(reference)?
-                        };
-                        let object = record.identity();
-                        self.cache_frame(handle, record.frame_facts()?)?;
-                        return Ok(object);
-                    }
-                    let runtime = self.shared_region_runtime.as_ref().context(
-                        "direct persistent reference requires an attached storage runtime",
-                    )?;
-                    let permit = runtime.begin_user_transaction_region()?;
-                    let space = self
-                        .durable_log
-                        .direct_user_address_space(runtime.clone())?;
-                    let scope = space.scope(&permit)?;
-                    Ok(scope.resolve(reference)?.identity())
-                }
-                _ => bail!("transaction reference does not name an object"),
-            }
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            self.object_id_for_volatile_handle(object_table, handle)
-        }
+        SelectedAddressing::object_id_for_ref(self, object_table, handle)
     }
 
     fn volatile_handle_for_object_id_avoiding<F>(
@@ -4048,20 +3962,6 @@ impl TransactionState {
         self.local_object_table
             .known_object_id_for_transaction_ref_handle(handle)
             .or_else(|| object_table.known_object_id_for_transaction_ref_handle(handle))
-    }
-
-    fn object_id_for_volatile_handle(
-        &self,
-        object_table: &ObjectTable,
-        handle: u32,
-    ) -> Result<ObjectId> {
-        if let Some(object_id) = self
-            .local_object_table
-            .known_object_id_for_transaction_ref_handle(handle)
-        {
-            return Ok(object_id);
-        }
-        object_table.object_id_for_transaction_ref_handle(handle)
     }
 
     pub(crate) fn object_id_for_live_bridge_transaction_ref_raw(
@@ -5307,10 +5207,7 @@ impl TransactionState {
         object_table: &mut ObjectTable,
         handle: TransactionRefBits,
     ) -> Result<bool> {
-        #[cfg(feature = "transaction-address-offset")]
-        let cached = self.cached_direct_identity(handle)?;
-        #[cfg(not(feature = "transaction-address-offset"))]
-        let cached = None;
+        let cached = SelectedAddressing::cached_identity(self, handle)?;
         let Some(object_id) = cached
             .or_else(|| self.known_object_id_for_transaction_ref_handle(object_table, handle))
         else {
@@ -5327,10 +5224,7 @@ impl TransactionState {
         object_table: &mut ObjectTable,
         handle: TransactionRefBits,
     ) -> Result<bool> {
-        #[cfg(feature = "transaction-address-offset")]
-        let cached = self.cached_direct_identity(handle)?;
-        #[cfg(not(feature = "transaction-address-offset"))]
-        let cached = None;
+        let cached = SelectedAddressing::cached_identity(self, handle)?;
         let Some(object_id) = cached
             .or_else(|| self.known_object_id_for_transaction_ref_handle(object_table, handle))
         else {

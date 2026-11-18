@@ -7,9 +7,30 @@ use super::region_runtime::TransactionRegionRuntime;
 use super::state::{PersistentRootDelta, TransactionState, TransactionStateG};
 #[cfg(feature = "transaction-mvcc")]
 use super::TableGranuleSnapshot;
-use super::{ObjectTable, TransactionAddressingMode, TransactionBuildComponents};
+use super::{ObjectId, ObjectTable, TransactionAddressingMode, TransactionBuildComponents};
+use super::{ObjectValue, durable_ref::DurableExternIdentity};
+use wasmtime_environ::TransactionRefBits;
+#[cfg(feature = "transaction-mvcc")]
+use super::mvcc::{CommitRecord, PendingCommitRegistration, PreparedDomainValues};
+#[cfg(feature = "transaction-mvcc")]
+use alloc::sync::Arc;
 use crate::prelude::*;
 use crate::runtime::store::StoreOpaque;
+
+/// What a transactional reference word is, decoded without touching a store.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RefClass {
+    /// The null reference.
+    Null,
+    /// An unboxed 31-bit integer.
+    I31(i32),
+    /// A process-local object handle.
+    Volatile(u32),
+    /// A Store extern bridge handle (offset addressing only).
+    Extern(u32),
+    /// A word that names a persistent object by its physical location.
+    Persistent,
+}
 
 /// Persistent addressing: what a persistent reference word names.
 pub(crate) trait Addressing: 'static + Sized + Send + Sync {
@@ -152,6 +173,78 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
         stream_id: u32,
         txid: u32,
     ) -> bool;
+
+    /// Decode a reference word. The object table has no persistent words:
+    /// every object handle is `Volatile`.
+    fn classify_ref(raw: u64) -> Result<RefClass>;
+    /// The word names a persistent object (never true for the object table).
+    #[inline]
+    fn is_persistent_ref(raw: u64) -> bool {
+        matches!(Self::classify_ref(raw), Ok(RefClass::Persistent))
+    }
+    /// The word names no transaction object: null, i31 or an extern bridge.
+    /// The object table cannot tell extern bridges apart and reports true.
+    #[inline]
+    fn names_no_object(raw: u64) -> bool {
+        matches!(
+            Self::classify_ref(raw),
+            Ok(RefClass::Null | RefClass::I31(_) | RefClass::Extern(_))
+        )
+    }
+    /// Wrap an object handle as a reference word.
+    fn encode_volatile(handle: u32) -> Result<TransactionRefBits>;
+    /// Wrap a Store extern bridge handle as a reference word.
+    fn encode_extern(handle: u32) -> Result<TransactionRefBits>;
+    /// The extern bridge handle a reference word carries, if it is one.
+    fn extern_bridge_handle(raw: TransactionRefBits) -> Option<u32>;
+    /// The object id cached for a persistent word.
+    fn cached_identity(
+        state: &mut TransactionStateG<Self>,
+        raw: TransactionRefBits,
+    ) -> Result<Option<ObjectId>>;
+    /// The physical reference word of a persistent object, when it has one.
+    fn persistent_reference_for_object(
+        state: &mut TransactionStateG<Self>,
+        objects: &mut ObjectTable,
+        object: ObjectId,
+    ) -> Result<Option<TransactionRefBits>>;
+    /// Resolve an object reference word to its identity.
+    fn object_id_for_ref(
+        state: &TransactionStateG<Self>,
+        objects: &ObjectTable,
+        raw: TransactionRefBits,
+    ) -> Result<ObjectId>;
+    /// The volatile handle of a word read without an attached transaction state.
+    fn detached_volatile_handle(raw: TransactionRefBits) -> Result<u32>;
+    /// A live GC or untyped reference word classified without ambiguity;
+    /// `None` leaves it to the ordinary live-reference resolution.
+    fn live_ref_value(
+        state: Option<&TransactionStateG<Self>>,
+        objects: &mut ObjectTable,
+        raw: u64,
+    ) -> Result<Option<ObjectValue>>;
+    /// The value of a Store extern bridge word.
+    fn extern_ref_value(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<ObjectValue>;
+    /// The word that stands for a durable extern identity.
+    fn extern_raw_for_identity(
+        store: &mut StoreOpaque,
+        identity: DurableExternIdentity,
+        context: &str,
+    ) -> Result<TransactionRefBits>;
+    /// Stage the native chain publication of a durable MVCC commit and keep
+    /// RAM history only for objects the physical chain does not hold.
+    #[cfg(feature = "transaction-mvcc")]
+    fn stage_native_commit_history(
+        state: &mut TransactionStateG<Self>,
+        pending: &mut PendingCommitRegistration,
+        stream_id: u32,
+        txid: u32,
+        commit: &Arc<CommitRecord>,
+        durable_publications: &[PendingPublication],
+        physical_values: &mut PreparedDomainValues,
+    ) -> Result<()>;
+    /// Persistent object storage is attached (objects live in a physical chain).
+    fn has_native_direct_storage(state: &TransactionStateG<Self>) -> bool;
 
     /// Enable or disable the mutator for the current Store thread; returns
     /// whether an admitted segment was dropped.
@@ -333,6 +426,105 @@ impl Addressing for ObjectTableAddressing {
         _stream_id: u32,
         _txid: u32,
     ) -> bool {
+        false
+    }
+
+    #[inline]
+    fn classify_ref(raw: u64) -> Result<RefClass> {
+        if raw == 0 {
+            Ok(RefClass::Null)
+        } else if ObjectTable::is_raw_i31_ref(raw) {
+            Ok(RefClass::I31(ObjectTable::decode_raw_i31_ref(raw)?))
+        } else {
+            Ok(RefClass::Volatile(
+                u32::try_from(raw).context("object handle does not fit u32")?,
+            ))
+        }
+    }
+    #[inline(always)]
+    fn is_persistent_ref(_raw: u64) -> bool {
+        false
+    }
+    #[inline(always)]
+    fn names_no_object(_raw: u64) -> bool {
+        true
+    }
+    #[inline(always)]
+    fn encode_volatile(handle: u32) -> Result<TransactionRefBits> {
+        Ok(handle.into())
+    }
+    #[inline(always)]
+    fn encode_extern(handle: u32) -> Result<TransactionRefBits> {
+        Ok(handle.into())
+    }
+    #[inline(always)]
+    fn extern_bridge_handle(raw: TransactionRefBits) -> Option<u32> {
+        u32::try_from(raw).ok()
+    }
+    #[inline(always)]
+    fn cached_identity(
+        _state: &mut TransactionStateG<Self>,
+        _raw: TransactionRefBits,
+    ) -> Result<Option<ObjectId>> {
+        Ok(None)
+    }
+    #[inline(always)]
+    fn persistent_reference_for_object(
+        _state: &mut TransactionStateG<Self>,
+        _objects: &mut ObjectTable,
+        _object: ObjectId,
+    ) -> Result<Option<TransactionRefBits>> {
+        Ok(None)
+    }
+    #[inline]
+    fn object_id_for_ref(
+        state: &TransactionStateG<Self>,
+        objects: &ObjectTable,
+        raw: TransactionRefBits,
+    ) -> Result<ObjectId> {
+        state.object_id_for_volatile_handle(objects, u32::try_from(raw)?)
+    }
+    #[inline(always)]
+    fn detached_volatile_handle(raw: TransactionRefBits) -> Result<u32> {
+        Ok(u32::try_from(raw)?)
+    }
+    #[inline(always)]
+    fn live_ref_value(
+        _state: Option<&TransactionStateG<Self>>,
+        _objects: &mut ObjectTable,
+        _raw: u64,
+    ) -> Result<Option<ObjectValue>> {
+        Ok(None)
+    }
+    fn extern_ref_value(_store: &mut StoreOpaque, _raw: TransactionRefBits) -> Result<ObjectValue> {
+        bail!("object-table references have no extern bridge words")
+    }
+    fn extern_raw_for_identity(
+        store: &mut StoreOpaque,
+        identity: DurableExternIdentity,
+        context: &str,
+    ) -> Result<TransactionRefBits> {
+        let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
+        durable_refs
+            .resolve_extern_identity(identity)
+            .map(TransactionRefBits::from)
+            .with_context(|| format!("{context} durable external identity is not registered"))
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    #[inline(always)]
+    fn stage_native_commit_history(
+        _state: &mut TransactionStateG<Self>,
+        _pending: &mut PendingCommitRegistration,
+        _stream_id: u32,
+        _txid: u32,
+        _commit: &Arc<CommitRecord>,
+        _durable_publications: &[PendingPublication],
+        _physical_values: &mut PreparedDomainValues,
+    ) -> Result<()> {
+        Ok(())
+    }
+    #[inline(always)]
+    fn has_native_direct_storage(_state: &TransactionStateG<Self>) -> bool {
         false
     }
 
@@ -575,6 +767,139 @@ impl Addressing for PersistentOffset {
         txid: u32,
     ) -> bool {
         state.quarantined_direct_owner(thread_transaction, stream_id, txid)
+    }
+
+    #[inline]
+    fn classify_ref(raw: u64) -> Result<RefClass> {
+        use super::direct_address::DirectRef;
+        Ok(match DirectRef::decode(raw)? {
+            DirectRef::Null => RefClass::Null,
+            DirectRef::I31(value) => RefClass::I31(value),
+            DirectRef::Volatile(handle) => RefClass::Volatile(handle),
+            DirectRef::Extern(handle) => RefClass::Extern(handle),
+            DirectRef::Persistent(_) => RefClass::Persistent,
+        })
+    }
+    #[inline]
+    fn encode_volatile(handle: u32) -> Result<TransactionRefBits> {
+        super::direct_address::DirectRef::Volatile(handle).as_raw()
+    }
+    #[inline]
+    fn encode_extern(handle: u32) -> Result<TransactionRefBits> {
+        super::direct_address::DirectRef::Extern(handle).as_raw()
+    }
+    #[inline]
+    fn extern_bridge_handle(raw: TransactionRefBits) -> Option<u32> {
+        match Self::classify_ref(raw).ok()? {
+            RefClass::Extern(handle) => Some(handle),
+            _ => None,
+        }
+    }
+    #[inline]
+    fn cached_identity(
+        state: &mut TransactionStateG<Self>,
+        raw: TransactionRefBits,
+    ) -> Result<Option<ObjectId>> {
+        state.cached_direct_identity(raw)
+    }
+    #[inline]
+    fn persistent_reference_for_object(
+        state: &mut TransactionStateG<Self>,
+        objects: &mut ObjectTable,
+        object: ObjectId,
+    ) -> Result<Option<TransactionRefBits>> {
+        state.direct_persistent_reference_for_object(objects, object)
+    }
+    #[inline]
+    fn object_id_for_ref(
+        state: &TransactionStateG<Self>,
+        objects: &ObjectTable,
+        raw: TransactionRefBits,
+    ) -> Result<ObjectId> {
+        state.direct_object_id_for_ref(objects, raw)
+    }
+    fn detached_volatile_handle(raw: TransactionRefBits) -> Result<u32> {
+        match Self::classify_ref(raw)? {
+            RefClass::Volatile(handle) => Ok(handle),
+            _ => bail!("direct persistent reference requires an attached transaction state"),
+        }
+    }
+    fn live_ref_value(
+        state: Option<&TransactionStateG<Self>>,
+        objects: &mut ObjectTable,
+        raw: u64,
+    ) -> Result<Option<ObjectValue>> {
+        Ok(Some(match Self::classify_ref(raw)? {
+            RefClass::Persistent => {
+                let state = state
+                    .context("direct persistent reference requires attached transaction state")?;
+                ObjectValue::Ref(Some(state.object_id_for_transaction_ref_handle(objects, raw)?))
+            }
+            RefClass::Volatile(handle) => ObjectValue::Ref(Some(match state {
+                Some(state) => state.object_id_for_transaction_ref_handle(objects, raw)?,
+                None => objects.object_id_for_transaction_ref_handle(handle)?,
+            })),
+            RefClass::I31(value) => ObjectValue::I31(value),
+            RefClass::Null => ObjectValue::Ref(None),
+            RefClass::Extern(_) => {
+                bail!(
+                    "transaction extern bridge object fields require a Store-aware durable binding"
+                );
+            }
+        }))
+    }
+    fn extern_ref_value(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<ObjectValue> {
+        let native = store.direct_extern_native_raw(raw)?;
+        let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
+        Ok(ObjectValue::ExternRef(
+            durable_refs.resolve_or_register_live_extern_ref(native)?,
+        ))
+    }
+    #[inline]
+    fn extern_raw_for_identity(
+        store: &mut StoreOpaque,
+        identity: DurableExternIdentity,
+        _context: &str,
+    ) -> Result<TransactionRefBits> {
+        store.direct_extern_for_durable_identity(identity)
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    fn stage_native_commit_history(
+        state: &mut TransactionStateG<Self>,
+        pending: &mut PendingCommitRegistration,
+        stream_id: u32,
+        txid: u32,
+        commit: &Arc<CommitRecord>,
+        durable_publications: &[PendingPublication],
+        physical_values: &mut PreparedDomainValues,
+    ) -> Result<()> {
+        if !state.has_native_direct_storage() {
+            return Ok(());
+        }
+        if durable_publications
+            .iter()
+            .any(super::persist::direct_graph::is_object)
+        {
+            let timestamp = pending.reserve_timestamp()?;
+            state.set_direct_chain_publication(stream_id, txid, timestamp, commit.clone())?;
+        }
+        // Durable object versions live in the physical chain. Keep RAM history
+        // only for volatile objects and the other MVCC domains.
+        let persisted = durable_publications
+            .iter()
+            .filter_map(|publication| {
+                crate::runtime::vm::unpack_object_granule_id(publication.logical_id).ok()
+            })
+            .map(|(_, object_index)| ObjectId { object_index })
+            .collect::<alloc::collections::BTreeSet<_>>();
+        physical_values
+            .objects
+            .retain(|object, _| !persisted.contains(object));
+        Ok(())
+    }
+    #[inline]
+    fn has_native_direct_storage(state: &TransactionStateG<Self>) -> bool {
+        state.has_native_direct_storage()
     }
 
     #[inline]

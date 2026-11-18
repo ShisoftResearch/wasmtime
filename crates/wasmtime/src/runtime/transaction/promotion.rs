@@ -243,18 +243,10 @@ impl TransactionState {
         object_table: &ObjectTable,
         raw: TransactionRefBits,
     ) -> Result<Option<ObjectId>> {
-        #[cfg(feature = "transaction-address-offset")]
-        {
-            use super::direct_address::DirectRef;
-            if matches!(
-                DirectRef::decode(raw)?,
-                DirectRef::Null | DirectRef::I31(_) | DirectRef::Extern(_)
-            ) {
-                return Ok(None);
-            }
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        if raw == 0 || ObjectTable::is_raw_i31_ref(u64::from(raw)) {
+        if matches!(
+            SelectedAddressing::classify_ref(u64::from(raw))?,
+            RefClass::Null | RefClass::I31(_) | RefClass::Extern(_)
+        ) {
             return Ok(None);
         }
         self.object_id_for_transaction_ref_handle(object_table, raw)
@@ -272,11 +264,7 @@ impl TransactionState {
         if let Some(promoted) = self.promoted_objects.get(&object) {
             return Ok(Some(*promoted));
         }
-        #[cfg(feature = "transaction-address-offset")]
-        if matches!(
-            super::direct_address::DirectRef::decode(raw)?,
-            super::direct_address::DirectRef::Persistent(_)
-        ) {
+        if SelectedAddressing::classify_ref(u64::from(raw))? == RefClass::Persistent {
             return Ok(Some(object));
         }
         ensure!(
@@ -292,11 +280,7 @@ impl TransactionState {
         raw: TransactionRefBits,
     ) -> Result<()> {
         if let Some(object) = self.transaction_snapshot_object_id(object_table, raw)? {
-            #[cfg(feature = "transaction-address-offset")]
-            if matches!(
-                super::direct_address::DirectRef::decode(raw)?,
-                super::direct_address::DirectRef::Persistent(_)
-            ) {
+            if SelectedAddressing::classify_ref(u64::from(raw))? == RefClass::Persistent {
                 return Ok(());
             }
             self.promote_transaction_object_graph(object_table, object)?;

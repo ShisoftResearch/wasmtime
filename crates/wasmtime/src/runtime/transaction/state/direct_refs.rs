@@ -32,6 +32,99 @@ pub(in crate::runtime::transaction) struct DirectChainPublication {
 }
 
 impl TransactionState {
+    /// The physical reference word of a persistent object, resolved from its
+    /// record location; `None` when the object has no persistent record.
+    pub(crate) fn direct_persistent_reference_for_object(
+        &mut self,
+        object_table: &mut ObjectTable,
+        object_id: ObjectId,
+    ) -> Result<Option<TransactionRefBits>> {
+        if self.local_object_table.contains(object_id) {
+            return Ok(None);
+        }
+        let Some(source) = object_table.persistent_record_source(object_id)? else {
+            return Ok(None);
+        };
+        if let Some(raw) =
+            self.cached_direct_reference_for_record(object_id, source.location.data_record_offset)
+        {
+            return Ok(Some(raw));
+        }
+        // A miss inside an admitted segment resolves through the
+        // segment's collective scope, exactly as a cold read does, and
+        // records the frame so the following identity lookup and read
+        // hit it. Outside a segment the leased resolution is unchanged.
+        if let Some(grant) = self.direct_mutator_grant()? {
+            let (raw, facts) = {
+                let scope =
+                    grant
+                        .space
+                        .collective_scope(&grant.guard, &grant.collective, grant.nonce)?;
+                let record =
+                    scope.reference_at_record_offset(source.location.data_record_offset)?;
+                (record.reference().as_raw(), record.frame_facts()?)
+            };
+            self.cache_frame(raw, facts)?;
+            return Ok(Some(raw));
+        }
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("direct persistent reference requires an attached storage runtime")?;
+        let permit = runtime.begin_user_transaction_region()?;
+        let space = self
+            .durable_log
+            .direct_user_address_space(runtime.clone())?;
+        let scope = space.scope(&permit)?;
+        Ok(Some(
+            scope
+                .reference_at_record_offset(source.location.data_record_offset)?
+                .reference()
+                .as_raw(),
+        ))
+    }
+
+    /// Resolve a persistent or volatile direct word to its object identity.
+    pub(crate) fn direct_object_id_for_ref(
+        &self,
+        object_table: &ObjectTable,
+        handle: TransactionRefBits,
+    ) -> Result<ObjectId> {
+        match DirectRef::decode(handle)? {
+            DirectRef::Volatile(handle) => self.object_id_for_volatile_handle(object_table, handle),
+            DirectRef::Persistent(reference) => {
+                if let Some(object) = self.cached_direct_identity_shared(handle) {
+                    return Ok(object);
+                }
+                if let Some(grant) = self.direct_mutator_grant()? {
+                    let scope =
+                        grant
+                            .space
+                            .collective_scope(&grant.guard, &grant.collective, grant.nonce)?;
+                    let record = if let Some(facts) = self.cached_frame(handle) {
+                        scope.attach_frame(&facts)?
+                    } else {
+                        scope.resolve(reference)?
+                    };
+                    let object = record.identity();
+                    self.cache_frame(handle, record.frame_facts()?)?;
+                    return Ok(object);
+                }
+                let runtime = self
+                    .shared_region_runtime
+                    .as_ref()
+                    .context("direct persistent reference requires an attached storage runtime")?;
+                let permit = runtime.begin_user_transaction_region()?;
+                let space = self
+                    .durable_log
+                    .direct_user_address_space(runtime.clone())?;
+                let scope = space.scope(&permit)?;
+                Ok(scope.resolve(reference)?.identity())
+            }
+            _ => bail!("transaction reference does not name an object"),
+        }
+    }
+
     pub(crate) fn has_native_direct_storage(&self) -> bool {
         !self.durable_log.is_volatile()
     }

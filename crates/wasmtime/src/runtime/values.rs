@@ -87,11 +87,16 @@ impl TransactionRef {
                 {
                     TransactionRefInner::Object(store.gc_roots_mut().push_transaction_root(raw))
                 } else {
-                    #[cfg(feature = "transaction-address-offset")]
-                    panic!("invalid or unregistered transactional-any reference: {raw:#x}");
-                    #[cfg(not(feature = "transaction-address-offset"))]
+                    if <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::MODE
+                        == crate::runtime::transaction::TransactionAddressingMode::PersistentOffset
+                    {
+                        panic!("invalid or unregistered transactional-any reference: {raw:#x}");
+                    }
                     return Val::TransactionExternRef(Some(
-                        ExternRef::_from_raw(store, raw)
+                        ExternRef::_from_raw(
+                            store,
+                            u32::try_from(raw).expect("transactional reference fits u32"),
+                        )
                             .expect("non-object transactional anyref must be an external identity"),
                     ));
                 };

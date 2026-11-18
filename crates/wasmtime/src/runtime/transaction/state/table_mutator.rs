@@ -138,6 +138,23 @@ fn project_historical(
     Ok(TableObjectRead::Result(result))
 }
 
+impl<A: Addressing> TransactionStateG<A> {
+    /// Resolve a volatile (table or process-local) handle.
+    pub(crate) fn object_id_for_volatile_handle(
+        &self,
+        object_table: &ObjectTable,
+        handle: u32,
+    ) -> Result<ObjectId> {
+        if let Some(object_id) = self
+            .local_object_table
+            .known_object_id_for_transaction_ref_handle(handle)
+        {
+            return Ok(object_id);
+        }
+        object_table.object_id_for_transaction_ref_handle(handle)
+    }
+}
+
 impl TransactionStateG<ObjectTableAddressing> {
     fn table_mutator_lock(&self) -> std::sync::MutexGuard<'_, TableMutatorState> {
         self.mutator
