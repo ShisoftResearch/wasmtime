@@ -10151,6 +10151,53 @@ fn shared_region_runtime_pre_lp_failure_retires_log_segment() {
 }
 
 #[test]
+fn object_publication_fences_its_log_entries_before_the_commit_lp() {
+    use crate::runtime::transaction::persist::RecordingBackendEvent;
+
+    clear_current_thread_transaction_for_test();
+    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+    let runtime = crate::runtime::transaction::TransactionRegionRuntime::new_for_test();
+    let (durable_log, events) = TxDurableLog::recording_backend_for_test();
+    let mut state = TransactionState::default();
+    state.durable_log = durable_log;
+    let mut objects = ObjectTable::default();
+    state.begin_with_region_runtime(&runtime).unwrap();
+    let object = objects
+        .allocate_persistent_struct_for_gc_ref(0x7a0, vec![ObjectValue::I32(1)])
+        .unwrap();
+    state.acquire_object_write(&mut objects, object).unwrap();
+    state
+        .stage_struct_field(&mut objects, object, 0, ObjectValue::I32(2))
+        .unwrap();
+    let mut publications = Vec::new();
+    state
+        .commit_object_payloads_into(&mut objects, &mut publications)
+        .unwrap();
+    assert!(!publications.is_empty());
+    let (stream, txid) = state.prepare_publication_for_test().unwrap();
+    let marker = state
+        .publish_object_publications_before_commit(stream, txid, &objects, &publications)
+        .unwrap()
+        .unwrap();
+    let (stream, txid) = state.prepare_publication_for_test().unwrap();
+    state.publish_commit_lp(stream, txid, marker).unwrap();
+
+    let events = events.lock().unwrap().clone();
+    let commit = events
+        .iter()
+        .position(|event| matches!(event, RecordingBackendEvent::MarkLogEntryCommitted(_)))
+        .expect("commit LP");
+    let last_append = events[..commit]
+        .iter()
+        .rposition(|event| matches!(event, RecordingBackendEvent::AppendLogEntry(_)))
+        .expect("object publication entries");
+    assert!(
+        events[last_append..commit].contains(&RecordingBackendEvent::Fence),
+        "object entries must be fenced before the commit bit: {events:?}"
+    );
+}
+
+#[test]
 fn shared_region_runtime_publication_failure_retires_log_segment() {
     use crate::runtime::transaction::persist::RecordingBackendEvent;
 

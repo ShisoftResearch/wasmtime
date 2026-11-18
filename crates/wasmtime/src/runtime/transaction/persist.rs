@@ -4410,7 +4410,11 @@ where
                 role: TxLogEntryRole::TObjectPub,
             });
         }
+        // The commit LP sets a bit in the last of these entries. On DAX and
+        // CXL a flush only starts write-back; without this fence the commit
+        // bit could reach media before the transaction's other entries.
         self.sink.flush_log()?;
+        self.sink.fence()?;
 
         Ok(markers)
     }
