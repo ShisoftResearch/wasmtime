@@ -58,7 +58,9 @@ impl PreparedRecoveredMvccInstall<'_> {
     }
 }
 
-#[cfg(test)]
+// The quarantine and recovered-install behaviour these tests drive exists
+// only with persistent-offset addressing (CoordinatorState::check_admission).
+#[cfg(all(test, feature = "transaction-address-offset"))]
 mod tests {
     use super::*;
     use crate::runtime::transaction::mvcc::{CommitRecord, CommitState};
