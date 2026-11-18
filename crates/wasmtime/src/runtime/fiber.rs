@@ -225,7 +225,6 @@ impl<'a, 'b> BlockingContext<'a, 'b> {
         let mut reset = ResetBlockingContext {
             store,
             cx: BlockingContext { future_cx, suspend },
-            #[cfg(feature = "transaction-address-offset")]
             protect_builtin_arguments: had_mutator_segment,
         };
         // A live segment may have supplied Rust builtin arguments that survive
@@ -245,7 +244,6 @@ impl<'a, 'b> BlockingContext<'a, 'b> {
         struct ResetBlockingContext<'a, 'b, S: AsStoreOpaque> {
             store: &'a mut S,
             cx: BlockingContext<'a, 'b>,
-            #[cfg(feature = "transaction-address-offset")]
             protect_builtin_arguments: bool,
         }
 

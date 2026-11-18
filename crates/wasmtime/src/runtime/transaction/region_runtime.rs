@@ -202,14 +202,12 @@ pub(crate) struct PersistentGcRegionPermit {
 
 /// Freezes Store attachment while the caller resolves, publishes and rewrites
 /// direct references. Existing transaction/safepoint admission remains required.
-#[cfg(feature = "transaction-address-offset")]
 #[derive(Debug)]
 #[must_use]
 pub(crate) struct DirectReferenceRelocationGuard {
     runtime: TransactionRegionRuntime,
 }
 
-#[cfg(feature = "transaction-address-offset")]
 #[derive(Debug)]
 pub(crate) struct DirectChainPublicationGuard {
     runtime: TransactionRegionRuntime,
@@ -567,9 +565,7 @@ struct TransactionRegionRuntimeInner {
     /// Set when reopen found a live undo or redo image chunk.
     leftover_image_chunks: std::sync::atomic::AtomicBool,
     gc_state: Mutex<GcCoordinationState>,
-    #[cfg(feature = "transaction-address-offset")]
     direct_reference_relocation_changed: std::sync::Condvar,
-    #[cfg(feature = "transaction-address-offset")]
     direct_chain_publication_changed: std::sync::Condvar,
     persistent_gc_policy: Mutex<Arc<dyn TransactionPersistentGc>>,
     #[cfg(all(
@@ -749,13 +745,10 @@ struct PersistentObjectReservation {
 #[derive(Debug, Default)]
 struct GcCoordinationState {
     attached_stores: u64,
-    #[cfg(feature = "transaction-address-offset")]
     direct_reference_relocation_active: bool,
-    #[cfg(feature = "transaction-address-offset")]
     direct_chain_publication_active: bool,
-    #[cfg(feature = "transaction-address-offset")]
     direct_chain_recovery_required: bool,
-    #[cfg(all(test, feature = "transaction-address-offset"))]
+    #[cfg(test)]
     direct_chain_waiting: Option<std::sync::mpsc::Sender<()>>,
     gc_active: bool,
     durable_gc_pending: bool,
@@ -847,9 +840,7 @@ impl Default for TransactionRegionRuntimeInner {
             image_log_retirement_blocked: std::sync::atomic::AtomicBool::new(false),
             leftover_image_chunks: std::sync::atomic::AtomicBool::new(false),
             gc_state: Mutex::new(GcCoordinationState::default()),
-            #[cfg(feature = "transaction-address-offset")]
             direct_reference_relocation_changed: std::sync::Condvar::new(),
-            #[cfg(feature = "transaction-address-offset")]
             direct_chain_publication_changed: std::sync::Condvar::new(),
             persistent_gc_policy: Mutex::new(Arc::new(CurrentStatePersistentGc)),
             #[cfg(all(
@@ -2030,7 +2021,6 @@ impl TransactionRegionRuntime {
 
     /// The returned guard owns admission, never the coordination mutex: callers
     /// must be able to acquire source leases and publish while holding it.
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn begin_direct_reference_relocation(
         &self,
     ) -> Result<DirectReferenceRelocationGuard> {
@@ -2050,7 +2040,6 @@ impl TransactionRegionRuntime {
         })
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn begin_direct_chain_publication(
         &self,
         rewrites_local_handles: bool,
@@ -2089,7 +2078,6 @@ impl TransactionRegionRuntime {
 
     /// Close the cohort before waking waiters. Keep the uncertain owner's
     /// permits and pending outcome; only validated recovery may reopen it.
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn quarantine_direct_chain_publications(&self) -> Result<()> {
         {
             let mut state = self.lock_gc_state()?;
@@ -2117,7 +2105,6 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn ensure_direct_chain_publication_admitted(&self) -> Result<()> {
         ensure!(
             {
@@ -2131,7 +2118,6 @@ impl TransactionRegionRuntime {
 
     /// Recheck caller-owned relocation admission without nesting its permit.
     /// The caller keeps that owned guard alive through the final root write.
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn ensure_direct_reference_relocation_admitted(&self) -> Result<()> {
         let state = self.lock_gc_state()?;
         ensure!(

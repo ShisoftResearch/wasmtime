@@ -41,11 +41,9 @@ pub struct CodeMemory {
     wasm_data: Range<usize>,
     address_map_data: Range<usize>,
     stack_map_data: Range<usize>,
-    #[cfg(feature = "transaction-address-offset")]
     transaction_stack_map_data: Range<usize>,
     /// Whole-section validation of the immutable transaction stack maps
     /// against this image's `.text`, computed on first use.
-    #[cfg(feature = "transaction-address-offset")]
     transaction_stack_map_check: crate::sync::OnceLock<Result<(), &'static str>>,
     exception_data: Range<usize>,
     frame_tables_data: Range<usize>,
@@ -159,7 +157,7 @@ impl CodeMemory {
         let mut wasm_data = 0..0;
         let mut address_map_data = 0..0;
         let mut stack_map_data = 0..0;
-        #[cfg(feature = "transaction-address-offset")]
+        #[allow(unused_mut)]
         let mut transaction_stack_map_data = 0..0;
         let mut func_name_data = 0..0;
         let mut info_data = 0..0;
@@ -283,9 +281,7 @@ impl CodeMemory {
             trap_data,
             address_map_data,
             stack_map_data,
-            #[cfg(feature = "transaction-address-offset")]
             transaction_stack_map_data,
-            #[cfg(feature = "transaction-address-offset")]
             transaction_stack_map_check: crate::sync::OnceLock::new(),
             exception_data,
             frame_tables_data,
@@ -349,7 +345,6 @@ impl CodeMemory {
     /// Returns the independent transaction stack-map section for
     /// `wasmtime_environ::TransactionStackMap::lookup`, or an empty slice if
     /// this artifact has no transaction roots.
-    #[cfg(feature = "transaction-address-offset")]
     pub fn transaction_stack_map_data(&self) -> &[u8] {
         &self.mmap[self.transaction_stack_map_data.clone()]
     }

@@ -132,7 +132,6 @@ pub(crate) const OBJECT_VALUE_ABI_TAG_REF: u32 = 5;
 pub(crate) const OBJECT_VALUE_ABI_TAG_FUNCREF: u32 = 6;
 pub(crate) const OBJECT_VALUE_ABI_TAG_EXTERNREF: u32 = 7;
 pub(crate) const OBJECT_VALUE_ABI_TAG_I31: u32 = 8;
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) const OBJECT_VALUE_ABI_TAG_DIRECT_REF: u32 = 9;
 pub(crate) const OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED: u64 = 0;
 pub(crate) const OBJECT_VALUE_ABI_LIVE_REF_KIND_GC: u64 = 1;
@@ -202,7 +201,6 @@ impl ObjectValueAbi {
 
     /// Encode a physical durable edge. The identity word serves validation and
     /// collector bookkeeping; it is never an address-resolution key.
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn from_direct_reference(raw: u64, identity: Option<ObjectId>) -> Result<Self> {
         let high = identity
             .map(|id| {
