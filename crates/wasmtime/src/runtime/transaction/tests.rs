@@ -4974,7 +4974,6 @@ fn single_version_tfunc_certification_prevents_write_skew() {
 fn single_version_tblock_commit_conflicts_route_all_exits_to_handler() {
     use std::sync::Arc;
     use std::sync::mpsc;
-    use std::time::Duration;
 
     fn run(exit_name: &str, exit: &str) {
         clear_current_thread_transaction_for_test();
@@ -5083,7 +5082,7 @@ fn single_version_tblock_commit_conflicts_route_all_exits_to_handler() {
         // Start the second transaction first so the committing first worker is
         // newer. This makes timestamp ordering deterministic across all exits.
         second_started_rx
-            .recv_timeout(Duration::from_secs(5))
+            .recv_timeout(super::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT)
             .unwrap();
         let first_worker = std::thread::spawn(move || {
             let _cleanup = clear_current_thread_transaction_on_drop_for_test();
@@ -5098,21 +5097,21 @@ fn single_version_tblock_commit_conflicts_route_all_exits_to_handler() {
 
         assert!(
             read_gate
-                .wait_until_reached(Duration::from_secs(5))
+                .wait_until_reached(super::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT)
                 .unwrap(),
             "{exit_name}: tblock conflict gate did not reach both workers"
         );
         read_gate.release().unwrap();
-        let first_outcome = outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let first_outcome = outcome_rx.recv_timeout(super::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT).unwrap();
         assert_eq!(first_outcome, Ok(1), "{exit_name}");
         assert!(
             second_exit_gate
-                .wait_until_reached(Duration::from_secs(5))
+                .wait_until_reached(super::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT)
                 .unwrap(),
             "{exit_name}: second tblock worker did not reach its exit gate"
         );
         second_exit_gate.release().unwrap();
-        let second_outcome = outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let second_outcome = outcome_rx.recv_timeout(super::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT).unwrap();
         first_worker.join().unwrap();
         second_worker.join().unwrap();
 

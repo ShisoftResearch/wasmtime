@@ -386,16 +386,20 @@ mod tests {
     #[test]
     fn borrowed_post_only_unrelated_epoch_recertifies_without_cold_scopes() -> Result<()> {
         use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
-        with_certified_scalar(false, |state, reader, runtime, raw, _granule| {
+        with_certified_scalar(false, |state, reader, runtime, raw, granule| {
             let old_witness = state.direct_mutator.get_mut().unwrap().cache.receivers[0]
                 .read_witness
                 .unwrap();
             assert!(runtime.validate_object_read_witness(old_witness));
-            // Even a read of unrelated authority invalidates the saved epoch;
-            // the selected object's canonical version remains unchanged.
-            runtime.versioned_granule_version(GranuleId::Object {
-                object_id: ObjectId { object_index: 8 },
-            })?;
+            // The authority is sharded (ac28da69da): an access to another
+            // shard leaves the witness valid, while a read of an unrelated
+            // granule in the selected object's shard invalidates the saved
+            // epoch. The selected object's canonical version stays unchanged.
+            let (same_shard, other_shard) =
+                crate::runtime::transaction::region_runtime::TransactionRegionRuntime::object_granules_by_shard_for_test(granule);
+            runtime.versioned_granule_version(other_shard)?;
+            assert!(runtime.validate_object_read_witness(old_witness));
+            runtime.versioned_granule_version(same_shard)?;
             assert!(!runtime.validate_object_read_witness(old_witness));
             let before = reader.counters();
             let mechanisms_before = mechanisms::snapshot();
@@ -471,13 +475,15 @@ mod tests {
     #[test]
     fn borrowed_post_only_recertified_decoder_error_clears_owner() -> Result<()> {
         use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
-        with_certified_scalar(true, |state, reader, runtime, raw, _granule| {
+        with_certified_scalar(true, |state, reader, runtime, raw, granule| {
             let inner = state.direct_mutator.get_mut().unwrap();
             let weak = Arc::downgrade(&inner.cache.segment.as_ref().unwrap().guard);
             let old_witness = inner.cache.receivers[0].read_witness.unwrap();
-            runtime.versioned_granule_version(GranuleId::Object {
-                object_id: ObjectId { object_index: 8 },
-            })?;
+            // An unrelated read in the selected object's authority shard
+            // invalidates the witness (the authority is sharded since ac28da69da).
+            let (same_shard, _) =
+                crate::runtime::transaction::region_runtime::TransactionRegionRuntime::object_granules_by_shard_for_test(granule);
+            runtime.versioned_granule_version(same_shard)?;
             assert!(!runtime.validate_object_read_witness(old_witness));
             let before = reader.counters();
             let mechanisms_before = mechanisms::snapshot();
