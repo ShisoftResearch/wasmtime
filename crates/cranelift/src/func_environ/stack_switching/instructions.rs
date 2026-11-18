@@ -1787,7 +1787,7 @@ fn translate_resume_impl<'a>(
             let param_types = env.tag_params(TagIndex::from_u32(handle_tag));
             let param_types: Vec<ir::Type> = param_types
                 .iter()
-                .map(|wty| crate::value_type(env.isa(), *wty))
+                .map(|wty| crate::value_type(env.isa(), env.tunables, *wty))
                 .collect();
 
             let values = suspended_contref.values(env, builder);
@@ -1856,7 +1856,7 @@ fn translate_resume_impl<'a>(
         let return_types: Vec<_> = env
             .continuation_returns(TypeIndex::from_u32(type_index))
             .iter()
-            .map(|ty| crate::value_type(env.isa(), *ty))
+            .map(|ty| crate::value_type(env.isa(), env.tunables, *ty))
             .collect();
         let payloads = returned_contref.args(env, builder);
         let return_values = payloads.load_data_entries(env, builder, &return_types);

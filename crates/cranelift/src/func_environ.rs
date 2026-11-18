@@ -93,8 +93,10 @@ mod transaction_identity_tests {
                 cranelift_codegen::settings::builder(),
             ))
             .unwrap();
+        let mut tunables = Tunables::default_host();
+        tunables.transaction_addressing = wasmtime_environ::TransactionAddressing::PersistentOffset;
         let compiler = Compiler::new(
-            Tunables::default_host(),
+            tunables,
             isa,
             None,
             false,
@@ -113,7 +115,10 @@ mod transaction_identity_tests {
                 heap_type: WasmHeapType::Eq,
                 transactional,
             };
-            let offset = wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(reference));
+            let offset = wasmtime_environ::uses_transaction_offset_abi(
+                compiler.tunables(),
+                WasmValType::Ref(reference),
+            );
             let mut env = FuncEnvironment::new(
                 &compiler,
                 &translation,
@@ -1594,7 +1599,7 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
     }
 
     pub(crate) fn wasm_reference_type(&self, reference: WasmRefType) -> (ir::Type, bool) {
-        if wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(reference)) {
+        if wasmtime_environ::uses_transaction_offset_abi(self.tunables, WasmValType::Ref(reference)) {
             (I64, !reference.heap_type.is_bottom())
         } else {
             let ty = crate::reference_type(reference.heap_type, self.pointer_type());
@@ -1607,14 +1612,14 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
         builder: &mut FunctionBuilder<'_>,
         value: ir::Value,
     ) {
-        if cfg!(feature = "transaction-address-offset") {
+        if self.tunables.uses_persistent_offset() {
             debug_assert_eq!(builder.func.dfg.value_type(value), I64);
             builder.declare_value_needs_stack_map(value);
         }
     }
 
     pub(crate) fn val_ty_needs_stack_map(&self, ty: WasmValType) -> bool {
-        if wasmtime_environ::uses_transaction_offset_abi(ty) {
+        if wasmtime_environ::uses_transaction_offset_abi(self.tunables, ty) {
             return matches!(ty, WasmValType::Ref(r) if !r.heap_type.is_bottom());
         }
         match ty {
@@ -2212,10 +2217,12 @@ impl<'a, 'func, 'module_env> Call<'a, 'func, 'module_env> {
                     .get_or_create_imported_func_ref(self.builder.func, callee_index);
                 if self.can_directly_inline_unsafe_intrinsic(*abi) {
                     let isa = self.env.compiler.isa();
+                    let tunables = self.env.compiler.tunables();
                     let mut intrinsic_compiler =
                         super::compiler::component::UnsafeIntrinsicCompiler {
                             builder: self.builder,
                             isa,
+                            tunables,
                             traps: self.env,
                             phantom: PhantomData,
                         };
@@ -3537,7 +3544,7 @@ impl FuncEnvironment<'_> {
                         WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => {
                             cursor
                                 .ins()
-                                .iconst(super::value_type(self.isa, WasmValType::Ref(*ref_ty)), 0)
+                                .iconst(super::value_type(self.isa, self.tunables, WasmValType::Ref(*ref_ty)), 0)
                         }
                         WasmHeapTopType::Cont => unreachable!(),
                     }
@@ -3786,7 +3793,7 @@ impl FuncEnvironment<'_> {
                     (matches!(ref_ty.heap_type.top(), WasmHeapTopType::Func)
                         && value_ty == self.pointer_type())
                         || value_ty == I32
-                        || (wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(
+                        || (wasmtime_environ::uses_transaction_offset_abi(self.tunables, WasmValType::Ref(
                             ref_ty
                         )) && value_ty == I64)
                 );
@@ -3892,7 +3899,7 @@ impl FuncEnvironment<'_> {
             WasmStorageType::Val(WasmValType::Ref(ref_ty))
                 if Self::transaction_object_ref_type_supported(ref_ty) =>
             {
-                if wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(ref_ty)) {
+                if wasmtime_environ::uses_transaction_offset_abi(self.tunables, WasmValType::Ref(ref_ty)) {
                     low
                 } else if ref_ty.heap_type == WasmHeapType::I31 {
                     builder.ins().ireduce(I32, low)
@@ -3914,7 +3921,7 @@ impl FuncEnvironment<'_> {
             }
         };
         if let WasmStorageType::Val(ty) = ty {
-            if wasmtime_environ::uses_transaction_offset_abi(ty) {
+            if wasmtime_environ::uses_transaction_offset_abi(self.tunables, ty) {
                 builder.declare_value_needs_stack_map(result);
             }
         }
@@ -4911,13 +4918,15 @@ impl FuncEnvironment<'_> {
         // Inspect both operand types so ordinary ref.eq also uses stable
         // identity if validation admits references in the transaction hierarchy.
         #[cfg(feature = "transaction-address-offset")]
-        if wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(lhs_ty))
-            || wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(rhs_ty))
+        if wasmtime_environ::uses_transaction_offset_abi(self.tunables, WasmValType::Ref(lhs_ty))
+            || wasmtime_environ::uses_transaction_offset_abi(self.tunables, WasmValType::Ref(rhs_ty))
         {
             debug_assert!(wasmtime_environ::uses_transaction_offset_abi(
+                self.tunables,
                 WasmValType::Ref(lhs_ty)
             ));
             debug_assert!(wasmtime_environ::uses_transaction_offset_abi(
+                self.tunables,
                 WasmValType::Ref(rhs_ty)
             ));
             self.mark_transaction_object_reference(builder, lhs);
@@ -5027,7 +5036,7 @@ impl FuncEnvironment<'_> {
             .expect("all non-trivial transactional ref tests must use transaction identities");
         debug_assert_eq!(
             builder.func.dfg.value_type(gc_ref),
-            if cfg!(feature = "transaction-address-offset") {
+            if self.tunables.uses_persistent_offset() {
                 I64
             } else {
                 I32
@@ -5173,7 +5182,7 @@ impl FuncEnvironment<'_> {
                     gc::gc_compiler(self)?
                         .translate_read_gc_reference(self, builder, ref_ty, src, flags)
                 } else {
-                    let ty = super::value_type(self.isa, wasm_ty);
+                    let ty = super::value_type(self.isa, self.tunables, wasm_ty);
                     let mut flags = ir::MemFlagsData::trusted();
                     // Store vector globals in little-endian format to avoid
                     // byte swaps on big-endian platforms since at-rest vectors
@@ -5234,7 +5243,7 @@ impl FuncEnvironment<'_> {
                 gc.translate_init_gc_reference(self, builder, ty, src, val, flags)?;
             }
         } else {
-            let ty = super::value_type(self.isa, wasm_ty);
+            let ty = super::value_type(self.isa, self.tunables, wasm_ty);
             let mut flags = ir::MemFlagsData::trusted();
             // Like `global.get`, store globals in little-endian format.
             if ty.is_vector() {
@@ -6183,7 +6192,7 @@ impl FuncEnvironment<'_> {
         let null_block = builder.create_block();
         let convert_block = builder.create_block();
         let continuation = builder.create_block();
-        let machine_type = super::value_type(self.isa, result_ty);
+        let machine_type = super::value_type(self.isa, self.tunables, result_ty);
         builder.append_block_param(continuation, machine_type);
         builder
             .ins()
@@ -6281,7 +6290,7 @@ impl FuncEnvironment<'_> {
                 cursor.ins().vconst(I8X16, c)
             }
             WasmValType::Ref(_) => {
-                let ty = super::value_type(self.isa, ty);
+                let ty = super::value_type(self.isa, self.tunables, ty);
                 cursor.ins().iconst(ty, 0)
             }
         })
@@ -6405,7 +6414,7 @@ impl FuncEnvironment<'_> {
             | WasmValType::F32
             | WasmValType::F64
             | WasmValType::V128
-            | WasmValType::Ref(_) => Ok(super::value_type(self.isa, ty)),
+            | WasmValType::Ref(_) => Ok(super::value_type(self.isa, self.tunables, ty)),
         }
     }
 
@@ -6840,7 +6849,7 @@ impl FuncEnvironment<'_> {
             .ins()
             .call(callee, &[table_vmctx, defined_table_index, index]);
         let value = pos.func.dfg.inst_results(call)[0];
-        if wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(ref_type)) {
+        if wasmtime_environ::uses_transaction_offset_abi(self.tunables, WasmValType::Ref(ref_type)) {
             debug_assert_eq!(self.pointer_type(), I64);
             builder.declare_value_needs_stack_map(value);
             return Ok(value);
@@ -10241,7 +10250,7 @@ impl FuncEnvironment<'_> {
                 ConstOp::TRefI31 => {
                     let val = stack.pop().unwrap();
                     let raw = self.translate_ref_i31(builder.cursor(), val)?;
-                    let raw = if cfg!(feature = "transaction-address-offset") {
+                    let raw = if self.tunables.uses_persistent_offset() {
                         builder.ins().uextend(I64, raw)
                     } else {
                         raw
@@ -10249,7 +10258,7 @@ impl FuncEnvironment<'_> {
                     stack.push(raw);
                 }
                 ConstOp::TRefNull(ty) => {
-                    let raw = if cfg!(feature = "transaction-address-offset")
+                    let raw = if self.tunables.uses_persistent_offset()
                         && ty.top() == WasmHeapTopType::Any
                     {
                         builder.ins().iconst(I64, 0)

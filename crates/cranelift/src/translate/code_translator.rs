@@ -1952,7 +1952,7 @@ pub fn translate_operator(
         }
         Operator::TRefNull { hty } => {
             let hty = environ.convert_heap_type(*hty)?;
-            let result = if cfg!(feature = "transaction-address-offset")
+            let result = if environ.tunables().uses_persistent_offset()
                 && hty.top() == wasmtime_environ::WasmHeapTopType::Any
             {
                 builder.ins().iconst(ir::types::I64, 0)
@@ -3442,7 +3442,7 @@ pub fn translate_operator(
         Operator::RefI31 | Operator::TRefI31 => {
             let val = environ.stacks.pop1();
             let i31ref = environ.translate_ref_i31(builder.cursor(), val)?;
-            let i31ref = if cfg!(feature = "transaction-address-offset")
+            let i31ref = if environ.tunables().uses_persistent_offset()
                 && matches!(op, Operator::TRefI31)
             {
                 builder.ins().uextend(ir::types::I64, i31ref)
@@ -3453,7 +3453,7 @@ pub fn translate_operator(
         }
         Operator::I31GetS | Operator::TI31GetS => {
             let i31ref = environ.stacks.pop1();
-            let i31ref = if cfg!(feature = "transaction-address-offset")
+            let i31ref = if environ.tunables().uses_persistent_offset()
                 && matches!(op, Operator::TI31GetS)
             {
                 builder.ins().ireduce(ir::types::I32, i31ref)
@@ -3465,7 +3465,7 @@ pub fn translate_operator(
         }
         Operator::I31GetU | Operator::TI31GetU => {
             let i31ref = environ.stacks.pop1();
-            let i31ref = if cfg!(feature = "transaction-address-offset")
+            let i31ref = if environ.tunables().uses_persistent_offset()
                 && matches!(op, Operator::TI31GetU)
             {
                 builder.ins().ireduce(ir::types::I32, i31ref)
@@ -4227,7 +4227,7 @@ pub fn translate_operator(
             let return_types: SmallVec<[_; 8]> = environ
                 .tag_returns(tag_index)
                 .iter()
-                .map(|ty| crate::value_type(environ.isa(), *ty))
+                .map(|ty| crate::value_type(environ.isa(), environ.tunables(), *ty))
                 .collect();
 
             let params = environ.stacks.peekn(param_types.len()).to_vec();
@@ -4383,7 +4383,7 @@ pub fn translate_operator(
                         environ
                             .continuation_arguments_from_interned(mti)
                             .iter()
-                            .map(|ty| crate::value_type(environ.isa(), *ty))
+                            .map(|ty| crate::value_type(environ.isa(), environ.tunables(), *ty))
                             .collect()
                     }
                     _ => panic!("Invalid type on switch"),

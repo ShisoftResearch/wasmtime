@@ -16,8 +16,8 @@ pub type TransactionRefBits = u64;
 pub type TransactionRefBits = u32;
 
 /// Whether a Wasm value uses the direct-offset transactional reference ABI.
-pub fn uses_transaction_offset_abi(ty: WasmValType) -> bool {
-    cfg!(feature = "transaction-address-offset")
+pub fn uses_transaction_offset_abi(tunables: &Tunables, ty: WasmValType) -> bool {
+    tunables.uses_persistent_offset()
         && matches!(ty, WasmValType::Ref(r)
             if r.is_transactional_ref() && r.heap_type.top() == WasmHeapTopType::Any)
 }

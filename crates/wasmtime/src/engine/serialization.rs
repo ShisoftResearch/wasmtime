@@ -286,6 +286,19 @@ impl Metadata<'_> {
         );
     }
 
+    fn check_transaction_addressing(
+        module: wasmtime_environ::TransactionAddressing,
+        host: wasmtime_environ::TransactionAddressing,
+    ) -> Result<()> {
+        if module == host {
+            return Ok(());
+        }
+        bail!(
+            "module was compiled for {module} addressing (transaction reference ABI) \
+             but this runtime is {host}"
+        )
+    }
+
     fn check_cost(
         consume_fuel: bool,
         found: &OperatorCostStrategy,
@@ -305,7 +318,7 @@ impl Metadata<'_> {
     fn check_tunables(&mut self, other: &Tunables) -> Result<()> {
         let Tunables {
             collector,
-            transaction_offset_abi,
+            transaction_addressing,
             memory_reservation,
             memory_guard_size,
             debug_native,
@@ -364,11 +377,7 @@ impl Metadata<'_> {
         } = self.tunables;
 
         Self::check_collector(collector, other.collector)?;
-        Self::check_bool(
-            transaction_offset_abi,
-            other.transaction_offset_abi,
-            "transaction reference ABI",
-        )?;
+        Self::check_transaction_addressing(transaction_addressing, other.transaction_addressing)?;
         Self::check_int(
             memory_reservation,
             other.memory_reservation,
@@ -532,12 +541,16 @@ mod test {
         hash::{Hash, Hasher},
     };
     use tempfile::TempDir;
+    use wasmtime_environ::TransactionAddressing;
 
     #[test]
     fn transaction_compile_policy_rejects_artifact_abi_flag() -> Result<()> {
         let engine = Engine::default();
         let mut metadata = Metadata::new(&engine)?;
-        metadata.tunables.transaction_offset_abi = !engine.tunables().transaction_offset_abi;
+        metadata.tunables.transaction_addressing = match engine.tunables().transaction_addressing {
+            TransactionAddressing::ObjectTable => TransactionAddressing::PersistentOffset,
+            TransactionAddressing::PersistentOffset => TransactionAddressing::ObjectTable,
+        };
         let error = metadata.check_compatible(&engine).unwrap_err();
         assert!(
             error.to_string().contains("transaction reference ABI"),

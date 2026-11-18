@@ -1339,6 +1339,7 @@ impl Compiler {
         for (i, ty) in types.iter().enumerate() {
             results.push(crate::unbarriered_load_type_at_offset(
                 isa,
+                &self.tunables,
                 &mut builder.cursor(),
                 *ty,
                 flags,

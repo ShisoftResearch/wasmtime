@@ -1803,9 +1803,11 @@ impl ComponentCompiler for Compiler {
         // value (if any) it produces.
         let params = c.abi_load_params();
         let isa = c.isa;
+        let env_compiler = c.compiler;
         let (mut traps, builder) = c.traps();
         let mut intrinsic_compiler = UnsafeIntrinsicCompiler {
             isa,
+            tunables: env_compiler.tunables(),
             builder,
             traps: &mut traps,
             phantom: PhantomData,
@@ -2063,6 +2065,7 @@ where
     O: GetPtrSize,
 {
     pub isa: &'a (dyn TargetIsa + 'static),
+    pub tunables: &'a Tunables,
     pub builder: &'a mut FunctionBuilder<'b>,
     pub traps: &'a mut T,
     pub phantom: PhantomData<O>,
@@ -2187,7 +2190,7 @@ where
         // `u8-native-load` intrinsic, for example, we will load a Cranelift
         // value of type `i8` but we need to extend it to an `i32` because
         // Wasm doesn't have an `i8` core value type.
-        let wasm_clif_ty = crate::value_type(self.isa, wasm_ty);
+        let wasm_clif_ty = crate::value_type(self.isa, self.tunables, wasm_ty);
         if clif_ty != wasm_clif_ty {
             assert!(clif_ty.bytes() < wasm_clif_ty.bytes());
             // NB: all of our unsafe intrinsics for native loads are
@@ -2225,7 +2228,7 @@ where
         // `u8-native-store` we will be given an `i32` from Wasm (because
         // core Wasm does not have an 8-bit integer value type) and we need
         // to reduce that into an `i8`.
-        let wasm_ty = crate::value_type(self.isa, wasm_ty);
+        let wasm_ty = crate::value_type(self.isa, self.tunables, wasm_ty);
         if clif_ty != wasm_ty {
             assert!(clif_ty.bytes() < wasm_ty.bytes());
             value = self.builder.ins().ireduce(clif_ty, value);
@@ -2281,7 +2284,7 @@ where
         );
 
         // Zero-extend the loaded value to the Wasm result type, if necessary.
-        let wasm_clif_ty = crate::value_type(self.isa, wasm_ty);
+        let wasm_clif_ty = crate::value_type(self.isa, self.tunables, wasm_ty);
         if clif_ty != wasm_clif_ty {
             assert!(clif_ty.bytes() < wasm_clif_ty.bytes());
             value = self.builder.ins().uextend(wasm_clif_ty, value);
@@ -2334,7 +2337,7 @@ where
         )?;
 
         // Truncate the value to the access type, if necessary.
-        let wasm_ty = crate::value_type(self.isa, wasm_ty);
+        let wasm_ty = crate::value_type(self.isa, self.tunables, wasm_ty);
         if clif_ty != wasm_ty {
             assert!(clif_ty.bytes() < wasm_ty.bytes());
             value = self.builder.ins().ireduce(clif_ty, value);

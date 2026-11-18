@@ -1099,6 +1099,7 @@ impl OrdinaryGcPromotionAdapter for StoreBackedOrdinaryGcPromotionAdapter<'_> {
 }
 
 fn transaction_preserve_global_refs(store: &mut dyn VMStore) -> Result<()> {
+    let engine = store.store_opaque().engine().clone();
     let instances = store
         .store_opaque_mut()
         .all_instances()
@@ -1125,7 +1126,7 @@ fn transaction_preserve_global_refs(store: &mut dyn VMStore) -> Result<()> {
             };
             let definition = unsafe { instance_ref.global_ptr(defined).as_ref() };
             let raw: TransactionRefBits =
-                if wasmtime_environ::uses_transaction_offset_abi(global.wasm_ty) {
+                if wasmtime_environ::uses_transaction_offset_abi(engine.tunables(), global.wasm_ty) {
                     TransactionRefBits::try_from(unsafe { *definition.as_u64() })
                         .context("transaction reference width mismatch")?
                 } else {
