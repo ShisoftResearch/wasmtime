@@ -13,8 +13,13 @@
                      lease is unbound or bound to this region; keep it.
      otherwise:      rebind to a fresh name.
 
-   An abort after durable effects, or a commit with pending cleanup, releases
-   the lease as before, so its stream is never appended to again.
+   An abort after durable effects, or a commit whose cleanup is still pending,
+   releases the lease as before, so its stream is never appended to again.
+   Undo commits need cleanup (retiring their LinearUndo image chunks). It
+   usually completes before the lease is released; the worker then keeps the
+   lease (`HoldCompleted`, the Undo fix), because the next undo image opens a
+   fresh chunk. Holding while cleanup is pending would let the next
+   transaction's images share a chunk the deferred cleanup later retires.
 
    Volatile: the fresh-name high-water, leases and their bound regions.
    Durable: streams with records (<<region, name>>), the selected seal's
@@ -27,15 +32,18 @@ EXTENDS Naturals, FiniteSets
 CONSTANTS Workers, Regions, MaxName, MaxTxns, MaxCaptures, MaxCrashes,
           Hold,        \* keep a clean lease for the worker's next transaction (the fix)
           SkipRebind,  \* control: reuse a held lease without binding it
-          HoldDirty    \* control: also keep the lease after an abort with effects
+          HoldDirty,   \* control: also keep the lease after an abort with effects
+          HoldCompleted, \* keep the lease after a commit whose cleanup completed (the Undo fix)
+          HoldPending    \* control: also keep it while cleanup is still pending
 
 VARIABLES next, lease, bound, phase, effects, region, durable, dirty,
           captured, floor, fresh, forced, txns, captures, crashes, bad,
+          pending,          \* names whose undo chunk awaits deferred retirement
           entitled, shadow  \* ghosts for FreshOnlyWhenForced
 
 vars == <<next, lease, bound, phase, effects, region, durable, dirty,
           captured, floor, fresh, forced, txns, captures, crashes, bad,
-          entitled, shadow>>
+          pending, entitled, shadow>>
 
 None == 0
 Names(S) == {p[2] : p \in S}
@@ -58,7 +66,9 @@ Init ==
     /\ txns = 0
     /\ captures = 0
     /\ crashes = 0
-    /\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE]
+    /\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE,
+              shared_undo |-> FALSE]
+    /\ pending = {}
     /\ entitled = [w \in Workers |-> TRUE]
     /\ shadow = [w \in Workers |-> None]
 
@@ -99,7 +109,7 @@ Begin(w, r) ==
     /\ phase' = [phase EXCEPT ![w] = "txn"]
     /\ effects' = [effects EXCEPT ![w] = FALSE]
     /\ txns' = txns + 1
-    /\ UNCHANGED <<durable, dirty, captured, floor, captures, crashes>>
+    /\ UNCHANGED <<durable, dirty, captured, floor, captures, crashes, pending>>
 
 \* A durable data, undo or LP record on the worker's stream.
 Effect(w) ==
@@ -113,10 +123,11 @@ Effect(w) ==
                 \/ ~(<<r, n>> \in captured \/ floor = None \/ n >= floor),
             !.scope = bad.scope
                 \/ \E r2 \in Regions \ {r} : <<r2, n>> \in durable \cup captured,
-            !.reuse_dirty = bad.reuse_dirty \/ n \in dirty]
+            !.reuse_dirty = bad.reuse_dirty \/ n \in dirty,
+            !.shared_undo = bad.shared_undo \/ n \in pending]
     /\ effects' = [effects EXCEPT ![w] = TRUE]
     /\ UNCHANGED <<next, lease, bound, phase, region, dirty, captured, floor,
-                   fresh, forced, txns, captures, crashes, entitled, shadow>>
+                   fresh, forced, txns, captures, crashes, pending, entitled, shadow>>
 
 Release(w) ==
     /\ lease' = [lease EXCEPT ![w] = None]
@@ -124,14 +135,30 @@ Release(w) ==
 
 Keep(w) == UNCHANGED <<lease, bound>>
 
-\* `cleanup`: the commit left pending cleanup (PendingCleanup release).
-Commit(w, cleanup) ==
+\* `outcome`: "clean" (no cleanup needed), "done" (cleanup needed and already
+\* completed at release, `take_completed_cleanup`), or "pending" (deferred).
+Commit(w, outcome) ==
     /\ phase[w] = "txn"
+    \* Cleanup exists only for undo images the transaction wrote.
+    /\ outcome # "clean" => effects[w]
     /\ phase' = [phase EXCEPT ![w] = "idle"]
-    /\ IF Hold /\ ~cleanup THEN Keep(w) ELSE Release(w)
-    /\ entitled' = [entitled EXCEPT ![w] = cleanup]
+    /\ LET keep == Hold /\ (outcome = "clean"
+                             \/ (outcome = "done" /\ HoldCompleted)
+                             \/ (outcome = "pending" /\ HoldPending))
+       IN /\ IF keep THEN Keep(w) ELSE Release(w)
+          \* Only pending cleanup forces a release.
+          /\ entitled' = [entitled EXCEPT ![w] = outcome = "pending" /\ ~keep]
+    /\ pending' = IF outcome = "pending" THEN pending \cup {lease[w]} ELSE pending
     /\ UNCHANGED <<next, effects, region, durable, dirty, captured, floor,
                    fresh, forced, txns, captures, crashes, bad, shadow>>
+
+\* A deferred cleanup retires the name's pending undo chunk.
+CleanupDone(n) ==
+    /\ n \in pending
+    /\ pending' = pending \ {n}
+    /\ UNCHANGED <<next, lease, bound, phase, effects, region, durable, dirty,
+                   captured, floor, fresh, forced, txns, captures, crashes, bad,
+                   entitled, shadow>>
 
 Abort(w) ==
     /\ phase[w] = "txn"
@@ -143,7 +170,7 @@ Abort(w) ==
               /\ IF Hold THEN Keep(w) ELSE Release(w)
     /\ entitled' = [entitled EXCEPT ![w] = effects[w]]
     /\ UNCHANGED <<next, effects, region, durable, captured, floor,
-                   fresh, forced, txns, captures, crashes, bad, shadow>>
+                   fresh, forced, txns, captures, crashes, bad, pending, shadow>>
 
 \* Quiescent capture and seal: every assigned lease and physical stream.
 Capture ==
@@ -153,7 +180,7 @@ Capture ==
     /\ floor' = next
     /\ captures' = captures + 1
     /\ UNCHANGED <<next, lease, bound, phase, effects, region, durable, dirty,
-                   fresh, forced, txns, crashes, bad, entitled, shadow>>
+                   fresh, forced, txns, crashes, bad, pending, entitled, shadow>>
 
 Crash ==
     /\ crashes < MaxCrashes
@@ -167,7 +194,8 @@ Crash ==
     /\ dirty' = dirty \cup {lease[w] : w \in {x \in Workers : phase[x] = "txn" /\ effects[x]}}
     /\ crashes' = crashes + 1
     /\ entitled' = [w \in Workers |-> TRUE]
-    /\ UNCHANGED <<region, durable, captured, floor, fresh, forced, txns, captures, bad, shadow>>
+    /\ UNCHANGED <<region, durable, captured, floor, fresh, forced, txns, captures, bad,
+                   pending, shadow>>
 
 Done ==
     /\ txns = MaxTxns
@@ -176,7 +204,9 @@ Done ==
 
 Next ==
     \/ \E w \in Workers, r \in Regions : Begin(w, r)
-    \/ \E w \in Workers : Effect(w) \/ Abort(w) \/ \E c \in BOOLEAN : Commit(w, c)
+    \/ \E w \in Workers : Effect(w) \/ Abort(w)
+                         \/ \E o \in {"clean", "done", "pending"} : Commit(w, o)
+    \/ \E n \in pending : CleanupDone(n)
     \/ Capture
     \/ Crash
     \/ Done
@@ -198,15 +228,20 @@ ScopeStable == ~bad.scope
 NoReissue == ~bad.reissue
 \* A stream with an aborted transaction's records gets no later appends.
 NoReuseDirty == ~bad.reuse_dirty
+\* No transaction writes to a stream whose undo chunk awaits deferred
+\* retirement (it would share that chunk).
+NoSharedUndoChunk == ~bad.shared_undo
 \* No two workers hold the same name.
 UniqueLease == \A w1, w2 \in Workers :
     w1 # w2 /\ lease[w1] # None => lease[w1] # lease[w2]
 \* Fresh names are taken only when the held lease cannot continue: no lease
-\* (start, crash, after a release), another region, or uncaptured below the
-\* floor. Releasing on every transaction (the regression) violates this.
+\* (start, crash, after a required release), another region, or uncaptured
+\* below the floor. Releasing on every transaction (the regression) violates
+\* this, as does releasing after an Undo commit whose cleanup already finished.
 FreshOnlyWhenForced == fresh <= forced
 
 Safe == TypeOK /\ Authority /\ ScopeStable /\ NoReissue /\ NoReuseDirty /\ UniqueLease
+        /\ NoSharedUndoChunk
 
 \* Witness: a held lease continues as Known across a capture.
 NoKnownContinuation ==

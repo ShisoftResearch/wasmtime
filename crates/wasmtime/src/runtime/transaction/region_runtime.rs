@@ -3068,6 +3068,16 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
+    /// Cleanup of this still-leased stream already finished (`complete_cleanup`
+    /// ran while it was assigned). Consumes that mark, so the lease can be
+    /// kept as Reusable; false if cleanup is still deferred or the lease is
+    /// stale. The mark is per stream and consumed here or at release, so it
+    /// never makes a later transaction's pending cleanup look finished.
+    pub(crate) fn take_completed_cleanup(&self, segment: DurableLogSegment) -> Result<bool> {
+        let mut streams = self.lock_log_stream(segment.stream_id)?;
+        Ok(streams.owns(segment) && streams.take_reclaim_on_release(segment.stream_id))
+    }
+
     pub(crate) fn reclaim_retired_log_segment(&self, stream_id: u32) -> Result<()> {
         self.lock_log_stream(stream_id)?.complete_cleanup(stream_id);
         Ok(())

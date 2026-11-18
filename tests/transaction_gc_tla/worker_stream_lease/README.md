@@ -9,8 +9,9 @@ at `48a616d8ce`.
 
 ## Design
 
-A worker keeps its lease after a clean outcome: a commit with no pending
-cleanup, or an abort before any durable effect. The next transaction passes
+A worker keeps its lease after a clean outcome: a commit with no cleanup left
+(none needed, or Undo cleanup already completed), or an abort before any
+durable effect. The next transaction passes
 the held lease to the existing bind, which applies the stream-birth rules
 of `scan_stream_birth`:
 
@@ -19,20 +20,26 @@ of `scan_stream_birth`:
   floor, and the lease is unbound or bound to this region; it is kept.
 - Otherwise the bind replaces it with a fresh name.
 
-An abort after durable effects, a commit with pending cleanup, a commit that
-logged only undo/redo images, or a crash ends the lease exactly as before.
+An abort after durable effects, a commit whose cleanup is still pending, a
+commit that logged only undo/redo images, or a crash ends the lease exactly as
+before.
 Names are still never reissued. The image-only case keeps image-log retirement
 working: `retire_committed_image_logs` retires such a commit block once a
 *later* stream of the Store commits, and only when the block holds nothing
 but images, so those transactions must keep moving to newer streams. In the
-model, `Commit(w, TRUE)` stands for every commit that releases its lease.
+model, `Commit(w, "pending")` stands for every commit that must release.
+
+Undo commits leave cleanup: retiring their LinearUndo image chunks. It
+normally runs synchronously right after the commit LP, before the lease is
+released; `TransactionRegionRuntime::take_completed_cleanup` then reports it
+done and the lease is kept (`Commit(w, "done")`, constant `HoldCompleted`).
+The next undo image finds its cached tail chunk retired and opens a fresh one.
+If cleanup was deferred (another state holds the arena, or retirement
+failed), the lease is released, because the next transaction's images would
+otherwise share a chunk the deferred cleanup later retires.
 
 In the runtime (`TransactionState::held_log_segment`), this keeps one stream
-per Store for object transactions under Zero, MVCC and Redo. Under Undo an
-in-place update leaves undo chunks to clean up after commit, so those
-transactions still take a stream each; keeping a lease through pending cleanup
-would mix two transactions' cleanup accounting on one name, which this model
-does not cover.
+per Store for object transactions under Zero, MVCC, Redo and Undo.
 
 ## What the model checks
 
@@ -46,6 +53,8 @@ does not cover.
 - `NoReuseDirty`: a stream with an aborted transaction's records gets no later
   appends.
 - `UniqueLease`: no two workers hold one name.
+- `NoSharedUndoChunk`: no transaction writes to a stream whose undo chunk
+  still awaits deferred retirement.
 
 `FreshOnlyWhenForced`: a fresh name is taken only when the held lease could
 not continue (no lease after a start, crash or required release; another
@@ -59,6 +68,8 @@ region; uncaptured below the floor).
 | `skip_rebind_authority` | reusing a held lease without bind violates `Authority` |
 | `skip_rebind_scope` | ... and `ScopeStable` |
 | `hold_dirty` | keeping a lease after an abort with effects violates `NoReuseDirty` |
+| `release_after_cleanup` | releasing after a completed Undo cleanup violates `FreshOnlyWhenForced` |
+| `hold_pending` | keeping a lease while cleanup is pending violates `NoSharedUndoChunk` |
 | `known_continuation_witness` | a held lease continues as Known after a capture |
 | `shared_stream_witness` | one stream carries two transactions |
 

@@ -3,17 +3,19 @@
   "jar": "/home/shisoft/.local/lib/tla2tools.jar",
   "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "source_sha256": {
-    "WorkerStreamLease.tla": "09331647ed337895d326db203318ce81ab0f1520938b0507371e5802e4f4d147",
-    "check.py": "6ec2356930ee343751432e65452e78a5c0d0cae07f8bfe3f9cc0d1d365c86e3d",
-    "README.md": "d469551bf3fdfd5e76dde8398b3b95f23fe3bb01681f9405945454f9fe23b04a",
-    "hold_dirty.cfg": "2a831a377b3533b3c6550e19ab4d46878a1ee6f0613dcdb7d8a11e6ee5c86681",
-    "known_continuation_witness.cfg": "9e107ed84a7f142fb21f4deffd886563b8ce94d0b9dca8325a93ce2ef45bbd30",
-    "release_always.cfg": "6577f6f5945edc1f98ab27147257e86f40f394594fecfe5426e03b28e5dc77ae",
-    "release_always_safe.cfg": "8622132a466040a5870e9e33f0c314a5ccecc865fec995e4890301c365cdd8c9",
-    "safe.cfg": "66905281d0ce9e0878998cdbe917ab603e464e60c423216795ddf3c177d68fe8",
-    "shared_stream_witness.cfg": "63855c7b772ae32328da3d76c99796001430004c1fbe6656e865efbfec9ab97d",
-    "skip_rebind_authority.cfg": "6ba9c91ad0aef2691ce44bb217e1053b8a491c30c55f7da7781ede3bdeaf42b8",
-    "skip_rebind_scope.cfg": "92dc1390e3376014cee56378c38a94c299ad7969b0c066987038b45962ef78df"
+    "WorkerStreamLease.tla": "a727a9c70fcad05bab00992668844c9204d8ad6924c14c00359a9fdf27e0fbc0",
+    "check.py": "bafae4294c7668cc7a00c3103d68732f7723d3813e0cb769270aae9795e4b13d",
+    "README.md": "13b903f9bfa6d74406bbde961b86e9d6086980eed84a352b71e8c1be9a031bed",
+    "hold_dirty.cfg": "d3984b58ac013c419690acfdbfe650915eb6efae67fcaf103c7777c4592a33b7",
+    "hold_pending.cfg": "ca5d399d9c1ed3a69a77f177a06ac553ef4809d2ffc1c9ea6a5d6ce86d1b32a8",
+    "known_continuation_witness.cfg": "a685a99b6e03f273b15aded2885d7902f0eada1121647723d601289551ccc258",
+    "release_after_cleanup.cfg": "717def4ec9a48717cc4b1020c1f7bc9543e842250bea1b4c304b0404ba724fd8",
+    "release_always.cfg": "c3ab4be009d9e237c9e7560a45bba904d09a69a6acc6a50519b74397c6425035",
+    "release_always_safe.cfg": "a486cace8be5e9f462e9f5dfcf8fcaf8004a9c99d969655d53ec0f3e16d719c1",
+    "safe.cfg": "41f78de2cb24f9b43c040ac6949869508f40dc5448cb135a545384edc75acc7d",
+    "shared_stream_witness.cfg": "ed8aef85cb4f8d632ea13119d658bd23874c37d71d1631ff61febe3a25cf5604",
+    "skip_rebind_authority.cfg": "0d93f2dcbacff046306a7e0c4c85f153c06474740bd08715fbe1940a8379bf49",
+    "skip_rebind_scope.cfg": "520196663d680985e76832f4f04a15b3b13ee9f7d5af550901b5d41e186b9031"
   },
   "results": [
     {
@@ -22,8 +24,8 @@
       "exit_code": 0,
       "passed": true,
       "counts": {
-        "generated": 15009961,
-        "distinct": 4679062,
+        "generated": 44394841,
+        "distinct": 11071872,
         "queued": 0
       }
     },
@@ -33,8 +35,8 @@
       "exit_code": 0,
       "passed": true,
       "counts": {
-        "generated": 18962275,
-        "distinct": 5918586,
+        "generated": 62204191,
+        "distinct": 15736872,
         "queued": 0
       }
     },
@@ -44,9 +46,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 222,
-        "distinct": 157,
-        "queued": 114
+        "generated": 195,
+        "distinct": 129,
+        "queued": 88
       }
     },
     {
@@ -55,9 +57,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 3775,
-        "distinct": 2059,
-        "queued": 1503
+        "generated": 2415,
+        "distinct": 1338,
+        "queued": 965
       }
     },
     {
@@ -66,9 +68,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 2067,
-        "distinct": 1144,
-        "queued": 844
+        "generated": 1885,
+        "distinct": 1028,
+        "queued": 734
       }
     },
     {
@@ -77,9 +79,31 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 2022,
-        "distinct": 1063,
-        "queued": 771
+        "generated": 889,
+        "distinct": 510,
+        "queued": 377
+      }
+    },
+    {
+      "case": "release_after_cleanup",
+      "expected_invariant": "FreshOnlyWhenForced",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 648,
+        "distinct": 395,
+        "queued": 296
+      }
+    },
+    {
+      "case": "hold_pending",
+      "expected_invariant": "NoSharedUndoChunk",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 2010,
+        "distinct": 1037,
+        "queued": 741
       }
     },
     {
@@ -88,9 +112,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 2899,
-        "distinct": 1476,
-        "queued": 1067
+        "generated": 3579,
+        "distinct": 1883,
+        "queued": 1338
       }
     },
     {
@@ -99,9 +123,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 875,
-        "distinct": 478,
-        "queued": 347
+        "generated": 536,
+        "distinct": 313,
+        "queued": 225
       }
     }
   ]

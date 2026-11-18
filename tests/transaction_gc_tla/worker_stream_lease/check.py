@@ -16,6 +16,8 @@ CASES = {'safe': None,
          'skip_rebind_authority': 'Authority',
          'skip_rebind_scope': 'ScopeStable',
          'hold_dirty': 'NoReuseDirty',
+         'release_after_cleanup': 'FreshOnlyWhenForced',
+         'hold_pending': 'NoSharedUndoChunk',
          'known_continuation_witness': 'NoKnownContinuation',
          'shared_stream_witness': 'NoSharedStream'}
 

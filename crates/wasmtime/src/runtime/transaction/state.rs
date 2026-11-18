@@ -807,8 +807,9 @@ impl ActivePublication {
         Ok(())
     }
 
-    /// End the publication. A clean lease (a commit with nothing to clean up,
-    /// or no durable effect at all) is returned for the next transaction,
+    /// End the publication. A clean lease (a commit whose cleanup is done or
+    /// was never needed, or no durable effect at all) is returned for the next
+    /// transaction,
     /// unless the commit logged only images: its block is retirable, which
     /// needs the next transaction on a newer stream. Any other lease is
     /// released as before.
@@ -820,9 +821,23 @@ impl ActivePublication {
             self.binding.mark_recovery_required()?;
             bail!("durable publication outcome requires recovery");
         }
-        let Some(lease) = self.lease.take() else {
+        let Some(mut lease) = self.lease.take() else {
             return Ok(None);
         };
+        // Undo cleanup (retiring this transaction's LinearUndo image chunks)
+        // usually finishes synchronously right after the LP. If it has, the
+        // commit is clean: its image chunks are retired, so the next append
+        // opens a fresh undo chunk instead of sharing one a deferred cleanup
+        // could still retire. If cleanup is still pending, release as before.
+        if self.phase == PublicationPhase::CommitAcknowledged
+            && lease.release == DurableLogSegmentRelease::PendingCleanup
+        {
+            if let Some(segment) = lease.segment {
+                if lease.runtime.take_completed_cleanup(segment)? {
+                    lease.release = DurableLogSegmentRelease::Reusable;
+                }
+            }
+        }
         if matches!(
             self.phase,
             PublicationPhase::Prepared | PublicationPhase::CommitAcknowledged
