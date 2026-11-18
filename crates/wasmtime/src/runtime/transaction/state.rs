@@ -407,11 +407,7 @@ fn paged_runtime_context_for_mode(
     bytes.extend_from_slice(&view.encode());
     bytes.push(u8::from(interleave));
     bytes.push(u8::from(final_view.is_some()));
-    bytes.push(match algorithm {
-        TransactionPersistentCollector::RetainedGraph => 0,
-        TransactionPersistentCollector::ParallelSnapshot => 1,
-        TransactionPersistentCollector::Reference => 2,
-    });
+    bytes.push(algorithm.context_marker());
     bytes.extend_from_slice(&[0; 5]);
     bytes.extend_from_slice(&final_view.map_or([0; 80], |reference| reference.encode()));
     bytes
@@ -423,7 +419,7 @@ fn decode_paged_runtime_context(bytes: &[u8]) -> Result<(GcPageRef, u64, GcPageR
             && bytes.starts_with(b"RGC6")
             && bytes[252] <= 1
             && bytes[253] <= 1
-            && bytes[254] <= 2
+            && TransactionPersistentCollector::from_context_marker(bytes[254]).is_some()
             && bytes[255..260] == [0; 5]
             && (bytes[253] == 1 || bytes[260..340] == [0; 80])
             && (bytes[253] == 0 || bytes[252] == 1),
@@ -455,12 +451,8 @@ fn interleaved_runtime_context(bytes: &[u8]) -> Result<bool> {
 
 fn runtime_context_collector(bytes: &[u8]) -> Result<TransactionPersistentCollector> {
     decode_paged_runtime_context(bytes)?;
-    Ok(match bytes[254] {
-        0 => TransactionPersistentCollector::RetainedGraph,
-        1 => TransactionPersistentCollector::ParallelSnapshot,
-        2 => TransactionPersistentCollector::Reference,
-        _ => unreachable!("validated collector marker"),
-    })
+    Ok(TransactionPersistentCollector::from_context_marker(bytes[254])
+        .expect("validated collector marker"))
 }
 
 /// Recovery-only full traversal of a context blob. Unlike per-step lookups,
@@ -6381,11 +6373,8 @@ impl TransactionState {
             runtime_context_collector(collector.context())? == algorithm,
             "durable GC mark format differs from the selected collector"
         );
-        if matches!(
-            algorithm,
-            TransactionPersistentCollector::ParallelSnapshot
-                | TransactionPersistentCollector::Reference
-        ) && !collector.complete()
+        if !collector::dispatch_collector!(algorithm, C => C::RECOVERS_RETAINED_CURSOR)
+            && !collector.complete()
         {
             let report = collector.report();
             ensure!(
@@ -6488,7 +6477,7 @@ impl TransactionState {
             RetainedObjectCut::decode(&bytes)?;
         }
         ensure!(
-            algorithm != TransactionPersistentCollector::Reference || !interleave,
+            !collector::dispatch_collector!(algorithm, C => C::SYNCHRONOUS) || !interleave,
             "reference GC cannot recover an interleaved cycle"
         );
         let finalized = !interleave || final_view.is_some();

@@ -172,14 +172,13 @@ impl<T> Store<T> {
     pub fn transaction_persistent_gc_relocate(
         &mut self,
     ) -> Result<crate::TransactionPersistentGcReport> {
-        match self.inner.selected_persistent_collector() {
-            crate::TransactionPersistentCollector::RetainedGraph => {
-                self.inner.relocate_tracing_transaction_objects()
-            }
-            crate::TransactionPersistentCollector::ParallelSnapshot
-            | crate::TransactionPersistentCollector::Reference => {
-                bail!("selected persistent collector does not support offset relocation")
-            }
+        let collector = self.inner.selected_persistent_collector();
+        if crate::runtime::transaction::collector::dispatch_collector!(
+            collector, C => C::OFFSET_RELOCATION
+        ) {
+            self.inner.relocate_tracing_transaction_objects()
+        } else {
+            bail!("selected persistent collector does not support offset relocation")
         }
     }
 
@@ -1201,16 +1200,12 @@ impl StoreOpaque {
     ) -> Result<crate::TransactionPersistentGcReport> {
         let collector = self.selected_persistent_collector();
         collector.validate_gc(config)?;
-        match collector {
-            crate::TransactionPersistentCollector::Reference => {
-                self.collect_persistent_transaction_objects_in_place(config)
-            }
-            crate::TransactionPersistentCollector::RetainedGraph => {
-                self.collect_retained_graph(config)
-            }
-            crate::TransactionPersistentCollector::ParallelSnapshot => {
-                self.collect_persistent_transaction_objects_in_place(config)
-            }
+        if crate::runtime::transaction::collector::dispatch_collector!(
+            collector, C => C::RETAINED_GRAPH_ENTRY
+        ) {
+            self.collect_retained_graph(config)
+        } else {
+            self.collect_persistent_transaction_objects_in_place(config)
         }
     }
 
