@@ -90,7 +90,7 @@ unsafe impl super::HostResultHasUnwindSentinel for NullableTransactionRef {
 
 use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
-use crate::runtime::transaction::{Addressing, SelectedAddressing};
+use crate::runtime::transaction::{Addressing, RefClass, SelectedAddressing, TransactionAddressingMode};
 #[cfg(not(feature = "transaction-mvcc"))]
 use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
 #[cfg(feature = "gc")]
@@ -633,11 +633,7 @@ pub(crate) fn transaction_preserve_tref_result_impl(
         // A persistent direct word names a persistent object, whose escape
         // record is inert (finalization neither retains nor traverses it), and
         // lookup errors are discarded below; skip the leased resolution.
-        #[cfg(feature = "transaction-address-offset")]
-        if matches!(
-            crate::runtime::transaction::direct_address::DirectRef::decode(u64::from(raw_ref)),
-            Ok(crate::runtime::transaction::direct_address::DirectRef::Persistent(_))
-        ) {
+        if SelectedAddressing::is_persistent_ref(u64::from(raw_ref)) {
             return Ok(());
         }
 
@@ -1206,8 +1202,7 @@ fn preserve_transaction_commit_references(store: &mut dyn VMStore) -> Result<()>
             // finalization never retains or traverses; resolving it would only
             // take a source lease and mark an inert escape. Every other word
             // (volatile, local, extern) keeps the identity lookup.
-            use crate::runtime::transaction::direct_address::DirectRef;
-            if matches!(DirectRef::decode(raw), Ok(DirectRef::Persistent(_))) {
+            if SelectedAddressing::is_persistent_ref(u64::from(raw)) {
                 return Ok(raw);
             }
             if let Some(object) = state.known_object_id_for_transaction_ref_handle(objects, raw) {
@@ -2116,41 +2111,15 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
             volatile_objects,
         )
     };
-    #[cfg(feature = "transaction-address-offset")]
-    if store
-        .store_opaque()
-        .transaction_state()
-        .has_native_direct_storage()
-        && durable_publications
-            .iter()
-            .any(crate::runtime::transaction::persist::direct_graph::is_object)
-    {
-        let timestamp = pending.reserve_timestamp()?;
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .set_direct_chain_publication(stream_id, txid, timestamp, commit.clone())?;
-    }
-
-    #[cfg(feature = "transaction-address-offset")]
-    if store
-        .store_opaque()
-        .transaction_state()
-        .has_native_direct_storage()
-    {
-        // Durable object versions live in the physical chain. Keep RAM history
-        // only for volatile objects and the other MVCC domains.
-        let persisted = durable_publications
-            .iter()
-            .filter_map(|publication| {
-                crate::runtime::vm::unpack_object_granule_id(publication.logical_id).ok()
-            })
-            .map(|(_, object_index)| crate::runtime::transaction::ObjectId { object_index })
-            .collect::<BTreeSet<_>>();
-        physical_values
-            .objects
-            .retain(|object, _| !persisted.contains(object));
-    }
+    SelectedAddressing::stage_native_commit_history(
+        store.store_opaque_mut().transaction_state_mut(),
+        &mut pending,
+        stream_id,
+        txid,
+        &commit,
+        &durable_publications,
+        &mut physical_values,
+    )?;
     let mut prepare = visibility.begin_prepare(commit.clone())?;
     prepare.append_prepared_values(physical_values)?;
     let prepared_values = prepare.into_values();
@@ -4035,11 +4004,7 @@ fn stage_transaction_global_snapshot(
         return Ok(());
     }
     if let GlobalSnapshot::TxnRef(raw) = snapshot {
-        #[cfg(feature = "transaction-address-offset")]
-        if matches!(
-            crate::runtime::transaction::direct_address::DirectRef::decode(raw)?,
-            crate::runtime::transaction::direct_address::DirectRef::Persistent(_)
-        ) {
+        if SelectedAddressing::classify_ref(u64::from(raw))? == RefClass::Persistent {
             transaction_snapshot_value(store.store_opaque_mut(), raw)?;
             store
                 .store_opaque_mut()
@@ -5339,33 +5304,11 @@ fn transaction_snapshot_value(
     store: &mut StoreOpaque,
     raw: TransactionRefBits,
 ) -> Result<ObjectValue> {
-    #[cfg(feature = "transaction-address-offset")]
-    {
-        use crate::runtime::transaction::direct_address::DirectRef;
-        match DirectRef::decode(raw)? {
-            DirectRef::Null => return Ok(ObjectValue::Ref(None)),
-            DirectRef::I31(value) => return Ok(ObjectValue::I31(value)),
-            DirectRef::Extern(_) => {
-                let native = store.direct_extern_native_raw(raw)?;
-                let (durable_refs, _, _) =
-                    store.transaction_durable_refs_state_and_object_table_mut();
-                return Ok(ObjectValue::ExternRef(
-                    durable_refs.resolve_or_register_live_extern_ref(native)?,
-                ));
-            }
-            DirectRef::Persistent(_) | DirectRef::Volatile(_) => {}
-        }
-    }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    {
-        if raw == 0 {
-            return Ok(ObjectValue::Ref(None));
-        }
-        if ObjectTable::is_raw_i31_ref(u64::from(raw)) {
-            return Ok(ObjectValue::I31(ObjectTable::decode_raw_i31_ref(
-                u64::from(raw),
-            )?));
-        }
+    match SelectedAddressing::classify_ref(u64::from(raw))? {
+        RefClass::Null => return Ok(ObjectValue::Ref(None)),
+        RefClass::I31(value) => return Ok(ObjectValue::I31(value)),
+        RefClass::Extern(_) => return SelectedAddressing::extern_ref_value(store, raw),
+        RefClass::Persistent | RefClass::Volatile(_) => {}
     }
     let (state, objects) = store.transaction_state_and_object_table_mut();
     Ok(ObjectValue::Ref(Some(
@@ -5379,17 +5322,7 @@ fn transaction_snapshot_raw_from_object_value(
     context: &str,
 ) -> Result<TransactionRefBits> {
     if let ObjectValue::ExternRef(identity) = value {
-        #[cfg(feature = "transaction-address-offset")]
-        {
-            return store.direct_extern_for_durable_identity(identity);
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
-            return durable_refs
-                .resolve_extern_identity(identity)
-                .with_context(|| format!("{context} durable external identity is not registered"));
-        }
+        return SelectedAddressing::extern_raw_for_identity(store, identity, context);
     }
     let (durable_refs, state, objects) =
         store.transaction_durable_refs_state_and_object_table_mut();
@@ -7381,9 +7314,9 @@ fn object_value_from_persistent_slot_abi(
         return live_ref_value_from_raw(durable_refs, Some(&*state), object_table, high, low);
     }
 
-    #[cfg(feature = "transaction-address-offset")]
-    return live_ref_value_from_raw(durable_refs, Some(&*state), object_table, high, low);
-    #[cfg(not(feature = "transaction-address-offset"))]
+    if SelectedAddressing::MODE == TransactionAddressingMode::PersistentOffset {
+        return live_ref_value_from_raw(durable_refs, Some(&*state), object_table, high, low);
+    }
     {
         if low == 0 {
             return Ok(ObjectValue::Ref(None));
@@ -7565,50 +7498,18 @@ fn live_ref_value_from_raw(
         let object_id = match state {
             Some(state) => state.object_id_for_transaction_ref_handle(object_table, handle)?,
             None => {
-                #[cfg(feature = "transaction-address-offset")]
-                let handle =
-                    match crate::runtime::transaction::direct_address::DirectRef::decode(handle)? {
-                        crate::runtime::transaction::direct_address::DirectRef::Volatile(
-                            handle,
-                        ) => handle,
-                        _ => bail!(
-                            "direct persistent reference requires an attached transaction state"
-                        ),
-                    };
+                let handle = SelectedAddressing::detached_volatile_handle(handle)?;
                 object_table.object_id_for_transaction_ref_handle(handle)?
             }
         };
         return Ok(ObjectValue::Ref(Some(object_id)));
     }
-    #[cfg(feature = "transaction-address-offset")]
     if matches!(
         live_ref_kind,
         OBJECT_VALUE_ABI_LIVE_REF_KIND_GC | OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED
-    ) {
-        use crate::runtime::transaction::direct_address::DirectRef;
-        match DirectRef::decode(raw)? {
-            DirectRef::Persistent(_) => {
-                let state = state
-                    .context("direct persistent reference requires attached transaction state")?;
-                return Ok(ObjectValue::Ref(Some(
-                    state.object_id_for_transaction_ref_handle(object_table, raw)?,
-                )));
-            }
-            DirectRef::Volatile(handle) => {
-                let object = match state {
-                    Some(state) => state.object_id_for_transaction_ref_handle(object_table, raw)?,
-                    None => object_table.object_id_for_transaction_ref_handle(handle)?,
-                };
-                return Ok(ObjectValue::Ref(Some(object)));
-            }
-            DirectRef::I31(value) => return Ok(ObjectValue::I31(value)),
-            DirectRef::Null => return Ok(ObjectValue::Ref(None)),
-            DirectRef::Extern(_) => {
-                bail!(
-                    "transaction extern bridge object fields require a Store-aware durable binding"
-                );
-            }
-        }
+    ) && let Some(value) = SelectedAddressing::live_ref_value(state, object_table, raw)?
+    {
+        return Ok(value);
     }
     if raw == 0 {
         return Ok(ObjectValue::Ref(None));

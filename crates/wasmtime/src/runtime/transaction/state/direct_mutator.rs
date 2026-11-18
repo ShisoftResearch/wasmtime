@@ -1337,7 +1337,7 @@ impl TransactionState {
 
     /// Identity alone needs neither a selected snapshot nor payload permission.
     /// Cold insertion already authenticated the immutable frame to this owner.
-    pub(super) fn cached_direct_identity(&mut self, raw: u64) -> Result<Option<ObjectId>> {
+    pub(crate) fn cached_direct_identity(&mut self, raw: u64) -> Result<Option<ObjectId>> {
         let Ok(super::super::direct_address::DirectRef::Persistent(_)) =
             super::super::direct_address::DirectRef::decode(raw)
         else {

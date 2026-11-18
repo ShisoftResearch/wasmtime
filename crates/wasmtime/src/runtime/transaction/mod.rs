@@ -91,7 +91,7 @@ mod object_heap;
 mod object_table;
 mod object_value;
 #[cfg(feature = "transaction")]
-pub(crate) use addressing::{Addressing, SelectedAddressing};
+pub(crate) use addressing::{Addressing, RefClass, SelectedAddressing};
 pub(crate) use object_value::ObjectRead;
 pub(crate) mod persist;
 pub(crate) use persist::{

@@ -1,4 +1,5 @@
 use super::type_layout::TypeLayoutId;
+use super::{Addressing, SelectedAddressing};
 use crate::prelude::*;
 use alloc::collections::BTreeMap;
 
@@ -192,14 +193,9 @@ impl TransactionExternalizedRefHostData {
         raw_ref: wasmtime_environ::TransactionRefBits,
         native_root: Option<(u32, alloc::sync::Arc<()>)>,
     ) -> Self {
-        #[cfg(feature = "transaction-address-offset")]
         if native_root.is_none() {
-            use super::direct_address::DirectRef;
             assert!(
-                matches!(
-                    DirectRef::decode(raw_ref),
-                    Ok(DirectRef::Null | DirectRef::I31(_) | DirectRef::Extern(_))
-                ),
+                SelectedAddressing::names_no_object(u64::from(raw_ref)),
                 "externalized transaction object requires a registered root cell"
             );
         }
