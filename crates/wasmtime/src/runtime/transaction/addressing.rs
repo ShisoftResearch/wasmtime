@@ -8,10 +8,13 @@ use super::{TransactionAddressingMode, TransactionBuildComponents};
 pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// The addressing mode this type stands for.
     const MODE: TransactionAddressingMode;
-    /// Persistent GC may relocate live objects.
-    const MOVING_GC: bool;
-    /// Interleaved (concurrent) marking is supported.
-    const INTERLEAVED_GC: bool;
+    /// The mode lets persistent GC relocate a live object while references to
+    /// it stay valid (object table: identities are indirect; offsets: only
+    /// with the forwarding machinery of `transaction-gc-offset-moving`).
+    /// Whether a cycle actually moves objects also needs the collector's
+    /// `PersistentCollector::MOVING`. Interleaved marking is a collector
+    /// property and deliberately not part of this trait.
+    const RELOCATION: bool;
     /// Undo/Redo in-place logging is allowed.
     const IN_PLACE_LOGGING: bool;
     /// Durable seal-record magic (gc_control).
@@ -38,8 +41,7 @@ pub(crate) struct ObjectTableAddressing;
 
 impl Addressing for ObjectTableAddressing {
     const MODE: TransactionAddressingMode = TransactionAddressingMode::ObjectTable;
-    const MOVING_GC: bool = true;
-    const INTERLEAVED_GC: bool = true;
+    const RELOCATION: bool = true;
     const IN_PLACE_LOGGING: bool = true;
     const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0004";
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0004";
@@ -59,8 +61,7 @@ pub(crate) struct PersistentOffset;
 #[cfg(feature = "transaction-address-offset")]
 impl Addressing for PersistentOffset {
     const MODE: TransactionAddressingMode = TransactionAddressingMode::PersistentOffset;
-    const MOVING_GC: bool = cfg!(feature = "transaction-gc-offset-moving");
-    const INTERLEAVED_GC: bool = false;
+    const RELOCATION: bool = cfg!(feature = "transaction-gc-offset-moving");
     const IN_PLACE_LOGGING: bool = false;
     const GC_SELECTION_MAGIC: &'static [u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
         b"GCSL0009"
