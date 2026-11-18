@@ -44,7 +44,7 @@ mod table_backoff_tests;
 mod table_mutator;
 pub(crate) use table_mutator::TableMutatorState;
 #[cfg(feature = "transaction-address-offset")]
-pub(crate) use direct_refs::PreparedDirectCommit;
+pub(crate) use direct_refs::{DirectStateExt, PreparedDirectCommit};
 #[cfg(feature = "transaction-address-offset")]
 mod direct_chain_install;
 #[cfg(feature = "transaction-address-offset")]
@@ -711,15 +711,9 @@ pub(crate) struct TransactionStateG<A: Addressing> {
     pub(crate) checked_module_layouts: BTreeMap<VMSharedTypeIndex, TypeLayoutId>,
     pub(super) next_id: u64,
     pub(super) shared_region_runtime: Option<TransactionRegionRuntime>,
-    #[cfg(feature = "transaction-address-offset")]
-    pub(super) direct_commit_quarantine_admission:
-        Option<region_runtime::DirectChainPublicationGuard>,
-    #[cfg(feature = "transaction-address-offset")]
-    pub(super) direct_chain_publication: Option<direct_refs::DirectChainPublication>,
-    #[cfg(feature = "transaction-address-offset")]
-    pub(super) direct_chain_bases: BTreeMap<ObjectId, super::direct_address::PersistentDirectRef>,
-    #[cfg(feature = "transaction-address-offset")]
-    pub(super) direct_chain_source_pins: persist::direct_address::DirectSourcePins,
+    /// Mode-specific state beyond the mutator (direct commit publication
+    /// state in offset addressing).
+    pub(super) ext: A::StateExt,
     pub(super) region_store_attachment: Vec<region_runtime::RegionStoreAttachment>,
     pub(super) terminal_commit_active: bool,
     pub(super) active_conflict_aborted: bool,
@@ -1031,14 +1025,7 @@ impl<A: Addressing> Default for TransactionStateG<A> {
             checked_module_layouts: BTreeMap::new(),
             next_id: 10_001,
             shared_region_runtime: None,
-            #[cfg(feature = "transaction-address-offset")]
-            direct_commit_quarantine_admission: None,
-            #[cfg(feature = "transaction-address-offset")]
-            direct_chain_publication: None,
-            #[cfg(feature = "transaction-address-offset")]
-            direct_chain_bases: BTreeMap::new(),
-            #[cfg(feature = "transaction-address-offset")]
-            direct_chain_source_pins: Default::default(),
+            ext: Default::default(),
             region_store_attachment: Vec::new(),
             terminal_commit_active: false,
             active_conflict_aborted: false,

@@ -36,6 +36,9 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     type RecordPointer: Copy + Eq + core::fmt::Debug;
     /// Per-Store mutator state, kept behind one lock in the transaction state.
     type Mutator: Default + Send + core::fmt::Debug;
+    /// Other per-Store mode state (direct commit publication state in offset
+    /// addressing, nothing for the object table).
+    type StateExt: Default + Send + core::fmt::Debug;
 
     /// Enable or disable the mutator for the current Store thread; returns
     /// whether an admitted segment was dropped.
@@ -89,6 +92,7 @@ impl Addressing for ObjectTableAddressing {
     type RefBits = wasmtime_environ::TransactionRefBits;
     type RecordPointer = super::persist::DurableDataRecordPointer;
     type Mutator = super::state::TableMutatorState;
+    type StateExt = ();
 
     #[inline]
     fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool {
@@ -170,6 +174,7 @@ impl Addressing for PersistentOffset {
     type RefBits = wasmtime_environ::TransactionRefBits;
     type RecordPointer = super::direct_address::PersistentDirectRef;
     type Mutator = super::state::DirectMutatorState;
+    type StateExt = super::state::DirectStateExt;
 
     #[inline]
     fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool {
