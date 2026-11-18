@@ -1794,6 +1794,12 @@ fn invoke_wasm_and_catch_traps_impl<T>(
         if transaction.active_transaction().is_some()
             && !transaction.publication_requires_recovery()
         {
+            if result
+                .as_ref()
+                .is_err_and(crate::runtime::transaction::transaction_error_is_conflict)
+            {
+                transaction.note_conflict_restart();
+            }
             let _ = transaction.abort_allocated_objects(object_table);
         }
     }

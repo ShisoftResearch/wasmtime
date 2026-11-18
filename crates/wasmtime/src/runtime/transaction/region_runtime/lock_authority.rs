@@ -77,6 +77,11 @@ pub(super) struct LockAuthority {
     #[cfg(not(feature = "transaction-mvcc"))]
     terminal: Padded<TerminalClock>,
     poisoned: AtomicBool,
+    /// Priority timestamps shared by every shard's policy.
+    pub(super) timestamps: Arc<crate::runtime::transaction::concurrency::TransactionTimestamps>,
+    /// Bumped (and broadcast) whenever a transaction releases its locks, is
+    /// wounded, or ends its terminal commit; conflict waiters sleep on it.
+    pub(super) release_signal: ReleaseSignal,
     #[cfg(not(feature = "transaction-cc-strict-2pl"))]
     certification: Arc<OptimisticCertificationAuthority>,
     #[cfg(all(feature = "transaction-cc-strict-2pl", feature = "transaction-mvcc"))]
@@ -85,6 +90,39 @@ pub(super) struct LockAuthority {
     pub(super) fail_release_transaction_once_for_test: AtomicBool,
     #[cfg(test)]
     pub(super) fail_commit_transaction_once_for_test: AtomicBool,
+}
+
+/// A release epoch with a condition variable. Notifiers bump it after they
+/// have dropped every authority lock; waiters read it before acquiring and
+/// sleep only while it is unchanged, so no release is missed.
+#[derive(Debug, Default)]
+pub(super) struct ReleaseSignal {
+    epoch: Mutex<u64>,
+    changed: std::sync::Condvar,
+}
+
+impl ReleaseSignal {
+    pub(super) fn epoch(&self) -> u64 {
+        *self.epoch.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub(super) fn notify(&self) {
+        let mut epoch = self.epoch.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        *epoch = epoch.wrapping_add(1);
+        drop(epoch);
+        self.changed.notify_all();
+    }
+
+    /// Sleeps until the epoch differs from `seen` or `timeout` passes.
+    /// Returns whether the epoch changed.
+    pub(super) fn wait_while(&self, seen: u64, timeout: std::time::Duration) -> bool {
+        let epoch = self.epoch.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (epoch, _) = self
+            .changed
+            .wait_timeout_while(epoch, timeout, |epoch| *epoch == seen)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *epoch != seen
+    }
 }
 
 impl Default for LockAuthority {
@@ -113,6 +151,8 @@ impl Default for LockAuthority {
                 generation: AtomicU64::new(1),
             }),
             poisoned: AtomicBool::new(false),
+            timestamps: template.timestamps().clone(),
+            release_signal: ReleaseSignal::default(),
             #[cfg(any(
                 not(feature = "transaction-cc-strict-2pl"),
                 feature = "transaction-mvcc"

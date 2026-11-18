@@ -1,9 +1,5 @@
 use crate::prelude::*;
-use alloc::collections::BTreeSet;
-#[cfg(any(
-    not(feature = "transaction-cc-strict-2pl"),
-    feature = "transaction-mvcc"
-))]
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 
 use super::{ConcurrencyControl, GranuleId, TransactionId};
@@ -62,6 +58,11 @@ mod optimistic_validation;
 mod strict_2pl;
 #[cfg(feature = "transaction-cc-timestamp-ordering")]
 mod timestamp_ordering;
+#[cfg(any(
+    feature = "transaction-cc-wait-die",
+    feature = "transaction-cc-wound-wait"
+))]
+mod lock_table;
 #[cfg(feature = "transaction-cc-wait-die")]
 mod wait_die;
 #[cfg(feature = "transaction-cc-wound-wait")]
@@ -136,9 +137,114 @@ fn timestamp_for_transaction(transaction: TransactionId) -> TransactionTimestamp
     transaction
 }
 
+#[allow(dead_code, reason = "not every policy build uses it")]
 fn is_older(requester: TransactionId, owner: TransactionId) -> bool {
     timestamp_for_transaction(requester) < timestamp_for_transaction(owner)
 }
+
+/// Timestamps for the waiting policies (wait-die, wound-wait).
+///
+/// A transaction attempt has a unique `TransactionId`, but its priority is
+/// its timestamp: the id of the first attempt of the same logical
+/// transaction. A transaction aborted by a concurrency-control conflict
+/// restarts with its original timestamp (`TransactionState` remembers it), so
+/// it ages until it is the oldest and can no longer be killed. That is what
+/// makes wait-die and wound-wait starvation-free.
+///
+/// One registry is shared by every shard of a concurrency-control domain (a
+/// shared region runtime, or one local `ConcurrencyControlState`). It also
+/// records the thread each attempt runs on: a waiter must not block on a
+/// holder that runs on its own thread.
+#[derive(Debug, Default)]
+pub(crate) struct TransactionTimestamps {
+    entries: std::sync::Mutex<BTreeMap<TransactionId, TimestampEntry>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct TimestampEntry {
+    timestamp: TransactionId,
+    thread: std::thread::ThreadId,
+}
+
+impl TransactionTimestamps {
+    fn entries(&self) -> std::sync::MutexGuard<'_, BTreeMap<TransactionId, TimestampEntry>> {
+        // The map holds plain values; a panic elsewhere cannot leave it torn.
+        self.entries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Registers an attempt on the current thread with `timestamp` (its own
+    /// id for a first attempt, the original timestamp for a restart).
+    pub(crate) fn register(&self, transaction: TransactionId, timestamp: TransactionId) {
+        self.entries().insert(
+            transaction,
+            TimestampEntry {
+                timestamp,
+                thread: std::thread::current().id(),
+            },
+        );
+    }
+
+    pub(crate) fn unregister(&self, transaction: TransactionId) {
+        self.entries().remove(&transaction);
+    }
+
+    /// The priority timestamp; an unregistered attempt is its own timestamp.
+    pub(crate) fn timestamp(&self, transaction: TransactionId) -> TransactionId {
+        self.entries()
+            .get(&transaction)
+            .map_or(transaction, |entry| entry.timestamp)
+    }
+
+    /// The thread a registered attempt runs on.
+    pub(crate) fn thread(&self, transaction: TransactionId) -> Option<std::thread::ThreadId> {
+        self.entries().get(&transaction).map(|entry| entry.thread)
+    }
+
+    /// Whether another registered attempt runs on `transaction`'s thread.
+    /// Blocking would then stall that attempt, which nothing else can run,
+    /// so a waiter in this position aborts instead (this includes a holder on
+    /// the same thread).
+    pub(crate) fn shares_thread(&self, transaction: TransactionId) -> bool {
+        let entries = self.entries();
+        let Some(thread) = entries.get(&transaction).map(|entry| entry.thread) else {
+            return true;
+        };
+        entries
+            .iter()
+            .any(|(other, entry)| *other != transaction && entry.thread == thread)
+    }
+
+    /// Whether `requester` has priority over `holder`. Timestamps of live
+    /// attempts are unique (a restart begins only after its previous attempt
+    /// is released); the id breaks a tie defensively.
+    pub(crate) fn is_older(&self, requester: TransactionId, holder: TransactionId) -> bool {
+        let entries = self.entries();
+        let stamp = |transaction: TransactionId| {
+            (
+                entries
+                    .get(&transaction)
+                    .map_or(transaction, |entry| entry.timestamp),
+                transaction,
+            )
+        };
+        stamp(requester) < stamp(holder)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn len_for_test(&self) -> usize {
+        self.entries().len()
+    }
+}
+
+/// Whether the selected policy resolves conflicts by waiting (wait-die,
+/// wound-wait). Only these block on `TransactionConflictAction::WouldWait`
+/// and keep timestamps across restarts.
+pub(crate) const SELECTED_POLICY_WAITS: bool = cfg!(any(
+    feature = "transaction-cc-wait-die",
+    feature = "transaction-cc-wound-wait"
+));
 
 fn is_younger(requester: TransactionId, owner: TransactionId) -> bool {
     timestamp_for_transaction(requester) > timestamp_for_transaction(owner)
@@ -184,6 +290,7 @@ impl TransactionConflictAction {
     }
 }
 
+#[allow(dead_code, reason = "not every policy build uses it")]
 fn action_from_aborted_transaction(aborted: Option<TransactionId>) -> TransactionConflictAction {
     match aborted {
         Some(transaction) => TransactionConflictAction::AbortOther(transaction),
@@ -236,6 +343,27 @@ pub(crate) trait TransactionConcurrencyControl {
 
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId>;
 
+    /// Every other transaction whose lock conflicts with `transaction`
+    /// reading (`is_write == false`) or writing `granule`. The runtime uses it
+    /// to take the single-shard fast path only when there is none, and to
+    /// refuse to wound a holder that has begun its terminal commit. Policies
+    /// without read locks conflict only with the writer.
+    fn conflicting_holders(
+        &self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        _is_write: bool,
+    ) -> Vec<TransactionId> {
+        self.owner_for_granule(granule)
+            .filter(|owner| *owner != transaction)
+            .into_iter()
+            .collect()
+    }
+
+    /// Share one timestamp registry among a domain's shards. Only the waiting
+    /// policies consult it.
+    fn attach_transaction_timestamps(&mut self, _timestamps: Arc<TransactionTimestamps>) {}
+
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
 
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
@@ -267,9 +395,10 @@ pub(crate) trait TransactionConcurrencyControl {
     fn fail_commit_transaction_once_for_test(&mut self) {}
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct ConcurrencyControlState {
     policy: SelectedConcurrencyControl,
+    timestamps: Arc<TransactionTimestamps>,
     #[cfg(any(
         not(feature = "transaction-cc-strict-2pl"),
         feature = "transaction-mvcc"
@@ -277,7 +406,39 @@ pub(crate) struct ConcurrencyControlState {
     commit_certification: Arc<OptimisticCertificationAuthority>,
 }
 
+impl Default for ConcurrencyControlState {
+    fn default() -> Self {
+        let timestamps = Arc::new(TransactionTimestamps::default());
+        let mut policy = SelectedConcurrencyControl::default();
+        policy.attach_transaction_timestamps(timestamps.clone());
+        Self {
+            policy,
+            timestamps,
+            #[cfg(any(
+                not(feature = "transaction-cc-strict-2pl"),
+                feature = "transaction-mvcc"
+            ))]
+            commit_certification: Default::default(),
+        }
+    }
+}
+
 impl ConcurrencyControlState {
+    /// The timestamp registry this domain's shards share.
+    pub(crate) fn timestamps(&self) -> &Arc<TransactionTimestamps> {
+        &self.timestamps
+    }
+
+    pub(crate) fn conflicting_holders(
+        &self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        is_write: bool,
+    ) -> Vec<TransactionId> {
+        self.policy
+            .conflicting_holders(transaction, granule, is_write)
+    }
+
     pub(crate) fn for_config(policy: ConcurrencyControl) -> Result<Self> {
         policy.ensure_compiled_for_build()?;
         Ok(Self::default())
@@ -286,8 +447,11 @@ impl ConcurrencyControlState {
     /// Empty policy state for another shard of the same authority: every shard
     /// certifies commits through one certification authority.
     pub(crate) fn sharing_certification(&self) -> Self {
+        let mut policy = SelectedConcurrencyControl::default();
+        policy.attach_transaction_timestamps(self.timestamps.clone());
         Self {
-            policy: SelectedConcurrencyControl::default(),
+            policy,
+            timestamps: self.timestamps.clone(),
             #[cfg(any(
                 not(feature = "transaction-cc-strict-2pl"),
                 feature = "transaction-mvcc"
@@ -511,6 +675,16 @@ impl TransactionConcurrencyControl for ConcurrencyControlState {
 
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
         self.policy.owner_for_granule(granule)
+    }
+
+    fn conflicting_holders(
+        &self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        is_write: bool,
+    ) -> Vec<TransactionId> {
+        self.policy
+            .conflicting_holders(transaction, granule, is_write)
     }
 
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {

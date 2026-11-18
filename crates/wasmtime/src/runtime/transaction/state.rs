@@ -669,6 +669,17 @@ pub(crate) struct TransactionState {
     /// (Known, kept as born, or replaced by a fresh name); see
     /// `tests/transaction_gc_tla/worker_stream_lease`. Dropping it releases it.
     pub(super) held_log_segment: Option<DurableLogSegmentLease>,
+    /// Wait-die / wound-wait: the priority timestamp of this state's last
+    /// transaction that aborted on a concurrency-control conflict. The next
+    /// `begin` restarts with it, so a killed transaction ages instead of
+    /// starting over as the youngest.
+    pub(super) conflict_restart_timestamp: Option<TransactionId>,
+    /// While set, a conflict wait is not performed here but recorded in
+    /// `deferred_conflict_wait` and reported as `DEFERRED_CONFLICT_WAIT`, so a
+    /// caller holding a lock that the holder may need (the benchmark's shared
+    /// TMemory mutex) can drop it, wait, and retry the access.
+    pub(super) defer_conflict_waits: bool,
+    pub(super) deferred_conflict_wait: Option<(TransactionId, u64)>,
     /// Process-local fail-closed state, including failures after active cleanup.
     pub(super) publication_recovery_required: bool,
     #[cfg(feature = "transaction-gc-offset-moving")]
@@ -770,6 +781,18 @@ pub(super) struct ActivePublication {
     /// so its lease is not kept; any other block stays until persistent GC.
     image_logged: bool,
     records_published: bool,
+}
+
+/// Reported by an access run under `with_deferred_conflict_waits` when it
+/// must wait. Deliberately not a conflict marker: the transaction continues.
+pub(crate) const DEFERRED_CONFLICT_WAIT: &str = "transaction lock wait deferred to the caller";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum GranuleAcquireKind {
+    Read,
+    Write,
+    #[cfg(feature = "transaction-mvcc")]
+    MvccWrite,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -969,6 +992,9 @@ impl Default for TransactionState {
             write_granules: BTreeSet::new(),
             active_publication: None,
             held_log_segment: None,
+            conflict_restart_timestamp: None,
+            defer_conflict_waits: false,
+            deferred_conflict_wait: None,
             publication_recovery_required: false,
             #[cfg(feature = "transaction-gc-offset-moving")]
             direct_moving_publication: None,
@@ -1488,6 +1514,10 @@ impl TransactionState {
                 return Self::finish_snapshot_after_error(&visibility, snapshot, error);
             }
         };
+        if concurrency::SELECTED_POLICY_WAITS {
+            let timestamp = self.conflict_restart_timestamp.take().unwrap_or(id);
+            self.concurrency.timestamps().register(id, timestamp);
+        }
         self.selected_visibility = Some(visibility);
         self.visibility_snapshot = Some(snapshot);
         self.activate_transaction(id);
@@ -1508,6 +1538,10 @@ impl TransactionState {
                 return Self::finish_snapshot_after_error(&visibility, snapshot, error);
             }
         };
+        if concurrency::SELECTED_POLICY_WAITS {
+            let timestamp = self.conflict_restart_timestamp.take().unwrap_or(id);
+            region.register_transaction_timestamp(id, timestamp);
+        }
         self.selected_visibility = Some(visibility);
         self.visibility_snapshot = Some(snapshot);
         self.activate_transaction(id);
@@ -1588,6 +1622,17 @@ impl TransactionState {
         let workspace = match self.suspended.remove(&transaction) {
             Some(workspace) => workspace,
             None => {
+                if concurrency::SELECTED_POLICY_WAITS {
+                    // A new attempt entered by id: register it so a waiter
+                    // can tell it runs on this thread.
+                    if let Some(runtime) = &self.shared_region_runtime {
+                        runtime.register_transaction_timestamp(transaction, transaction);
+                    } else {
+                        self.concurrency
+                            .timestamps()
+                            .register(transaction, transaction);
+                    }
+                }
                 let visibility = self.visibility_for_new_workspace();
                 let snapshot = match visibility.begin_snapshot() {
                     Ok(snapshot) => snapshot,
@@ -2888,8 +2933,12 @@ impl TransactionState {
     ) -> Result<bool> {
         self.ensure_active()?;
         let transaction = self.active_transaction_required()?;
-        let current_version = self.current_version_for_granule(granule, current_version)?;
-        let action = self.acquire_granule_read_authority(transaction, granule, current_version)?;
+        let action = self.acquire_granule_authority_waiting(
+            transaction,
+            granule,
+            current_version,
+            GranuleAcquireKind::Read,
+        )?;
         let refresh_after_abort = action.aborted_transaction().is_some();
         self.handle_conflict_action(action)?;
         if refresh_after_abort {
@@ -2911,9 +2960,12 @@ impl TransactionState {
                 return Ok(false);
             }
             let transaction = self.active_transaction_required()?;
-            let current_version = self.current_version_for_granule(granule, current_version)?;
-            let action =
-                self.acquire_mvcc_granule_write_authority(transaction, granule, current_version)?;
+            let action = self.acquire_granule_authority_waiting(
+                transaction,
+                granule,
+                current_version,
+                GranuleAcquireKind::MvccWrite,
+            )?;
             let refresh_after_abort = action.aborted_transaction().is_some();
             self.handle_conflict_action(action)?;
             if refresh_after_abort {
@@ -2929,9 +2981,12 @@ impl TransactionState {
         {
             self.ensure_active()?;
             let transaction = self.active_transaction_required()?;
-            let current_version = self.current_version_for_granule(granule, current_version)?;
-            let action =
-                self.acquire_granule_write_authority(transaction, granule, current_version)?;
+            let action = self.acquire_granule_authority_waiting(
+                transaction,
+                granule,
+                current_version,
+                GranuleAcquireKind::Write,
+            )?;
             let refresh_after_abort = action.aborted_transaction().is_some();
             self.handle_conflict_action(action)?;
             if refresh_after_abort {
@@ -3245,7 +3300,117 @@ impl TransactionState {
         if let Some(runtime) = &self.shared_region_runtime {
             runtime.release_transaction(transaction)
         } else {
+            self.concurrency.timestamps().unregister(transaction);
             self.concurrency.release_transaction_result(transaction)
+        }
+    }
+
+    /// The priority timestamp of an attempt (wait-die, wound-wait).
+    fn concurrency_timestamp(&self, transaction: TransactionId) -> TransactionId {
+        if let Some(runtime) = &self.shared_region_runtime {
+            runtime.transaction_timestamp(transaction)
+        } else {
+            self.concurrency.timestamps().timestamp(transaction)
+        }
+    }
+
+    /// Run `access` with conflict waits deferred to the caller (see
+    /// `defer_conflict_waits`). After it returns, `take_deferred_conflict_wait`
+    /// reports a wait the caller must complete with
+    /// `complete_deferred_conflict_wait` before retrying the access; the
+    /// transaction keeps every lock it already holds.
+    pub(crate) fn with_deferred_conflict_waits<T>(
+        &mut self,
+        access: impl FnOnce(&mut Self) -> Result<T>,
+    ) -> Result<T> {
+        let previous = core::mem::replace(&mut self.defer_conflict_waits, true);
+        let result = access(self);
+        self.defer_conflict_waits = previous;
+        result
+    }
+
+    pub(crate) fn take_deferred_conflict_wait(&mut self) -> Option<(TransactionId, u64)> {
+        self.deferred_conflict_wait.take()
+    }
+
+    pub(crate) fn complete_deferred_conflict_wait(
+        &mut self,
+        (holder, epoch): (TransactionId, u64),
+    ) -> Result<()> {
+        let transaction = self.active_transaction_required()?;
+        let runtime = self
+            .shared_region_runtime
+            .clone()
+            .context("a deferred conflict wait requires a shared region runtime")?;
+        runtime.wait_for_conflict_holder(transaction, holder, epoch)
+    }
+
+    /// Record that the active transaction is about to abort on a
+    /// concurrency-control conflict: the next `begin` on this state restarts
+    /// with its timestamp. Called by the abort paths that see the error.
+    pub(crate) fn note_conflict_restart(&mut self) {
+        if !concurrency::SELECTED_POLICY_WAITS || self.conflict_restart_timestamp.is_some() {
+            return;
+        }
+        if let Some(transaction) = self.active {
+            self.conflict_restart_timestamp = Some(self.concurrency_timestamp(transaction));
+        }
+    }
+
+    /// Acquire through the selected policy, blocking on `WouldWait` and
+    /// retrying after each wound (wait-die, wound-wait). Other policies make
+    /// one attempt, as before. A `WouldWait` on a local (unshared) authority
+    /// is returned: its holder can only be on this thread.
+    fn acquire_granule_authority_waiting(
+        &mut self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        hint_version: u64,
+        kind: GranuleAcquireKind,
+    ) -> Result<TransactionConflictAction> {
+        loop {
+            let epoch = self
+                .shared_region_runtime
+                .as_ref()
+                .map(|runtime| runtime.conflict_wait_epoch());
+            let current_version = self.current_version_for_granule(granule, hint_version)?;
+            let action = match kind {
+                GranuleAcquireKind::Read => {
+                    self.acquire_granule_read_authority(transaction, granule, current_version)?
+                }
+                GranuleAcquireKind::Write => {
+                    self.acquire_granule_write_authority(transaction, granule, current_version)?
+                }
+                #[cfg(feature = "transaction-mvcc")]
+                GranuleAcquireKind::MvccWrite => self
+                    .acquire_mvcc_granule_write_authority(transaction, granule, current_version)?,
+            };
+            if !concurrency::SELECTED_POLICY_WAITS {
+                return Ok(action);
+            }
+            match action {
+                TransactionConflictAction::WouldWait(holder) => {
+                    let (Some(runtime), Some(epoch)) = (self.shared_region_runtime.clone(), epoch)
+                    else {
+                        return Ok(action);
+                    };
+                    if self.defer_conflict_waits {
+                        self.deferred_conflict_wait = Some((holder, epoch));
+                        bail!(DEFERRED_CONFLICT_WAIT);
+                    }
+                    runtime.wait_for_conflict_holder(transaction, holder, epoch)?;
+                }
+                TransactionConflictAction::AbortOther(victim) => {
+                    // A wound: settle the victim (a suspended workspace of this
+                    // state, if it is one), refresh what this transaction read,
+                    // and retry until no conflicting holder remains.
+                    self.discard_conflict_aborted_transaction(Some(victim))?;
+                    let current_version =
+                        self.current_version_for_granule(granule, hint_version)?;
+                    self.refresh_read_version_authority(transaction, granule, current_version)?;
+                }
+                TransactionConflictAction::Continue => return Ok(action),
+            }
         }
     }
 

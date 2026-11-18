@@ -662,31 +662,10 @@ pub(crate) fn transaction_preserve_tref_result_impl(
     )
 }
 
-fn transaction_error_is_conflict(error: &Error) -> bool {
-    const CONFLICT_MARKERS: &[&str] = &[
-        "transaction read conflict",
-        "transaction write conflict",
-        "transaction conflict would wait",
-        "transaction was conflict-aborted",
-        "transaction MVCC certification conflict",
-    ];
-
-    let mut conflict = false;
-    for cause in error.chain() {
-        let message = cause.to_string();
-        if message.contains("failed to abort") {
-            return false;
-        }
-        conflict |= CONFLICT_MARKERS
-            .iter()
-            .any(|marker| message.contains(marker));
-    }
-    conflict
-}
 
 fn transaction_commit_structured(store: &mut dyn VMStore, instance: InstanceId) -> Result<u32> {
     let result = transaction_commit_impl(store, instance);
-    let conflict = result.as_ref().is_err_and(transaction_error_is_conflict);
+    let conflict = result.as_ref().is_err_and(crate::runtime::transaction::transaction_error_is_conflict);
     let cleanup = abort_active_transaction_on_error(store, &result);
     if conflict {
         cleanup.context("failed to abort structured transaction after commit conflict")?;
@@ -3451,7 +3430,7 @@ fn transaction_tref_cast_read(
     ref_handle: TransactionRefBits,
 ) -> Result<()> {
     let result = transaction_tref_cast_read_impl(store, instance, ref_handle);
-    if result.as_ref().is_err_and(transaction_error_is_conflict) {
+    if result.as_ref().is_err_and(crate::runtime::transaction::transaction_error_is_conflict) {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         state
@@ -3483,7 +3462,7 @@ fn transaction_tref_cast_write(
     ref_handle: TransactionRefBits,
 ) -> Result<()> {
     let result = transaction_tref_cast_write_impl(store, instance, ref_handle);
-    if result.as_ref().is_err_and(transaction_error_is_conflict) {
+    if result.as_ref().is_err_and(crate::runtime::transaction::transaction_error_is_conflict) {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         state
@@ -7719,6 +7698,12 @@ fn abort_active_transaction_on_error<T>(store: &mut dyn VMStore, result: &Result
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
     if state.active_transaction().is_some() {
+        if result
+            .as_ref()
+            .is_err_and(crate::runtime::transaction::transaction_error_is_conflict)
+        {
+            state.note_conflict_restart();
+        }
         return state.abort_allocated_objects(object_table);
     }
     Ok(())
