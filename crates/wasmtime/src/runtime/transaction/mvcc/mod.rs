@@ -7,10 +7,15 @@ mod domains;
 mod gc;
 #[cfg(test)]
 mod model;
-mod version_chain;
 
 pub(super) mod visibility;
 pub(crate) use visibility::MvccVisibility;
+
+#[allow(
+    unused_imports,
+    reason = "reserved for the next MVCC implementation stages"
+)]
+pub(crate) use super::version_chain::{CommitRecord, CommitState, Version, VersionChain};
 
 #[allow(
     unused_imports,
@@ -44,8 +49,3 @@ pub(crate) use model::{
     ModelCommitOutcome, ModelOperation, ModelTransaction, SerializableMvccModel,
     generate_model_schedules,
 };
-#[allow(
-    unused_imports,
-    reason = "reserved for the next MVCC implementation stages"
-)]
-pub(crate) use version_chain::{CommitRecord, CommitState, Version, VersionChain};

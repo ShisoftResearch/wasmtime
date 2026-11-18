@@ -113,6 +113,11 @@ pub(crate) mod storage;
 #[cfg(test)]
 mod trace_measurement;
 pub(crate) mod type_layout;
+#[cfg_attr(
+    not(feature = "transaction-mvcc"),
+    allow(dead_code, reason = "only MVCC reads version chains; in-place stores come later")
+)]
+mod version_chain;
 mod visibility;
 mod wasmtime_layout;
 #[cfg(feature = "transaction")]

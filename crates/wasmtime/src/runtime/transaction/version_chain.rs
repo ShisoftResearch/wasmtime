@@ -1,5 +1,5 @@
-pub(crate) use super::super::commit_record::{CommitRecord, CommitState};
-use super::super::visibility::CommitTimestamp;
+pub(crate) use super::commit_record::{CommitRecord, CommitState};
+use super::visibility::CommitTimestamp;
 use crate::prelude::*;
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
@@ -134,7 +134,7 @@ impl<T> VersionChain<T> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "transaction-mvcc"))]
 mod tests {
     use super::*;
     use alloc::sync::Arc;
