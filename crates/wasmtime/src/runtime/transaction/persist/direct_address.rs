@@ -5,6 +5,7 @@
 //! must admit references from committed graphs and acquire object permissions
 //! using the returned stable identity before exposing payloads to Wasm. A valid
 //! header/tail alone does not prove that a publication's LP committed.
+#![allow(dead_code)]
 
 mod read_bytes;
 pub(crate) mod user_read;
@@ -1017,7 +1018,7 @@ fn decode_direct_reference_words(low: u64, high: u64) -> Result<DirectObjectValu
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "transaction-address-offset"))]
 mod tests {
     mod mechanism;
     mod scoped;

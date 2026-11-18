@@ -5,6 +5,7 @@
 //! are NEVER accepted as the durable direct format. Output object refs are
 //! tag 9 (physical raw pointer, ObjectId+1); root slots are the same two words
 //! without the tag. Scalar/leaf bytes and object record sizes are unchanged.
+#![allow(dead_code)]
 
 use super::{DurableDataRecordPointer, PendingPublication};
 use crate::prelude::*;
@@ -279,7 +280,7 @@ pub(crate) fn serialize_reserved_graph(
     Ok(output)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "transaction-address-offset"))]
 mod tests {
     use super::*;
     use crate::runtime::transaction::object_heap::encode_object_record_for_test;

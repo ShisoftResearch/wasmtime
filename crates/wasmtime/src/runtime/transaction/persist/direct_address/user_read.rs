@@ -63,6 +63,7 @@ pub(crate) mod mechanisms {
 
 mod collective;
 use collective::{CollectiveBinding, FrameMemo, SelectionProof};
+#[allow(unused_imports)]
 pub(crate) use collective::{
     DirectBorrowedRead, DirectBorrowedView, DirectCollectiveFacts, DirectFrameFacts,
     DirectSelectedFacts, DirectSelectionKey, DirectSelectionOutcome,

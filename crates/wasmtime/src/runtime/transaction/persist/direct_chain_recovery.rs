@@ -5,6 +5,7 @@
 //! can produce a committed outcome; complete unsealed application bodies remain
 //! aborted traversal members. This module neither mutates storage nor admits
 //! execution. Apply the complete owned plan after leaving recovery callbacks.
+#![allow(dead_code)]
 
 use super::direct_chain_format::{self, VersionMetadata};
 use super::{GcObjectRecordRef, GcObjectValidation, GcPageReader, MAX_GC_COPY_INCREMENT};
@@ -806,7 +807,7 @@ fn uncovered_application_body(
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, unix, feature = "transaction-address-offset"))]
 mod tests {
     use super::*;
     use crate::runtime::transaction::commit_record::CommitState;
