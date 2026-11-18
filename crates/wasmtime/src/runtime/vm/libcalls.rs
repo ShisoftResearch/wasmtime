@@ -90,6 +90,7 @@ unsafe impl super::HostResultHasUnwindSentinel for NullableTransactionRef {
 
 use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
+use crate::runtime::transaction::{Addressing, SelectedAddressing};
 #[cfg(not(feature = "transaction-mvcc"))]
 use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
 #[cfg(feature = "gc")]
@@ -115,7 +116,7 @@ use crate::runtime::transaction::{
 };
 #[cfg(feature = "transaction-mvcc")]
 use crate::runtime::transaction::{
-    InstalledDomainKeys, MvccRuntime, MvccTerminalCommitState, MvccTerminalDecision,
+    InstalledDomainKeys, MvccRuntime, MvccTerminalDecision, SelectedMvccTerminalCommitState,
     PreparedDomainValues, PreparedObjectValue, PreparedValue, TMEMORY_GRANULE_SIZE,
     TMemoryGranuleSnapshot,
 };
@@ -1260,6 +1261,26 @@ fn crash_after_commit_lp_for_test() {
     }
 }
 
+/// Classify the commit and acquire its admission before any effect.
+fn prepare_commit_with_admission(
+    store: &mut dyn VMStore,
+) -> Result<(
+    <SelectedAddressing as Addressing>::PreparedCommit,
+    Option<<SelectedAddressing as Addressing>::CommitAdmission>,
+)> {
+    let prepared = {
+        let opaque = store.store_opaque_mut();
+        let (state, objects) = opaque.transaction_state_and_object_table_mut();
+        SelectedAddressing::prepare_commit(state, objects)?
+    };
+    let admission = SelectedAddressing::acquire_commit_admission(
+        &prepared,
+        store.store_opaque().transaction_state(),
+        store.store_opaque().transaction_region_runtime(),
+    )?;
+    Ok((prepared, admission))
+}
+
 fn publish_transaction_commit_authority(
     store: &mut dyn VMStore,
     stream: u32,
@@ -1267,35 +1288,31 @@ fn publish_transaction_commit_authority(
     marker: crate::runtime::transaction::persist::PendingCommitLogEntry,
     publications: &[crate::runtime::transaction::persist::PendingPublication],
     markers: &[crate::runtime::transaction::persist::PendingCommitLogEntry],
-    #[cfg(feature = "transaction-address-offset")]
-    direct_commit: &crate::runtime::transaction::PreparedDirectCommit,
+    prepared: &<SelectedAddressing as Addressing>::PreparedCommit,
 ) -> Result<()> {
-    #[cfg(feature = "transaction-address-offset")]
-    {
-        direct_commit.validate(
-            store.store_opaque().transaction_state(),
-            publications,
-            &Default::default(),
+    SelectedAddressing::validate_commit(
+        prepared,
+        store.store_opaque().transaction_state(),
+        publications,
+        &Default::default(),
+    )?;
+    if let Some(targets) = SelectedAddressing::relocation_targets(
+        prepared,
+        store.store_opaque().transaction_state(),
+        publications,
+        markers,
+    )? {
+        SelectedAddressing::publish_relocated(
+            store.store_opaque_mut(),
+            &targets,
+            |state, _objects| state.publish_commit_lp_authority(stream, txid, marker),
         )?;
-        let targets = store
-            .store_opaque()
-            .transaction_state()
-            .direct_publication_targets(publications, markers)?;
-        if direct_commit.rewrites_local_handles() && !targets.is_empty() {
-            store
-                .store_opaque_mut()
-                .publish_direct_reference_relocation_admitted(&targets, |state, _objects| {
-                    state.publish_commit_lp_authority(stream, txid, marker)
-                })?;
-            store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .finish_commit_lp_cleanup(stream);
-            return Ok(());
-        }
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .finish_commit_lp_cleanup(stream);
+        return Ok(());
     }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    let _ = (publications, markers);
     store
         .store_opaque_mut()
         .transaction_state_mut()
@@ -1320,17 +1337,7 @@ fn transaction_commit_single_version_impl(
     }
     validate_staged_extern_leaves(store, instance)?;
 
-    #[cfg(feature = "transaction-address-offset")]
-    let direct_commit = {
-        let opaque = store.store_opaque_mut();
-        let (state, objects) = opaque.transaction_state_and_object_table_mut();
-        state.prepare_direct_commit(objects)?
-    };
-    #[cfg(feature = "transaction-address-offset")]
-    let direct_commit_admission = direct_commit.acquire(
-        store.store_opaque().transaction_state(),
-        store.store_opaque().transaction_region_runtime(),
-    )?;
+    let (prepared_commit, commit_admission) = prepare_commit_with_admission(store)?;
 
     if !store
         .store_opaque()
@@ -1363,16 +1370,14 @@ fn transaction_commit_single_version_impl(
         store,
         instance,
         &mut undo,
-        #[cfg(feature = "transaction-address-offset")]
-        &direct_commit,
+        &prepared_commit,
     );
     let result = undo.finish_on_error(store, result);
     let cleanup = abort_active_transaction_on_error(store, &result);
-    #[cfg(feature = "transaction-address-offset")]
-    store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .retain_quarantined_direct_commit_admission(direct_commit_admission);
+    SelectedAddressing::retain_quarantined_admission(
+        store.store_opaque_mut().transaction_state_mut(),
+        commit_admission,
+    );
     combine_operation_and_cleanup_results(
         result,
         cleanup,
@@ -1455,14 +1460,12 @@ fn transaction_commit_single_version_certified(
     store: &mut dyn VMStore,
     instance: InstanceId,
     undo: &mut single_version_commit::CommitUndo,
-    #[cfg(feature = "transaction-address-offset")]
-    direct_commit: &crate::runtime::transaction::PreparedDirectCommit,
+    prepared_commit: &<SelectedAddressing as Addressing>::PreparedCommit,
 ) -> Result<()> {
-    #[cfg(feature = "transaction-address-offset")]
     {
         let opaque = store.store_opaque_mut();
         let (state, objects) = opaque.transaction_state_and_object_table_mut();
-        direct_commit.validate_pending(state, objects)?;
+        SelectedAddressing::validate_pending_commit(prepared_commit, state, objects)?;
     }
     let (records, read_granules, write_granules) = {
         let state = store.store_opaque_mut().transaction_state_mut();
@@ -1538,8 +1541,12 @@ fn transaction_commit_single_version_certified(
             &mut home_updates,
         )?;
         let root_delta = state.staged_persistent_root_delta(&*object_table)?;
-        #[cfg(feature = "transaction-address-offset")]
-        direct_commit.validate(state, &object_publications, &root_delta)?;
+        SelectedAddressing::validate_commit(
+            &prepared_commit,
+            state,
+            &object_publications,
+            &root_delta,
+        )?;
         let root_publications = state.persistent_root_publications(&root_delta)?;
         let tmemory_size_publications = state.tmemory_size_publications()?;
         let persistent_gc_delta =
@@ -1600,8 +1607,7 @@ fn transaction_commit_single_version_certified(
             marker,
             &durable_publications,
             &durable_publication_markers,
-            #[cfg(feature = "transaction-address-offset")]
-            &direct_commit,
+            &prepared_commit,
         )?;
         lp_published = true;
         crash_after_commit_lp_for_test();
@@ -1744,17 +1750,7 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
     }
     validate_staged_extern_leaves(store, instance)?;
 
-    #[cfg(feature = "transaction-address-offset")]
-    let direct_commit = {
-        let opaque = store.store_opaque_mut();
-        let (state, objects) = opaque.transaction_state_and_object_table_mut();
-        state.prepare_direct_commit(objects)?
-    };
-    #[cfg(feature = "transaction-address-offset")]
-    let direct_commit_admission = direct_commit.acquire(
-        store.store_opaque().transaction_state(),
-        store.store_opaque().transaction_region_runtime(),
-    )?;
+    let (prepared_commit, commit_admission) = prepare_commit_with_admission(store)?;
 
     let (records, visibility, snapshot, transaction, reads, writes) = {
         let state = store.store_opaque_mut().transaction_state_mut();
@@ -2101,8 +2097,12 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         let (mut object_publications, volatile_objects) =
             state.prepare_mvcc_object_payload_publications(object_table)?;
         let root_delta = state.staged_persistent_root_delta(&*object_table)?;
-        #[cfg(feature = "transaction-address-offset")]
-        direct_commit.validate(state, &object_publications, &root_delta)?;
+        SelectedAddressing::validate_commit(
+            &prepared_commit,
+            state,
+            &object_publications,
+            &root_delta,
+        )?;
         let root_publications = state.persistent_root_publications(&root_delta)?;
         let tmemory_size_publications = state.tmemory_size_publications()?;
         let persistent_gc_delta =
@@ -2157,11 +2157,9 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
     store
         .store_opaque_mut()
         .transaction_state_mut()
-        .install_mvcc_terminal_commit(MvccTerminalCommitState {
-            #[cfg(feature = "transaction-address-offset")]
-            direct_commit,
-            #[cfg(feature = "transaction-address-offset")]
-            direct_commit_admission,
+        .install_mvcc_terminal_commit(SelectedMvccTerminalCommitState {
+            prepared_commit,
+            commit_admission,
             instance,
             stream_id,
             txid,
@@ -2208,16 +2206,17 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
         .transaction_state_mut()
         .take_mvcc_terminal_commit()
         .context("MVCC terminal commit state is missing")?;
-    #[cfg(feature = "transaction-address-offset")]
     {
         let admission = (|| -> Result<()> {
-            if terminal.direct_commit_admission.is_none() {
-                terminal.direct_commit_admission = terminal.direct_commit.acquire(
+            if terminal.commit_admission.is_none() {
+                terminal.commit_admission = SelectedAddressing::acquire_commit_admission(
+                    &terminal.prepared_commit,
                     store.store_opaque().transaction_state(),
                     store.store_opaque().transaction_region_runtime(),
                 )?;
             }
-            terminal.direct_commit.validate(
+            SelectedAddressing::validate_commit(
+                &terminal.prepared_commit,
                 store.store_opaque().transaction_state(),
                 &terminal.durable_publications,
                 &terminal.root_delta,
@@ -2279,8 +2278,7 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
                 marker,
                 &terminal.durable_publications,
                 &terminal.durable_publication_markers,
-                #[cfg(feature = "transaction-address-offset")]
-                &terminal.direct_commit,
+                &terminal.prepared_commit,
             )?;
             terminal.lp_published = true;
             crash_after_commit_lp_for_test();
@@ -2356,7 +2354,7 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
 fn finish_mvcc_pre_decision_failure(
     store: &mut dyn VMStore,
     visibility: &Arc<MvccRuntime>,
-    mut terminal: MvccTerminalCommitState,
+    mut terminal: SelectedMvccTerminalCommitState,
     original: String,
 ) -> Result<()> {
     if store
@@ -2380,11 +2378,7 @@ fn finish_mvcc_pre_decision_failure(
     if abort_record.is_ok() {
         terminal.pending = None;
     }
-    #[cfg(feature = "transaction-address-offset")]
-    store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .finish_direct_chain_outcome()?;
+    SelectedAddressing::finish_outcome(store.store_opaque_mut().transaction_state_mut())?;
     let rollback = rollback_mvcc_current_values(store, visibility, &mut terminal);
     let remove_versions = if abort_record.is_ok() && rollback.is_ok() {
         visibility.remove_aborted_commit_versions(&terminal.commit)
@@ -2445,7 +2439,7 @@ fn finish_mvcc_pre_decision_failure(
 fn install_mvcc_abortable_current_values(
     store: &mut dyn VMStore,
     visibility: &Arc<MvccRuntime>,
-    terminal: &mut MvccTerminalCommitState,
+    terminal: &mut SelectedMvccTerminalCommitState,
 ) -> Result<()> {
     #[cfg(not(test))]
     let _ = visibility;
@@ -2526,7 +2520,7 @@ fn install_mvcc_abortable_current_values(
 #[cfg(feature = "transaction-mvcc")]
 fn publish_mvcc_memory_undo_if_needed(
     store: &mut dyn VMStore,
-    terminal: &mut MvccTerminalCommitState,
+    terminal: &mut SelectedMvccTerminalCommitState,
     granule: GranuleId,
     value: &[u8],
     within_capacity: bool,
@@ -2579,7 +2573,7 @@ fn publish_mvcc_memory_undo_if_needed(
 #[cfg(feature = "transaction-mvcc")]
 fn publish_mvcc_durable_values(
     store: &mut dyn VMStore,
-    terminal: &mut MvccTerminalCommitState,
+    terminal: &mut SelectedMvccTerminalCommitState,
 ) -> Result<()> {
     ensure!(
         terminal.durable_publication_markers.len() <= terminal.durable_publications.len(),
@@ -2590,8 +2584,7 @@ fn publish_mvcc_durable_values(
         // whose final marker came from linear-memory undo publication.
         return Ok(());
     }
-    #[cfg(feature = "transaction-address-offset")]
-    if terminal.direct_commit.publishes_native_graph() {
+    if SelectedAddressing::publishes_native_graph(&terminal.prepared_commit) {
         ensure!(
             terminal.durable_publication_markers.is_empty(),
             "direct publication cannot resume a partial graph batch"
@@ -2633,7 +2626,7 @@ fn publish_mvcc_durable_values(
 }
 
 #[cfg(feature = "transaction-mvcc")]
-fn mvcc_has_irreversible_current_work(terminal: &MvccTerminalCommitState) -> bool {
+fn mvcc_has_irreversible_current_work(terminal: &SelectedMvccTerminalCommitState) -> bool {
     !terminal.prepared.memory_sizes.is_empty()
         || !terminal.prepared.table_sizes.is_empty()
         || !terminal.volatile_objects.is_empty()
@@ -2653,7 +2646,7 @@ fn mvcc_has_irreversible_current_work(terminal: &MvccTerminalCommitState) -> boo
 fn force_complete_mvcc_commit(
     store: &mut dyn VMStore,
     visibility: &Arc<MvccRuntime>,
-    terminal: &mut MvccTerminalCommitState,
+    terminal: &mut SelectedMvccTerminalCommitState,
 ) -> Result<()> {
     #[cfg(not(test))]
     let _ = visibility;
@@ -2746,14 +2739,11 @@ fn force_complete_mvcc_commit(
         install_mvcc_global_value(store, terminal.instance, granule, value)?;
         terminal.installed.globals.insert(granule);
     }
-    #[cfg(feature = "transaction-address-offset")]
-    let committed_direct_targets = store
-        .store_opaque()
-        .transaction_state()
-        .direct_publication_targets(
-            &terminal.durable_publications,
-            &terminal.durable_publication_markers,
-        )?;
+    let committed_targets = SelectedAddressing::committed_targets(
+        store.store_opaque().transaction_state(),
+        &terminal.durable_publications,
+        &terminal.durable_publication_markers,
+    )?;
     let tables = terminal
         .prepared
         .tables
@@ -2767,21 +2757,7 @@ fn force_complete_mvcc_commit(
         // Newly grown granules were not present in the pre-LP root inventory.
         // Their semantic identities must use this accepted publication's
         // destinations even while installation of RAM object metadata is pending.
-        #[cfg(feature = "transaction-address-offset")]
-        let value = TableGranuleSnapshot::new(
-            value
-                .into_elements()
-                .into_iter()
-                .map(|element| match element {
-                    TableElementSnapshot::PersistentObjectRef(object) => committed_direct_targets
-                        .get(&object)
-                        .copied()
-                        .map(TableElementSnapshot::TxnRef)
-                        .unwrap_or(element),
-                    other => other,
-                })
-                .collect(),
-        )?;
+        let value = SelectedAddressing::rewrite_committed_table_value(&committed_targets, value)?;
         install_mvcc_table_value(store, terminal.instance, granule, &value)?;
         terminal.installed.tables.insert(granule);
     }
@@ -2850,7 +2826,7 @@ fn force_complete_mvcc_commit(
 fn publish_mvcc_record_and_cleanup(
     store: &mut dyn VMStore,
     visibility: &Arc<MvccRuntime>,
-    terminal: &mut MvccTerminalCommitState,
+    terminal: &mut SelectedMvccTerminalCommitState,
 ) -> Result<()> {
     #[cfg(not(test))]
     let _ = visibility;
@@ -2869,11 +2845,7 @@ fn publish_mvcc_record_and_cleanup(
         }
         terminal.pending = None;
     }
-    #[cfg(feature = "transaction-address-offset")]
-    store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .finish_direct_chain_outcome()?;
+    SelectedAddressing::finish_outcome(store.store_opaque_mut().transaction_state_mut())?;
     #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterRecordTransition)?;
     #[cfg(test)]
@@ -2904,7 +2876,7 @@ fn publish_mvcc_record_and_cleanup(
 fn rollback_mvcc_current_values(
     store: &mut dyn VMStore,
     visibility: &Arc<MvccRuntime>,
-    terminal: &mut MvccTerminalCommitState,
+    terminal: &mut SelectedMvccTerminalCommitState,
 ) -> Result<()> {
     #[cfg(not(test))]
     let _ = visibility;
@@ -3020,7 +2992,7 @@ fn rollback_mvcc_current_values(
 
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_memory_install_requires_growth(
-    terminal: &MvccTerminalCommitState,
+    terminal: &SelectedMvccTerminalCommitState,
     granule: GranuleId,
 ) -> Result<bool> {
     let GranuleId::TMemory {
@@ -3076,7 +3048,7 @@ fn mvcc_memory_backend(
 #[cfg(feature = "transaction-mvcc")]
 fn reserve_mvcc_memory_capacity(
     store: &mut dyn VMStore,
-    terminal: &MvccTerminalCommitState,
+    terminal: &SelectedMvccTerminalCommitState,
     granule: GranuleId,
 ) -> Result<()> {
     let GranuleId::TMemory {

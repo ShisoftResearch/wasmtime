@@ -285,6 +285,54 @@ impl TransactionState {
         Ok(())
     }
 
+    /// A quarantined commit owner has no thread transaction; only this bound
+    /// publication's explicit recovery phase proves ownership then. A
+    /// runtime-wide recovery flag does not.
+    #[cfg(feature = "transaction-mvcc")]
+    pub(crate) fn quarantined_direct_owner(
+        &self,
+        thread_transaction: Option<TransactionId>,
+        stream_id: u32,
+        txid: u32,
+    ) -> bool {
+        thread_transaction.is_none()
+            && self.publication_requires_recovery()
+            && self.active_publication.as_ref().is_some_and(|publication| {
+                publication.phase == PublicationPhase::RecoveryRequired
+                    && publication.transaction == self.active
+                    && publication.binding.stream_id() == stream_id
+                    && publication.binding.txid() == txid
+            })
+    }
+
+    /// Install chain members after a successful batch, or quarantine the
+    /// publication after a failed one.
+    pub(crate) fn settle_direct_publication(
+        &mut self,
+        publications: &[persist::PendingPublication],
+        result: &Result<Vec<PendingCommitLogEntry>>,
+    ) -> Result<()> {
+        if self.durable_log.is_volatile() {
+            return Ok(());
+        }
+        match result {
+            Ok(markers) => {
+                if let Err(error) = self.install_direct_chain_members(publications, markers) {
+                    let quarantine = self.quarantine_active_publication_for_recovery();
+                    return Self::combine_results(
+                        Err(error),
+                        quarantine,
+                        "failed to quarantine partial chain installation",
+                    );
+                }
+            }
+            Err(_) => {
+                self.quarantine_active_publication_for_recovery()?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn finish_direct_chain_outcome(&mut self) -> Result<()> {
         if let Some(publication) = self.ext.chain_publication.take() {
             let runtime = self.shared_region_runtime.as_ref().unwrap();

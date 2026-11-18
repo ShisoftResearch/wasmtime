@@ -2,9 +2,14 @@
 //! denotes and how a read resolves it. Only the items needed by the first
 //! generic-addressing steps live here; later steps extend the trait.
 
-use super::state::TransactionStateG;
-use super::{TransactionAddressingMode, TransactionBuildComponents};
+use super::persist::{DurableSink, PendingCommitLogEntry, PendingPublication, StreamPublisher};
+use super::region_runtime::TransactionRegionRuntime;
+use super::state::{PersistentRootDelta, TransactionState, TransactionStateG};
+#[cfg(feature = "transaction-mvcc")]
+use super::TableGranuleSnapshot;
+use super::{ObjectTable, TransactionAddressingMode, TransactionBuildComponents};
 use crate::prelude::*;
+use crate::runtime::store::StoreOpaque;
 
 /// Persistent addressing: what a persistent reference word names.
 pub(crate) trait Addressing: 'static + Sized + Send + Sync {
@@ -39,6 +44,110 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// Other per-Store mode state (direct commit publication state in offset
     /// addressing, nothing for the object table).
     type StateExt: Default + Send + core::fmt::Debug;
+
+    /// What `prepare_commit` decided; carried across commit retries.
+    type PreparedCommit: Send + core::fmt::Debug;
+    /// Authority held across an uncertain commit point.
+    type CommitAdmission: Send + core::fmt::Debug;
+    /// Relocation targets of rewritten edges.
+    type Targets;
+    /// Chain publication plan handed to the stream publisher.
+    type PublicationPlan: Send;
+
+    /// Classify the commit before any effect; must not mutate durable state.
+    fn prepare_commit(
+        state: &mut TransactionStateG<Self>,
+        objects: &ObjectTable,
+    ) -> Result<Self::PreparedCommit>;
+    /// Freeze Store attachment until the commit's root fixups finish.
+    fn acquire_commit_admission(
+        prepared: &Self::PreparedCommit,
+        state: &TransactionStateG<Self>,
+        runtime: &TransactionRegionRuntime,
+    ) -> Result<Option<Self::CommitAdmission>>;
+    /// Prove the plan still matches the transaction before publication.
+    fn validate_pending_commit(
+        prepared: &Self::PreparedCommit,
+        state: &TransactionStateG<Self>,
+        objects: &ObjectTable,
+    ) -> Result<()>;
+    /// Prove the plan still matches the prepared publications.
+    fn validate_commit(
+        prepared: &Self::PreparedCommit,
+        state: &TransactionStateG<Self>,
+        publications: &[PendingPublication],
+        roots: &PersistentRootDelta,
+    ) -> Result<()>;
+    /// Keep the admission after an uncertain commit point.
+    fn retain_quarantined_admission(
+        state: &mut TransactionStateG<Self>,
+        admission: Option<Self::CommitAdmission>,
+    );
+    /// The commit publishes a physical graph (a resumed partial batch cannot).
+    #[cfg(feature = "transaction-mvcc")]
+    fn publishes_native_graph(prepared: &Self::PreparedCommit) -> bool;
+    /// Targets the commit point must relocate references to, when it has any.
+    fn relocation_targets(
+        prepared: &Self::PreparedCommit,
+        state: &TransactionStateG<Self>,
+        publications: &[PendingPublication],
+        markers: &[PendingCommitLogEntry],
+    ) -> Result<Option<Self::Targets>>;
+    /// Run `publish` with every reference rewritten to `targets` admitted.
+    fn publish_relocated<R>(
+        store: &mut StoreOpaque,
+        targets: &Self::Targets,
+        publish: impl FnOnce(&mut TransactionState, &mut ObjectTable) -> Result<R>,
+    ) -> Result<R>;
+    /// Destinations of an accepted publication.
+    #[cfg(feature = "transaction-mvcc")]
+    fn committed_targets(
+        state: &TransactionStateG<Self>,
+        publications: &[PendingPublication],
+        markers: &[PendingCommitLogEntry],
+    ) -> Result<Self::Targets>;
+    /// Point a committed table granule's elements at their destinations.
+    #[cfg(feature = "transaction-mvcc")]
+    fn rewrite_committed_table_value(
+        targets: &Self::Targets,
+        value: TableGranuleSnapshot,
+    ) -> Result<TableGranuleSnapshot>;
+    /// Plan the durable chain of a publication batch, if the mode has one.
+    fn prepare_publication_plan(
+        state: &mut TransactionStateG<Self>,
+        objects: &ObjectTable,
+        stream_id: u32,
+        txid: u32,
+        publications: &[PendingPublication],
+    ) -> Result<Option<Self::PublicationPlan>>;
+    /// Append a publication batch to the bound stream.
+    fn publish_object_publications<S: DurableSink>(
+        sink: &mut S,
+        stream_id: u32,
+        txid: u32,
+        plan: Option<Self::PublicationPlan>,
+        publications: &[PendingPublication],
+    ) -> Result<Vec<PendingCommitLogEntry>>;
+    /// Install or quarantine according to the outcome of a publication batch.
+    fn settle_publication(
+        state: &mut TransactionStateG<Self>,
+        publications: &[PendingPublication],
+        result: &Result<Vec<PendingCommitLogEntry>>,
+    ) -> Result<()>;
+    /// Take ownership of the decision once the commit point is durable.
+    fn after_commit_lp(state: &mut TransactionStateG<Self>) -> Result<()>;
+    /// Retire the publication outcome after the transaction ended.
+    fn finish_outcome(state: &mut TransactionStateG<Self>) -> Result<()>;
+    /// Retire the publication outcome of an aborted transaction.
+    fn abort_outcome(state: &mut TransactionStateG<Self>) -> Result<()>;
+    /// A quarantined commit point owner may keep driving its terminal commit.
+    #[cfg(feature = "transaction-mvcc")]
+    fn quarantined_owner(
+        state: &TransactionStateG<Self>,
+        thread_transaction: Option<super::TransactionId>,
+        stream_id: u32,
+        txid: u32,
+    ) -> bool;
 
     /// Enable or disable the mutator for the current Store thread; returns
     /// whether an admitted segment was dropped.
@@ -93,6 +202,134 @@ impl Addressing for ObjectTableAddressing {
     type RecordPointer = super::persist::DurableDataRecordPointer;
     type Mutator = super::state::TableMutatorState;
     type StateExt = ();
+
+    type PreparedCommit = ();
+    type CommitAdmission = ();
+    type Targets = ();
+    type PublicationPlan = ();
+
+    #[inline(always)]
+    fn prepare_commit(_state: &mut TransactionStateG<Self>, _objects: &ObjectTable) -> Result<()> {
+        Ok(())
+    }
+    #[inline(always)]
+    fn acquire_commit_admission(
+        _prepared: &(),
+        _state: &TransactionStateG<Self>,
+        _runtime: &TransactionRegionRuntime,
+    ) -> Result<Option<()>> {
+        Ok(None)
+    }
+    #[inline(always)]
+    fn validate_pending_commit(
+        _prepared: &(),
+        _state: &TransactionStateG<Self>,
+        _objects: &ObjectTable,
+    ) -> Result<()> {
+        Ok(())
+    }
+    #[inline(always)]
+    fn validate_commit(
+        _prepared: &(),
+        _state: &TransactionStateG<Self>,
+        _publications: &[PendingPublication],
+        _roots: &PersistentRootDelta,
+    ) -> Result<()> {
+        Ok(())
+    }
+    #[inline(always)]
+    fn retain_quarantined_admission(_state: &mut TransactionStateG<Self>, _admission: Option<()>) {}
+    #[cfg(feature = "transaction-mvcc")]
+    #[inline(always)]
+    fn publishes_native_graph(_prepared: &()) -> bool {
+        false
+    }
+    #[inline(always)]
+    fn relocation_targets(
+        _prepared: &(),
+        _state: &TransactionStateG<Self>,
+        _publications: &[PendingPublication],
+        _markers: &[PendingCommitLogEntry],
+    ) -> Result<Option<()>> {
+        Ok(None)
+    }
+    #[inline]
+    fn publish_relocated<R>(
+        store: &mut StoreOpaque,
+        _targets: &(),
+        publish: impl FnOnce(&mut TransactionState, &mut ObjectTable) -> Result<R>,
+    ) -> Result<R> {
+        let (state, objects) = store.transaction_state_and_object_table_mut();
+        publish(state, objects)
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    #[inline(always)]
+    fn committed_targets(
+        _state: &TransactionStateG<Self>,
+        _publications: &[PendingPublication],
+        _markers: &[PendingCommitLogEntry],
+    ) -> Result<()> {
+        Ok(())
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    #[inline(always)]
+    fn rewrite_committed_table_value(
+        _targets: &(),
+        value: TableGranuleSnapshot,
+    ) -> Result<TableGranuleSnapshot> {
+        Ok(value)
+    }
+    #[inline(always)]
+    fn prepare_publication_plan(
+        _state: &mut TransactionStateG<Self>,
+        _objects: &ObjectTable,
+        _stream_id: u32,
+        _txid: u32,
+        _publications: &[PendingPublication],
+    ) -> Result<Option<()>> {
+        Ok(None)
+    }
+    #[inline]
+    fn publish_object_publications<S: DurableSink>(
+        sink: &mut S,
+        stream_id: u32,
+        txid: u32,
+        _plan: Option<()>,
+        publications: &[PendingPublication],
+    ) -> Result<Vec<PendingCommitLogEntry>> {
+        StreamPublisher::new(sink, stream_id, txid)
+            .publish_object_publications_before_commit_with_markers(publications)
+    }
+    #[inline(always)]
+    fn settle_publication(
+        _state: &mut TransactionStateG<Self>,
+        _publications: &[PendingPublication],
+        _result: &Result<Vec<PendingCommitLogEntry>>,
+    ) -> Result<()> {
+        Ok(())
+    }
+    #[inline(always)]
+    fn after_commit_lp(_state: &mut TransactionStateG<Self>) -> Result<()> {
+        Ok(())
+    }
+    #[inline(always)]
+    fn finish_outcome(_state: &mut TransactionStateG<Self>) -> Result<()> {
+        Ok(())
+    }
+    #[inline(always)]
+    fn abort_outcome(_state: &mut TransactionStateG<Self>) -> Result<()> {
+        Ok(())
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    #[inline(always)]
+    fn quarantined_owner(
+        _state: &TransactionStateG<Self>,
+        _thread_transaction: Option<super::TransactionId>,
+        _stream_id: u32,
+        _txid: u32,
+    ) -> bool {
+        false
+    }
 
     #[inline]
     fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool {
@@ -175,6 +412,164 @@ impl Addressing for PersistentOffset {
     type RecordPointer = super::direct_address::PersistentDirectRef;
     type Mutator = super::state::DirectMutatorState;
     type StateExt = super::state::DirectStateExt;
+
+    type PreparedCommit = super::state::PreparedDirectCommit;
+    type CommitAdmission = super::region_runtime::DirectChainPublicationGuard;
+    type Targets = alloc::collections::BTreeMap<super::ObjectId, u64>;
+    type PublicationPlan = super::persist::DirectPublicationPlan;
+
+    #[inline]
+    fn prepare_commit(
+        state: &mut TransactionStateG<Self>,
+        objects: &ObjectTable,
+    ) -> Result<Self::PreparedCommit> {
+        state.prepare_direct_commit(objects)
+    }
+    #[inline]
+    fn acquire_commit_admission(
+        prepared: &Self::PreparedCommit,
+        state: &TransactionStateG<Self>,
+        runtime: &TransactionRegionRuntime,
+    ) -> Result<Option<Self::CommitAdmission>> {
+        prepared.acquire(state, runtime)
+    }
+    #[inline]
+    fn validate_pending_commit(
+        prepared: &Self::PreparedCommit,
+        state: &TransactionStateG<Self>,
+        objects: &ObjectTable,
+    ) -> Result<()> {
+        prepared.validate_pending(state, objects)
+    }
+    #[inline]
+    fn validate_commit(
+        prepared: &Self::PreparedCommit,
+        state: &TransactionStateG<Self>,
+        publications: &[PendingPublication],
+        roots: &PersistentRootDelta,
+    ) -> Result<()> {
+        prepared.validate(state, publications, roots)
+    }
+    #[inline]
+    fn retain_quarantined_admission(
+        state: &mut TransactionStateG<Self>,
+        admission: Option<Self::CommitAdmission>,
+    ) {
+        state.retain_quarantined_direct_commit_admission(admission)
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    #[inline]
+    fn publishes_native_graph(prepared: &Self::PreparedCommit) -> bool {
+        prepared.publishes_native_graph()
+    }
+    fn relocation_targets(
+        prepared: &Self::PreparedCommit,
+        state: &TransactionStateG<Self>,
+        publications: &[PendingPublication],
+        markers: &[PendingCommitLogEntry],
+    ) -> Result<Option<Self::Targets>> {
+        let targets = state.direct_publication_targets(publications, markers)?;
+        Ok((prepared.rewrites_local_handles() && !targets.is_empty()).then_some(targets))
+    }
+    #[inline]
+    fn publish_relocated<R>(
+        store: &mut StoreOpaque,
+        targets: &Self::Targets,
+        publish: impl FnOnce(&mut TransactionState, &mut ObjectTable) -> Result<R>,
+    ) -> Result<R> {
+        store.publish_direct_reference_relocation_admitted(targets, publish)
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    #[inline]
+    fn committed_targets(
+        state: &TransactionStateG<Self>,
+        publications: &[PendingPublication],
+        markers: &[PendingCommitLogEntry],
+    ) -> Result<Self::Targets> {
+        state.direct_publication_targets(publications, markers)
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    fn rewrite_committed_table_value(
+        targets: &Self::Targets,
+        value: TableGranuleSnapshot,
+    ) -> Result<TableGranuleSnapshot> {
+        use super::TableElementSnapshot;
+        TableGranuleSnapshot::new(
+            value
+                .into_elements()
+                .into_iter()
+                .map(|element| match element {
+                    TableElementSnapshot::PersistentObjectRef(object) => targets
+                        .get(&object)
+                        .copied()
+                        .map(TableElementSnapshot::TxnRef)
+                        .unwrap_or(element),
+                    other => other,
+                })
+                .collect(),
+        )
+    }
+    fn prepare_publication_plan(
+        state: &mut TransactionStateG<Self>,
+        objects: &ObjectTable,
+        stream_id: u32,
+        txid: u32,
+        publications: &[PendingPublication],
+    ) -> Result<Option<Self::PublicationPlan>> {
+        if state.durable_log.is_volatile() {
+            Ok(None)
+        } else {
+            Ok(Some(state.prepare_direct_chain_plan(
+                objects,
+                stream_id,
+                txid,
+                publications,
+            )?))
+        }
+    }
+    fn publish_object_publications<S: DurableSink>(
+        sink: &mut S,
+        stream_id: u32,
+        txid: u32,
+        plan: Option<Self::PublicationPlan>,
+        publications: &[PendingPublication],
+    ) -> Result<Vec<PendingCommitLogEntry>> {
+        let mut publisher = StreamPublisher::new(sink, stream_id, txid);
+        if let Some(plan) = plan {
+            publisher = publisher.with_direct_chain(plan);
+        }
+        publisher.publish_object_publications_before_commit_with_markers(publications)
+    }
+    #[inline]
+    fn settle_publication(
+        state: &mut TransactionStateG<Self>,
+        publications: &[PendingPublication],
+        result: &Result<Vec<PendingCommitLogEntry>>,
+    ) -> Result<()> {
+        state.settle_direct_publication(publications, result)
+    }
+    #[inline]
+    fn after_commit_lp(state: &mut TransactionStateG<Self>) -> Result<()> {
+        state.commit_owned_direct_chain_after_lp()
+    }
+    #[inline]
+    fn finish_outcome(state: &mut TransactionStateG<Self>) -> Result<()> {
+        state.finish_direct_chain_outcome()
+    }
+    #[inline]
+    fn abort_outcome(state: &mut TransactionStateG<Self>) -> Result<()> {
+        state.abort_direct_chain_outcome()
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    #[inline]
+    fn quarantined_owner(
+        state: &TransactionStateG<Self>,
+        thread_transaction: Option<super::TransactionId>,
+        stream_id: u32,
+        txid: u32,
+    ) -> bool {
+        state.quarantined_direct_owner(thread_transaction, stream_id, txid)
+    }
 
     #[inline]
     fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool {

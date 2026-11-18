@@ -259,7 +259,7 @@ pub(crate) use state::{
     GlobalSnapshot, StagedObjectRecord, StagedRecord, TableElementSnapshot, TransactionState,
 };
 #[cfg(feature = "transaction-mvcc")]
-pub(crate) use state::{MvccTerminalCommitState, MvccTerminalDecision};
+pub(crate) use state::{MvccTerminalDecision, SelectedMvccTerminalCommitState};
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) use state::{NativeExternRoot, PreparedDirectCommit};
 pub use state::{TransactionPersistentGcConfig, TransactionPersistentGcReport};
