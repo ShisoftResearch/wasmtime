@@ -2,6 +2,35 @@
 
 use crate::prelude::*;
 
+/// Map a stored [`TransactionPersistentCollector`] to its [`PersistentCollector`]
+/// type and evaluate `$body` with that type bound to `$C`: one `match`, then
+/// static dispatch. Usable in `const fn`.
+macro_rules! dispatch_collector {
+    ($kind:expr, $C:ident => $body:expr) => {
+        match $kind {
+            $crate::runtime::transaction::TransactionPersistentCollector::Reference => {
+                #[allow(unused_imports)]
+                use $crate::runtime::transaction::collector::PersistentCollector as _;
+                type $C = $crate::runtime::transaction::collector::Reference;
+                $body
+            }
+            $crate::runtime::transaction::TransactionPersistentCollector::RetainedGraph => {
+                #[allow(unused_imports)]
+                use $crate::runtime::transaction::collector::PersistentCollector as _;
+                type $C = $crate::runtime::transaction::collector::RetainedGraph;
+                $body
+            }
+            $crate::runtime::transaction::TransactionPersistentCollector::ParallelSnapshot => {
+                #[allow(unused_imports)]
+                use $crate::runtime::transaction::collector::PersistentCollector as _;
+                type $C = $crate::runtime::transaction::collector::ParallelSnapshot;
+                $body
+            }
+        }
+    };
+}
+pub(crate) use dispatch_collector;
+
 /// Persistent collector selected when creating or opening checked storage.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TransactionPersistentCollector {
@@ -35,16 +64,12 @@ impl Default for TransactionPersistentCollector {
 }
 
 impl TransactionPersistentCollector {
+    /// Every collector, in stored-code order.
+    pub(crate) const ALL: [Self; 3] = [Self::Reference, Self::RetainedGraph, Self::ParallelSnapshot];
+
     /// Whether the collector is available in this build and addressing profile.
     pub const fn is_available(self) -> bool {
-        match self {
-            Self::Reference => cfg!(feature = "transaction-gc-reference"),
-            Self::RetainedGraph => cfg!(feature = "transaction-gc-retained"),
-            Self::ParallelSnapshot => cfg!(all(
-                feature = "transaction-gc-parallel",
-                not(feature = "transaction-gc-offset-moving")
-            )),
-        }
+        dispatch_collector!(self, C => C::AVAILABLE)
     }
 
     pub(crate) fn validate(self) -> Result<()> {
@@ -58,38 +83,20 @@ impl TransactionPersistentCollector {
     // Checked storage binds this tag for its lifetime. Completed GC can leave
     // reclamation authority in the log, so the tag is also required when idle.
     pub(crate) const fn recovery_format(self) -> u8 {
-        match self {
-            Self::Reference if cfg!(feature = "transaction-address-offset") => 7,
-            Self::Reference => 6,
-            Self::RetainedGraph if cfg!(feature = "transaction-gc-offset-moving") => 3,
-            Self::RetainedGraph if cfg!(feature = "transaction-address-offset") => 2,
-            Self::RetainedGraph => 1,
-            Self::ParallelSnapshot if cfg!(feature = "transaction-address-offset") => 5,
-            Self::ParallelSnapshot => 4,
-        }
+        dispatch_collector!(self, C => C::RECOVERY_FORMAT)
     }
 
     pub(crate) fn validate_gc(
         self,
         config: super::state::TransactionPersistentGcConfig,
     ) -> Result<()> {
-        self.validate()?;
-        config.validate()?;
-        ensure!(
-            !config.interleave_transactions || self.supports_interleaved_marking(),
-            "selected persistent collector does not support interleaved marking"
-        );
-        ensure!(
-            self.supports_incremental_collection() || config.max_slices.is_none(),
-            "reference collection is synchronous and requires max_slices = None"
-        );
-        Ok(())
+        dispatch_collector!(self, C => C::validate_gc(config))
     }
 
     /// Whether collection can yield an unfinished cycle between host calls.
     /// Reference collection instead completes synchronously or returns an error.
     pub const fn supports_incremental_collection(self) -> bool {
-        self.is_available() && !matches!(self, Self::Reference)
+        dispatch_collector!(self, C => C::INCREMENTAL)
     }
 
     /// Whether this collector can admit application calls between marking
@@ -97,22 +104,139 @@ impl TransactionPersistentCollector {
     /// MVCC. Storage must still provide protected, reconstructible E records,
     /// accepted publication history and the runtime's admission guarantees.
     pub const fn supports_interleaved_marking(self) -> bool {
-        self.supports_incremental_collection()
+        dispatch_collector!(self, C => C::INTERLEAVED_MARKING)
     }
 
     /// Whether the selected build includes moving persistent compaction.
     /// Offset movement is a separately selected exclusive strategy.
     pub const fn supports_moving_objects(self) -> bool {
-        match self {
-            Self::Reference => self.is_available() && !cfg!(feature = "transaction-address-offset"),
-            Self::RetainedGraph => {
-                self.is_available()
-                    && (!cfg!(feature = "transaction-address-offset")
-                        || cfg!(feature = "transaction-gc-offset-moving"))
-            }
-            Self::ParallelSnapshot => {
-                self.is_available() && !cfg!(feature = "transaction-address-offset")
-            }
-        }
+        dispatch_collector!(self, C => C::MOVING)
     }
+
+    /// The collector byte of a durable paged-GC runtime context.
+    pub(crate) const fn context_marker(self) -> u8 {
+        dispatch_collector!(self, C => C::CONTEXT_MARKER)
+    }
+
+    /// The collector a durable context marker names, if any.
+    pub(crate) fn from_context_marker(marker: u8) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|collector| collector.context_marker() == marker)
+    }
+}
+
+/// Static contract of one persistent collector.
+///
+/// The public [`TransactionPersistentCollector`] enum stays the stored and
+/// configured identity: a build compiles in a set of collectors and each store
+/// binds one at creation (manifest recovery format). [`dispatch_collector!`]
+/// maps that enum to one of the unit types below, so every use is statically
+/// dispatched. The marking step itself is `state::CollectorTrace`, which
+/// extends this trait inside the state module that owns the cycle machinery.
+pub(crate) trait PersistentCollector: 'static {
+    const KIND: TransactionPersistentCollector;
+    /// Compiled into this build and addressing profile.
+    const AVAILABLE: bool;
+    /// Completes a cycle within one call and never interleaves application
+    /// calls (structural; independent of availability).
+    const SYNCHRONOUS: bool;
+    /// Can yield an unfinished cycle between host calls.
+    const INCREMENTAL: bool = Self::AVAILABLE && !Self::SYNCHRONOUS;
+    /// Can admit application calls between marking increments.
+    const INTERLEAVED_MARKING: bool = Self::INCREMENTAL;
+    /// Includes moving persistent compaction in this build.
+    const MOVING: bool;
+    /// Recovery may resume a retained root-scan cursor; the others import a
+    /// completed mark and must find an unstarted cursor (structural).
+    const RECOVERS_RETAINED_CURSOR: bool;
+    /// Store GC entry: the retained-graph capture path rather than the
+    /// in-place path shared by the others.
+    const RETAINED_GRAPH_ENTRY: bool;
+    /// Supports exclusive offset relocation (`transaction_persistent_gc_relocate`).
+    const OFFSET_RELOCATION: bool;
+    /// Collector byte in a durable paged-GC runtime context.
+    const CONTEXT_MARKER: u8;
+    /// Manifest recovery-format code, addressing-dependent.
+    const RECOVERY_FORMAT: u8;
+
+    fn validate_gc(config: super::state::TransactionPersistentGcConfig) -> Result<()> {
+        ensure!(
+            Self::AVAILABLE,
+            "persistent collector {:?} is unavailable in this build",
+            Self::KIND
+        );
+        config.validate()?;
+        ensure!(
+            !config.interleave_transactions || Self::INTERLEAVED_MARKING,
+            "selected persistent collector does not support interleaved marking"
+        );
+        ensure!(
+            Self::INCREMENTAL || config.max_slices.is_none(),
+            "reference collection is synchronous and requires max_slices = None"
+        );
+        Ok(())
+    }
+}
+
+/// Synchronous single-threaded full tracing with an in-memory worklist.
+pub(crate) struct Reference;
+/// Durable retained-graph tracing, checkpointing and authorized reclamation.
+pub(crate) struct RetainedGraph;
+/// Concurrent parallel tracing of an immutable snapshot.
+pub(crate) struct ParallelSnapshot;
+
+impl PersistentCollector for Reference {
+    const KIND: TransactionPersistentCollector = TransactionPersistentCollector::Reference;
+    const AVAILABLE: bool = cfg!(feature = "transaction-gc-reference");
+    const SYNCHRONOUS: bool = true;
+    const MOVING: bool = Self::AVAILABLE && !cfg!(feature = "transaction-address-offset");
+    const RECOVERS_RETAINED_CURSOR: bool = false;
+    const RETAINED_GRAPH_ENTRY: bool = false;
+    const OFFSET_RELOCATION: bool = false;
+    const CONTEXT_MARKER: u8 = 2;
+    const RECOVERY_FORMAT: u8 = if cfg!(feature = "transaction-address-offset") {
+        7
+    } else {
+        6
+    };
+}
+
+impl PersistentCollector for RetainedGraph {
+    const KIND: TransactionPersistentCollector = TransactionPersistentCollector::RetainedGraph;
+    const AVAILABLE: bool = cfg!(feature = "transaction-gc-retained");
+    const SYNCHRONOUS: bool = false;
+    const MOVING: bool = Self::AVAILABLE
+        && (!cfg!(feature = "transaction-address-offset")
+            || cfg!(feature = "transaction-gc-offset-moving"));
+    const RECOVERS_RETAINED_CURSOR: bool = true;
+    const RETAINED_GRAPH_ENTRY: bool = true;
+    const OFFSET_RELOCATION: bool = true;
+    const CONTEXT_MARKER: u8 = 0;
+    const RECOVERY_FORMAT: u8 = if cfg!(feature = "transaction-gc-offset-moving") {
+        3
+    } else if cfg!(feature = "transaction-address-offset") {
+        2
+    } else {
+        1
+    };
+}
+
+impl PersistentCollector for ParallelSnapshot {
+    const KIND: TransactionPersistentCollector = TransactionPersistentCollector::ParallelSnapshot;
+    const AVAILABLE: bool = cfg!(all(
+        feature = "transaction-gc-parallel",
+        not(feature = "transaction-gc-offset-moving")
+    ));
+    const SYNCHRONOUS: bool = false;
+    const MOVING: bool = Self::AVAILABLE && !cfg!(feature = "transaction-address-offset");
+    const RECOVERS_RETAINED_CURSOR: bool = false;
+    const RETAINED_GRAPH_ENTRY: bool = false;
+    const OFFSET_RELOCATION: bool = false;
+    const CONTEXT_MARKER: u8 = 1;
+    const RECOVERY_FORMAT: u8 = if cfg!(feature = "transaction-address-offset") {
+        5
+    } else {
+        4
+    };
 }
