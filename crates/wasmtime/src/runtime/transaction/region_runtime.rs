@@ -8,6 +8,16 @@ use crate::runtime::vm::block_region::{
 mod allocator_capture;
 mod atomic_read_witness;
 mod control_authority;
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
+mod home_store;
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
+pub(crate) use home_store::RegionHomeVersions;
 mod lock_authority;
 use lock_authority::{GranuleGuard, LockAuthority, StatusGuard};
 mod log_streams;
@@ -546,6 +556,13 @@ struct TransactionRegionRuntimeInner {
     log_segments: Mutex<DurableLogSegmentRegistry>,
     log_streams: log_streams::LogStreams,
     deferred_linear_undo_cleanup: undo_cleanup::DeferredCleanupShards,
+    /// RAM-only version store for in-place homes (`None` under Zero). Never
+    /// persisted; see `home_store`.
+    #[cfg(any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo"
+    ))]
+    home_versions: Option<RegionHomeVersions>,
     lock_authority: LockAuthority,
     user_admission_open: std::sync::atomic::AtomicBool,
     /// User permits; see `user_permits`.
@@ -831,6 +848,11 @@ impl Default for TransactionRegionRuntimeInner {
             log_segments: Mutex::new(DurableLogSegmentRegistry::default()),
             log_streams: Default::default(),
             deferred_linear_undo_cleanup: Default::default(),
+            #[cfg(any(
+                feature = "transaction-logging-undo",
+                feature = "transaction-logging-redo"
+            ))]
+            home_versions: RegionHomeVersions::for_selected_scheme(),
             lock_authority: LockAuthority::default(),
             user_admission_open: std::sync::atomic::AtomicBool::new(true),
             user_permits: UserPermitStripes::default(),
@@ -2495,6 +2517,11 @@ impl TransactionRegionRuntime {
             cleanup.iter().all(|shard| shard.is_empty()),
             "cannot replace storage while deferred cleanup is pending"
         );
+        #[cfg(any(
+            feature = "transaction-logging-undo",
+            feature = "transaction-logging-redo"
+        ))]
+        self.ensure_home_versions_empty()?;
         {
             let mut current = self.lock_file_backed_storage()?;
             if let Some(existing) = current.as_ref() {
