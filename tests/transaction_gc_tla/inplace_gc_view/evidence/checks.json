@@ -3,8 +3,8 @@
   "jar": "/home/shisoft/.local/lib/tla2tools.jar",
   "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "source_sha256": {
-    "InPlaceGcView.tla": "16b7d61416956c832f223100c998c154cc914b8b1a7cbc9a22be7cec09cd1729",
-    "check.py": "6cfea94cc99bc3231f796d3e3783190e09d681951d44c68828467fc4b57477c0",
+    "InPlaceGcView.tla": "6f24b58262b05698ea6399d31344f4212a507f3c660dc6c0ac7885b4f3b14cbb",
+    "check.py": "6eea2994c99e43a3fc6ba9cec08d77c187534879a22e18882c1699718243fe76",
     "README.md": "68f8c7efd23fb023cf001fbfe8c17d01d46cbe387d99ee09350aba95f17ee3a7",
     "bad_marker_reads_home.cfg": "23e7ac89205808910eda5f6b6681bffb9b922aba601f407b0458f020006a0419",
     "bad_no_gc_pin.cfg": "eb620482b916f17644c6d1ac75bbafa7ee57c0efd6d68fe7d4b1f2440c46bd31",
@@ -15,6 +15,8 @@
     "bad_resume_after_crash.cfg": "61d54398d7171141f65a0148244e4a59a17c78d698dea621860897e7778ece01",
     "safe_redo.cfg": "48569287da87d4f2522303da523495eb743c789040a94f86980ba31cb1b58449",
     "safe_undo.cfg": "94e5257cd3f41521c628d671787e1e6bd18f177e2cf9b546cb2f20a705c34452",
+    "witness_resumed_closing_redo.cfg": "0cd79616aece4ab72923b56f9f5626a237f94fd6dd8a189931428da4288b8af9",
+    "witness_resumed_closing_undo.cfg": "4b5435654afac558938a74d3267e31c26eb405b0333442403b241592b6474ed1",
     "witness_updated_traced_redo.cfg": "d743ffd6532383eff7608243cf56918d9a9f9024cc4f2b6d85c512fdc6f9d0b1",
     "witness_updated_traced_undo.cfg": "f6d364f64933b034423eac401f45e34d4dc249f05bc6a605ce518e8875714439"
   },
@@ -25,8 +27,8 @@
       "exit_code": 0,
       "passed": true,
       "counts": {
-        "generated": 2592625,
-        "distinct": 1040875,
+        "generated": 3213147,
+        "distinct": 1322387,
         "queued": 0
       }
     },
@@ -36,8 +38,8 @@
       "exit_code": 0,
       "passed": true,
       "counts": {
-        "generated": 2477955,
-        "distinct": 1078395,
+        "generated": 3092117,
+        "distinct": 1387464,
         "queued": 0
       }
     },
@@ -47,9 +49,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 3523,
-        "distinct": 3508,
-        "queued": 3369
+        "generated": 2848,
+        "distinct": 2842,
+        "queued": 2749
       }
     },
     {
@@ -58,9 +60,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 401696,
-        "distinct": 222918,
-        "queued": 88152
+        "generated": 630509,
+        "distinct": 330030,
+        "queued": 107097
       }
     },
     {
@@ -69,9 +71,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 63313,
-        "distinct": 45586,
-        "queued": 31236
+        "generated": 60290,
+        "distinct": 43731,
+        "queued": 30211
       }
     },
     {
@@ -80,9 +82,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 200493,
-        "distinct": 117594,
-        "queued": 68192
+        "generated": 195103,
+        "distinct": 115057,
+        "queued": 67208
       }
     },
     {
@@ -91,9 +93,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 129418,
-        "distinct": 83487,
-        "queued": 46747
+        "generated": 265739,
+        "distinct": 157319,
+        "queued": 73156
       }
     },
     {
@@ -102,9 +104,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 767596,
-        "distinct": 420983,
-        "queued": 116775
+        "generated": 993521,
+        "distinct": 537579,
+        "queued": 123083
       }
     },
     {
@@ -113,9 +115,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 87352,
-        "distinct": 55477,
-        "queued": 38416
+        "generated": 90621,
+        "distinct": 57757,
+        "queued": 40242
       }
     },
     {
@@ -124,9 +126,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 16275,
-        "distinct": 14108,
-        "queued": 11697
+        "generated": 19450,
+        "distinct": 16697,
+        "queued": 13715
       }
     },
     {
@@ -135,9 +137,31 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 15281,
-        "distinct": 13270,
-        "queued": 10915
+        "generated": 15398,
+        "distinct": 13384,
+        "queued": 10994
+      }
+    },
+    {
+      "case": "witness_resumed_closing_undo",
+      "expected_invariant": "NoResumedClosing",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 158166,
+        "distinct": 97886,
+        "queued": 50410
+      }
+    },
+    {
+      "case": "witness_resumed_closing_redo",
+      "expected_invariant": "NoResumedClosing",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 108379,
+        "distinct": 80966,
+        "queued": 49801
       }
     }
   ]

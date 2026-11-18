@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 125 and seed -6578674456681800244 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 3512208] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/generic-addressing-2026-11-19/tests/transaction_gc_tla/inplace_gc_view/InPlaceGcView.tla
+Running breadth-first search Model-Checking with fp 16 and seed 7049858262514805069 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 3622592] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-s01-2026-11-19/tests/transaction_gc_tla/inplace_gc_view/InPlaceGcView.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceGcView
-Starting... (2026-11-18 12:08:14)
+Starting... (2026-11-18 17:37:54)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-18 12:08:14.
+Finished computing initial states: 1 distinct state generated at 2026-11-18 17:37:54.
 Error: Invariant NoUpdatedTraced is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -150,7 +150,7 @@ State 5: <Scan line 118, col 3 to line 125, col 26 of module InPlaceGcView>
 /\ gray = {}
 /\ everUsed = {"o1", "o2", "o3", "o4"}
 
-15281 states generated, 13270 distinct states found, 10915 states left on queue.
+15398 states generated, 13384 distinct states found, 10994 states left on queue.
 The depth of the complete state graph search is 5.
 The average outdegree of the complete state graph is 5 (minimum is 0, the maximum 31 and the 95th percentile is 10).
-Finished in 00s at (2026-11-18 12:08:15)
+Finished in 00s at (2026-11-18 17:37:54)

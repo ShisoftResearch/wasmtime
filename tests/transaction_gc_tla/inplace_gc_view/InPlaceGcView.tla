@@ -131,9 +131,17 @@ ReleaseEarly ==
   /\ UNCHANGED <<clock, cr, cycles, up, hist, home, old, exists, everUsed, reclaimed, gcPhase,
                  E, marked, gray, badView, tracedUpd>>
 
+\* Marking complete: the marks of E are durable; closing (F preparation) follows
+\* and may interleave with commits.  Closing reads record versions only.
+MarkDone ==
+  /\ up /\ gcPhase = "marking" /\ gray = {}
+  /\ gcPhase' = "closing"
+  /\ UNCHANGED <<clock, cr, cycles, up, hist, home, old, exists, everUsed, reclaimed,
+                 E, pinE, marked, gray, badView, tracedUpd>>
+
 \* Exclusive finalize: no commit interleaves.  Keep(F) = Marked(E) u PostE.
 Finalize ==
-  /\ up /\ gcPhase = "marking" /\ gray = {}
+  /\ up /\ gcPhase = "closing"
   /\ LET postE == {o \in exists : BornAfter(o, E)}
          keep == IF BugNoPostE THEN marked ELSE marked \cup postE
      IN /\ exists' = exists \cap keep
@@ -146,7 +154,10 @@ Crash ==
   /\ up /\ cr < MaxCrashes
   /\ cr' = cr + 1 /\ up' = FALSE
   /\ old' = [o \in Objs |-> {}]               \* RAM chains are discarded
-  /\ IF BugResumeAfterCrash /\ gcPhase = "marking"
+  /\ IF gcPhase = "closing"
+     THEN /\ pinE' = NOPIN                          \* E complete: durable marks resume
+          /\ UNCHANGED <<gcPhase, marked, gray>>    \* closing without the (RAM) store
+     ELSE IF BugResumeAfterCrash /\ gcPhase = "marking"
      THEN /\ pinE' = IF BugNoPin THEN NOPIN ELSE E   \* cycle state (marks) resumes
           /\ UNCHANGED <<gcPhase, marked, gray>>
      ELSE /\ pinE' = NOPIN                          \* cycle abandoned, to be recaptured
@@ -166,14 +177,14 @@ Next ==
   \/ \E o \in Objs, S \in SUBSET Objs, f \in Objs \cup {NONE} : Commit(o, S, f)
   \/ \E o \in Objs : (Install(o) \/ Scan(o))
   \/ \E o \in Objs : \E w \in old[o] : Retire(o, w)
-  \/ Capture \/ ReleaseEarly \/ Finalize \/ Crash \/ Recover
+  \/ Capture \/ ReleaseEarly \/ MarkDone \/ Finalize \/ Crash \/ Recover
 
 Spec == Init /\ [][Next]_vars
 
 \* ---------------------------------------------------------------- properties
 TypeOK ==
   /\ clock \in 0..MaxCommits
-  /\ gcPhase \in {"idle", "marking"}
+  /\ gcPhase \in {"idle", "marking", "closing"}
   /\ marked \subseteq Objs /\ gray \subseteq marked
   /\ exists \subseteq everUsed /\ reclaimed \subseteq everUsed
   /\ \A o \in Objs : /\ home[o].v \subseteq Objs
@@ -207,4 +218,6 @@ MarkingHoldsPin == (gcPhase = "marking" /\ up) => pinE # NOPIN
 
 \* ---------------------------------------------------------------- witness
 NoUpdatedTraced == ~tracedUpd
+\* Reachable: a crash after E marking completed, closing resumed and finalized.
+NoResumedClosing == ~(up /\ gcPhase = "closing" /\ cr > 0 /\ pinE = NOPIN)
 =============================================================================

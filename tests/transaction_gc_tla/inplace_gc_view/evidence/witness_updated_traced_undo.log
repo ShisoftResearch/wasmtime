@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 82 and seed 4773930791264040715 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 3512132] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/generic-addressing-2026-11-19/tests/transaction_gc_tla/inplace_gc_view/InPlaceGcView.tla
+Running breadth-first search Model-Checking with fp 124 and seed 8409262268533494013 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 3622520] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-s01-2026-11-19/tests/transaction_gc_tla/inplace_gc_view/InPlaceGcView.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceGcView
-Starting... (2026-11-18 12:08:13)
+Starting... (2026-11-18 17:37:53)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-18 12:08:13.
+Finished computing initial states: 1 distinct state generated at 2026-11-18 17:37:53.
 Error: Invariant NoUpdatedTraced is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -150,7 +150,7 @@ State 5: <Scan line 118, col 3 to line 125, col 26 of module InPlaceGcView>
 /\ gray = {}
 /\ everUsed = {"o1", "o2", "o3", "o4"}
 
-16275 states generated, 14108 distinct states found, 11697 states left on queue.
+19450 states generated, 16697 distinct states found, 13715 states left on queue.
 The depth of the complete state graph search is 5.
-The average outdegree of the complete state graph is 5 (minimum is 0, the maximum 31 and the 95th percentile is 10).
-Finished in 00s at (2026-11-18 12:08:14)
+The average outdegree of the complete state graph is 5 (minimum is 0, the maximum 31 and the 95th percentile is 4).
+Finished in 00s at (2026-11-18 17:37:53)

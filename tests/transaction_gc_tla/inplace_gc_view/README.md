@@ -15,10 +15,14 @@ then finalizes exclusively with `Keep(F) = Marked(E) u PostE`.
   predicate allows (no E pin sits in the interval of the home version).
 - `ReadAt(o, E)`: newest retained version with stamp `<= E`, falling back to the home.
   Marker: `Capture` (pin E, gray = {root}), `Scan(o)` (read E version, mark and
-  gray its referents), `Finalize` (exclusive, atomic: reclaim `exists \ Keep`,
-  release the pin).
-- `Crash` discards the RAM store and abandons the cycle; the next `Capture`
-  recaptures a fresh E. `Recover` replays the newest committed Redo image.
+  gray its referents), `MarkDone` (marking complete, the marks of E are durable;
+  closing follows and commits may interleave), `Finalize` (exclusive, atomic:
+  reclaim `exists \ Keep`, release the pin).
+- `Crash` discards the RAM store. During marking it abandons the cycle; the next
+  `Capture` recaptures a fresh E. During closing (E complete, before the F seal) the
+  durable marks survive and closing resumes without the store and without a pin,
+  because closing reads record versions only (code: step 4, `state.rs` recovery).
+  `Recover` replays the newest committed Redo image.
 
 ## Invariants
 
@@ -36,8 +40,8 @@ suffice for the lost-object race and for crash plus recapture).
 
 | Case | Expected | Distinct states |
 | --- | --- | --- |
-| `safe_undo` | all invariants hold | 1,040,875 |
-| `safe_redo` | all invariants hold | 1,078,395 |
+| `safe_undo` | all invariants hold | 1,322,387 |
+| `safe_redo` | all invariants hold | 1,387,464 |
 | `bad_marker_reads_home` (Undo) | violates `NoLiveReclaimed` (lost-object race) | - |
 | `bad_redo_marker_reads_home` (Redo, marker reads the home instead of the store) | violates `EViewConsistent`: design flaw, see below | - |
 | `bad_no_gc_pin` | violates `EViewConsistent` | - |
@@ -46,6 +50,7 @@ suffice for the lost-object race and for crash plus recapture).
 | `bad_resume_after_crash` (cycle resumed over changed homes) | violates `NoLiveReclaimed` | - |
 | `bad_redo_install_ignores_pin` | violates `EViewConsistent` | - |
 | `witness_updated_traced_undo` / `_redo` | `NoUpdatedTraced` violated: an object updated in place during the cycle is traced from its E version | - |
+| `witness_resumed_closing_undo` / `_redo` | `NoResumedClosing` violated: a crash after E marking completed is followed by resumed closing (no pin, empty store) | - |
 
 ## Abstractions and non-claims
 

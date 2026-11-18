@@ -23,6 +23,8 @@ CASES = {
     'bad_redo_install_ignores_pin': 'EViewConsistent',
     'witness_updated_traced_undo': 'NoUpdatedTraced',
     'witness_updated_traced_redo': 'NoUpdatedTraced',
+    'witness_resumed_closing_undo': 'NoResumedClosing',
+    'witness_resumed_closing_redo': 'NoResumedClosing',
 }
 
 def sha(path):
