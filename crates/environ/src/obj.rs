@@ -57,7 +57,6 @@ pub const ELF_WASMTIME_STACK_MAP: &str = ".wasmtime.stackmap";
 /// This uses the same tables as `ELF_WASMTIME_STACK_MAP`, but bitmap positions
 /// identify eight-byte slots. It is built by `TransactionStackMapSection` and
 /// decoded by `crate::TransactionStackMap`, independently of native GC maps.
-#[cfg(feature = "transaction-address-offset")]
 pub const ELF_WASMTIME_TRANSACTION_STACK_MAP: &str = ".wasmtime.transaction.stackmap";
 
 /// A custom binary-encoded section of wasmtime compilation artifacts which

@@ -134,25 +134,26 @@ fn unbarriered_store_type_at_offset(
 /// convention.
 fn unbarriered_load_type_at_offset(
     isa: &dyn TargetIsa,
+    tunables: &Tunables,
     pos: &mut FuncCursor,
     ty: WasmValType,
     flags: ir::MemFlagsData,
     base: ir::Value,
     offset: i32,
 ) -> ir::Value {
-    let ir_ty = value_type(isa, ty);
+    let ir_ty = value_type(isa, tunables, ty);
     pos.ins().load(ir_ty, flags, base, offset)
 }
 
 /// Returns the corresponding cranelift type for the provided wasm type.
-fn value_type(isa: &dyn TargetIsa, ty: WasmValType) -> ir::types::Type {
+fn value_type(isa: &dyn TargetIsa, tunables: &Tunables, ty: WasmValType) -> ir::types::Type {
     match ty {
         WasmValType::I32 => ir::types::I32,
         WasmValType::I64 => ir::types::I64,
         WasmValType::F32 => ir::types::F32,
         WasmValType::F64 => ir::types::F64,
         WasmValType::V128 => ir::types::I8X16,
-        WasmValType::Ref(_) if wasmtime_environ::uses_transaction_offset_abi(ty) => ir::types::I64,
+        WasmValType::Ref(_) if wasmtime_environ::uses_transaction_offset_abi(tunables, ty) => ir::types::I64,
         WasmValType::Ref(rt) => reference_type(rt.heap_type, isa.pointer_type()),
     }
 }
@@ -217,7 +218,7 @@ fn wasm_call_signature(
 ) -> ir::Signature {
     let call_conv = wasm_call_conv(isa, tunables);
     let mut sig = blank_sig(isa, call_conv);
-    let cvt = |ty: &WasmValType| ir::AbiParam::new(value_type(isa, *ty));
+    let cvt = |ty: &WasmValType| ir::AbiParam::new(value_type(isa, tunables, *ty));
     sig.params.extend(wasm_func_ty.params().iter().map(&cvt));
     sig.returns.extend(wasm_func_ty.results().iter().map(&cvt));
     sig
@@ -340,6 +341,7 @@ fn mach_reloc_to_reloc(
 /// Helper structure for creating a `Signature` for all builtins.
 struct BuiltinFunctionSignatures {
     pointer_type: ir::Type,
+    transaction_offset_refs: bool,
 
     host_call_conv: CallConv,
     wasm_call_conv: CallConv,
@@ -350,6 +352,7 @@ impl BuiltinFunctionSignatures {
     fn new(compiler: &Compiler) -> Self {
         Self {
             pointer_type: compiler.isa().pointer_type(),
+            transaction_offset_refs: compiler.tunables().uses_persistent_offset(),
             host_call_conv: CallConv::triple_default(compiler.isa().triple()),
             wasm_call_conv: wasm_call_conv(compiler.isa(), compiler.tunables()),
             argument_extension: compiler.isa().default_argument_extension(),
@@ -369,7 +372,7 @@ impl BuiltinFunctionSignatures {
     }
 
     fn txref(&self) -> AbiParam {
-        if cfg!(feature = "transaction-address-offset") {
+        if self.transaction_offset_refs {
             self.u64()
         } else {
             self.u32()

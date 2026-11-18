@@ -180,13 +180,11 @@ impl StackMapSection {
 /// identifies an eight-byte root at `SP + bit * 8`. Only explicitly marked
 /// transaction roots belong here; native GC roots remain in `StackMapSection`.
 /// Empty maps and sections are omitted. PCs are relative to the text section.
-#[cfg(feature = "transaction-address-offset")]
 #[derive(Default)]
 pub struct TransactionStackMapSection {
     inner: StackMapSection,
 }
 
-#[cfg(feature = "transaction-address-offset")]
 impl TransactionStackMapSection {
     /// Adds a map in nondecreasing PC order.
     ///
@@ -325,7 +323,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     mod transaction {
         use super::*;
         use crate::{TransactionStackMap, obj::ELF_WASMTIME_TRANSACTION_STACK_MAP};

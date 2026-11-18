@@ -2748,10 +2748,21 @@ impl Config {
             tunables.inlining = Inlining::No;
         }
 
+        // The persistent addressing mode of the build is the only value that
+        // generated code may target; an explicit override must agree with it.
+        // P1: replace with SelectedAddressing::MODE
+        let build_addressing = if cfg!(feature = "transaction-address-offset") {
+            wasmtime_environ::TransactionAddressing::PersistentOffset
+        } else {
+            wasmtime_environ::TransactionAddressing::ObjectTable
+        };
+        tunables.transaction_addressing = build_addressing;
         self.tunables.configure(&mut tunables);
         ensure!(
-            tunables.transaction_offset_abi == cfg!(feature = "transaction-address-offset"),
-            "transaction reference ABI must match the compiled transaction-address-offset feature"
+            tunables.transaction_addressing == build_addressing,
+            "transaction reference ABI must match the addressing mode this runtime was built \
+             for ({build_addressing}), but {} was requested",
+            tunables.transaction_addressing
         );
 
         // If no GC heap tunables are explicitly configured, copy the memory
@@ -5185,14 +5196,33 @@ mod transaction_compile_policy_tests {
     #[test]
     fn transaction_compile_policy_rejects_abi_override() {
         let mut config = Config::new();
-        config.tunables.transaction_offset_abi =
-            Some(!cfg!(feature = "transaction-address-offset"));
+        config.tunables.transaction_addressing =
+            Some(if cfg!(feature = "transaction-address-offset") {
+                wasmtime_environ::TransactionAddressing::ObjectTable
+            } else {
+                wasmtime_environ::TransactionAddressing::PersistentOffset
+            });
         assert!(
             config
                 .validate()
                 .unwrap_err()
                 .to_string()
                 .contains("transaction reference ABI")
+        );
+    }
+
+    #[test]
+    fn transaction_compile_policy_accepts_matching_addressing() {
+        let mut config = Config::new();
+        config.tunables.transaction_addressing = Some(if cfg!(feature = "transaction-address-offset") {
+            wasmtime_environ::TransactionAddressing::PersistentOffset
+        } else {
+            wasmtime_environ::TransactionAddressing::ObjectTable
+        });
+        let (tunables, _) = config.validate().unwrap();
+        assert_eq!(
+            tunables.uses_persistent_offset(),
+            cfg!(feature = "transaction-address-offset")
         );
     }
 

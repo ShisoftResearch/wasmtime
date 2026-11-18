@@ -65,9 +65,10 @@ define_tunables! {
         /// GC objects and barriers that must be emitted in Wasm code.
         pub collector: Option<Collector>,
 
-        /// Compile-selected ABI for transactional object references. Included
-        /// in artifact compatibility and cache keys; it is not a runtime switch.
-        pub transaction_offset_abi: bool,
+        /// Compile-selected persistent addressing mode, which implies the ABI
+        /// of transactional object references. Included in artifact
+        /// compatibility and cache keys; it is not a runtime switch.
+        pub transaction_addressing: TransactionAddressing,
 
         /// Initial size, in bytes, to be allocated for linear memories.
         pub memory_reservation: u64,
@@ -255,7 +256,9 @@ impl Tunables {
     pub fn default_miri() -> Tunables {
         Tunables {
             collector: None,
-            transaction_offset_abi: cfg!(feature = "transaction-address-offset"),
+            // `wasmtime::Config::validate` selects the mode of the build; the
+            // environ-level default is independent of any Cargo feature.
+            transaction_addressing: TransactionAddressing::ObjectTable,
 
             // No virtual memory tricks are available on miri so make these
             // limits quite conservative.
@@ -454,6 +457,31 @@ impl fmt::Display for Collector {
             Collector::Null => write!(f, "null"),
             Collector::Copying => write!(f, "copying"),
         }
+    }
+}
+
+/// The persistent addressing mode that generated code targets.
+#[derive(Clone, Copy, Hash, Serialize, Deserialize, Debug, PartialEq, Eq)]
+pub enum TransactionAddressing {
+    /// References are 32-bit object-table indices.
+    ObjectTable,
+    /// Transactional object references are 64-bit persistent offsets.
+    PersistentOffset,
+}
+
+impl fmt::Display for TransactionAddressing {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            TransactionAddressing::ObjectTable => write!(f, "ObjectTable"),
+            TransactionAddressing::PersistentOffset => write!(f, "PersistentOffset"),
+        }
+    }
+}
+
+impl Tunables {
+    /// Returns whether these tunables select persistent-offset addressing.
+    pub fn uses_persistent_offset(&self) -> bool {
+        self.transaction_addressing == TransactionAddressing::PersistentOffset
     }
 }
 

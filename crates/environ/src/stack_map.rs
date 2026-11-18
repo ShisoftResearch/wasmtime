@@ -148,12 +148,10 @@ impl<'a> StackMap<'a> {
 /// This only decodes [`crate::obj::ELF_WASMTIME_TRANSACTION_STACK_MAP`]. Its
 /// bitmap uses eight-byte slots, independently of the four-byte native GC
 /// bitmap decoded by [`StackMap`]. Root values are opaque `u64`s to this layer.
-#[cfg(feature = "transaction-address-offset")]
 pub struct TransactionStackMap<'a> {
     inner: StackMap<'a>,
 }
 
-#[cfg(feature = "transaction-address-offset")]
 impl<'a> TransactionStackMap<'a> {
     fn from_inner(inner: StackMap<'a>) -> Option<Self> {
         let map = Self { inner };

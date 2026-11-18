@@ -657,8 +657,7 @@ impl<'a, 'data> ModuleEnvironment<'a, 'data> {
                         TypeRef::Tag(ty) => {
                             let index = TypeIndex::from_u32(ty.func_type_idx);
                             let signature = self.result.module.types[index];
-                            #[cfg(feature = "transaction-address-offset")]
-                            if self.types[signature.unwrap_module_type_index()].unwrap_func().params().iter().any(|ty|
+                            if self.tunables.uses_persistent_offset() && self.types[signature.unwrap_module_type_index()].unwrap_func().params().iter().any(|ty|
                                 matches!(ty, WasmValType::Ref(reference) if reference.is_transactional_ref())) {
                                 bail!("direct-offset transactional references in native exception payloads require heap root disclosure and are not supported");
                             }
@@ -774,8 +773,7 @@ impl<'a, 'data> ModuleEnvironment<'a, 'data> {
                     let sigindex = entry?.func_type_idx;
                     let ty = TypeIndex::from_u32(sigindex);
                     let interned_index = self.result.module.types[ty];
-                    #[cfg(feature = "transaction-address-offset")]
-                    if self.types[interned_index.unwrap_module_type_index()].unwrap_func().params().iter().any(|ty|
+                    if self.tunables.uses_persistent_offset() && self.types[interned_index.unwrap_module_type_index()].unwrap_func().params().iter().any(|ty|
                         matches!(ty, WasmValType::Ref(reference) if reference.is_transactional_ref())) {
                         bail!("direct-offset transactional references in native exception payloads require heap root disclosure and are not supported");
                     }
