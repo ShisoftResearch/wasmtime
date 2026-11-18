@@ -298,14 +298,12 @@ fn foreign_store_tls_is_restored_without_touching_foreign_workspace() -> Result<
 fn terminal(
     state: &mut TransactionState,
     _objects: &ObjectTable,
-) -> Result<MvccTerminalCommitState> {
+) -> Result<SelectedMvccTerminalCommitState> {
     // Empty pending terminal state is sufficient for the retention gate; it is
     // not an acknowledged publication and does not fabricate a log marker.
-    Ok(MvccTerminalCommitState {
-        #[cfg(feature = "transaction-address-offset")]
-        direct_commit: state.prepare_direct_commit(_objects)?,
-        #[cfg(feature = "transaction-address-offset")]
-        direct_commit_admission: None,
+    Ok(SelectedMvccTerminalCommitState {
+        prepared_commit: SelectedAddressing::prepare_commit(state, _objects)?,
+        commit_admission: None,
         instance: InstanceId::from_u32(0),
         stream_id: 0,
         txid: u32::try_from(state.active.unwrap().as_raw())?,

@@ -109,7 +109,7 @@ impl TransactionState {
             && self.publication_recovery_required
             && self.direct_moving_publication.is_none()
             && self.active_publication.is_none()
-            && self.direct_commit_quarantine_admission.is_none()
+            && self.ext.commit_quarantine_admission.is_none()
             && !self.gc_maintenance_replay
             && self.application_is_quiescent()
     }

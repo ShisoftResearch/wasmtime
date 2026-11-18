@@ -6,6 +6,18 @@ use crate::runtime::transaction::direct_chain::{DirectChainAppend, DirectPublica
 use crate::runtime::transaction::persist::direct_address::DirectSourceAdmission;
 use crate::runtime::transaction::persist::direct_address::DirectSourcePins;
 
+/// Offset-addressing state that only the direct commit path touches.
+#[derive(Debug, Default)]
+pub(crate) struct DirectStateExt {
+    /// Publication admission kept after an uncertain commit.
+    pub(in crate::runtime::transaction) commit_quarantine_admission:
+        Option<region_runtime::DirectChainPublicationGuard>,
+    pub(in crate::runtime::transaction) chain_publication: Option<DirectChainPublication>,
+    pub(in crate::runtime::transaction) chain_bases:
+        BTreeMap<ObjectId, super::super::direct_address::PersistentDirectRef>,
+    pub(in crate::runtime::transaction) chain_source_pins: DirectSourcePins,
+}
+
 #[derive(Debug)]
 pub(in crate::runtime::transaction) struct DirectChainPublication {
     key: DirectPublicationKey,
@@ -38,7 +50,7 @@ impl TransactionState {
             stream,
             transaction,
         };
-        if let Some(current) = &self.direct_chain_publication {
+        if let Some(current) = &self.ext.chain_publication {
             if current.key == key {
                 ensure!(
                     current.timestamp == timestamp && Arc::ptr_eq(&current.outcome, &outcome),
@@ -51,7 +63,7 @@ impl TransactionState {
                 "another direct publication remains pending"
             );
         }
-        self.direct_chain_publication = Some(DirectChainPublication {
+        self.ext.chain_publication = Some(DirectChainPublication {
             key,
             timestamp,
             outcome,
@@ -96,7 +108,7 @@ impl TransactionState {
         // early timestamp reservation. MVCC publishes those at its final gate.
         if !written.is_empty()
             && self
-                .direct_chain_publication
+                .ext.chain_publication
                 .as_ref()
                 .is_none_or(|p| p.key != key)
         {
@@ -110,14 +122,14 @@ impl TransactionState {
                 runtime.direct_chain().next_timestamp()?,
             );
             self.set_direct_chain_publication(stream, transaction, timestamp, outcome)?;
-            let current = self.direct_chain_publication.as_mut().unwrap();
+            let current = self.ext.chain_publication.as_mut().unwrap();
             current.owns_decision = true;
             #[cfg(feature = "transaction-mvcc")]
             {
                 current.owned_pending = Some(pending);
             }
         }
-        if let Some(current) = &self.direct_chain_publication {
+        if let Some(current) = &self.ext.chain_publication {
             if let Some(plan) = &current.plan {
                 return Ok(plan.clone());
             }
@@ -126,14 +138,14 @@ impl TransactionState {
         let permit = runtime.begin_user_transaction_region()?;
         let mut plan = persist::DirectPublicationPlan {
             timestamp: self
-                .direct_chain_publication
+                .ext.chain_publication
                 .as_ref()
                 .map_or(0, |p| p.timestamp),
             ..Default::default()
         };
         let mut sources = DirectSourcePins::default();
         for object in required {
-            if let Some(&base) = self.direct_chain_bases.get(&object) {
+            if let Some(&base) = self.ext.chain_bases.get(&object) {
                 let tail = space.tail(base, DirectSourceAdmission::User(&permit))?;
                 plan.existing.insert(object, tail.reference());
                 if written.contains(&object) {
@@ -174,13 +186,13 @@ impl TransactionState {
             }
             sources.retain(tail)?;
         }
-        if let Some(current) = self.direct_chain_publication.as_mut() {
+        if let Some(current) = self.ext.chain_publication.as_mut() {
             current.plan = Some(plan.clone());
             current.sources = sources;
         } else {
             // The owned commit admission prevents physical retirement through
             // the root-only serialization and LP publication.
-            self.direct_chain_source_pins.extend(sources)?;
+            self.ext.chain_source_pins.extend(sources)?;
         }
         Ok(plan)
     }
@@ -190,7 +202,7 @@ impl TransactionState {
         publications: &[persist::PendingPublication],
         markers: &[persist::PendingCommitLogEntry],
     ) -> Result<()> {
-        let Some(publication) = &self.direct_chain_publication else {
+        let Some(publication) = &self.ext.chain_publication else {
             return Ok(());
         };
         let targets = self.direct_publication_targets(publications, markers)?;
@@ -273,8 +285,56 @@ impl TransactionState {
         Ok(())
     }
 
+    /// A quarantined commit owner has no thread transaction; only this bound
+    /// publication's explicit recovery phase proves ownership then. A
+    /// runtime-wide recovery flag does not.
+    #[cfg(feature = "transaction-mvcc")]
+    pub(crate) fn quarantined_direct_owner(
+        &self,
+        thread_transaction: Option<TransactionId>,
+        stream_id: u32,
+        txid: u32,
+    ) -> bool {
+        thread_transaction.is_none()
+            && self.publication_requires_recovery()
+            && self.active_publication.as_ref().is_some_and(|publication| {
+                publication.phase == PublicationPhase::RecoveryRequired
+                    && publication.transaction == self.active
+                    && publication.binding.stream_id() == stream_id
+                    && publication.binding.txid() == txid
+            })
+    }
+
+    /// Install chain members after a successful batch, or quarantine the
+    /// publication after a failed one.
+    pub(crate) fn settle_direct_publication(
+        &mut self,
+        publications: &[persist::PendingPublication],
+        result: &Result<Vec<PendingCommitLogEntry>>,
+    ) -> Result<()> {
+        if self.durable_log.is_volatile() {
+            return Ok(());
+        }
+        match result {
+            Ok(markers) => {
+                if let Err(error) = self.install_direct_chain_members(publications, markers) {
+                    let quarantine = self.quarantine_active_publication_for_recovery();
+                    return Self::combine_results(
+                        Err(error),
+                        quarantine,
+                        "failed to quarantine partial chain installation",
+                    );
+                }
+            }
+            Err(_) => {
+                self.quarantine_active_publication_for_recovery()?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn finish_direct_chain_outcome(&mut self) -> Result<()> {
-        if let Some(publication) = self.direct_chain_publication.take() {
+        if let Some(publication) = self.ext.chain_publication.take() {
             let runtime = self.shared_region_runtime.as_ref().unwrap();
             match publication.outcome.state() {
                 CommitState::Committed(timestamp) => {
@@ -286,25 +346,25 @@ impl TransactionState {
                 }
                 CommitState::Aborted => {}
                 CommitState::Pending => {
-                    self.direct_chain_publication = Some(publication);
+                    self.ext.chain_publication = Some(publication);
                     bail!("direct publication outcome is still pending");
                 }
             }
         }
-        self.direct_chain_bases.clear();
-        self.direct_chain_source_pins.clear();
+        self.ext.chain_bases.clear();
+        self.ext.chain_source_pins.clear();
         Ok(())
     }
 
     pub(crate) fn commit_owned_direct_chain_after_lp(&mut self) -> Result<()> {
         if self
-            .direct_chain_publication
+            .ext.chain_publication
             .as_ref()
             .is_some_and(|p| !p.owns_decision)
         {
             return Ok(());
         }
-        if let Some(publication) = &mut self.direct_chain_publication {
+        if let Some(publication) = &mut self.ext.chain_publication {
             if matches!(publication.outcome.state(), CommitState::Pending) {
                 #[cfg(feature = "transaction-mvcc")]
                 if let Some(pending) = &mut publication.owned_pending {
@@ -327,7 +387,7 @@ impl TransactionState {
             !self.publication_requires_recovery(),
             "uncertain direct publication requires recovery"
         );
-        if let Some(publication) = &mut self.direct_chain_publication {
+        if let Some(publication) = &mut self.ext.chain_publication {
             if matches!(publication.outcome.state(), CommitState::Pending) {
                 #[cfg(feature = "transaction-mvcc")]
                 if let Some(pending) = &mut publication.owned_pending {
@@ -485,7 +545,7 @@ impl TransactionState {
         admission: Option<region_runtime::DirectChainPublicationGuard>,
     ) {
         if self.publication_requires_recovery() && admission.is_some() {
-            self.direct_commit_quarantine_admission = admission;
+            self.ext.commit_quarantine_admission = admission;
         }
     }
 
@@ -532,8 +592,8 @@ impl TransactionState {
                     pins.retain(record)?;
                 }
             }
-            self.direct_chain_bases = bases;
-            self.direct_chain_source_pins = pins;
+            self.ext.chain_bases = bases;
+            self.ext.chain_source_pins = pins;
         }
         Ok(PreparedDirectCommit {
             mode,
@@ -547,7 +607,7 @@ impl TransactionState {
     fn direct_commit_rewrites_local_handles(&self, objects: &ObjectTable) -> Result<bool> {
         let promotions = self.pending_in_place_promotions();
         for &object in self.staged_objects.keys() {
-            if !self.direct_chain_bases.contains_key(&object)
+            if !self.ext.chain_bases.contains_key(&object)
                 && (promotions.contains(&object) || objects.is_persistent(object)?)
             {
                 return Ok(true);

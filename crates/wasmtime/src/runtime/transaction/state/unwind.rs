@@ -73,7 +73,7 @@ impl TransactionState {
             return Ok(());
         }
         #[cfg(feature = "transaction-address-offset")]
-        if self.direct_commit_quarantine_admission.is_some() {
+        if self.ext.commit_quarantine_admission.is_some() {
             return Ok(());
         }
 

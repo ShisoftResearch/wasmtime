@@ -41,10 +41,10 @@ mod mutator;
     not(feature = "transaction-mvcc")
 ))]
 mod table_backoff_tests;
-#[cfg(not(feature = "transaction-address-offset"))]
 mod table_mutator;
+pub(crate) use table_mutator::TableMutatorState;
 #[cfg(feature = "transaction-address-offset")]
-pub(crate) use direct_refs::PreparedDirectCommit;
+pub(crate) use direct_refs::{DirectStateExt, PreparedDirectCommit};
 #[cfg(feature = "transaction-address-offset")]
 mod direct_chain_install;
 #[cfg(feature = "transaction-address-offset")]
@@ -53,6 +53,8 @@ mod direct_chain_read;
 pub(crate) use direct_chain_read::DirectReferenceRead;
 #[cfg(feature = "transaction-address-offset")]
 mod direct_mutator;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) use direct_mutator::DirectMutatorState;
 #[cfg(feature = "transaction-gc-offset-moving")]
 mod direct_trace_rebind;
 #[cfg(feature = "transaction-gc-offset-moving")]
@@ -682,10 +684,8 @@ pub(super) enum PendingTfuncTailEntry {
 #[derive(Debug)]
 pub(crate) struct TransactionStateG<A: Addressing> {
     pub(super) addressing: core::marker::PhantomData<fn() -> A>,
-    #[cfg(feature = "transaction-address-offset")]
-    pub(super) direct_mutator: std::sync::Mutex<direct_mutator::DirectMutatorState>,
-    #[cfg(not(feature = "transaction-address-offset"))]
-    pub(super) table_mutator: std::sync::Mutex<table_mutator::TableMutatorState>,
+    /// Per-Store mutator state of the addressing mode.
+    pub(super) mutator: std::sync::Mutex<A::Mutator>,
     pub(super) active: Option<TransactionId>,
     /// A tfunc tail target must either start or own the transaction.
     pub(super) pending_tfunc_tail_entry: Option<PendingTfuncTailEntry>,
@@ -711,15 +711,9 @@ pub(crate) struct TransactionStateG<A: Addressing> {
     pub(crate) checked_module_layouts: BTreeMap<VMSharedTypeIndex, TypeLayoutId>,
     pub(super) next_id: u64,
     pub(super) shared_region_runtime: Option<TransactionRegionRuntime>,
-    #[cfg(feature = "transaction-address-offset")]
-    pub(super) direct_commit_quarantine_admission:
-        Option<region_runtime::DirectChainPublicationGuard>,
-    #[cfg(feature = "transaction-address-offset")]
-    pub(super) direct_chain_publication: Option<direct_refs::DirectChainPublication>,
-    #[cfg(feature = "transaction-address-offset")]
-    pub(super) direct_chain_bases: BTreeMap<ObjectId, super::direct_address::PersistentDirectRef>,
-    #[cfg(feature = "transaction-address-offset")]
-    pub(super) direct_chain_source_pins: persist::direct_address::DirectSourcePins,
+    /// Mode-specific state beyond the mutator (direct commit publication
+    /// state in offset addressing).
+    pub(super) ext: A::StateExt,
     pub(super) region_store_attachment: Vec<region_runtime::RegionStoreAttachment>,
     pub(super) terminal_commit_active: bool,
     pub(super) active_conflict_aborted: bool,
@@ -791,7 +785,7 @@ pub(crate) struct TransactionStateG<A: Addressing> {
     pub(super) pending_memory_store: Option<PendingMemoryStore>,
     pub(super) durable_log: TxDurableLog,
     #[cfg(feature = "transaction-mvcc")]
-    pub(super) mvcc_terminal_commit: Option<MvccTerminalCommitState>,
+    pub(super) mvcc_terminal_commit: Option<MvccTerminalCommitState<A>>,
     #[cfg(test)]
     pub(super) benchmark_cleanup_failed: bool,
     #[cfg(all(test, feature = "transaction-mvcc"))]
@@ -805,11 +799,7 @@ pub(crate) type TransactionState = TransactionStateG<SelectedAddressing>;
 
 #[derive(Debug, Default)]
 pub(super) struct TransactionWorkspace {
-    #[cfg(all(
-        not(feature = "transaction-address-offset"),
-        not(feature = "transaction-mvcc")
-    ))]
-    table_read_backoff: bool,
+    read_backoff: bool,
     visibility: Option<SelectedTransactionVisibility>,
     visibility_snapshot: Option<SelectedVisibilitySnapshot>,
     staged_globals: BTreeMap<GranuleId, GlobalSnapshot>,
@@ -836,7 +826,7 @@ pub(super) struct TransactionWorkspace {
     scratch: Vec<u8>,
     pending_memory_store: Option<PendingMemoryStore>,
     #[cfg(feature = "transaction-mvcc")]
-    mvcc_terminal_commit: Option<MvccTerminalCommitState>,
+    mvcc_terminal_commit: Option<SelectedMvccTerminalCommitState>,
     #[cfg(all(test, feature = "transaction-mvcc"))]
     benchmark_mvcc_terminal_commit: Option<BenchmarkMvccTerminalCommitState>,
 }
@@ -1010,14 +1000,11 @@ impl Drop for DurableLogSegmentLease {
     }
 }
 
-impl Default for TransactionState {
+impl<A: Addressing> Default for TransactionStateG<A> {
     fn default() -> Self {
         Self {
             addressing: core::marker::PhantomData,
-            #[cfg(feature = "transaction-address-offset")]
-            direct_mutator: Default::default(),
-            #[cfg(not(feature = "transaction-address-offset"))]
-            table_mutator: Default::default(),
+            mutator: Default::default(),
             active: None,
             pending_tfunc_tail_entry: None,
             failed: false,
@@ -1038,14 +1025,7 @@ impl Default for TransactionState {
             checked_module_layouts: BTreeMap::new(),
             next_id: 10_001,
             shared_region_runtime: None,
-            #[cfg(feature = "transaction-address-offset")]
-            direct_commit_quarantine_admission: None,
-            #[cfg(feature = "transaction-address-offset")]
-            direct_chain_publication: None,
-            #[cfg(feature = "transaction-address-offset")]
-            direct_chain_bases: BTreeMap::new(),
-            #[cfg(feature = "transaction-address-offset")]
-            direct_chain_source_pins: Default::default(),
+            ext: Default::default(),
             region_store_attachment: Vec::new(),
             terminal_commit_active: false,
             active_conflict_aborted: false,
@@ -1119,14 +1099,16 @@ pub(crate) enum MvccTerminalDecision {
     ForceCommit,
 }
 
+/// The terminal commit state of the addressing mode selected for this build.
+#[cfg(feature = "transaction-mvcc")]
+pub(crate) type SelectedMvccTerminalCommitState = MvccTerminalCommitState<SelectedAddressing>;
+
 #[cfg(feature = "transaction-mvcc")]
 #[derive(Debug)]
-pub(crate) struct MvccTerminalCommitState {
-    #[cfg(feature = "transaction-address-offset")]
-    pub(crate) direct_commit: direct_refs::PreparedDirectCommit,
+pub(crate) struct MvccTerminalCommitState<A: Addressing> {
+    pub(crate) prepared_commit: A::PreparedCommit,
     // Retain authority across uncertain LP/errors until all root fixups finish.
-    #[cfg(feature = "transaction-address-offset")]
-    pub(crate) direct_commit_admission: Option<region_runtime::DirectChainPublicationGuard>,
+    pub(crate) commit_admission: Option<A::CommitAdmission>,
     pub(crate) instance: InstanceId,
     pub(crate) stream_id: u32,
     pub(crate) txid: u32,
@@ -2057,7 +2039,7 @@ impl TransactionState {
     #[cfg(feature = "transaction-mvcc")]
     pub(crate) fn install_mvcc_terminal_commit(
         &mut self,
-        terminal: MvccTerminalCommitState,
+        terminal: SelectedMvccTerminalCommitState,
     ) -> Result<()> {
         // Retaining an uncertain terminal is bookkeeping, not permission to
         // mutate. `ensure_active` intentionally blocks such mutations, so check
@@ -2065,17 +2047,12 @@ impl TransactionState {
         let thread_transaction = current_thread_transaction();
         // Quarantine clears TLS. Only this bound publication's explicit recovery
         // phase proves ownership then; a runtime-wide recovery flag does not.
-        #[cfg(feature = "transaction-address-offset")]
-        let quarantined_owner = thread_transaction.is_none()
-            && self.publication_requires_recovery()
-            && self.active_publication.as_ref().is_some_and(|publication| {
-                publication.phase == PublicationPhase::RecoveryRequired
-                    && publication.transaction == self.active
-                    && publication.binding.stream_id() == terminal.stream_id
-                    && publication.binding.txid() == terminal.txid
-            });
-        #[cfg(not(feature = "transaction-address-offset"))]
-        let quarantined_owner = false;
+        let quarantined_owner = SelectedAddressing::quarantined_owner(
+            self,
+            thread_transaction,
+            terminal.stream_id,
+            terminal.txid,
+        );
         ensure!(
             self.active.is_some() && (thread_transaction == self.active || quarantined_owner),
             "terminal commit state requires its active transaction"
@@ -2089,7 +2066,7 @@ impl TransactionState {
     }
 
     #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn take_mvcc_terminal_commit(&mut self) -> Option<MvccTerminalCommitState> {
+    pub(crate) fn take_mvcc_terminal_commit(&mut self) -> Option<SelectedMvccTerminalCommitState> {
         self.mvcc_terminal_commit.take()
     }
 
@@ -2673,39 +2650,24 @@ impl TransactionState {
             self.durable_log.ensure_type_layout_for(&binding, layout)?;
         }
 
-        #[cfg(feature = "transaction-address-offset")]
-        let direct_plan = if self.durable_log.is_volatile() {
-            None
-        } else {
-            Some(self.prepare_direct_chain_plan(object_table, stream_id, txid, publications)?)
-        };
+        let plan = SelectedAddressing::prepare_publication_plan(
+            self,
+            object_table,
+            stream_id,
+            txid,
+            publications,
+        )?;
         let result = {
             let mut sink = self.durable_log.bound_stream_sink(&binding)?;
-            let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
-            #[cfg(feature = "transaction-address-offset")]
-            if let Some(plan) = direct_plan {
-                publisher = publisher.with_direct_chain(plan);
-            }
-            publisher.publish_object_publications_before_commit_with_markers(publications)
+            SelectedAddressing::publish_object_publications(
+                &mut sink,
+                stream_id,
+                txid,
+                plan,
+                publications,
+            )
         };
-        #[cfg(feature = "transaction-address-offset")]
-        if !self.durable_log.is_volatile() {
-            match &result {
-                Ok(markers) => {
-                    if let Err(error) = self.install_direct_chain_members(publications, markers) {
-                        let quarantine = self.quarantine_active_publication_for_recovery();
-                        return Self::combine_results(
-                            Err(error),
-                            quarantine,
-                            "failed to quarantine partial chain installation",
-                        );
-                    }
-                }
-                Err(_) => {
-                    self.quarantine_active_publication_for_recovery()?;
-                }
-            }
-        }
+        SelectedAddressing::settle_publication(self, publications, &result)?;
         result
     }
 
@@ -2828,8 +2790,7 @@ impl TransactionState {
         if let Some(block) = lp_block {
             self.committed_image_log_blocks.insert(stream_id, block);
         }
-        #[cfg(feature = "transaction-address-offset")]
-        self.commit_owned_direct_chain_after_lp()?;
+        SelectedAddressing::after_commit_lp(self)?;
         Ok(())
     }
 
@@ -3468,8 +3429,7 @@ impl TransactionState {
     }
 
     fn finish_active_conflict_aborted_without_object_cleanup(&mut self) -> Result<()> {
-        #[cfg(feature = "transaction-address-offset")]
-        self.abort_direct_chain_outcome()?;
+        SelectedAddressing::abort_outcome(self)?;
         self.retry_post_commit_linear_undo_retirement();
         let result = self.bump_active_versioned_write_granules();
         Self::combine_results(
@@ -3829,8 +3789,7 @@ impl TransactionState {
 
     pub(crate) fn abort(&mut self) -> Result<()> {
         self.ensure_active()?;
-        #[cfg(feature = "transaction-address-offset")]
-        self.abort_direct_chain_outcome()?;
+        SelectedAddressing::abort_outcome(self)?;
         self.ensure_no_pending_conflict_aborted_allocated_objects()?;
         self.ensure_no_active_allocated_objects_for_generic_abort()?;
         self.active_conflict_aborted = false;
@@ -4422,8 +4381,7 @@ impl TransactionState {
 
     pub(crate) fn abort_allocated_objects(&mut self, object_table: &mut ObjectTable) -> Result<()> {
         self.ensure_active()?;
-        #[cfg(feature = "transaction-address-offset")]
-        self.abort_direct_chain_outcome()?;
+        SelectedAddressing::abort_outcome(self)?;
         self.active_conflict_aborted = false;
         let transaction = self.active_transaction_required()?;
         self.retry_post_commit_linear_undo_retirement();
@@ -9373,11 +9331,7 @@ impl TransactionState {
     pub(super) fn take_workspace(&mut self) -> TransactionWorkspace {
         self.bump_mutator_workspace();
         TransactionWorkspace {
-            #[cfg(all(
-                not(feature = "transaction-address-offset"),
-                not(feature = "transaction-mvcc")
-            ))]
-            table_read_backoff: self.table_take_read_backoff(),
+            read_backoff: SelectedAddressing::take_read_backoff(self),
             visibility: self.selected_visibility.take(),
             visibility_snapshot: self.visibility_snapshot.take(),
             staged_globals: mem::take(&mut self.staged_globals),
@@ -9412,11 +9366,7 @@ impl TransactionState {
 
     pub(super) fn install_workspace(&mut self, workspace: TransactionWorkspace) {
         self.bump_mutator_workspace();
-        #[cfg(all(
-            not(feature = "transaction-address-offset"),
-            not(feature = "transaction-mvcc")
-        ))]
-        self.table_restore_read_backoff(workspace.table_read_backoff);
+        SelectedAddressing::restore_read_backoff(self, workspace.read_backoff);
         self.selected_visibility = workspace.visibility;
         self.visibility_snapshot = workspace.visibility_snapshot;
         self.staged_globals = workspace.staged_globals;
@@ -9458,8 +9408,7 @@ impl TransactionState {
             !self.publication_requires_recovery(),
             "cannot clear a transaction with an uncertain durable publication; recovery required"
         );
-        #[cfg(feature = "transaction-address-offset")]
-        self.finish_direct_chain_outcome()?;
+        SelectedAddressing::finish_outcome(self)?;
         // Streams still uncommitted here end without a commit point but may
         // have durable images (see `retire_committed_image_logs`).
         if !self.uncommitted_publication_streams.is_empty() {

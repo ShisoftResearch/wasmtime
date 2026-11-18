@@ -98,7 +98,7 @@ mod tests {
         let (mut cache, frame) = actual_frame_cache(space, runtime, original, 31)?;
         let identity = frame.identity();
         cache.insert_frame(original.as_raw(), frame)?;
-        let inner = state.direct_mutator.get_mut().unwrap();
+        let inner = state.mutator.get_mut().unwrap();
         inner.nonce = cache.segment.as_ref().unwrap().nonce;
         inner.cache = cache;
         Ok((state, identity))
@@ -171,7 +171,7 @@ mod tests {
         #[cfg(feature = "transaction-mvcc")]
         let witness = None;
         {
-            let inner = state.direct_mutator.get_mut().unwrap();
+            let inner = state.mutator.get_mut().unwrap();
             inner.nonce = nonce;
             inner.cache.segment = Some(DirectMutatorGrant {
                 space: fixture.reader.clone(),
@@ -195,7 +195,7 @@ mod tests {
             let transaction = state.active.unwrap();
             let weak_permit = Arc::downgrade(
                 &state
-                    .direct_mutator
+                    .mutator
                     .get_mut()
                     .unwrap()
                     .cache
@@ -221,7 +221,7 @@ mod tests {
             assert_eq!(after.record_ranges, before.record_ranges + 1);
             assert!(weak_permit.upgrade().is_some());
             assert!(
-                state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+                state.mutator.get_mut().unwrap().cache.receivers[0]
                     .borrowed
                     .is_some()
             );
@@ -238,7 +238,7 @@ mod tests {
                     .contains("thread transaction state does not match active transaction")
             );
             assert_eq!(reader.counters(), after);
-            let inner = state.direct_mutator.get_mut().unwrap();
+            let inner = state.mutator.get_mut().unwrap();
             assert!(inner.cache.segment.is_none());
             assert!(inner.cache.receivers.is_empty());
             assert_eq!(inner.cache.next_receiver, 0);
@@ -264,7 +264,7 @@ mod tests {
             let offset = reference.file_offset();
             let weak = Arc::downgrade(
                 &state
-                    .direct_mutator
+                    .mutator
                     .get_mut()
                     .unwrap()
                     .cache
@@ -311,7 +311,7 @@ mod tests {
             runtime.set_durable_gc_pending(true)?;
             assert_eq!(state.cached_direct_reference_for_record(object, offset), None);
             assert!(weak.upgrade().is_none());
-            assert!(state.direct_mutator.get_mut().unwrap().cache.receivers.is_empty());
+            assert!(state.mutator.get_mut().unwrap().cache.receivers.is_empty());
             assert_eq!(state.cached_direct_identity_shared(raw), None);
             runtime.set_durable_gc_pending(false)?;
             let gc = runtime.begin_persistent_gc()?;
@@ -326,7 +326,7 @@ mod tests {
         with_certified_scalar(false, |state, reader, runtime, raw, _granule| {
             let weak = Arc::downgrade(
                 &state
-                    .direct_mutator
+                    .mutator
                     .get_mut()
                     .unwrap()
                     .cache
@@ -371,7 +371,7 @@ mod tests {
             assert!(weak.upgrade().is_some());
             assert!(state.suspend_direct_mutator_segment()?);
             assert!(weak.upgrade().is_none());
-            assert!(state.direct_mutator.get_mut().unwrap().cache.receivers.is_empty());
+            assert!(state.mutator.get_mut().unwrap().cache.receivers.is_empty());
             assert!(state.resume_direct_mutator_segment().is_err());
             runtime.set_durable_gc_pending(false)?;
             // Nothing is left to retain after a real handoff released it.
@@ -387,7 +387,7 @@ mod tests {
     fn borrowed_post_only_unrelated_epoch_recertifies_without_cold_scopes() -> Result<()> {
         use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
         with_certified_scalar(false, |state, reader, runtime, raw, granule| {
-            let old_witness = state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+            let old_witness = state.mutator.get_mut().unwrap().cache.receivers[0]
                 .read_witness
                 .unwrap();
             assert!(runtime.validate_object_read_witness(old_witness));
@@ -410,7 +410,7 @@ mod tests {
                 .into_value_and_abi()?;
             assert_eq!(value, ObjectValue::I32(1));
             assert_eq!(abi, Some(crate::runtime::transaction::object_value::ObjectValueAbi::from_object_value(&value)?));
-            let renewed = state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+            let renewed = state.mutator.get_mut().unwrap().cache.receivers[0]
                 .read_witness
                 .context("canonical recertification must save its witness")?;
             assert_ne!(renewed, old_witness);
@@ -428,7 +428,7 @@ mod tests {
                 .into_value_and_abi()?;
             assert_eq!(value, ObjectValue::I32(1));
             assert_eq!(
-                state.direct_mutator.get_mut().unwrap().cache.receivers[0].read_witness,
+                state.mutator.get_mut().unwrap().cache.receivers[0].read_witness,
                 Some(renewed)
             );
             assert_eq!(mechanisms::snapshot(), mechanisms_before);
@@ -442,7 +442,7 @@ mod tests {
     fn borrowed_post_only_stale_malformed_result_falls_back_before_decoder_error() -> Result<()> {
         use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
         with_certified_scalar(true, |state, reader, runtime, raw, granule| {
-            let selected_version = state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+            let selected_version = state.mutator.get_mut().unwrap().cache.receivers[0]
                 .borrowed
                 .as_ref()
                 .unwrap()
@@ -463,7 +463,7 @@ mod tests {
             assert_eq!(after.projected_slots, before.projected_slots);
             assert_eq!(mechanisms::snapshot(), mechanisms_before);
             assert!(
-                state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+                state.mutator.get_mut().unwrap().cache.receivers[0]
                     .read_witness
                     .is_none()
             );
@@ -476,7 +476,7 @@ mod tests {
     fn borrowed_post_only_recertified_decoder_error_clears_owner() -> Result<()> {
         use crate::runtime::transaction::persist::direct_address::user_read::mechanisms;
         with_certified_scalar(true, |state, reader, runtime, raw, granule| {
-            let inner = state.direct_mutator.get_mut().unwrap();
+            let inner = state.mutator.get_mut().unwrap();
             let weak = Arc::downgrade(&inner.cache.segment.as_ref().unwrap().guard);
             let old_witness = inner.cache.receivers[0].read_witness.unwrap();
             // An unrelated read in the selected object's authority shard
@@ -500,7 +500,7 @@ mod tests {
             assert_eq!(after.record_bytes, before.record_bytes + 20);
             assert_eq!(after.projected_slots, before.projected_slots);
             assert_eq!(mechanisms::snapshot(), mechanisms_before);
-            let inner = state.direct_mutator.get_mut().unwrap();
+            let inner = state.mutator.get_mut().unwrap();
             assert!(inner.cache.receivers.is_empty());
             assert!(inner.cache.segment.is_none());
             assert!(weak.upgrade().is_none());
@@ -658,7 +658,7 @@ mod tests {
         assert!(state.visibility_snapshot.is_none());
         let weak = Arc::downgrade(
             &state
-                .direct_mutator
+                .mutator
                 .get_mut()
                 .unwrap()
                 .cache
@@ -680,7 +680,7 @@ mod tests {
         assert_eq!(fixture.reader.counters(), before);
         assert_eq!(mechanisms::snapshot(), mechanisms_before);
         assert!(!state.owns_granule_read(granule));
-        let inner = state.direct_mutator.get_mut().unwrap();
+        let inner = state.mutator.get_mut().unwrap();
         assert_eq!(inner.cache.receivers.len(), 1);
         assert!(inner.cache.receivers[0].selected.is_none());
         assert!(inner.cache.receivers[0].borrowed.is_none());
@@ -703,7 +703,7 @@ mod tests {
             let _tls = RestoreTls(replace_current_thread_transaction(state.active));
             let weak = Arc::downgrade(
                 &state
-                    .direct_mutator
+                    .mutator
                     .get_mut()
                     .unwrap()
                     .cache
@@ -725,7 +725,7 @@ mod tests {
             };
             assert!(state.cached_direct_identity(original.as_raw()).is_err());
             assert_eq!(fixture.reader.counters(), before);
-            let inner = state.direct_mutator.get_mut().unwrap();
+            let inner = state.mutator.get_mut().unwrap();
             assert!(inner.cache.segment.is_none());
             assert!(inner.cache.receivers.is_empty());
             assert_eq!(inner.cache.next_receiver, 0);
@@ -747,7 +747,7 @@ mod tests {
         )));
         let weak = Arc::downgrade(
             &state
-                .direct_mutator
+                .mutator
                 .get_mut()
                 .unwrap()
                 .cache
@@ -758,7 +758,7 @@ mod tests {
         );
         let before = fixture.reader.counters();
         state.active = None;
-        let identity = state.direct_mutator.get_mut().unwrap().cache.receivers[0]
+        let identity = state.mutator.get_mut().unwrap().cache.receivers[0]
             .frame
             .identity();
         assert_eq!(
@@ -776,7 +776,7 @@ mod tests {
             .unwrap_err();
         assert!(error.to_string().contains("requires an active transaction"));
         assert_eq!(fixture.reader.counters(), before);
-        let inner = state.direct_mutator.get_mut().unwrap();
+        let inner = state.mutator.get_mut().unwrap();
         assert!(inner.cache.segment.is_none());
         assert!(inner.cache.receivers.is_empty());
         assert_eq!(inner.cache.next_receiver, 0);
@@ -794,7 +794,7 @@ mod tests {
         let _tls = RestoreTls(replace_current_thread_transaction(state.active));
         let weak = Arc::downgrade(
             &state
-                .direct_mutator
+                .mutator
                 .get_mut()
                 .unwrap()
                 .cache
@@ -818,7 +818,7 @@ mod tests {
         assert!(state.cached_direct_identity(original.as_raw()).is_err());
         fixture.runtime.set_durable_gc_pending(false)?;
         assert_eq!(fixture.reader.counters(), before);
-        let inner = state.direct_mutator.get_mut().unwrap();
+        let inner = state.mutator.get_mut().unwrap();
         assert!(inner.cache.segment.is_none());
         assert!(inner.cache.receivers.is_empty());
         assert_eq!(inner.cache.next_receiver, 0);
@@ -835,7 +835,7 @@ mod tests {
             active_with_frame(&fixture.reader, &fixture.runtime, fixture.words[0])?;
         let weak = Arc::downgrade(
             &state
-                .direct_mutator
+                .mutator
                 .get_mut()
                 .unwrap()
                 .cache
@@ -846,7 +846,7 @@ mod tests {
         );
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut owner = state
-                .direct_mutator
+                .mutator
                 .get_mut()
                 .unwrap()
                 .borrow_read_cache()
@@ -856,7 +856,7 @@ mod tests {
             panic!("identity projection unwind");
         }));
         assert!(result.is_err());
-        let inner = state.direct_mutator.get_mut().unwrap();
+        let inner = state.mutator.get_mut().unwrap();
         assert!(inner.enabled);
         assert!(!inner.suppressed);
         assert!(inner.cache.receivers.is_empty());
@@ -875,7 +875,7 @@ mod tests {
             active_with_frame(&fixture.reader, &fixture.runtime, fixture.words[0])?;
         let weak = Arc::downgrade(
             &state
-                .direct_mutator
+                .mutator
                 .get_mut()
                 .unwrap()
                 .cache
@@ -884,9 +884,9 @@ mod tests {
                 .unwrap()
                 .guard,
         );
-        state.direct_mutator.get_mut().unwrap().workspace_revision = u64::MAX;
+        state.mutator.get_mut().unwrap().workspace_revision = u64::MAX;
         state.bump_direct_mutator_workspace();
-        let inner = state.direct_mutator.get_mut().unwrap();
+        let inner = state.mutator.get_mut().unwrap();
         assert_eq!(inner.workspace_revision, 0);
         assert!(inner.cache.receivers.is_empty());
         assert!(inner.cache.segment.is_none());
@@ -1015,24 +1015,24 @@ impl DirectMutatorState {
 
 impl TransactionState {
     fn direct_mutator_cache(&self) -> std::sync::MutexGuard<'_, DirectMutatorState> {
-        self.direct_mutator
+        self.mutator
             .lock()
             .expect("direct mutator cache poisoned")
     }
 
     #[cfg(test)]
     pub(crate) fn direct_mutator_handoffs_for_test(&self) -> u64 {
-        self.direct_mutator.lock().unwrap().handoffs
+        self.mutator.lock().unwrap().handoffs
     }
 
     #[cfg(test)]
     pub(crate) fn direct_mutator_retained_polls_for_test(&self) -> u64 {
-        self.direct_mutator.lock().unwrap().retained_polls
+        self.mutator.lock().unwrap().retained_polls
     }
 
     #[cfg(test)]
     pub(crate) fn direct_mutator_segment_active_for_test(&self) -> bool {
-        self.direct_mutator.lock().unwrap().cache.segment.is_some()
+        self.mutator.lock().unwrap().cache.segment.is_some()
     }
 
     pub(crate) fn set_direct_mutator_enabled(&self, enabled: bool) -> bool {
@@ -1103,16 +1103,16 @@ impl TransactionState {
         Ok(())
     }
 
-    pub(super) fn invalidate_direct_mutator(&self) {
+    pub(crate) fn invalidate_direct_mutator(&self) {
         self.direct_mutator_cache().clear();
     }
 
-    pub(super) fn reset_direct_mutator_workspace(&self) {
+    pub(crate) fn reset_direct_mutator_workspace(&self) {
         self.bump_direct_mutator_workspace();
         self.direct_mutator_cache().suppressed = false;
     }
 
-    pub(super) fn bump_direct_mutator_workspace(&self) {
+    pub(crate) fn bump_direct_mutator_workspace(&self) {
         crate::runtime::transaction::read_cost_event!(WorkspaceInvalidate);
         let mut state = self.direct_mutator_cache();
         state.clear();
@@ -1253,7 +1253,7 @@ impl TransactionState {
         };
         let key = self.direct_selection_key(view.read_version())?;
         let cache = &mut self
-            .direct_mutator
+            .mutator
             .get_mut()
             .expect("direct mutator cache poisoned")
             .cache;
@@ -1350,7 +1350,7 @@ impl TransactionState {
             .as_ref()
             .context("direct identity requires shared runtime");
         let Some(mut owner) = self
-            .direct_mutator
+            .mutator
             .get_mut()
             .expect("direct mutator cache poisoned")
             .borrow_read_cache()

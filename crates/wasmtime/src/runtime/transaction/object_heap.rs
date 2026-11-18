@@ -16,10 +16,8 @@ use core::mem::size_of;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 mod cells;
-#[cfg(not(feature = "transaction-address-offset"))]
 mod table_borrowed;
 use cells::RecordCells;
-#[cfg(not(feature = "transaction-address-offset"))]
 pub(crate) use table_borrowed::{TableBorrowedRecord, TableObjectRead};
 mod arena;
 use arena::{Allocation as ArenaAllocation, Arena as ObjectHeapRegion};
@@ -464,7 +462,6 @@ impl Default for ObjectHeap {
 }
 
 impl ObjectHeap {
-    #[cfg(not(feature = "transaction-address-offset"))]
     pub(crate) fn borrow_current_table_record(
         &self,
         handle: TxRecordHandle,
@@ -2157,7 +2154,6 @@ pub(crate) fn read_cost_decode(bytes: &[u8]) -> Result<u64> {
 /// decoded value, so a reader may return it without that round trip. Every
 /// other tag (references, i31, durable identities, unknown) yields `None` and
 /// keeps the general decoder with its own validation and errors.
-#[cfg(not(feature = "transaction-address-offset"))]
 fn decode_object_numeric_abi(bytes: &[u8]) -> Result<Option<ObjectValueAbi>> {
     use super::object_value::{
         OBJECT_VALUE_ABI_TAG_F32, OBJECT_VALUE_ABI_TAG_F64, OBJECT_VALUE_ABI_TAG_I32,
