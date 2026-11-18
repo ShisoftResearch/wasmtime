@@ -5,6 +5,7 @@ use super::super::region_runtime::{
     PersistentGcRegionPermit, SourceKey, SourceRetirementToken, TransactionRegionRuntime,
 };
 use super::*;
+use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::vm::block_region::{GcBlockKind as BlockKind, ValidatedControlBundle};
 use gc_control::{CapturedStreamState, ControlResume, ControlScope};
 
@@ -92,7 +93,6 @@ fn covered_log(state: &CapturedStreamState, sequence: u32, entries: u32, eligibl
 /// whole-dead scanner. A current ID can still be addressed through any older
 /// physical member, including an aborted routing intermediate. This does not
 /// authenticate its payload or turn it into an ordinary copy source.
-#[cfg(feature = "transaction-address-offset")]
 fn chunk_has_live_direct_member(
     view: &BlockRegionBackendView<'_>,
     chunk: u32,
@@ -209,7 +209,6 @@ impl TxDurableLog {
             "retirement dependency authority mismatch"
         );
         let mut protected = BTreeSet::new();
-        #[cfg(feature = "transaction-address-offset")]
         let mut live_ids = BTreeSet::new();
         #[cfg(feature = "transaction-gc-offset-moving")]
         let mut normalized_current = selected
@@ -220,12 +219,8 @@ impl TxDurableLog {
         #[cfg(feature = "transaction-gc-offset-moving")]
         let mut normalized_topology = selected.moving_epoch().is_some_and(|e| e.normalized)
             && selected.copies().next().is_none();
-        #[cfg(all(
-            feature = "transaction-address-offset",
-            not(feature = "transaction-gc-offset-moving")
-        ))]
+        #[cfg(not(feature = "transaction-gc-offset-moving"))]
         let normalized_topology = false;
-        #[cfg(feature = "transaction-address-offset")]
         for member in selected.chain_members() {
             let r = member.reference;
             protected.insert((r.region, r.chunk, r.generation));
@@ -244,8 +239,9 @@ impl TxDurableLog {
         let mut after = None;
         while let Some((id, entry)) = runtime.next_persistent_directory_candidate(after)? {
             let entry = entry.context("resident retirement metadata disappeared")?;
-            #[cfg(feature = "transaction-address-offset")]
-            live_ids.insert(id.object_index);
+            if SELECTED_IS_OFFSET {
+                live_ids.insert(id.object_index);
+            }
             if let Some(source) = &entry.record_source {
                 let extent = self.describe_gc_resident_object_extent(&entry)?.address();
                 #[cfg(feature = "transaction-gc-offset-moving")]
@@ -399,8 +395,8 @@ impl TxDurableLog {
                                     );
                                     continue;
                                 }
-                                #[cfg(feature = "transaction-address-offset")]
-                                if !normalized_topology
+                                if SELECTED_IS_OFFSET
+                                    && !normalized_topology
                                     && kind == BlockKind::ObjectData
                                     && chunk_has_live_direct_member(view, block, &live_ids)?
                                 {

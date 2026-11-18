@@ -2,6 +2,7 @@
 //! No storage discovery, endpoint classifier, or full allocator clone runs here.
 use super::*;
 use crate::runtime::transaction::region_runtime::DurableStreamAllocatorHeader;
+use crate::runtime::transaction::{Addressing, SelectedAddressing};
 use crate::runtime::transaction::{SourcePreparation, durable_gc::ReadBudget};
 use crate::runtime::vm::block_region::{CompleteFinalCaptureFacts, ObservedCaptureEndpoint};
 use core::ops::Bound::{Excluded, Unbounded};
@@ -149,8 +150,11 @@ impl MetadataSnapshotCursor {
                         assigned: Vec::new(),
                     },
                     regions: Vec::new(),
-                    #[cfg(feature = "transaction-address-offset")]
-                    type_layouts: runtime.recovered_type_layouts()?,
+                    type_layouts: if <SelectedAddressing as Addressing>::GC_IN_PLACE_SURVIVORS {
+                        Some(runtime.recovered_type_layouts()?)
+                    } else {
+                        None
+                    },
                 });
                 self.header = Some(header);
                 self.phase = Phase::Scopes;

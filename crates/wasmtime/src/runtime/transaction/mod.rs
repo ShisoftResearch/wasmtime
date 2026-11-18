@@ -57,7 +57,7 @@ mod config;
 mod copy_batch;
 pub(crate) mod direct_address;
 pub(crate) mod direct_chain;
-#[cfg(feature = "transaction-address-offset")]
+#[allow(dead_code)]
 mod direct_gc;
 pub(crate) mod durable_gc;
 mod durable_ref;

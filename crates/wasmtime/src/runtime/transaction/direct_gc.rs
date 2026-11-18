@@ -58,7 +58,13 @@ pub(super) fn validate_in_place(certificate: &GcCopyCertificate) -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(test, feature = "cranelift", feature = "wat", unix))]
+#[cfg(all(
+    test,
+    feature = "transaction-address-offset",
+    feature = "cranelift",
+    feature = "wat",
+    unix
+))]
 mod tests {
     use super::*;
     use crate::runtime::transaction::{

@@ -328,7 +328,6 @@ fn digest_covers_semantic_payloads_counts_and_all_envelope_identity() {
             ControlPayload::Cut(c) => c.application_commits += 1,
             ControlPayload::Floors(f) => f.next_object_id += 1,
             ControlPayload::CaptureContract(_) => unreachable!("fixture has no capture contract"),
-            #[cfg(feature = "transaction-address-offset")]
             ControlPayload::ChainMember(_) => unreachable!("fixture has no chain member payloads"),
             #[cfg(feature = "transaction-gc-offset-moving")]
             ControlPayload::Move(_)

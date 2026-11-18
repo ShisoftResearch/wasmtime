@@ -46,8 +46,8 @@ pub(super) struct MetadataSnapshot {
     pub(super) previous: Option<Arc<ValidatedControlBundle>>,
     pub(super) allocator: region_runtime::DurableStreamAllocatorSnapshot,
     pub(super) regions: Vec<ObservedRegion>,
-    #[cfg(feature = "transaction-address-offset")]
-    type_layouts: crate::runtime::transaction::type_layout::TypeLayoutRegistry,
+    /// Only in-place survivors need the recovered layouts of their chains.
+    type_layouts: Option<crate::runtime::transaction::type_layout::TypeLayoutRegistry>,
 }
 
 impl MetadataSnapshot {
@@ -403,8 +403,7 @@ impl MetadataSnapshot {
             previous.validate_transition(&contract, &floors)?;
         }
         let mut payloads = Vec::new();
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if IN_PLACE {
             let live = copies
                 .iter()
                 .map(|c| c.replacement.object)
@@ -421,7 +420,9 @@ impl MetadataSnapshot {
                 let recovered = reader.with_region_view(0, |view| {
                     crate::runtime::vm::block_region::recover_region_with_region_index(
                         view,
-                        self.type_layouts.clone(),
+                        self.type_layouts
+                            .clone()
+                            .context("control capture lacks type layouts")?,
                         crate::runtime::vm::RecoveryOptions::default(),
                         0,
                     )
@@ -433,7 +434,9 @@ impl MetadataSnapshot {
                 let recovered = reader.with_region_view(0, |view| {
                     crate::runtime::vm::block_region::recover_region_with_region_index(
                         view,
-                        self.type_layouts.clone(),
+                        self.type_layouts
+                            .clone()
+                            .context("control capture lacks type layouts")?,
                         crate::runtime::vm::RecoveryOptions::default(),
                         0,
                     )
@@ -665,8 +668,11 @@ impl MetadataSnapshot {
             previous,
             allocator,
             regions,
-            #[cfg(feature = "transaction-address-offset")]
-            type_layouts: runtime.recovered_type_layouts()?,
+            type_layouts: if IN_PLACE {
+                Some(runtime.recovered_type_layouts()?)
+            } else {
+                None
+            },
         })
     }
 

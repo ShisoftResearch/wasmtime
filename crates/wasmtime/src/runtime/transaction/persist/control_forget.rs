@@ -355,7 +355,6 @@ fn log_is_covered_or_empty(state: &CapturedStreamState, sequence: u32, entries: 
 /// null globals, empty tables, versions and keyed sizes are not filtered away.
 fn carried_facts(prior: &ValidatedControlBundle) -> Result<Vec<ControlPayload>> {
     let mut result = Vec::new();
-    #[cfg(feature = "transaction-address-offset")]
     result.extend(
         prior
             .chain_members()

@@ -21,6 +21,7 @@ mod empty_pgc;
 mod forget;
 pub(in crate::runtime::vm::memory::tmemory::recovery) mod selection;
 mod v4;
+use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::transaction::PersistentRootKey;
 use crate::runtime::transaction::persist::gc_control::*;
 use crate::runtime::transaction::persist::{GcCopyCertificate, GcCopyOriginIndex, GcPageReader};
@@ -306,7 +307,6 @@ pub(crate) struct ValidatedControlBundle {
     inventories: BTreeMap<ControlScope, Arc<PhysicalInventory>>,
     replay_streams: BTreeMap<(ControlScope, u32), SelectedStreamReplay>,
     copies: Vec<CarriedCopyWitness>,
-    #[cfg(feature = "transaction-address-offset")]
     chain_members: Vec<crate::runtime::transaction::persist::gc_control::ChainMember>,
     #[cfg(feature = "transaction-gc-offset-moving")]
     moves: Vec<CarriedMovingWitness>,
@@ -325,13 +325,11 @@ impl ValidatedControlBundle {
     /// Exact membership authority carried by this selected seal. Consumers
     /// still validate physical generation, immutable hash and metadata before
     /// admitting a node; an aborted member never gains payload visibility.
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn chain_members(
         &self,
     ) -> impl Iterator<Item = &crate::runtime::transaction::persist::gc_control::ChainMember> {
         self.chain_members.iter()
     }
-    #[cfg(feature = "transaction-address-offset")]
     fn validate_chain_members(&self) -> Result<()> {
         use crate::runtime::transaction::direct_address::PersistentDirectRef;
         use crate::runtime::vm::block_region::BLOCK_SIZE;
@@ -537,7 +535,6 @@ impl ValidatedControlBundle {
         let mut contract = None;
         let mut floors = BTreeMap::new();
         let mut certificates = Vec::new();
-        #[cfg(feature = "transaction-address-offset")]
         let mut chain_members = Vec::new();
         #[cfg(feature = "transaction-gc-offset-moving")]
         let (mut moves, mut physical_roots, mut moving_epoch) = (Vec::new(), Vec::new(), None);
@@ -548,7 +545,6 @@ impl ValidatedControlBundle {
         for record in records {
             let root_key = record.payload.root_key()?;
             match record.payload {
-                #[cfg(feature = "transaction-address-offset")]
                 ControlPayload::ChainMember(member) => chain_members.push(member),
                 #[cfg(feature = "transaction-gc-offset-moving")]
                 ControlPayload::TraceRebind(trace) => {
@@ -656,7 +652,6 @@ impl ValidatedControlBundle {
             inventories,
             replay_streams: BTreeMap::new(),
             copies: Vec::new(),
-            #[cfg(feature = "transaction-address-offset")]
             chain_members,
             #[cfg(feature = "transaction-gc-offset-moving")]
             moves: Vec::new(),
@@ -794,8 +789,9 @@ impl ValidatedControlBundle {
         bundle.validate_moving(reader, moves, &ordinary)?;
         #[cfg(feature = "transaction-gc-offset-moving")]
         bundle.validate_trace_rebind(reader, trace_rebind)?;
-        #[cfg(feature = "transaction-address-offset")]
-        bundle.validate_chain_members()?;
+        if SELECTED_IS_OFFSET {
+            bundle.validate_chain_members()?;
+        }
         Ok(Some(bundle))
     }
     /// Selected global birth fence. Its completeness over issued/unused leases

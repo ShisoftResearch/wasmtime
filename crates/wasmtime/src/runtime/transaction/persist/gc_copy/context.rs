@@ -176,6 +176,7 @@ impl GcCopyContext {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
     use crate::runtime::vm::TxLogEntry;
     use crate::runtime::vm::block_region::{
         FileBackedMemoryBlockRegion, capture_copy_origins, discover_streams,
@@ -260,7 +261,7 @@ mod tests {
     fn copied_suffix_joins_retired_initial_without_body_reads_or_stale_fallback() {
         let (ordinary, a) = fixture();
         let b = next(a);
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             assert!(GcCopyContext::from_scans(ordinary.clone(), vec![b]).is_err());
             let mut context = GcCopyContext::from_scans(ordinary, vec![a]).unwrap();
             assert_eq!(
@@ -324,7 +325,7 @@ mod tests {
                 .predecessor_serial,
             3
         );
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             let before = format!("{context:?}");
             assert!(context.note_committed(b).is_err());
             assert_eq!(format!("{context:?}"), before);
@@ -376,7 +377,7 @@ mod tests {
         let scope = GcCopyScope::of(a.expected);
         context.observe_serial_floor(scope, 99).unwrap();
         assert_eq!(context.max_serial(scope), 99);
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             assert_eq!(
                 context.prepare_source(a.expected, 6).unwrap().origin,
                 a.origin
@@ -405,7 +406,7 @@ mod tests {
             ..b
         };
         assert!(GcCopyContext::from_scans(ordinary.clone(), vec![a, c]).is_err());
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             assert!(GcCopyContext::from_scans(ordinary.clone(), vec![a, b, c]).is_err());
             let mut valid = GcCopyContext::from_scans(ordinary, vec![a, a]).unwrap();
             assert_eq!(

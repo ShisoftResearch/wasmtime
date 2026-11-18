@@ -35,10 +35,11 @@ pub(crate) struct GcCopyCertificate {
 
 impl GcCopyCertificate {
     pub(crate) const ENCODED_LEN: usize = 264;
-    #[cfg(not(feature = "transaction-address-offset"))]
-    const MAGIC: &'static [u8; 5] = b"GCRL2";
-    #[cfg(feature = "transaction-address-offset")]
-    const MAGIC: &'static [u8; 5] = crate::runtime::transaction::direct_gc::IN_PLACE_MAGIC;
+    const MAGIC: &'static [u8; 5] = if SELECTED_IS_OFFSET {
+        crate::runtime::transaction::direct_gc::IN_PLACE_MAGIC
+    } else {
+        b"GCRL2"
+    };
 
     pub(crate) fn validate(&self) -> Result<()> {
         ensure!(
@@ -65,13 +66,14 @@ impl GcCopyCertificate {
                 && self.expected.checksum == self.replacement.checksum,
             "GC certificate changes logical object contents or identity"
         );
-        #[cfg(not(feature = "transaction-address-offset"))]
-        ensure!(
-            self.expected != self.replacement,
-            "GCRL2 requires a physical copy"
-        );
-        #[cfg(feature = "transaction-address-offset")]
-        crate::runtime::transaction::direct_gc::validate_in_place(self)?;
+        if SELECTED_IS_OFFSET {
+            crate::runtime::transaction::direct_gc::validate_in_place(self)?;
+        } else {
+            ensure!(
+                self.expected != self.replacement,
+                "GCRL2 requires a physical copy"
+            );
+        }
         let original = self.origin.initial;
         let expected = self.expected;
         ensure!(
@@ -203,7 +205,7 @@ impl GcCopyCertificate {
 /// or a successor whose rejection is under test.
 #[cfg(test)]
 pub(crate) fn selected_certificate_for_test(mut copy: GcCopyCertificate) -> GcCopyCertificate {
-    if cfg!(feature = "transaction-address-offset") {
+    if SELECTED_IS_OFFSET {
         copy.predecessor_serial = 0;
         copy.expected = copy.origin.initial;
         copy.replacement = copy.origin.initial;
@@ -273,7 +275,7 @@ mod tests {
             },
             ..first
         };
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             assert!(second.encode().unwrap_err().to_string().contains("GCIP1"));
             assert_eq!(GcCopyCertificate::decode(&first_bytes).unwrap(), first);
             assert_eq!(first.origin.initial, first.replacement);
@@ -301,7 +303,7 @@ mod tests {
             assert!(GcCopyCertificate::decode(&bad).is_err(), "offset {at}");
         }
         let mut old_magic = bytes;
-        old_magic[..5].copy_from_slice(if cfg!(feature = "transaction-address-offset") {
+        old_magic[..5].copy_from_slice(if SELECTED_IS_OFFSET {
             b"GCRL2"
         } else {
             b"GCIP1"
@@ -347,7 +349,7 @@ mod tests {
         v.origin.initial.block += 1;
         variants.push(v);
         let mut v = valid;
-        v.replacement = if cfg!(feature = "transaction-address-offset") {
+        v.replacement = if SELECTED_IS_OFFSET {
             GcObjectRecordRef {
                 block: v.expected.block + 1,
                 ..v.expected
@@ -434,7 +436,7 @@ mod tests {
         });
         for (index, bad) in variants.into_iter().enumerate() {
             // A nonzero region is itself invalid GCIP1, before group admission.
-            if cfg!(feature = "transaction-address-offset") && bad.expected.region != 0 {
+            if SELECTED_IS_OFFSET && bad.expected.region != 0 {
                 assert!(bad.encode().is_err());
                 continue;
             }

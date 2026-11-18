@@ -14,7 +14,6 @@ use crate::runtime::transaction::{SourcePreparation, durable_gc::ReadBudget};
 fn fixed_payload_limit(class: ControlClass) -> Result<usize> {
     Ok(match class {
         ControlClass::Copy => GcCopyCertificate::ENCODED_LEN,
-        #[cfg(feature = "transaction-address-offset")]
         ControlClass::ChainMember => ChainMember::ENCODED_LEN,
         ControlClass::Size => 8 + 4 + 8,
         ControlClass::Cut => 20 + 4 + 16 + 4 + 8 + 8 + 4 + 16,

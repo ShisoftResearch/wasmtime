@@ -9,6 +9,7 @@
 //! requires a certified scan boundary and dependency replacement
 //! protocol. This implementation does not claim bounded long-run copy storage.
 use super::*;
+use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::transaction::{PersistentObjectRecordLocation, PersistentObjectRecordSource};
 use crate::runtime::vm::block_region::{
     GcBlockKind as BlockKind, GcDataRecordHeader as DataHeader, GcDataRecordRole as DataRole,
@@ -120,16 +121,13 @@ pub(crate) fn gc_object_immutable_len(
     outer: DataHeader,
     inner: crate::runtime::transaction::object_heap::TxObjectHeader,
 ) -> Result<usize> {
-    #[cfg(feature = "transaction-address-offset")]
-    {
+    if SELECTED_IS_OFFSET {
         ensure!(
             inner.flags & super::direct_chain_format::CHAIN_RECORD_FLAG != 0,
             "native offset GC object lacks version-chain metadata"
         );
         super::direct_chain_format::immutable_record_len(outer, inner)
-    }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    {
+    } else {
         ensure!(
             inner.record_len == u64::from(outer.payload_len),
             "GC object length mismatch"
@@ -145,17 +143,14 @@ fn gc_object_allocation_len(
     inner: crate::runtime::transaction::object_heap::TxObjectHeader,
 ) -> Result<usize> {
     let immutable = gc_object_immutable_len(outer, inner)?;
-    #[cfg(feature = "transaction-address-offset")]
-    {
+    if SELECTED_IS_OFFSET {
         immutable
             .checked_add(
                 super::direct_chain_format::AUX_ALLOCATION_BYTES
                     - super::direct_chain_format::AUX_IMMUTABLE_BYTES,
             )
             .context("GC object allocation length overflow")
-    }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    {
+    } else {
         Ok(immutable)
     }
 }
@@ -242,12 +237,10 @@ pub(crate) struct GcObjectValidation {
     read: usize,
     crc: crc32fast::Hasher,
     poisoned: bool,
-    #[cfg(feature = "transaction-address-offset")]
     prefix: Option<(
         DataHeader,
         crate::runtime::transaction::object_heap::TxObjectHeader,
     )>,
-    #[cfg(feature = "transaction-address-offset")]
     aux: [u8; super::direct_chain_format::AUX_IMMUTABLE_BYTES],
 }
 impl GcObjectValidation {
@@ -274,9 +267,7 @@ impl GcObjectValidation {
             read: 0,
             crc: crc32fast::Hasher::new(),
             poisoned: false,
-            #[cfg(feature = "transaction-address-offset")]
             prefix: None,
-            #[cfg(feature = "transaction-address-offset")]
             aux: [0; super::direct_chain_format::AUX_IMMUTABLE_BYTES],
         })
     }
@@ -328,12 +319,9 @@ impl GcObjectValidation {
             )?;
             self.kind = kind;
             self.object_record_len = inner.record_len;
-            #[cfg(feature = "transaction-address-offset")]
-            {
+            if SELECTED_IS_OFFSET {
                 self.prefix = Some((outer, inner));
             }
-            #[cfg(not(feature = "transaction-address-offset"))]
-            let _ = (outer, inner);
             used.bytes = 56;
             self.geometry = Some(geometry);
         }
@@ -366,8 +354,7 @@ impl GcObjectValidation {
                 .min(self.reference.len as usize - self.read)
                 .min(view.block_size() - at % view.block_size());
             let bytes = view.read(at, count)?;
-            #[cfg(feature = "transaction-address-offset")]
-            {
+            if SELECTED_IS_OFFSET {
                 let aux_start = self.reference.len as usize - self.aux.len();
                 let start = self.read.max(aux_start);
                 let end = self.read + count;
@@ -383,8 +370,7 @@ impl GcObjectValidation {
         }
         used.done = self.read == self.reference.len as usize;
         if used.done {
-            #[cfg(feature = "transaction-address-offset")]
-            {
+            if SELECTED_IS_OFFSET {
                 let (outer, _) = self.prefix.unwrap();
                 super::direct_chain_format::metadata_from_aux(outer, &self.aux)?;
             }
@@ -539,9 +525,10 @@ fn checked_object_prefix(
     );
     let inner =
         crate::runtime::transaction::object_heap::TxObjectHeader::read_from_prefix(&bytes[24..])?;
-    #[cfg(feature = "transaction-address-offset")]
     ensure!(
-        inner.flags & crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG != 0,
+        !SELECTED_IS_OFFSET
+            || inner.flags & crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                != 0,
         "GC source uses the old non-direct record format"
     );
     ensure!(
@@ -824,7 +811,7 @@ impl TxDurableLog {
         #[cfg(test)]
         let _timer = copy_measurement::enter(copy_measurement::Phase::Allocate);
         ensure!(
-            !cfg!(feature = "transaction-address-offset"),
+            !SELECTED_IS_OFFSET,
             "direct GC cannot move physical records without Store root authority"
         );
         self.storage.begin_gc_object_copy(source)
@@ -1105,11 +1092,12 @@ fn copy_fresh_cell_in_region<R: DurableRegionStorage>(
     budget: usize,
 ) -> Result<bool> {
     let cell_len = (copy.allocation_len - copy.source.len) as usize;
-    #[cfg(feature = "transaction-address-offset")]
-    const RESERVED: usize = super::direct_chain_format::AUX_ALLOCATION_BYTES
-        - super::direct_chain_format::AUX_IMMUTABLE_BYTES;
-    #[cfg(not(feature = "transaction-address-offset"))]
-    const RESERVED: usize = 0;
+    const RESERVED: usize = if SELECTED_IS_OFFSET {
+        super::direct_chain_format::AUX_ALLOCATION_BYTES
+            - super::direct_chain_format::AUX_IMMUTABLE_BYTES
+    } else {
+        0
+    };
     ensure!(
         cell_len <= RESERVED && copy.cell_written <= cell_len,
         "invalid GC cell copy cursor"

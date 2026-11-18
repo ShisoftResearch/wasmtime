@@ -32,7 +32,7 @@ impl TxDurableLog {
         #[cfg(test)]
         let _timer = copy_measurement::enter(copy_measurement::Phase::Publish);
         ensure!(
-            !cfg!(feature = "transaction-address-offset"),
+            !SELECTED_IS_OFFSET,
             "GCIP1 witnesses require a selected main control seal"
         );
         let capacity = entries
@@ -165,7 +165,7 @@ mod tests {
         let origin = origins[0][&(42, 1)]
             .bind(source, PackedGranuleDomain::TStruct as u32)
             .unwrap();
-        let replacement = if cfg!(feature = "transaction-address-offset") {
+        let replacement = if SELECTED_IS_OFFSET {
             source
         } else {
             let mut copy = begin_copy(&mut log, source);
@@ -211,7 +211,7 @@ mod tests {
                 .origin,
             first.origin
         );
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             super::super::tests::assert_copy_refused_without_effects(&mut log, first.expected);
             drop(log);
             let reopened = TxDurableLog::open_file_backed(&path).unwrap();
@@ -297,7 +297,7 @@ mod tests {
             assert!(captured(&log).is_empty());
             assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 1);
         }
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             let source = validated(&log, good.expected).unwrap();
             assert!(
                 publish_copy(&mut log, good)
@@ -320,7 +320,7 @@ mod tests {
         first: GcCopyCertificate,
         count: usize,
     ) -> Vec<GcCopyCertificate> {
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             // These are proposed original-source frames, not a fabricated
             // committed relocation chain. No standalone LP may accept them.
             return (0..count)
@@ -351,7 +351,7 @@ mod tests {
     fn gc_copy_groups_commit_one_lp_and_recover_complete_chains() {
         let dir = tempfile::tempdir().unwrap();
         for count in [1, 2, 3] {
-            let _io = (!cfg!(feature = "transaction-address-offset"))
+            let _io = (!SELECTED_IS_OFFSET)
                 .then(crate::runtime::vm::block_region::io_measurement::begin);
             let path = dir.path().join(format!("publisher-group-{count}"));
             let (mut log, first) = fixture(&path);
@@ -375,7 +375,7 @@ mod tests {
                 })
                 .collect::<Vec<_>>();
             assert!(captured(&log).is_empty());
-            if cfg!(feature = "transaction-address-offset") {
+            if SELECTED_IS_OFFSET {
                 let bytes = certificates
                     .iter()
                     .flat_map(|c| c.encode().unwrap())
@@ -506,7 +506,7 @@ mod tests {
                 "case {case} appended a committed prefix"
             );
             assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 1);
-            if cfg!(feature = "transaction-address-offset") {
+            if SELECTED_IS_OFFSET {
                 // Scope/framing invariants are shared even though this writer
                 // refuses every GCIP1 group before inspecting its body proofs.
                 if matches!(case, 0..=6 | 8) {
@@ -574,13 +574,13 @@ mod tests {
         assert!(
             error
                 .to_string()
-                .contains(if cfg!(feature = "transaction-address-offset") {
+                .contains(if SELECTED_IS_OFFSET {
                     "selected main control seal"
                 } else {
                     "64 KiB producer limit"
                 })
         );
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             assert!(entries.len() * GcCopyCertificate::ENCODED_LEN > 64 * 1024);
             super::super::tests::assert_copy_refused_without_effects(
                 &mut log,
@@ -597,13 +597,13 @@ mod tests {
             MappingIoFaultKind, MappingIoFaultTiming, inject_mapping_io_fault, io_measurement,
         };
 
-        let _io = (!cfg!(feature = "transaction-address-offset")).then(io_measurement::begin);
+        let _io = (!SELECTED_IS_OFFSET).then(io_measurement::begin);
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("publisher-dirty-final-count");
         let (mut log, first) = fixture(&path);
         let certificates = copy_chain(&mut log, first, 2);
         let second = certificates[1];
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             // A standalone GCIP1 attempt cannot reach a final fence. Actual
             // main-seal flush/fence failures are exercised by pipeline tests.
             super::super::tests::assert_copy_refused_without_effects(&mut log, first.expected);

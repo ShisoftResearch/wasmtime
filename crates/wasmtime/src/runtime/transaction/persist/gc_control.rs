@@ -24,9 +24,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 use sha2::{Digest, Sha256};
 
-#[cfg(feature = "transaction-address-offset")]
 mod direct_chain_members;
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) use direct_chain_members::ChainMember;
 
 mod endpoints;
@@ -35,7 +33,7 @@ pub(crate) use endpoints::{
     MaintenanceReplacement, MaintenanceResume,
 };
 
-use crate::runtime::transaction::{Addressing, SelectedAddressing};
+use crate::runtime::transaction::{Addressing, SelectedAddressing, TransactionAddressingMode};
 
 const SEAL_MAGIC: &[u8; 8] = <SelectedAddressing as Addressing>::GC_SELECTION_MAGIC;
 const CARRIER_MAGIC: &[u8; 8] = <SelectedAddressing as Addressing>::GC_CERTIFICATE_MAGIC;
@@ -125,7 +123,6 @@ pub(crate) enum ControlClass {
     MovingEpoch = 9,
     #[cfg(feature = "transaction-gc-offset-moving")]
     TraceRebind = 10,
-    #[cfg(feature = "transaction-address-offset")]
     ChainMember = 11,
 }
 impl ControlClass {
@@ -146,8 +143,9 @@ impl ControlClass {
             9 => Self::MovingEpoch,
             #[cfg(feature = "transaction-gc-offset-moving")]
             10 => Self::TraceRebind,
-            #[cfg(feature = "transaction-address-offset")]
-            11 => Self::ChainMember,
+            11 if SelectedAddressing::MODE == TransactionAddressingMode::PersistentOffset => {
+                Self::ChainMember
+            }
             _ => bail!("unknown control carrier class"),
         })
     }
@@ -641,7 +639,6 @@ pub(crate) enum ControlPayload {
     /// Compile-selected survivor bytes: GCRL2 copy or GCIP1 in-place witness.
     /// Framing alone grants neither commitment nor physical body validation.
     Copy([u8; GcCopyCertificate::ENCODED_LEN]),
-    #[cfg(feature = "transaction-address-offset")]
     ChainMember(ChainMember),
     #[cfg(feature = "transaction-gc-offset-moving")]
     Move(super::direct_move::DirectMoveRecord),
@@ -678,7 +675,6 @@ pub(crate) enum ControlPayload {
 #[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
 enum PayloadKey {
     CopySerial(ControlScope, u64),
-    #[cfg(feature = "transaction-address-offset")]
     ChainMember(u32, u32, u32, u32),
     #[cfg(feature = "transaction-gc-offset-moving")]
     Move(u64, u32),
@@ -721,7 +717,6 @@ impl ControlPayload {
     pub(crate) fn class(&self) -> ControlClass {
         match self {
             Self::Copy(_) => ControlClass::Copy,
-            #[cfg(feature = "transaction-address-offset")]
             Self::ChainMember(_) => ControlClass::ChainMember,
             #[cfg(feature = "transaction-gc-offset-moving")]
             Self::Move(_) => ControlClass::Move,
@@ -741,7 +736,6 @@ impl ControlPayload {
     }
     fn key(&self) -> Result<PayloadKey> {
         Ok(match self {
-            #[cfg(feature = "transaction-address-offset")]
             Self::ChainMember(member) => {
                 member.validate()?;
                 let r = member.reference;
@@ -835,7 +829,6 @@ impl ControlPayload {
         self.validate()?;
         let n = match self {
             Self::Copy(_) => GcCopyCertificate::ENCODED_LEN,
-            #[cfg(feature = "transaction-address-offset")]
             Self::ChainMember(_) => ChainMember::ENCODED_LEN,
             #[cfg(feature = "transaction-gc-offset-moving")]
             Self::Move(record) => record.encode()?.len(),
@@ -864,7 +857,6 @@ impl ControlPayload {
     fn encode_into(&self, out: &mut Vec<u8>) -> Result<()> {
         match self {
             Self::Copy(b) => out.extend_from_slice(b),
-            #[cfg(feature = "transaction-address-offset")]
             Self::ChainMember(member) => out.extend_from_slice(&member.encode()?),
             #[cfg(feature = "transaction-gc-offset-moving")]
             Self::Move(record) => out.extend_from_slice(&record.encode()?),
@@ -920,7 +912,6 @@ impl ControlPayload {
     fn decode(class: ControlClass, bytes: &[u8]) -> Result<Self> {
         let mut r = Reader::new(bytes);
         let payload = match class {
-            #[cfg(feature = "transaction-address-offset")]
             ControlClass::ChainMember => {
                 Self::ChainMember(ChainMember::decode(r.take(bytes.len())?)?)
             }

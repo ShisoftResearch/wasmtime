@@ -91,7 +91,6 @@ impl GcCopyBatch {
                 .is_some_and(|p| GcCopyScope::of(p.certificate.expected) != scope)
     }
 
-    #[cfg(not(feature = "transaction-address-offset"))]
     pub(super) fn can_stage_group(&self, scope: GcCopyScope, count: usize) -> bool {
         !self.needs_flush_for(scope)
             && self.pending.len() + count <= PAYLOAD_TARGET / GcCopyCertificate::ENCODED_LEN

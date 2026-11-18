@@ -268,6 +268,7 @@ fn validate_binding(kind: u32, origin: GcPublicationOrigin) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 
     #[test]
     fn committed_reuse_preserves_exact_certificate_and_rejects_stale_sources() {
@@ -289,7 +290,7 @@ mod tests {
                 .unwrap(),
             Some(certificate)
         );
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             assert_eq!(
                 index
                     .committed_current_copy(certificate.expected, certificate.kind)
@@ -454,7 +455,7 @@ mod tests {
         let b = successor(a, 19);
         let mut index = GcCopyOriginIndex::new();
         index.bind_ordinary(a.kind, a.origin).unwrap();
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             reject_unchanged(&mut index, b);
             index.admit_committed(a).unwrap();
             reject_unchanged(&mut index, b);
@@ -492,7 +493,7 @@ mod tests {
             if ordinary_first {
                 index.bind_ordinary(a.kind, a.origin).unwrap();
             }
-            if cfg!(feature = "transaction-address-offset") {
+            if SELECTED_IS_OFFSET {
                 reject_unchanged(&mut index, b);
                 index.admit_committed(a).unwrap();
                 index.bind_ordinary(a.kind, a.origin).unwrap();
@@ -521,7 +522,7 @@ mod tests {
         let c = successor(b, 37);
         let mut index = GcCopyOriginIndex::new();
         index.admit_committed(a).unwrap();
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             for bad in [b, c, successor(a, 38)] {
                 reject_unchanged(&mut index, bad);
             }
@@ -587,7 +588,7 @@ mod tests {
                     _ => source.incarnation_low += 1,
                 }
             }
-            if cfg!(feature = "transaction-address-offset") && variant == 0 {
+            if SELECTED_IS_OFFSET && variant == 0 {
                 reject_unchanged(&mut index, separate);
                 continue;
             }
@@ -649,7 +650,7 @@ mod tests {
                     })
                     .is_err()
             );
-            if cfg!(feature = "transaction-address-offset") {
+            if SELECTED_IS_OFFSET {
                 reject_unchanged(&mut index, next);
                 index.admit_committed(a).unwrap();
                 assert_eq!(index.lookup(a.expected).unwrap().origin, a.origin);
@@ -746,7 +747,7 @@ mod tests {
         b.origin.initial.object += 1;
         b.expected.object += 1;
         b.replacement.object += 1;
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             for reverse in [false, true] {
                 let mut index = GcCopyOriginIndex::new();
                 if reverse {
@@ -788,7 +789,7 @@ mod tests {
         c.expected.object += 1;
         c.replacement.object += 1;
         let mut index = GcCopyOriginIndex::new();
-        if cfg!(feature = "transaction-address-offset") {
+        if SELECTED_IS_OFFSET {
             for bad in [b, c] {
                 reject_unchanged(&mut index, bad);
             }
@@ -814,7 +815,7 @@ mod tests {
         let mut index = GcCopyOriginIndex::new();
         assert!(index.maybe_lookup(a.expected).unwrap().is_none());
         index.admit_committed(a).unwrap();
-        let stale = if cfg!(feature = "transaction-address-offset") {
+        let stale = if SELECTED_IS_OFFSET {
             GcObjectRecordRef {
                 generation: a.expected.generation + 1,
                 ..a.expected

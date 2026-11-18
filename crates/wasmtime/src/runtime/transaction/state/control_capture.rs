@@ -26,13 +26,16 @@ use crate::runtime::transaction::persist::{
     GcCopyScope, GcObjectChunkRef, GcObjectCopy, GcObjectRecordRef, GcObjectValidation,
     GcPageReader, GcValidatedObject, InitializedControlCapture, MAX_GC_COPY_INCREMENT,
 };
+use crate::runtime::transaction::{Addressing, SelectedAddressing};
 use crate::runtime::vm::block_region::{CaptureBarrier, PreparationExclusion};
+
+/// Survivors stay in place under an in-place witness instead of being copied.
+const IN_PLACE: bool = <SelectedAddressing as Addressing>::GC_IN_PLACE_SURVIVORS;
 
 mod finalization;
 mod metadata;
 #[cfg(feature = "transaction-gc-offset-moving")]
 pub(crate) mod moving;
-#[cfg(not(feature = "transaction-address-offset"))]
 mod small_copy;
 pub(super) use finalization::FinalControlCapture;
 
@@ -81,7 +84,6 @@ enum CopyPhase {
         expected: PersistentObjectDirectoryEntry,
         copy: GcObjectCopy,
     },
-    #[cfg(not(feature = "transaction-address-offset"))]
     SmallCopies,
     Publish {
         expected: PersistentObjectDirectoryEntry,
@@ -115,10 +117,8 @@ pub(super) struct PreparedControlCapture {
     moving: Vec<crate::runtime::transaction::persist::direct_move::DirectMoveRecord>,
     #[cfg(feature = "transaction-gc-offset-moving")]
     survivor_refs: BTreeMap<u64, GcObjectRecordRef>,
-    #[cfg(feature = "transaction-address-offset")]
     in_place_serials: BTreeMap<GcCopyScope, u64>,
     pending: GcCopyBatch,
-    #[cfg(not(feature = "transaction-address-offset"))]
     small: small_copy::SmallCopies,
     after: Option<ObjectId>,
     epoch: u64,
@@ -178,10 +178,8 @@ impl PreparedControlCapture {
             moving: Vec::new(),
             #[cfg(feature = "transaction-gc-offset-moving")]
             survivor_refs: BTreeMap::new(),
-            #[cfg(feature = "transaction-address-offset")]
             in_place_serials: BTreeMap::new(),
             pending: GcCopyBatch::default(),
-            #[cfg(not(feature = "transaction-address-offset"))]
             small: small_copy::SmallCopies::default(),
             after: None,
             epoch,
@@ -207,8 +205,11 @@ impl PreparedControlCapture {
         let bytes = byte_budget.min(MAX_GC_COPY_INCREMENT);
         let phase = core::mem::replace(&mut self.phase, CopyPhase::Poisoned);
         let mut progress = CopyPreparationProgress::default();
-        #[cfg(not(feature = "transaction-address-offset"))]
-        let phase = self.small.before_phase(phase, bytes);
+        let phase = if IN_PLACE {
+            phase
+        } else {
+            self.small.before_phase(phase, bytes)
+        };
         let boundary = matches!(
             &phase,
             CopyPhase::Reuse { .. } | CopyPhase::Check { .. } | CopyPhase::Ready
@@ -219,11 +220,9 @@ impl PreparedControlCapture {
                 .needs_flush_for(GcCopyScope::of(certificate.expected)),
             _ => false,
         };
-        #[cfg(not(feature = "transaction-address-offset"))]
-        let reserve_batch = matches!(&phase, CopyPhase::SmallCopies)
+        let reserve_batch = !IN_PLACE
+            && matches!(&phase, CopyPhase::SmallCopies)
             && self.small.needs_publication_before_reserve(&self.pending);
-        #[cfg(feature = "transaction-address-offset")]
-        let reserve_batch = false;
         if !self.pending.is_empty()
             && (self.pending.is_full() || boundary || other_scope || reserve_batch)
         {
@@ -362,8 +361,7 @@ impl PreparedControlCapture {
                 CopyPhase::Select
             }
             CopyPhase::Allocate { expected, source } => {
-                #[cfg(not(feature = "transaction-address-offset"))]
-                {
+                if !IN_PLACE {
                     if small_copy::SmallCopies::eligible(&source, bytes) {
                         self.after = Some(expected.object_id);
                         progress.bytes = source.reference().len as usize;
@@ -376,9 +374,7 @@ impl PreparedControlCapture {
                             copy: log.begin_gc_object_copy(source)?,
                         }
                     }
-                }
-                #[cfg(feature = "transaction-address-offset")]
-                {
+                } else {
                     // The seal, not a synthetic GC LP, commits this proposed
                     // in-place witness. Do not admit it into committed context.
                     let scope = GcCopyScope::of(source.reference());
@@ -435,7 +431,6 @@ impl PreparedControlCapture {
                 let source = copy.source_proof().clone();
                 self.prepare_copy_publication(expected, source, destination, replacement)?
             }
-            #[cfg(not(feature = "transaction-address-offset"))]
             CopyPhase::SmallCopies => match self.small.step(log, bytes, &mut progress)? {
                 small_copy::SmallCopyStep::More => CopyPhase::SmallCopies,
                 small_copy::SmallCopyStep::Verified {
@@ -468,8 +463,7 @@ impl PreparedControlCapture {
                     replacement,
                 })?;
                 self.after = Some(expected.object_id);
-                #[cfg(not(feature = "transaction-address-offset"))]
-                if self.small.is_draining() {
+                if !IN_PLACE && self.small.is_draining() {
                     self.phase = CopyPhase::SmallCopies;
                     self.preparation.validate()?;
                     return Ok(progress);
@@ -578,7 +572,6 @@ impl PreparedControlCapture {
             moving_sources: core::mem::take(&mut self.moving_sources),
             #[cfg(feature = "transaction-gc-offset-moving")]
             survivor_refs: core::mem::take(&mut self.survivor_refs),
-            #[cfg(feature = "transaction-address-offset")]
             in_place_serials: core::mem::take(&mut self.in_place_serials),
         }
     }
@@ -612,7 +605,6 @@ struct ControlPreparationOwners {
     moving_sources: BTreeMap<(u64, u32), persist::direct_move::DirectMoveRecord>,
     #[cfg(feature = "transaction-gc-offset-moving")]
     survivor_refs: BTreeMap<u64, GcObjectRecordRef>,
-    #[cfg(feature = "transaction-address-offset")]
     in_place_serials: BTreeMap<GcCopyScope, u64>,
 }
 impl ControlPreparationOwners {
@@ -628,7 +620,6 @@ impl ControlPreparationOwners {
         if self.moving_sources.pop_first().is_some() || self.survivor_refs.pop_first().is_some() {
             return true;
         }
-        #[cfg(feature = "transaction-address-offset")]
         if self.in_place_serials.pop_first().is_some() {
             return true;
         }

@@ -82,6 +82,16 @@ impl ChainMember {
     /// Synchronous checkpoint preparation under the final capture barrier.
     /// Native planning authenticates outcomes; hashing adds no ordinary origin.
     /// Each ranged read is bounded, but this whole inventory is not a GC slice.
+    #[cfg(not(feature = "transaction-address-offset"))]
+    pub(crate) fn capture(
+        _recovered: &crate::runtime::vm::RecoveredRegion,
+        _reader: &crate::runtime::transaction::persist::GcPageReader,
+        _live: &BTreeSet<u64>,
+    ) -> Result<Vec<Self>> {
+        bail!("retained chain membership requires offset addressing")
+    }
+    /// Synchronous checkpoint preparation under the final capture barrier.
+    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn capture(
         recovered: &crate::runtime::vm::RecoveredRegion,
         reader: &crate::runtime::transaction::persist::GcPageReader,

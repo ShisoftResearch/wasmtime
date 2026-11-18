@@ -32,6 +32,10 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     const GC_CLOSURE_TAG: &'static [u8];
     /// Number of durable control classes (gc_control).
     const CONTROL_CLASS_COUNT: usize;
+    /// GC leaves survivors in place and certifies them with an in-place
+    /// witness (offsets); otherwise it copies them, batching small ones
+    /// (object table).
+    const GC_IN_PLACE_SURVIVORS: bool;
 
     /// What a persistent reference inside a durable record denotes.
     type PersistentRef: Copy + Eq + core::hash::Hash + core::fmt::Debug;
@@ -196,6 +200,7 @@ impl Addressing for ObjectTableAddressing {
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0004";
     const GC_CLOSURE_TAG: &'static [u8] = b"wasmtime-transaction-control-closure-v4\0";
     const CONTROL_CLASS_COUNT: usize = 7;
+    const GC_IN_PLACE_SURVIVORS: bool = false;
 
     type PersistentRef = super::ObjectId;
     type RefBits = wasmtime_environ::TransactionRefBits;
@@ -406,6 +411,7 @@ impl Addressing for PersistentOffset {
         b"wasmtime-transaction-control-closure-v8-chain-members\0"
     };
     const CONTROL_CLASS_COUNT: usize = 12;
+    const GC_IN_PLACE_SURVIVORS: bool = true;
 
     type PersistentRef = super::direct_address::PersistentDirectRef;
     type RefBits = wasmtime_environ::TransactionRefBits;
@@ -634,3 +640,11 @@ const _: () = assert!(matches!(
         TransactionAddressingMode::PersistentOffset,
     )
 ));
+
+/// The selected build addresses persistent records by physical offset. Runtime
+/// branches on this constant replace feature gates in shared code; both arms
+/// type-check in every build.
+pub(crate) const SELECTED_IS_OFFSET: bool = matches!(
+    <SelectedAddressing as Addressing>::MODE,
+    TransactionAddressingMode::PersistentOffset
+);
