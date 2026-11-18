@@ -178,7 +178,16 @@ fn inspect_cold_file(path: &Path, raw_root: u64) -> Result<Vec<u64>> {
     let root = addressed_record(&image, raw_root, None);
     let root_id = u64_at(root, 8);
     assert!(recovered.root_object_ids.contains(&root_id));
-    assert_eq!(root, current[&root_id].record_bytes);
+    // A root alias addresses the first physical version; after updates it is
+    // the head of a forward chain whose tip is the recovered winner.
+    let winner = &current[&root_id].record_bytes;
+    if root != winner.as_slice() {
+        assert_eq!(u64_at(winner, 8), root_id);
+        assert!(
+            u32_at(winner, 16) > u32_at(root, 16),
+            "recovered root winner is not a newer version of the root alias"
+        );
+    }
     let mut edges = 0;
     let mut four_aligned_only = false;
     for winner in &recovered.object_winners {
@@ -275,12 +284,19 @@ fn native_wasm_cyclic_direct_graph_survives_updates_and_cold_recovery() -> Resul
             first_raw,
             "pointer-shaped scalar was rewritten"
         );
-        assert_ne!(
+        // Forward-chain publication: the new version is a fresh physical
+        // record, but unchanged roots and aliases keep their physical address.
+        assert_eq!(
             updated_raw, first_raw,
-            "copy-on-write publication did not change address"
+            "forward-chain publication moved the root alias"
         );
         let image = std::fs::read(&log)?;
-        addressed_record(&image, updated_raw, Some(stable_root_id));
+        let old = addressed_record(&image, updated_raw, Some(stable_root_id));
+        assert_eq!(
+            u32_at(old, 36),
+            10,
+            "the superseded physical version was overwritten"
+        );
     }
     let root_ids = inspect_cold_file(&log, updated_raw)?;
     let final_raw;
