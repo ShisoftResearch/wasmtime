@@ -32,6 +32,18 @@ values.push(42);
 The user does not call a special allocation function for ordinary `String` or
 `Vec` construction.
 
+The SDK transaction state is the nesting depth of `transaction!` bodies, kept
+in a mutable `tglobal` that the rewriter adds (the SDK reaches it through the
+`__twasm_tx_depth_get`/`__twasm_tx_depth_set` intrinsics). A `tfail` or trap
+skips the depth guard's destructor; the tglobal rolls back with the
+transaction instead, so the depth is zero again afterwards. Until 2026-11-18
+the depth was an atomic in ordinary memory: after an aborted transaction it
+stayed above zero, and the next allocation outside any transaction went to
+the persistent heap and trapped on the tagged pointer
+(`rust_allocation_after_an_abort_stays_volatile`). Outside transactional code
+a mutable tglobal is inaccessible, and the rewriter makes it read zero, which
+is also the right answer there.
+
 ## Persistent Representation
 
 Persistent structs may contain native heap types after the SDK provides
@@ -187,17 +199,23 @@ pushes needed 12,973 conflict retries.
 
 The heap is now a sequence of chunks claimed from the global cursor, which has
 a granule to itself. A chunk's first granule is its header `[bump, end]`.
-Each worker instance keeps the base of its current chunk in ordinary memory,
-so steady-state allocation reads and writes only its own chunk header.
+Each worker instance keeps the base of its current chunk in a mutable
+`tglobal` that the rewriter adds (the SDK reads and writes it through the
+`__twasm_chunk_hint_get`/`__twasm_chunk_hint_set` intrinsics), so steady-state
+allocation reads and writes only its own chunk header.
 
 - **Claims.** A block that doesn't fit claims `ceil((64 + size) / chunk)`
   chunks at the cursor. A one-chunk claim becomes the worker's chunk; a larger
   claim holds one large block and leaves the current chunk alone.
-- **The hint is only a hint.** An abort keeps the volatile hint while the
-  claim rolls back. A hinted header that reads as zero is never initialized in
-  place, since the cursor may hand that chunk to another worker. The allocator
-  claims at the cursor instead. Two workers can end up sharing a chunk this
-  way; every header access is transactional, so that is contended but correct.
+- **The hint rolls back with its transaction.** A tglobal commits and aborts
+  with the transaction that set it, so only a committed one-chunk claim sets a
+  hint, and committed claims take distinct chunks: no two workers allocate
+  from one chunk. Until 2026-11-18 the hint was ordinary memory and survived
+  an abort. The loser of a cursor race then kept the winner's chunk as its
+  hint and bumped the same header; under MVCC certification it could lose
+  hundreds of times in a row. Outside a transaction the hint reads as zero (a
+  mutable tglobal is only accessible in one), and a hinted header that reads
+  as zero is still never initialized in place, as defense in depth.
 - **Restart.** Hints start at zero, so each worker claims a fresh chunk. The
   unused tails of the chunks held before the restart are lost, at most one
   chunk per worker per restart.
@@ -207,9 +225,11 @@ so steady-state allocation reads and writes only its own chunk header.
 - **Chunk size.** 16 KiB by default; `TWASM_ALLOC_CHUNK_BYTES` overrides it at
   guest build time (a multiple of 64, at least 128).
 - **Model.** `tests/transaction_gc_tla/rust_alloc_chunks` checks with TLC that
-  no two objects, or an object and a header, overlap, and that a hint never
-  names object bytes. Its negative controls show that initializing a hinted
-  zero header in place, or hinting into a large claim, breaks the invariants.
+  no two objects, or an object and a header, overlap, that a hint never names
+  object bytes, and that no two workers share a chunk (`NoSharedChunk`). Its
+  negative controls show that initializing a hinted zero header in place,
+  hinting into a large claim, or keeping the hint across an abort breaks the
+  invariants.
   It assumes the concurrency control gives each transaction, aborted ones
   included, a consistent snapshot. The Rust path needs that anyway, since a
   doomed transaction reading inconsistent data can make wild ordinary stores.
@@ -220,6 +240,17 @@ worker's own chunk. The 9 to 42 retries per worker all came on pushes that
 claimed a chunk. The test also checks that the lists survive recovery, and
 that the first push after a restart claims past every earlier chunk.
 
+With the hint in a tglobal (2026-11-18, six MVCC and two lock-based runs),
+every worker claims exactly four chunks and the four final chunks are
+distinct; under MVCC a run takes about 15 s instead of hitting the
+1000-retry bound. Lock-based runs still see no conflicts on pushes that bump a
+worker's own chunk. MVCC runs see 0 to 3 per 800 pushes, all "granule is
+owned by another transaction": a claimer that read a stale cursor from its
+snapshot takes write ownership of a chunk header another worker already
+claimed, before it fails certification, and the owner retries once. That is
+interference from a doomed claim, not sharing; the test bounds it and checks
+its kind.
+
 The chunk format keeps the cursor's meaning (everything below it is in use),
 and the first claim rounds it up to a granule, so a single-cursor heap can be
 continued. That is untested, and pre-tagging images are incompatible anyway.
@@ -228,12 +259,6 @@ continued. That is untested, and pre-tagging images are incompatible anyway.
 
 - The allocator is append-only.
 - Chunk claims still serialize on the global cursor, once per chunk.
-- An aborted claim can leave two workers sharing a chunk until it fills.
-  Under the default concurrency control this is rare and short. Under MVCC,
-  optimistic certification can make one sharer lose many times in a row
-  (hundreds of retries in `rust_lane_workers_allocate_from_separate_chunks`)
-  until the other stops allocating there. Preventing the sharing needs a
-  per-instance identity or an abort notification from the host.
 - The allocator doesn't grow tmemory; an allocation past its end traps.
 - Calls through tables or function references from transactional code reach
   ordinary functions, which trap on persistent pointers.

@@ -1137,3 +1137,87 @@ fn rewrite_routes_persistent_pointer_return_call_through_clone() {
     assert_eq!(report.i32_tloads, 1);
     assert!(printed.contains("return_tcall"));
 }
+
+#[test]
+fn rewrite_backs_the_allocator_chunk_hint_with_a_tglobal() {
+    // The hint must roll back with its transaction, so it is a mutable
+    // tglobal. Transactional code reads and writes it; an ordinary function,
+    // where a mutable tglobal is inaccessible, sees no hint.
+    let wat = r#"
+        (module
+          (import "twasm_intrinsics" "__twasm_mark_transaction_func" (func $mark_transaction))
+          (import "twasm_intrinsics" "__twasm_chunk_hint_get" (func $hint_get (result i32)))
+          (import "twasm_intrinsics" "__twasm_chunk_hint_set" (func $hint_set (param i32)))
+          (memory 1)
+          (global $sp (mut i32) (i32.const 1024))
+          (func $claim (export "claim") (param $base i32) (result i32)
+            call $mark_transaction
+            local.get $base
+            call $hint_set
+            call $hint_get)
+          (func $outside (export "outside") (result i32)
+            i32.const 7
+            call $hint_set
+            call $hint_get))
+    "#;
+
+    let (output, _report, printed) = rewrite_and_print(wat);
+
+    Validator::new()
+        .validate_all(&output)
+        .expect("rewritten module validates");
+    assert!(!printed.contains("__twasm_chunk_hint"));
+    let tglobals = Parser::new(0)
+        .parse_all(&output)
+        .filter_map(|payload| match payload.expect("payload") {
+            Payload::GlobalSection(section) => Some(
+                section
+                    .into_iter()
+                    .map(|global| global.expect("global").ty)
+                    .filter(|ty| ty.namespace == EntityNamespace::Transactional)
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
+        })
+        .flatten()
+        .collect::<Vec<_>>();
+    assert_eq!(tglobals.len(), 1, "{printed}");
+    assert!(tglobals[0].mutable && !tglobals[0].persistent);
+    // Only `claim` is transactional (no callees, so no clones): one access
+    // each. `outside` keeps no hint: the store is dropped and the read is zero.
+    assert_eq!(printed.matches("tglobal.set 0").count(), 1, "{printed}");
+    assert_eq!(printed.matches("tglobal.get 0").count(), 1, "{printed}");
+    assert!(printed.contains("i32.const 7\n    drop\n    i32.const 0"), "{printed}");
+}
+
+#[test]
+fn rewrite_gives_each_guest_slot_its_own_tglobal() {
+    let wat = r#"
+        (module
+          (import "twasm_intrinsics" "__twasm_mark_transaction_func" (func $mark_transaction))
+          (import "twasm_intrinsics" "__twasm_chunk_hint_set" (func $hint_set (param i32)))
+          (import "twasm_intrinsics" "__twasm_tx_depth_get" (func $depth_get (result i32)))
+          (import "twasm_intrinsics" "__twasm_tx_depth_set" (func $depth_set (param i32)))
+          (memory 1)
+          (global $sp (mut i32) (i32.const 1024))
+          (func (export "enter") (param $base i32)
+            call $mark_transaction
+            call $depth_get
+            i32.const 1
+            i32.add
+            call $depth_set
+            local.get $base
+            call $hint_set))
+    "#;
+
+    let (output, _report, printed) = rewrite_and_print(wat);
+
+    Validator::new()
+        .validate_all(&output)
+        .unwrap_or_else(|error| panic!("{error}\n{printed}"));
+    // Slots are numbered in a fixed order: chunk hint 0, depth 1.
+    assert!(printed.contains("tglobal.get 1"), "{printed}");
+    assert!(printed.contains("tglobal.set 1"), "{printed}");
+    assert!(printed.contains("tglobal.set 0"), "{printed}");
+    assert!(!printed.contains("tglobal.get 0"), "{printed}");
+}

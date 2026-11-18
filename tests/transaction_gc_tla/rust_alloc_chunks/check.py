@@ -14,7 +14,7 @@ CASES = {'safe': None,
          'adopt_unclaimed': 'NoClobber',
          'large_hint_interior': 'HintSafe',
          'zombie_hint': 'HintSafe',
-         'shared_chunk_witness': 'NoSharedChunk',
+         'hint_survives_abort': 'NoSharedChunk',
          'disjoint_chunks_witness': 'NoDisjointChunks'}
 
 def sha(path):

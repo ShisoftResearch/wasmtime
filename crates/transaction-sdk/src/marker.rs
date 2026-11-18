@@ -18,6 +18,18 @@ unsafe extern "C" {
 
     #[link_name = "__twasm_abort"]
     fn wasm_abort(code: u32);
+
+    #[link_name = "__twasm_chunk_hint_get"]
+    fn wasm_chunk_hint_get() -> u32;
+
+    #[link_name = "__twasm_chunk_hint_set"]
+    fn wasm_chunk_hint_set(base: u32);
+
+    #[link_name = "__twasm_tx_depth_get"]
+    fn wasm_tx_depth_get() -> u32;
+
+    #[link_name = "__twasm_tx_depth_set"]
+    fn wasm_tx_depth_set(depth: u32);
 }
 
 #[inline(always)]
@@ -66,4 +78,48 @@ pub fn abort(code: u32) -> ! {
 
     #[cfg(not(target_arch = "wasm32"))]
     panic!("transaction abort with code {code} outside a wasm32 transaction guest")
+}
+
+/// The allocator's chunk hint. The rewriter backs it with a per-instance
+/// mutable `tglobal`, so it commits and rolls back with the transaction that
+/// set it. Outside a transaction there is no hint and this reads zero.
+#[inline(always)]
+pub fn chunk_hint() -> u32 {
+    #[cfg(target_arch = "wasm32")]
+    unsafe {
+        wasm_chunk_hint_get()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    0
+}
+
+/// Set the allocator's chunk hint (see [`chunk_hint`]). Only meaningful inside
+/// a transaction; outside one the store is dropped.
+#[inline(always)]
+pub fn set_chunk_hint(base: u32) {
+    #[cfg(target_arch = "wasm32")]
+    unsafe {
+        wasm_chunk_hint_set(base);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = base;
+}
+
+/// Nesting depth of `transaction!` bodies, in a rewriter-provided mutable
+/// `tglobal`. A `tfail` or trap skips the depth guard's destructor; the
+/// tglobal rolls back with the transaction instead, so the depth never leaks
+/// out of an aborted one. Outside transactional code it reads zero.
+#[cfg(target_arch = "wasm32")]
+#[inline(always)]
+pub fn transaction_depth() -> u32 {
+    unsafe { wasm_tx_depth_get() }
+}
+
+/// Set the `transaction!` nesting depth (see [`transaction_depth`]).
+#[cfg(target_arch = "wasm32")]
+#[inline(always)]
+pub fn set_transaction_depth(depth: u32) {
+    unsafe { wasm_tx_depth_set(depth) }
 }

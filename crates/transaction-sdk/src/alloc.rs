@@ -49,14 +49,16 @@ const fn chunk_bytes(text: Option<&str>) -> u32 {
 // A chunk's first granule is its header: `[bump, end]`, both absolute tmemory
 // offsets. Objects follow the header and are bump-allocated up to `end`.
 //
-// Each worker instance remembers the chunk it allocates from in ordinary
-// memory (`CHUNK_HINT`), so steady-state allocation touches only that chunk's
-// header and never the global cursor. The hint is only a hint: an aborted
-// transaction keeps its hint while its claim rolls back, and two workers may
-// then share a chunk, which stays correct because every header access is
-// transactional. Safety rests on three rules, checked in
-// `tests/transaction_gc_tla/rust_alloc_chunks`:
-// - a hint is only ever a chunk base computed from the committed cursor;
+// Each worker instance remembers the chunk it allocates from in a
+// rewriter-provided mutable `tglobal` (`marker::chunk_hint`), so steady-state
+// allocation touches only that chunk's header and never the global cursor. The
+// tglobal commits and rolls back with the transaction that set it: an aborted
+// claim also loses its hint, so a hint always names a chunk this worker's own
+// committed claim took, and two workers never allocate from one chunk. (A hint
+// in ordinary memory survived the abort: the loser of a cursor race then
+// bumped the winner's chunk, and under MVCC kept losing certification on that
+// shared header.) Rules, checked in `tests/transaction_gc_tla/rust_alloc_chunks`:
+// - a hint is set only by a committed single-chunk claim, so hints are unique;
 // - a hinted header that reads as zero is unclaimed and is never initialized in
 //   place; the allocator claims from the cursor instead;
 // - a claim larger than one chunk does not become the hint.
@@ -73,10 +75,12 @@ struct CursorCell([u32; 16]);
 #[cfg(target_arch = "wasm32")]
 static mut PERSISTENT_HEAP_CURSOR: CursorCell = CursorCell([0; 16]);
 
-// Base of this instance's current chunk, in ordinary memory; zero for none.
-#[cfg(target_arch = "wasm32")]
-static mut CHUNK_HINT: u32 = 0;
-
+// Host builds only: on wasm32 the depth is a rewriter-provided tglobal
+// (`marker::transaction_depth`), which rolls back when a transaction aborts.
+// An ordinary-memory counter kept the aborted transaction's increment, since a
+// `tfail` or trap skips the guard's destructor, and later allocations outside
+// any transaction then went to the persistent heap.
+#[cfg(not(target_arch = "wasm32"))]
 static TRANSACTION_DEPTH: AtomicU32 = AtomicU32::new(0);
 
 #[cfg(target_arch = "wasm32")]
@@ -99,18 +103,38 @@ impl Default for TxAllocator {
 }
 
 pub fn enter_transaction() -> TransactionAllocGuard {
-    TRANSACTION_DEPTH.fetch_add(1, Ordering::Relaxed);
+    set_depth(depth() + 1);
     TransactionAllocGuard
 }
 
 pub fn in_transaction() -> bool {
-    TRANSACTION_DEPTH.load(Ordering::Relaxed) != 0
+    depth() != 0
 }
 
 impl Drop for TransactionAllocGuard {
     fn drop(&mut self) {
-        TRANSACTION_DEPTH.fetch_sub(1, Ordering::Relaxed);
+        set_depth(depth() - 1);
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn depth() -> u32 {
+    marker::transaction_depth()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn set_depth(depth: u32) {
+    marker::set_transaction_depth(depth)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn depth() -> u32 {
+    TRANSACTION_DEPTH.load(Ordering::Relaxed)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn set_depth(depth: u32) {
+    TRANSACTION_DEPTH.store(depth, Ordering::Relaxed)
 }
 
 unsafe impl GlobalAlloc for TxAllocator {
@@ -431,29 +455,20 @@ unsafe fn grow_in_place(ptr: *mut u8, old_size: usize, new_size: usize) -> bool 
     }
 }
 
-/// Base offset of the chunk this instance currently allocates from, or zero.
-/// For diagnostics and tests: the value is a hint, not an ownership claim.
+/// Base offset of the chunk this instance currently allocates from, or zero
+/// before its first committed claim. For diagnostics and tests. Call it inside
+/// a transaction: outside one the hint reads as zero.
 pub fn current_chunk() -> u32 {
     chunk_hint()
 }
 
-#[cfg(target_arch = "wasm32")]
 fn chunk_hint() -> u32 {
-    unsafe { core::ptr::addr_of!(CHUNK_HINT).read() }
+    marker::chunk_hint()
 }
 
-#[cfg(target_arch = "wasm32")]
 fn set_chunk_hint(base: u32) {
-    unsafe { core::ptr::addr_of_mut!(CHUNK_HINT).write(base) }
+    marker::set_chunk_hint(base)
 }
-
-#[cfg(not(target_arch = "wasm32"))]
-fn chunk_hint() -> u32 {
-    0
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn set_chunk_hint(_base: u32) {}
 
 #[cfg(target_arch = "wasm32")]
 fn align_up_usize(value: usize, align: usize) -> usize {

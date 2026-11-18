@@ -107,10 +107,29 @@ pub extern "C" fn walk(lane: u32) -> i64 {
     })
 }
 
-/// The chunk this instance allocates from (zero before its first claim).
+/// The chunk this instance allocates from (zero before its first committed
+/// claim). The hint is a transactional global, so it is read in a transaction.
 #[unsafe(no_mangle)]
 pub extern "C" fn current_chunk() -> u32 {
-    wasmtime_transaction_sdk::alloc::current_chunk()
+    wasmtime_transaction_sdk::transaction!(_tx, {
+        wasmtime_transaction_sdk::alloc::current_chunk()
+    })
+}
+
+/// Aborts inside a transaction with code 7 (allocator-depth regression test).
+#[unsafe(no_mangle)]
+pub extern "C" fn abort_inside() -> u32 {
+    wasmtime_transaction_sdk::transaction!(_tx, {
+        let _scratch = Box::new(0u64);
+        abort(7)
+    })
+}
+
+/// Allocates outside any transaction and returns the address; volatile
+/// addresses carry no persistent-pointer tag.
+#[unsafe(no_mangle)]
+pub extern "C" fn volatile_probe() -> u32 {
+    Box::into_raw(Box::new(0x5a_u64)) as u32
 }
 
 #[panic_handler]
