@@ -68,7 +68,7 @@ impl CertificateRecordCursor {
             bail!("certificate reader requires a committed entry event");
         };
         ensure!(
-            !cfg!(feature = "transaction-address-offset"),
+            !SELECTED_IS_OFFSET,
             "direct survivor witnesses require a selected main control seal"
         );
         ensure!(

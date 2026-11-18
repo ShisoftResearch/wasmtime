@@ -95,7 +95,7 @@ impl CanonicalCandidateCursor {
         if self.poisoned
             || self.phase != Phase::Collect
             || !self.snapshot
-            || cfg!(feature = "transaction-address-offset")
+            || SELECTED_IS_OFFSET
         {
             self.poisoned = true;
             bail!("committed copy suffix is not admissible here");

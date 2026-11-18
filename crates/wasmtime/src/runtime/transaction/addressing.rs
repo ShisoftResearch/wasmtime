@@ -37,6 +37,8 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// witness (offsets); otherwise it copies them, batching small ones
     /// (object table).
     const GC_IN_PLACE_SURVIVORS: bool;
+    /// Width of one root slot in a durable root publication payload.
+    const ROOT_SLOT_BYTES: usize;
 
     /// What a persistent reference inside a durable record denotes.
     type PersistentRef: Copy + Eq + core::hash::Hash + core::fmt::Debug;
@@ -190,6 +192,13 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     #[cfg(test)]
     fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64;
 
+    /// Decode one durable root slot. `Some` names the physical record the slot
+    /// points at and the object identity cached beside it; `None` is a slot
+    /// that references no object.
+    fn decode_root_slot(
+        slot: &[u8],
+    ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>>;
+
     /// Stage mode-specific recovery from the recovered region, inside the
     /// scan-recovery callback.
     fn prepare_recovered_install(
@@ -220,6 +229,7 @@ impl Addressing for ObjectTableAddressing {
     const GC_CLOSURE_TAG: &'static [u8] = b"wasmtime-transaction-control-closure-v4\0";
     const CONTROL_CLASS_COUNT: usize = 7;
     const GC_IN_PLACE_SURVIVORS: bool = false;
+    const ROOT_SLOT_BYTES: usize = 8;
 
     type PersistentRef = super::ObjectId;
     type RefBits = wasmtime_environ::TransactionRefBits;
@@ -403,6 +413,11 @@ impl Addressing for ObjectTableAddressing {
         state.table_mutator_handoffs_for_test()
     }
 
+    fn decode_root_slot(
+        _slot: &[u8],
+    ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>> {
+        bail!("object-table addressing has no direct root slots")
+    }
     #[inline(always)]
     fn prepare_recovered_install(
         _state: &TransactionStateG<Self>,
@@ -449,6 +464,7 @@ impl Addressing for PersistentOffset {
     };
     const CONTROL_CLASS_COUNT: usize = 12;
     const GC_IN_PLACE_SURVIVORS: bool = true;
+    const ROOT_SLOT_BYTES: usize = 16;
 
     type PersistentRef = super::direct_address::PersistentDirectRef;
     type RefBits = wasmtime_environ::TransactionRefBits;
@@ -656,6 +672,19 @@ impl Addressing for PersistentOffset {
         state.direct_mutator_handoffs_for_test()
     }
 
+    fn decode_root_slot(
+        slot: &[u8],
+    ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>> {
+        use super::direct_address::DirectRef;
+        use super::persist::direct_address::{DirectObjectValue, decode_direct_root_slot};
+        Ok(match decode_direct_root_slot(slot)? {
+            DirectObjectValue::Reference {
+                reference: DirectRef::Persistent(reference),
+                identity: Some(identity),
+            } => Some((reference, identity)),
+            _ => None,
+        })
+    }
     #[inline]
     fn prepare_recovered_install(
         state: &TransactionStateG<Self>,

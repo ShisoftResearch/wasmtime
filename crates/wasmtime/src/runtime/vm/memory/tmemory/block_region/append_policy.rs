@@ -7,11 +7,10 @@ use super::*;
 use crate::runtime::transaction::persist::gc_control::{
     CapturedStreamState, ControlBatchId, ControlScope,
 };
+use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 use std::sync::{Mutex, OnceLock, Weak};
 
-#[cfg(feature = "transaction-address-offset")]
 mod unsealed_recovery;
-#[cfg(feature = "transaction-address-offset")]
 use unsealed_recovery::UnsealedRecoveryWitness;
 mod recovery_admission;
 pub(crate) use recovery_admission::restore_control_cohort;
@@ -336,7 +335,6 @@ struct SharedState {
     // this observation or revalidate its exact cold-recovery witness. Control
     // allocation always invalidates it.
     unsealed_verified: bool,
-    #[cfg(feature = "transaction-address-offset")]
     unsealed_recovery: Option<UnsealedRecoveryWitness>,
     issuer: Option<Arc<SharedIssuerBinding>>,
 }
@@ -730,7 +728,6 @@ impl AppendPolicySlot {
         let mut state = self.lock()?;
         state.unsealed_verified = false;
         state.authority_required |= control_allocation;
-        #[cfg(feature = "transaction-address-offset")]
         if control_allocation {
             state.unsealed_recovery = None;
         }
@@ -895,12 +892,11 @@ macro_rules! native_policy_accessors {
                 // A control allocation invalidates the shared slot itself, so
                 // only another handle's stores can make the cached unsealed
                 // verification stale.
-                #[cfg(not(feature = "transaction-address-offset"))]
-                if !self.rebuild_after_own_stores_only {
+                if crate::runtime::transaction::addressing::SELECTED_IS_OFFSET {
+                    slot.refresh_unsealed_observation(&self.view(), view)?;
+                } else if !self.rebuild_after_own_stores_only {
                     slot.invalidate_unsealed(false)?;
                 }
-                #[cfg(feature = "transaction-address-offset")]
-                slot.refresh_unsealed_observation(&self.view(), view)?;
                 let (revision, policy) = slot.writer_state()?;
                 let states = policy
                     .map(|policy| policy.refresh_states(view))

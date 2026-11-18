@@ -4,6 +4,7 @@
 //! and at exclusive handoff. Completion is not a durable omission receipt.
 use super::super::resident_winners::ResidentWinnerBuilder;
 use super::*;
+use crate::runtime::transaction::addressing::{Addressing, SELECTED_IS_OFFSET, SelectedAddressing};
 use crate::runtime::transaction::{SourcePreparation, durable_gc::ReadBudget};
 mod record;
 pub(crate) use record::{RecordCursor as FramedRecordCursor, RecordFrame as FramedRecordHeader};
@@ -73,9 +74,7 @@ enum Phase {
     CopyCarried,
     SelectedRead,
     Payload,
-    #[cfg(feature = "transaction-address-offset")]
     TargetRead,
-    #[cfg(feature = "transaction-address-offset")]
     TargetPrefix,
     DrainRegional,
     DrainLatest,
@@ -84,7 +83,6 @@ enum Phase {
     DrainPhysical,
     Done,
 }
-#[cfg(feature = "transaction-address-offset")]
 #[derive(Clone, Copy, Debug)]
 struct DirectSlot {
     identity: crate::runtime::transaction::ObjectId,
@@ -125,11 +123,8 @@ pub(crate) struct NonobjectValidationCursor {
     #[cfg(feature = "transaction-gc-offset-moving")]
     output_physical: Option<crate::runtime::transaction::persist::direct_move::DirectMoveRoot>,
     copying: Option<Observed>,
-    #[cfg(feature = "transaction-address-offset")]
     direct: Option<DirectSlot>,
-    #[cfg(feature = "transaction-address-offset")]
     target_record: Option<RecordCursor>,
-    #[cfg(feature = "transaction-address-offset")]
     target_frame: Option<RecordFrame>,
     poisoned: bool,
 }
@@ -162,11 +157,8 @@ impl NonobjectValidationCursor {
             #[cfg(feature = "transaction-gc-offset-moving")]
             output_physical: None,
             copying: None,
-            #[cfg(feature = "transaction-address-offset")]
             direct: None,
-            #[cfg(feature = "transaction-address-offset")]
             target_record: None,
-            #[cfg(feature = "transaction-address-offset")]
             target_frame: None,
             poisoned: false,
         }
@@ -339,7 +331,6 @@ impl NonobjectValidationCursor {
                         break;
                     }
                 }
-                #[cfg(feature = "transaction-address-offset")]
                 Phase::TargetRead => {
                     let region = self.current.unwrap().2.region;
                     let more = reader.with_region_view(region, |view| {
@@ -362,7 +353,6 @@ impl NonobjectValidationCursor {
                     p.bytes += self.payload(reader, remaining.bytes)?;
                     p.work += 1;
                 }
-                #[cfg(feature = "transaction-address-offset")]
                 Phase::TargetPrefix => {
                     if p.bytes == budget.bytes {
                         break;
@@ -767,8 +757,7 @@ impl NonobjectValidationCursor {
                     )
                 })?;
                 if let Some(slot) = slot {
-                    #[cfg(not(feature = "transaction-address-offset"))]
-                    {
+                    if !SELECTED_IS_OFFSET {
                         let raw = u64::from_le_bytes(slot.try_into().unwrap());
                         ensure!(
                             raw.checked_sub(1).is_none_or(|id| id < 1u64 << 60),
@@ -780,43 +769,32 @@ impl NonobjectValidationCursor {
                             }
                         }
                         self.offset += ROOT_OBJECT_REF_BYTES;
-                    }
-                    #[cfg(feature = "transaction-address-offset")]
+                    } else if let Some((reference, identity)) =
+                        SelectedAddressing::decode_root_slot(&slot)?
                     {
-                        use crate::runtime::transaction::direct_address::DirectRef;
-                        use crate::runtime::transaction::persist::direct_address::{
-                            DirectObjectValue, decode_direct_root_slot,
-                        };
-                        if let DirectObjectValue::Reference {
-                            reference: DirectRef::Persistent(reference),
-                            identity: Some(identity),
-                        } = decode_direct_root_slot(&slot)?
-                        {
-                            self.direct = Some(DirectSlot {
-                                identity,
-                                reference,
-                                #[cfg(feature = "transaction-gc-offset-moving")]
-                                bytes: slot.as_slice().try_into().unwrap(),
-                            });
-                            self.target_record = Some(RecordCursor::direct(
-                                origin.publication.final_lp.incarnation,
-                                reference,
-                            )?);
-                            self.phase = Phase::TargetRead;
-                        } else {
+                        self.direct = Some(DirectSlot {
+                            identity,
+                            reference,
                             #[cfg(feature = "transaction-gc-offset-moving")]
-                            if let Some(root) = &mut self.output_physical {
-                                root.slots.push(slot.as_slice().try_into().unwrap());
-                            }
-                            self.offset += ROOT_OBJECT_REF_BYTES;
+                            bytes: slot.as_slice().try_into().unwrap(),
+                        });
+                        self.target_record = Some(RecordCursor::direct(
+                            origin.publication.final_lp.incarnation,
+                            reference,
+                        )?);
+                        self.phase = Phase::TargetRead;
+                    } else {
+                        #[cfg(feature = "transaction-gc-offset-moving")]
+                        if let Some(root) = &mut self.output_physical {
+                            root.slots.push(slot.as_slice().try_into().unwrap());
                         }
+                        self.offset += ROOT_OBJECT_REF_BYTES;
                     }
                 }
                 Ok(n)
             }
         }
     }
-    #[cfg(feature = "transaction-address-offset")]
     fn target_prefix(&mut self, reader: &GcPageReader, budget: u64) -> Result<u64> {
         let region = self.current.unwrap().2.region;
         let frame = self

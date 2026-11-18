@@ -615,12 +615,14 @@ impl RetainedObjectSource {
                 .context("retained descriptor end overflow")?;
             // Winner length remains application-body bytes. Physical retained
             // validation includes the adjacent immutable aux frame and cell.
-            #[cfg(feature = "transaction-address-offset")]
-            let end = end
-                .checked_add(
+            let end = if SELECTED_IS_OFFSET {
+                end.checked_add(
                     crate::runtime::transaction::persist::direct_chain_format::AUX_ALLOCATION_BYTES,
                 )
-                .context("retained bundle descriptor end overflow")?;
+                .context("retained bundle descriptor end overflow")?
+            } else {
+                end
+            };
             let last_block = u32::try_from((end - 1) / view.block_size())?;
             let generation = view.block_meta(first_block)?.generation;
             adjust_block_id(
