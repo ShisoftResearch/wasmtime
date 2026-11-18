@@ -359,6 +359,98 @@ enum TraceStep {
     Marked,
 }
 
+/// One marking step of a persistent collector over the shared paged cycle.
+/// Extends `collector::PersistentCollector` here, in the module that owns
+/// the cycle machinery (`RuntimePagedGc`, `TraceStep`); the algorithms live in
+/// `state/reference.rs`, `state/retained_graph.rs` and
+/// `state/parallel_snapshot.rs`. A collector compiled out of the build keeps
+/// its impl and reports that it is unavailable.
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel",
+    feature = "transaction-gc-reference"
+))]
+trait CollectorTrace: collector::PersistentCollector {
+    fn advance_trace(
+        state: &mut TransactionState,
+        cycle: &mut RuntimePagedGc,
+        config: TransactionPersistentGcConfig,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<TraceStep>;
+}
+
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel",
+    feature = "transaction-gc-reference"
+))]
+impl CollectorTrace for collector::Reference {
+    fn advance_trace(
+        state: &mut TransactionState,
+        cycle: &mut RuntimePagedGc,
+        _config: TransactionPersistentGcConfig,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<TraceStep> {
+        #[cfg(feature = "transaction-gc-reference")]
+        {
+            state.advance_reference_trace(cycle, report)
+        }
+        #[cfg(not(feature = "transaction-gc-reference"))]
+        {
+            let _ = (state, cycle, report);
+            bail!("reference collector is unavailable")
+        }
+    }
+}
+
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel",
+    feature = "transaction-gc-reference"
+))]
+impl CollectorTrace for collector::RetainedGraph {
+    fn advance_trace(
+        state: &mut TransactionState,
+        cycle: &mut RuntimePagedGc,
+        config: TransactionPersistentGcConfig,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<TraceStep> {
+        #[cfg(feature = "transaction-gc-retained")]
+        {
+            state.advance_retained_trace(cycle, config, report)
+        }
+        #[cfg(not(feature = "transaction-gc-retained"))]
+        {
+            let _ = (state, cycle, config, report);
+            bail!("retained graph collector is unavailable")
+        }
+    }
+}
+
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel",
+    feature = "transaction-gc-reference"
+))]
+impl CollectorTrace for collector::ParallelSnapshot {
+    fn advance_trace(
+        state: &mut TransactionState,
+        cycle: &mut RuntimePagedGc,
+        config: TransactionPersistentGcConfig,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<TraceStep> {
+        #[cfg(feature = "transaction-gc-parallel")]
+        {
+            state.advance_parallel_trace(cycle, config, report)
+        }
+        #[cfg(not(feature = "transaction-gc-parallel"))]
+        {
+            let _ = (state, cycle, config, report);
+            bail!("parallel snapshot collector is unavailable")
+        }
+    }
+}
+
 fn paged_gc_config(config: TransactionPersistentGcConfig) -> Result<PagedGcConfig> {
     match config.metadata_cache_bytes {
         Some(bytes) => {
@@ -8102,32 +8194,10 @@ impl TransactionState {
                 feature = "transaction-gc-reference"
             ))]
             {
-                let progress = match algorithm {
-                    TransactionPersistentCollector::Reference => {
-                        #[cfg(feature = "transaction-gc-reference")]
-                        {
-                            self.advance_reference_trace(cycle, report)?
-                        }
-                        #[cfg(not(feature = "transaction-gc-reference"))]
-                        bail!("reference collector is unavailable")
-                    }
-                    TransactionPersistentCollector::RetainedGraph => {
-                        #[cfg(feature = "transaction-gc-retained")]
-                        {
-                            self.advance_retained_trace(cycle, config, report)?
-                        }
-                        #[cfg(not(feature = "transaction-gc-retained"))]
-                        bail!("retained graph collector is unavailable")
-                    }
-                    TransactionPersistentCollector::ParallelSnapshot => {
-                        #[cfg(feature = "transaction-gc-parallel")]
-                        {
-                            self.advance_parallel_trace(cycle, config, report)?
-                        }
-                        #[cfg(not(feature = "transaction-gc-parallel"))]
-                        bail!("parallel snapshot collector is unavailable")
-                    }
-                };
+                let progress = collector::dispatch_collector!(
+                    algorithm,
+                    C => <C as CollectorTrace>::advance_trace(self, cycle, config, report)
+                )?;
                 match progress {
                     #[cfg(feature = "transaction-gc-parallel")]
                     TraceStep::Waiting => break,
