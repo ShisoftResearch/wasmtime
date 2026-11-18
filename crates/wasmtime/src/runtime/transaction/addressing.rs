@@ -231,6 +231,34 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
         identity: DurableExternIdentity,
         context: &str,
     ) -> Result<TransactionRefBits>;
+    /// Refresh the native extern bindings after a native GC may have moved
+    /// their referents.
+    fn refresh_extern_bindings(store: &mut StoreOpaque) -> Result<()>;
+    /// Drop Store extern bridge roots that no inventory root reaches. Only
+    /// called at a quiescent transaction boundary.
+    fn prune_extern_roots(store: &mut StoreOpaque) -> Result<()>;
+    /// The native 32-bit extern slot a Store extern bridge word names.
+    fn extern_native_raw(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32>;
+    /// Register an explicit durable binding for a native extern.
+    fn register_durable_extern(
+        store: &mut StoreOpaque,
+        raw_gc_ref: u32,
+        identity: DurableExternIdentity,
+    ) -> Result<()>;
+    /// The durable identity bound to a native extern slot.
+    #[cfg(feature = "transaction-mvcc")]
+    fn extern_durable_identity_for_native(
+        store: &mut StoreOpaque,
+        raw: u32,
+    ) -> Result<DurableExternIdentity>;
+    /// The native extern slot of an explicitly bound durable identity.
+    #[cfg(feature = "transaction-mvcc")]
+    fn extern_native_for_durable_identity(
+        store: &mut StoreOpaque,
+        identity: DurableExternIdentity,
+    ) -> Result<u32>;
+    /// Retain escaping volatile objects as roots before commit promotion.
+    fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()>;
     /// Stage the native chain publication of a durable MVCC commit and keep
     /// RAM history only for objects the physical chain does not hold.
     #[cfg(feature = "transaction-mvcc")]
@@ -509,6 +537,44 @@ impl Addressing for ObjectTableAddressing {
             .resolve_extern_identity(identity)
             .map(TransactionRefBits::from)
             .with_context(|| format!("{context} durable external identity is not registered"))
+    }
+    #[inline(always)]
+    fn refresh_extern_bindings(_store: &mut StoreOpaque) -> Result<()> {
+        Ok(())
+    }
+    #[inline(always)]
+    fn prune_extern_roots(_store: &mut StoreOpaque) -> Result<()> {
+        Ok(())
+    }
+    fn extern_native_raw(_store: &mut StoreOpaque, _raw: TransactionRefBits) -> Result<u32> {
+        bail!("object-table references have no extern bridge words")
+    }
+    #[inline]
+    fn register_durable_extern(
+        store: &mut StoreOpaque,
+        raw_gc_ref: u32,
+        identity: DurableExternIdentity,
+    ) -> Result<()> {
+        let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
+        durable_refs.register_extern_ref(raw_gc_ref, identity)
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    fn extern_durable_identity_for_native(
+        _store: &mut StoreOpaque,
+        _raw: u32,
+    ) -> Result<DurableExternIdentity> {
+        bail!("object-table references have no explicit durable extern bindings")
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    fn extern_native_for_durable_identity(
+        _store: &mut StoreOpaque,
+        _identity: DurableExternIdentity,
+    ) -> Result<u32> {
+        bail!("object-table references have no explicit durable extern bindings")
+    }
+    #[inline(always)]
+    fn preserve_commit_stack_roots(_store: &mut StoreOpaque) -> Result<()> {
+        Ok(())
     }
     #[cfg(feature = "transaction-mvcc")]
     #[inline(always)]
@@ -862,6 +928,72 @@ impl Addressing for PersistentOffset {
         _context: &str,
     ) -> Result<TransactionRefBits> {
         store.direct_extern_for_durable_identity(identity)
+    }
+    #[inline]
+    fn refresh_extern_bindings(store: &mut StoreOpaque) -> Result<()> {
+        store.refresh_direct_extern_bindings()
+    }
+    #[inline]
+    fn prune_extern_roots(store: &mut StoreOpaque) -> Result<()> {
+        store.prune_direct_extern_roots()
+    }
+    #[inline]
+    fn extern_native_raw(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32> {
+        store.direct_extern_native_raw(raw)
+    }
+    fn register_durable_extern(
+        store: &mut StoreOpaque,
+        raw_gc_ref: u32,
+        identity: DurableExternIdentity,
+    ) -> Result<()> {
+        store.register_direct_durable_extern_ref(raw_gc_ref, identity)
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    fn extern_durable_identity_for_native(
+        store: &mut StoreOpaque,
+        raw: u32,
+    ) -> Result<DurableExternIdentity> {
+        store.direct_extern_durable_identity_for_native(raw)
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    fn extern_native_for_durable_identity(
+        store: &mut StoreOpaque,
+        identity: DurableExternIdentity,
+    ) -> Result<u32> {
+        store.direct_extern_native_for_durable_identity(identity)
+    }
+    fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()> {
+        if !store.transaction_state().has_transaction_local_objects() {
+            // The visitor below never rewrites a slot, and with no transaction-
+            // local object its escape marks cannot retain anything (see
+            // `finalize_transaction_local_objects_after_promotion`). Keep the
+            // walk's configuration preconditions so unsupported Stores still fail.
+            store.ensure_transaction_stack_root_capability()?;
+            ensure!(
+                !store.gc_roots().transaction_raw_callbacks_are_borrowed(),
+                "transaction relocation deferred: unchecked callback borrows its raw buffer"
+            );
+        } else {
+            let roots = store.transaction_stack_roots()?;
+            // Escaping volatile objects are roots too, even when not reachable from
+            // a persistent global. The identity visitor prepares no changed slots.
+            let inventory = roots.prepare_fixups(|state, objects, raw| {
+                // A persistent word already names a persistent object, which
+                // finalization never retains or traverses; resolving it would only
+                // take a source lease and mark an inert escape. Every other word
+                // (volatile, local, extern) keeps the identity lookup.
+                if Self::is_persistent_ref(u64::from(raw)) {
+                    return Ok(raw);
+                }
+                if let Some(object) = state.known_object_id_for_transaction_ref_handle(objects, raw)
+                {
+                    state.preserve_transaction_object(object)?;
+                }
+                Ok(raw)
+            })?;
+            drop(inventory);
+        }
+        Ok(())
     }
     #[cfg(feature = "transaction-mvcc")]
     fn stage_native_commit_history(

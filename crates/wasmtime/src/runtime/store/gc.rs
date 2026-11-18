@@ -1176,8 +1176,10 @@ impl StoreOpaque {
                 ..Default::default()
             });
         }
-        #[cfg(feature = "transaction-address-offset")]
-        self.prune_direct_extern_roots()?;
+        {
+            use crate::runtime::transaction::{Addressing, SelectedAddressing};
+            SelectedAddressing::prune_extern_roots(self)?;
+        }
         let mut handles: alloc::vec::Vec<wasmtime_environ::TransactionRefBits> =
             self.gc_roots_mut().transaction_root_handles();
         self.for_each_global(|store, global| {
