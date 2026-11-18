@@ -2378,6 +2378,7 @@ impl StoreOpaque {
         } else {
             None
         };
+        use crate::runtime::transaction::addressing::{Addressing, SelectedAddressing};
         let mut tmemory_version_floor = 0;
         let mut pending_undo_images = false;
         runtime.transition_to_recovered_persistent_storage(
@@ -2399,9 +2400,8 @@ impl StoreOpaque {
                                 mapped_blocks == tx_log_blocks,
                                 "transaction log size changed while opening storage"
                             );
-                            #[cfg(feature = "transaction-address-offset")]
-                            let direct_chain =
-                                state.prepare_recovered_direct_chain_install(recovered)?;
+                            let recovered_install =
+                                SelectedAddressing::prepare_recovered_install(state, recovered)?;
                             let mut recovered_object_table = ObjectTable::default();
                             let (allocation_frontier, version_floors) =
                                 recovered.committed_object_floors()?;
@@ -2495,26 +2495,20 @@ impl StoreOpaque {
                                 recovered_object_table,
                                 recovered.committed_file_backed_tmemory_pages()?,
                             );
-                            #[cfg(feature = "transaction-address-offset")]
-                            {
-                                Ok((recovered_output, direct_chain))
-                            }
-                            #[cfg(not(feature = "transaction-address-offset"))]
-                            {
-                                Ok(recovered_output)
-                            }
+                            Ok((recovered_output, recovered_install))
                         },
                     )?;
-                #[cfg(feature = "transaction-address-offset")]
-                let ((recovered_object_table, recovered_tmemory_pages), direct_chain) =
+                let ((recovered_object_table, recovered_tmemory_pages), recovered_install) =
                     recovery_output;
-                #[cfg(not(feature = "transaction-address-offset"))]
-                let (recovered_object_table, recovered_tmemory_pages) = recovery_output;
                 // Leave scan callbacks/mapped read borrows before acquiring the
                 // mapping write lock. Complete all cells before live metadata
                 // or application admission can be installed.
-                #[cfg(feature = "transaction-address-offset")]
-                direct_chain.install_staging(&runtime, &recovery_runtime, &recovery_admission)?;
+                SelectedAddressing::install_recovered_staging(
+                    recovered_install,
+                    &runtime,
+                    &recovery_runtime,
+                    &recovery_admission,
+                )?;
                 let prepared_runtime = runtime.prepare_recovered_runtime_install(
                     recovery_runtime,
                     prepared_state.pending_gc(),

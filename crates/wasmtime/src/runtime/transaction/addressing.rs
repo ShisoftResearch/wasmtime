@@ -3,13 +3,14 @@
 //! generic-addressing steps live here; later steps extend the trait.
 
 use super::persist::{DurableSink, PendingCommitLogEntry, PendingPublication, StreamPublisher};
-use super::region_runtime::TransactionRegionRuntime;
+use super::region_runtime::{PersistentGcRegionPermit, TransactionRegionRuntime};
 use super::state::{PersistentRootDelta, TransactionState, TransactionStateG};
 #[cfg(feature = "transaction-mvcc")]
 use super::TableGranuleSnapshot;
 use super::{ObjectTable, TransactionAddressingMode, TransactionBuildComponents};
 use crate::prelude::*;
 use crate::runtime::store::StoreOpaque;
+use crate::runtime::vm::RecoveredRegion;
 
 /// Persistent addressing: what a persistent reference word names.
 pub(crate) trait Addressing: 'static + Sized + Send + Sync {
@@ -57,6 +58,9 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     type Targets;
     /// Chain publication plan handed to the stream publisher.
     type PublicationPlan: Send;
+    /// Recovery work staged inside scan recovery, before the Store takes its
+    /// runtime locks (the physical chain rebuild in offset addressing).
+    type RecoveredInstall: Send;
 
     /// Classify the commit before any effect; must not mutate durable state.
     fn prepare_commit(
@@ -185,6 +189,21 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     fn mutator_segment_active_for_test(state: &TransactionStateG<Self>) -> bool;
     #[cfg(test)]
     fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64;
+
+    /// Stage mode-specific recovery from the recovered region, inside the
+    /// scan-recovery callback.
+    fn prepare_recovered_install(
+        state: &TransactionStateG<Self>,
+        recovered: &RecoveredRegion,
+    ) -> Result<Self::RecoveredInstall>;
+    /// Apply staged recovery after leaving the scan callbacks and every mapped
+    /// read borrow, before live metadata is installed.
+    fn install_recovered_staging(
+        install: Self::RecoveredInstall,
+        runtime: &TransactionRegionRuntime,
+        staged: &TransactionRegionRuntime,
+        permit: &PersistentGcRegionPermit,
+    ) -> Result<()>;
 }
 
 /// Object-table addressing: stable object identities resolved through the
@@ -212,6 +231,7 @@ impl Addressing for ObjectTableAddressing {
     type CommitAdmission = ();
     type Targets = ();
     type PublicationPlan = ();
+    type RecoveredInstall = ();
 
     #[inline(always)]
     fn prepare_commit(_state: &mut TransactionStateG<Self>, _objects: &ObjectTable) -> Result<()> {
@@ -382,6 +402,23 @@ impl Addressing for ObjectTableAddressing {
     fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64 {
         state.table_mutator_handoffs_for_test()
     }
+
+    #[inline(always)]
+    fn prepare_recovered_install(
+        _state: &TransactionStateG<Self>,
+        _recovered: &RecoveredRegion,
+    ) -> Result<()> {
+        Ok(())
+    }
+    #[inline(always)]
+    fn install_recovered_staging(
+        _install: (),
+        _runtime: &TransactionRegionRuntime,
+        _staged: &TransactionRegionRuntime,
+        _permit: &PersistentGcRegionPermit,
+    ) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// Persistent-offset addressing: physical storage offsets with generations.
@@ -423,6 +460,7 @@ impl Addressing for PersistentOffset {
     type CommitAdmission = super::region_runtime::DirectChainPublicationGuard;
     type Targets = alloc::collections::BTreeMap<super::ObjectId, u64>;
     type PublicationPlan = super::persist::DirectPublicationPlan;
+    type RecoveredInstall = super::state::PreparedDirectChainInstall;
 
     #[inline]
     fn prepare_commit(
@@ -616,6 +654,23 @@ impl Addressing for PersistentOffset {
     #[cfg(test)]
     fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64 {
         state.direct_mutator_handoffs_for_test()
+    }
+
+    #[inline]
+    fn prepare_recovered_install(
+        state: &TransactionStateG<Self>,
+        recovered: &RecoveredRegion,
+    ) -> Result<Self::RecoveredInstall> {
+        state.prepare_recovered_direct_chain_install(recovered)
+    }
+    #[inline]
+    fn install_recovered_staging(
+        install: Self::RecoveredInstall,
+        runtime: &TransactionRegionRuntime,
+        staged: &TransactionRegionRuntime,
+        permit: &PersistentGcRegionPermit,
+    ) -> Result<()> {
+        install.install_staging(runtime, staged, permit)
     }
 }
 

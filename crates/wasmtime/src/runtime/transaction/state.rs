@@ -48,6 +48,8 @@ pub(crate) use direct_refs::{DirectStateExt, PreparedDirectCommit};
 #[cfg(feature = "transaction-address-offset")]
 mod direct_chain_install;
 #[cfg(feature = "transaction-address-offset")]
+pub(crate) use direct_chain_install::PreparedDirectChainInstall;
+#[cfg(feature = "transaction-address-offset")]
 mod direct_chain_read;
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) use direct_chain_read::DirectReferenceRead;
