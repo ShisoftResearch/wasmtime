@@ -9,7 +9,6 @@ use super::super::{GranuleId, TransactionId};
 use crate::prelude::*;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
-#[cfg(feature = "transaction-address-offset")]
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 
@@ -108,9 +107,7 @@ struct TestState {
 pub(crate) struct OptimisticCertificationAuthority {
     shards: [Shard; SHARDS],
     /// Set and cleared with every shard locked; read under any one.
-    #[cfg(feature = "transaction-address-offset")]
     recovery_required: AtomicBool,
-    #[cfg(feature = "transaction-address-offset")]
     waiting_acquisitions: AtomicUsize,
     #[cfg(test)]
     test: Mutex<TestState>,
@@ -122,9 +119,7 @@ impl Default for OptimisticCertificationAuthority {
     fn default() -> Self {
         Self {
             shards: core::array::from_fn(|_| Shard::default()),
-            #[cfg(feature = "transaction-address-offset")]
             recovery_required: AtomicBool::new(false),
-            #[cfg(feature = "transaction-address-offset")]
             waiting_acquisitions: AtomicUsize::new(0),
             #[cfg(test)]
             test: Mutex::default(),
@@ -144,7 +139,6 @@ impl OptimisticCertificationAuthority {
     }
 
     /// Every shard, ascending.
-    #[cfg(feature = "transaction-address-offset")]
     fn lock_all(&self) -> Vec<MutexGuard<'_, ShardState>> {
         self.shards
             .iter()
@@ -152,7 +146,6 @@ impl OptimisticCertificationAuthority {
             .collect()
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn ensure_not_quarantined(&self) -> Result<()> {
         ensure!(
             !self.recovery_required.load(Ordering::Acquire),
@@ -162,7 +155,6 @@ impl OptimisticCertificationAuthority {
     }
 
     /// Wake and reject waiters without releasing the uncertain owner's latches.
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn quarantine_for_recovery(&self) -> Result<()> {
         let all = self.lock_all();
         self.recovery_required.store(true, Ordering::Release);
@@ -176,7 +168,6 @@ impl OptimisticCertificationAuthority {
     /// Caller must first validate native recovery and settle all retained
     /// owners. This is never an ordinary abort/retry path. Old sleeping calls
     /// must also unwind before reset, so none can escape into the new epoch.
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn reset_after_validated_recovery(&self) -> Result<()> {
         let all = self
             .shards

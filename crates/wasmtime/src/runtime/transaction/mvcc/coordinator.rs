@@ -3,7 +3,6 @@ use super::{CommitRecord, CommitState};
 use crate::prelude::*;
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
-#[cfg(feature = "transaction-address-offset")]
 use std::sync::Condvar;
 use std::sync::{Mutex, MutexGuard};
 
@@ -22,13 +21,11 @@ struct CoordinatorState {
     #[cfg(test)]
     fail_finish_snapshot_once: bool,
     pending_commits: usize,
-    #[cfg(feature = "transaction-address-offset")]
     reserved_timestamp: Option<CommitTimestamp>,
-    #[cfg(feature = "transaction-address-offset")]
     recovery_required: bool,
-    #[cfg(all(test, feature = "transaction-address-offset"))]
+    #[cfg(test)]
     reservation_waiting: Option<std::sync::mpsc::Sender<()>>,
-    #[cfg(all(test, feature = "transaction-address-offset"))]
+    #[cfg(test)]
     fail_publish_once: bool,
     #[cfg(test)]
     pending_commits_registered: usize,
@@ -69,20 +66,17 @@ pub(super) struct MvccGcBarrierEpoch {
 #[derive(Debug, Default)]
 pub(crate) struct MvccCoordinator {
     state: Arc<Mutex<CoordinatorState>>,
-    #[cfg(feature = "transaction-address-offset")]
     reservation_released: Arc<Condvar>,
 }
 
 /// Retains coordinator exclusion from quiescence validation through the final
 /// recovery swap. Dropping it before installation changes no clock or latch.
-#[cfg(feature = "transaction-address-offset")]
 #[derive(Debug)]
 pub(super) struct PreparedRecoveredCoordinatorInstall<'a> {
     state: MutexGuard<'a, CoordinatorState>,
     floor: CommitTimestamp,
 }
 
-#[cfg(feature = "transaction-address-offset")]
 impl PreparedRecoveredCoordinatorInstall<'_> {
     pub(super) fn install(mut self) {
         // The caller has detached every old RAM history under domain exclusion
@@ -95,7 +89,6 @@ impl PreparedRecoveredCoordinatorInstall<'_> {
 }
 
 impl MvccCoordinator {
-    #[cfg(feature = "transaction-address-offset")]
     pub(super) fn prepare_recovered_install(
         &self,
         floor: CommitTimestamp,
@@ -117,7 +110,6 @@ impl MvccCoordinator {
 
     /// Cancel publication admission without deciding or releasing any pending
     /// owner. The caller must retain uncertain registrations and their permits.
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn quarantine_publication_waiters(&self) -> Result<()> {
         // Poison must not leave sleepers stranded. Keep the mutex poisoned so
         // ordinary operations still fail, but latch cancellation and notify.
@@ -144,7 +136,6 @@ impl MvccCoordinator {
     /// retained E cuts separately. This only raises the admission and unchained
     /// baseline timestamps; it neither resets an epoch nor translates history.
     /// Only validated recovery may call this to reopen a quarantined runtime.
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn restore_timestamp_floor(&self, durable_max: CommitTimestamp) -> Result<()> {
         ensure!(durable_max != u64::MAX, "MVCC commit timestamp overflow");
         let mut state = self.lock()?;
@@ -198,9 +189,7 @@ impl MvccCoordinator {
         Ok(PendingCommitRegistration {
             commit,
             state: Some(self.state.clone()),
-            #[cfg(feature = "transaction-address-offset")]
             reservation_released: self.reservation_released.clone(),
-            #[cfg(feature = "transaction-address-offset")]
             reserved_timestamp: None,
         })
     }
@@ -246,7 +235,6 @@ impl MvccCoordinator {
 
     /// Read-only coordinator/domain lock order for native-root retention. This
     /// observes existing metadata; it opens no GC epoch and rebases no history.
-    #[cfg(feature = "transaction-address-offset")]
     pub(super) fn with_quiescent_observation<R>(
         &self,
         observe: impl FnOnce(CommitTimestamp) -> Result<R>,
@@ -434,9 +422,7 @@ impl Drop for SnapshotRegistration {
 pub(crate) struct PendingCommitRegistration {
     commit: Arc<CommitRecord>,
     state: Option<Arc<Mutex<CoordinatorState>>>,
-    #[cfg(feature = "transaction-address-offset")]
     reservation_released: Arc<Condvar>,
-    #[cfg(feature = "transaction-address-offset")]
     reserved_timestamp: Option<CommitTimestamp>,
 }
 
@@ -451,7 +437,6 @@ impl PendingCommitRegistration {
     /// not hold storage/domain locks needed by the current reservation owner.
     /// An uncertain durable seal must retain this registration for recovery,
     /// rather than cancel its reservation by ordinary abort or drop.
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn reserve_timestamp(&mut self) -> Result<CommitTimestamp> {
         let mut state = self.lock_for_publication()?;
         ensure!(

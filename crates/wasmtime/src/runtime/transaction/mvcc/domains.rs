@@ -17,7 +17,6 @@ use std::sync::{Mutex, MutexGuard};
 #[cfg(test)]
 use std::time::Duration;
 
-#[cfg(feature = "transaction-address-offset")]
 #[path = "recovered_install.rs"]
 mod recovered_install;
 

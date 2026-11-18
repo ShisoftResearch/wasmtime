@@ -21,12 +21,10 @@ impl MvccVisibility {
     }
     /// Fail existing and new publication waiters closed while leaving uncertain
     /// commit owners registered. Reopen only through validated recovery.
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn quarantine_publication_waiters(&self) -> Result<()> {
         self.0.coordinator.quarantine_publication_waiters()
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn restore_timestamp_floor(&self, floor: CommitTimestamp) -> Result<()> {
         self.0.coordinator.restore_timestamp_floor(floor)
     }
@@ -39,7 +37,6 @@ impl MvccVisibility {
         &self.0
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn extern_bridge_history_is_quiescent(&self) -> Result<bool> {
         Ok(self.0.coordinator.metadata()?.quiescent)
     }
