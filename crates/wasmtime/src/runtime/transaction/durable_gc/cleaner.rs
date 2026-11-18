@@ -179,7 +179,10 @@ impl MixedChunkCleaner {
             chunks: GcObjectChunkScanCursor::default(),
             // Direct fields retain their physical addresses. The whole-dead
             // pass reclaims dead chunks; mixed survivors remain in place.
-            // In-place object homes (Undo/Redo logging) must not move either.
+            // In-place object homes (Undo/Redo logging) are not copied by
+            // this sliced cleaner: its certificates cover bytes that later
+            // in-place writes change. They move only in the single quiescent
+            // `PagedPostmark::InPlaceCompact` step instead.
             phase: if cfg!(feature = "transaction-address-offset")
                 || super::super::TransactionLoggingScheme::compiled().in_place_objects()
             {

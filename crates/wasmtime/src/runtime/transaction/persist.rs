@@ -2548,10 +2548,23 @@ where
         .into_iter()
         .map(|home| (home.object_id, home))
         .collect::<BTreeMap<_, _>>();
+    let mut applied = 0;
     for repair in &repairs {
         let home = homes
             .get(&repair.object_id)
             .context("object image has no committed home")?;
+        // An image records the full object record it was taken from, whose
+        // header version in-place updates never change. If the selected home
+        // is a newer record (a compaction copy), the image is superseded: no
+        // collection runs while its transaction is in flight, so recovery had
+        // already applied it before that copy was taken from the repaired home.
+        let image_version = super::object_heap::TxObjectHeader::read_from_prefix(&repair.record)
+            .context("object image has no object header")?
+            .version;
+        if image_version < home.version {
+            continue;
+        }
+        applied += 1;
         overwrite_object_home_in_region(
             region,
             &ObjectHomeWrite {
@@ -2562,7 +2575,7 @@ where
             },
         )?;
     }
-    Ok(repairs.len())
+    Ok(applied)
 }
 
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {

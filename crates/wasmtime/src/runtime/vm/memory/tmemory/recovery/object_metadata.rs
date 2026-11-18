@@ -263,6 +263,10 @@ impl RecoveredObjectMetadata {
     /// Explicit caller-selected storage records, not a liveness traversal.
     /// Validate only the requested current candidates, without reading children
     /// or replacing the request with durable roots. Missing/corrupt requests fail.
+    pub(crate) fn selected_identities(&self) -> Result<Vec<u64>> {
+        Ok(self.selected()?.keys().copied().collect())
+    }
+
     pub(crate) fn materialize_selected_records(
         &self,
         ids: &[u64],
@@ -280,6 +284,29 @@ impl RecoveredObjectMetadata {
                 .materialize_one(region_index, candidate)
                 .with_context(|| format!("invalid requested object {object}"))?;
             records.insert(object, record);
+        }
+        Ok(records.into_values().collect())
+    }
+
+    /// Like `materialize_selected_records`, but skips identities whose selected
+    /// body cannot be read (for example, its chunk was already retired). Only
+    /// for nominating dead records: a skipped identity nominates nothing.
+    pub(crate) fn materialize_present_selected_records(
+        &self,
+        ids: &[u64],
+    ) -> Result<Vec<RecoveredObjectWinner>> {
+        let selected = self.selected()?;
+        let mut records = BTreeMap::new();
+        for &object in ids {
+            if records.contains_key(&object) {
+                continue;
+            }
+            let Some(&(region_index, candidate)) = selected.get(&object) else {
+                continue;
+            };
+            if let Ok(record) = self.materialize_one(region_index, candidate) {
+                records.insert(object, record);
+            }
         }
         Ok(records.into_values().collect())
     }

@@ -1,0 +1,129 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 114 and seed 4079669929848658568 with 4 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2828339] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-compaction-2026-11-18/tests/transaction_gc_tla/relocation/in_place/InPlaceHome.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module InPlaceHome
+Starting... (2026-11-18 01:16:39)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-18 01:16:39.
+Error: Invariant RecoveryApplies is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ val = [old |-> 0, new |-> -1]
+/\ lp = [old |-> TRUE, new |-> FALSE]
+/\ retired = {}
+/\ image = [ver |-> -1, v |-> -1]
+/\ gc = "idle"
+/\ lock = "unlocked"
+/\ wrote = FALSE
+/\ crashes = 0
+/\ cached = "old"
+/\ ver = [old |-> 1, new |-> 0]
+/\ dir = "old"
+/\ writes = 0
+/\ stuck = FALSE
+/\ acked = 0
+
+State 2: <Lock line 67, col 5 to line 72, col 43 of module InPlaceHome>
+/\ val = [old |-> 0, new |-> -1]
+/\ lp = [old |-> TRUE, new |-> FALSE]
+/\ retired = {}
+/\ image = [ver |-> -1, v |-> -1]
+/\ gc = "idle"
+/\ lock = "old"
+/\ wrote = FALSE
+/\ crashes = 0
+/\ cached = "old"
+/\ ver = [old |-> 1, new |-> 0]
+/\ dir = "old"
+/\ writes = 0
+/\ stuck = FALSE
+/\ acked = 0
+
+State 3: <Write line 75, col 5 to line 83, col 35 of module InPlaceHome>
+/\ val = [old |-> 1, new |-> -1]
+/\ lp = [old |-> TRUE, new |-> FALSE]
+/\ retired = {}
+/\ image = [ver |-> 1, v |-> 0]
+/\ gc = "idle"
+/\ lock = "old"
+/\ wrote = TRUE
+/\ crashes = 0
+/\ cached = "old"
+/\ ver = [old |-> 1, new |-> 0]
+/\ dir = "old"
+/\ writes = 0
+/\ stuck = FALSE
+/\ acked = 0
+
+State 4: <Crash line 129, col 5 to line 144, col 59 of module InPlaceHome>
+/\ val = [old |-> 0, new |-> -1]
+/\ lp = [old |-> TRUE, new |-> FALSE]
+/\ retired = {}
+/\ image = [ver |-> 1, v |-> 0]
+/\ gc = "idle"
+/\ lock = "unlocked"
+/\ wrote = FALSE
+/\ crashes = 1
+/\ cached = "old"
+/\ ver = [old |-> 1, new |-> 0]
+/\ dir = "old"
+/\ writes = 0
+/\ stuck = FALSE
+/\ acked = 0
+
+State 5: <Copy line 98, col 5 to line 104, col 35 of module InPlaceHome>
+/\ val = [old |-> 0, new |-> 0]
+/\ lp = [old |-> TRUE, new |-> FALSE]
+/\ retired = {}
+/\ image = [ver |-> 1, v |-> 0]
+/\ gc = "copied"
+/\ lock = "unlocked"
+/\ wrote = FALSE
+/\ crashes = 1
+/\ cached = "old"
+/\ ver = [old |-> 1, new |-> 2]
+/\ dir = "old"
+/\ writes = 0
+/\ stuck = FALSE
+/\ acked = 0
+
+State 6: <Publish line 107, col 5 to line 113, col 35 of module InPlaceHome>
+/\ val = [old |-> 0, new |-> 0]
+/\ lp = [old |-> TRUE, new |-> TRUE]
+/\ retired = {}
+/\ image = [ver |-> 1, v |-> 0]
+/\ gc = "published"
+/\ lock = "unlocked"
+/\ wrote = FALSE
+/\ crashes = 1
+/\ cached = "old"
+/\ ver = [old |-> 1, new |-> 2]
+/\ dir = "new"
+/\ writes = 0
+/\ stuck = FALSE
+/\ acked = 0
+
+State 7: <Crash line 129, col 5 to line 144, col 59 of module InPlaceHome>
+/\ val = [old |-> 0, new |-> 0]
+/\ lp = [old |-> TRUE, new |-> TRUE]
+/\ retired = {}
+/\ image = [ver |-> 1, v |-> 0]
+/\ gc = "published"
+/\ lock = "unlocked"
+/\ wrote = FALSE
+/\ crashes = 2
+/\ cached = "new"
+/\ ver = [old |-> 1, new |-> 2]
+/\ dir = "new"
+/\ writes = 0
+/\ stuck = TRUE
+/\ acked = 0
+
+168 states generated, 116 distinct states found, 25 states left on queue.
+The depth of the complete state graph search is 10.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 3 and the 95th percentile is 3).
+Finished in 00s at (2026-11-18 01:16:39)
