@@ -2872,10 +2872,7 @@ mod tests {
 
     #[test]
     #[ignore = "requires real fsdax PMEM and WASMTIME_TEST_REAL_PMEM=1"]
-    fn dax_pmem_fsdax_live_growth_is_refused_before_mutation() {
-        // Since 15aac94081, growing an already-live real DAX payload fails
-        // before remapping or metadata writes, until growth has a crash-safe
-        // protocol. Growth from zero capacity is still supported (below).
+    fn dax_pmem_fsdax_growth_survives_reopen() {
         let Some(path) = real_pmem_test_path("dax-pmem-grow.tmemory") else {
             eprintln!("set WASMTIME_TEST_REAL_PMEM=1 to run this test");
             return;
@@ -2886,19 +2883,23 @@ mod tests {
             let config = TransactionConfig::with_dax_pmem_fsdax_path(path.clone()).unwrap();
             let mut memory = TMemory::new(config, 1, None).unwrap();
             memory.commit_range(8, &[1, 2, 3, 4]).unwrap();
-            let error = memory.grow_to_pages(9).unwrap_err();
-            assert!(
-                format!("{error:#}").contains("requires a crash-safe growth protocol"),
-                "{error:#}"
-            );
-            assert_eq!(memory.read_committed(8..12).unwrap(), vec![1, 2, 3, 4]);
+            memory.grow_to_pages(9).unwrap();
+            memory
+                .commit_range(block_region::BLOCK_SIZE + 8, &[5, 6, 7, 8])
+                .unwrap();
         }
 
         {
             let config =
                 TransactionConfig::with_dax_pmem_existing_fsdax_path(path.clone()).unwrap();
-            let memory = TMemory::new(config, 1, Some(1)).unwrap();
+            let memory = TMemory::new(config, 9, Some(9)).unwrap();
             assert_eq!(memory.read_committed(8..12).unwrap(), vec![1, 2, 3, 4]);
+            assert_eq!(
+                memory
+                    .read_committed(block_region::BLOCK_SIZE + 8..block_region::BLOCK_SIZE + 12)
+                    .unwrap(),
+                vec![5, 6, 7, 8]
+            );
         }
 
         let _ = std::fs::remove_file(path);

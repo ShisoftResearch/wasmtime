@@ -18,6 +18,8 @@ pub(crate) use super::recovery::nonobject_metadata::ValidatedNonobjectFacts;
 #[cfg(test)]
 mod capture_test_support;
 #[cfg(all(test, unix))]
+mod dax_growth_tests;
+#[cfg(all(test, unix))]
 mod file_key_tests;
 #[cfg(all(test, feature = "transaction-address-offset"))]
 mod forward_cell;
@@ -2727,6 +2729,20 @@ impl DaxPmemMapping {
             require_fsdax: true,
         })
     }
+    #[cfg(all(test, unix))]
+    pub(crate) fn research_path_for_test(path: PathBuf, create_len: Option<usize>) -> Result<Self> {
+        let mapping = match create_len {
+            Some(len) => new_file_backed_mapping(path, len, false)?,
+            None => open_existing_file_backed_mapping(path)?,
+        };
+        mapping.inner.measurement.exclude_dax();
+        Ok(Self {
+            mapping,
+            persist: PersistEngine::for_mode(PersistenceMode::ResearchPretendDaxPmem)?,
+            require_fsdax: false,
+        })
+    }
+
     pub(crate) fn new_research_temp(len: usize) -> Result<Self> {
         let mapping = FileBackedMapping::new_temp(len)?;
         #[cfg(test)]
@@ -6551,11 +6567,7 @@ impl DaxPmemBlockRegion {
         backend: crate::runtime::transaction::storage::PersistentStorageBackend,
     ) -> Result<Self> {
         let mapping = DaxPmemMapping::open_qualified_pmem_path(path, owner, backend)?;
-        ensure!(
-            mapping.len() % BLOCK_SIZE == 0,
-            "PMEM log is not block aligned"
-        );
-        let count = mapping.len() / BLOCK_SIZE;
+        let count = Self::existing_image_block_count(&mapping)?;
         ensure!(
             count > reserved_metadata_blocks(count)?,
             "PMEM log has no data capacity"
@@ -6650,6 +6662,30 @@ impl DaxPmemBlockRegion {
             .get(&stream.stream_id)
             .and_then(|state| state.current_log_block_start);
         self.view().last_stream_log_entry(stream.stream_id, block)
+    }
+
+    /// Block count of an existing image. The header is authoritative, not the
+    /// file length: growth extends the file (zero-filled, size durable) before
+    /// it publishes the larger count in one atomic header word, so a crash in
+    /// between leaves a longer file whose tail is not yet part of the region.
+    /// That tail is not truncated here; another process may still map it.
+    fn existing_image_block_count(mapping: &DaxPmemMapping) -> Result<usize> {
+        ensure!(
+            mapping.len() % BLOCK_SIZE == 0,
+            "transactional DAX PMEM block region image length is not block-aligned"
+        );
+        let file_blocks = mapping.len() / BLOCK_SIZE;
+        if mapping.len() < size_of::<RegionHeader>() {
+            return Ok(file_blocks);
+        }
+        let header = RegionHeader::from_bytes(mapping.read(0, size_of::<RegionHeader>())?)?;
+        let header_blocks = usize::try_from(header.num_blocks)
+            .context("transactional DAX PMEM region block count overflow")?;
+        if header.magic == REGION_MAGIC && header_blocks > 0 && header_blocks < file_blocks {
+            return Ok(header_blocks);
+        }
+        // Equal, or malformed: header validation decides.
+        Ok(file_blocks)
     }
 
     fn with_mapping(mapping: DaxPmemMapping, num_blocks: usize) -> Result<Self> {
@@ -6790,11 +6826,7 @@ impl DaxPmemBlockRegion {
             owner.claim(vec![mapping.mapping.backing_lifetime_pin()?])?;
         }
         mapping.mapping = mapping.mapping.with_execution_owner(requested)?;
-        ensure!(
-            mapping.len() % BLOCK_SIZE == 0,
-            "transactional DAX PMEM block region image length is not block-aligned"
-        );
-        let num_blocks = mapping.len() / BLOCK_SIZE;
+        let num_blocks = Self::existing_image_block_count(&mapping)?;
         ensure!(
             num_blocks >= dax_pmem_region_blocks_for_payload(payload_blocks)?,
             "transactional DAX PMEM region image is smaller than requested capacity"
@@ -6820,11 +6852,7 @@ impl DaxPmemBlockRegion {
             owner.claim(vec![mapping.mapping.backing_lifetime_pin()?])?;
         }
         mapping.mapping = mapping.mapping.with_execution_owner(requested)?;
-        ensure!(
-            mapping.len() % BLOCK_SIZE == 0,
-            "transactional DAX PMEM block region image length is not block-aligned"
-        );
-        let num_blocks = mapping.len() / BLOCK_SIZE;
+        let num_blocks = Self::existing_image_block_count(&mapping)?;
         ensure!(
             num_blocks >= dax_pmem_region_blocks_for_payload(payload_blocks)?,
             "transactional DAX PMEM region image is smaller than requested capacity"
@@ -6838,17 +6866,41 @@ impl DaxPmemBlockRegion {
         Ok(region)
     }
 
+    /// A reopenable research region on an ordinary file, opened through the
+    /// same header-authoritative path as fsdax (`existing_image_block_count`,
+    /// linear-payload load and repair). Tests that cut growth reopen with it.
+    #[cfg(all(test, unix))]
+    pub(crate) fn create_research_linear_path_for_test(
+        path: PathBuf,
+        payload_blocks: usize,
+    ) -> Result<Self> {
+        let num_blocks = dax_pmem_region_blocks_for_payload(payload_blocks)?;
+        let mapping = DaxPmemMapping::research_path_for_test(path, Some(num_blocks * BLOCK_SIZE))?;
+        let mut region = Self::with_mapping(mapping, num_blocks)?;
+        region.initialize_region_image()?;
+        region.existing_payload_chunk_from_image(payload_blocks)?;
+        Ok(region)
+    }
+
+    #[cfg(all(test, unix))]
+    pub(crate) fn open_research_linear_path_for_test(
+        path: PathBuf,
+        payload_blocks: usize,
+    ) -> Result<Self> {
+        let mapping = DaxPmemMapping::research_path_for_test(path, None)?;
+        let num_blocks = Self::existing_image_block_count(&mapping)?;
+        let mut region = Self::with_mapping(mapping, num_blocks)?;
+        region.load_region_image_with_linear_payload(payload_blocks)?;
+        Ok(region)
+    }
+
     fn open_fsdax_path_with_role(
         path: PathBuf,
         payload_blocks: usize,
         linear_memory: bool,
     ) -> Result<Self> {
         let mapping = DaxPmemMapping::open_existing_fsdax_path(path)?;
-        ensure!(
-            mapping.len() % BLOCK_SIZE == 0,
-            "transactional DAX PMEM block region image length is not block-aligned"
-        );
-        let num_blocks = mapping.len() / BLOCK_SIZE;
+        let num_blocks = Self::existing_image_block_count(&mapping)?;
         let required_blocks = dax_pmem_region_blocks_for_payload(payload_blocks)?;
         ensure!(
             num_blocks >= required_blocks,
@@ -6889,11 +6941,7 @@ impl DaxPmemBlockRegion {
         linear_memory: bool,
     ) -> Result<Self> {
         let mapping = DaxPmemMapping::open_existing_fsdax_path_in_window(path, window)?;
-        ensure!(
-            mapping.len() % BLOCK_SIZE == 0,
-            "transactional DAX PMEM block region image length is not block-aligned"
-        );
-        let num_blocks = mapping.len() / BLOCK_SIZE;
+        let num_blocks = Self::existing_image_block_count(&mapping)?;
         let required_blocks = dax_pmem_region_blocks_for_payload(payload_blocks)?;
         ensure!(
             num_blocks >= required_blocks,
@@ -6944,7 +6992,9 @@ impl DaxPmemBlockRegion {
     }
 
     pub(crate) fn bytes_len(&self) -> usize {
-        self.mapping.len()
+        // The header-authoritative region; a crash-interrupted growth can
+        // leave a longer file (`existing_image_block_count`).
+        self.num_blocks() * BLOCK_SIZE
     }
 
     pub(crate) fn line_count(&self) -> usize {
@@ -7794,12 +7844,12 @@ impl DaxPmemBlockRegion {
                 mark: IMMIX_LINE_MARK_RESET_VALUE,
             },
         );
-        let storage_incarnation = self.storage_incarnation()?;
-        self.write_region_header(region_header_for_num_blocks(
-            new_block_count,
-            storage_incarnation,
-        )?)?;
+        // The new Free descriptors lie beyond the old header, so they are
+        // durable before the larger block count is published in one atomic
+        // header word; open trusts the header over a longer file.
         self.flush_block_meta_range(old_block_count, additional_blocks)?;
+        self.fence()?;
+        self.publish_region_block_count(new_block_count)?;
         self.flush(0, size_of::<RegionHeader>())?;
         self.fence()?;
 
@@ -7865,15 +7915,25 @@ impl DaxPmemBlockRegion {
             return Ok(None);
         }
 
-        // TRG5's allocation gate protects inactive bodies. Extending an
-        // already-live unframed payload needs a separate growth protocol; fail
-        // before remapping, header writes, or any metadata mutation in real PMEM.
-        ensure!(
-            old_payload_block_count == 0
-                || self.mapping.persist.mode() == PersistenceMode::ResearchPretendDaxPmem,
-            "durable DAX live payload growth requires a crash-safe growth protocol"
-        );
-        let new_block_count = dax_pmem_region_blocks_for_payload(new_payload_block_count)?;
+        // Crash-safe growth from N to M payload blocks. Each step ends with a
+        // fence; recovery (`repair_interrupted_linear_payload_growth`) decides
+        // by the first payload block's `chunk_blocks` word, the commit point.
+        //   1. Extend the file (zero-filled, size durable). The header still
+        //      names the old block count, so the tail is not yet region.
+        //   2. Stage the extension blocks as Active with `chunk_blocks = M`:
+        //      beyond the old header, or Free blocks recovery rolls back.
+        //      A new first payload block (N = 0) is staged last, in step 4.
+        //   3. Publish the larger block count in one atomic header word.
+        //   4. Commit: one atomic store of the first block's `chunk_blocks`.
+        //   5. Rewrite the other old blocks' `chunk_blocks`, one atomic word
+        //      each; recovery completes any it did not reach.
+        // Only the 8-byte word holding `chunk_blocks` changes in a live body;
+        // owner and chunk start stay fixed, so no live body is ever torn.
+        let old_payload_end = payload_start
+            .checked_add(old_payload_block_count)
+            .context("transactional DAX PMEM payload chunk range overflow")?;
+        let new_block_count =
+            dax_pmem_region_blocks_for_payload(new_payload_block_count)?.max(old_block_count);
         ensure!(
             block_table_block_count(old_block_count)? == block_table_block_count(new_block_count)?
                 && metadata_desc_start_block(old_block_count)?
@@ -7891,6 +7951,12 @@ impl DaxPmemBlockRegion {
             payload_end <= new_block_count,
             "transactional DAX PMEM payload chunk exceeds grown region"
         );
+        for meta in &self.block_metas[old_payload_end.min(old_block_count)..payload_end.min(old_block_count)] {
+            ensure!(
+                meta.state()? == BlockState::Free,
+                "transactional DAX PMEM payload grow target blocks are not free"
+            );
+        }
 
         // This linear-payload extension publishes metadata directly rather than
         // using the chunk allocator. Reject exhausted physical spans before
@@ -7907,13 +7973,30 @@ impl DaxPmemBlockRegion {
             );
         }
 
+        // Step 1.
         let bytes_len = new_block_count
             .checked_mul(BLOCK_SIZE)
             .context("transactional DAX PMEM block region size overflow")?;
-        self.mapping.remap_len(bytes_len)?;
+        if bytes_len > self.mapping.len() {
+            self.mapping.remap_len(bytes_len)?;
+        } else if new_block_count > old_block_count {
+            // Reusing a tail left by an interrupted growth: no remap, but the
+            // block count still changes for every handle's allocator image.
+            self.mapping
+                .mapping
+                .inner
+                .native_exclusion
+                .count_layout_change();
+        }
         self.block_entries
             .resize(new_block_count, BlockEntry::default());
         self.block_metas.resize(new_block_count, BlockMeta::free());
+        self.line_marks.resize(
+            bytes_len / IMMIX_LINE_SIZE,
+            LineMark {
+                mark: IMMIX_LINE_MARK_RESET_VALUE,
+            },
+        );
         for entry in &mut self.block_entries[payload_start..payload_end] {
             entry.used = 1;
             entry.list_num = ListKind::Used as i16;
@@ -7930,36 +8013,176 @@ impl DaxPmemBlockRegion {
             chunk_start,
             chunk_blocks,
         );
-        for block in payload_start..payload_end {
-            if old_payload_block_count > 0 {
-                // ResearchPretendDaxPmem explicitly makes no power-loss claim.
-                // Preserve that volatile-only API's existing growth behavior.
-                let offset = self.block_meta_offset(block)?;
-                self.mapping.write(offset + 8, &meta.as_bytes()[8..])?;
-            }
+
+        // Step 2.
+        let staged_start = if old_payload_block_count == 0 {
+            payload_start + 1
+        } else {
+            old_payload_end
+        };
+        for block in staged_start..payload_end {
+            dax_growth_cut_point()?;
             self.write_block_meta(block, meta)?;
         }
-
-        self.line_marks.resize(
-            bytes_len / IMMIX_LINE_SIZE,
-            LineMark {
-                mark: IMMIX_LINE_MARK_RESET_VALUE,
-            },
-        );
-        let storage_incarnation = self.storage_incarnation()?;
-        self.write_region_header(region_header_for_num_blocks(
-            new_block_count,
-            storage_incarnation,
-        )?)?;
-        self.flush_block_meta_range(payload_start, new_payload_block_count)?;
-        self.flush(0, size_of::<RegionHeader>())?;
+        for block in payload_end.max(old_block_count)..new_block_count {
+            dax_growth_cut_point()?;
+            self.write_block_meta(block, BlockMeta::free())?;
+        }
+        if staged_start < new_block_count {
+            self.flush_block_meta_range(staged_start, new_block_count - staged_start)?;
+        }
         self.fence()?;
+
+        // Step 3.
+        if new_block_count > old_block_count {
+            dax_growth_cut_point()?;
+            self.publish_region_block_count(new_block_count)?;
+            self.flush(0, size_of::<RegionHeader>())?;
+            self.fence()?;
+        }
+
+        // Step 4: the commit point.
+        dax_growth_cut_point()?;
+        if old_payload_block_count == 0 {
+            self.write_block_meta(payload_start, meta)?;
+        } else {
+            self.write_live_chunk_blocks(payload_start, chunk_blocks)?;
+        }
+        self.flush_block_meta_range(payload_start, 1)?;
+        self.fence()?;
+
+        // Step 5.
+        if old_payload_block_count > 1 {
+            for block in payload_start + 1..old_payload_end {
+                dax_growth_cut_point()?;
+                self.write_live_chunk_blocks(block, chunk_blocks)?;
+            }
+            self.flush_block_meta_range(payload_start + 1, old_payload_block_count - 1)?;
+            self.fence()?;
+        }
         self.linear_payload_chunk = Some(RegionChunk::new(payload_start, new_payload_block_count));
 
         Ok(Some(RegionChunk {
             start_block: payload_start + old_payload_block_count,
             block_count: new_payload_block_count - old_payload_block_count,
         }))
+    }
+
+    /// Change only the `chunk_blocks` word of a live block's metadata: bytes
+    /// 16..24 hold `chunk_blocks` and zero padding, so one aligned atomic
+    /// store publishes it. Owner and chunk start must stay as they are.
+    fn write_live_chunk_blocks(&mut self, block: usize, chunk_blocks: u32) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
+        self.note_block_touched(block);
+        let _arena = self.lock_block_arena_ref(block)?;
+        let old = self.block_metas[block];
+        ensure!(
+            old.state()? == BlockState::Active && old.kind()? == BlockKind::ObjectData,
+            "live chunk resize requires an active payload block"
+        );
+        let new = BlockMeta {
+            chunk_blocks,
+            ..old
+        };
+        let mut word = [0u8; 8];
+        word.copy_from_slice(&new.as_bytes()[16..24]);
+        let offset = self.block_meta_offset(block)? + 16;
+        if let Err(error) = self.mapping.store_atomic_word(offset, word) {
+            self.invalidate_arenas_after_failure(block..block + 1);
+            return Err(error);
+        }
+        self.block_metas[block] = new;
+        self.note_meta_streams_changed(old, new)?;
+        self.note_arena_changed(block)
+    }
+
+    /// Publish a new block count. Bytes 8..16 of the header hold `num_blocks`
+    /// and `block_table_start_block`; every other field must be unchanged.
+    fn publish_region_block_count(&mut self, num_blocks: usize) -> Result<()> {
+        let current = self.region_header()?.as_bytes();
+        let next = region_header_for_num_blocks(num_blocks, self.storage_incarnation()?)?.as_bytes();
+        ensure!(
+            current[..8] == next[..8] && current[16..] == next[16..],
+            "DAX PMEM region header grow would change more than its block count"
+        );
+        let mut word = [0u8; 8];
+        word.copy_from_slice(&next[8..16]);
+        self.mapping.store_atomic_word(8, word)
+    }
+
+    /// Complete or roll back a linear payload growth cut by a crash (see
+    /// `grow_linear_payload_to_blocks`). The first payload block's
+    /// `chunk_blocks` is authoritative: older blocks that still record a
+    /// smaller extent are rolled forward, and staged extension blocks beyond it
+    /// return to Free at their generation. Every repair is one atomic word, so
+    /// a crash during repair leaves an image this repair accepts again.
+    fn repair_interrupted_linear_payload_growth(&mut self) -> Result<()> {
+        let start = reserved_metadata_blocks(self.num_blocks())?;
+        if start >= self.num_blocks() {
+            return Ok(());
+        }
+        let chunk_start =
+            u32::try_from(start).context("transactional DAX PMEM payload chunk start overflow")?;
+        let first = self.block_metas[start];
+        let committed = if first.state()? == BlockState::Active
+            && first.kind()? == BlockKind::ObjectData
+            && first.chunk_start == chunk_start
+        {
+            usize::try_from(first.chunk_blocks)
+                .context("transactional DAX PMEM payload chunk block count overflow")?
+        } else if first.state()? == BlockState::Free {
+            0
+        } else {
+            // Not a payload image this protocol produced; validation rejects it.
+            return Ok(());
+        };
+        let end = start.saturating_add(committed).min(self.num_blocks());
+        let table = self.block_table_offset();
+        let mut repaired = false;
+        for block in start + 1..self.num_blocks() {
+            let meta = self.block_metas[block];
+            if meta.state()? != BlockState::Active
+                || meta.kind()? != BlockKind::ObjectData
+                || meta.chunk_start != chunk_start
+            {
+                continue;
+            }
+            let recorded = usize::try_from(meta.chunk_blocks)
+                .context("transactional DAX PMEM payload chunk block count overflow")?;
+            if block < end
+                && recorded < committed
+                && block < start + recorded
+                && meta.generation == first.generation
+                && meta.owner_thread == first.owner_thread
+            {
+                // Inside the older extent; the committed growth had not yet
+                // rewritten this block (step 5).
+                let new = BlockMeta {
+                    chunk_blocks: first.chunk_blocks,
+                    ..meta
+                };
+                let mut word = [0u8; 8];
+                word.copy_from_slice(&new.as_bytes()[16..24]);
+                self.mapping
+                    .store_atomic_word(table + block * BlockMeta::BYTE_LEN + 16, word)?;
+                self.block_metas[block] = new;
+                repaired = true;
+            } else if block >= end && recorded > committed && block < start + recorded {
+                // Staged by a growth that never reached its commit word.
+                let free = free_at_generation(meta.generation);
+                self.mapping.store_atomic_word(
+                    table + block * BlockMeta::BYTE_LEN,
+                    block_meta_gate(free),
+                )?;
+                self.block_metas[block] = free;
+                repaired = true;
+            }
+        }
+        if repaired {
+            self.flush_block_meta_range(0, self.num_blocks())?;
+            self.fence()?;
+        }
+        Ok(())
     }
 
     pub(crate) fn block_meta(&self, block: u32) -> Result<BlockMeta> {
@@ -8021,6 +8244,7 @@ impl DaxPmemBlockRegion {
         self.validate_region_header(header)?;
         self.load_block_meta_table(header)?;
         self.validate_reserved_metadata_block_metas()?;
+        self.repair_interrupted_linear_payload_growth()?;
         self.restore_linear_payload_chunk_from_metadata(minimum_payload_blocks)?;
         self.rebuild_state_from_image()
     }
@@ -8546,6 +8770,26 @@ impl DaxPmemBlockRegion {
             .checked_mul(BLOCK_SIZE)
             .context("transactional DAX PMEM block offset overflow")
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// Durable steps left before an injected power cut in DAX payload growth.
+    static DAX_GROWTH_CUT: core::cell::Cell<Option<usize>> = const { core::cell::Cell::new(None) };
+}
+
+/// Fail before the next durable metadata store once the armed count reaches
+/// zero; everything already stored stays in the file, like a power cut.
+fn dax_growth_cut_point() -> Result<()> {
+    #[cfg(test)]
+    if let Some(left) = DAX_GROWTH_CUT.with(|cut| cut.get()) {
+        if left == 0 {
+            DAX_GROWTH_CUT.with(|cut| cut.set(None));
+            bail!("injected power cut during DAX payload growth");
+        }
+        DAX_GROWTH_CUT.with(|cut| cut.set(Some(left - 1)));
+    }
+    Ok(())
 }
 
 fn dax_pmem_region_blocks_for_payload(payload_blocks: usize) -> Result<usize> {
