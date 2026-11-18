@@ -100,10 +100,16 @@ pub(crate) trait LoggingScheme: 'static {
     /// The persistent collectors this scheme supports. A collector outside
     /// this list is rejected when the components are validated.
     const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector];
-    /// The only persistent collector this scheme supports, if it is restricted.
-    /// Superseded by `ALLOWED_COLLECTORS`; kept until the collector default
-    /// no longer reads it.
-    const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> = None;
+    /// The collector this scheme selects when none is configured. `None` takes
+    /// the build's feature-derived default. Only a default: any collector in
+    /// `ALLOWED_COLLECTORS` may be configured explicitly.
+    const DEFAULT_COLLECTOR: Option<TransactionPersistentCollector> = None;
+    /// The home version store reproduces the E version of every in-place home
+    /// for a marker that runs while transactions commit (Undo: pre-images
+    /// registered before each overwrite). Interleaved marking over in-place
+    /// homes needs it; without it the marker would read homes that later
+    /// commits overwrite. Redo sets it with its delayed install (step 5).
+    const GC_E_VIEW_FROM_STORE: bool = false;
 
     /// Reject build and collector choices this scheme does not support, with
     /// the reason.
@@ -274,10 +280,14 @@ impl LoggingScheme for UndoLogging {
     const HOMES_AFTER_COMMIT: bool = false;
     const ACCEPTS_REDO_RECORDS: bool = false;
     const VERSION_STORE: VersionStoreKind = VersionStoreKind::PreImage;
-    const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector] =
-        &[TransactionPersistentCollector::Reference];
-    const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> =
+    const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector] = &[
+        TransactionPersistentCollector::Reference,
+        TransactionPersistentCollector::RetainedGraph,
+        TransactionPersistentCollector::ParallelSnapshot,
+    ];
+    const DEFAULT_COLLECTOR: Option<TransactionPersistentCollector> =
         Some(TransactionPersistentCollector::Reference);
+    const GC_E_VIEW_FROM_STORE: bool = true;
 
     fn validate_components(
         build: TransactionBuildComponents,
@@ -309,7 +319,7 @@ impl LoggingScheme for RedoLogging {
     const VERSION_STORE: VersionStoreKind = VersionStoreKind::DelayedInstall;
     const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector] =
         &[TransactionPersistentCollector::Reference];
-    const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> =
+    const DEFAULT_COLLECTOR: Option<TransactionPersistentCollector> =
         Some(TransactionPersistentCollector::Reference);
 
     fn validate_components(
@@ -462,7 +472,9 @@ impl TransactionLoggingScheme {
 /// - lock-based concurrency control: optimistic and timestamp policies read
 ///   object bytes without excluding a committer, so they could observe a
 ///   home mid-commit;
-/// - the reference collector, which never overlaps a transaction.
+/// - the schemes' `ALLOWED_COLLECTORS`: Redo only the reference collector,
+///   which never overlaps a transaction; Undo also the concurrent collectors,
+///   whose marker reads the E version through the home version store.
 fn validate_in_place_components<S: LoggingScheme>(
     build: TransactionBuildComponents,
     collector: Option<TransactionPersistentCollector>,
@@ -487,9 +499,22 @@ fn validate_in_place_components<S: LoggingScheme>(
     if let Some(collector) = collector {
         ensure!(
             S::ALLOWED_COLLECTORS.contains(&collector),
-            "{scheme:?} logging requires the reference persistent collector, not {collector:?}"
+            "{scheme:?} logging does not support the {collector:?} persistent collector (allowed: {:?})",
+            S::ALLOWED_COLLECTORS
         );
     }
+    Ok(())
+}
+
+/// Interleaved marking admits transactions between marking increments. Over
+/// in-place homes (which a later commit overwrites) it is sound only when the
+/// scheme's version store reproduces the E version for the marker.
+pub(crate) fn validate_interleaving<S: LoggingScheme>(interleave: bool) -> Result<()> {
+    ensure!(
+        !interleave || !S::IN_PLACE_OBJECTS || S::GC_E_VIEW_FROM_STORE,
+        "{:?} logging has no home version store that reproduces E: interleave_transactions is unsupported",
+        S::KIND
+    );
     Ok(())
 }
 

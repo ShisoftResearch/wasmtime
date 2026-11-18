@@ -47,11 +47,13 @@ pub enum TransactionPersistentCollector {
 
 impl Default for TransactionPersistentCollector {
     fn default() -> Self {
-        // A logging scheme may require one collector (in-place homes: the
-        // reference collector); see `LoggingScheme::REQUIRED_COLLECTOR`.
+        // A logging scheme may name its own default (in-place homes: the
+        // reference collector, so existing configurations keep it; the
+        // concurrent collectors are selected explicitly). See
+        // `LoggingScheme::DEFAULT_COLLECTOR`.
         use super::logging::{LoggingScheme, SelectedLoggingScheme};
-        if let Some(required) = <SelectedLoggingScheme as LoggingScheme>::REQUIRED_COLLECTOR {
-            required
+        if let Some(default) = <SelectedLoggingScheme as LoggingScheme>::DEFAULT_COLLECTOR {
+            default
         } else if cfg!(feature = "transaction-gc-retained") {
             Self::RetainedGraph
         } else if cfg!(feature = "transaction-gc-parallel") {
@@ -172,6 +174,9 @@ pub(crate) trait PersistentCollector: 'static {
             !config.interleave_transactions || Self::INTERLEAVED_MARKING,
             "selected persistent collector does not support interleaved marking"
         );
+        super::logging::validate_interleaving::<super::logging::SelectedLoggingScheme>(
+            config.interleave_transactions,
+        )?;
         ensure!(
             Self::INCREMENTAL || config.max_slices.is_none(),
             "reference collection is synchronous and requires max_slices = None"
