@@ -37,9 +37,7 @@ pub(crate) use gc_retirement::protection_measurement;
 pub(crate) use gc_retirement::*;
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_address;
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_append;
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_chain_format;
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_chain_recovery;
@@ -744,14 +742,12 @@ pub(crate) trait DurableSink {
         false
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
         _lengths: &[usize],
     ) -> Result<direct_append::DirectRecordBatch> {
         bail!("backend does not support direct record reservations")
     }
-    #[cfg(feature = "transaction-address-offset")]
     fn write_direct_records(
         &mut self,
         _batch: direct_append::DirectRecordBatch,
@@ -818,8 +814,20 @@ pub(crate) struct TxDurableLog {
     publication_revision: AtomicU64,
     // Storage identity is fixed for this log lifetime. Replace the entire log
     // to change backends; any future in-place replacement must clear this cache.
-    #[cfg(feature = "transaction-address-offset")]
-    direct_user_reader: Mutex<Option<direct_address::user_read::DirectUserAddressSpace>>,
+    // Type-erased so this struct compiles without the offset-only reader type;
+    // only the offset direct-read path stores and downcasts it.
+    direct_user_reader: Mutex<Option<Box<dyn ErasedReaderCache>>>,
+}
+
+/// Object-safe holder for the offset reader cache entry.
+pub(crate) trait ErasedReaderCache: core::any::Any + core::fmt::Debug + Send + Sync {
+    fn as_any(&self) -> &dyn core::any::Any;
+}
+
+impl<T: core::any::Any + core::fmt::Debug + Send + Sync> ErasedReaderCache for T {
+    fn as_any(&self) -> &dyn core::any::Any {
+        self
+    }
 }
 
 /// Storage backend for the transaction-owned durable log.
@@ -868,7 +876,6 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
         bail!("backend does not support moving GC reservations")
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
         _stream: u32,
@@ -876,7 +883,6 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     ) -> Result<direct_append::DirectRecordBatch> {
         bail!("backend does not support direct record reservations")
     }
-    #[cfg(feature = "transaction-address-offset")]
     fn write_direct_records(
         &mut self,
         _batch: direct_append::DirectRecordBatch,
@@ -1023,7 +1029,6 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     ) -> Result<(GcValidatedObject, super::PersistentObjectRecordSource)> {
         bail!("durable backend does not support object copy publication")
     }
-    #[cfg(not(feature = "transaction-address-offset"))]
     fn gc_small_copy_step(
         &mut self,
         _: &mut GcSmallCopyBatch,
@@ -1255,7 +1260,6 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     ) -> Result<usize> {
         Ok(0)
     }
-    #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
         _stream: StreamCursor,
@@ -1263,7 +1267,6 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
         bail!("region does not support direct record reservations")
     }
-    #[cfg(feature = "transaction-address-offset")]
     fn write_direct_records(
         &mut self,
         _batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
@@ -1549,7 +1552,6 @@ impl TxDurableLog {
             cleanup_identity: DurableLogCleanupIdentity::unique_instance(),
             publication_instance: publication_binding::next_instance(),
             publication_revision: AtomicU64::new(0),
-            #[cfg(feature = "transaction-address-offset")]
             direct_user_reader: Mutex::new(None),
         }
     }
@@ -2641,7 +2643,6 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
         let _arena = self.lock_blocks(block, 1)?;
         self.trusted_image_op(&[], |r| overwrite_object_home_in_region(r, write))
     }
-    #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
         stream: StreamCursor,
@@ -2649,7 +2650,6 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
     ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
         FileBackedMemoryBlockRegion::prepare_direct_records(self, stream, lengths)
     }
-    #[cfg(feature = "transaction-address-offset")]
     fn write_direct_records(
         &mut self,
         batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
@@ -2932,7 +2932,6 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         let _arena = self.lock_blocks(block, 1)?;
         self.trusted_image_op(&[], |r| overwrite_object_home_in_region(r, write))
     }
-    #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
         stream: StreamCursor,
@@ -2940,7 +2939,6 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
     ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
         DaxPmemBlockRegion::prepare_direct_records(self, stream, lengths)
     }
-    #[cfg(feature = "transaction-address-offset")]
     fn write_direct_records(
         &mut self,
         batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
@@ -3412,7 +3410,6 @@ where
         self.prepare_native_gc_direct_records(preparation, lengths)
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
         stream: u32,
@@ -3420,7 +3417,6 @@ where
     ) -> Result<direct_append::DirectRecordBatch> {
         self.prepare_native_direct_records(stream, lengths)
     }
-    #[cfg(feature = "transaction-address-offset")]
     fn write_direct_records(
         &mut self,
         batch: direct_append::DirectRecordBatch,
@@ -3620,7 +3616,6 @@ where
     ) -> Result<(GcValidatedObject, super::PersistentObjectRecordSource)> {
         self.with_shared_storage_lock(|this| gc_copy::finish_in_region(this, c))
     }
-    #[cfg(not(feature = "transaction-address-offset"))]
     fn gc_small_copy_step(
         &mut self,
         batch: &mut GcSmallCopyBatch,
@@ -3962,14 +3957,12 @@ impl DurableSink for TxDurableLogSink<'_> {
         self.log.is_volatile()
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
         lengths: &[usize],
     ) -> Result<direct_append::DirectRecordBatch> {
         self.prepare_bound_direct_records(lengths)
     }
-    #[cfg(feature = "transaction-address-offset")]
     fn write_direct_records(
         &mut self,
         batch: direct_append::DirectRecordBatch,
@@ -4112,7 +4105,6 @@ impl DurableSink for TxDurableLogSink<'_> {
     }
 }
 
-#[cfg(feature = "transaction-address-offset")]
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DirectPublicationPlan {
     pub(crate) timestamp: u64,
@@ -4124,7 +4116,6 @@ pub(crate) struct StreamPublisher<'a, S> {
     sink: &'a mut S,
     stream_id: u32,
     txid: u32,
-    #[cfg(feature = "transaction-address-offset")]
     direct_chain: Option<DirectPublicationPlan>,
 }
 
@@ -4137,12 +4128,10 @@ where
             sink,
             stream_id,
             txid,
-            #[cfg(feature = "transaction-address-offset")]
             direct_chain: None,
         }
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn with_direct_chain(mut self, plan: DirectPublicationPlan) -> Self {
         self.direct_chain = Some(plan);
         self

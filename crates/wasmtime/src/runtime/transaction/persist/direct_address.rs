@@ -98,7 +98,9 @@ impl super::TxDurableLog {
             .direct_user_reader
             .lock()
             .map_err(|_| crate::format_err!("direct reader cache poisoned"))?
-            .clone();
+            .as_ref()
+            .and_then(|cached| cached.as_any().downcast_ref::<user_read::DirectUserAddressSpace>())
+            .cloned();
         if let Some(cached) = cached {
             if cached.matches_runtime(&runtime) {
                 return Ok(cached);
@@ -110,7 +112,7 @@ impl super::TxDurableLog {
             .direct_user_reader
             .lock()
             .map_err(|_| crate::format_err!("direct reader cache poisoned"))? =
-            Some(reader.clone());
+            Some(Box::new(reader.clone()));
         Ok(reader)
     }
 

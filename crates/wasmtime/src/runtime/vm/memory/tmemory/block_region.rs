@@ -77,7 +77,6 @@ pub(crate) use control_reservation::{
     ControlRegionWriter, ControlReservation, ControlReservationRegion, ControlRetryOutcome,
     ControlSpaceDeficit, ControlSuccessorRequest, PendingNativeRegion, VerifiedControlPublication,
 };
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_append;
 mod gc_copy;
 pub(crate) use gc_copy::RawCopyReservation;
@@ -2335,7 +2334,6 @@ impl FileBackedMapping {
     /// The caller has authenticated an exact live cell (or quiescent storage).
     /// Shared backing exclusion permits atomic accessors to overlap, while
     /// broad non-atomic byte scans/copies take it exclusively.
-    #[cfg(feature = "transaction-address-offset")]
     fn with_atomic_forward_cell<R>(
         &self,
         offset: usize,
@@ -2372,7 +2370,6 @@ impl FileBackedMapping {
         Ok(access(cell))
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn compare_exchange_forward_cell_bytes(
         &self,
         offset: usize,
@@ -2404,7 +2401,6 @@ impl FileBackedMapping {
         Ok(changed)
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn store_rebuildable_forward_cell_bytes(&self, offset: usize, value: u64) -> Result<()> {
         #[cfg(test)]
         let measurement = io_measurement::attempt(
@@ -2434,7 +2430,6 @@ impl MappedRegionSource for FileBackedMapping {
         FileBackedMapping::pin_immutable_range(self, offset, len)
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn load_rebuildable_forward_cell(&self, offset: usize) -> Result<u64> {
         let value = self.with_atomic_forward_cell(offset, |cell| {
             u64::from_le(cell.load(AtomicOrdering::Acquire))
@@ -2450,7 +2445,6 @@ impl MappedRegionSource for FileBackedMapping {
         Ok(value)
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn compare_exchange_rebuildable_forward_cell_with_owner(
         &self,
         offset: usize,
@@ -2471,7 +2465,6 @@ impl MappedRegionSource for FileBackedMapping {
         self.compare_exchange_forward_cell_bytes(offset, expected, replacement)
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn try_replace_rebuildable_forward_cell_with_owner(
         &self,
         offset: usize,
@@ -2494,13 +2487,11 @@ impl MappedRegionSource for FileBackedMapping {
             .unwrap_or(false))
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn store_rebuildable_forward_cell(&self, offset: usize, value: u64) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
         self.store_rebuildable_forward_cell_bytes(offset, value)
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn store_rebuildable_forward_cell_with_owner(
         &self,
         offset: usize,
@@ -4224,7 +4215,6 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     /// Callers must first reject old frame formats, validate the exact cell
     /// extent/alignment and retain actual User/source lifetime protection.
     /// A loaded word is a rebuildable hint, never commit/membership authority.
-    #[cfg(feature = "transaction-address-offset")]
     fn load_rebuildable_forward_cell(&self, offset: usize) -> Result<u64> {
         ensure!(
             offset % core::mem::align_of::<AtomicU64>() == 0,
@@ -4249,7 +4239,6 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     /// body/membership before attempting release publication. A losing append
     /// must reprepare its immutable predecessor instead of editing a live node.
     /// This emits no flush/fence and does not grant arbitrary write authority.
-    #[cfg(feature = "transaction-address-offset")]
     fn compare_exchange_rebuildable_forward_cell_with_owner(
         &self,
         _offset: usize,
@@ -4267,7 +4256,6 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     /// publication-admission obligations as the unconditional cell store.
     /// Cells use aligned atomic CAS under shared backing-byte exclusion. Callers must
     /// release mapped-slice callbacks first. No flush or fence is issued.
-    #[cfg(feature = "transaction-address-offset")]
     fn try_replace_rebuildable_forward_cell_with_owner(
         &self,
         _offset: usize,
@@ -4292,7 +4280,6 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     /// primitive is for initialization/repair. Unaligned cells are rejected.
     /// Call only after releasing mapped-slice callbacks: their byte
     /// borrows hold exclusive exclusion and cannot overlap any cell write.
-    #[cfg(feature = "transaction-address-offset")]
     fn store_rebuildable_forward_cell(&self, _offset: usize, _value: u64) -> Result<()> {
         bail!("mapped source does not support rebuildable forward cell stores")
     }
@@ -4302,7 +4289,6 @@ pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
     /// cell-boundary validation and publication admission remain caller duties.
     /// Native mutation exclusion precedes the mapping byte lock; this neither
     /// discovers an owner nor grants append/preparation rights.
-    #[cfg(feature = "transaction-address-offset")]
     fn store_rebuildable_forward_cell_with_owner(
         &self,
         _offset: usize,
@@ -4530,13 +4516,13 @@ pub(crate) use super::durable_log::{
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) use super::durable_log::{
     BlockMeta as DirectBlockMeta, DATA_CHUNK_MAGIC as DIRECT_DATA_CHUNK_MAGIC,
-    DataChunkHeader as DirectDataChunkHeader, RegionHeader as DirectRegionHeader,
+    DataChunkHeader as DirectDataChunkHeader,
 };
+pub(crate) use super::durable_log::RegionHeader as DirectRegionHeader;
 
 /// The User adapter reads fresh published geometry without reconstructing a
 /// GC backend. Apply the native image's canonical fixed metadata layout too;
 /// capacity alone cannot authorize a caller-selected block table.
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) fn validate_direct_region_geometry(header: DirectRegionHeader) -> Result<()> {
     let blocks = usize::try_from(header.num_blocks)?;
     ensure!(

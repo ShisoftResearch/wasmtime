@@ -56,7 +56,6 @@ pub(crate) mod chain_test_api;
 mod config;
 mod copy_batch;
 pub(crate) mod direct_address;
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_chain;
 #[cfg(feature = "transaction-address-offset")]
 mod direct_gc;

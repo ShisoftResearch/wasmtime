@@ -42,7 +42,6 @@ pub(crate) struct NativeExclusion {
     operation: OnceLock<Arc<Mutex<()>>>,
     // Shared by independently opened mappings of the same actual backing,
     // including ownerless metadata readers and hard-link aliases.
-    #[cfg(feature = "transaction-address-offset")]
     mapping_bytes: std::sync::RwLock<()>,
     /// Lines stored to through any mapping of this backing and not yet written
     /// back (see `dirty_lines`).
@@ -100,7 +99,6 @@ impl NativeExclusion {
             key: key.clone(),
             state: super::super::arenas::CachePadded(Mutex::new(NativeState::default())),
             operation: OnceLock::new(),
-            #[cfg(feature = "transaction-address-offset")]
             mapping_bytes: std::sync::RwLock::new(()),
             dirty: Default::default(),
             stores: Default::default(),
@@ -177,7 +175,6 @@ impl NativeExclusion {
     /// Byte-access exclusion is separate from admission and operation locks.
     /// Acquire it before a mapping's pointer lock, and retain both for the
     /// complete slice callback or copy. No admission mutex is held while waiting.
-    #[cfg(feature = "transaction-address-offset")]
     pub(in super::super) fn mapping_bytes(&self) -> &std::sync::RwLock<()> {
         &self.mapping_bytes
     }
@@ -341,7 +338,6 @@ impl NativeExclusion {
     /// Ownership and poison remain errors even when a capture is active. The
     /// active count excludes capture until the callback and its byte locks end;
     /// the admission mutex is never held while running the callback.
-    #[cfg(feature = "transaction-address-offset")]
     pub(in super::super) fn try_with_mutation<T>(
         self: &Arc<Self>,
         requested_owner: &Option<Arc<StorageExecutionOwner>>,

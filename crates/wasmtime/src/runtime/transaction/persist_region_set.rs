@@ -7,7 +7,6 @@ use super::persist::{
     GcObjectValidation, GcValidatedObject, GcValidationProgress, LinearUndoChunkId,
     LogAppendReceipt, PendingCommitLogEntry, TxDurableLogBackend,
 };
-#[cfg(not(feature = "transaction-address-offset"))]
 use super::persist::{GcSmallCopyBatch, GcSmallCopyProgress};
 #[cfg(test)]
 use super::persist::{bind_opened_file_backed_region, bind_region_allocator_lock};
@@ -563,7 +562,6 @@ where
         TxDurableLogBackend::prepare_gc_direct_records(&mut self.regions[0], preparation, lengths)
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
         stream: u32,
@@ -576,7 +574,6 @@ where
         TxDurableLogBackend::prepare_direct_records(&mut self.regions[0], stream, lengths)
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     fn write_direct_records(
         &mut self,
         batch: super::persist::direct_append::DirectRecordBatch,
@@ -863,7 +860,6 @@ where
         proof.remap_region(index);
         Ok((proof, source))
     }
-    #[cfg(not(feature = "transaction-address-offset"))]
     fn gc_small_copy_step(
         &mut self,
         batch: &mut GcSmallCopyBatch,
