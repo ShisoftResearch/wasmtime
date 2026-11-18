@@ -521,7 +521,8 @@ pub struct StoreOpaque {
     transaction_durable_refs: DurableReferenceRegistry,
     // Explicit durable bindings own native roots for the Store's lifetime.
     // Their native addresses may move; the identity and rooted binding do not.
-    #[cfg(feature = "transaction-address-offset")]
+    #[cfg(feature = "transaction")]
+    #[allow(dead_code)]
     transaction_durable_extern_bindings:
         BTreeMap<crate::runtime::transaction::DurableExternIdentity, OwnedRooted<ExternRef>>,
     #[cfg(feature = "transaction")]
@@ -808,7 +809,7 @@ impl<T> Store<T> {
             transaction_checked_module: None,
             transaction_region_runtime: TransactionRegionRuntime::default(),
             transaction_durable_refs: DurableReferenceRegistry::default(),
-            #[cfg(feature = "transaction-address-offset")]
+            #[cfg(feature = "transaction")]
             transaction_durable_extern_bindings: BTreeMap::new(),
             #[cfg(feature = "transaction")]
             transaction_extern_roots_by_handle: BTreeMap::new(),
@@ -2617,8 +2618,9 @@ impl StoreOpaque {
             .expect("unbalanced transaction external-reference scope");
         // Offset references in globals/tables outlive a call's bridge scope.
         // The transactional GC root inventory prunes their owned bridge roots.
-        #[cfg(not(feature = "transaction-address-offset"))]
-        if self.transaction_extern_scope_depth == 0 {
+        if !crate::runtime::transaction::addressing::SELECTED_IS_OFFSET
+            && self.transaction_extern_scope_depth == 0
+        {
             self.transaction_extern_roots_by_handle.clear();
         }
     }
@@ -2726,28 +2728,8 @@ impl StoreOpaque {
         raw_gc_ref: u32,
         identity: crate::runtime::transaction::DurableExternIdentity,
     ) -> Result<()> {
-        #[cfg(feature = "transaction-address-offset")]
-        {
-            self.refresh_direct_extern_bindings()?;
-            let mut scope = crate::OpaqueRootScope::new(self);
-            let reference = {
-                let mut no_gc = AutoAssertNoGc::new(&mut *scope);
-                ExternRef::_from_raw(&mut no_gc, raw_gc_ref)
-                    .context("durable external reference cannot register null externref")?
-            };
-            let owned = reference._to_owned_rooted(&mut scope)?;
-            scope
-                .transaction_durable_refs
-                .register_extern_ref(raw_gc_ref, identity)?;
-            scope
-                .transaction_durable_extern_bindings
-                .entry(identity)
-                .or_insert(owned);
-            return Ok(());
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        self.transaction_durable_refs
-            .register_extern_ref(raw_gc_ref, identity)
+        use crate::runtime::transaction::{Addressing, SelectedAddressing};
+        SelectedAddressing::register_durable_extern(self, raw_gc_ref, identity)
     }
 
     #[cfg(all(feature = "transaction", test))]

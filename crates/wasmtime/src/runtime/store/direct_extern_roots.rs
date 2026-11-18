@@ -40,6 +40,31 @@ impl StoreOpaque {
             .context("durable external identity is not registered in this Store")
     }
 
+    /// Bind a native extern to an explicit durable identity for the Store's
+    /// lifetime; the owned root survives moving native collections.
+    pub(crate) fn register_direct_durable_extern_ref(
+        &mut self,
+        raw_gc_ref: u32,
+        identity: crate::runtime::transaction::DurableExternIdentity,
+    ) -> Result<()> {
+        self.refresh_direct_extern_bindings()?;
+        let mut scope = crate::OpaqueRootScope::new(self);
+        let reference = {
+            let mut no_gc = AutoAssertNoGc::new(&mut *scope);
+            ExternRef::_from_raw(&mut no_gc, raw_gc_ref)
+                .context("durable external reference cannot register null externref")?
+        };
+        let owned = reference._to_owned_rooted(&mut scope)?;
+        scope
+            .transaction_durable_refs
+            .register_extern_ref(raw_gc_ref, identity)?;
+        scope
+            .transaction_durable_extern_bindings
+            .entry(identity)
+            .or_insert(owned);
+        Ok(())
+    }
+
     pub(crate) fn refresh_direct_extern_bindings(&mut self) -> Result<()> {
         let bindings = self
             .transaction_durable_extern_bindings

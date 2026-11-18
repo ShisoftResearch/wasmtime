@@ -90,6 +90,7 @@ unsafe impl super::HostResultHasUnwindSentinel for NullableTransactionRef {
 
 use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
+use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::transaction::{Addressing, RefClass, SelectedAddressing, TransactionAddressingMode};
 #[cfg(not(feature = "transaction-mvcc"))]
 use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
@@ -1177,41 +1178,7 @@ fn preserve_transaction_commit_references(store: &mut dyn VMStore) -> Result<()>
         .store_opaque_mut()
         .transaction_state_mut()
         .suppress_mutator();
-    #[cfg(feature = "transaction-address-offset")]
-    if !store
-        .store_opaque()
-        .transaction_state()
-        .has_transaction_local_objects()
-    {
-        // The visitor below never rewrites a slot, and with no transaction-
-        // local object its escape marks cannot retain anything (see
-        // `finalize_transaction_local_objects_after_promotion`). Keep the
-        // walk's configuration preconditions so unsupported Stores still fail.
-        let opaque = store.store_opaque_mut();
-        opaque.ensure_transaction_stack_root_capability()?;
-        ensure!(
-            !opaque.gc_roots().transaction_raw_callbacks_are_borrowed(),
-            "transaction relocation deferred: unchecked callback borrows its raw buffer"
-        );
-    } else {
-        let roots = store.store_opaque_mut().transaction_stack_roots()?;
-        // Escaping volatile objects are roots too, even when not reachable from
-        // a persistent global. The identity visitor prepares no changed slots.
-        let inventory = roots.prepare_fixups(|state, objects, raw| {
-            // A persistent word already names a persistent object, which
-            // finalization never retains or traverses; resolving it would only
-            // take a source lease and mark an inert escape. Every other word
-            // (volatile, local, extern) keeps the identity lookup.
-            if SelectedAddressing::is_persistent_ref(u64::from(raw)) {
-                return Ok(raw);
-            }
-            if let Some(object) = state.known_object_id_for_transaction_ref_handle(objects, raw) {
-                state.preserve_transaction_object(object)?;
-            }
-            Ok(raw)
-        })?;
-        drop(inventory);
-    }
+    SelectedAddressing::preserve_commit_stack_roots(store.store_opaque_mut())?;
     transaction_preserve_global_refs(store)?;
 
     Ok(())
@@ -1992,13 +1959,10 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
                         TableElementSnapshot::PersistentObjectRef(_) => {
                             TableElementSnapshot::TxnRef(0)
                         }
-                        #[cfg(feature = "transaction-address-offset")]
                         TableElementSnapshot::NativeExternRef(_) => TableElementSnapshot::GcRef(0),
-                        #[cfg(feature = "transaction-address-offset")]
                         TableElementSnapshot::SelectedExternRef(_) => {
                             TableElementSnapshot::TxnRef(0)
                         }
-                        #[cfg(feature = "transaction-address-offset")]
                         TableElementSnapshot::RootedExtern { .. }
                         | TableElementSnapshot::ExternalizedObjectRoot { .. } => {
                             TableElementSnapshot::GcRef(0)
@@ -3197,20 +3161,21 @@ fn semantic_transaction_global_snapshot(
     store: &mut StoreOpaque,
     snapshot: GlobalSnapshot,
 ) -> Result<GlobalSnapshot> {
-    #[cfg(feature = "transaction-address-offset")]
-    if let GlobalSnapshot::TxnRef(raw) = snapshot
+    if SELECTED_IS_OFFSET
+        && let GlobalSnapshot::TxnRef(raw) = snapshot
         && matches!(
-            crate::runtime::transaction::direct_address::DirectRef::decode(raw)?,
-            crate::runtime::transaction::direct_address::DirectRef::Extern(_)
+            SelectedAddressing::classify_ref(u64::from(raw))?,
+            RefClass::Extern(_)
         )
     {
-        let native = store.direct_extern_native_raw(raw)?;
+        let native = SelectedAddressing::extern_native_raw(store, raw)?;
         return Ok(GlobalSnapshot::SelectedExternRef(
-            store.direct_extern_durable_identity_for_native(native)?,
+            SelectedAddressing::extern_durable_identity_for_native(store, native)?,
         ));
     }
-    #[cfg(feature = "transaction-address-offset")]
-    let snapshot = if let GlobalSnapshot::ExternalizedRef { wrapper, inner } = snapshot {
+    let snapshot = if SELECTED_IS_OFFSET
+        && let GlobalSnapshot::ExternalizedRef { wrapper, inner } = snapshot
+    {
         GlobalSnapshot::RootedExtern {
             wrapper: retain_native_extern_root(store, wrapper)?,
             inner: Some(inner),
@@ -3218,24 +3183,23 @@ fn semantic_transaction_global_snapshot(
     } else {
         snapshot
     };
-    #[cfg(feature = "transaction-address-offset")]
     if let GlobalSnapshot::RootedExtern { wrapper, inner } = snapshot {
         let raw = rooted_extern_word(store, wrapper)?;
         if inner.is_none() {
             return Ok(GlobalSnapshot::NativeExternRef(
-                store.direct_extern_durable_identity_for_native(raw)?,
+                SelectedAddressing::extern_durable_identity_for_native(store, raw)?,
             ));
         }
         return store
             .transaction_state()
             .global_snapshot_for_shared_visibility(store.transaction_object_table(), snapshot);
     }
-    #[cfg(feature = "transaction-address-offset")]
-    if let GlobalSnapshot::GcRef(raw) = snapshot
+    if SELECTED_IS_OFFSET
+        && let GlobalSnapshot::GcRef(raw) = snapshot
         && raw != 0
     {
         return Ok(GlobalSnapshot::NativeExternRef(
-            store.direct_extern_durable_identity_for_native(raw)?,
+            SelectedAddressing::extern_durable_identity_for_native(store, raw)?,
         ));
     }
     if matches!(
@@ -3260,25 +3224,24 @@ fn semantic_transaction_table_granule(
             .into_elements()
             .into_iter()
             .map(|element| {
-                #[cfg(feature = "transaction-address-offset")]
-                if let TableElementSnapshot::TxnRef(raw) = element
+                if SELECTED_IS_OFFSET
+                    && let TableElementSnapshot::TxnRef(raw) = element
                     && matches!(
-                        crate::runtime::transaction::direct_address::DirectRef::decode(raw)?,
-                        crate::runtime::transaction::direct_address::DirectRef::Extern(_)
+                        SelectedAddressing::classify_ref(u64::from(raw))?,
+                        RefClass::Extern(_)
                     )
                 {
-                    let native = store.direct_extern_native_raw(raw)?;
+                    let native = SelectedAddressing::extern_native_raw(store, raw)?;
                     return Ok(TableElementSnapshot::SelectedExternRef(
-                        store.direct_extern_durable_identity_for_native(native)?,
+                        SelectedAddressing::extern_durable_identity_for_native(store, native)?,
                     ));
                 }
 
-                #[cfg(feature = "transaction-address-offset")]
                 if let TableElementSnapshot::RootedExtern { wrapper, inner } = element {
                     let raw = rooted_extern_word(store, wrapper)?;
                     if inner.is_none() {
                         return Ok(TableElementSnapshot::NativeExternRef(
-                            store.direct_extern_durable_identity_for_native(raw)?,
+                            SelectedAddressing::extern_durable_identity_for_native(store, raw)?,
                         ));
                     }
                     return store
@@ -3288,8 +3251,8 @@ fn semantic_transaction_table_granule(
                             element,
                         );
                 }
-                #[cfg(feature = "transaction-address-offset")]
-                if let TableElementSnapshot::GcRef(raw) = element
+                if SELECTED_IS_OFFSET
+                    && let TableElementSnapshot::GcRef(raw) = element
                     && raw != 0
                 {
                     if let Some(inner) = transaction_externalized_ref_raw(store, raw)? {
@@ -3305,7 +3268,7 @@ fn semantic_transaction_table_granule(
                             );
                     }
                     return Ok(TableElementSnapshot::NativeExternRef(
-                        store.direct_extern_durable_identity_for_native(raw)?,
+                        SelectedAddressing::extern_durable_identity_for_native(store, raw)?,
                     ));
                 }
                 store
@@ -3798,15 +3761,14 @@ fn validate_staged_extern_leaves(store: &mut dyn VMStore, default: InstanceId) -
         }
         let value = match value {
             TableElementSnapshot::GcRef(raw) => GlobalSnapshot::GcRef(raw),
-            #[cfg(feature = "transaction-address-offset")]
             TableElementSnapshot::RootedExtern { wrapper, inner } => {
                 GlobalSnapshot::RootedExtern { wrapper, inner }
             }
-            #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+            #[cfg(feature = "transaction-mvcc")]
             TableElementSnapshot::ExternalizedObjectRoot { wrapper, inner } => {
                 GlobalSnapshot::ExternalizedObjectRoot { wrapper, inner }
             }
-            #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+            #[cfg(feature = "transaction-mvcc")]
             TableElementSnapshot::NativeExternRef(identity) => {
                 GlobalSnapshot::NativeExternRef(identity)
             }
@@ -3857,18 +3819,20 @@ fn validate_selected_extern_root_capability(
 fn validate_extern_root_capability(store: &mut dyn VMStore, value: GlobalSnapshot) -> Result<()> {
     let raw = match value {
         GlobalSnapshot::GcRef(raw) | GlobalSnapshot::ExternalizedRef { wrapper: raw, .. } => raw,
-        #[cfg(feature = "transaction-address-offset")]
         GlobalSnapshot::RootedExtern { wrapper, .. } => {
             rooted_extern_word(store.store_opaque_mut(), wrapper)?
         }
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         GlobalSnapshot::ExternalizedObjectRoot { wrapper, .. } => {
             rooted_extern_word(store.store_opaque_mut(), wrapper)?
         }
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
-        GlobalSnapshot::NativeExternRef(identity) => store
-            .store_opaque_mut()
-            .direct_extern_native_for_durable_identity(identity)?,
+        #[cfg(feature = "transaction-mvcc")]
+        GlobalSnapshot::NativeExternRef(identity) => {
+            SelectedAddressing::extern_native_for_durable_identity(
+                store.store_opaque_mut(),
+                identity,
+            )?
+        }
         _ => return Ok(()),
     };
     if raw == 0 {
@@ -3903,7 +3867,7 @@ fn validate_extern_root_capability(store: &mut dyn VMStore, value: GlobalSnapsho
     Ok(())
 }
 
-#[cfg(feature = "transaction-address-offset")]
+#[cfg_attr(not(feature = "transaction-mvcc"), allow(dead_code))]
 fn retain_native_extern_root(
     store: &mut StoreOpaque,
     raw: u32,
@@ -3915,11 +3879,10 @@ fn retain_native_extern_root(
     let bridge = store.transaction_extern_handle(reference)?;
     Ok(crate::runtime::transaction::NativeExternRoot {
         owner: store.id(),
-        bridge,
+        bridge: u64::from(bridge),
     })
 }
 
-#[cfg(feature = "transaction-address-offset")]
 fn rooted_extern_word(
     store: &mut StoreOpaque,
     root: crate::runtime::transaction::NativeExternRoot,
@@ -3929,7 +3892,7 @@ fn rooted_extern_word(
         root.owner == store.id(),
         "native extern wrapper belongs to another Store"
     );
-    store.direct_extern_native_raw(root.bridge)
+    SelectedAddressing::extern_native_raw(store, TransactionRefBits::try_from(root.bridge)?)
 }
 
 fn stage_transaction_global_snapshot(
@@ -3958,8 +3921,7 @@ fn stage_transaction_global_snapshot(
             if let Some(inner) = inner {
                 transaction_preserve_tref_result_impl(store.store_opaque_mut(), inner)?;
             }
-            #[cfg(feature = "transaction-address-offset")]
-            {
+            if SELECTED_IS_OFFSET {
                 if inner.is_none()
                     && store.instance(instance).env_module().tglobals[global_index].persistent
                 {
@@ -3973,14 +3935,11 @@ fn stage_transaction_global_snapshot(
                 GlobalSnapshot::RootedExtern {
                     wrapper: crate::runtime::transaction::NativeExternRoot {
                         owner: store.store_opaque().id(),
-                        bridge,
+                        bridge: u64::from(bridge),
                     },
                     inner,
                 }
-            }
-            #[cfg(not(feature = "transaction-address-offset"))]
-            {
-                let _ = bridge;
+            } else {
                 match inner {
                     Some(inner) => GlobalSnapshot::ExternalizedRef { wrapper, inner },
                     None => GlobalSnapshot::GcRef(wrapper),
@@ -4249,18 +4208,20 @@ fn global_snapshot_from_tag(tag: u32, value: u64) -> Result<GlobalSnapshot> {
     }
 }
 
-#[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
 fn materialize_transaction_global_snapshot(
     store: &mut StoreOpaque,
     snapshot: GlobalSnapshot,
 ) -> Result<GlobalSnapshot> {
-    #[cfg(feature = "transaction-address-offset")]
     let snapshot = match snapshot {
         #[cfg(feature = "transaction-mvcc")]
         GlobalSnapshot::SelectedExternRef(identity) => {
-            store.direct_extern_native_for_durable_identity(identity)?;
+            SelectedAddressing::extern_native_for_durable_identity(store, identity)?;
             return Ok(GlobalSnapshot::TxnRef(
-                store.direct_extern_for_durable_identity(identity)?,
+                SelectedAddressing::extern_raw_for_identity(
+                    store,
+                    identity,
+                    "MVCC transactional global",
+                )?,
             ));
         }
 
@@ -4286,10 +4247,9 @@ fn materialize_transaction_global_snapshot(
     };
     #[cfg(feature = "transaction-mvcc")]
     {
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
         if let GlobalSnapshot::NativeExternRef(identity) = snapshot {
             return Ok(GlobalSnapshot::GcRef(
-                store.direct_extern_native_for_durable_identity(identity)?,
+                SelectedAddressing::extern_native_for_durable_identity(store, identity)?,
             ));
         }
         let (object, wrapper) = match snapshot {
@@ -4319,7 +4279,6 @@ fn live_transaction_global_snapshot_for_read(
     snapshot: GlobalSnapshot,
     wasm_ty: WasmValType,
 ) -> Result<GlobalSnapshot> {
-    #[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
     let snapshot = materialize_transaction_global_snapshot(store.store_opaque_mut(), snapshot)?;
     if let WasmValType::Ref(ref_ty) = wasm_ty
         && ref_ty.is_transactional_ref()
@@ -4471,11 +4430,10 @@ fn write_global_snapshot(
                 let value = VMGcRef::from_raw_u32(value);
                 global.write_gc_ref(store, value.as_ref())?;
             }
-            #[cfg(feature = "transaction-address-offset")]
             GlobalSnapshot::RootedExtern { .. } => {
                 bail!("native extern root requires live materialization")
             }
-            #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+            #[cfg(feature = "transaction-mvcc")]
             GlobalSnapshot::ExternalizedObjectRoot { .. } => {
                 bail!("native extern root requires live materialization")
             }
@@ -4483,7 +4441,7 @@ fn write_global_snapshot(
                 let value = VMGcRef::from_raw_u32(wrapper);
                 global.write_gc_ref(store, value.as_ref())?;
             }
-            #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+            #[cfg(feature = "transaction-mvcc")]
             GlobalSnapshot::NativeExternRef(_) | GlobalSnapshot::SelectedExternRef(_) => {
                 bail!("native extern snapshot requires live materialization")
             }
@@ -4506,7 +4464,6 @@ fn write_transaction_global_snapshot(
     wasm_ty: WasmValType,
     value: GlobalSnapshot,
 ) -> Result<()> {
-    #[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
     let value = materialize_transaction_global_snapshot(store, value)?;
     ensure_global_snapshot_type(value, wasm_ty)?;
     write_global_snapshot(store, global, value)
@@ -4522,22 +4479,21 @@ fn ensure_global_snapshot_type(value: GlobalSnapshot, ty: WasmValType) -> Result
         (GlobalSnapshot::FuncRef(_), WasmValType::Ref(ref_ty)) => {
             matches!(ref_ty.heap_type.top(), WasmHeapTopType::Func)
         }
-        #[cfg(feature = "transaction-address-offset")]
         (GlobalSnapshot::RootedExtern { .. }, WasmValType::Ref(ref_ty)) => {
             ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Extern
         }
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         (GlobalSnapshot::ExternalizedObjectRoot { .. }, WasmValType::Ref(ref_ty)) => {
             ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Extern
         }
         (GlobalSnapshot::TxnRef(_), WasmValType::Ref(ref_ty)) => {
             ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Any
         }
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         (GlobalSnapshot::SelectedExternRef(_), WasmValType::Ref(ref_ty)) => {
             ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Any
         }
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         (GlobalSnapshot::NativeExternRef(_), WasmValType::Ref(ref_ty)) => {
             ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Extern
         }
@@ -4569,11 +4525,10 @@ fn ensure_global_snapshot_type(value: GlobalSnapshot, ty: WasmValType) -> Result
 
 fn global_snapshot_bytes(value: GlobalSnapshot) -> Result<Vec<u8>> {
     Ok(match value {
-        #[cfg(feature = "transaction-address-offset")]
         GlobalSnapshot::RootedExtern { .. } => {
             bail!("native extern root requires live materialization")
         }
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         GlobalSnapshot::ExternalizedObjectRoot { .. } => {
             bail!("native extern root requires live materialization")
         }
@@ -4582,7 +4537,7 @@ fn global_snapshot_bytes(value: GlobalSnapshot) -> Result<Vec<u8>> {
         GlobalSnapshot::F32(value) => value.to_ne_bytes().to_vec(),
         GlobalSnapshot::F64(value) => value.to_ne_bytes().to_vec(),
         GlobalSnapshot::V128(value) => value.to_vec(),
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         GlobalSnapshot::NativeExternRef(_) | GlobalSnapshot::SelectedExternRef(_) => {
             bail!("native extern snapshot requires live materialization")
         }
@@ -5216,8 +5171,7 @@ fn normalize_persistent_table_snapshot(
     store: &mut StoreOpaque,
     snapshot: TableElementSnapshot,
 ) -> Result<TableElementSnapshot> {
-    #[cfg(feature = "transaction-address-offset")]
-    store.refresh_direct_extern_bindings()?;
+    SelectedAddressing::refresh_extern_bindings(store)?;
     if let TableElementSnapshot::TxnRef(raw) = snapshot {
         // Validation resolves Store extern bridge IDs to native externs, but
         // the table retains the original selected word across calls.
@@ -5227,8 +5181,7 @@ fn normalize_persistent_table_snapshot(
     let TableElementSnapshot::GcRef(gc_ref) = snapshot else {
         return Ok(snapshot);
     };
-    #[cfg(feature = "transaction-address-offset")]
-    {
+    if SELECTED_IS_OFFSET {
         if gc_ref == 0 {
             return Ok(snapshot);
         }
@@ -5251,12 +5204,11 @@ fn normalize_persistent_table_snapshot(
         return Ok(TableElementSnapshot::RootedExtern {
             wrapper: crate::runtime::transaction::NativeExternRoot {
                 owner: store.id(),
-                bridge,
+                bridge: u64::from(bridge),
             },
             inner,
         });
     }
-    #[cfg(not(feature = "transaction-address-offset"))]
     {
         #[cfg(feature = "transaction")]
         let gc_ref = {
@@ -5341,18 +5293,20 @@ fn transaction_snapshot_raw_from_object_value(
     }
 }
 
-#[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
 fn materialize_transaction_table_snapshot(
     store: &mut StoreOpaque,
     snapshot: TableElementSnapshot,
 ) -> Result<TableElementSnapshot> {
-    #[cfg(feature = "transaction-address-offset")]
     let snapshot = match snapshot {
         #[cfg(feature = "transaction-mvcc")]
         TableElementSnapshot::SelectedExternRef(identity) => {
-            store.direct_extern_native_for_durable_identity(identity)?;
+            SelectedAddressing::extern_native_for_durable_identity(store, identity)?;
             return Ok(TableElementSnapshot::TxnRef(
-                store.direct_extern_for_durable_identity(identity)?,
+                SelectedAddressing::extern_raw_for_identity(
+                    store,
+                    identity,
+                    "MVCC transactional table",
+                )?,
             ));
         }
 
@@ -5371,10 +5325,9 @@ fn materialize_transaction_table_snapshot(
     };
     #[cfg(feature = "transaction-mvcc")]
     {
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
         if let TableElementSnapshot::NativeExternRef(identity) = snapshot {
             return Ok(TableElementSnapshot::GcRef(
-                store.direct_extern_native_for_durable_identity(identity)?,
+                SelectedAddressing::extern_native_for_durable_identity(store, identity)?,
             ));
         }
         let TableElementSnapshot::PersistentObjectRef(object) = snapshot else {
@@ -5400,15 +5353,14 @@ fn materialize_transaction_table_snapshot(
 
 fn table_element_snapshot_to_raw(value: TableElementSnapshot) -> *mut u8 {
     match value {
-        #[cfg(feature = "transaction-address-offset")]
         TableElementSnapshot::RootedExtern { .. } => {
             unreachable!("native extern root requires materialization")
         }
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         TableElementSnapshot::ExternalizedObjectRoot { .. } => {
             unreachable!("native extern root requires materialization")
         }
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         TableElementSnapshot::NativeExternRef(_) | TableElementSnapshot::SelectedExternRef(_) => {
             unreachable!("native extern snapshot requires live materialization")
         }
@@ -5430,7 +5382,6 @@ fn live_transaction_table_snapshot_for_read(
     store: &mut dyn VMStore,
     snapshot: TableElementSnapshot,
 ) -> Result<TableElementSnapshot> {
-    #[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
     let snapshot = materialize_transaction_table_snapshot(store.store_opaque_mut(), snapshot)?;
     if let TableElementSnapshot::TxnRef(raw) = snapshot {
         transaction_snapshot_value(store.store_opaque_mut(), raw)?;
@@ -5497,7 +5448,6 @@ fn write_table_element_snapshot(
     index: u64,
     value: TableElementSnapshot,
 ) -> Result<()> {
-    #[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
     let value = materialize_transaction_table_snapshot(store.store_opaque_mut(), value)?;
     ensure_defined_table_index_in_bounds(store, instance, table, index)?;
     let table_index = DefinedTableIndex::from_u32(table);

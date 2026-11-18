@@ -259,8 +259,9 @@ pub(crate) use state::{
 };
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use state::{MvccTerminalDecision, SelectedMvccTerminalCommitState};
+pub(crate) use state::NativeExternRoot;
 #[cfg(feature = "transaction-address-offset")]
-pub(crate) use state::{NativeExternRoot, PreparedDirectCommit};
+pub(crate) use state::PreparedDirectCommit;
 pub use state::{TransactionPersistentGcConfig, TransactionPersistentGcReport};
 
 pub(crate) fn combine_operation_and_cleanup_results<T>(

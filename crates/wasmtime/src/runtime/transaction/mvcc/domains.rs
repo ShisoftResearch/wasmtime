@@ -1105,7 +1105,6 @@ fn validate_transaction_snapshot_word(raw: wasmtime_environ::TransactionRefBits)
 
 fn validate_global_snapshot(value: &GlobalSnapshot) -> Result<()> {
     match *value {
-        #[cfg(feature = "transaction-address-offset")]
         GlobalSnapshot::RootedExtern {
             inner: Some(raw), ..
         } => validate_transaction_snapshot_word(raw),
@@ -1122,7 +1121,6 @@ fn validate_table_snapshot(value: &TableGranuleSnapshot) -> Result<()> {
             crate::runtime::transaction::TableElementSnapshot::TxnRef(raw) => {
                 validate_transaction_snapshot_word(raw)?
             }
-            #[cfg(feature = "transaction-address-offset")]
             crate::runtime::transaction::TableElementSnapshot::RootedExtern {
                 inner: Some(raw),
                 ..

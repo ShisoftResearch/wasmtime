@@ -165,7 +165,6 @@ impl TransactionState {
         snapshot: GlobalSnapshot,
     ) -> Result<GlobalSnapshot> {
         let object = match snapshot {
-            #[cfg(feature = "transaction-address-offset")]
             GlobalSnapshot::RootedExtern {
                 wrapper,
                 inner: Some(raw),
@@ -208,7 +207,6 @@ impl TransactionState {
         snapshot: TableElementSnapshot,
     ) -> Result<TableElementSnapshot> {
         let object = match snapshot {
-            #[cfg(feature = "transaction-address-offset")]
             TableElementSnapshot::RootedExtern {
                 wrapper,
                 inner: Some(raw),
@@ -846,7 +844,6 @@ impl TransactionState {
                         adapter,
                     )?;
                 }
-                #[cfg(feature = "transaction-address-offset")]
                 GlobalSnapshot::RootedExtern {
                     inner: Some(raw), ..
                 } => {
@@ -874,20 +871,19 @@ impl TransactionState {
                         adapter,
                     )?;
                 }
-                #[cfg(feature = "transaction-address-offset")]
                 TableElementSnapshot::RootedExtern { inner, .. } => {
                     if let Some(raw) = inner {
                         self.promote_transaction_snapshot_reference(object_table, raw)?;
                     }
                 }
-                #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+                #[cfg(feature = "transaction-mvcc")]
                 TableElementSnapshot::ExternalizedObjectRoot { .. } => {}
                 TableElementSnapshot::TxnRef(raw) => {
                     self.promote_transaction_snapshot_reference(object_table, raw)?
                 }
                 #[cfg(feature = "transaction-mvcc")]
                 TableElementSnapshot::PersistentObjectRef(_) => {}
-                #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+                #[cfg(feature = "transaction-mvcc")]
                 TableElementSnapshot::NativeExternRef(_)
                 | TableElementSnapshot::SelectedExternRef(_) => {}
                 TableElementSnapshot::FuncRef(_) => {}
@@ -935,7 +931,6 @@ impl TransactionState {
         let mut pending = self.staged_objects.keys().copied().collect::<Vec<_>>();
         for value in self.staged_globals.values() {
             let object = match *value {
-                #[cfg(feature = "transaction-address-offset")]
                 GlobalSnapshot::RootedExtern { inner, .. } => inner
                     .map(|raw| self.transaction_snapshot_object_id(object_table, raw))
                     .transpose()?
@@ -956,7 +951,6 @@ impl TransactionState {
         for value in self.staged_table_elements.values() {
             let raw = match *value {
                 TableElementSnapshot::TxnRef(raw) => Some(raw),
-                #[cfg(feature = "transaction-address-offset")]
                 TableElementSnapshot::RootedExtern { inner, .. } => inner,
                 _ => None,
             };

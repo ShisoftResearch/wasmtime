@@ -1469,7 +1469,6 @@ pub(crate) enum StagedRecord {
 }
 
 /// Store-qualified locator into the existing owned native extern root registry.
-#[cfg(feature = "transaction-address-offset")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct NativeExternRoot {
     pub(crate) owner: crate::store::StoreId,
@@ -1478,12 +1477,11 @@ pub(crate) struct NativeExternRoot {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum GlobalSnapshot {
-    #[cfg(feature = "transaction-address-offset")]
     RootedExtern {
         wrapper: NativeExternRoot,
         inner: Option<TransactionRefBits>,
     },
-    #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+    #[cfg(feature = "transaction-mvcc")]
     ExternalizedObjectRoot {
         wrapper: NativeExternRoot,
         inner: ObjectId,
@@ -1496,9 +1494,9 @@ pub(crate) enum GlobalSnapshot {
     GcRef(u32),
     TxnRef(TransactionRefBits),
     /// Stable explicit durable binding for a moving native extern in MVCC history.
-    #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+    #[cfg(feature = "transaction-mvcc")]
     NativeExternRef(super::DurableExternIdentity),
-    #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+    #[cfg(feature = "transaction-mvcc")]
     SelectedExternRef(super::DurableExternIdentity),
     /// An MVCC object identity, independent of its current live address.
     #[cfg(feature = "transaction-mvcc")]
@@ -1521,12 +1519,11 @@ pub(crate) enum GlobalSnapshot {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum TableElementSnapshot {
-    #[cfg(feature = "transaction-address-offset")]
     RootedExtern {
         wrapper: NativeExternRoot,
         inner: Option<TransactionRefBits>,
     },
-    #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+    #[cfg(feature = "transaction-mvcc")]
     ExternalizedObjectRoot {
         wrapper: NativeExternRoot,
         inner: ObjectId,
@@ -1539,9 +1536,9 @@ pub(crate) enum TableElementSnapshot {
     GcRef(u32),
     TxnRef(TransactionRefBits),
     /// Materialized to a native 32-bit slot only at the physical boundary.
-    #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+    #[cfg(feature = "transaction-mvcc")]
     NativeExternRef(super::DurableExternIdentity),
-    #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+    #[cfg(feature = "transaction-mvcc")]
     SelectedExternRef(super::DurableExternIdentity),
     /// Stable object identity in MVCC histories and prepared terminal values.
     #[cfg(feature = "transaction-mvcc")]
@@ -3697,11 +3694,10 @@ impl TransactionState {
             GlobalSnapshot::ExternalizedRef { inner, .. } => {
                 self.persistent_object_id_for_transaction_snapshot_after_promotion(objects, inner)
             }
-            #[cfg(feature = "transaction-address-offset")]
             GlobalSnapshot::RootedExtern {
                 inner: Some(inner), ..
             } => self.persistent_object_id_for_transaction_snapshot_after_promotion(objects, inner),
-            #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+            #[cfg(feature = "transaction-mvcc")]
             GlobalSnapshot::ExternalizedObjectRoot { inner, .. } => Ok(Some(inner)),
             #[cfg(feature = "transaction-mvcc")]
             GlobalSnapshot::ExternalizedObjectRef { inner, .. } => Ok(Some(inner)),
@@ -5790,14 +5786,13 @@ impl TransactionState {
             };
             let roots = delta.roots.entry(root_key).or_default();
             let root = match value {
-                #[cfg(feature = "transaction-address-offset")]
                 GlobalSnapshot::RootedExtern {
                     inner: Some(raw), ..
                 } => self.persistent_object_id_for_transaction_snapshot_after_promotion(
                     object_table,
                     raw,
                 )?,
-                #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+                #[cfg(feature = "transaction-mvcc")]
                 GlobalSnapshot::ExternalizedObjectRoot { inner, .. } => Some(inner),
                 GlobalSnapshot::TxnRef(raw)
                 | GlobalSnapshot::ExternalizedRef { inner: raw, .. } => self
@@ -5824,7 +5819,6 @@ impl TransactionState {
             let root_key = PersistentRootKey::TableElement(key);
             let roots = delta.roots.entry(root_key).or_default();
             let root = match value {
-                #[cfg(feature = "transaction-address-offset")]
                 TableElementSnapshot::RootedExtern { inner, .. } => inner
                     .map(|raw| {
                         self.persistent_object_id_for_transaction_snapshot_after_promotion(
@@ -5834,7 +5828,7 @@ impl TransactionState {
                     })
                     .transpose()?
                     .flatten(),
-                #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+                #[cfg(feature = "transaction-mvcc")]
                 TableElementSnapshot::ExternalizedObjectRoot { inner, .. } => Some(inner),
                 TableElementSnapshot::GcRef(gc_ref) => self
                     .persistent_object_id_for_live_bridge_after_completed_promotion(
@@ -5848,7 +5842,7 @@ impl TransactionState {
                     )?,
                 #[cfg(feature = "transaction-mvcc")]
                 TableElementSnapshot::PersistentObjectRef(object) => Some(object),
-                #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+                #[cfg(feature = "transaction-mvcc")]
                 TableElementSnapshot::NativeExternRef(_)
                 | TableElementSnapshot::SelectedExternRef(_) => None,
                 TableElementSnapshot::FuncRef(_) => None,
@@ -5962,14 +5956,13 @@ impl TransactionState {
                 continue;
             }
             let root = match value {
-                #[cfg(feature = "transaction-address-offset")]
                 GlobalSnapshot::RootedExtern {
                     inner: Some(raw), ..
                 } => self.persistent_object_id_for_transaction_snapshot_after_promotion(
                     object_table,
                     raw,
                 )?,
-                #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+                #[cfg(feature = "transaction-mvcc")]
                 GlobalSnapshot::ExternalizedObjectRoot { inner, .. } => Some(inner),
                 GlobalSnapshot::TxnRef(raw)
                 | GlobalSnapshot::ExternalizedRef { inner: raw, .. } => self
@@ -5993,7 +5986,6 @@ impl TransactionState {
         }
         for &value in self.staged_table_elements.values() {
             let root = match value {
-                #[cfg(feature = "transaction-address-offset")]
                 TableElementSnapshot::RootedExtern { inner, .. } => inner
                     .map(|raw| {
                         self.persistent_object_id_for_transaction_snapshot_after_promotion(
@@ -6003,7 +5995,7 @@ impl TransactionState {
                     })
                     .transpose()?
                     .flatten(),
-                #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+                #[cfg(feature = "transaction-mvcc")]
                 TableElementSnapshot::ExternalizedObjectRoot { inner, .. } => Some(inner),
                 TableElementSnapshot::GcRef(gc_ref) => self
                     .persistent_object_id_for_live_bridge_after_completed_promotion(
@@ -6017,7 +6009,7 @@ impl TransactionState {
                     )?,
                 #[cfg(feature = "transaction-mvcc")]
                 TableElementSnapshot::PersistentObjectRef(object) => Some(object),
-                #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+                #[cfg(feature = "transaction-mvcc")]
                 TableElementSnapshot::NativeExternRef(_)
                 | TableElementSnapshot::SelectedExternRef(_) => None,
                 TableElementSnapshot::FuncRef(_) => None,
@@ -6220,7 +6212,7 @@ impl TransactionState {
         Ok(())
     }
 
-    #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+    #[cfg(feature = "transaction-mvcc")]
     pub(crate) fn direct_extern_history_is_quiescent(&self) -> Result<bool> {
         self.visibility_for_new_workspace()
             .extern_bridge_history_is_quiescent()
@@ -9458,7 +9450,6 @@ fn persistent_root_object_id_for_global_snapshot(
     value: GlobalSnapshot,
 ) -> Result<Option<ObjectId>> {
     match value {
-        #[cfg(feature = "transaction-address-offset")]
         GlobalSnapshot::RootedExtern { inner, .. } => inner
             .map(|raw| {
                 state.persistent_object_id_for_transaction_snapshot_after_promotion(
@@ -9468,7 +9459,7 @@ fn persistent_root_object_id_for_global_snapshot(
             })
             .transpose()
             .map(Option::flatten),
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         GlobalSnapshot::ExternalizedObjectRoot { inner, .. } => Ok(Some(inner)),
         GlobalSnapshot::GcRef(gc_ref) => {
             object_table.persistent_object_id_for_live_bridge_or_promotion_required(gc_ref)
@@ -9489,7 +9480,6 @@ fn persistent_root_object_id_for_table_element_snapshot(
     value: TableElementSnapshot,
 ) -> Result<Option<ObjectId>> {
     match value {
-        #[cfg(feature = "transaction-address-offset")]
         TableElementSnapshot::RootedExtern { inner, .. } => inner
             .map(|raw| {
                 state.persistent_object_id_for_transaction_snapshot_after_promotion(
@@ -9499,7 +9489,7 @@ fn persistent_root_object_id_for_table_element_snapshot(
             })
             .transpose()
             .map(Option::flatten),
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         TableElementSnapshot::ExternalizedObjectRoot { inner, .. } => Ok(Some(inner)),
         TableElementSnapshot::GcRef(gc_ref) => {
             object_table.persistent_object_id_for_live_bridge_or_promotion_required(gc_ref)
@@ -9509,7 +9499,7 @@ fn persistent_root_object_id_for_table_element_snapshot(
         }
         #[cfg(feature = "transaction-mvcc")]
         TableElementSnapshot::PersistentObjectRef(object) => Ok(Some(object)),
-        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        #[cfg(feature = "transaction-mvcc")]
         TableElementSnapshot::NativeExternRef(_) | TableElementSnapshot::SelectedExternRef(_) => {
             Ok(None)
         }
