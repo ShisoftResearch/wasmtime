@@ -319,6 +319,19 @@ struct TransactionTestGateState {
     released: bool,
 }
 
+/// Liveness bound for test gates. Generous: it only turns a hang into a
+/// failure. With 5 s, a gated tblock test timed out during heavy concurrent
+/// builds and test suites although it passes in under 0.5 s per case.
+#[cfg(all(
+    test,
+    any(
+        not(feature = "transaction-cc-strict-2pl"),
+        feature = "transaction-mvcc"
+    )
+))]
+pub(crate) const TRANSACTION_TEST_GATE_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_secs(60);
+
 #[cfg(all(
     test,
     any(
@@ -344,7 +357,7 @@ impl TransactionTestGate {
         self.changed.notify_all();
         let (state, _) = self
             .changed
-            .wait_timeout_while(state, std::time::Duration::from_secs(5), |state| {
+            .wait_timeout_while(state, TRANSACTION_TEST_GATE_TIMEOUT, |state| {
                 !state.released
             })
             .map_err(|_| crate::format_err!("transaction test gate is poisoned"))?;
@@ -3483,6 +3496,33 @@ impl TransactionRegionRuntime {
             self.0.lock_authority.terminal_ended();
         }
         Ok(())
+    }
+
+    /// Object granules other than `granule`, in the same authority shard and
+    /// in another one. Since the authority is sharded (ac28da69da), only an
+    /// access to the same shard advances the epoch a read witness carries.
+    #[cfg(all(test, not(feature = "transaction-mvcc")))]
+    pub(crate) fn object_granules_by_shard_for_test(granule: GranuleId) -> (GranuleId, GranuleId) {
+        let shard = lock_authority::granule_shard(&granule);
+        let object = |object_index| GranuleId::Object {
+            object_id: ObjectId { object_index },
+        };
+        let mut same = None;
+        let mut other = None;
+        for candidate in (0u64..).map(object) {
+            if candidate == granule {
+                continue;
+            }
+            if lock_authority::granule_shard(&candidate) == shard {
+                same.get_or_insert(candidate);
+            } else {
+                other.get_or_insert(candidate);
+            }
+            if let (Some(same), Some(other)) = (same, other) {
+                return (same, other);
+            }
+        }
+        unreachable!("unbounded candidate range")
     }
 
     pub(crate) fn versioned_granule_version(&self, granule: GranuleId) -> Result<u64> {
