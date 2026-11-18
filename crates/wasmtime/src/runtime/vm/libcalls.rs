@@ -90,6 +90,8 @@ unsafe impl super::HostResultHasUnwindSentinel for NullableTransactionRef {
 
 use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
+#[cfg(not(feature = "transaction-mvcc"))]
+use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
 #[cfg(feature = "gc")]
 use crate::runtime::transaction::DurableExternRefHostData;
 #[cfg(all(test, feature = "transaction-mvcc"))]
@@ -1378,6 +1380,76 @@ fn transaction_commit_single_version_impl(
     )
 }
 
+/// The steps of a logging scheme's single-version commit sequence that need
+/// the VM store and the commit's undo guard. The scheme types implement it
+/// beside [`LoggingScheme`]; the commit point between these steps is shared.
+#[cfg(not(feature = "transaction-mvcc"))]
+trait CommitSequence: LoggingScheme {
+    /// Before the commit point, after every image is durable: Undo writes the
+    /// object homes in place. The install can then no longer be rolled back in
+    /// memory. Zero and Redo do nothing here.
+    fn install_homes_before_commit(
+        _store: &mut dyn VMStore,
+        _stream_id: u32,
+        _txid: u32,
+        _home_updates: &[crate::runtime::transaction::ObjectHomeUpdate],
+        _undo: &mut single_version_commit::CommitUndo,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    /// After the commit point: install the committed linear memory (Redo; the
+    /// installs are empty otherwise) and, for Redo, the object homes.
+    fn finish_after_commit(
+        store: &mut dyn VMStore,
+        stream_id: u32,
+        txid: u32,
+        redo_installs: RedoTMemoryInstalls,
+        _home_updates: &[crate::runtime::transaction::ObjectHomeUpdate],
+    ) -> Result<()> {
+        install_redo_tmemory_after_commit_point(store, stream_id, txid, redo_installs, &[])
+    }
+}
+
+#[cfg(not(feature = "transaction-mvcc"))]
+impl CommitSequence for crate::runtime::transaction::logging::ZeroLogging {}
+
+#[cfg(not(feature = "transaction-mvcc"))]
+impl CommitSequence for crate::runtime::transaction::logging::UndoLogging {
+    fn install_homes_before_commit(
+        store: &mut dyn VMStore,
+        stream_id: u32,
+        txid: u32,
+        home_updates: &[crate::runtime::transaction::ObjectHomeUpdate],
+        undo: &mut single_version_commit::CommitUndo,
+    ) -> Result<()> {
+        if home_updates.is_empty() {
+            return Ok(());
+        }
+        undo.mark_irreversible_install();
+        for update in home_updates {
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .write_object_home(stream_id, txid, update)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(feature = "transaction-mvcc"))]
+impl CommitSequence for crate::runtime::transaction::logging::RedoLogging {
+    fn finish_after_commit(
+        store: &mut dyn VMStore,
+        stream_id: u32,
+        txid: u32,
+        redo_installs: RedoTMemoryInstalls,
+        home_updates: &[crate::runtime::transaction::ObjectHomeUpdate],
+    ) -> Result<()> {
+        install_redo_tmemory_after_commit_point(store, stream_id, txid, redo_installs, home_updates)
+    }
+}
+
 #[cfg(not(feature = "transaction-mvcc"))]
 fn transaction_commit_single_version_certified(
     store: &mut dyn VMStore,
@@ -1454,21 +1526,17 @@ fn transaction_commit_single_version_certified(
         }
     }
 
-    let logging = crate::runtime::transaction::TransactionLoggingScheme::compiled();
     let mut home_updates = Vec::new();
     let (durable_publications, root_delta, mut persistent_gc_delta) = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         let mut object_publications = Vec::new();
-        if logging.in_place_objects() {
-            state.commit_object_payloads_into_with_homes(
-                object_table,
-                &mut object_publications,
-                &mut home_updates,
-            )?;
-        } else {
-            state.commit_object_payloads_into(object_table, &mut object_publications)?;
-        }
+        <SelectedLoggingScheme as LoggingScheme>::stage_object_payloads(
+            state,
+            object_table,
+            &mut object_publications,
+            &mut home_updates,
+        )?;
         let root_delta = state.staged_persistent_root_delta(&*object_table)?;
         #[cfg(feature = "transaction-address-offset")]
         direct_commit.validate(state, &object_publications, &root_delta)?;
@@ -1508,15 +1576,13 @@ fn transaction_commit_single_version_certified(
             .publish_object_image_before_commit(stream_id, txid, update)?;
         final_marker = Some(marker);
     }
-    if !home_updates.is_empty() && !logging.memory_homes_after_commit() {
-        undo.mark_irreversible_install();
-        for update in &home_updates {
-            store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .write_object_home(stream_id, txid, update)?;
-        }
-    }
+    <SelectedLoggingScheme as CommitSequence>::install_homes_before_commit(
+        store,
+        stream_id,
+        txid,
+        &home_updates,
+        undo,
+    )?;
     let mut lp_published = false;
     if let Some(marker) = final_marker {
         if store
@@ -1544,16 +1610,12 @@ fn transaction_commit_single_version_certified(
     // Redo linear memory installs only after the commit point. Without a
     // commit point nothing was logged, so there is nothing to install.
     if lp_published {
-        if let Err(error) = install_redo_tmemory_after_commit_point(
+        if let Err(error) = <SelectedLoggingScheme as CommitSequence>::finish_after_commit(
             store,
             stream_id,
             txid,
             redo_installs,
-            if logging.memory_homes_after_commit() {
-                &home_updates
-            } else {
-                &[]
-            },
+            &home_updates,
         ) {
             let quarantine = store
                 .store_opaque_mut()
@@ -7846,11 +7908,9 @@ fn commit_staged_tmemory_records(
     if participants.is_empty() {
         return Ok((None, RedoTMemoryInstalls::default()));
     }
-    let redo = crate::runtime::transaction::TransactionLoggingScheme::compiled()
-        .memory_homes_after_commit();
+    let redo = <SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT;
 
-    let mut persistent_undos = Vec::new();
-    let mut persistent_redos = Vec::new();
+    let mut persistent_images = Vec::new();
     let mut durable = alloc::collections::BTreeSet::new();
     for (participant, staged) in &participants {
         let memory_index = TMemoryIndex::from_u32(participant.memory_index);
@@ -7875,36 +7935,23 @@ fn commit_staged_tmemory_records(
         };
         for (granule_index, bytes) in staged {
             let owner = participant.owner_instance_key.map(InstanceId::as_u32);
-            if redo {
-                persistent_redos.push(tmemory.prepare_tmemory_redo_record(
-                    owner,
-                    participant.memory_index,
-                    *granule_index,
-                    bytes,
-                )?);
-            } else {
-                persistent_undos.push(tmemory.prepare_tmemory_undo_record(
-                    owner,
-                    participant.memory_index,
-                    *granule_index,
-                    bytes,
-                )?);
-            }
+            persistent_images.push(<SelectedLoggingScheme as LoggingScheme>::prepare_tmemory_image(
+                tmemory,
+                owner,
+                participant.memory_index,
+                *granule_index,
+                bytes,
+            )?);
         }
     }
 
     let mut final_marker = None;
-    for undo in &persistent_undos {
+    for image in &persistent_images {
         let marker = {
             let state = store.store_opaque_mut().transaction_state_mut();
-            state.publish_tmemory_undo_before_in_place_write(stream_id, txid, undo)?
-        };
-        final_marker = Some(marker);
-    }
-    for redo in &persistent_redos {
-        let marker = {
-            let state = store.store_opaque_mut().transaction_state_mut();
-            state.publish_tmemory_redo_before_commit(stream_id, txid, redo)?
+            <SelectedLoggingScheme as LoggingScheme>::publish_tmemory_image(
+                state, stream_id, txid, image,
+            )?
         };
         final_marker = Some(marker);
     }

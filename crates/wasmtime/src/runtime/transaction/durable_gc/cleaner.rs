@@ -184,7 +184,7 @@ impl MixedChunkCleaner {
             // in-place writes change. They move only in the single quiescent
             // `PagedPostmark::InPlaceCompact` step instead.
             phase: if cfg!(feature = "transaction-address-offset")
-                || super::super::TransactionLoggingScheme::compiled().in_place_objects()
+                || !<super::super::SelectedLoggingScheme as super::super::LoggingScheme>::CERTIFIED_COPY_ALLOWED
             {
                 Phase::Done
             } else {

@@ -55,7 +55,8 @@ impl CheckedModule {
     /// the compiled logging scheme in bits 4-5 (zero for `Zero`, so existing
     /// manifests stay valid and new Zero manifests are byte-identical).
     pub(crate) fn manifest_format(&self) -> u8 {
-        self.collector.recovery_format() | TransactionLoggingScheme::compiled().manifest_bits()
+        self.collector.recovery_format()
+            | <super::SelectedLoggingScheme as super::LoggingScheme>::MANIFEST_BITS
     }
 
     pub(crate) fn new(
@@ -79,8 +80,10 @@ impl CheckedModule {
     ) -> Result<Self> {
         storage_backend.validate_available()?;
         collector.validate()?;
-        TransactionLoggingScheme::compiled()
-            .validate_components(super::TransactionBuildComponents::compiled(), Some(collector))?;
+        <super::SelectedLoggingScheme as super::LoggingScheme>::validate_components(
+            super::TransactionBuildComponents::compiled(),
+            Some(collector),
+        )?;
         ensure!(
             storage_backend == super::storage::PersistentStorageBackend::FileBacked
                 || module.env_module().tmemories.is_empty(),
@@ -243,7 +246,7 @@ impl CheckedModule {
         let (&format, payload) = payload
             .split_first()
             .context("invalid persistent module manifest")?;
-        let logging = TransactionLoggingScheme::compiled();
+        let logging = <super::SelectedLoggingScheme as super::LoggingScheme>::KIND;
         let stored_logging = TransactionLoggingScheme::from_manifest_bits(format)?;
         ensure!(
             stored_logging == logging,

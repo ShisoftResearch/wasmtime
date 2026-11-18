@@ -22,13 +22,25 @@
 //! | Undo | log before-images and make them durable, then write homes in place and make them durable | mark the transaction committed | retire the before-images |
 //! | Redo | log after-images and make them durable | mark the transaction committed | install the homes, make them durable, retire the after-images |
 //!
+//! Each scheme is a type implementing [`LoggingScheme`]; the build selects one
+//! through [`SelectedLoggingScheme`], as it selects the concurrency-control
+//! policy, so every call is statically dispatched. The public
+//! [`TransactionLoggingScheme`] enum names a scheme for manifests, build
+//! reports and errors; its methods delegate to the scheme types.
+//!
 //! See `docs/shisoft/2026-11-14-logging-scheme-interface-design.md`.
 
 use super::{
     ConcurrencyControl, TransactionAddressingMode, TransactionBuildComponents,
     TransactionPersistentCollector, TransactionVisibilityMode,
 };
+use super::object_table::{ObjectHomeUpdate, ObjectTable};
+use super::persist::{
+    PendingCommitLogEntry, PendingGranuleRedo, PendingGranuleUndo, PendingPublication,
+};
+use super::state::TransactionState;
 use crate::prelude::*;
+use crate::runtime::vm::TMemory;
 
 #[cfg(all(
     feature = "transaction-logging-undo",
@@ -37,6 +49,295 @@ use crate::prelude::*;
 compile_error!(
     "select at most one primary logging scheme: transaction-logging-undo or transaction-logging-redo"
 );
+
+/// A durability logging scheme. Its constants describe where object and
+/// linear-memory data lives and which commit sequence it owns; the hooks are
+/// the scheme-specific steps of that sequence. The commit point itself (the
+/// commit bit on the transaction's last log entry) and recovery are shared, so
+/// a transaction never mixes commit mechanisms.
+pub(crate) trait LoggingScheme: 'static {
+    /// Public identity: manifests, build reports and errors.
+    const KIND: TransactionLoggingScheme;
+    /// Benchmark and report label.
+    const NAME: &'static str;
+    /// Code stored in bits 4-5 of the checked manifest's recovery-format byte.
+    /// Zero is 0, so every manifest written before the schemes existed reads
+    /// as Zero.
+    const MANIFEST_BITS: u8;
+    /// Objects live in mutable in-place homes.
+    const IN_PLACE_OBJECTS: bool;
+    /// Homes (objects and linear memory) are written after the commit point
+    /// (Redo) rather than before it (Undo, and Zero, whose linear memory uses
+    /// undo).
+    const HOMES_AFTER_COMMIT: bool;
+    /// This build decodes the Redo block kind, log entry role and data role.
+    const ACCEPTS_REDO_RECORDS: bool;
+    /// Committed image logs may be retired only behind the version floors,
+    /// because the homes were written before the commit point.
+    const IMAGE_RETIREMENT_NEEDS_FLOORS: bool = !Self::HOMES_AFTER_COMMIT;
+    /// Persistent GC may copy live objects under certificates (control
+    /// capture, the mixed-chunk cleaner). A copy certificate checksums bytes
+    /// that later in-place writes change, so in-place homes never allow it.
+    const CERTIFIED_COPY_ALLOWED: bool = !Self::IN_PLACE_OBJECTS;
+    /// The only persistent collector this scheme supports, if it is restricted.
+    const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> = None;
+
+    /// Reject build and collector choices this scheme does not support, with
+    /// the reason.
+    fn validate_components(
+        build: TransactionBuildComponents,
+        collector: Option<TransactionPersistentCollector>,
+    ) -> Result<()>;
+
+    // ---- prepare: before the commit point --------------------------------
+
+    /// Stage the transaction's changed objects: new-version publications
+    /// (Zero), or in-place home updates (Undo, Redo). Logs that cannot
+    /// overwrite in place (volatile, multi-region) fall back to publications.
+    fn stage_object_payloads(
+        state: &mut TransactionState,
+        object_table: &mut ObjectTable,
+        publications: &mut Vec<PendingPublication>,
+        home_updates: &mut Vec<ObjectHomeUpdate>,
+    ) -> Result<()>;
+
+    /// Log one in-place home's image: the bytes it holds now (Undo) or the
+    /// bytes it will hold (Redo). `version` comes from the object image clock.
+    fn publish_object_image(
+        state: &mut TransactionState,
+        stream_id: u32,
+        txid: u32,
+        update: &ObjectHomeUpdate,
+        version: u32,
+    ) -> Result<PendingCommitLogEntry>;
+
+    /// The image logged for one linear-memory granule: an undo before-image
+    /// (Zero, Undo) or a redo after-image (Redo).
+    type TMemoryImage;
+
+    /// Build the image for one staged granule of `tmemory`.
+    fn prepare_tmemory_image(
+        tmemory: &TMemory,
+        owner_instance: Option<u32>,
+        memory_index: u32,
+        granule_index: u64,
+        bytes: &[u8],
+    ) -> Result<Self::TMemoryImage>;
+
+    /// Log one granule image before the commit point.
+    fn publish_tmemory_image(
+        state: &mut TransactionState,
+        stream_id: u32,
+        txid: u32,
+        image: &Self::TMemoryImage,
+    ) -> Result<PendingCommitLogEntry>;
+}
+
+/// Undo images (Zero's linear memory, and Undo): the bytes a home holds now.
+fn undo_object_image(update: &ObjectHomeUpdate, version: u32) -> PendingGranuleUndo {
+    PendingGranuleUndo {
+        logical_id: update.logical_id,
+        version,
+        kind: update.kind,
+        type_info: update.type_layout_id,
+        old_granule_bytes: update.before.clone(),
+    }
+}
+
+/// Redo images: the bytes a home will hold once installed.
+fn redo_object_image(update: &ObjectHomeUpdate, version: u32) -> PendingGranuleRedo {
+    PendingGranuleRedo {
+        logical_id: update.logical_id,
+        version,
+        kind: update.kind,
+        type_info: update.type_layout_id,
+        new_granule_bytes: update.after.clone(),
+    }
+}
+
+/// The prepare hooks of a scheme that logs undo before-images (Zero's linear
+/// memory, Undo's objects and linear memory).
+macro_rules! undo_image_hooks {
+    () => {
+        type TMemoryImage = PendingGranuleUndo;
+
+        fn publish_object_image(
+            state: &mut TransactionState,
+            stream_id: u32,
+            txid: u32,
+            update: &ObjectHomeUpdate,
+            version: u32,
+        ) -> Result<PendingCommitLogEntry> {
+            state.publish_tmemory_undo_before_in_place_write(
+                stream_id,
+                txid,
+                &undo_object_image(update, version),
+            )
+        }
+
+        fn prepare_tmemory_image(
+            tmemory: &TMemory,
+            owner_instance: Option<u32>,
+            memory_index: u32,
+            granule_index: u64,
+            bytes: &[u8],
+        ) -> Result<PendingGranuleUndo> {
+            tmemory.prepare_tmemory_undo_record(owner_instance, memory_index, granule_index, bytes)
+        }
+
+        fn publish_tmemory_image(
+            state: &mut TransactionState,
+            stream_id: u32,
+            txid: u32,
+            image: &PendingGranuleUndo,
+        ) -> Result<PendingCommitLogEntry> {
+            state.publish_tmemory_undo_before_in_place_write(stream_id, txid, image)
+        }
+    };
+}
+
+/// Objects as out-of-place versions ("the data is the log"); linear memory
+/// uses undo. The default scheme.
+pub(crate) struct ZeroLogging;
+/// In-place homes; before-images are logged and the homes written before the
+/// commit point.
+pub(crate) struct UndoLogging;
+/// In-place homes; after-images are logged and the homes installed after the
+/// commit point.
+pub(crate) struct RedoLogging;
+
+impl LoggingScheme for ZeroLogging {
+    const KIND: TransactionLoggingScheme = TransactionLoggingScheme::Zero;
+    const NAME: &'static str = "zero";
+    const MANIFEST_BITS: u8 = 0;
+    const IN_PLACE_OBJECTS: bool = false;
+    const HOMES_AFTER_COMMIT: bool = false;
+    const ACCEPTS_REDO_RECORDS: bool = false;
+
+    /// Zero supports everything it supported before the schemes existed.
+    fn validate_components(
+        _build: TransactionBuildComponents,
+        _collector: Option<TransactionPersistentCollector>,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn stage_object_payloads(
+        state: &mut TransactionState,
+        object_table: &mut ObjectTable,
+        publications: &mut Vec<PendingPublication>,
+        _home_updates: &mut Vec<ObjectHomeUpdate>,
+    ) -> Result<()> {
+        state.commit_object_payloads_into(object_table, publications)?;
+        Ok(())
+    }
+
+    // Zero has no in-place object homes, so `publish_object_image` is never
+    // reached; it shares the undo path its linear memory uses.
+    undo_image_hooks!();
+}
+
+impl LoggingScheme for UndoLogging {
+    const KIND: TransactionLoggingScheme = TransactionLoggingScheme::Undo;
+    const NAME: &'static str = "undo";
+    const MANIFEST_BITS: u8 = 1 << 4;
+    const IN_PLACE_OBJECTS: bool = true;
+    const HOMES_AFTER_COMMIT: bool = false;
+    const ACCEPTS_REDO_RECORDS: bool = false;
+    const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> =
+        Some(TransactionPersistentCollector::Reference);
+
+    fn validate_components(
+        build: TransactionBuildComponents,
+        collector: Option<TransactionPersistentCollector>,
+    ) -> Result<()> {
+        validate_in_place_components::<Self>(build, collector)
+    }
+
+    fn stage_object_payloads(
+        state: &mut TransactionState,
+        object_table: &mut ObjectTable,
+        publications: &mut Vec<PendingPublication>,
+        home_updates: &mut Vec<ObjectHomeUpdate>,
+    ) -> Result<()> {
+        state.commit_object_payloads_into_with_homes(object_table, publications, home_updates)?;
+        Ok(())
+    }
+
+    undo_image_hooks!();
+}
+
+impl LoggingScheme for RedoLogging {
+    const KIND: TransactionLoggingScheme = TransactionLoggingScheme::Redo;
+    const NAME: &'static str = "redo";
+    const MANIFEST_BITS: u8 = 2 << 4;
+    const IN_PLACE_OBJECTS: bool = true;
+    const HOMES_AFTER_COMMIT: bool = true;
+    const ACCEPTS_REDO_RECORDS: bool = true;
+    const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> =
+        Some(TransactionPersistentCollector::Reference);
+
+    fn validate_components(
+        build: TransactionBuildComponents,
+        collector: Option<TransactionPersistentCollector>,
+    ) -> Result<()> {
+        validate_in_place_components::<Self>(build, collector)
+    }
+
+    fn stage_object_payloads(
+        state: &mut TransactionState,
+        object_table: &mut ObjectTable,
+        publications: &mut Vec<PendingPublication>,
+        home_updates: &mut Vec<ObjectHomeUpdate>,
+    ) -> Result<()> {
+        state.commit_object_payloads_into_with_homes(object_table, publications, home_updates)?;
+        Ok(())
+    }
+
+    type TMemoryImage = PendingGranuleRedo;
+
+    fn publish_object_image(
+        state: &mut TransactionState,
+        stream_id: u32,
+        txid: u32,
+        update: &ObjectHomeUpdate,
+        version: u32,
+    ) -> Result<PendingCommitLogEntry> {
+        state.publish_tmemory_redo_before_commit(stream_id, txid, &redo_object_image(update, version))
+    }
+
+    fn prepare_tmemory_image(
+        tmemory: &TMemory,
+        owner_instance: Option<u32>,
+        memory_index: u32,
+        granule_index: u64,
+        bytes: &[u8],
+    ) -> Result<PendingGranuleRedo> {
+        tmemory.prepare_tmemory_redo_record(owner_instance, memory_index, granule_index, bytes)
+    }
+
+    fn publish_tmemory_image(
+        state: &mut TransactionState,
+        stream_id: u32,
+        txid: u32,
+        image: &PendingGranuleRedo,
+    ) -> Result<PendingCommitLogEntry> {
+        state.publish_tmemory_redo_before_commit(stream_id, txid, image)
+    }
+}
+
+/// The scheme compiled into this library.
+#[cfg(feature = "transaction-logging-undo")]
+pub(crate) type SelectedLoggingScheme = UndoLogging;
+/// The scheme compiled into this library.
+#[cfg(feature = "transaction-logging-redo")]
+pub(crate) type SelectedLoggingScheme = RedoLogging;
+/// The scheme compiled into this library.
+#[cfg(not(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+)))]
+pub(crate) type SelectedLoggingScheme = ZeroLogging;
 
 /// The primary durability logging scheme, selected when building Wasmtime.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -62,34 +363,33 @@ impl Default for TransactionLoggingScheme {
 impl TransactionLoggingScheme {
     /// The scheme compiled into this library.
     pub const fn compiled() -> Self {
-        if cfg!(feature = "transaction-logging-undo") {
-            Self::Undo
-        } else if cfg!(feature = "transaction-logging-redo") {
-            Self::Redo
-        } else {
-            Self::Zero
+        <SelectedLoggingScheme as LoggingScheme>::KIND
+    }
+
+    /// [`LoggingScheme::IN_PLACE_OBJECTS`] of this scheme.
+    pub(crate) const fn in_place_objects(self) -> bool {
+        match self {
+            Self::Zero => ZeroLogging::IN_PLACE_OBJECTS,
+            Self::Undo => UndoLogging::IN_PLACE_OBJECTS,
+            Self::Redo => RedoLogging::IN_PLACE_OBJECTS,
         }
     }
 
-    /// Whether objects live in mutable in-place homes.
-    pub(crate) const fn in_place_objects(self) -> bool {
-        !matches!(self, Self::Zero)
-    }
-
-    /// Linear memory: whether homes are written after the commit point (Redo)
-    /// rather than before it (Undo, and Zero, whose linear memory uses undo).
+    /// [`LoggingScheme::HOMES_AFTER_COMMIT`] of this scheme.
     pub(crate) const fn memory_homes_after_commit(self) -> bool {
-        matches!(self, Self::Redo)
+        match self {
+            Self::Zero => ZeroLogging::HOMES_AFTER_COMMIT,
+            Self::Undo => UndoLogging::HOMES_AFTER_COMMIT,
+            Self::Redo => RedoLogging::HOMES_AFTER_COMMIT,
+        }
     }
 
-    /// Code stored in bits 4-5 of the checked manifest's recovery-format byte.
-    /// Zero is 0, so every manifest written before this scheme existed reads
-    /// as Zero and new Zero manifests are byte-identical.
+    /// [`LoggingScheme::MANIFEST_BITS`] of this scheme.
     pub(crate) const fn manifest_bits(self) -> u8 {
         match self {
-            Self::Zero => 0,
-            Self::Undo => 1 << 4,
-            Self::Redo => 2 << 4,
+            Self::Zero => ZeroLogging::MANIFEST_BITS,
+            Self::Undo => UndoLogging::MANIFEST_BITS,
+            Self::Redo => RedoLogging::MANIFEST_BITS,
         }
     }
 
@@ -105,50 +405,57 @@ impl TransactionLoggingScheme {
         }
     }
 
-    /// Reject build and collector choices this scheme does not support, with
-    /// the reason. Zero supports everything it supported before.
-    ///
-    /// In-place homes (Undo, Redo) are restricted in this first version:
-    /// - single-version visibility: MVCC readers need the old versions an
-    ///   in-place write destroys (the undo log as a version store is future
-    ///   work);
-    /// - object-table addressing: direct offsets keep version chains;
-    /// - lock-based concurrency control: optimistic and timestamp policies read
-    ///   object bytes without excluding a committer, so they could observe a
-    ///   home mid-commit;
-    /// - the reference collector, which never overlaps a transaction.
+    /// [`LoggingScheme::validate_components`] of this scheme.
     pub(crate) fn validate_components(
         self,
         build: TransactionBuildComponents,
         collector: Option<TransactionPersistentCollector>,
     ) -> Result<()> {
-        if !self.in_place_objects() {
-            return Ok(());
+        match self {
+            Self::Zero => ZeroLogging::validate_components(build, collector),
+            Self::Undo => UndoLogging::validate_components(build, collector),
+            Self::Redo => RedoLogging::validate_components(build, collector),
         }
-        ensure!(
-            build.visibility == TransactionVisibilityMode::SingleVersion,
-            "{self:?} logging requires single-version visibility; MVCC is not supported with in-place object homes"
-        );
-        ensure!(
-            build.addressing == TransactionAddressingMode::ObjectTable,
-            "{self:?} logging requires object-table addressing"
-        );
-        ensure!(
-            !matches!(
-                build.concurrency_control,
-                ConcurrencyControl::OptimisticValidation | ConcurrencyControl::TimestampOrdering
-            ),
-            "{self:?} logging requires a lock-based concurrency control policy, not {:?}",
-            build.concurrency_control
-        );
-        if let Some(collector) = collector {
-            ensure!(
-                collector == TransactionPersistentCollector::Reference,
-                "{self:?} logging requires the reference persistent collector, not {collector:?}"
-            );
-        }
-        Ok(())
     }
+}
+
+/// In-place homes (Undo, Redo) are restricted in this first version:
+/// - single-version visibility: MVCC readers need the old versions an
+///   in-place write destroys (the undo log as a version store is future
+///   work);
+/// - object-table addressing: direct offsets keep version chains;
+/// - lock-based concurrency control: optimistic and timestamp policies read
+///   object bytes without excluding a committer, so they could observe a
+///   home mid-commit;
+/// - the reference collector, which never overlaps a transaction.
+fn validate_in_place_components<S: LoggingScheme>(
+    build: TransactionBuildComponents,
+    collector: Option<TransactionPersistentCollector>,
+) -> Result<()> {
+    let scheme = S::KIND;
+    ensure!(
+        build.visibility == TransactionVisibilityMode::SingleVersion,
+        "{scheme:?} logging requires single-version visibility; MVCC is not supported with in-place object homes"
+    );
+    ensure!(
+        build.addressing == TransactionAddressingMode::ObjectTable,
+        "{scheme:?} logging requires object-table addressing"
+    );
+    ensure!(
+        !matches!(
+            build.concurrency_control,
+            ConcurrencyControl::OptimisticValidation | ConcurrencyControl::TimestampOrdering
+        ),
+        "{scheme:?} logging requires a lock-based concurrency control policy, not {:?}",
+        build.concurrency_control
+    );
+    if let (Some(collector), Some(required)) = (collector, S::REQUIRED_COLLECTOR) {
+        ensure!(
+            collector == required,
+            "{scheme:?} logging requires the reference persistent collector, not {collector:?}"
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]

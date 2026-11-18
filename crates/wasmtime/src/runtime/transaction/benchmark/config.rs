@@ -259,11 +259,7 @@ fn single_version_policy_name(policy: ConcurrencyControl) -> &'static str {
 }
 
 pub(super) fn compiled_logging_scheme_name() -> &'static str {
-    match crate::runtime::transaction::TransactionLoggingScheme::compiled() {
-        crate::runtime::transaction::TransactionLoggingScheme::Zero => "zero",
-        crate::runtime::transaction::TransactionLoggingScheme::Undo => "undo",
-        crate::runtime::transaction::TransactionLoggingScheme::Redo => "redo",
-    }
+    <crate::runtime::transaction::SelectedLoggingScheme as crate::runtime::transaction::LoggingScheme>::NAME
 }
 
 pub(super) fn compiled_transaction_features() -> &'static [&'static str] {

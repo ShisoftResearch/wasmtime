@@ -24,8 +24,8 @@ initialization to substitute a different one
 | --- | --- | --- | --- | --- |
 | Concurrency control | `TransactionConcurrencyControl` trait (`transaction/concurrency/mod.rs`) | lock-based, no-wait, optimistic validation, strict 2PL, timestamp ordering, wait-die, wound-wait | exactly one `transaction-cc-*` feature (default `transaction-cc-lockbased`) | 1 |
 | Visibility | `TransactionVisibility` (`transaction/visibility.rs`) | single-version, MVCC | `transaction-mvcc` | 1 |
-| Durability logging | `TransactionLoggingScheme` and the prepare / commit point / finish sequence driven by `TransactionState` | Zero (out-of-place versions), Undo, Redo (in-place homes) | `transaction-logging-undo`, `transaction-logging-redo`; neither means Zero | 2 |
-| Persistent GC | `PersistentCollector` + `CollectorTrace` traits (**changing**), selected per store from the `TransactionPersistentCollector` enum via `dispatch_collector!`; `Store::transaction_persistent_gc` | Reference, RetainedGraph (default), ParallelSnapshot | `transaction-gc-reference`, `-retained`, `-parallel` (the build compiles a set; each store binds one) | 3 |
+| Durability logging | `LoggingScheme` trait (+ `CommitSequence` in `vm/libcalls.rs`) and `SelectedLoggingScheme` alias; public identity `TransactionLoggingScheme` | `ZeroLogging` (out-of-place versions), `UndoLogging`, `RedoLogging` (in-place homes) | `transaction-logging-undo`, `transaction-logging-redo`; neither means Zero | 2 |
+| Persistent GC | `PersistentCollector` + `CollectorTrace` traits, selected per store from the `TransactionPersistentCollector` enum via `dispatch_collector!`; `Store::transaction_persistent_gc` | Reference, RetainedGraph (default), ParallelSnapshot | `transaction-gc-reference`, `-retained`, `-parallel` (the build compiles a set; each store binds one) | 3 |
 | Storage backend and addressing | `DurableMappedBytes` → block-region backend → durable log; `TransactionAddressingMode` | volatile, file-backed, DAX PMEM (fsdax), Optane, CXL; object table or persistent offsets | `TransactionStorageConfig` at run time; `transaction-storage-optane`, `-cxl`, `transaction-address-offset` at build time | 4 |
 | Guest interface | Wasm extensions (`tfunc`, `tglobal`, `pglobal`, `tmemory`, `tstruct`/`tarray`/`tref`, `tfail`), the `twasm_intrinsics` ABI, the host `Store` API | Rust SDK + `twasm-rust` rewriter; Kotlin SDK + `twasm-kotlin` | the guest's toolchain | 5 |
 
@@ -69,7 +69,7 @@ Two mechanisms keep a build honest:
 
 Not every point in the product is supported. The rules live in
 `TransactionLoggingScheme::validate_components`
-(`transaction/logging/mod.rs:109-151`) and the collector selection
+(each scheme's `LoggingScheme::validate_components` in `transaction/logging/mod.rs`) and the collector selection
 (`transaction/collector.rs`). They are part of the design and should be stated
 with any result:
 
