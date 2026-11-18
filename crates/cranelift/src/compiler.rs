@@ -35,7 +35,6 @@ use std::ops::Range;
 use std::path;
 use std::sync::{Arc, Mutex};
 use wasmparser::{FuncValidatorAllocations, FunctionBody};
-#[cfg(feature = "transaction-address-offset")]
 use wasmtime_environ::TransactionStackMapSection;
 use wasmtime_environ::error::{Context as _, Result};
 use wasmtime_environ::obj::{ELF_WASMTIME_EXCEPTIONS, ELF_WASMTIME_FRAMES};
@@ -757,7 +756,6 @@ impl wasmtime_environ::Compiler for Compiler {
         let mut addrs = AddressMapSection::default();
         let mut traps = TrapEncodingBuilder::default();
         let mut stack_maps = StackMapSection::default();
-        #[cfg(feature = "transaction-address-offset")]
         let mut transaction_stack_maps = TransactionStackMapSection::default();
         let mut exception_tables = ExceptionTableBuilder::default();
         let mut frame_tables = FrameTableBuilder::default();
@@ -800,8 +798,8 @@ impl wasmtime_environ::Compiler for Compiler {
 
             clif_to_env_stack_maps(
                 &mut stack_maps,
-                #[cfg(feature = "transaction-address-offset")]
                 &mut transaction_stack_maps,
+                self.tunables.uses_persistent_offset(),
                 range.clone(),
                 func.buffer.user_stack_maps(),
             );
@@ -879,8 +877,10 @@ impl wasmtime_environ::Compiler for Compiler {
             addrs.append_to(obj);
         }
         stack_maps.append_to(obj);
-        #[cfg(feature = "transaction-address-offset")]
-        transaction_stack_maps.append_to(obj);
+        // The section only exists in persistent-offset artifacts.
+        if self.tunables.uses_persistent_offset() {
+            transaction_stack_maps.append_to(obj);
+        }
         traps.append_to(obj);
 
         let exception_section = obj.add_section(
@@ -1815,19 +1815,17 @@ impl FunctionCompiler<'_> {
 /// listing of stack maps from Cranelift.
 fn clif_to_env_stack_maps(
     section: &mut StackMapSection,
-    #[cfg(feature = "transaction-address-offset")]
     transaction_section: &mut TransactionStackMapSection,
+    persistent_offset: bool,
     range: Range<u64>,
     clif_stack_maps: &[(CodeOffset, u32, ir::UserStackMap)],
 ) {
     for (offset, frame_size, stack_map) in clif_stack_maps {
         let mut frame_offsets = Vec::new();
-        #[cfg(feature = "transaction-address-offset")]
         let mut transaction_offsets = Vec::new();
         for (ty, frame_offset) in stack_map.entries() {
             // Only values explicitly marked by the producer appear here.
-            #[cfg(feature = "transaction-address-offset")]
-            if ty == ir::types::I64 {
+            if persistent_offset && ty == ir::types::I64 {
                 transaction_offsets.push(frame_offset);
                 continue;
             }
@@ -1837,7 +1835,6 @@ fn clif_to_env_stack_maps(
         let code_offset = range.start + u64::from(*offset);
         assert!(code_offset < range.end);
         section.push(code_offset, *frame_size, frame_offsets.into_iter());
-        #[cfg(feature = "transaction-address-offset")]
         transaction_section.push(code_offset, *frame_size, transaction_offsets.into_iter());
     }
 }
@@ -2070,14 +2067,16 @@ mod stack_map_tests {
             .to_vec()
     }
 
-    fn encode_maps(maps: &[(CodeOffset, u32, ir::UserStackMap)]) -> Vec<u8> {
+    fn encode_maps(
+        maps: &[(CodeOffset, u32, ir::UserStackMap)],
+        persistent_offset: bool,
+    ) -> Vec<u8> {
         let mut native = StackMapSection::default();
-        #[cfg(feature = "transaction-address-offset")]
         let mut transaction = TransactionStackMapSection::default();
         clif_to_env_stack_maps(
             &mut native,
-            #[cfg(feature = "transaction-address-offset")]
             &mut transaction,
+            persistent_offset,
             100..10_000,
             maps,
         );
@@ -2087,8 +2086,9 @@ mod stack_map_tests {
             object::Endianness::Little,
         );
         native.append_to(&mut obj);
-        #[cfg(feature = "transaction-address-offset")]
-        transaction.append_to(&mut obj);
+        if persistent_offset {
+            transaction.append_to(&mut obj);
+        }
         obj.write().unwrap()
     }
 
@@ -2096,10 +2096,9 @@ mod stack_map_tests {
     fn ordinary_scalars_do_not_create_stack_maps() {
         let maps = compile_maps(&[(ir::types::I32, false), (ir::types::I64, false)]);
         assert!(maps.iter().all(|(_, _, map)| map.entries().count() == 0));
-        let elf = encode_maps(&maps);
+        let elf = encode_maps(&maps, true);
         let image = object::File::parse(&elf[..]).unwrap();
         assert!(image.section_by_name(ELF_WASMTIME_STACK_MAP).is_none());
-        #[cfg(feature = "transaction-address-offset")]
         assert!(
             image
                 .section_by_name(wasmtime_environ::obj::ELF_WASMTIME_TRANSACTION_STACK_MAP)
@@ -2111,7 +2110,7 @@ mod stack_map_tests {
     fn native_roots_roundtrip() {
         let maps = compile_maps(&[(ir::types::I32, true), (ir::types::I64, false)]);
         assert_eq!(maps.len(), 1);
-        let elf = encode_maps(&maps);
+        let elf = encode_maps(&maps, false);
         let image = object::File::parse(&elf[..]).unwrap();
         let data = image
             .section_by_name(ELF_WASMTIME_STACK_MAP)
@@ -2127,7 +2126,6 @@ mod stack_map_tests {
         );
     }
 
-    #[cfg(feature = "transaction-address-offset")]
     #[test]
     fn mixed_roots_roundtrip() {
         use wasmtime_environ::{TransactionStackMap, obj::ELF_WASMTIME_TRANSACTION_STACK_MAP};
@@ -2140,7 +2138,7 @@ mod stack_map_tests {
         ]);
         assert_eq!(maps.len(), 1);
         assert_eq!(maps[0].2.entries().count(), 2);
-        let elf = encode_maps(&maps);
+        let elf = encode_maps(&maps, true);
         let image = object::File::parse(&elf[..]).unwrap();
         let native = image
             .section_by_name(ELF_WASMTIME_STACK_MAP)
@@ -2170,10 +2168,9 @@ mod stack_map_tests {
         }
     }
 
-    #[cfg(not(feature = "transaction-address-offset"))]
     #[test]
     #[should_panic(expected = "assertion `left == right` failed")]
-    fn feature_off_rejects_i64_roots() {
-        encode_maps(&compile_maps(&[(ir::types::I64, true)]));
+    fn object_table_mode_rejects_i64_roots() {
+        encode_maps(&compile_maps(&[(ir::types::I64, true)]), false);
     }
 }
