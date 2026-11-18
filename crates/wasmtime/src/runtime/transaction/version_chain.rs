@@ -134,6 +134,35 @@ impl<T> VersionChain<T> {
     }
 }
 
+/// Accessors for the in-place home version store, which needs positions and
+/// in-place edits that the MVCC callers do not.
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
+impl<T> VersionChain<T> {
+    /// Versions from newest to oldest.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &Version<T>> {
+        self.versions.iter()
+    }
+
+    /// Versions from newest to oldest, for in-place edits of the value.
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Version<T>> {
+        self.versions.iter_mut()
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.versions.len()
+    }
+
+    /// Keeps the versions for which `keep` is true. It visits them from newest
+    /// to oldest, once each.
+    pub(crate) fn retain(&mut self, keep: impl FnMut(&Version<T>) -> bool) {
+        let mut keep = keep;
+        self.versions.retain(|version| keep(version));
+    }
+}
+
 #[cfg(all(test, feature = "transaction-mvcc"))]
 mod tests {
     use super::*;

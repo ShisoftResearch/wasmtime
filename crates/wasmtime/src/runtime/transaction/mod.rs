@@ -64,6 +64,15 @@ mod durable_ref;
 #[cfg(test)]
 pub(crate) mod gc_test_support;
 mod granule;
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
+#[allow(
+    dead_code,
+    reason = "step 2 of the in-place MVCC/GC design: the store has no callers until the commit path is wired in step 3"
+)]
+mod home_versions;
 mod ids;
 pub(crate) mod logging;
 #[cfg(feature = "transaction-mvcc")]

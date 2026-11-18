@@ -1,0 +1,2063 @@
+//! The version store for in-place object homes (Undo pre-images, Redo delayed
+//! install). Step 2 of `docs/shisoft/2026-11-19-inplace-mvcc-gc-design.md`.
+//!
+//! One chain per overwritten object, newest first, reusing [`VersionChain`]:
+//!
+//! - Undo (`HomeVersionMode::PreImage`): the home holds the newest committed
+//!   image. `[(c3, InHome), (c2, Bytes(image after c2)), ...]`.
+//! - Redo (`HomeVersionMode::DelayedInstall`): the home holds an older base.
+//!   `[(c3, Bytes(after3)), (c2, Bytes(after2)), (c1, InHome)]`.
+//!
+//! Rules fixed by the TLA+ model (`tests/transaction_gc_tla/inplace_version_store`):
+//!
+//! - The newest committed entry is always retained.
+//! - Undo registers the entry before the caller writes the home.
+//! - The Redo home write and the flip of the chain head to `InHome` are one
+//!   step under the shard write lock.
+//! - A pending entry counts as +infinity for retention: the committed
+//!   predecessor of a pending writer is kept.
+//! - The collector reads through [`HomeVersionStore::read_bytes`] at E, never
+//!   directly from the home.
+//!
+//! Locking: one `RwLock` per shard (`object_index % 64`). The pin source is
+//! consulted while a shard lock is held, so the order is
+//! `gc_state -> store shard -> pin source (coordinator / gc pin registry)`.
+//! No other lock is taken under a shard lock. The only blocking work under a
+//! shard lock is one [`HomeIo`] call (Redo install, abort restore).
+//!
+//! Seqlock: every mutation of a chain bumps the shard generation (release). A
+//! reader that did not find a chain, or found `InHome`, reads the home outside
+//! the lock and must validate the generation afterwards;
+//! [`HomeVersionStore::read_home_checked`] is that loop. Undo registers (and
+//! bumps) before the caller touches the home, so a torn home read always sees
+//! a changed generation.
+//!
+//! Not in this module (step 3): decoding record bytes into object payloads
+//! (`decode_record_bytes`, which wraps `object_heap` decode functions and
+//! pulls in storage types) and the wiring into the commit path.
+
+use crate::prelude::*;
+use super::ids::ObjectId;
+use super::version_chain::{CommitRecord, CommitState, Version, VersionChain};
+use super::visibility::{BASELINE_TIMESTAMP, CommitTimestamp};
+use super::logging::VersionStoreKind;
+use std::collections::{BTreeMap, HashMap};
+use std::fmt;
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering, fence};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+pub(crate) type Stamp = CommitTimestamp;
+
+const SHARDS: usize = 64;
+/// Retention horizon used when no pin exists. Stamps are below `u64::MAX`
+/// (aborted) so every committed stamp is `<=` this.
+const NO_PIN: Stamp = u64::MAX - 1;
+
+/// What an entry of the chain is.
+#[derive(Clone, Debug)]
+pub(crate) enum HomeBody {
+    /// This version is what the home holds right now.
+    InHome,
+    /// A complete object record (same length and header as the home).
+    Bytes(Arc<[u8]>),
+}
+
+/// Where the home of an object is. Opaque to the store; handed back to
+/// [`HomeIo`].
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct HomeLoc {
+    pub(crate) data_record_offset: u64,
+    pub(crate) logical_id: u64,
+    pub(crate) home_version: u32,
+    pub(crate) record_len: u32,
+}
+
+/// Reads and durably overwrites home records. Injected so the store is
+/// testable without storage.
+pub(crate) trait HomeIo: Send + Sync {
+    fn read_home(&self, home: &HomeLoc) -> crate::Result<Vec<u8>>;
+    /// Overwrite the home and make it durable (one flush per call).
+    fn write_home(&self, home: &HomeLoc, bytes: &[u8]) -> crate::Result<()>;
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum HomeVersionMode {
+    /// Undo: keep pre-images of overwritten homes.
+    PreImage,
+    /// Redo: keep committed images until they are installed.
+    DelayedInstall,
+}
+
+impl HomeVersionMode {
+    pub(crate) fn for_kind(kind: VersionStoreKind) -> Option<Self> {
+        match kind {
+            VersionStoreKind::None => None,
+            VersionStoreKind::PreImage => Some(Self::PreImage),
+            VersionStoreKind::DelayedInstall => Some(Self::DelayedInstall),
+        }
+    }
+}
+
+/// When Redo images are installed into the homes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum InstallPolicy {
+    /// `publish_object` installs as soon as the pins allow.
+    AtPublish,
+    /// `publish_object` installs only once an object has `batch` or more
+    /// committed uninstalled images; `advance_object`/`advance_all` always
+    /// install. Intermediate images are skipped (superseded), which saves
+    /// home writes and flushes.
+    Lazy { batch: usize },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HomeStoreConfig {
+    pub(crate) mode: HomeVersionMode,
+    pub(crate) install_policy: InstallPolicy,
+    /// Cap on the bytes held by `Bytes` entries. `u64::MAX` is unlimited.
+    pub(crate) max_held_bytes: u64,
+}
+
+impl HomeStoreConfig {
+    pub(crate) fn new(mode: HomeVersionMode) -> Self {
+        Self {
+            mode,
+            install_policy: InstallPolicy::AtPublish,
+            max_held_bytes: u64::MAX,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) enum HomeStoreError {
+    /// The held-bytes cap would be exceeded. Retryable once `advance` or a
+    /// snapshot release drops entries.
+    CapExceeded { requested: u64, held: u64, cap: u64 },
+    /// The operation does not belong to this store's mode.
+    WrongMode(&'static str),
+    /// The caller broke the protocol (for example registered over a pending
+    /// writer).
+    Invariant(&'static str),
+    Io(crate::Error),
+}
+
+impl HomeStoreError {
+    pub(crate) fn is_retryable(&self) -> bool {
+        matches!(self, Self::CapExceeded { .. })
+    }
+}
+
+impl fmt::Display for HomeStoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::CapExceeded {
+                requested,
+                held,
+                cap,
+            } => write!(
+                f,
+                "home version store cap exceeded: {requested} requested, {held} held, cap {cap}"
+            ),
+            Self::WrongMode(what) => write!(f, "home version store: wrong mode: {what}"),
+            Self::Invariant(what) => write!(f, "home version store invariant: {what}"),
+            Self::Io(error) => write!(f, "home version store io: {error}"),
+        }
+    }
+}
+
+impl From<crate::Error> for HomeStoreError {
+    fn from(error: crate::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pins
+
+/// The oldest snapshot an MVCC reader needs (coordinator `active_snapshots`).
+pub(crate) trait SnapshotPinSource: Send + Sync {
+    fn oldest_snapshot(&self) -> Option<Stamp>;
+}
+
+/// Supplies the stamps readers still need. `min_pin()` is what the retention
+/// rule compares against.
+pub(crate) trait PinSource: Send + Sync {
+    fn min_snapshot_pin(&self) -> Option<Stamp>;
+    fn min_gc_pin(&self) -> Option<Stamp>;
+    fn min_pin(&self) -> Option<Stamp> {
+        match (self.min_snapshot_pin(), self.min_gc_pin()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+}
+
+/// GC E pins: `epoch -> E stamp`, held from capture until the replacement
+/// authority is durable.
+#[derive(Default)]
+pub(crate) struct GcPinRegistry {
+    pins: Mutex<BTreeMap<u64, Stamp>>,
+}
+
+impl GcPinRegistry {
+    pub(crate) fn pin(&self, epoch: u64, stamp: Stamp) {
+        self.lock().insert(epoch, stamp);
+    }
+
+    pub(crate) fn release(&self, epoch: u64) -> bool {
+        self.lock().remove(&epoch).is_some()
+    }
+
+    pub(crate) fn min_stamp(&self) -> Option<Stamp> {
+        self.lock().values().copied().min()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<u64, Stamp>> {
+        self.pins.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The production pin source: snapshot pins from the coordinator (optional,
+/// absent without MVCC) and the GC pin registry.
+#[derive(Default)]
+pub(crate) struct PinSet {
+    snapshots: Option<Arc<dyn SnapshotPinSource>>,
+    gc: GcPinRegistry,
+}
+
+impl PinSet {
+    pub(crate) fn new(snapshots: Option<Arc<dyn SnapshotPinSource>>) -> Self {
+        Self {
+            snapshots,
+            gc: GcPinRegistry::default(),
+        }
+    }
+
+    pub(crate) fn gc(&self) -> &GcPinRegistry {
+        &self.gc
+    }
+}
+
+impl PinSource for PinSet {
+    fn min_snapshot_pin(&self) -> Option<Stamp> {
+        self.snapshots.as_ref().and_then(|s| s.oldest_snapshot())
+    }
+
+    fn min_gc_pin(&self) -> Option<Stamp> {
+        self.gc.min_stamp()
+    }
+}
+
+/// Shared by the images of one transaction. The last version to be installed
+/// or superseded finds `retire_one() == true` and may retire the transaction's
+/// redo chunks (`finish_tmemory_redo_install`).
+#[derive(Debug)]
+pub(crate) struct InstallGroup {
+    remaining: AtomicU32,
+}
+
+impl InstallGroup {
+    pub(crate) fn new(images: u32) -> Arc<Self> {
+        Arc::new(Self {
+            remaining: AtomicU32::new(images),
+        })
+    }
+
+    pub(crate) fn remaining(&self) -> u32 {
+        self.remaining.load(Ordering::Acquire)
+    }
+
+    /// Returns true for the call that retires the last image.
+    fn retire_one(&self) -> bool {
+        self.remaining.fetch_sub(1, Ordering::AcqRel) == 1
+    }
+}
+
+/// A Redo image that left the store: installed into the home, or superseded by
+/// a newer installed image (recovery replays only the newest committed image,
+/// so a superseded one is dead). Step 3 uses these for `InstallGroup` chunk
+/// retirement: when `group_complete` is true, retire the transaction's chunks
+/// (after the home write, which is durable by `HomeIo::write_home`).
+#[derive(Debug)]
+pub(crate) struct InstalledVersion {
+    pub(crate) id: ObjectId,
+    pub(crate) commit: Arc<CommitRecord>,
+    pub(crate) stamp: Stamp,
+    pub(crate) superseded: bool,
+    pub(crate) group: Option<Arc<InstallGroup>>,
+    pub(crate) group_complete: bool,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct AdvanceReport {
+    pub(crate) objects_visited: usize,
+    pub(crate) installed: Vec<InstalledVersion>,
+    /// True when the budget ran out before every candidate was visited.
+    pub(crate) more: bool,
+}
+
+// ---------------------------------------------------------------------------
+// Counters
+
+macro_rules! counters {
+    ($($(#[$doc:meta])* $name:ident),* $(,)?) => {
+        #[derive(Default)]
+        pub(crate) struct HomeStoreCounters {
+            $($(#[$doc])* pub(crate) $name: AtomicU64,)*
+        }
+
+        #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+        pub(crate) struct HomeStoreCountersSnapshot {
+            $(pub(crate) $name: u64,)*
+        }
+
+        impl HomeStoreCounters {
+            pub(crate) fn snapshot(&self) -> HomeStoreCountersSnapshot {
+                HomeStoreCountersSnapshot {
+                    $($name: self.$name.load(Ordering::Relaxed),)*
+                }
+            }
+        }
+    };
+}
+
+counters! {
+    /// Sum of `Bytes` lengths (pre-images, uninstalled images), and its peak.
+    preimage_bytes_held,
+    preimage_bytes_held_peak,
+    /// Number of `Bytes` entries, and its peak.
+    preimage_entries,
+    preimage_entries_peak,
+    chains_resident,
+    preimage_registered,
+    preimage_dropped,
+    /// Dropped by the `publish_object` call right after the commit point.
+    preimage_dropped_at_publish,
+    old_read_walks,
+    old_read_chain_len_sum,
+    old_read_chain_len_max,
+    current_read_store_probes,
+    /// Probes that found no chain: the caller reads the home directly.
+    fast_path_hits,
+    generation_retries,
+    installs,
+    /// Images skipped because a newer image was installed over them.
+    installs_superseded,
+    installs_blocked_by_snapshot,
+    installs_blocked_by_gc_pin,
+    install_flushes,
+    gc_e_overlay_hits,
+    gc_e_home_reads,
+    txn_aborts_due_to_cap,
+}
+
+fn bump_max(cell: &AtomicU64, value: u64) {
+    cell.fetch_max(value, Ordering::Relaxed);
+}
+
+// ---------------------------------------------------------------------------
+// Store
+
+struct ObjChain {
+    chain: VersionChain<HomeBody>,
+    home: HomeLoc,
+    groups: Vec<(Arc<CommitRecord>, Arc<InstallGroup>)>,
+}
+
+#[derive(Default)]
+struct ShardState {
+    chains: HashMap<ObjectId, ObjChain>,
+}
+
+/// What a lock-light [`HomeVersionStore::read`] found.
+#[derive(Clone, Debug)]
+pub(crate) enum ReadOutcome {
+    /// The visible version is what the home holds. Validate the generation
+    /// around the home read (see [`HomeVersionStore::read_home_checked`]).
+    Home,
+    /// An older (or uninstalled) version, in RAM.
+    Bytes(Arc<[u8]>),
+    /// No version is visible at that snapshot.
+    NotVisible,
+    /// The store has no chain for the object: read the home, validating the
+    /// generation.
+    NoChain,
+}
+
+/// The result of reading through the store under the shard lock
+/// ([`HomeVersionStore::read_bytes`], the GC marker form).
+#[derive(Clone, Debug)]
+pub(crate) enum BytesRead {
+    Overlay(Arc<[u8]>),
+    Home(Vec<u8>),
+    NotVisible,
+    /// No chain: the object was never overwritten while the store watched, so
+    /// the caller reads the home (validating the generation).
+    NoChain,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum CheckedRead {
+    Overlay(Arc<[u8]>),
+    Home(Vec<u8>),
+    NotVisible,
+}
+
+pub(crate) struct HomeVersionStore {
+    config: HomeStoreConfig,
+    shards: Vec<RwLock<ShardState>>,
+    generation: Vec<AtomicU64>,
+    pins: Arc<dyn PinSource>,
+    io: Arc<dyn HomeIo>,
+    counters: HomeStoreCounters,
+    baseline: Arc<CommitRecord>,
+    /// Stamp source for builds without MVCC (stamped at the commit LP).
+    home_clock: AtomicU64,
+    rotate: AtomicUsize,
+}
+
+fn shard_of(id: ObjectId) -> usize {
+    (id.object_index % SHARDS as u64) as usize
+}
+
+fn is_committed(commit: &CommitRecord) -> Option<Stamp> {
+    match commit.state() {
+        CommitState::Committed(stamp) => Some(stamp),
+        CommitState::Pending | CommitState::Aborted => None,
+    }
+}
+
+fn body_len(body: &HomeBody) -> u64 {
+    match body {
+        HomeBody::Bytes(bytes) => bytes.len() as u64,
+        HomeBody::InHome => 0,
+    }
+}
+
+/// R10: committed stamps strictly decrease from newest to oldest.
+fn stamps_strictly_decrease(chain: &VersionChain<HomeBody>) -> bool {
+    let mut previous: Option<Stamp> = None;
+    for version in chain.iter() {
+        if let Some(stamp) = is_committed(&version.commit) {
+            if previous.is_some_and(|p| stamp >= p) {
+                return false;
+            }
+            previous = Some(stamp);
+        }
+    }
+    true
+}
+
+impl HomeVersionStore {
+    pub(crate) fn new(
+        config: HomeStoreConfig,
+        pins: Arc<dyn PinSource>,
+        io: Arc<dyn HomeIo>,
+    ) -> Self {
+        Self {
+            config,
+            shards: (0..SHARDS).map(|_| RwLock::new(ShardState::default())).collect(),
+            generation: (0..SHARDS).map(|_| AtomicU64::new(0)).collect(),
+            pins,
+            io,
+            counters: HomeStoreCounters::default(),
+            baseline: Arc::new(
+                CommitRecord::committed_for_baseline(BASELINE_TIMESTAMP)
+                    .expect("the baseline stamp is a valid committed stamp"),
+            ),
+            home_clock: AtomicU64::new(0),
+            rotate: AtomicUsize::new(0),
+        }
+    }
+
+    pub(crate) fn mode(&self) -> HomeVersionMode {
+        self.config.mode
+    }
+
+    pub(crate) fn counters(&self) -> &HomeStoreCounters {
+        &self.counters
+    }
+
+    pub(crate) fn snapshot(&self) -> HomeStoreCountersSnapshot {
+        self.counters.snapshot()
+    }
+
+    /// Next commit stamp for builds without MVCC. Call at the commit LP, then
+    /// `CommitRecord::commit(stamp)`. Stamps start at 1 (0 is the baseline).
+    pub(crate) fn next_stamp(&self) -> Stamp {
+        self.home_clock.fetch_add(1, Ordering::AcqRel) + 1
+    }
+
+    /// The newest stamp handed out; valid as an E stamp when no commit is
+    /// pending (exclusive admission).
+    pub(crate) fn clock_now(&self) -> Stamp {
+        self.home_clock.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn held_bytes(&self) -> u64 {
+        self.counters.preimage_bytes_held.load(Ordering::Relaxed)
+    }
+
+    // -- locking helpers
+
+    fn read_shard(&self, index: usize) -> RwLockReadGuard<'_, ShardState> {
+        self.shards[index]
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn write_shard(&self, index: usize) -> RwLockWriteGuard<'_, ShardState> {
+        self.shards[index]
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn bump_generation(&self, shard: usize) {
+        self.generation[shard].fetch_add(1, Ordering::Release);
+    }
+
+    // -- seqlock
+
+    /// The generation of the shard of `id`. Load it before probing.
+    pub(crate) fn generation(&self, id: ObjectId) -> u64 {
+        self.generation[shard_of(id)].load(Ordering::Acquire)
+    }
+
+    /// True when nothing in the shard changed since `before`. Call after the
+    /// unlocked home read.
+    pub(crate) fn validate_generation(&self, id: ObjectId, before: u64) -> bool {
+        fence(Ordering::Acquire);
+        self.generation[shard_of(id)].load(Ordering::Relaxed) == before
+    }
+
+    /// Resolve `id` at `snapshot`, reading the home (through `read_home`)
+    /// outside the lock and retrying while a writer overlaps.
+    pub(crate) fn read_home_checked(
+        &self,
+        id: ObjectId,
+        snapshot: Stamp,
+        mut read_home: impl FnMut() -> crate::Result<Vec<u8>>,
+    ) -> Result<CheckedRead, HomeStoreError> {
+        loop {
+            let before = self.generation(id);
+            match self.read(id, snapshot) {
+                ReadOutcome::Bytes(bytes) => return Ok(CheckedRead::Overlay(bytes)),
+                ReadOutcome::NotVisible => return Ok(CheckedRead::NotVisible),
+                ReadOutcome::Home | ReadOutcome::NoChain => {
+                    let bytes = read_home()?;
+                    if self.validate_generation(id, before) {
+                        return Ok(CheckedRead::Home(bytes));
+                    }
+                    self.counters
+                        .generation_retries
+                        .fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
+    }
+
+    // -- accounting
+
+    fn try_reserve(&self, len: u64) -> Result<(), HomeStoreError> {
+        let held = &self.counters.preimage_bytes_held;
+        let cap = self.config.max_held_bytes;
+        let mut current = held.load(Ordering::Relaxed);
+        loop {
+            if current.saturating_add(len) > cap {
+                self.counters
+                    .txn_aborts_due_to_cap
+                    .fetch_add(1, Ordering::Relaxed);
+                return Err(HomeStoreError::CapExceeded {
+                    requested: len,
+                    held: current,
+                    cap,
+                });
+            }
+            match held.compare_exchange_weak(
+                current,
+                current + len,
+                Ordering::AcqRel,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => {
+                    bump_max(&self.counters.preimage_bytes_held_peak, current + len);
+                    return Ok(());
+                }
+                Err(observed) => current = observed,
+            }
+        }
+    }
+
+    fn release(&self, len: u64) {
+        if len != 0 {
+            self.counters
+                .preimage_bytes_held
+                .fetch_sub(len, Ordering::AcqRel);
+        }
+    }
+
+    fn entries_added(&self, count: u64) {
+        let now = self
+            .counters
+            .preimage_entries
+            .fetch_add(count, Ordering::Relaxed)
+            + count;
+        bump_max(&self.counters.preimage_entries_peak, now);
+    }
+
+    fn entries_removed(&self, count: u64) {
+        self.counters
+            .preimage_entries
+            .fetch_sub(count, Ordering::Relaxed);
+    }
+
+    fn chain_created(&self) {
+        self.counters
+            .chains_resident
+            .fetch_add(1, Ordering::Relaxed);
+    }
+
+    // -- Undo
+
+    /// Undo, before the home write: push a pending `(commit, InHome)` and turn
+    /// the previous head into `Bytes(before)`. `before` is the full record the
+    /// home holds now. Fails with a retryable `CapExceeded` when the cap would
+    /// be exceeded (nothing is changed). The caller must not write the home
+    /// before this returns.
+    pub(crate) fn register_pre_image(
+        &self,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+        home: HomeLoc,
+        before: Arc<[u8]>,
+    ) -> Result<(), HomeStoreError> {
+        if self.config.mode != HomeVersionMode::PreImage {
+            return Err(HomeStoreError::WrongMode("register_pre_image needs PreImage"));
+        }
+        let len = before.len() as u64;
+        self.try_reserve(len)?;
+        let index = shard_of(id);
+        let mut shard = self.write_shard(index);
+        let created = match shard.chains.get_mut(&id) {
+            Some(object) => {
+                let head_ok = object.chain.iter_mut().next().is_some_and(|head| {
+                    if is_committed(&head.commit).is_some()
+                        && matches!(head.value, HomeBody::InHome)
+                    {
+                        head.value = HomeBody::Bytes(before.clone());
+                        true
+                    } else {
+                        false
+                    }
+                });
+                if !head_ok {
+                    drop(shard);
+                    self.release(len);
+                    return Err(HomeStoreError::Invariant(
+                        "pre-image over a pending or non-home head",
+                    ));
+                }
+                object.chain.push_newest(commit.clone(), HomeBody::InHome);
+                object.home = home;
+                false
+            }
+            None => {
+                let mut chain =
+                    match VersionChain::new_baseline(self.baseline.clone(), HomeBody::Bytes(before))
+                    {
+                        Ok(chain) => chain,
+                        Err(error) => {
+                            drop(shard);
+                            self.release(len);
+                            return Err(error.into());
+                        }
+                    };
+                chain.push_newest(commit.clone(), HomeBody::InHome);
+                shard.chains.insert(
+                    id,
+                    ObjChain {
+                        chain,
+                        home,
+                        groups: Vec::new(),
+                    },
+                );
+                true
+            }
+        };
+        self.bump_generation(index);
+        drop(shard);
+        if created {
+            self.chain_created();
+        }
+        self.entries_added(1);
+        self.counters
+            .preimage_registered
+            .fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Undo abort, after the caller restored the home: remove the pending head
+    /// and turn the previous head back into `InHome`. The order (restore, then
+    /// flip) matters: flipping first lets a current reader read a torn home.
+    pub(crate) fn abort_pre_image(
+        &self,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+    ) -> Result<(), HomeStoreError> {
+        let index = shard_of(id);
+        let mut shard = self.write_shard(index);
+        self.abort_pre_image_locked(&mut shard, index, commit, id)
+    }
+
+    /// Undo abort that restores the home itself, from the RAM pre-image, under
+    /// the shard write lock, then flips. On an I/O error nothing changes and
+    /// readers keep using the pre-image.
+    pub(crate) fn abort_pre_image_restoring(
+        &self,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+    ) -> Result<(), HomeStoreError> {
+        let index = shard_of(id);
+        let mut shard = self.write_shard(index);
+        let (home, before) = {
+            let object = shard
+                .chains
+                .get(&id)
+                .ok_or(HomeStoreError::Invariant("abort without a chain"))?;
+            let mut versions = object.chain.iter();
+            let head = versions.next();
+            let previous = versions.next();
+            match (head, previous) {
+                (
+                    Some(head),
+                    Some(Version {
+                        value: HomeBody::Bytes(before),
+                        ..
+                    }),
+                ) if Arc::ptr_eq(&head.commit, commit) => (object.home, before.clone()),
+                _ => {
+                    return Err(HomeStoreError::Invariant(
+                        "abort: head is not this commit or has no pre-image",
+                    ));
+                }
+            }
+        };
+        self.io.write_home(&home, &before)?;
+        self.abort_pre_image_locked(&mut shard, index, commit, id)
+    }
+
+    fn abort_pre_image_locked(
+        &self,
+        shard: &mut ShardState,
+        index: usize,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+    ) -> Result<(), HomeStoreError> {
+        let object = shard
+            .chains
+            .get_mut(&id)
+            .ok_or(HomeStoreError::Invariant("abort without a chain"))?;
+        if !object.chain.remove_newest_for_commit(commit) {
+            return Err(HomeStoreError::Invariant("abort: head is not this commit"));
+        }
+        let mut released = 0;
+        if let Some(previous) = object.chain.iter_mut().next() {
+            if let HomeBody::Bytes(bytes) = &previous.value {
+                released = bytes.len() as u64;
+                previous.value = HomeBody::InHome;
+            }
+        }
+        self.bump_generation(index);
+        self.release(released);
+        if released != 0 {
+            self.entries_removed(1);
+        }
+        Ok(())
+    }
+
+    // -- Redo
+
+    /// Redo, before the commit point: push a pending `(commit, Bytes(after))`,
+    /// creating `[(commit, after), (baseline, InHome)]` when there is no chain.
+    /// Invisible to readers until `commit` is committed. `group` is retired
+    /// when this image is installed or superseded.
+    pub(crate) fn register_after_image(
+        &self,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+        home: HomeLoc,
+        after: Arc<[u8]>,
+        group: Option<Arc<InstallGroup>>,
+    ) -> Result<(), HomeStoreError> {
+        if self.config.mode != HomeVersionMode::DelayedInstall {
+            return Err(HomeStoreError::WrongMode(
+                "register_after_image needs DelayedInstall",
+            ));
+        }
+        let len = after.len() as u64;
+        self.try_reserve(len)?;
+        let index = shard_of(id);
+        let mut shard = self.write_shard(index);
+        let created = match shard.chains.get_mut(&id) {
+            Some(object) => {
+                if object
+                    .chain
+                    .iter()
+                    .next()
+                    .is_some_and(|head| matches!(head.commit.state(), CommitState::Pending))
+                {
+                    drop(shard);
+                    self.release(len);
+                    return Err(HomeStoreError::Invariant("after-image over a pending head"));
+                }
+                object.chain.push_newest(commit.clone(), HomeBody::Bytes(after));
+                object.home = home;
+                if let Some(group) = group {
+                    object.groups.push((commit.clone(), group));
+                }
+                false
+            }
+            None => {
+                let mut chain =
+                    match VersionChain::new_baseline(self.baseline.clone(), HomeBody::InHome) {
+                        Ok(chain) => chain,
+                        Err(error) => {
+                            drop(shard);
+                            self.release(len);
+                            return Err(error.into());
+                        }
+                    };
+                chain.push_newest(commit.clone(), HomeBody::Bytes(after));
+                let groups = group.map(|g| (commit.clone(), g)).into_iter().collect();
+                shard.chains.insert(id, ObjChain { chain, home, groups });
+                true
+            }
+        };
+        self.bump_generation(index);
+        drop(shard);
+        if created {
+            self.chain_created();
+        }
+        self.entries_added(1);
+        self.counters
+            .preimage_registered
+            .fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Redo abort before the commit point: drop the pending head. Nothing was
+    /// written to the home.
+    pub(crate) fn abort_after_image(
+        &self,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+    ) -> Result<(), HomeStoreError> {
+        let index = shard_of(id);
+        let mut shard = self.write_shard(index);
+        let object = shard
+            .chains
+            .get_mut(&id)
+            .ok_or(HomeStoreError::Invariant("abort without a chain"))?;
+        let released = match object.chain.iter().next() {
+            Some(head) if Arc::ptr_eq(&head.commit, commit) => body_len(&head.value),
+            _ => return Err(HomeStoreError::Invariant("abort: head is not this commit")),
+        };
+        object.chain.remove_newest_for_commit(commit);
+        object.groups.retain(|(c, _)| !Arc::ptr_eq(c, commit));
+        self.bump_generation(index);
+        drop(shard);
+        self.release(released);
+        self.entries_removed(1);
+        Ok(())
+    }
+
+    // -- retirement and install
+
+    /// Call right after the commit record was committed. Undo: drop the
+    /// entries no pin needs. Redo: install according to the policy.
+    pub(crate) fn publish_object(
+        &self,
+        id: ObjectId,
+    ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
+        match self.config.mode {
+            HomeVersionMode::PreImage => self.advance_inner(id, true, 1),
+            HomeVersionMode::DelayedInstall => match self.config.install_policy {
+                InstallPolicy::AtPublish => self.advance_inner(id, true, 1),
+                InstallPolicy::Lazy { batch } => self.advance_inner(id, true, batch.max(1)),
+            },
+        }
+    }
+
+    /// Maintenance: drop entries no pin needs (Undo) or install every image
+    /// the pins allow (Redo), whatever the install policy.
+    pub(crate) fn advance_object(
+        &self,
+        id: ObjectId,
+    ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
+        self.advance_inner(id, false, 1)
+    }
+
+    /// `advance_object` for up to `budget` objects that have more than one
+    /// entry. Shards are visited round-robin across calls.
+    pub(crate) fn advance_all(&self, budget: usize) -> Result<AdvanceReport, HomeStoreError> {
+        let mut report = AdvanceReport::default();
+        let start = self.rotate.fetch_add(1, Ordering::Relaxed);
+        for step in 0..SHARDS {
+            let index = (start + step) % SHARDS;
+            let candidates: Vec<ObjectId> = {
+                let shard = self.read_shard(index);
+                shard
+                    .chains
+                    .iter()
+                    .filter(|(_, object)| object.chain.len() > 1)
+                    .map(|(id, _)| *id)
+                    .collect()
+            };
+            for id in candidates {
+                if report.objects_visited >= budget {
+                    report.more = true;
+                    return Ok(report);
+                }
+                report.objects_visited += 1;
+                report.installed.extend(self.advance_inner(id, false, 1)?);
+            }
+        }
+        Ok(report)
+    }
+
+    fn advance_inner(
+        &self,
+        id: ObjectId,
+        at_publish: bool,
+        min_batch: usize,
+    ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
+        let index = shard_of(id);
+        let mut shard = self.write_shard(index);
+        let Some(object) = shard.chains.get_mut(&id) else {
+            return Ok(Vec::new());
+        };
+        debug_assert!(
+            stamps_strictly_decrease(&object.chain),
+            "per-object committed stamps must strictly increase (R10)"
+        );
+        // The pins are read under the shard lock so that an install and the
+        // pin check are one step.
+        let min_pin = self.pins.min_pin();
+        match self.config.mode {
+            HomeVersionMode::PreImage => {
+                self.prune_pre_images(index, object, min_pin, at_publish);
+                Ok(Vec::new())
+            }
+            HomeVersionMode::DelayedInstall => {
+                self.install_images(index, id, object, min_pin, min_batch)
+            }
+        }
+    }
+
+    /// Undo: the retention rule of `prune_for_horizon` applied to `Bytes`
+    /// entries. Pending and the newest committed entry are always kept.
+    fn prune_pre_images(
+        &self,
+        index: usize,
+        object: &mut ObjChain,
+        min_pin: Option<Stamp>,
+        at_publish: bool,
+    ) {
+        let horizon = min_pin.unwrap_or(NO_PIN);
+        let mut kept_predecessor = false;
+        let mut dropped = 0u64;
+        let mut dropped_bytes = 0u64;
+        object.chain.retain(|version| {
+            let keep = match version.commit.state() {
+                CommitState::Pending => true,
+                CommitState::Aborted => matches!(version.value, HomeBody::InHome),
+                CommitState::Committed(stamp) => {
+                    if stamp > horizon {
+                        true
+                    } else if !kept_predecessor {
+                        kept_predecessor = true;
+                        true
+                    } else {
+                        matches!(version.value, HomeBody::InHome)
+                    }
+                }
+            };
+            if !keep {
+                dropped += 1;
+                dropped_bytes += body_len(&version.value);
+            }
+            keep
+        });
+        if dropped != 0 {
+            self.bump_generation(index);
+            self.release(dropped_bytes);
+            self.entries_removed(dropped);
+            self.counters
+                .preimage_dropped
+                .fetch_add(dropped, Ordering::Relaxed);
+            if at_publish {
+                self.counters
+                    .preimage_dropped_at_publish
+                    .fetch_add(dropped, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// Redo: install the newest committed image whose stamp is `<= min_pin`
+    /// (so no pin needs the base or any image between), as one write plus flip
+    /// under the shard lock, then drop everything older.
+    ///
+    /// An E pin needs no separate "E-blocked" rule: an image with stamp `> E`
+    /// is held back by `min_pin <= E`, and an image with stamp `<= E` belongs
+    /// to the E version, which stays readable through the entry that becomes
+    /// `InHome`.
+    fn install_images(
+        &self,
+        index: usize,
+        id: ObjectId,
+        object: &mut ObjChain,
+        min_pin: Option<Stamp>,
+        min_batch: usize,
+    ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
+        // Aborted images are garbage.
+        let mut aborted = 0u64;
+        let mut aborted_bytes = 0u64;
+        object.chain.retain(|version| {
+            let keep = !(matches!(version.commit.state(), CommitState::Aborted)
+                && matches!(version.value, HomeBody::Bytes(_)));
+            if !keep {
+                aborted += 1;
+                aborted_bytes += body_len(&version.value);
+            }
+            keep
+        });
+        if aborted != 0 {
+            self.bump_generation(index);
+            self.release(aborted_bytes);
+            self.entries_removed(aborted);
+            self.counters
+                .preimage_dropped
+                .fetch_add(aborted, Ordering::Relaxed);
+        }
+
+        let Some(in_home) = object
+            .chain
+            .iter()
+            .position(|version| matches!(version.value, HomeBody::InHome))
+        else {
+            return Ok(Vec::new());
+        };
+        // Committed uninstalled images above the base, newest first.
+        let uninstalled: Vec<(usize, Stamp)> = object
+            .chain
+            .iter()
+            .enumerate()
+            .take(in_home)
+            .filter_map(|(position, version)| {
+                is_committed(&version.commit).map(|stamp| (position, stamp))
+            })
+            .collect();
+        if uninstalled.is_empty() || uninstalled.len() < min_batch {
+            return Ok(Vec::new());
+        }
+        let horizon = min_pin.unwrap_or(NO_PIN);
+        let eligible = uninstalled.iter().position(|(_, stamp)| *stamp <= horizon);
+        let blocked_stamp = match eligible {
+            Some(0) => None,
+            Some(first) => Some(uninstalled[first - 1].1),
+            None => uninstalled.last().map(|(_, stamp)| *stamp),
+        };
+        if let Some(blocked) = blocked_stamp {
+            if self.pins.min_snapshot_pin().is_some_and(|pin| pin < blocked) {
+                self.counters
+                    .installs_blocked_by_snapshot
+                    .fetch_add(1, Ordering::Relaxed);
+            }
+            if self.pins.min_gc_pin().is_some_and(|pin| pin < blocked) {
+                self.counters
+                    .installs_blocked_by_gc_pin
+                    .fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        let Some(eligible) = eligible else {
+            return Ok(Vec::new());
+        };
+        let (target, _) = uninstalled[eligible];
+        let image = match object.chain.iter().nth(target).map(|v| &v.value) {
+            Some(HomeBody::Bytes(bytes)) => bytes.clone(),
+            _ => return Err(HomeStoreError::Invariant("install target has no bytes")),
+        };
+
+        // The write and the flip are one step: the caller of any reader holds
+        // the shard read lock or validates the generation, which is bumped
+        // before the write starts and again after the flip.
+        self.bump_generation(index);
+        self.io.write_home(&object.home, &image)?;
+        self.counters.install_flushes.fetch_add(1, Ordering::Relaxed);
+
+        let retired: Vec<(Arc<CommitRecord>, Stamp)> = uninstalled[eligible..]
+            .iter()
+            .filter_map(|(position, stamp)| {
+                object
+                    .chain
+                    .iter()
+                    .nth(*position)
+                    .map(|version| (version.commit.clone(), *stamp))
+            })
+            .collect();
+        if let Some(version) = object.chain.iter_mut().nth(target) {
+            version.value = HomeBody::InHome;
+        }
+        let mut position = 0usize;
+        let mut dropped_bytes = 0u64;
+        object.chain.retain(|version| {
+            let keep = position <= target;
+            position += 1;
+            if !keep {
+                dropped_bytes += body_len(&version.value);
+            }
+            keep
+        });
+        self.bump_generation(index);
+
+        let image_len = image.len() as u64;
+        self.release(image_len + dropped_bytes);
+        // The installed entry stopped being a Bytes entry; superseded ones
+        // were Bytes entries; the old base was not.
+        let bytes_entries_dropped = 1 + (retired.len() as u64 - 1);
+        self.entries_removed(bytes_entries_dropped);
+        self.counters
+            .preimage_dropped
+            .fetch_add(retired.len() as u64 - 1, Ordering::Relaxed);
+        self.counters.installs.fetch_add(1, Ordering::Relaxed);
+        self.counters
+            .installs_superseded
+            .fetch_add(retired.len() as u64 - 1, Ordering::Relaxed);
+
+        let mut installed = Vec::with_capacity(retired.len());
+        for (number, (commit, stamp)) in retired.into_iter().enumerate() {
+            let group = object
+                .groups
+                .iter()
+                .position(|(c, _)| Arc::ptr_eq(c, &commit))
+                .map(|at| object.groups.swap_remove(at).1);
+            let group_complete = group.as_ref().is_some_and(|g| g.retire_one());
+            installed.push(InstalledVersion {
+                id,
+                commit,
+                stamp,
+                superseded: number != 0,
+                group,
+                group_complete,
+            });
+        }
+        Ok(installed)
+    }
+
+    // -- reads
+
+    /// Resolve `id` at `snapshot` without reading the home. See
+    /// [`ReadOutcome`].
+    pub(crate) fn read(&self, id: ObjectId, snapshot: Stamp) -> ReadOutcome {
+        self.counters
+            .current_read_store_probes
+            .fetch_add(1, Ordering::Relaxed);
+        let shard = self.read_shard(shard_of(id));
+        let Some(object) = shard.chains.get(&id) else {
+            self.counters.fast_path_hits.fetch_add(1, Ordering::Relaxed);
+            return ReadOutcome::NoChain;
+        };
+        match self.locate(object, snapshot) {
+            Some((HomeBody::Bytes(bytes), walked, old)) => {
+                if old {
+                    self.note_old_read(walked);
+                }
+                ReadOutcome::Bytes(bytes.clone())
+            }
+            Some((HomeBody::InHome, _, _)) => {
+                self.counters.fast_path_hits.fetch_add(1, Ordering::Relaxed);
+                ReadOutcome::Home
+            }
+            None => ReadOutcome::NotVisible,
+        }
+    }
+
+    /// The GC marker form: the version visible at `snapshot` (E), read under
+    /// the shard read lock, including the home bytes for an `InHome` entry.
+    /// Never reads the home directly for an object that has a chain, which is
+    /// what makes a Redo image committed before E but not yet installed
+    /// visible to the marker.
+    pub(crate) fn read_bytes(
+        &self,
+        id: ObjectId,
+        snapshot: Stamp,
+    ) -> Result<BytesRead, HomeStoreError> {
+        let shard = self.read_shard(shard_of(id));
+        let Some(object) = shard.chains.get(&id) else {
+            return Ok(BytesRead::NoChain);
+        };
+        match self.locate(object, snapshot) {
+            Some((HomeBody::Bytes(bytes), walked, old)) => {
+                if old {
+                    self.note_old_read(walked);
+                }
+                self.counters
+                    .gc_e_overlay_hits
+                    .fetch_add(1, Ordering::Relaxed);
+                Ok(BytesRead::Overlay(bytes.clone()))
+            }
+            Some((HomeBody::InHome, _, _)) => {
+                let bytes = self.io.read_home(&object.home)?;
+                self.counters
+                    .gc_e_home_reads
+                    .fetch_add(1, Ordering::Relaxed);
+                Ok(BytesRead::Home(bytes))
+            }
+            None => Ok(BytesRead::NotVisible),
+        }
+    }
+
+    /// The visible body, how many entries were walked, and whether the entry
+    /// is older than the newest committed one.
+    fn locate<'a>(
+        &self,
+        object: &'a ObjChain,
+        snapshot: Stamp,
+    ) -> Option<(&'a HomeBody, u64, bool)> {
+        let mut seen_committed = false;
+        for (position, version) in object.chain.iter().enumerate() {
+            if let Some(stamp) = is_committed(&version.commit) {
+                if stamp <= snapshot {
+                    return Some((&version.value, position as u64 + 1, seen_committed));
+                }
+                seen_committed = true;
+            }
+        }
+        None
+    }
+
+    fn note_old_read(&self, walked: u64) {
+        self.counters.old_read_walks.fetch_add(1, Ordering::Relaxed);
+        self.counters
+            .old_read_chain_len_sum
+            .fetch_add(walked, Ordering::Relaxed);
+        bump_max(&self.counters.old_read_chain_len_max, walked);
+    }
+
+    // -- introspection and residency
+
+    /// Newest committed stamp of the chain, for certification
+    /// (`latest_committed_timestamp`). `None` when the store has no chain.
+    pub(crate) fn latest_committed_stamp(&self, id: ObjectId) -> Option<Stamp> {
+        let shard = self.read_shard(shard_of(id));
+        shard
+            .chains
+            .get(&id)
+            .and_then(|object| object.chain.newest_committed_timestamp())
+    }
+
+    pub(crate) fn chain_len(&self, id: ObjectId) -> usize {
+        let shard = self.read_shard(shard_of(id));
+        shard.chains.get(&id).map_or(0, |object| object.chain.len())
+    }
+
+    /// Residency bound: a chain that was collapsed to a single committed
+    /// `InHome` entry stays resident for certification. At rebase (no
+    /// snapshots, no pending commits) the caller may release such chains.
+    /// Returns the number released.
+    pub(crate) fn release_collapsed_chains(&self) -> usize {
+        let mut released = 0;
+        for index in 0..SHARDS {
+            let mut shard = self.write_shard(index);
+            let before = shard.chains.len();
+            shard.chains.retain(|_, object| {
+                !(object.chain.len() == 1
+                    && object.groups.is_empty()
+                    && object.chain.iter().all(|version| {
+                        matches!(version.value, HomeBody::InHome)
+                            && is_committed(&version.commit).is_some()
+                    }))
+            });
+            let gone = before - shard.chains.len();
+            if gone != 0 {
+                self.bump_generation(index);
+                released += gone;
+            }
+        }
+        self.counters
+            .chains_resident
+            .fetch_sub(released as u64, Ordering::Relaxed);
+        released
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicBool;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    const WORDS: usize = 8;
+    const RECORD_LEN: usize = WORDS * 8;
+
+    fn rec(seq: u64) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(RECORD_LEN);
+        for _ in 0..WORDS {
+            bytes.extend_from_slice(&seq.to_le_bytes());
+        }
+        bytes
+    }
+
+    fn arc(seq: u64) -> Arc<[u8]> {
+        Arc::from(rec(seq))
+    }
+
+    /// The sequence number of a record, or None when its words disagree
+    /// (a torn read).
+    fn seq_of(bytes: &[u8]) -> Option<u64> {
+        assert_eq!(bytes.len(), RECORD_LEN);
+        let mut words = bytes
+            .chunks(8)
+            .map(|w| u64::from_le_bytes(w.try_into().unwrap()));
+        let first = words.next().unwrap();
+        words.all(|w| w == first).then_some(first)
+    }
+
+    const ID: ObjectId = ObjectId { object_index: 7 };
+    const HOME: HomeLoc = HomeLoc {
+        data_record_offset: 4096,
+        logical_id: 7,
+        home_version: 1,
+        record_len: RECORD_LEN as u32,
+    };
+
+    #[derive(Default)]
+    struct FakeIo {
+        homes: Mutex<HashMap<u64, Vec<u8>>>,
+        log: Mutex<Vec<String>>,
+    }
+
+    impl FakeIo {
+        fn set(&self, seq: u64) {
+            self.homes.lock().unwrap().insert(HOME.data_record_offset, rec(seq));
+        }
+        fn home_seq(&self) -> u64 {
+            seq_of(&self.homes.lock().unwrap()[&HOME.data_record_offset]).unwrap()
+        }
+        fn events(&self) -> Vec<String> {
+            self.log.lock().unwrap().clone()
+        }
+    }
+
+    impl HomeIo for FakeIo {
+        fn read_home(&self, home: &HomeLoc) -> crate::Result<Vec<u8>> {
+            Ok(self.homes.lock().unwrap()[&home.data_record_offset].clone())
+        }
+        fn write_home(&self, home: &HomeLoc, bytes: &[u8]) -> crate::Result<()> {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("write {}", seq_of(bytes).unwrap()));
+            self.homes
+                .lock()
+                .unwrap()
+                .insert(home.data_record_offset, bytes.to_vec());
+            Ok(())
+        }
+    }
+
+    /// A multiset of snapshot stamps.
+    #[derive(Default)]
+    struct TestSnapshots {
+        pins: Mutex<BTreeMap<Stamp, usize>>,
+    }
+
+    impl TestSnapshots {
+        fn pin(&self, stamp: Stamp) {
+            *self.pins.lock().unwrap().entry(stamp).or_default() += 1;
+        }
+        fn unpin(&self, stamp: Stamp) {
+            let mut pins = self.pins.lock().unwrap();
+            let count = pins.get_mut(&stamp).unwrap();
+            *count -= 1;
+            if *count == 0 {
+                pins.remove(&stamp);
+            }
+        }
+        /// Pin the stamp `published` holds, atomically with respect to
+        /// `oldest_snapshot` (the coordinator's `begin_snapshot`).
+        fn pin_published(&self, published: &AtomicU64) -> Stamp {
+            let mut pins = self.pins.lock().unwrap();
+            let stamp = published.load(Ordering::SeqCst);
+            *pins.entry(stamp).or_default() += 1;
+            stamp
+        }
+    }
+
+    impl SnapshotPinSource for TestSnapshots {
+        fn oldest_snapshot(&self) -> Option<Stamp> {
+            self.pins.lock().unwrap().keys().next().copied()
+        }
+    }
+
+    struct Env {
+        store: HomeVersionStore,
+        io: Arc<FakeIo>,
+        snapshots: Arc<TestSnapshots>,
+        pins: Arc<PinSet>,
+    }
+
+    fn env_with(config: HomeStoreConfig) -> Env {
+        let io = Arc::new(FakeIo::default());
+        io.set(0);
+        let snapshots = Arc::new(TestSnapshots::default());
+        let pins = Arc::new(PinSet::new(Some(snapshots.clone())));
+        let store = HomeVersionStore::new(config, pins.clone(), io.clone());
+        Env {
+            store,
+            io,
+            snapshots,
+            pins,
+        }
+    }
+
+    fn undo_env() -> Env {
+        env_with(HomeStoreConfig::new(HomeVersionMode::PreImage))
+    }
+
+    fn redo_env() -> Env {
+        env_with(HomeStoreConfig::new(HomeVersionMode::DelayedInstall))
+    }
+
+    impl Env {
+        /// One Undo commit whose new image has sequence `seq` and stamp `seq`.
+        fn undo_commit(&self, seq: u64) -> Arc<CommitRecord> {
+            let commit = self.undo_begin(seq);
+            self.undo_finish(&commit, seq);
+            commit
+        }
+
+        /// Register and write the home, leaving the commit pending.
+        fn undo_begin(&self, seq: u64) -> Arc<CommitRecord> {
+            let commit = Arc::new(CommitRecord::pending());
+            let before: Arc<[u8]> = Arc::from(self.io.read_home(&HOME).unwrap());
+            self.store
+                .register_pre_image(&commit, ID, HOME, before)
+                .unwrap();
+            self.io.set(seq);
+            commit
+        }
+
+        fn undo_finish(&self, commit: &Arc<CommitRecord>, stamp: Stamp) {
+            commit.commit(stamp).unwrap();
+            self.store.publish_object(ID).unwrap();
+        }
+
+        fn redo_commit(&self, seq: u64) -> (Arc<CommitRecord>, Vec<InstalledVersion>) {
+            let commit = self.redo_begin(seq, None);
+            commit.commit(seq).unwrap();
+            let installed = self.store.publish_object(ID).unwrap();
+            (commit, installed)
+        }
+
+        fn redo_begin(&self, seq: u64, group: Option<Arc<InstallGroup>>) -> Arc<CommitRecord> {
+            let commit = Arc::new(CommitRecord::pending());
+            self.store
+                .register_after_image(&commit, ID, HOME, arc(seq), group)
+                .unwrap();
+            commit
+        }
+
+        fn read_seq(&self, snapshot: Stamp) -> Option<u64> {
+            match self
+                .store
+                .read_home_checked(ID, snapshot, || self.io.read_home(&HOME))
+                .unwrap()
+            {
+                CheckedRead::Overlay(bytes) => Some(seq_of(&bytes).unwrap()),
+                CheckedRead::Home(bytes) => Some(seq_of(&bytes).unwrap()),
+                CheckedRead::NotVisible => None,
+            }
+        }
+    }
+
+    #[test]
+    fn undo_chain_rules_for_old_snapshots() {
+        for commits in [1u64, 2, 5] {
+            let env = undo_env();
+            env.snapshots.pin(0);
+            for seq in 1..=commits {
+                env.undo_commit(seq);
+            }
+            // The snapshot older than every commit still reads the base, and
+            // every intermediate snapshot reads its own version.
+            assert_eq!(env.read_seq(0), Some(0), "commits={commits}");
+            for snapshot in 1..=commits {
+                assert_eq!(env.read_seq(snapshot), Some(snapshot));
+            }
+            assert_eq!(env.io.home_seq(), commits);
+            assert_eq!(env.store.chain_len(ID), commits as usize + 1);
+            env.snapshots.unpin(0);
+            env.store.advance_object(ID).unwrap();
+            assert_eq!(env.store.chain_len(ID), 1);
+            assert_eq!(env.read_seq(commits), Some(commits));
+        }
+    }
+
+    #[test]
+    fn redo_chain_rules_for_old_snapshots() {
+        for commits in [1u64, 2, 5] {
+            let env = redo_env();
+            env.snapshots.pin(0);
+            for seq in 1..=commits {
+                let (_, installed) = env.redo_commit(seq);
+                assert!(installed.is_empty());
+            }
+            // Nothing was installed: the base is the home.
+            assert_eq!(env.io.home_seq(), 0);
+            assert_eq!(env.read_seq(0), Some(0));
+            for snapshot in 1..=commits {
+                assert_eq!(env.read_seq(snapshot), Some(snapshot));
+            }
+            env.snapshots.unpin(0);
+            let installed = env.store.advance_object(ID).unwrap();
+            assert_eq!(installed.len() as u64, commits);
+            assert_eq!(env.io.home_seq(), commits);
+            assert_eq!(env.store.chain_len(ID), 1);
+            assert_eq!(env.read_seq(commits), Some(commits));
+        }
+    }
+
+    #[test]
+    fn pending_writer_is_invisible() {
+        let env = undo_env();
+        env.undo_commit(1);
+        let pending = env.undo_begin(2);
+        // The home already holds image 2, a reader at any snapshot gets 1.
+        assert_eq!(env.io.home_seq(), 2);
+        assert_eq!(env.read_seq(u64::MAX - 2), Some(1));
+        assert_eq!(env.read_seq(1), Some(1));
+        env.undo_finish(&pending, 2);
+        assert_eq!(env.read_seq(2), Some(2));
+
+        let env = redo_env();
+        env.redo_commit(1);
+        let pending = env.redo_begin(2, None);
+        assert_eq!(env.read_seq(u64::MAX - 2), Some(1));
+        pending.commit(2).unwrap();
+        env.store.publish_object(ID).unwrap();
+        assert_eq!(env.read_seq(2), Some(2));
+    }
+
+    #[test]
+    fn undo_abort_restores_home_before_the_flip() {
+        let env = undo_env();
+        env.undo_commit(1);
+        let pending = env.undo_begin(2);
+        assert_eq!(env.store.chain_len(ID), 2);
+        env.store.abort_pre_image_restoring(&pending, ID).unwrap();
+        pending.abort().unwrap();
+        // The log shows the restore write; the home is image 1 again and the
+        // head is InHome with image 1.
+        assert_eq!(env.io.events().last().unwrap(), "write 1");
+        assert_eq!(env.io.home_seq(), 1);
+        assert_eq!(env.read_seq(u64::MAX - 2), Some(1));
+        assert_eq!(env.store.chain_len(ID), 1);
+        assert_eq!(env.store.held_bytes(), 0);
+        assert!(matches!(env.store.read(ID, 1), ReadOutcome::Home));
+    }
+
+    #[test]
+    fn undo_abort_after_caller_restore_flips_the_entry() {
+        let env = undo_env();
+        env.undo_commit(1);
+        let pending = env.undo_begin(2);
+        // Between the two steps a reader at a current snapshot is still served
+        // from the pre-image, never from the torn home.
+        env.io.set(1); // the caller restores first
+        assert!(matches!(env.store.read(ID, 1), ReadOutcome::Bytes(_)));
+        env.store.abort_pre_image(&pending, ID).unwrap();
+        pending.abort().unwrap();
+        assert!(matches!(env.store.read(ID, 1), ReadOutcome::Home));
+        assert_eq!(env.store.held_bytes(), 0);
+        // A new writer can register over the restored head.
+        env.undo_commit(3);
+        assert_eq!(env.read_seq(3), Some(3));
+    }
+
+    #[test]
+    fn redo_abort_drops_the_pending_head() {
+        let env = redo_env();
+        env.redo_commit(1);
+        let pending = env.redo_begin(2, None);
+        assert_eq!(env.store.held_bytes(), RECORD_LEN as u64);
+        env.store.abort_after_image(&pending, ID).unwrap();
+        pending.abort().unwrap();
+        assert_eq!(env.store.held_bytes(), 0);
+        assert_eq!(env.io.home_seq(), 1);
+        assert_eq!(env.read_seq(u64::MAX - 2), Some(1));
+        // A wrong commit cannot abort.
+        let other = Arc::new(CommitRecord::pending());
+        assert!(env.store.abort_after_image(&other, ID).is_err());
+    }
+
+    #[test]
+    fn drops_at_publish_when_no_pin() {
+        let env = undo_env();
+        for seq in 1..=3 {
+            env.undo_commit(seq);
+        }
+        let counters = env.store.snapshot();
+        assert_eq!(counters.preimage_registered, 3);
+        assert_eq!(counters.preimage_dropped, 3);
+        assert_eq!(counters.preimage_dropped_at_publish, 3);
+        assert_eq!(counters.preimage_bytes_held, 0);
+        assert_eq!(env.store.chain_len(ID), 1);
+
+        let env = redo_env();
+        for seq in 1..=3 {
+            let (_, installed) = env.redo_commit(seq);
+            assert_eq!(installed.len(), 1);
+        }
+        assert_eq!(env.io.home_seq(), 3);
+        assert_eq!(env.store.held_bytes(), 0);
+        assert_eq!(env.store.chain_len(ID), 1);
+        assert_eq!(env.store.snapshot().installs, 3);
+    }
+
+    #[test]
+    fn retention_while_pinned_and_release_after_unpin() {
+        let env = undo_env();
+        env.undo_commit(1);
+        env.snapshots.pin(1);
+        env.undo_commit(2);
+        env.undo_commit(3);
+        // Pin 1 needs the version 1 image: chain keeps 3, 2 and 1 (2 is above
+        // the pin, 1 is the predecessor).
+        assert_eq!(env.store.chain_len(ID), 3);
+        assert_eq!(env.read_seq(1), Some(1));
+        assert_eq!(env.store.held_bytes(), 2 * RECORD_LEN as u64);
+        env.snapshots.unpin(1);
+        env.store.advance_object(ID).unwrap();
+        assert_eq!(env.store.chain_len(ID), 1);
+        assert_eq!(env.store.held_bytes(), 0);
+        assert_eq!(env.store.snapshot().preimage_bytes_held_peak, 2 * RECORD_LEN as u64);
+    }
+
+    #[test]
+    fn redo_install_blocked_by_snapshot_then_installed() {
+        let env = redo_env();
+        env.snapshots.pin(0);
+        let (_, installed) = env.redo_commit(1);
+        assert!(installed.is_empty());
+        assert_eq!(env.io.home_seq(), 0);
+        assert_eq!(env.store.snapshot().installs_blocked_by_snapshot, 1);
+        assert_eq!(env.store.snapshot().installs_blocked_by_gc_pin, 0);
+        env.snapshots.unpin(0);
+        let installed = env.store.advance_object(ID).unwrap();
+        assert_eq!(installed.len(), 1);
+        assert!(!installed[0].superseded);
+        assert_eq!(env.io.home_seq(), 1);
+        assert_eq!(env.store.snapshot().installs, 1);
+        assert_eq!(env.store.snapshot().install_flushes, 1);
+    }
+
+    #[test]
+    fn redo_install_blocked_by_gc_pin_then_installed() {
+        let env = redo_env();
+        env.redo_commit(1);
+        // E = 1 pinned: image 2 must not replace image 1 in the home.
+        env.pins.gc().pin(10, 1);
+        let (_, installed) = env.redo_commit(2);
+        assert!(installed.is_empty());
+        assert_eq!(env.io.home_seq(), 1);
+        assert_eq!(env.store.snapshot().installs_blocked_by_gc_pin, 1);
+        assert_eq!(env.store.snapshot().installs_blocked_by_snapshot, 0);
+        assert!(env.pins.gc().release(10));
+        assert_eq!(env.store.advance_object(ID).unwrap().len(), 1);
+        assert_eq!(env.io.home_seq(), 2);
+    }
+
+    #[test]
+    fn newest_committed_entry_is_always_retained() {
+        // Undo: a pending writer on top, no pins: the committed image stays.
+        let env = undo_env();
+        env.undo_commit(1);
+        let pending = env.undo_begin(2);
+        env.store.advance_object(ID).unwrap();
+        assert_eq!(env.read_seq(100), Some(1));
+        assert_eq!(env.store.chain_len(ID), 2);
+        env.undo_finish(&pending, 2);
+        assert_eq!(env.store.chain_len(ID), 1);
+        // The collapsed chain keeps its newest committed stamp.
+        assert_eq!(env.store.latest_committed_stamp(ID), Some(2));
+        // Advancing again never empties the chain.
+        env.store.advance_object(ID).unwrap();
+        assert_eq!(env.read_seq(2), Some(2));
+
+        // Redo: an uninstalled committed image is never pruned.
+        let env = redo_env();
+        env.snapshots.pin(0);
+        env.redo_commit(1);
+        env.redo_commit(2);
+        env.snapshots.unpin(0);
+        env.snapshots.pin(1);
+        env.store.advance_object(ID).unwrap();
+        assert_eq!(env.io.home_seq(), 1);
+        assert_eq!(env.read_seq(100), Some(2));
+        assert_eq!(env.store.latest_committed_stamp(ID), Some(2));
+    }
+
+    #[test]
+    fn read_bytes_at_e_sees_the_e_version() {
+        // Undo: the home holds image 3, E = 2 reads the pre-image.
+        let env = undo_env();
+        env.undo_commit(1);
+        env.undo_commit(2);
+        env.pins.gc().pin(1, 2);
+        env.undo_commit(3);
+        match env.store.read_bytes(ID, 2).unwrap() {
+            BytesRead::Overlay(bytes) => assert_eq!(seq_of(&bytes), Some(2)),
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(env.io.home_seq(), 3);
+
+        // Redo, the model-checking correction: image 1 committed before E = 1
+        // but is not installed (a snapshot pin at 0 blocked it). The marker
+        // must read image 1, not the base in the home.
+        let env = redo_env();
+        env.snapshots.pin(0);
+        env.redo_commit(1);
+        env.pins.gc().pin(1, 1);
+        assert_eq!(env.io.home_seq(), 0);
+        match env.store.read_bytes(ID, 1).unwrap() {
+            BytesRead::Overlay(bytes) => assert_eq!(seq_of(&bytes), Some(1)),
+            other => panic!("unexpected {other:?}"),
+        }
+        // A later image (stamp 2 > E) does not change what E sees.
+        env.redo_commit(2);
+        match env.store.read_bytes(ID, 1).unwrap() {
+            BytesRead::Overlay(bytes) => assert_eq!(seq_of(&bytes), Some(1)),
+            other => panic!("unexpected {other:?}"),
+        }
+        // Once installed, the same E reads the home through the store.
+        env.snapshots.unpin(0);
+        env.pins.gc().release(1);
+        env.store.advance_object(ID).unwrap();
+        match env.store.read_bytes(ID, 2).unwrap() {
+            BytesRead::Home(bytes) => assert_eq!(seq_of(&bytes), Some(2)),
+            other => panic!("unexpected {other:?}"),
+        }
+        let counters = env.store.snapshot();
+        assert_eq!(counters.gc_e_overlay_hits, 2);
+        assert_eq!(counters.gc_e_home_reads, 1);
+        assert!(matches!(
+            env.store.read_bytes(ObjectId { object_index: 99 }, 1).unwrap(),
+            BytesRead::NoChain
+        ));
+    }
+
+    #[test]
+    fn seqlock_retries_when_a_writer_registers_between_probe_and_recheck() {
+        let env = undo_env();
+        env.io.set(0);
+        let mut attempts = 0;
+        let result = env
+            .store
+            .read_home_checked(ID, 0, || {
+                attempts += 1;
+                let bytes = env.io.read_home(&HOME)?;
+                if attempts == 1 {
+                    // A writer registers after the probe found no chain.
+                    let commit = Arc::new(CommitRecord::pending());
+                    env.store
+                        .register_pre_image(&commit, ID, HOME, Arc::from(bytes.clone()))
+                        .unwrap();
+                    env.io.set(1);
+                }
+                Ok(bytes)
+            })
+            .unwrap();
+        // The retry went through the locked path and got the pre-image.
+        match result {
+            CheckedRead::Overlay(bytes) => assert_eq!(seq_of(&bytes), Some(0)),
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(attempts, 1);
+        assert_eq!(env.store.snapshot().generation_retries, 1);
+        assert!(!env.store.validate_generation(ID, 0));
+    }
+
+    #[test]
+    fn cap_applies_back_pressure_and_recovers() {
+        let mut config = HomeStoreConfig::new(HomeVersionMode::PreImage);
+        config.max_held_bytes = RECORD_LEN as u64 + 10;
+        let env = env_with(config);
+        env.undo_commit(1);
+        env.snapshots.pin(1);
+        let pending = env.undo_begin(2);
+        assert_eq!(env.store.held_bytes(), RECORD_LEN as u64);
+        // A second writer on another object does not fit.
+        let other = Arc::new(CommitRecord::pending());
+        let error = env
+            .store
+            .register_pre_image(&other, ObjectId { object_index: 8 }, HOME, arc(0))
+            .unwrap_err();
+        assert!(error.is_retryable());
+        assert_eq!(env.store.snapshot().txn_aborts_due_to_cap, 1);
+        assert_eq!(env.store.held_bytes(), RECORD_LEN as u64);
+        // Nothing was registered by the failed call.
+        assert_eq!(env.store.chain_len(ObjectId { object_index: 8 }), 0);
+        env.undo_finish(&pending, 2);
+        env.snapshots.unpin(1);
+        env.store.advance_object(ID).unwrap();
+        assert_eq!(env.store.held_bytes(), 0);
+        env.store
+            .register_pre_image(&other, ObjectId { object_index: 8 }, HOME, arc(0))
+            .unwrap();
+
+        // Redo: the cap bounds uninstalled images.
+        let mut config = HomeStoreConfig::new(HomeVersionMode::DelayedInstall);
+        config.max_held_bytes = RECORD_LEN as u64;
+        let env = env_with(config);
+        env.snapshots.pin(0);
+        env.redo_commit(1);
+        let second = Arc::new(CommitRecord::pending());
+        assert!(
+            env.store
+                .register_after_image(&second, ID, HOME, arc(2), None)
+                .unwrap_err()
+                .is_retryable()
+        );
+        env.snapshots.unpin(0);
+        env.store.advance_object(ID).unwrap();
+        env.store
+            .register_after_image(&second, ID, HOME, arc(2), None)
+            .unwrap();
+    }
+
+    #[test]
+    fn counters_track_reads_and_residency() {
+        let env = undo_env();
+        assert!(matches!(env.store.read(ID, 0), ReadOutcome::NoChain));
+        env.snapshots.pin(0);
+        env.undo_commit(1);
+        env.undo_commit(2);
+        env.undo_commit(3);
+        assert_eq!(env.read_seq(0), Some(0)); // walks 4 entries
+        assert_eq!(env.read_seq(2), Some(2)); // walks 2
+        assert!(matches!(env.store.read(ID, 3), ReadOutcome::Home));
+        let c = env.store.snapshot();
+        assert_eq!(c.fast_path_hits, 2); // NoChain + Home
+        assert_eq!(c.current_read_store_probes, 4);
+        assert_eq!(c.old_read_walks, 2);
+        assert_eq!(c.old_read_chain_len_sum, 4 + 2);
+        assert_eq!(c.old_read_chain_len_max, 4);
+        assert_eq!(c.chains_resident, 1);
+        assert_eq!(c.preimage_entries, 3);
+        assert_eq!(c.preimage_entries_peak, 3);
+        assert_eq!(c.preimage_bytes_held, 3 * RECORD_LEN as u64);
+        assert_eq!(c.preimage_registered, 3);
+        assert_eq!(c.preimage_dropped, 0);
+        env.snapshots.unpin(0);
+        env.store.advance_object(ID).unwrap();
+        let c = env.store.snapshot();
+        assert_eq!(c.preimage_dropped, 3);
+        assert_eq!(c.preimage_dropped_at_publish, 0);
+        assert_eq!(c.preimage_entries, 0);
+        assert_eq!(c.preimage_entries_peak, 3);
+        // Collapsed chains stay resident until released.
+        assert_eq!(c.chains_resident, 1);
+        assert_eq!(env.store.release_collapsed_chains(), 1);
+        assert_eq!(env.store.snapshot().chains_resident, 0);
+        assert!(matches!(env.store.read(ID, 3), ReadOutcome::NoChain));
+    }
+
+    #[test]
+    fn install_skips_superseded_images_and_retires_groups() {
+        let env = redo_env();
+        env.snapshots.pin(0);
+        let g1 = InstallGroup::new(2);
+        let g2 = InstallGroup::new(1);
+        let c1 = env.redo_begin(1, Some(g1.clone()));
+        c1.commit(1).unwrap();
+        env.store.publish_object(ID).unwrap();
+        let c2 = env.redo_begin(2, Some(g2.clone()));
+        c2.commit(2).unwrap();
+        env.store.publish_object(ID).unwrap();
+        env.snapshots.unpin(0);
+        let installed = env.store.advance_object(ID).unwrap();
+        // One home write (image 2); image 1 is superseded.
+        assert_eq!(env.io.events(), vec!["write 2".to_string()]);
+        assert_eq!(installed.len(), 2);
+        assert!(installed.iter().any(|i| i.superseded && i.stamp == 1));
+        assert!(installed.iter().any(|i| !i.superseded && i.stamp == 2));
+        assert!(installed.iter().all(|i| i.group.is_some()));
+        // g2 is complete; g1 still waits for its second image.
+        let done: Vec<_> = installed.iter().filter(|i| i.group_complete).collect();
+        assert_eq!(done.len(), 1);
+        assert_eq!(done[0].stamp, 2);
+        assert_eq!(g1.remaining(), 1);
+        assert_eq!(g2.remaining(), 0);
+        assert_eq!(env.store.snapshot().installs_superseded, 1);
+        assert_eq!(env.store.held_bytes(), 0);
+    }
+
+    #[test]
+    fn lazy_policy_installs_on_advance() {
+        let mut config = HomeStoreConfig::new(HomeVersionMode::DelayedInstall);
+        config.install_policy = InstallPolicy::Lazy { batch: 3 };
+        let env = env_with(config);
+        env.redo_commit(1);
+        env.redo_commit(2);
+        assert_eq!(env.io.home_seq(), 0);
+        assert_eq!(env.read_seq(2), Some(2));
+        env.redo_commit(3); // third image reaches the batch size
+        assert_eq!(env.io.home_seq(), 3);
+        assert_eq!(env.io.events().len(), 1);
+        env.redo_commit(4);
+        assert_eq!(env.io.home_seq(), 3);
+        let report = env.store.advance_all(usize::MAX).unwrap();
+        assert_eq!(report.objects_visited, 1);
+        assert!(!report.more);
+        assert_eq!(env.io.home_seq(), 4);
+    }
+
+    #[test]
+    fn modes_are_enforced_and_clock_is_monotonic() {
+        let env = undo_env();
+        let commit = Arc::new(CommitRecord::pending());
+        assert!(env.store.register_after_image(&commit, ID, HOME, arc(1), None).is_err());
+        let env2 = redo_env();
+        assert!(env2.store.register_pre_image(&commit, ID, HOME, arc(1)).is_err());
+        let a = env.store.next_stamp();
+        let b = env.store.next_stamp();
+        assert!(a >= 1 && b > a);
+        assert_eq!(env.store.clock_now(), b);
+        assert_eq!(
+            HomeVersionMode::for_kind(VersionStoreKind::PreImage),
+            Some(HomeVersionMode::PreImage)
+        );
+        assert_eq!(HomeVersionMode::for_kind(VersionStoreKind::None), None);
+        // Registering over a pending head is a protocol error.
+        let _pending = env.undo_begin(1);
+        let again = Arc::new(CommitRecord::pending());
+        assert!(env.store.register_pre_image(&again, ID, HOME, arc(1)).is_err());
+        assert_eq!(env.store.held_bytes(), RECORD_LEN as u64);
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "strictly increase")]
+    fn equal_commit_stamps_trip_the_monotonicity_assertion() {
+        let env = undo_env();
+        env.undo_commit(5);
+        let commit = env.undo_begin(6);
+        // A second commit with the same stamp breaks R10.
+        commit.commit(5).unwrap();
+        let _ = env.store.publish_object(ID);
+    }
+
+    fn run_stress(env: Env, redo: bool) {
+        const VERSIONS: u64 = 5000;
+        let env = Arc::new(env);
+        let published = Arc::new(AtomicU64::new(0));
+        let done = Arc::new(AtomicBool::new(false));
+        let reads = Arc::new(AtomicU64::new(0));
+        let deadline = Instant::now() + Duration::from_secs(20);
+
+        // A home whose overwrite is slow and torn-visible.
+        let writer = {
+            let env = env.clone();
+            let published = published.clone();
+            thread::spawn(move || {
+                for seq in 1..=VERSIONS {
+                    assert!(Instant::now() < deadline);
+                    let commit = Arc::new(CommitRecord::pending());
+                    if redo {
+                        env.store
+                            .register_after_image(&commit, ID, HOME, arc(seq), None)
+                            .unwrap();
+                    } else {
+                        let before: Arc<[u8]> = Arc::from(env.io.read_home(&HOME).unwrap());
+                        env.store
+                            .register_pre_image(&commit, ID, HOME, before)
+                            .unwrap();
+                        // Overwrite the home word by word, like a torn write.
+                        for (i, chunk) in rec(seq).chunks(8).enumerate() {
+                            env.io.homes.lock().unwrap().get_mut(&HOME.data_record_offset).unwrap()
+                                [i * 8..i * 8 + 8]
+                                .copy_from_slice(chunk);
+                            if i % 3 == 0 {
+                                thread::yield_now();
+                            }
+                        }
+                    }
+                    commit.commit(seq).unwrap();
+                    published.store(seq, Ordering::SeqCst);
+                    env.store.publish_object(ID).unwrap();
+                }
+            })
+        };
+        let installer = redo.then(|| {
+            let env = env.clone();
+            let done = done.clone();
+            thread::spawn(move || {
+                while !done.load(Ordering::Acquire) {
+                    env.store.advance_all(8).unwrap();
+                    thread::yield_now();
+                }
+            })
+        });
+        let readers: Vec<_> = (0..3)
+            .map(|_| {
+                let env = env.clone();
+                let published = published.clone();
+                let done = done.clone();
+                let reads = reads.clone();
+                thread::spawn(move || {
+                    while !done.load(Ordering::Acquire) {
+                        let snapshot = env.snapshots.pin_published(&published);
+                        let got = env
+                            .store
+                            .read_home_checked(ID, snapshot, || env.io.read_home(&HOME))
+                            .unwrap();
+                        env.snapshots.unpin(snapshot);
+                        let bytes = match &got {
+                            CheckedRead::Overlay(b) => b.to_vec(),
+                            CheckedRead::Home(b) => b.clone(),
+                            CheckedRead::NotVisible => panic!("version {snapshot} invisible"),
+                        };
+                        let seq = seq_of(&bytes).expect("torn read");
+                        assert_eq!(seq, snapshot, "wrong version for snapshot {snapshot}");
+                        reads.fetch_add(1, Ordering::Relaxed);
+                    }
+                })
+            })
+            .collect();
+        writer.join().unwrap();
+        done.store(true, Ordering::Release);
+        for reader in readers {
+            reader.join().unwrap();
+        }
+        if let Some(installer) = installer {
+            installer.join().unwrap();
+        }
+        assert!(reads.load(Ordering::Relaxed) > 0);
+        env.store.advance_object(ID).unwrap();
+        assert_eq!(env.io.home_seq(), VERSIONS);
+        assert_eq!(env.store.held_bytes(), 0);
+        assert_eq!(env.store.chain_len(ID), 1);
+    }
+
+    #[test]
+    fn stress_readers_against_an_undo_writer() {
+        run_stress(undo_env(), false);
+    }
+
+    #[test]
+    fn stress_readers_against_a_redo_installer() {
+        run_stress(redo_env(), true);
+    }
+}
