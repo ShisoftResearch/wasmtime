@@ -43,7 +43,7 @@ pub(crate) const UNCHECKED_DIRECT_AUTHENTICATION: bool =
 mod allocation_measurement;
 #[cfg(test)]
 mod benchmark;
-mod collector;
+pub(crate) mod collector;
 #[cfg(any(feature = "transaction-mvcc", feature = "transaction-address-offset"))]
 pub(crate) mod commit_record;
 #[cfg(feature = "transaction")]

@@ -362,6 +362,98 @@ enum TraceStep {
     Marked,
 }
 
+/// One marking step of a persistent collector over the shared paged cycle.
+/// Extends `collector::PersistentCollector` here, in the module that owns
+/// the cycle machinery (`RuntimePagedGc`, `TraceStep`); the algorithms live in
+/// `state/reference.rs`, `state/retained_graph.rs` and
+/// `state/parallel_snapshot.rs`. A collector compiled out of the build keeps
+/// its impl and reports that it is unavailable.
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel",
+    feature = "transaction-gc-reference"
+))]
+trait CollectorTrace: collector::PersistentCollector {
+    fn advance_trace(
+        state: &mut TransactionState,
+        cycle: &mut RuntimePagedGc,
+        config: TransactionPersistentGcConfig,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<TraceStep>;
+}
+
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel",
+    feature = "transaction-gc-reference"
+))]
+impl CollectorTrace for collector::Reference {
+    fn advance_trace(
+        state: &mut TransactionState,
+        cycle: &mut RuntimePagedGc,
+        _config: TransactionPersistentGcConfig,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<TraceStep> {
+        #[cfg(feature = "transaction-gc-reference")]
+        {
+            state.advance_reference_trace(cycle, report)
+        }
+        #[cfg(not(feature = "transaction-gc-reference"))]
+        {
+            let _ = (state, cycle, report);
+            bail!("reference collector is unavailable")
+        }
+    }
+}
+
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel",
+    feature = "transaction-gc-reference"
+))]
+impl CollectorTrace for collector::RetainedGraph {
+    fn advance_trace(
+        state: &mut TransactionState,
+        cycle: &mut RuntimePagedGc,
+        config: TransactionPersistentGcConfig,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<TraceStep> {
+        #[cfg(feature = "transaction-gc-retained")]
+        {
+            state.advance_retained_trace(cycle, config, report)
+        }
+        #[cfg(not(feature = "transaction-gc-retained"))]
+        {
+            let _ = (state, cycle, config, report);
+            bail!("retained graph collector is unavailable")
+        }
+    }
+}
+
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel",
+    feature = "transaction-gc-reference"
+))]
+impl CollectorTrace for collector::ParallelSnapshot {
+    fn advance_trace(
+        state: &mut TransactionState,
+        cycle: &mut RuntimePagedGc,
+        config: TransactionPersistentGcConfig,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<TraceStep> {
+        #[cfg(feature = "transaction-gc-parallel")]
+        {
+            state.advance_parallel_trace(cycle, config, report)
+        }
+        #[cfg(not(feature = "transaction-gc-parallel"))]
+        {
+            let _ = (state, cycle, config, report);
+            bail!("parallel snapshot collector is unavailable")
+        }
+    }
+}
+
 fn paged_gc_config(config: TransactionPersistentGcConfig) -> Result<PagedGcConfig> {
     match config.metadata_cache_bytes {
         Some(bytes) => {
@@ -410,11 +502,7 @@ fn paged_runtime_context_for_mode(
     bytes.extend_from_slice(&view.encode());
     bytes.push(u8::from(interleave));
     bytes.push(u8::from(final_view.is_some()));
-    bytes.push(match algorithm {
-        TransactionPersistentCollector::RetainedGraph => 0,
-        TransactionPersistentCollector::ParallelSnapshot => 1,
-        TransactionPersistentCollector::Reference => 2,
-    });
+    bytes.push(algorithm.context_marker());
     bytes.extend_from_slice(&[0; 5]);
     bytes.extend_from_slice(&final_view.map_or([0; 80], |reference| reference.encode()));
     bytes
@@ -426,7 +514,7 @@ fn decode_paged_runtime_context(bytes: &[u8]) -> Result<(GcPageRef, u64, GcPageR
             && bytes.starts_with(b"RGC6")
             && bytes[252] <= 1
             && bytes[253] <= 1
-            && bytes[254] <= 2
+            && TransactionPersistentCollector::from_context_marker(bytes[254]).is_some()
             && bytes[255..260] == [0; 5]
             && (bytes[253] == 1 || bytes[260..340] == [0; 80])
             && (bytes[253] == 0 || bytes[252] == 1),
@@ -458,12 +546,8 @@ fn interleaved_runtime_context(bytes: &[u8]) -> Result<bool> {
 
 fn runtime_context_collector(bytes: &[u8]) -> Result<TransactionPersistentCollector> {
     decode_paged_runtime_context(bytes)?;
-    Ok(match bytes[254] {
-        0 => TransactionPersistentCollector::RetainedGraph,
-        1 => TransactionPersistentCollector::ParallelSnapshot,
-        2 => TransactionPersistentCollector::Reference,
-        _ => unreachable!("validated collector marker"),
-    })
+    Ok(TransactionPersistentCollector::from_context_marker(bytes[254])
+        .expect("validated collector marker"))
 }
 
 /// Recovery-only full traversal of a context blob. Unlike per-step lookups,
@@ -6384,11 +6468,8 @@ impl TransactionState {
             runtime_context_collector(collector.context())? == algorithm,
             "durable GC mark format differs from the selected collector"
         );
-        if matches!(
-            algorithm,
-            TransactionPersistentCollector::ParallelSnapshot
-                | TransactionPersistentCollector::Reference
-        ) && !collector.complete()
+        if !collector::dispatch_collector!(algorithm, C => C::RECOVERS_RETAINED_CURSOR)
+            && !collector.complete()
         {
             let report = collector.report();
             ensure!(
@@ -6491,7 +6572,7 @@ impl TransactionState {
             RetainedObjectCut::decode(&bytes)?;
         }
         ensure!(
-            algorithm != TransactionPersistentCollector::Reference || !interleave,
+            !collector::dispatch_collector!(algorithm, C => C::SYNCHRONOUS) || !interleave,
             "reference GC cannot recover an interleaved cycle"
         );
         let finalized = !interleave || final_view.is_some();
@@ -8152,32 +8233,10 @@ impl TransactionState {
                 feature = "transaction-gc-reference"
             ))]
             {
-                let progress = match algorithm {
-                    TransactionPersistentCollector::Reference => {
-                        #[cfg(feature = "transaction-gc-reference")]
-                        {
-                            self.advance_reference_trace(cycle, report)?
-                        }
-                        #[cfg(not(feature = "transaction-gc-reference"))]
-                        bail!("reference collector is unavailable")
-                    }
-                    TransactionPersistentCollector::RetainedGraph => {
-                        #[cfg(feature = "transaction-gc-retained")]
-                        {
-                            self.advance_retained_trace(cycle, config, report)?
-                        }
-                        #[cfg(not(feature = "transaction-gc-retained"))]
-                        bail!("retained graph collector is unavailable")
-                    }
-                    TransactionPersistentCollector::ParallelSnapshot => {
-                        #[cfg(feature = "transaction-gc-parallel")]
-                        {
-                            self.advance_parallel_trace(cycle, config, report)?
-                        }
-                        #[cfg(not(feature = "transaction-gc-parallel"))]
-                        bail!("parallel snapshot collector is unavailable")
-                    }
-                };
+                let progress = collector::dispatch_collector!(
+                    algorithm,
+                    C => <C as CollectorTrace>::advance_trace(self, cycle, config, report)
+                )?;
                 match progress {
                     #[cfg(feature = "transaction-gc-parallel")]
                     TraceStep::Waiting => break,
