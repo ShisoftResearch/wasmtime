@@ -2805,9 +2805,7 @@ impl TransactionState {
             self.retirable_image_logs.clear();
             return;
         };
-        let floors_matter =
-            !crate::runtime::transaction::TransactionLoggingScheme::compiled()
-                .memory_homes_after_commit();
+        let floors_matter = <super::SelectedLoggingScheme as super::LoggingScheme>::IMAGE_RETIREMENT_NEEDS_FLOORS;
         if !self.durable_log.supports_in_place_object_homes()
             || (floors_matter && runtime.image_log_retirement_blocked())
         {
@@ -7597,7 +7595,7 @@ impl TransactionState {
         // a copy certificate checksums the bytes later in-place writes change.
         // Their stores reclaim whole dead chunks only, so control capture,
         // which copies survivors, never starts.
-        let in_place = super::TransactionLoggingScheme::compiled().in_place_objects();
+        let in_place = !<super::SelectedLoggingScheme as super::LoggingScheme>::CERTIFIED_COPY_ALLOWED;
         if cycle.control.is_none()
             && !in_place
             && !matches!(

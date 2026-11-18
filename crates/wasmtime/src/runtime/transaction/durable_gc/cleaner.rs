@@ -181,7 +181,7 @@ impl MixedChunkCleaner {
             // pass reclaims dead chunks; mixed survivors remain in place.
             // In-place object homes (Undo/Redo logging) must not move either.
             phase: if cfg!(feature = "transaction-address-offset")
-                || super::super::TransactionLoggingScheme::compiled().in_place_objects()
+                || !<super::super::SelectedLoggingScheme as super::super::LoggingScheme>::CERTIFIED_COPY_ALLOWED
             {
                 Phase::Done
             } else {

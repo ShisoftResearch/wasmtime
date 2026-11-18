@@ -22,6 +22,12 @@
 //! | Undo | log before-images and make them durable, then write homes in place and make them durable | mark the transaction committed | retire the before-images |
 //! | Redo | log after-images and make them durable | mark the transaction committed | install the homes, make them durable, retire the after-images |
 //!
+//! Each scheme is a type implementing [`LoggingScheme`]; the build selects one
+//! through [`SelectedLoggingScheme`], as it selects the concurrency-control
+//! policy, so every call is statically dispatched. The public
+//! [`TransactionLoggingScheme`] enum names a scheme for manifests, build
+//! reports and errors; its methods delegate to the scheme types.
+//!
 //! See `docs/shisoft/2026-11-14-logging-scheme-interface-design.md`.
 
 use super::{
@@ -37,6 +43,93 @@ use crate::prelude::*;
 compile_error!(
     "select at most one primary logging scheme: transaction-logging-undo or transaction-logging-redo"
 );
+
+/// A durability logging scheme. Its constants describe where object and
+/// linear-memory data lives and which commit sequence it owns; the hooks are
+/// the scheme-specific steps of that sequence. The commit point itself (the
+/// commit bit on the transaction's last log entry) and recovery are shared, so
+/// a transaction never mixes commit mechanisms.
+pub(crate) trait LoggingScheme: 'static {
+    /// Public identity: manifests, build reports and errors.
+    const KIND: TransactionLoggingScheme;
+    /// Benchmark and report label.
+    const NAME: &'static str;
+    /// Code stored in bits 4-5 of the checked manifest's recovery-format byte.
+    /// Zero is 0, so every manifest written before the schemes existed reads
+    /// as Zero.
+    const MANIFEST_BITS: u8;
+    /// Objects live in mutable in-place homes.
+    const IN_PLACE_OBJECTS: bool;
+    /// Homes (objects and linear memory) are written after the commit point
+    /// (Redo) rather than before it (Undo, and Zero, whose linear memory uses
+    /// undo).
+    const HOMES_AFTER_COMMIT: bool;
+    /// This build decodes the Redo block kind, log entry role and data role.
+    const ACCEPTS_REDO_RECORDS: bool;
+    /// Committed image logs may be retired only behind the version floors,
+    /// because the homes were written before the commit point.
+    const IMAGE_RETIREMENT_NEEDS_FLOORS: bool = !Self::HOMES_AFTER_COMMIT;
+    /// Persistent GC may copy live objects under certificates (control
+    /// capture, the mixed-chunk cleaner). A copy certificate checksums bytes
+    /// that later in-place writes change, so in-place homes never allow it.
+    const CERTIFIED_COPY_ALLOWED: bool = !Self::IN_PLACE_OBJECTS;
+    /// The only persistent collector this scheme supports, if it is restricted.
+    const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> = None;
+}
+
+/// Objects as out-of-place versions ("the data is the log"); linear memory
+/// uses undo. The default scheme.
+pub(crate) struct ZeroLogging;
+/// In-place homes; before-images are logged and the homes written before the
+/// commit point.
+pub(crate) struct UndoLogging;
+/// In-place homes; after-images are logged and the homes installed after the
+/// commit point.
+pub(crate) struct RedoLogging;
+
+impl LoggingScheme for ZeroLogging {
+    const KIND: TransactionLoggingScheme = TransactionLoggingScheme::Zero;
+    const NAME: &'static str = "zero";
+    const MANIFEST_BITS: u8 = 0;
+    const IN_PLACE_OBJECTS: bool = false;
+    const HOMES_AFTER_COMMIT: bool = false;
+    const ACCEPTS_REDO_RECORDS: bool = false;
+}
+
+impl LoggingScheme for UndoLogging {
+    const KIND: TransactionLoggingScheme = TransactionLoggingScheme::Undo;
+    const NAME: &'static str = "undo";
+    const MANIFEST_BITS: u8 = 1 << 4;
+    const IN_PLACE_OBJECTS: bool = true;
+    const HOMES_AFTER_COMMIT: bool = false;
+    const ACCEPTS_REDO_RECORDS: bool = false;
+    const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> =
+        Some(TransactionPersistentCollector::Reference);
+}
+
+impl LoggingScheme for RedoLogging {
+    const KIND: TransactionLoggingScheme = TransactionLoggingScheme::Redo;
+    const NAME: &'static str = "redo";
+    const MANIFEST_BITS: u8 = 2 << 4;
+    const IN_PLACE_OBJECTS: bool = true;
+    const HOMES_AFTER_COMMIT: bool = true;
+    const ACCEPTS_REDO_RECORDS: bool = true;
+    const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> =
+        Some(TransactionPersistentCollector::Reference);
+}
+
+/// The scheme compiled into this library.
+#[cfg(feature = "transaction-logging-undo")]
+pub(crate) type SelectedLoggingScheme = UndoLogging;
+/// The scheme compiled into this library.
+#[cfg(feature = "transaction-logging-redo")]
+pub(crate) type SelectedLoggingScheme = RedoLogging;
+/// The scheme compiled into this library.
+#[cfg(not(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+)))]
+pub(crate) type SelectedLoggingScheme = ZeroLogging;
 
 /// The primary durability logging scheme, selected when building Wasmtime.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -62,34 +155,33 @@ impl Default for TransactionLoggingScheme {
 impl TransactionLoggingScheme {
     /// The scheme compiled into this library.
     pub const fn compiled() -> Self {
-        if cfg!(feature = "transaction-logging-undo") {
-            Self::Undo
-        } else if cfg!(feature = "transaction-logging-redo") {
-            Self::Redo
-        } else {
-            Self::Zero
+        <SelectedLoggingScheme as LoggingScheme>::KIND
+    }
+
+    /// [`LoggingScheme::IN_PLACE_OBJECTS`] of this scheme.
+    pub(crate) const fn in_place_objects(self) -> bool {
+        match self {
+            Self::Zero => ZeroLogging::IN_PLACE_OBJECTS,
+            Self::Undo => UndoLogging::IN_PLACE_OBJECTS,
+            Self::Redo => RedoLogging::IN_PLACE_OBJECTS,
         }
     }
 
-    /// Whether objects live in mutable in-place homes.
-    pub(crate) const fn in_place_objects(self) -> bool {
-        !matches!(self, Self::Zero)
-    }
-
-    /// Linear memory: whether homes are written after the commit point (Redo)
-    /// rather than before it (Undo, and Zero, whose linear memory uses undo).
+    /// [`LoggingScheme::HOMES_AFTER_COMMIT`] of this scheme.
     pub(crate) const fn memory_homes_after_commit(self) -> bool {
-        matches!(self, Self::Redo)
+        match self {
+            Self::Zero => ZeroLogging::HOMES_AFTER_COMMIT,
+            Self::Undo => UndoLogging::HOMES_AFTER_COMMIT,
+            Self::Redo => RedoLogging::HOMES_AFTER_COMMIT,
+        }
     }
 
-    /// Code stored in bits 4-5 of the checked manifest's recovery-format byte.
-    /// Zero is 0, so every manifest written before this scheme existed reads
-    /// as Zero and new Zero manifests are byte-identical.
+    /// [`LoggingScheme::MANIFEST_BITS`] of this scheme.
     pub(crate) const fn manifest_bits(self) -> u8 {
         match self {
-            Self::Zero => 0,
-            Self::Undo => 1 << 4,
-            Self::Redo => 2 << 4,
+            Self::Zero => ZeroLogging::MANIFEST_BITS,
+            Self::Undo => UndoLogging::MANIFEST_BITS,
+            Self::Redo => RedoLogging::MANIFEST_BITS,
         }
     }
 

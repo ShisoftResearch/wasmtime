@@ -55,7 +55,8 @@ impl CheckedModule {
     /// the compiled logging scheme in bits 4-5 (zero for `Zero`, so existing
     /// manifests stay valid and new Zero manifests are byte-identical).
     pub(crate) fn manifest_format(&self) -> u8 {
-        self.collector.recovery_format() | TransactionLoggingScheme::compiled().manifest_bits()
+        self.collector.recovery_format()
+            | <super::SelectedLoggingScheme as super::LoggingScheme>::MANIFEST_BITS
     }
 
     pub(crate) fn new(

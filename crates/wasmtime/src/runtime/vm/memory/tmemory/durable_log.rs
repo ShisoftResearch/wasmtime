@@ -40,7 +40,7 @@ impl BlockState {
 /// Whether the Redo image formats (log role 3, data role 4, block kind 5) are
 /// valid. Only a Redo build writes them, and every other build rejects them,
 /// so a store written under Redo can never be opened as Zero or Undo.
-pub(crate) const REDO_FORMAT: bool = cfg!(feature = "transaction-logging-redo");
+pub(crate) const REDO_FORMAT: bool = <crate::runtime::transaction::SelectedLoggingScheme as crate::runtime::transaction::LoggingScheme>::ACCEPTS_REDO_RECORDS;
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

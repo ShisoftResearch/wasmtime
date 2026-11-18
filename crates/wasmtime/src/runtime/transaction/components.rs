@@ -54,7 +54,7 @@ impl TransactionBuildComponents {
             } else {
                 TransactionAddressingMode::ObjectTable
             },
-            logging: TransactionLoggingScheme::compiled(),
+            logging: <super::SelectedLoggingScheme as super::LoggingScheme>::KIND,
         }
     }
 
