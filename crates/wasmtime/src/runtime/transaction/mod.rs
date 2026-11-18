@@ -39,6 +39,8 @@ pub(crate) const UNCHECKED_DIRECT_ADMISSION: bool =
 pub(crate) const UNCHECKED_DIRECT_AUTHENTICATION: bool =
     cfg!(feature = "transaction-diag-unchecked-direct-authentication");
 
+#[cfg(feature = "transaction")]
+pub(crate) mod addressing;
 #[cfg(all(test, target_os = "linux"))]
 mod allocation_measurement;
 #[cfg(test)]
@@ -91,6 +93,8 @@ mod durable_gc_sparse_measurement_tests;
 mod object_heap;
 mod object_table;
 mod object_value;
+#[cfg(feature = "transaction")]
+pub(crate) use addressing::{Addressing, SelectedAddressing};
 pub(crate) use object_value::ObjectRead;
 pub(crate) mod persist;
 pub(crate) use persist::{

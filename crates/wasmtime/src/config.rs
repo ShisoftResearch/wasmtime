@@ -2750,12 +2750,20 @@ impl Config {
 
         // The persistent addressing mode of the build is the only value that
         // generated code may target; an explicit override must agree with it.
-        // P1: replace with SelectedAddressing::MODE
-        let build_addressing = if cfg!(feature = "transaction-address-offset") {
-            wasmtime_environ::TransactionAddressing::PersistentOffset
-        } else {
-            wasmtime_environ::TransactionAddressing::ObjectTable
+        #[cfg(feature = "transaction")]
+        let build_addressing = {
+            use crate::runtime::transaction::{Addressing, SelectedAddressing, TransactionAddressingMode};
+            match <SelectedAddressing as Addressing>::MODE {
+                TransactionAddressingMode::ObjectTable => {
+                    wasmtime_environ::TransactionAddressing::ObjectTable
+                }
+                TransactionAddressingMode::PersistentOffset => {
+                    wasmtime_environ::TransactionAddressing::PersistentOffset
+                }
+            }
         };
+        #[cfg(not(feature = "transaction"))]
+        let build_addressing = wasmtime_environ::TransactionAddressing::ObjectTable;
         tunables.transaction_addressing = build_addressing;
         self.tunables.configure(&mut tunables);
         ensure!(

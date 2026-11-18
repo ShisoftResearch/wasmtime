@@ -15,7 +15,7 @@ const OFFSET_MASK: u64 = (1 << 51) - 4;
 const VOLATILE_TAG: u64 = 1 << 63;
 const EXTERN_TAG: u64 = 1 << 62;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct PersistentDirectRef {
     file_offset: u64,
     generation: u32,

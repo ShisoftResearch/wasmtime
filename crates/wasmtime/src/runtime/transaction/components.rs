@@ -49,11 +49,7 @@ impl TransactionBuildComponents {
             } else {
                 TransactionVisibilityMode::SingleVersion
             },
-            addressing: if cfg!(feature = "transaction-address-offset") {
-                TransactionAddressingMode::PersistentOffset
-            } else {
-                TransactionAddressingMode::ObjectTable
-            },
+            addressing: <super::SelectedAddressing as super::Addressing>::MODE,
             logging: <super::SelectedLoggingScheme as super::LoggingScheme>::KIND,
         }
     }
