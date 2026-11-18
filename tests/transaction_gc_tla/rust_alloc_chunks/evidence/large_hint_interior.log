@@ -1,12 +1,12 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 37 and seed -3346326813490351906 with 8 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2068776] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-schemes-2026-11-14/tests/transaction_gc_tla/rust_alloc_chunks/RustAllocChunks.tla
+Running breadth-first search Model-Checking with fp 78 and seed -1719585367962277350 with 8 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2702739] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/rust-alloc-hint-2026-11-18/tests/transaction_gc_tla/rust_alloc_chunks/RustAllocChunks.tla
 Parsing file /tmp/Naturals.tla
 Semantic processing of module Naturals
 Semantic processing of module RustAllocChunks
-Starting... (2026-11-17 10:49:31)
+Starting... (2026-11-18 00:07:04)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-17 10:49:31.
+Finished computing initial states: 1 distinct state generated at 2026-11-18 00:07:04.
 Error: Invariant HintSafe is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -34,7 +34,7 @@ State 1: <Initial predicate>
    "free",
    "free" >>
 
-State 2: <Commit line 87, col 5 to line 96, col 24 of module RustAllocChunks>
+State 2: <Commit line 89, col 5 to line 98, col 24 of module RustAllocChunks>
 /\ clobbered = FALSE
 /\ hint = [w1 |-> 4, w2 |-> 0, w3 |-> 0]
 /\ bump = <<5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>>
@@ -59,6 +59,6 @@ State 2: <Commit line 87, col 5 to line 96, col 24 of module RustAllocChunks>
    "free",
    "free" >>
 
-105 states generated, 75 distinct states found, 59 states left on queue.
-The depth of the complete state graph search is 4.
-Finished in 00s at (2026-11-17 10:49:31)
+105 states generated, 58 distinct states found, 42 states left on queue.
+The depth of the complete state graph search is 5.
+Finished in 00s at (2026-11-18 00:07:04)

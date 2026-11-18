@@ -1,12 +1,12 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 61 and seed -1537421764021058438 with 8 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2068730] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-schemes-2026-11-14/tests/transaction_gc_tla/rust_alloc_chunks/RustAllocChunks.tla
+Running breadth-first search Model-Checking with fp 82 and seed -5045859377624869496 with 8 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2702693] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/rust-alloc-hint-2026-11-18/tests/transaction_gc_tla/rust_alloc_chunks/RustAllocChunks.tla
 Parsing file /tmp/Naturals.tla
 Semantic processing of module Naturals
 Semantic processing of module RustAllocChunks
-Starting... (2026-11-17 10:49:31)
+Starting... (2026-11-18 00:07:03)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-17 10:49:31.
+Finished computing initial states: 1 distinct state generated at 2026-11-18 00:07:03.
 Error: Invariant NoClobber is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -34,7 +34,7 @@ State 1: <Initial predicate>
    "free",
    "free" >>
 
-State 2: <Abort line 101, col 5 to line 106, col 66 of module RustAllocChunks>
+State 2: <Abort line 103, col 5 to line 110, col 66 of module RustAllocChunks>
 /\ clobbered = FALSE
 /\ hint = [w1 |-> 1, w2 |-> 0, w3 |-> 0]
 /\ bump = <<0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>>
@@ -59,7 +59,7 @@ State 2: <Abort line 101, col 5 to line 106, col 66 of module RustAllocChunks>
    "free",
    "free" >>
 
-State 3: <Commit line 87, col 5 to line 96, col 24 of module RustAllocChunks>
+State 3: <Commit line 89, col 5 to line 98, col 24 of module RustAllocChunks>
 /\ clobbered = FALSE
 /\ hint = [w1 |-> 1, w2 |-> 0, w3 |-> 0]
 /\ bump = <<3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>>
@@ -84,7 +84,7 @@ State 3: <Commit line 87, col 5 to line 96, col 24 of module RustAllocChunks>
    "free",
    "free" >>
 
-State 4: <Commit line 87, col 5 to line 96, col 24 of module RustAllocChunks>
+State 4: <Commit line 89, col 5 to line 98, col 24 of module RustAllocChunks>
 /\ clobbered = TRUE
 /\ hint = [w1 |-> 1, w2 |-> 1, w3 |-> 0]
 /\ bump = <<3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>>
@@ -109,7 +109,7 @@ State 4: <Commit line 87, col 5 to line 96, col 24 of module RustAllocChunks>
    "free",
    "free" >>
 
-308 states generated, 168 distinct states found, 150 states left on queue.
+289 states generated, 159 distinct states found, 142 states left on queue.
 The depth of the complete state graph search is 5.
 The average outdegree of the complete state graph is 10 (minimum is 7, the maximum 12 and the 95th percentile is 12).
-Finished in 00s at (2026-11-17 10:49:31)
+Finished in 00s at (2026-11-18 00:07:03)

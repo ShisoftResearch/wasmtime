@@ -517,6 +517,40 @@ const CONFLICT_MARKERS: &[&str] = &[
     "transaction MVCC certification conflict",
 ];
 
+/// An aborted transaction skips the SDK's depth guard destructor. The depth
+/// must still not leak out of the transaction: an allocation outside any
+/// transaction afterwards is volatile (no persistent-pointer tag).
+#[test]
+fn rust_allocation_after_an_abort_stays_volatile() -> Result<()> {
+    const TAG: u32 = 1 << 31;
+    let temp = tempfile::tempdir()?;
+    let wasm_path: PathBuf = temp.path().join("lanes.twasm.wasm");
+    let tmemory_path = temp.path().join("lanes.tmemory");
+    let tx_log_path = temp.path().join("lanes.txlog");
+    build_guest("examples/transaction-rust/lanes/Cargo.toml", &wasm_path)?;
+    let (mut store, instance) = instantiate(&wasm_path, &tmemory_path, &tx_log_path, true)?;
+    get_func(&mut store, &instance, "init")?
+        .typed::<(), ()>(&store)?
+        .call(&mut store, ())?;
+    let probe = get_func(&mut store, &instance, "volatile_probe")?.typed::<(), u32>(&store)?;
+    let abort_inside =
+        get_func(&mut store, &instance, "abort_inside")?.typed::<(), u32>(&store)?;
+    let before = probe.call(&mut store, ())?;
+    ensure!(before & TAG == 0, "volatile allocation is tagged: {before:#x}");
+    for round in 0..3 {
+        expect_abort(abort_inside.call(&mut store, ()), 7)?;
+        let after = probe.call(&mut store, ())?;
+        ensure!(
+            after & TAG == 0,
+            "round {round}: allocation after an aborted transaction is persistent: {after:#x}"
+        );
+    }
+    // Committed transactions still allocate persistently.
+    let push = get_func(&mut store, &instance, "push")?.typed::<(u32, i64), u32>(&store)?;
+    ensure!(push.call(&mut store, (0, 1))? == 1, "push after aborts");
+    Ok(())
+}
+
 fn is_conflict(error: &wasmtime::Error) -> bool {
     let text = format!("{error:#}");
     CONFLICT_MARKERS.iter().any(|marker| text.contains(marker))
@@ -540,8 +574,11 @@ fn rust_lane_workers_allocate_from_separate_chunks() -> Result<()> {
         claims: u32,
         claim_conflicts: u32,
         other_conflicts: u32,
-        contended_pushes: u32,
         chunk: u32,
+        /// The last conflict on a push that did not claim, if any.
+        other_conflict: Option<String>,
+        /// The last conflict on a push that claimed, if any.
+        claim_conflict: Option<String>,
     }
 
     let temp = tempfile::tempdir()?;
@@ -592,9 +629,16 @@ fn rust_lane_workers_allocate_from_separate_chunks() -> Result<()> {
                         .typed::<(), u32>(&store)?;
                     barrier.wait();
                     let mut stats = Lane::default();
+                    // Randomized backoff: workers reach their claims at the
+                    // same pace, and a fixed schedule retries them in lockstep
+                    // on the cursor. (Before the chunk hint rolled back with
+                    // its transaction, a claim's loser simply bumped the
+                    // winner's chunk instead of claiming again.)
+                    let mut jitter = 0x9e37_79b9_7f4a_7c15_u64 ^ u64::from(lane + 1);
                     for i in 0..PUSHES {
                         let value = i64::from(lane * 1_000_000 + i);
                         let mut conflicts = 0u32;
+                        let mut last_conflict = None;
                         let started = std::time::Instant::now();
                         loop {
                             match push.call(&mut store, (lane, value)) {
@@ -607,15 +651,21 @@ fn rust_lane_workers_allocate_from_separate_chunks() -> Result<()> {
                                 }
                                 Err(error) if is_conflict(&error) => {
                                     conflicts += 1;
-                                    // Bounded by time, not count: under MVCC a worker
-                                    // sharing a chunk can lose certification many times
-                                    // in a row, but commits once the other stops pushing.
+                                    last_conflict = Some(format!("{error:#}"));
+                                    // Bounded by time, not count: under lock-based
+                                    // concurrency control a claim can lose the cursor
+                                    // to the other workers' claims hundreds of times
+                                    // (it did with the earlier hint as well).
                                     ensure!(
                                         started.elapsed() < std::time::Duration::from_secs(60),
-                                        "lane {lane}: push {i} still conflicting after {conflicts} retries"
+                                        "lane {lane}: push {i} still conflicting after {conflicts} retries: {last_conflict:?}"
                                     );
+                                    jitter ^= jitter << 13;
+                                    jitter ^= jitter >> 7;
+                                    jitter ^= jitter << 17;
+                                    let window = 20u64 << conflicts.min(6);
                                     std::thread::sleep(std::time::Duration::from_micros(
-                                        20 << conflicts.min(6),
+                                        window / 2 + jitter % window,
                                     ));
                                 }
                                 Err(error) => return Err(error.into()),
@@ -625,10 +675,15 @@ fn rust_lane_workers_allocate_from_separate_chunks() -> Result<()> {
                         if chunk != stats.chunk {
                             stats.claims += 1;
                             stats.claim_conflicts += conflicts;
+                            if conflicts > 0 {
+                                stats.claim_conflict = last_conflict;
+                            }
                             stats.chunk = chunk;
                         } else {
                             stats.other_conflicts += conflicts;
-                            stats.contended_pushes += u32::from(conflicts > 0);
+                            if conflicts > 0 {
+                                stats.other_conflict = last_conflict;
+                            }
                         }
                     }
                     Ok(stats)
@@ -648,24 +703,42 @@ fn rust_lane_workers_allocate_from_separate_chunks() -> Result<()> {
             "lane {lane} claimed only {} chunks",
             stats.claims
         );
+        // A push that doesn't claim writes only its own chunk header, node and
+        // lane, and the chunk hint rolls back with an aborted claim, so no two
+        // workers share a chunk (NoSharedChunk in RustAllocChunks.tla).
+        // Lock-based concurrency control serializes claims on the cursor, so
+        // such a push never conflicts. Under MVCC a claimer can read a stale
+        // cursor from its snapshot and, before it fails certification, take
+        // write ownership of the header of a chunk another worker has already
+        // claimed. The owner's next push then sees that granule owned and
+        // retries once. That is interference from a doomed claim, not sharing:
+        // it is rare and never repeats on its own.
+        if cfg!(feature = "transaction-mvcc") {
+            if let Some(conflict) = &stats.other_conflict {
+                ensure!(
+                    conflict.contains("granule is owned by another transaction"),
+                    "lane {lane}: unexpected conflict while bumping its own chunk: {conflict}"
+                );
+            }
+        } else {
+            ensure!(
+                stats.other_conflicts == 0,
+                "lane {lane} conflicted {} times while bumping its own chunk",
+                stats.other_conflicts
+            );
+        }
     }
-    // A push that doesn't claim touches only its worker's chunk header and
-    // lane. It can still conflict when an aborted claim left a hint that
-    // another worker's claim then made valid, so two workers share a chunk
-    // until it fills (contended but correct; see the allocator design note
-    // and the NoSharedChunk witness of RustAllocChunks.tla). That is rare;
-    // with one global cursor nearly every push conflicted.
-    let contended: u32 = lanes.iter().map(|stats| stats.contended_pushes).sum();
+    let other: u32 = lanes.iter().map(|stats| stats.other_conflicts).sum();
     ensure!(
-        contended * 4 < WORKERS * PUSHES,
-        "{contended} of {} pushes into a worker's chunk conflicted: {lanes:x?}",
+        other * 20 < WORKERS * PUSHES,
+        "{other} conflicts on {} pushes into a worker's own chunk: {lanes:x?}",
         WORKERS * PUSHES
     );
     let mut chunks: Vec<u32> = lanes.iter().map(|stats| stats.chunk).collect();
     chunks.sort_unstable();
     chunks.dedup();
     ensure!(
-        chunks.len() * 2 > WORKERS as usize,
+        chunks.len() == WORKERS as usize,
         "workers ended on shared chunks: {lanes:x?}"
     );
 

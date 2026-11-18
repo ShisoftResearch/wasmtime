@@ -3,9 +3,10 @@
 
    Persistent (transactional) state: the global chunk cursor, and each chunk's
    header (bump, end), kept in the chunk's first cell. Volatile state: each
-   worker's hint, the base of the chunk it allocates from. The hint lives in
-   ordinary memory, so an aborted transaction keeps its hint update while its
-   persistent writes roll back, and a crash clears every hint.
+   worker's hint, the base of the chunk it allocates from. The hint lives in a
+   per-instance tglobal, so it commits and rolls back with its transaction, and
+   a crash clears every hint. (Control HintSurvivesAbort: the earlier hint in
+   ordinary memory, which kept an aborted claim's hint.)
 
    One transaction allocates one block, atomically against the committed state
    (the concurrency control serializes transactions and gives each one, even a
@@ -23,7 +24,8 @@ EXTENDS Naturals
 CONSTANTS Workers, Chunk, Top, Sizes, MaxSteps, MaxCrashes,
           AdoptUnclaimed,     \* control: initialize an unclaimed hinted chunk in place
           LargeHintInterior,  \* control: a large claim hints at its second chunk
-          ZombieHint          \* control: an aborted transaction leaves any hint
+          ZombieHint,         \* control: an aborted transaction leaves any hint
+          HintSurvivesAbort   \* control: the hint is ordinary memory, kept on abort
 
 VARIABLES cursor, kind, bump, endOf, hint, clobbered, steps, crashes
 
@@ -96,12 +98,14 @@ Commit(w, s) ==
     /\ UNCHANGED crashes
 
 \* Conflict abort, user abort or trap after the allocation: persistent writes
-\* roll back, the ordinary-memory hint does not.
+\* and the tglobal hint roll back together.
 Abort(w, s) ==
     /\ steps < MaxSteps
     /\ IF ZombieHint
          THEN \E c \in Cells : hint' = [hint EXCEPT ![w] = c]
-         ELSE hint' = [hint EXCEPT ![w] = Outcome(w, s).hint]
+         ELSE IF HintSurvivesAbort
+         THEN hint' = [hint EXCEPT ![w] = Outcome(w, s).hint]
+         ELSE UNCHANGED hint
     /\ steps' = steps + 1
     /\ UNCHANGED <<cursor, kind, bump, endOf, clobbered, crashes>>
 
@@ -139,13 +143,15 @@ BelowCursor == \A c \in Cells : kind[c] # "free" => c < cursor
 HeadersSane ==
     \A c \in Cells : kind[c] = "hdr" => c < bump[c] /\ bump[c] <= endOf[c] /\ endOf[c] <= cursor
 
-Safe == TypeOK /\ NoClobber /\ HintSafe /\ BelowCursor /\ HeadersSane
-
-\* Witness: an aborted claim's hint later names a chunk another worker claimed,
-\* so two workers bump the same header (correct, merely contended).
+\* No two workers allocate from one chunk: a hint is set only by a committed
+\* one-chunk claim, and committed claims take distinct cells below the cursor.
+\* Under MVCC a shared header is written by both workers on every allocation,
+\* so a sharer can lose certification repeatedly (HintSurvivesAbort).
 NoSharedChunk ==
     ~\E w1, w2 \in Workers :
         w1 # w2 /\ hint[w1] # NoHint /\ hint[w1] = hint[w2] /\ kind[hint[w1]] = "hdr"
+
+Safe == TypeOK /\ NoClobber /\ HintSafe /\ BelowCursor /\ HeadersSane /\ NoSharedChunk
 
 \* Witness: workers allocate from distinct chunks (the uncontended case).
 NoDisjointChunks ==

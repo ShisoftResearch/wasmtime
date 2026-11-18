@@ -15,6 +15,10 @@ const PERSISTENT_ADDR_MUT: &str = "__twasm_persistent_addr_mut";
 const MARK_TRANSACTION_FUNC: &str = "__twasm_mark_transaction_func";
 const MARK_PERSISTENT_ARG: &str = "__twasm_mark_persistent_arg";
 const ABORT: &str = "__twasm_abort";
+const CHUNK_HINT_GET: &str = "__twasm_chunk_hint_get";
+const CHUNK_HINT_SET: &str = "__twasm_chunk_hint_set";
+const TX_DEPTH_GET: &str = "__twasm_tx_depth_get";
+const TX_DEPTH_SET: &str = "__twasm_tx_depth_set";
 const NAME_CUSTOM_SECTION: &str = "name";
 const OBSOLETE_TRANSACTION_OBJECTS_CUSTOM_SECTION: &str = "shisoft.transaction.objects";
 const PERSISTENT_ADDR_MASK: i64 = 0x0fff_ffff_ffff_ffff;
@@ -56,6 +60,22 @@ enum IntrinsicKind {
     MarkPersistentArg,
     /// `[i32] -> []`, lowered to `tfail`.
     Abort,
+    /// `[] -> [i32]`, lowered to `tglobal.get` of a guest slot.
+    SlotGet(GuestSlot),
+    /// `[i32] -> []`, lowered to `tglobal.set` of a guest slot.
+    SlotSet(GuestSlot),
+}
+
+/// Per-instance i32 state the SDK keeps in rewriter-provided mutable tglobals,
+/// so it commits and rolls back with the transaction that changed it. A
+/// mutable tglobal is only accessible in transactional code; elsewhere a slot
+/// reads zero and a store is dropped.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+enum GuestSlot {
+    /// The allocator's current chunk.
+    ChunkHint,
+    /// Nesting depth of `transaction!` bodies.
+    TransactionDepth,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -72,6 +92,13 @@ struct ModuleLayout {
     func_sigs: Vec<FuncSig>,
     func_type_indices: Vec<u32>,
     intrinsic_imports: BTreeMap<u32, IntrinsicKind>,
+    /// Transactional globals the input already declares or imports; the
+    /// appended chunk-hint tglobal takes the next index in that space.
+    transactional_global_count: u32,
+    has_global_section: bool,
+    /// The appended tglobal of each guest slot the module uses, in
+    /// `GuestSlot` order after the module's own transactional globals.
+    slot_globals: BTreeMap<GuestSlot, u32>,
     transaction_func_markers: BTreeSet<u32>,
     persistent_param_markers: BTreeMap<u32, BTreeSet<u32>>,
     function_return_taints: BTreeMap<u32, Vec<bool>>,
@@ -282,6 +309,18 @@ pub fn rewrite_module(input: &[u8]) -> Result<(Vec<u8>, RewriteReport)> {
             Payload::GlobalSection(section) => {
                 let mut globals = wasm_encoder::GlobalSection::new();
                 remapper.parse_global_section(&mut globals, section)?;
+                for _ in layout.slot_globals.values() {
+                    globals.global(
+                        wasm_encoder::GlobalType {
+                            val_type: ValType::I32,
+                            namespace: EntityNamespace::Transactional,
+                            mutable: true,
+                            shared: false,
+                            persistent: false,
+                        },
+                        &wasm_encoder::ConstExpr::i32_const(0),
+                    );
+                }
                 module.section(&globals);
             }
             Payload::ExportSection(section) => {
@@ -483,6 +522,10 @@ fn analyze_module(input: &[u8]) -> Result<ModuleLayout> {
                         } else if matches!(ty, TypeRef::Memory(_)) {
                             memory_count += 1;
                             layout.has_imported_memory = true;
+                        } else if let TypeRef::Global(global) = ty {
+                            if global.namespace == wasmparser::EntityNamespace::Transactional {
+                                layout.transactional_global_count += 1;
+                            }
                         }
                         Ok(())
                     })?;
@@ -506,6 +549,14 @@ fn analyze_module(input: &[u8]) -> Result<ModuleLayout> {
             }
             Payload::MemorySection(section) => {
                 memory_count += section.count();
+            }
+            Payload::GlobalSection(section) => {
+                layout.has_global_section = true;
+                for global in section {
+                    if global?.ty.namespace == wasmparser::EntityNamespace::Transactional {
+                        layout.transactional_global_count += 1;
+                    }
+                }
             }
             Payload::CodeSectionStart { count, range, .. } => {
                 if saw_function_section && count != (next_old_func - layout.imported_function_count)
@@ -537,6 +588,24 @@ fn analyze_module(input: &[u8]) -> Result<ModuleLayout> {
     }
 
     layout.memory_count = memory_count;
+    let slots = layout
+        .intrinsic_imports
+        .values()
+        .filter_map(|kind| match kind {
+            IntrinsicKind::SlotGet(slot) | IntrinsicKind::SlotSet(slot) => Some(*slot),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>();
+    if !slots.is_empty() && !layout.has_global_section {
+        bail!("the guest slot intrinsics require a module with a global section");
+    }
+    for (ordinal, slot) in slots.into_iter().enumerate() {
+        let index = layout
+            .transactional_global_count
+            .checked_add(u32::try_from(ordinal)?)
+            .context("transactional global index overflow")?;
+        layout.slot_globals.insert(slot, index);
+    }
     Ok(layout)
 }
 
@@ -709,6 +778,32 @@ fn rewrite_function_body(
                         pop_analysis_taint(&mut stack);
                         function.instruction(&Instruction::TFail);
                         report.transaction_aborts += 1;
+                    }
+                    // A mutable tglobal is only accessible in a transaction.
+                    // Outside one a slot reads zero and a store is dropped.
+                    Some(IntrinsicKind::SlotGet(slot)) => {
+                        let global_index = *layout
+                            .slot_globals
+                            .get(slot)
+                            .context("guest slot intrinsic without its tglobal")?;
+                        if transactional_context {
+                            function.instruction(&Instruction::TGlobalGet { global_index });
+                        } else {
+                            function.instruction(&Instruction::I32Const(0));
+                        }
+                        stack.push(AnalysisValue::untainted());
+                    }
+                    Some(IntrinsicKind::SlotSet(slot)) => {
+                        let global_index = *layout
+                            .slot_globals
+                            .get(slot)
+                            .context("guest slot intrinsic without its tglobal")?;
+                        pop_analysis_taint(&mut stack);
+                        if transactional_context {
+                            function.instruction(&Instruction::TGlobalSet { global_index });
+                        } else {
+                            function.instruction(&Instruction::Drop);
+                        }
                     }
                     None => {
                         let callee_sig = function_sig(layout, function_index)?;
@@ -2201,8 +2296,11 @@ fn analyze_function_taints_for_body(
                         pop_analysis_taint(&mut stack);
                         stack.push(AnalysisValue::tainted());
                     }
-                    Some(IntrinsicKind::Abort) => {
+                    Some(IntrinsicKind::Abort) | Some(IntrinsicKind::SlotSet(_)) => {
                         pop_analysis_taint(&mut stack);
+                    }
+                    Some(IntrinsicKind::SlotGet(_)) => {
+                        stack.push(AnalysisValue::untainted());
                     }
                     Some(IntrinsicKind::MarkPersistentArg) => {
                         bail!(
@@ -2561,6 +2659,10 @@ fn intrinsic_kind(module: &str, name: &str) -> Option<IntrinsicKind> {
         MARK_TRANSACTION_FUNC => Some(IntrinsicKind::MarkTransactionFunc),
         MARK_PERSISTENT_ARG => Some(IntrinsicKind::MarkPersistentArg),
         ABORT => Some(IntrinsicKind::Abort),
+        CHUNK_HINT_GET => Some(IntrinsicKind::SlotGet(GuestSlot::ChunkHint)),
+        CHUNK_HINT_SET => Some(IntrinsicKind::SlotSet(GuestSlot::ChunkHint)),
+        TX_DEPTH_GET => Some(IntrinsicKind::SlotGet(GuestSlot::TransactionDepth)),
+        TX_DEPTH_SET => Some(IntrinsicKind::SlotSet(GuestSlot::TransactionDepth)),
         _ => None,
     }
 }

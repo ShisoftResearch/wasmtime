@@ -13,9 +13,11 @@ Code: `crates/transaction-sdk/src/alloc.rs` (`persistent_alloc`,
 
 Persistent, transactional state: a global chunk cursor, and a header
 `[bump, end]` in each chunk's first granule. Volatile state: each worker
-instance's hint, the base of the chunk it allocates from, kept in ordinary
-memory. An abort rolls back the persistent writes but not the hint; a restart
-clears every hint.
+instance's hint, the base of the chunk it allocates from, kept in a
+rewriter-provided mutable `tglobal`. An abort rolls back the persistent writes
+and the hint together; a restart clears every hint. (Until 2026-11-18 the hint
+was ordinary memory and survived an abort; `hint_survives_abort` keeps that
+behaviour as a control.)
 
 An allocation bumps the hinted chunk when its header is claimed and has room.
 Otherwise it claims `ceil((header + size) / chunk)` chunks at the cursor,
@@ -40,14 +42,17 @@ Invariants (`Safe`):
   reading a hinted header never interprets user data as allocator metadata.
 - `BelowCursor`, `HeadersSane`: everything allocated is below the cursor, and
   every header's `bump` and `end` lie within its claim.
+- `NoSharedChunk`: no two workers hint at the same claimed chunk. Under MVCC a
+  shared header is written by both workers on every allocation, so one sharer
+  can lose certification over and over.
 
 | Config | Change | Expected |
 |---|---|---|
 | `safe` | none | no error |
-| `adopt_unclaimed` | a hinted header reading zero is initialized in place | `NoClobber` violated: the cursor later hands the same chunk to another worker |
+| `adopt_unclaimed` | a hinted header reading zero is initialized in place, with a hint that survives abort | `NoClobber` violated: the cursor later hands the same chunk to another worker. With the tglobal hint a hinted header is never unclaimed; the rule stays as defense in depth |
 | `large_hint_interior` | a large claim hints at its second chunk | `HintSafe` violated: the hint points into an object |
 | `zombie_hint` | an aborted transaction may leave any hint (no consistent snapshot) | `HintSafe` violated: the protocol relies on opacity |
-| `shared_chunk_witness` | none | `NoSharedChunk` violated: an aborted claim's hint can name a chunk another worker then claims, so two workers share it (correct, merely contended) |
+| `hint_survives_abort` | the hint is ordinary memory, kept on abort | `NoSharedChunk` violated: an aborted claim's hint names the chunk another worker's committed claim took, so both bump one header |
 | `disjoint_chunks_witness` | none | `NoDisjointChunks` violated: workers do reach separate chunks |
 
 ## Limits
