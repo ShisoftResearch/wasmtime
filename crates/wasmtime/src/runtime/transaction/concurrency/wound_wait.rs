@@ -1,16 +1,23 @@
+//! Wound-wait (Rosenkrantz, Stearns and Lewis, 1978) over shared-read /
+//! exclusive-write granule locks.
+//!
+//! A requester older than a conflicting holder wounds it: the holder aborts
+//! (`TransactionConflictAction::AbortOther`) and restarts with its original
+//! timestamp. A requester younger than a conflicting holder waits
+//! (`TransactionConflictAction::WouldWait`; the runtime blocks it until a
+//! holder releases). A holder that has begun its terminal commit is never
+//! wounded; the runtime makes an older requester wait for it instead. Waits
+//! only go from younger to older, so the waits-for graph is acyclic.
 use crate::prelude::*;
-use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 
 use super::super::{GranuleId, TransactionId};
-use super::{
-    TransactionConcurrencyControl, TransactionConflictAction, action_from_aborted_transaction,
-    is_older,
-};
+use super::lock_table::LockTable;
+use super::{TransactionConcurrencyControl, TransactionConflictAction, TransactionTimestamps};
 
 #[derive(Debug, Default)]
 pub(crate) struct WoundWait {
-    pub(crate) owners: BTreeMap<GranuleId, TransactionId>,
-    pub(crate) read_versions: BTreeMap<(TransactionId, GranuleId), u64>,
+    pub(crate) locks: LockTable,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,13 +50,21 @@ impl WoundWaitConflictKind {
 #[cfg(test)]
 pub(crate) use self::WoundWaitConflictKind as WoundWaitConflictKindForTest;
 
+enum Resolution {
+    Grant,
+    /// The wounded victim was the last conflicting holder.
+    GrantAfterWound(TransactionId),
+    /// Retry after this wound, or wait for this older holder.
+    Pending(TransactionConflictAction),
+}
+
 impl WoundWait {
     pub(crate) fn record_read(
         &mut self,
         transaction: TransactionId,
         granule: GranuleId,
         version: u64,
-    ) -> Result<Option<TransactionId>> {
+    ) -> Result<TransactionConflictAction> {
         Self::map_conflict_result(self.record_read_typed(transaction, granule, version))
     }
 
@@ -58,7 +73,7 @@ impl WoundWait {
         transaction: TransactionId,
         granule: GranuleId,
         current_version: u64,
-    ) -> Result<Option<TransactionId>> {
+    ) -> Result<TransactionConflictAction> {
         Self::map_conflict_result(self.acquire_write_typed(transaction, granule, current_version))
     }
 
@@ -86,15 +101,12 @@ impl WoundWait {
         granule: GranuleId,
         current_version: u64,
     ) {
-        if let Some(version) = self.read_versions.get_mut(&(transaction, granule)) {
-            *version = current_version;
-        }
+        self.locks
+            .refresh_read_version(transaction, granule, current_version);
     }
 
     pub(crate) fn release_transaction(&mut self, transaction: TransactionId) {
-        self.owners.retain(|_, owner| *owner != transaction);
-        self.read_versions
-            .retain(|(reader, _), _| *reader != transaction);
+        self.locks.release(transaction);
     }
 
     pub(crate) fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
@@ -103,7 +115,7 @@ impl WoundWait {
     }
 
     pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
-        self.owners.get(&granule).copied()
+        self.locks.owners.get(&granule).copied()
     }
 
     fn map_conflict_result<T>(result: core::result::Result<T, WoundWaitConflictKind>) -> Result<T> {
@@ -113,26 +125,61 @@ impl WoundWait {
         }
     }
 
+    /// Wound one younger conflicting holder, or wait for an older one.
+    ///
+    /// A wound releases the victim here (the runtime releases it in every
+    /// shard and marks it conflict-aborted). The requester is granted the
+    /// lock only once no conflicting holder remains; otherwise it retries the
+    /// acquisition after the wound, or waits.
+    fn resolve(
+        &mut self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        is_write: bool,
+    ) -> Resolution {
+        let holders = self.locks.holders(transaction, granule, is_write);
+        let Some(first) = holders.first().copied() else {
+            return Resolution::Grant;
+        };
+        if let Some(victim) = holders
+            .iter()
+            .copied()
+            .find(|holder| self.locks.is_older(transaction, *holder))
+        {
+            self.locks.release(victim);
+            return if self
+                .locks
+                .holders(transaction, granule, is_write)
+                .is_empty()
+            {
+                Resolution::GrantAfterWound(victim)
+            } else {
+                Resolution::Pending(TransactionConflictAction::AbortOther(victim))
+            };
+        }
+        Resolution::Pending(TransactionConflictAction::WouldWait(first))
+    }
+
     fn record_read_typed(
         &mut self,
         transaction: TransactionId,
         granule: GranuleId,
         version: u64,
-    ) -> core::result::Result<Option<TransactionId>, WoundWaitConflictKind> {
-        if self
-            .read_versions
-            .get(&(transaction, granule))
-            .is_some_and(|recorded| *recorded != version)
-        {
+    ) -> core::result::Result<TransactionConflictAction, WoundWaitConflictKind> {
+        if self.locks.read_version_differs(transaction, granule, version) {
             return Err(WoundWaitConflictKind::ReadVersionMismatch);
         }
-        let wounded = self.resolve_writer_conflict_typed(transaction, granule, false)?;
-
-        self.read_versions
-            .entry((transaction, granule))
-            .or_insert(version);
-
-        Ok(wounded)
+        Ok(match self.resolve(transaction, granule, false) {
+            Resolution::Grant => {
+                self.locks.grant_read(transaction, granule, version);
+                TransactionConflictAction::Continue
+            }
+            Resolution::GrantAfterWound(victim) => {
+                self.locks.grant_read(transaction, granule, version);
+                TransactionConflictAction::AbortOther(victim)
+            }
+            Resolution::Pending(action) => action,
+        })
     }
 
     fn acquire_write_typed(
@@ -140,18 +187,26 @@ impl WoundWait {
         transaction: TransactionId,
         granule: GranuleId,
         current_version: u64,
-    ) -> core::result::Result<Option<TransactionId>, WoundWaitConflictKind> {
+    ) -> core::result::Result<TransactionConflictAction, WoundWaitConflictKind> {
         if self
-            .read_versions
-            .get(&(transaction, granule))
-            .is_some_and(|version| *version != current_version)
+            .locks
+            .read_version_differs(transaction, granule, current_version)
         {
             return Err(WoundWaitConflictKind::WriteVersionMismatch);
         }
-        let wounded = self.resolve_writer_conflict_typed(transaction, granule, true)?;
-
-        self.owners.insert(granule, transaction);
-        Ok(wounded)
+        Ok(match self.resolve(transaction, granule, true) {
+            Resolution::Grant => {
+                self.locks
+                    .grant_write(transaction, granule, current_version);
+                TransactionConflictAction::Continue
+            }
+            Resolution::GrantAfterWound(victim) => {
+                self.locks
+                    .grant_write(transaction, granule, current_version);
+                TransactionConflictAction::AbortOther(victim)
+            }
+            Resolution::Pending(action) => action,
+        })
     }
 
     fn validate_read_typed(
@@ -160,21 +215,15 @@ impl WoundWait {
         granule: GranuleId,
         current_version: u64,
     ) -> core::result::Result<(), WoundWaitConflictKind> {
-        if self
-            .owners
-            .get(&granule)
-            .is_some_and(|owner| *owner != transaction)
-        {
+        if self.locks.foreign_owner(transaction, granule) {
             return Err(WoundWaitConflictKind::ReadOwnedByOther);
         }
         if self
-            .read_versions
-            .get(&(transaction, granule))
-            .is_some_and(|version| *version != current_version)
+            .locks
+            .read_version_differs(transaction, granule, current_version)
         {
             return Err(WoundWaitConflictKind::ReadVersionMismatch);
         }
-
         Ok(())
     }
 
@@ -183,33 +232,10 @@ impl WoundWait {
         transaction: TransactionId,
         granule: GranuleId,
     ) -> core::result::Result<(), WoundWaitConflictKind> {
-        if self.owners.get(&granule).copied() != Some(transaction) {
+        if self.locks.owners.get(&granule).copied() != Some(transaction) {
             return Err(WoundWaitConflictKind::WriteOwnedByOther);
         }
         Ok(())
-    }
-
-    fn resolve_writer_conflict_typed(
-        &mut self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        is_write: bool,
-    ) -> core::result::Result<Option<TransactionId>, WoundWaitConflictKind> {
-        let Some(owner) = self.owners.get(&granule).copied() else {
-            return Ok(None);
-        };
-        if owner == transaction {
-            return Ok(None);
-        }
-        if is_older(transaction, owner) {
-            self.release_transaction(owner);
-            return Ok(Some(owner));
-        }
-        Err(if is_write {
-            WoundWaitConflictKind::WriteOwnedByOther
-        } else {
-            WoundWaitConflictKind::ReadOwnedByOther
-        })
     }
 }
 
@@ -221,8 +247,10 @@ impl WoundWait {
         granule: GranuleId,
         version: u64,
     ) -> Result<()> {
-        self.record_read(transaction, granule, version)?;
-        Ok(())
+        match self.record_read(transaction, granule, version)? {
+            TransactionConflictAction::Continue => Ok(()),
+            action => bail!("wound-wait test setup did not grant the read: {action:?}"),
+        }
     }
 
     pub(crate) fn acquire_write_for_test(
@@ -231,8 +259,10 @@ impl WoundWait {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        self.acquire_write(transaction, granule, current_version)?;
-        Ok(())
+        match self.acquire_write(transaction, granule, current_version)? {
+            TransactionConflictAction::Continue => Ok(()),
+            action => bail!("wound-wait test setup did not grant the write: {action:?}"),
+        }
     }
 
     pub(crate) fn record_read_result_for_test(
@@ -240,9 +270,8 @@ impl WoundWait {
         transaction: TransactionId,
         granule: GranuleId,
         version: u64,
-    ) -> core::result::Result<(), WoundWaitConflictKindForTest> {
+    ) -> core::result::Result<TransactionConflictAction, WoundWaitConflictKindForTest> {
         self.record_read_typed(transaction, granule, version)
-            .map(|_| ())
     }
 
     pub(crate) fn acquire_write_result_for_test(
@@ -250,9 +279,8 @@ impl WoundWait {
         transaction: TransactionId,
         granule: GranuleId,
         current_version: u64,
-    ) -> core::result::Result<(), WoundWaitConflictKindForTest> {
+    ) -> core::result::Result<TransactionConflictAction, WoundWaitConflictKindForTest> {
         self.acquire_write_typed(transaction, granule, current_version)
-            .map(|_| ())
     }
 
     pub(crate) fn validate_read_for_test(
@@ -278,7 +306,11 @@ impl WoundWait {
     }
 
     pub(crate) fn owner_for_test(&self, granule: GranuleId) -> Option<TransactionId> {
-        self.owners.get(&granule).copied()
+        self.locks.owners.get(&granule).copied()
+    }
+
+    pub(crate) fn timestamps_for_test(&self) -> &Arc<TransactionTimestamps> {
+        &self.locks.timestamps
     }
 }
 
@@ -290,7 +322,6 @@ impl TransactionConcurrencyControl for WoundWait {
         current_version: u64,
     ) -> Result<TransactionConflictAction> {
         self.record_read(transaction, granule, current_version)
-            .map(action_from_aborted_transaction)
     }
 
     fn acquire_granule_write(
@@ -300,7 +331,6 @@ impl TransactionConcurrencyControl for WoundWait {
         current_version: u64,
     ) -> Result<TransactionConflictAction> {
         self.acquire_write(transaction, granule, current_version)
-            .map(action_from_aborted_transaction)
     }
 
     fn validate_read(
@@ -342,22 +372,29 @@ impl TransactionConcurrencyControl for WoundWait {
         WoundWait::owner_for_granule(self, granule)
     }
 
+    fn conflicting_holders(
+        &self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        is_write: bool,
+    ) -> Vec<TransactionId> {
+        self.locks.holders(transaction, granule, is_write)
+    }
+
+    fn attach_transaction_timestamps(&mut self, timestamps: Arc<TransactionTimestamps>) {
+        self.locks.timestamps = timestamps;
+    }
+
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
-        self.read_versions
-            .keys()
-            .filter_map(|(reader, granule)| (*reader == transaction).then_some(*granule))
-            .collect()
+        self.locks.read_granules(transaction)
     }
 
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
-        self.owners
-            .iter()
-            .filter_map(|(granule, owner)| (*owner == transaction).then_some(*granule))
-            .collect()
+        self.locks.write_granules(transaction)
     }
 
     #[cfg(test)]
     fn remove_owner_for_granule_for_test(&mut self, granule: GranuleId) -> Option<TransactionId> {
-        self.owners.remove(&granule)
+        self.locks.owners.remove(&granule)
     }
 }

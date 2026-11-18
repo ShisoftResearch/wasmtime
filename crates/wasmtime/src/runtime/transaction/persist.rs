@@ -35,13 +35,10 @@ mod gc_retirement;
 #[cfg(test)]
 pub(crate) use gc_retirement::protection_measurement;
 pub(crate) use gc_retirement::*;
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_address;
 pub(crate) mod direct_append;
 pub(crate) mod direct_chain_format;
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_chain_recovery;
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_graph;
 #[cfg(feature = "transaction-gc-offset-moving")]
 pub(crate) mod direct_move;
@@ -1516,7 +1513,6 @@ impl TxDurableLog {
     }
 
     /// Identifies this backend instance across prepared/parked commits.
-    #[cfg(feature = "transaction-address-offset")]
     pub(crate) fn publication_plan_identity(&self) -> u64 {
         self.publication_instance
     }

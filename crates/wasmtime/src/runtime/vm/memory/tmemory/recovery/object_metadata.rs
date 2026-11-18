@@ -11,7 +11,6 @@ use super::*;
 use crate::runtime::transaction::ObjectTable;
 use crate::runtime::vm::block_region::MappedGcReadBackend;
 
-#[cfg(feature = "transaction-address-offset")]
 mod direct_chain;
 
 #[derive(Debug)]

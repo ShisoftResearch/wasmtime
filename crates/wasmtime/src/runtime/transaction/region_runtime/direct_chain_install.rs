@@ -1,5 +1,6 @@
 //! Recovery-only direct-chain staging and admission. Native cache repair is
 //! rebuildable; a partial write failure must still leave user admission closed.
+#![allow(dead_code)]
 use super::*;
 use crate::runtime::transaction::direct_chain::PreparedDirectChainState;
 
@@ -236,7 +237,7 @@ impl TransactionRegionRuntime {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "transaction-address-offset"))]
 mod tests {
     use super::*;
     use crate::runtime::transaction::commit_record::CommitRecord;

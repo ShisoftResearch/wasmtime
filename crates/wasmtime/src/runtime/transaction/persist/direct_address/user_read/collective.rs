@@ -608,7 +608,7 @@ const _: fn() = || {
     clone_send_sync::<DirectSelectedFacts>();
 };
 
-#[cfg(test)]
+#[cfg(all(test, feature = "transaction-address-offset"))]
 mod tests {
     use super::*;
     use crate::runtime::transaction::ObjectPayload;

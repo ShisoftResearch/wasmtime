@@ -518,7 +518,8 @@ persistent object storage does not support transactional linear memory".
 ### Purpose
 
 The addressing mode decides what a persistent reference word contains and how a
-read finds the object's bytes. It is a compile-time choice.
+read finds the object's bytes. A build selects one mode at compile time (the
+Cargo feature). Inside the runtime the mode is a type parameter.
 
 ```rust
 // transaction/components.rs:20
@@ -533,6 +534,102 @@ pub enum TransactionAddressingMode {
 `validate()` (`:62`) rejects a request for the other mode. The feature also
 enables `wasmtime-environ` and `wasmtime-cranelift` support for the 64-bit
 reference ABI (`Cargo.toml:196`).
+
+### Generic structure: the `Addressing` trait
+
+`transaction/addressing.rs` models the mode as a type:
+
+```rust
+pub(crate) trait Addressing: 'static {
+    const MODE: TransactionAddressingMode;
+    const RELOCATION: bool;            // GC may move objects (offset: only with gc-offset-moving)
+    const IN_PLACE_LOGGING: bool;      // Undo/Redo allowed (object table only)
+    const GC_SELECTION_MAGIC: &'static [u8; 8];   // durable format bytes, per mode
+    const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
+    const GC_CLOSURE_TAG: &'static [u8];
+    const CONTROL_CLASS_COUNT: usize;  // 7 table, 12 offset
+    const GC_IN_PLACE_SURVIVORS: bool; // nonmoving survivors (offset)
+    const ROOT_SLOT_BYTES: usize;      // 8 table, 16 offset
+
+    type PersistentRef; type RefBits; type RecordPointer;
+    type Mutator;          // per-transaction write-side state (offset: direct mutator)
+    type StateExt;         // extra fields of TransactionStateG<A>
+    type PreparedCommit; type CommitAdmission; type Targets;
+    type PublicationPlan; type RecoveredInstall;
+
+    // Hooks, statically dispatched, grouped by phase:
+    // commit:      prepare_commit, acquire_commit_admission, validate_commit,
+    //              after_commit_lp, finish_outcome, abort_outcome
+    // publication: prepare_publication_plan, publish_object_publications,
+    //              settle_publication, publish_relocated, relocation_targets
+    // references:  classify_ref, is_persistent_ref, names_no_object,
+    //              object_id_for_ref, persistent_reference_for_object,
+    //              encode_volatile / encode_extern, extern_* bridges
+    // mutator:     set_mutator_enabled, suspend/resume/retain segment,
+    //              invalidate / reset / bump workspace, read backoff
+    // recovery:    decode_root_slot, prepare_recovered_install,
+    //              install_recovered_staging
+}
+pub(crate) struct ObjectTableAddressing;  // stable ObjectId names
+pub(crate) struct PersistentOffset;       // DirectRef words
+pub(crate) type SelectedAddressing = /* by Cargo feature */;
+pub(crate) type TransactionState = TransactionStateG<SelectedAddressing>; // state.rs:800
+```
+
+Everything mode-specific in the shared code goes through `A::...`:
+- the commit path, publication, recovery install, reference classification and
+  the GC format bytes;
+- the collector contract (`collector.rs` reads `A::RELOCATION` and the format
+  constants).
+
+The durable format bytes are pinned by golden tests in both builds.
+
+Codegen does not read the Cargo feature. `Tunables::transaction_addressing`
+(`environ/src/tunables.rs:465`) carries the mode:
+- `Config::validate` sets it from the build (`config.rs:2767`);
+- a serialized module records it;
+- loading a module compiled for the other mode fails with "module was compiled
+  for ... addressing (transaction reference ABI)"
+  (`engine/serialization.rs:289`).
+
+**Where the generic structure stops.** One build compiles one implementation as
+`SelectedAddressing`.
+
+What type-checks in every build:
+- `ObjectTableAddressing`;
+- the shared generic code;
+- the offset modules under `persist/` (`direct_address`, `direct_graph`,
+  `direct_chain_recovery`);
+- recovery `object_metadata/direct_chain`;
+- `region_runtime/direct_chain_install`;
+- the direct block-metadata exports.
+
+So a change in shared code that breaks these modules fails the default build
+too.
+
+What stays offset-gated:
+- the `impl Addressing for PersistentOffset`;
+- the `state/direct_*` modules;
+- the store root scanners (`direct_extern_roots`, `transaction_stack_roots`);
+- the moving-offset GC.
+
+They are written against the `TransactionState` alias. The alias's
+~8,000-line inherent `impl` block (`state.rs`) is not generic over `A`. Making
+it generic spreads into object GC, the collector traits and the logging scheme,
+and a P14 attempt was reverted after 30–45 remaining errors.
+
+Compiling both modes into one binary, so that each Store picks its own mode, is
+therefore future work. It needs three things:
+- that impl block made generic;
+- the table layout (`vm/table.rs`) chosen by `A::MODE`;
+- the shared test fixtures parameterised over `A`.
+
+None of it changes behaviour or generated code. The libcall ABI unification
+(always-`u64` `txref`) is a separate, generated-code-changing step and is
+deliberately not done.
+
+About 595 `transaction-address-offset` cfg sites remain in `crates/wasmtime`,
+most of them in that alias-typed state code and in tests.
 
 ### Object table (default)
 

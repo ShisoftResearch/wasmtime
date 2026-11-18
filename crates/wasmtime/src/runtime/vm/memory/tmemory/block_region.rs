@@ -4513,7 +4513,6 @@ pub(crate) use super::durable_log::{
     BlockKind as GcBlockKind, TxDataRecordHeader as GcDataRecordHeader,
     TxDataRecordRole as GcDataRecordRole,
 };
-#[cfg(feature = "transaction-address-offset")]
 pub(crate) use super::durable_log::{
     BlockMeta as DirectBlockMeta, DATA_CHUNK_MAGIC as DIRECT_DATA_CHUNK_MAGIC,
     DataChunkHeader as DirectDataChunkHeader,

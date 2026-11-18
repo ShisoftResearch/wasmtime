@@ -1,0 +1,156 @@
+{
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "TextbookWaitDieWoundWait.tla": "709416351750046deaa9043b502bb38d58036e9aadaf0cae9caa597362846430",
+    "check.py": "4d8b56315a9b5185e155b4ddbe3dc0852fc2482605ff1e652a1bbeeb1b0898d5",
+    "README.md": "d763c15e9f45343f3c47a5ad10e5e0b898da69cb95e5ed300d02712c032eddcc",
+    "wd_cross_thread_wait_witness.cfg": "0b4692583ab25b066bd7dd4ece765ea0117471f9a81dda3ecc0f979e34bf1988",
+    "wd_fresh_timestamps.cfg": "7903f0e2a0e23eab707c1cf5197e847e49274b10b3e5c1569c061a32b6214c41",
+    "wd_restart_commits_witness.cfg": "64e9fe4546142e660a8090ec5594f90b4565b1b4719689b063d743d18bab761a",
+    "wd_safe.cfg": "71645b0b9ab7dbf994648cdace158ba11c4e5c0ddf0796e620555abed0aea749",
+    "wd_same_thread_wait.cfg": "25d9542e222a6121b5c9900484d1d611f5e89f34198c4c6af6c04f6d9e4e7cea",
+    "wd_wait_both_directions.cfg": "e641d480411429c66506ecbbaf907380d3822d1104f66d82b052cff2580a2abd",
+    "ww_cross_thread_wait_witness.cfg": "b2d8c891dfea91faa7fd9c8101eb9761c4ef39296ecabae154306b7a7a514fe6",
+    "ww_fresh_timestamps.cfg": "54f8901db52a7de846766077e11fbbaaa864dabcdc8a15388f9fe8704482f8b7",
+    "ww_restart_commits_witness.cfg": "5ab7a39cdf9fb725963cbab48b724be9412572bd306fdabb66074441ab072f1d",
+    "ww_safe.cfg": "26b075ad682f6ff2068a1f05462cc9e2759f0cc9b631b40529832738ed7e5185",
+    "ww_same_thread_wait.cfg": "6fe2afff645de8e0928067286a971770b69eaca03fb51c6cc631c3fb34695b4e",
+    "ww_wound_committing.cfg": "b7e6c25f426829aad2720f65588812b426901eb70462fa1fc8f2fc698b586202"
+  },
+  "results": [
+    {
+      "case": "wd_safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 128518,
+        "distinct": 58145,
+        "queued": 0
+      }
+    },
+    {
+      "case": "ww_safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 458665,
+        "distinct": 190327,
+        "queued": 0
+      }
+    },
+    {
+      "case": "wd_fresh_timestamps",
+      "expected_invariant": "KilledOnlyByOlder",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 362,
+        "distinct": 268,
+        "queued": 141
+      }
+    },
+    {
+      "case": "ww_fresh_timestamps",
+      "expected_invariant": "KilledOnlyByOlder",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1525,
+        "distinct": 1046,
+        "queued": 514
+      }
+    },
+    {
+      "case": "wd_wait_both_directions",
+      "expected_invariant": "NoWaitCycle",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 349,
+        "distinct": 238,
+        "queued": 115
+      }
+    },
+    {
+      "case": "ww_wound_committing",
+      "expected_invariant": "NoWoundAfterCommitPoint",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 337,
+        "distinct": 233,
+        "queued": 116
+      }
+    },
+    {
+      "case": "wd_same_thread_wait",
+      "expected_invariant": "NoWaitCycle",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 133,
+        "distinct": 103,
+        "queued": 53
+      }
+    },
+    {
+      "case": "ww_same_thread_wait",
+      "expected_invariant": "NoWaitCycle",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 122,
+        "distinct": 93,
+        "queued": 47
+      }
+    },
+    {
+      "case": "wd_restart_commits_witness",
+      "expected_invariant": "NoRestartedCommit",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1299,
+        "distinct": 728,
+        "queued": 277
+      }
+    },
+    {
+      "case": "ww_restart_commits_witness",
+      "expected_invariant": "NoRestartedCommit",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 2920,
+        "distinct": 1747,
+        "queued": 727
+      }
+    },
+    {
+      "case": "wd_cross_thread_wait_witness",
+      "expected_invariant": "NoCrossThreadWait",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 217,
+        "distinct": 154,
+        "queued": 75
+      }
+    },
+    {
+      "case": "ww_cross_thread_wait_witness",
+      "expected_invariant": "NoCrossThreadWait",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 172,
+        "distinct": 127,
+        "queued": 61
+      }
+    }
+  ]
+}
