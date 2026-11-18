@@ -35,34 +35,15 @@ pub(crate) use endpoints::{
     MaintenanceReplacement, MaintenanceResume,
 };
 
-const SEAL_MAGIC: &[u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
-    b"GCSL0009"
-} else if cfg!(feature = "transaction-address-offset") {
-    b"GCSL0008"
-} else {
-    b"GCSL0004"
-};
-const CARRIER_MAGIC: &[u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
-    b"GCCR0009"
-} else if cfg!(feature = "transaction-address-offset") {
-    b"GCCR0008"
-} else {
-    b"GCCR0004"
-};
-const DIGEST_DOMAIN: &[u8] = if cfg!(feature = "transaction-gc-offset-moving") {
-    b"wasmtime-transaction-control-closure-v9-normalized-members\0"
-} else if cfg!(feature = "transaction-address-offset") {
-    b"wasmtime-transaction-control-closure-v8-chain-members\0"
-} else {
-    b"wasmtime-transaction-control-closure-v4\0"
-};
+use crate::runtime::transaction::{Addressing, SelectedAddressing};
+
+const SEAL_MAGIC: &[u8; 8] = <SelectedAddressing as Addressing>::GC_SELECTION_MAGIC;
+const CARRIER_MAGIC: &[u8; 8] = <SelectedAddressing as Addressing>::GC_CERTIFICATE_MAGIC;
+const DIGEST_DOMAIN: &[u8] = <SelectedAddressing as Addressing>::GC_CLOSURE_TAG;
 const COMMON_BYTES: usize = 48;
 const CARRIER_BYTES: usize = COMMON_BYTES + 16;
-pub(crate) const CONTROL_CLASS_COUNT: usize = if cfg!(feature = "transaction-address-offset") {
-    12
-} else {
-    7
-};
+pub(crate) const CONTROL_CLASS_COUNT: usize =
+    <SelectedAddressing as Addressing>::CONTROL_CLASS_COUNT;
 const ENVELOPE_BYTES: usize = COMMON_BYTES + 8 + CONTROL_CLASS_COUNT * 8 + 32;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]

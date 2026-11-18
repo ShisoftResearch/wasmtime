@@ -1,5 +1,6 @@
 use crate::prelude::*;
 use crate::runtime::transaction::gc_test_support::GcTestPollBudget;
+use crate::runtime::transaction::{Addressing, SelectedAddressing, TransactionAddressingMode};
 // These tests exercise host-visible partial cycles and mutator admission.
 // Both incremental collectors own this contract; Reference runs its synchronous
 // collection, unsupported-config and actual-I/O recovery tests in `reference`.
@@ -896,8 +897,13 @@ fn durable_gc_public_mixed_group_replay_or_direct_compaction_rejection() -> Resu
     exercise_partial_group_install(true)
 }
 
+const OFFSET_ADDRESSING: bool = matches!(
+    <SelectedAddressing as Addressing>::MODE,
+    TransactionAddressingMode::PersistentOffset
+);
+
 fn exercise_partial_group_install(mixed: bool) -> Result<()> {
-    if cfg!(feature = "transaction-address-offset") {
+    if OFFSET_ADDRESSING {
         // Direct records cannot enter the object-table copy/install protocol.
         // Exercise its explicit rejection and the supported collector instead.
         return exercise_mixed_chunk_gc(Some(if mixed {
@@ -1249,7 +1255,7 @@ fn exercise_mixed_chunk_gc(fault: Option<MixedGcFault>) -> Result<()> {
         let before = runtime
             .persistent_object_directory_entry(identity)?
             .context("anchor directory entry missing")?;
-        if cfg!(feature = "transaction-address-offset") && fault.is_some() {
+        if OFFSET_ADDRESSING && fault.is_some() {
             let (state, objects) = store.transaction_state_and_object_table_mut();
             let error = state
                 .compact_persistent_object_chunks_for_test(
@@ -1300,7 +1306,7 @@ fn exercise_mixed_chunk_gc(fault: Option<MixedGcFault>) -> Result<()> {
         }
         let report = store.transaction_persistent_gc(TransactionPersistentGcConfig::default())?;
         assert!(report.complete);
-        if !cfg!(feature = "transaction-address-offset") && fault != Some(MixedGcFault::CommitAck) {
+        if !OFFSET_ADDRESSING && fault != Some(MixedGcFault::CommitAck) {
             assert!(
                 report.copied_objects >= 1,
                 "no mixed chunk was evacuated: {report:?}"
@@ -1312,7 +1318,7 @@ fn exercise_mixed_chunk_gc(fault: Option<MixedGcFault>) -> Result<()> {
             .context("relocated anchor missing")?;
         assert_eq!(after.record_version, before.record_version);
         assert_eq!(after.directory_version, before.directory_version);
-        if cfg!(feature = "transaction-address-offset")
+        if OFFSET_ADDRESSING
             && !cfg!(feature = "transaction-gc-offset-moving")
         {
             assert_eq!(report.copied_objects, 0);
