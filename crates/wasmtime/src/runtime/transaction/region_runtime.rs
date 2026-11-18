@@ -17,7 +17,6 @@ use user_permits::{GcStateGuard, UserPermitStripes};
 pub(crate) use allocator_capture::DurableStreamAllocatorHeader;
 mod source_leases;
 pub(crate) use control_authority::PreparedControlRuntimeAuthority;
-#[cfg(feature = "transaction-address-offset")]
 mod direct_chain_install;
 mod recovered_install;
 pub(crate) use recovered_install::PreparedRecoveredRuntimeInstall;
