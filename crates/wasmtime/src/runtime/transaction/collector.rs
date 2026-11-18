@@ -47,10 +47,11 @@ pub enum TransactionPersistentCollector {
 
 impl Default for TransactionPersistentCollector {
     fn default() -> Self {
-        // In-place homes (Undo, Redo logging) support only the reference
-        // collector; see `TransactionLoggingScheme::validate_components`.
-        if super::TransactionLoggingScheme::compiled().in_place_objects() {
-            Self::Reference
+        // A logging scheme may require one collector (in-place homes: the
+        // reference collector); see `LoggingScheme::REQUIRED_COLLECTOR`.
+        use super::logging::{LoggingScheme, SelectedLoggingScheme};
+        if let Some(required) = <SelectedLoggingScheme as LoggingScheme>::REQUIRED_COLLECTOR {
+            required
         } else if cfg!(feature = "transaction-gc-retained") {
             Self::RetainedGraph
         } else if cfg!(feature = "transaction-gc-parallel") {
