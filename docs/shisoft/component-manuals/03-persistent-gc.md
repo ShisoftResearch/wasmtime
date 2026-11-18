@@ -48,19 +48,20 @@ pub enum TransactionPersistentCollector {
 
 Re-exported as `wasmtime::TransactionPersistentCollector` (`T/mod.rs:52`).
 
-Capability methods (`T/collector.rs:37-117`):
+Capability methods delegate to the collector's trait type (3.2.6):
 
 ```rust
-pub const fn is_available(self) -> bool;
-pub const fn supports_incremental_collection(self) -> bool; // !Reference && available
-pub const fn supports_interleaved_marking(self) -> bool;    // == incremental
-pub const fn supports_moving_objects(self) -> bool;
+pub const fn is_available(self) -> bool;                    // C::AVAILABLE
+pub const fn supports_incremental_collection(self) -> bool; // C::INCREMENTAL = available && !synchronous
+pub const fn supports_interleaved_marking(self) -> bool;    // C::INTERLEAVED_MARKING = incremental
+pub const fn supports_moving_objects(self) -> bool;         // C::MOVING
 pub(crate) fn validate(self) -> Result<()>;                  // errors if !is_available
 pub(crate) fn validate_gc(self, config: TransactionPersistentGcConfig) -> Result<()>;
-pub(crate) const fn recovery_format(self) -> u8;
+pub(crate) const fn recovery_format(self) -> u8;            // C::RECOVERY_FORMAT
+pub(crate) const fn context_marker(self) -> u8;             // C::CONTEXT_MARKER
 ```
 
-`validate_gc` (`T/collector.rs:72`) checks, in order:
+`validate_gc` (`PersistentCollector::validate_gc`, a provided method) checks, in order:
 
 1. The collector is compiled in.
 2. `config.validate()` passes (see 3.3.2).
@@ -123,6 +124,49 @@ The durable mark context also carries a collector byte (`T/state.rs:394`, decode
 - the `Reference` collector, when a collector is given.
 
 The reason given in the code: the reference collector never overlaps a transaction. Copying is also unsafe for in-place homes, because a copy certificate checksums bytes that later in-place writes change (`T/state.rs:7581-7585`).
+
+### 3.2.6 The `PersistentCollector` trait
+
+**changing** (lands with the collector-trait refactor). Each collector is a
+unit type implementing a statically dispatched trait (`T/collector.rs`):
+
+```rust
+pub(crate) trait PersistentCollector: 'static {
+    const KIND: TransactionPersistentCollector;
+    const AVAILABLE: bool;                 // compiled into this build/profile
+    const SYNCHRONOUS: bool;               // structural: Reference only
+    const INCREMENTAL: bool;               // default: AVAILABLE && !SYNCHRONOUS
+    const INTERLEAVED_MARKING: bool;       // default: INCREMENTAL
+    const MOVING: bool;                    // addressing-dependent
+    const RECOVERS_RETAINED_CURSOR: bool;  // RetainedGraph only
+    const RETAINED_GRAPH_ENTRY: bool;      // Store entry: retained capture vs in-place path
+    const OFFSET_RELOCATION: bool;         // transaction_persistent_gc_relocate
+    const CONTEXT_MARKER: u8;              // durable context byte: 0 RG, 1 PS, 2 Ref
+    const RECOVERY_FORMAT: u8;             // manifest code 1-7, addressing-dependent
+    fn validate_gc(config) -> Result<()>;  // provided
+}
+pub(crate) struct Reference; pub(crate) struct RetainedGraph; pub(crate) struct ParallelSnapshot;
+```
+
+The marking step is a second trait in `T/state.rs`, which owns the cycle
+machinery (`RuntimePagedGc`, `TraceStep`):
+
+```rust
+trait CollectorTrace: PersistentCollector {
+    fn advance_trace(state: &mut TransactionState, cycle: &mut RuntimePagedGc,
+                     config: TransactionPersistentGcConfig,
+                     report: &mut TransactionPersistentGcReport) -> Result<TraceStep>;
+}
+```
+
+A build compiles in a set of collectors and each store binds one, so the enum
+stays the stored and configured identity. `dispatch_collector!(kind, C => …)`
+is the one `match` that maps it to `C`; every use after it is static (usable in
+`const fn`). A collector compiled out of the build keeps its impl: `AVAILABLE`
+is false and `advance_trace` returns "… collector is unavailable". Shared
+machinery (admission, capture, `PagedDurableGc`, retirement, cleaner, control
+capture, schedule, `GcGraph`, `GcPageStore`) is outside the trait.
+`TransactionState` has no collector type parameter.
 
 ## 3.3 Public API
 
@@ -471,15 +515,12 @@ Tests that inject these failures include `T/durable_gc/cleaner.rs` (`fail_after_
 
 ## 3.6 How to add a collector
 
-1. Add a variant to `TransactionPersistentCollector` (`T/collector.rs:7`). Add a Cargo feature in `crates/wasmtime/Cargo.toml` and forward it in the root `Cargo.toml`.
-2. Fill in `is_available`, `supports_incremental_collection`, `supports_interleaved_marking` and `supports_moving_objects`. Decide where it sits in `Default`.
-3. Give it unused `recovery_format` codes for each addressing profile. The value must fit in bits 0–3 (bits 4–5 are the logging scheme). Codes 1–7 are taken.
-4. Add a collector byte in `paged_runtime_context_for_mode` (`T/state.rs:394`) and `runtime_context_collector` (`T/state.rs:456`). Decide the unfinished-recovery rule in `recover_paged_gc_from` (`T/state.rs:6365-6382`).
-5. Implement a trace step returning `TraceStep` and add it to the match in `advance_paged_gc_cycle` (`T/state.rs:7923`). Reuse `GcGraph` (`T/durable_gc.rs:81`) over `RetainedGraphView`. Publish marks only through `PagedDurableGc`: `slice` (`T/durable_gc/paged/retained.rs:48`) or `import_completed_mark` + `finish_completed_import` (`T/durable_gc/paged/completed_import.rs:7,39`).
-6. Add dispatch in `collect_persistent_transaction_objects` (`S/gc.rs:1198`) and, if needed, `transaction_persistent_gc_relocate`.
-7. Update `validate_gc` and `TransactionLoggingScheme::validate_components` if the collector has restrictions.
-8. Check `TransactionPersistentGcSchedule::default` still validates.
-9. Add tests modelled on `T/durable_gc_integration_tests/reference.rs`: format-tag rejection, swapped sidecars, crash and reopen, and comparison runs. Add a TLA+ model if the marking protocol is new.
+1. Add a variant to `TransactionPersistentCollector` (`T/collector.rs`) and an arm to `dispatch_collector!` and `ALL`. Add a Cargo feature in `crates/wasmtime/Cargo.toml` and forward it in the root `Cargo.toml`. Decide where it sits in `Default`.
+2. Add a unit type implementing `PersistentCollector`: `AVAILABLE` from the feature, its structural constants (`SYNCHRONOUS`, `RECOVERS_RETAINED_CURSOR`, `RETAINED_GRAPH_ENTRY`, `OFFSET_RELOCATION`), `MOVING`, an unused `CONTEXT_MARKER`, and unused `RECOVERY_FORMAT` codes per addressing profile (bits 0–3; bits 4–5 are the logging scheme; 1–7 are taken). Override `validate_gc` only for extra rules.
+3. Implement `CollectorTrace` for it in `T/state.rs`: a marking step returning `TraceStep`, in its own `state/<name>.rs` module. Reuse `GcGraph` (`T/durable_gc.rs:81`) over `RetainedGraphView`. Publish marks only through `PagedDurableGc`: `slice` (`T/durable_gc/paged/retained.rs:48`) or `import_completed_mark` + `finish_completed_import` (`T/durable_gc/paged/completed_import.rs:7,39`). If compiled out, return "… collector is unavailable".
+4. If it needs per-cycle state (as ParallelSnapshot's worker threads do), add it to `RuntimePagedGc` behind its feature.
+5. Update `TransactionLoggingScheme::validate_components` if the collector has restrictions, and check `TransactionPersistentGcSchedule::default` still validates.
+6. Add tests modelled on `T/durable_gc_integration_tests/reference.rs`: format-tag rejection, swapped sidecars, crash and reopen, and comparison runs. Add a TLA+ model if the marking protocol is new.
 
 ## 3.7 Tests
 
