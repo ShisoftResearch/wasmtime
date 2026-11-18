@@ -369,7 +369,7 @@ impl TransactionState {
         let staged = &self.staged_objects;
         let permissions = &self.read_granules;
         let Some(mut owner) = self
-            .direct_mutator
+            .mutator
             .get_mut()
             .expect("direct mutator cache poisoned")
             .borrow_read_cache()

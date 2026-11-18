@@ -2,7 +2,9 @@
 //! denotes and how a read resolves it. Only the items needed by the first
 //! generic-addressing steps live here; later steps extend the trait.
 
+use super::state::TransactionStateG;
 use super::{TransactionAddressingMode, TransactionBuildComponents};
+use crate::prelude::*;
 
 /// Persistent addressing: what a persistent reference word names.
 pub(crate) trait Addressing: 'static + Sized + Send + Sync {
@@ -32,6 +34,41 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     type RefBits: Copy + Eq + core::fmt::Debug + Into<u64>;
     /// Resolved physical location of a record.
     type RecordPointer: Copy + Eq + core::fmt::Debug;
+    /// Per-Store mutator state, kept behind one lock in the transaction state.
+    type Mutator: Default + Send + core::fmt::Debug;
+
+    /// Enable or disable the mutator for the current Store thread; returns
+    /// whether an admitted segment was dropped.
+    fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool;
+    /// Make subsequent builtins skip mutator caching.
+    fn suppress_mutator(state: &TransactionStateG<Self>);
+    /// Leave the admitted segment at a safepoint.
+    fn suspend_mutator_segment(state: &TransactionStateG<Self>) -> Result<bool>;
+    /// True when the poll boundary kept an admitted segment in place.
+    #[inline(always)]
+    fn retain_mutator_segment_at_poll(_state: &TransactionStateG<Self>) -> bool {
+        false
+    }
+    /// Re-enter the segment left at a safepoint.
+    fn resume_mutator_segment(state: &TransactionStateG<Self>) -> Result<()>;
+    /// Drop cached facts without changing the workspace epoch.
+    fn invalidate_mutator(state: &TransactionStateG<Self>);
+    /// Start a new workspace epoch.
+    fn bump_mutator_workspace(state: &TransactionStateG<Self>);
+    /// Reset the workspace epoch and suppression.
+    fn reset_mutator_workspace(state: &TransactionStateG<Self>);
+    /// Take the read back-off flag when a workspace is suspended.
+    #[inline(always)]
+    fn take_read_backoff(_state: &mut TransactionStateG<Self>) -> bool {
+        false
+    }
+    /// Restore the read back-off flag when a workspace is installed.
+    #[inline(always)]
+    fn restore_read_backoff(_state: &mut TransactionStateG<Self>, _backoff: bool) {}
+    #[cfg(test)]
+    fn mutator_segment_active_for_test(state: &TransactionStateG<Self>) -> bool;
+    #[cfg(test)]
+    fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64;
 }
 
 /// Object-table addressing: stable object identities resolved through the
@@ -51,6 +88,54 @@ impl Addressing for ObjectTableAddressing {
     type PersistentRef = super::ObjectId;
     type RefBits = wasmtime_environ::TransactionRefBits;
     type RecordPointer = super::persist::DurableDataRecordPointer;
+    type Mutator = super::state::TableMutatorState;
+
+    #[inline]
+    fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool {
+        state.table_set_mutator_enabled(enabled)
+    }
+    #[inline]
+    fn suppress_mutator(state: &TransactionStateG<Self>) {
+        state.table_suppress_mutator()
+    }
+    #[inline]
+    fn suspend_mutator_segment(state: &TransactionStateG<Self>) -> Result<bool> {
+        state.table_suspend_mutator_segment()
+    }
+    #[inline]
+    fn resume_mutator_segment(state: &TransactionStateG<Self>) -> Result<()> {
+        state.table_resume_mutator_segment()
+    }
+    #[inline]
+    fn invalidate_mutator(state: &TransactionStateG<Self>) {
+        state.table_invalidate_mutator()
+    }
+    #[inline]
+    fn bump_mutator_workspace(state: &TransactionStateG<Self>) {
+        state.table_bump_mutator_workspace()
+    }
+    #[inline]
+    fn reset_mutator_workspace(state: &TransactionStateG<Self>) {
+        state.table_reset_mutator_workspace()
+    }
+    #[cfg(not(feature = "transaction-mvcc"))]
+    #[inline]
+    fn take_read_backoff(state: &mut TransactionStateG<Self>) -> bool {
+        state.table_take_read_backoff()
+    }
+    #[cfg(not(feature = "transaction-mvcc"))]
+    #[inline]
+    fn restore_read_backoff(state: &mut TransactionStateG<Self>, backoff: bool) {
+        state.table_restore_read_backoff(backoff)
+    }
+    #[cfg(test)]
+    fn mutator_segment_active_for_test(state: &TransactionStateG<Self>) -> bool {
+        state.table_mutator_segment_active_for_test()
+    }
+    #[cfg(test)]
+    fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64 {
+        state.table_mutator_handoffs_for_test()
+    }
 }
 
 /// Persistent-offset addressing: physical storage offsets with generations.
@@ -84,6 +169,48 @@ impl Addressing for PersistentOffset {
     type PersistentRef = super::direct_address::PersistentDirectRef;
     type RefBits = wasmtime_environ::TransactionRefBits;
     type RecordPointer = super::direct_address::PersistentDirectRef;
+    type Mutator = super::state::DirectMutatorState;
+
+    #[inline]
+    fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool {
+        state.set_direct_mutator_enabled(enabled)
+    }
+    #[inline]
+    fn suppress_mutator(state: &TransactionStateG<Self>) {
+        state.suppress_direct_mutator()
+    }
+    #[inline]
+    fn suspend_mutator_segment(state: &TransactionStateG<Self>) -> Result<bool> {
+        state.suspend_direct_mutator_segment()
+    }
+    #[inline]
+    fn retain_mutator_segment_at_poll(state: &TransactionStateG<Self>) -> bool {
+        state.retain_direct_mutator_segment_at_poll()
+    }
+    #[inline]
+    fn resume_mutator_segment(state: &TransactionStateG<Self>) -> Result<()> {
+        state.resume_direct_mutator_segment()
+    }
+    #[inline]
+    fn invalidate_mutator(state: &TransactionStateG<Self>) {
+        state.invalidate_direct_mutator()
+    }
+    #[inline]
+    fn bump_mutator_workspace(state: &TransactionStateG<Self>) {
+        state.bump_direct_mutator_workspace()
+    }
+    #[inline]
+    fn reset_mutator_workspace(state: &TransactionStateG<Self>) {
+        state.reset_direct_mutator_workspace()
+    }
+    #[cfg(test)]
+    fn mutator_segment_active_for_test(state: &TransactionStateG<Self>) -> bool {
+        state.direct_mutator_segment_active_for_test()
+    }
+    #[cfg(test)]
+    fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64 {
+        state.direct_mutator_handoffs_for_test()
+    }
 }
 
 /// The addressing mode selected for this build.

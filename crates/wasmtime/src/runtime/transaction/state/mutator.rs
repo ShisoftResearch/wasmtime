@@ -1,80 +1,58 @@
 //! Shared execution boundaries for compile-selected transactional readers.
 use super::*;
 
-impl TransactionState {
+impl<A: Addressing> TransactionStateG<A> {
+    #[inline]
     pub(crate) fn set_mutator_enabled(&self, enabled: bool) -> bool {
         crate::runtime::transaction::read_cost_event!(MutatorEnable, u64::from(enabled));
         crate::runtime::transaction::read_cost_event!(MutatorDisable, u64::from(!enabled));
-        #[cfg(feature = "transaction-address-offset")]
-        return self.set_direct_mutator_enabled(enabled);
-        #[cfg(not(feature = "transaction-address-offset"))]
-        return self.table_set_mutator_enabled(enabled);
+        A::set_mutator_enabled(self, enabled)
     }
 
+    #[inline]
     pub(crate) fn suppress_mutator(&self) {
-        #[cfg(feature = "transaction-address-offset")]
-        self.suppress_direct_mutator();
-        #[cfg(not(feature = "transaction-address-offset"))]
-        self.table_suppress_mutator();
+        A::suppress_mutator(self)
     }
 
+    #[inline]
     pub(crate) fn suspend_mutator_segment(&self) -> Result<bool> {
-        #[cfg(feature = "transaction-address-offset")]
-        return self.suspend_direct_mutator_segment();
-        #[cfg(not(feature = "transaction-address-offset"))]
-        return self.table_suspend_mutator_segment();
+        A::suspend_mutator_segment(self)
     }
 
     /// True when the poll boundary kept an admitted segment in place. Table
     /// addressing keeps its release/reacquire handoff unchanged.
+    #[inline]
     pub(crate) fn retain_mutator_segment_at_poll(&self) -> bool {
-        #[cfg(feature = "transaction-address-offset")]
-        return self.retain_direct_mutator_segment_at_poll();
-        #[cfg(not(feature = "transaction-address-offset"))]
-        return false;
+        A::retain_mutator_segment_at_poll(self)
     }
 
+    #[inline]
     pub(crate) fn resume_mutator_segment(&self) -> Result<()> {
-        #[cfg(feature = "transaction-address-offset")]
-        return self.resume_direct_mutator_segment();
-        #[cfg(not(feature = "transaction-address-offset"))]
-        return self.table_resume_mutator_segment();
+        A::resume_mutator_segment(self)
     }
 
+    #[inline]
     pub(super) fn invalidate_mutator(&self) {
-        #[cfg(feature = "transaction-address-offset")]
-        self.invalidate_direct_mutator();
-        #[cfg(not(feature = "transaction-address-offset"))]
-        self.table_invalidate_mutator();
+        A::invalidate_mutator(self)
     }
 
+    #[inline]
     pub(super) fn bump_mutator_workspace(&self) {
-        #[cfg(feature = "transaction-address-offset")]
-        self.bump_direct_mutator_workspace();
-        #[cfg(not(feature = "transaction-address-offset"))]
-        self.table_bump_mutator_workspace();
+        A::bump_mutator_workspace(self)
     }
 
+    #[inline]
     pub(super) fn reset_mutator_workspace(&self) {
-        #[cfg(feature = "transaction-address-offset")]
-        self.reset_direct_mutator_workspace();
-        #[cfg(not(feature = "transaction-address-offset"))]
-        self.table_reset_mutator_workspace();
+        A::reset_mutator_workspace(self)
     }
 
     #[cfg(test)]
     pub(crate) fn mutator_segment_active_for_test(&self) -> bool {
-        #[cfg(feature = "transaction-address-offset")]
-        return self.direct_mutator_segment_active_for_test();
-        #[cfg(not(feature = "transaction-address-offset"))]
-        return self.table_mutator_segment_active_for_test();
+        A::mutator_segment_active_for_test(self)
     }
 
     #[cfg(test)]
     pub(crate) fn mutator_handoffs_for_test(&self) -> u64 {
-        #[cfg(feature = "transaction-address-offset")]
-        return self.direct_mutator_handoffs_for_test();
-        #[cfg(not(feature = "transaction-address-offset"))]
-        return self.table_mutator_handoffs_for_test();
+        A::mutator_handoffs_for_test(self)
     }
 }

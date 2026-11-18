@@ -1,7 +1,10 @@
 //! Bounded borrowed projections for table objects. The cache owns facts only;
 //! actual User admission stays live for the entire bounded mutator segment.
 use super::*;
-use crate::runtime::transaction::object_heap::{TableBorrowedRecord, TableObjectRead};
+use crate::runtime::transaction::addressing::ObjectTableAddressing;
+use crate::runtime::transaction::object_heap::TableBorrowedRecord;
+#[cfg(feature = "transaction-mvcc")]
+use crate::runtime::transaction::object_heap::TableObjectRead;
 use crate::runtime::transaction::region_runtime::UserTransactionRegionPermit;
 
 const CAPACITY: usize = 32;
@@ -135,9 +138,9 @@ fn project_historical(
     Ok(TableObjectRead::Result(result))
 }
 
-impl TransactionState {
+impl TransactionStateG<ObjectTableAddressing> {
     fn table_mutator_lock(&self) -> std::sync::MutexGuard<'_, TableMutatorState> {
-        self.table_mutator
+        self.mutator
             .lock()
             .expect("table mutator cache poisoned")
     }
@@ -214,10 +217,10 @@ impl TransactionState {
     }
 
     #[cfg(not(feature = "transaction-mvcc"))]
-    pub(super) fn table_take_read_backoff(&mut self) -> bool {
+    pub(crate) fn table_take_read_backoff(&mut self) -> bool {
         core::mem::take(
             &mut self
-                .table_mutator
+                .mutator
                 .get_mut()
                 .expect("table mutator cache poisoned")
                 .backoff,
@@ -225,8 +228,8 @@ impl TransactionState {
     }
 
     #[cfg(not(feature = "transaction-mvcc"))]
-    pub(super) fn table_restore_read_backoff(&mut self, backoff: bool) {
-        self.table_mutator
+    pub(crate) fn table_restore_read_backoff(&mut self, backoff: bool) {
+        self.mutator
             .get_mut()
             .expect("table mutator cache poisoned")
             .backoff = backoff;
@@ -252,6 +255,10 @@ impl TransactionState {
         self.table_mutator_lock().warm_hits
     }
 
+}
+
+#[cfg(not(feature = "transaction-address-offset"))]
+impl TransactionState {
     /// Called after staged and transaction-local priority. A miss leaves the
     /// original refresh, permission and visibility path as strict fallback.
     pub(crate) fn read_table_object_request(
@@ -260,13 +267,13 @@ impl TransactionState {
         object: ObjectId,
         request: ObjectRead,
         numeric_abi: bool,
-    ) -> Result<Option<TableObjectRead>> {
+    ) -> Result<Option<crate::runtime::transaction::object_heap::TableObjectRead>> {
         crate::runtime::transaction::read_cost_event!(TableRequest);
         if matches!(request, ObjectRead::Payload) {
             return Ok(None);
         }
         if !self
-            .table_mutator
+            .mutator
             .get_mut()
             .expect("table mutator cache poisoned")
             .eligible()
@@ -299,7 +306,7 @@ impl TransactionState {
         };
         {
             let state = self
-                .table_mutator
+                .mutator
                 .get_mut()
                 .expect("table mutator cache poisoned");
             if let Some(permit) = state.segment.as_ref() {
@@ -388,14 +395,14 @@ impl TransactionState {
         #[cfg(not(feature = "transaction-mvcc"))]
         let selected = {
             let Some(witness) = witness else {
-                self.table_mutator
+                self.mutator
                     .get_mut()
                     .expect("table mutator cache poisoned")
                     .back_off();
                 return Ok(None);
             };
             if !runtime.validate_object_read_witness(witness) {
-                self.table_mutator
+                self.mutator
                     .get_mut()
                     .expect("table mutator cache poisoned")
                     .back_off();
@@ -405,7 +412,7 @@ impl TransactionState {
             // physical record. An earlier refresh may have preceded a commit.
             objects.refresh_persistent_object_from_shared_directory(object)?;
             if !runtime.validate_object_read_witness(witness) {
-                self.table_mutator
+                self.mutator
                     .get_mut()
                     .expect("table mutator cache poisoned")
                     .back_off();
@@ -415,7 +422,7 @@ impl TransactionState {
                 return Ok(None);
             };
             if !runtime.validate_object_read_witness(witness) {
-                self.table_mutator
+                self.mutator
                     .get_mut()
                     .expect("table mutator cache poisoned")
                     .back_off();
@@ -444,14 +451,14 @@ impl TransactionState {
         };
         #[cfg(not(feature = "transaction-mvcc"))]
         if !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
-            self.table_mutator
+            self.mutator
                 .get_mut()
                 .expect("table mutator cache poisoned")
                 .back_off();
             return Ok(None);
         }
         let state = self
-            .table_mutator
+            .mutator
             .get_mut()
             .expect("table mutator cache poisoned");
         state.segment.get_or_insert(permit);
@@ -483,7 +490,7 @@ mod tests {
 
     #[test]
     fn suppression_survives_enable_until_workspace_reset() {
-        let state = TransactionState::default();
+        let state = TransactionStateG::<ObjectTableAddressing>::default();
         state.table_suppress_mutator();
         state.table_set_mutator_enabled(true);
         assert!(state.table_mutator_lock().suppressed);
