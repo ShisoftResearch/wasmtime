@@ -22,7 +22,7 @@ fn increment() -> TransactionPersistentGcConfig {
 }
 
 #[cfg_attr(
-    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    feature = "transaction-logging-redo",
     ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
 )]
 #[test]
@@ -97,7 +97,7 @@ fn interleaved_gc_closing_preparation_retries_late_writes_then_finishes() -> Res
 }
 
 #[cfg_attr(
-    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    feature = "transaction-logging-redo",
     ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
 )]
 #[test]
@@ -164,7 +164,7 @@ fn interleaved_gc_closing_preparation_reopens_after_late_commit() -> Result<()> 
 }
 
 #[cfg_attr(
-    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    feature = "transaction-logging-redo",
     ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
 )]
 #[test]

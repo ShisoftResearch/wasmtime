@@ -1702,6 +1702,12 @@ impl RetainedRecordFrame {
         })
     }
 
+    /// Region offset of byte 0 of the object record (after the data record
+    /// header): where an in-memory E version of the record is based.
+    pub(crate) fn record_start(&self) -> usize {
+        self.record_start
+    }
+
     pub(crate) fn trace_slot(
         &self,
         source: &dyn crate::runtime::vm::block_region::MappedRegionSource,

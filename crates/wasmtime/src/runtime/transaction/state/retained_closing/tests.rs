@@ -89,7 +89,7 @@ fn closing_frontier_encoding_matches_exact_legacy_bytes_at_small_and_drain_budge
 }
 
 #[cfg_attr(
-    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    feature = "transaction-logging-redo",
     ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
 )]
 #[test]

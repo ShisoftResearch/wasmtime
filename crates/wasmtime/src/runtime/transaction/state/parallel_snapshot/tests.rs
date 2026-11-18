@@ -66,6 +66,8 @@ pub(super) struct WorkerProbe {
     active: Mutex<BTreeSet<u64>>,
     release: AtomicBool,
     wake: Condvar,
+    /// Hold only these objects (default: every claim is held).
+    hold_only: Mutex<Option<BTreeSet<u64>>>,
 }
 
 pub(super) fn take_probe() -> Option<Arc<WorkerProbe>> {
@@ -74,6 +76,11 @@ pub(super) fn take_probe() -> Option<Arc<WorkerProbe>> {
 
 impl WorkerProbe {
     pub(super) fn claimed(&self, queue: &MarkQueue, object: u64) {
+        if let Some(only) = &*self.hold_only.lock().unwrap() {
+            if !only.contains(&object) {
+                return;
+            }
+        }
         let mut active = self.active.lock().unwrap();
         active.insert(object);
         self.wake.notify_all();
@@ -343,4 +350,129 @@ fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
         thread::yield_now();
     }
     Ok(())
+}
+
+/// The lost-object race under ParallelSnapshot: a worker is held after
+/// claiming `a`, another scans `c` (null), the mutator moves the only pointer
+/// to `b` from `a` into `c` and commits in place, and the held worker resumes.
+#[cfg(all(feature = "transaction-logging-undo", not(feature = "transaction-gc-offset-moving")))]
+mod in_place_race {
+    use super::*;
+    use crate::runtime::transaction::in_place_gc_tests::*;
+    use std::sync::atomic::Ordering;
+
+    fn race(bypass: bool) -> Result<(Outcome, crate::runtime::transaction::home_versions::HomeStoreCountersSnapshot)> {
+        let mut race = create_race(TransactionPersistentCollector::ParallelSnapshot)?;
+        let probe = Arc::new(WorkerProbe::default());
+        *probe.hold_only.lock().unwrap() = Some(BTreeSet::from([race.a.object_index]));
+        PROBE.with(|slot| *slot.borrow_mut() = Some(probe.clone()));
+        let gc = TransactionPersistentGcConfig {
+            interleave_transactions: true,
+            max_slices: Some(1),
+            ..Default::default()
+        };
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !probe.active.lock().unwrap().contains(&race.a.object_index) {
+            let report = race.store.transaction_persistent_gc(gc)?;
+            assert!(!report.complete);
+            ensure!(Instant::now() < deadline, "a worker never claimed a");
+            thread::yield_now();
+        }
+        let trace = e_trace(&race.store).context("the cycle's view reads E through the store")?;
+        if bypass {
+            bypass_switch(&race.store)
+                .context("bypass switch")?
+                .store(true, Ordering::Release);
+        }
+        while !trace.scanned.lock().unwrap().contains(&race.c.object_index) {
+            let report = race.store.transaction_persistent_gc(gc)?;
+            assert!(!report.complete && report.transactions_allowed);
+            ensure!(Instant::now() < deadline, "c was never scanned");
+            thread::yield_now();
+        }
+        ensure!(
+            !trace.touched.lock().unwrap().contains(&race.a.object_index),
+            "a was scanned before the move"
+        );
+        call0(&mut race.store, &race.instance, "move")?;
+        probe.release();
+        let outcome = finish_and_inspect(&mut race, gc)?;
+        let counters = counters(&race.store);
+        Ok((outcome, counters))
+    }
+
+    #[test]
+    fn parallel_snapshot_marker_keeps_the_object_moved_under_it() -> Result<()> {
+        let (outcome, counters) = race(false)?;
+        ensure!(outcome.error.is_none(), "cycle failed: {:?}", outcome.error);
+        ensure!(
+            outcome.survived(),
+            "b lost: completed={} value={:?} exists={}",
+            outcome.completed,
+            outcome.b_value,
+            outcome.b_exists
+        );
+        ensure!(counters.gc_e_overlay_hits > 0, "{counters:?}");
+        assert_eq!(counters.chains_resident, 0);
+        assert_eq!(counters.preimage_entries, 0);
+        assert_eq!(counters.preimage_bytes_held, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn parallel_snapshot_marker_reading_homes_loses_the_object() -> Result<()> {
+        let (outcome, _) = race(true)?;
+        ensure!(
+            !outcome.survived(),
+            "the bypassed marker should lose b under this schedule (or be caught)"
+        );
+        eprintln!(
+            "parallel bypass: completed={} b_value={:?} b_exists={} error={:?}",
+            outcome.completed, outcome.b_value, outcome.b_exists, outcome.error
+        );
+        Ok(())
+    }
+
+    /// Crash while workers are marking: the E versions lived in the discarded
+    /// RAM store, so reopen abandons the cycle (counted) and a fresh one
+    /// completes with every live object.
+    #[test]
+    fn parallel_snapshot_crash_mid_marking_reopen_abandons_the_cycle() -> Result<()> {
+        let collector = TransactionPersistentCollector::ParallelSnapshot;
+        let mut race = create_race(collector)?;
+        let probe = Arc::new(WorkerProbe::default());
+        PROBE.with(|slot| *slot.borrow_mut() = Some(probe.clone()));
+        let gc = TransactionPersistentGcConfig {
+            interleave_transactions: true,
+            max_slices: Some(1),
+            ..Default::default()
+        };
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while probe.active.lock().unwrap().is_empty() {
+            let report = race.store.transaction_persistent_gc(gc)?;
+            assert!(!report.complete);
+            ensure!(Instant::now() < deadline, "no worker claimed an object");
+            thread::yield_now();
+        }
+        call0(&mut race.store, &race.instance, "move")?;
+        let Race { store, engine, module, dir, b, instance, _guard, .. } = race;
+        // Dropping the Store cancels and joins the held workers.
+        drop((store, instance));
+        let (mut store, instance) = reopen(&engine, &module, &dir, collector)?;
+        let c = counters(&store);
+        assert_eq!(c.gc_progress_lost_on_crash, 1, "{c:?}");
+        let mut done = false;
+        while Instant::now() < deadline {
+            if store.transaction_persistent_gc(gc)?.complete {
+                done = true;
+                break;
+            }
+            thread::yield_now();
+        }
+        ensure!(done, "the fresh cycle never completed");
+        assert_eq!(call_i(&mut store, &instance, "b")?, 7);
+        assert!(live_ids(&store)?.contains(&b.object_index));
+        assert_eq!(runtime(&store).gc_e_pin_stamp(), None);
+        Ok(())
+    }
 }

@@ -705,6 +705,9 @@ pub(crate) struct TransactionStateG<A: Addressing> {
     /// reset must never discard this independently durable allocation floor.
     pub(super) gc_epoch_floor: u64,
     pub(super) durable_gc_recovery_retraced: bool,
+    /// Unfinished in-place cycles abandoned by recovery, not yet added to the
+    /// region's home store counters (recovery may run on a staged runtime).
+    pub(super) gc_progress_lost_on_crash: u64,
     pub(super) persistent_gc_policy: Arc<dyn TransactionPersistentGc>,
     pub(super) persistent_roots: BTreeMap<PersistentRootKey, BTreeSet<ObjectId>>,
     pub(super) persistent_root_versions: BTreeMap<PersistentRootKey, u32>,
@@ -1042,6 +1045,7 @@ impl<A: Addressing> Default for TransactionStateG<A> {
             gc_maintenance_replay: false,
             gc_epoch_floor: 0,
             durable_gc_recovery_retraced: false,
+            gc_progress_lost_on_crash: 0,
             persistent_gc_policy: Arc::new(CurrentStatePersistentGc),
             persistent_roots: BTreeMap::new(),
             persistent_root_versions: BTreeMap::new(),
@@ -6644,6 +6648,24 @@ impl TransactionState {
             "reference GC cannot recover an interleaved cycle"
         );
         let finalized = !interleave || final_view.is_some();
+        // In-place homes: the marker's E versions lived in this process's RAM
+        // home version store, which the crash discarded, and the homes have
+        // since been overwritten. Marking cannot resume. The cycle is
+        // abandoned and recaptured: nothing was reclaimed before the F seal, so
+        // this loses time, not data. A complete mark (before the F seal) needs
+        // no further body reads, only the durable marks and record versions,
+        // so it resumes as before.
+        if <super::SelectedLoggingScheme as super::LoggingScheme>::IN_PLACE_OBJECTS
+            && interleave
+            && !complete
+        {
+            self.gc_progress_lost_on_crash += 1;
+            if let Some(runtime) = &self.shared_region_runtime {
+                runtime.set_durable_gc_pending(false)?;
+            }
+            self.durable_gc_recovery_retraced = true;
+            return Ok(false);
+        }
         let completed_authority = complete && finalized;
         let view_ref = decode_retained_view_ref(collector.context())?;
         let mut view_bytes = Vec::new();
@@ -7128,6 +7150,7 @@ impl TransactionState {
                             state.recover_paged_gc_from(
                                 reference, &frontier, anonymous, None, algorithm,
                             )?;
+                            state.flush_gc_progress_lost();
                             measurements[4] = gc_measurement_nanos(recovery_started);
                         } else {
                             ensure!(
@@ -7289,6 +7312,15 @@ impl TransactionState {
         result
     }
 
+    /// Add abandoned-cycle counts to the region's home store counters. Call
+    /// once the state belongs to its final runtime.
+    pub(crate) fn flush_gc_progress_lost(&mut self) {
+        let lost = core::mem::take(&mut self.gc_progress_lost_on_crash);
+        if let Some(runtime) = &self.shared_region_runtime {
+            runtime.note_gc_progress_lost_on_crash(lost);
+        }
+    }
+
     fn recover_gc_maintenance_objects(&mut self, objects: &mut ObjectTable) -> Result<()> {
         // The failed cycle was dropped before replay. Rebuild allocator state
         // before starting another copy, releasing only abandoned reservations.
@@ -7390,12 +7422,34 @@ impl TransactionState {
             .context("GC requires shared runtime")?;
         let birth_frontier = runtime.persistent_object_allocation_frontier()?;
         let visit = objects.begin_gc_visit_epoch()?;
+        let mut capture = capture;
+        // Over in-place homes the marker reads E through the home version
+        // store, so E is cut here, under the exclusive admission the inventory
+        // was captured in, with no commit pending. The pin is released at
+        // `Finalized`, when the cycle ends, and by recovery.
+        #[cfg(feature = "transaction-logging-undo")]
+        self.attach_home_store_source();
+        let pinned = if interleave {
+            runtime.pin_gc_e_view_into(epoch, &mut capture.retained_view)?
+        } else {
+            false
+        };
         // This is process-local exclusion, not a durable cycle intent. A crash
         // before publication has made no liveness decision and captures afresh.
-        runtime.set_durable_gc_pending(true)?;
-        if interleave {
-            runtime
-                .set_retained_gc_admission(region_runtime::RetainedGcAdmission::ExclusiveTrace)?;
+        let latch = (|| {
+            runtime.set_durable_gc_pending(true)?;
+            if interleave {
+                runtime.set_retained_gc_admission(
+                    region_runtime::RetainedGcAdmission::ExclusiveTrace,
+                )?;
+            }
+            Ok::<(), crate::Error>(())
+        })();
+        if let Err(error) = latch {
+            if pinned {
+                let _ = runtime.release_gc_e_pin();
+            }
+            return Err(error);
         }
         self.gc_capture = Some(RuntimeGcCapture {
             epoch,
@@ -7865,6 +7919,10 @@ impl TransactionState {
                 // one attached Store and no user commit, and this Store has no
                 // active transaction, so no write lock predates the move.
                 ensure!(in_place, "in-place compaction outside an in-place build");
+                // Compaction moves homes: the version store must be empty and
+                // hold no GC pin. This step follows `Finalized`, which ended
+                // the cycle's pin and drained the store.
+                runtime.ensure_home_versions_drained()?;
                 let identities = self.selected_persistent_object_identities()?;
                 let (reachable, unreachable) = {
                     let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
@@ -9814,6 +9872,25 @@ impl TransactionState {
         &mut self,
     ) -> Result<()> {
         self.finish_committed_cleanup_after_durable_commit_error()
+    }
+
+    /// The open cycle's E view (tests of the in-place E reads).
+    pub(super) fn gc_retained_view_for_test(&self) -> Option<&RetainedGraphView> {
+        self.paged_gc
+            .as_ref()
+            .and_then(|cycle| cycle.retained_view.as_ref())
+    }
+
+    /// `(E marking complete, F sealed)` of the open cycle.
+    pub(super) fn gc_cycle_progress_for_test(&self) -> Option<(bool, bool)> {
+        self.paged_gc
+            .as_ref()
+            .map(|cycle| (cycle.collector.complete(), cycle.finalized))
+    }
+
+    /// Drop the open cycle without any exit hook, as an error return does.
+    pub(super) fn drop_gc_cycle_for_test(&mut self) -> bool {
+        self.paged_gc.take().is_some()
     }
 
     pub(super) fn persistent_root_ids_for_test(&self) -> BTreeSet<ObjectId> {

@@ -208,7 +208,7 @@ fn object_update_is_atomic_under_every_cut_without_restart() -> Result<()> {
     Ok(())
 }
 
-const GC_PROGRAM: &str = r#"(module
+pub(super) const GC_PROGRAM: &str = r#"(module
   (type $N (tstruct (field (mut i32)) (field (mut i32))))
   (type $A (tarray (mut (tref null $N))))
   (pglobal $root (mut (tref null $N)) (tref.null $N))
@@ -723,7 +723,14 @@ mod undo_home_store {
             assert_eq!(counters(&store)?.chains_resident, 1);
         }
         let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
-        assert_eq!(counters(&store)?, HomeStoreCountersSnapshot::default());
+        // Only the recovery reset itself is counted.
+        assert_eq!(
+            counters(&store)?,
+            HomeStoreCountersSnapshot {
+                store_resets: 1,
+                ..HomeStoreCountersSnapshot::default()
+            }
+        );
         assert_eq!(get(&mut store, &instance)?, (31, 31));
         call(&mut store, &instance, "set", 32)?;
         assert_eq!(get(&mut store, &instance)?, (32, 32));

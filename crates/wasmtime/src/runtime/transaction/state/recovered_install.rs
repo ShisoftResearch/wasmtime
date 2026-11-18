@@ -42,6 +42,10 @@ impl TransactionState {
             &mut self.durable_gc_recovery_retraced,
             &mut prepared.0.durable_gc_recovery_retraced,
         );
+        core::mem::swap(
+            &mut self.gc_progress_lost_on_crash,
+            &mut prepared.0.gc_progress_lost_on_crash,
+        );
         core::mem::swap(&mut self.persistent_roots, &mut prepared.0.persistent_roots);
         core::mem::swap(
             &mut self.persistent_root_versions,

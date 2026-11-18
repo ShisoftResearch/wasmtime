@@ -1,6 +1,16 @@
 //! Immutable committed graph reads for one retained application cut.
 
 use super::ObjectKind;
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
+use super::home_versions::{BytesRead, HomeVersionStore, Stamp};
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
+use super::ids::ObjectId;
 use super::durable_gc::{ReadBudget, ScanRead};
 use super::object_heap::RetainedRecordFrame;
 use super::persist::{GcObjectValidation, GcPageReader};
@@ -73,9 +83,224 @@ pub(crate) struct RetainedGraphView {
     // when a partial array schedules a lower-ID child before its next slot.
     prepared: BTreeMap<u64, PreparedRecord>,
     preparing: Option<PreparingRecord>,
+    /// In-place homes: read each object's E version through the home version
+    /// store instead of the mapped home a later commit may have overwritten.
+    #[cfg(any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo"
+    ))]
+    e_home: Option<EHomeReader>,
+}
+
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
+/// The pinned E stamp and the store that reproduces the E version of every
+/// in-place home while the pin is held.
+#[derive(Clone)]
+struct EHomeReader {
+    store: Arc<HomeVersionStore>,
+    e: Stamp,
+    /// Test hook: read the home directly, as the view did before the store.
+    /// Shared with parallel worker clones so a test can flip it mid-cycle.
+    #[cfg(test)]
+    bypass_store: Arc<core::sync::atomic::AtomicBool>,
+    #[cfg(test)]
+    trace: Arc<EViewTrace>,
+}
+
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
+/// Test only: which objects the marker has started and finished scanning.
+#[cfg(test)]
+#[derive(Debug, Default)]
+pub(crate) struct EViewTrace {
+    pub(crate) touched: std::sync::Mutex<BTreeSet<u64>>,
+    pub(crate) scanned: std::sync::Mutex<BTreeSet<u64>>,
+}
+
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
+impl core::fmt::Debug for EHomeReader {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("EHomeReader").field("e", &self.e).finish_non_exhaustive()
+    }
+}
+
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
+/// An object record held in memory, presented as the mapped region the frame
+/// and slot readers expect: `base` is the region offset of byte 0 of the
+/// record (the object header, after the data record header). An adapter over
+/// the same decoder, not a second one.
+#[derive(Debug)]
+struct RecordBytesSource {
+    base: usize,
+    bytes: Arc<[u8]>,
+}
+
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
+impl MappedRegionSource for RecordBytesSource {
+    fn with_mapped_slice(
+        &self,
+        offset: usize,
+        len: usize,
+        f: &mut dyn FnMut(&[u8]) -> Result<()>,
+    ) -> Result<()> {
+        let start = offset
+            .checked_sub(self.base)
+            .context("E record read starts before the record")?;
+        let end = start
+            .checked_add(len)
+            .context("E record read overflows")?;
+        let bytes = self
+            .bytes
+            .get(start..end)
+            .context("E record read is outside the record")?;
+        f(bytes)
+    }
+}
+
+
+
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
+impl RetainedGraphView {
+    /// Read this view's object bodies at E through the home version store.
+    /// Call once at the E cut, with the stamp pinned for the cycle.
+    pub(crate) fn attach_home_store(&mut self, store: Arc<HomeVersionStore>, e: Stamp) {
+        self.e_home = Some(EHomeReader {
+            store,
+            e,
+            #[cfg(test)]
+            bypass_store: Default::default(),
+            #[cfg(test)]
+            trace: Default::default(),
+        });
+    }
+
+    /// Test only: a switch that makes body reads bypass the store (the unsafe
+    /// lazy view). It is shared with parallel worker clones.
+    #[cfg(test)]
+    pub(crate) fn home_store_bypass_for_test(&self) -> Option<Arc<core::sync::atomic::AtomicBool>> {
+        self.e_home.as_ref().map(|e| e.bypass_store.clone())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn e_trace_for_test(&self) -> Option<Arc<EViewTrace>> {
+        self.e_home.as_ref().map(|e| e.trace.clone())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn e_stamp_for_test(&self) -> Option<Stamp> {
+        self.e_home.as_ref().map(|e| e.e)
+    }
+
 }
 
 impl RetainedGraphView {
+    /// Run `read` over the E version of `object`, whose record body starts at
+    /// region offset `base`.
+    ///
+    /// With a home store (every `read_bytes(id, E)`; the marker never reads a
+    /// home directly for an object the store has a chain for):
+    /// - `Overlay`/`Home(bytes)`: the version is in memory, read from it;
+    /// - `NoChain`: nothing overwrote the home while the pin was held, so the
+    ///   mapped home is the E version. The generation is read before and
+    ///   validated after the mapped read; a change means a writer registered
+    ///   or dropped a chain entry meanwhile, and the read is repeated through
+    ///   the store;
+    /// - `NotVisible`: the object did not exist at E, which an E inventory
+    ///   member never does, so it is an error.
+    fn with_e_source<T>(
+        &self,
+        object: u64,
+        base: usize,
+        mut read: impl FnMut(&dyn MappedRegionSource) -> Result<T>,
+    ) -> Result<T> {
+        let mapped = self
+            .source
+            .as_deref()
+            .context("retained source mapping is absent")?;
+        #[cfg(any(
+            feature = "transaction-logging-undo",
+            feature = "transaction-logging-redo"
+        ))]
+        if let Some(home) = &self.e_home {
+            return self.read_e_through_store(home, object, base, read);
+        }
+        #[cfg(not(any(
+            feature = "transaction-logging-undo",
+            feature = "transaction-logging-redo"
+        )))]
+        let _ = (object, base);
+        read(mapped)
+    }
+
+    #[cfg(any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo"
+    ))]
+    fn read_e_through_store<T>(
+        &self,
+        home: &EHomeReader,
+        object: u64,
+        base: usize,
+        mut read: impl FnMut(&dyn MappedRegionSource) -> Result<T>,
+    ) -> Result<T> {
+        let mapped = self
+            .source
+            .as_deref()
+            .context("retained source mapping is absent")?;
+        #[cfg(test)]
+        if home.bypass_store.load(core::sync::atomic::Ordering::Acquire) {
+            return read(mapped);
+        }
+        let id = ObjectId {
+            object_index: object,
+        };
+        let counters = home.store.counters();
+        loop {
+            let before = home.store.generation(id);
+            match home.store.read_bytes(id, home.e).map_err(|e| crate::format_err!("{e}"))? {
+                BytesRead::Overlay(bytes) => return read(&RecordBytesSource { base, bytes }),
+                BytesRead::Home(bytes) => {
+                    return read(&RecordBytesSource {
+                        base,
+                        bytes: bytes.into(),
+                    });
+                }
+                BytesRead::NotVisible => {
+                    bail!("retained E object {object} did not exist at the pinned E stamp")
+                }
+                BytesRead::NoChain => {
+                    let result = read(mapped);
+                    if home.store.validate_generation(id, before) {
+                        counters
+                            .gc_e_home_reads
+                            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                        return result;
+                    }
+                    counters
+                        .gc_generation_retries
+                        .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        }
+    }
+
     /// Nonallocating metadata observation; no object bodies are inspected.
     pub(crate) fn metadata_usage(&self) -> RetainedViewUsage {
         let inventory = self.inventory.metadata_usage();
@@ -152,6 +377,11 @@ impl RetainedGraphView {
             source,
             prepared: BTreeMap::new(),
             preparing: None,
+            #[cfg(any(
+                feature = "transaction-logging-undo",
+                feature = "transaction-logging-redo"
+            ))]
+            e_home: None,
         })
     }
 
@@ -163,6 +393,11 @@ impl RetainedGraphView {
             source: self.source.clone(),
             prepared: BTreeMap::new(),
             preparing: None,
+            #[cfg(any(
+                feature = "transaction-logging-undo",
+                feature = "transaction-logging-redo"
+            ))]
+            e_home: self.e_home.clone(),
         }
     }
 
@@ -372,6 +607,10 @@ impl RetainedGraphView {
         budget: ReadBudget,
     ) -> Result<SourcePreparation> {
         self.validate_root(object)?;
+        #[cfg(all(test, feature = "transaction-logging-undo"))]
+        if let Some(home) = &self.e_home {
+            home.trace.touched.lock().unwrap().insert(object);
+        }
         if self.prepared.contains_key(&object) {
             return Ok(SourcePreparation {
                 done: true,
@@ -495,12 +734,14 @@ impl RetainedGraphView {
             );
             Some(id)
         };
-        let frame = RetainedRecordFrame::read(
-            &description.winner,
-            self.source
-                .as_deref()
-                .context("retained source mapping is absent")?,
-        )?;
+        let winner = description.winner.clone();
+        let record_base = winner
+            .data_record_offset
+            .checked_add(core::mem::size_of::<crate::runtime::vm::TxDataRecordHeader>())
+            .context("retained record offset overflow")?;
+        let frame = self.with_e_source(object, record_base, |source| {
+            RetainedRecordFrame::read(&winner, source)
+        })?;
         self.prepared
             .insert(object, PreparedRecord { frame, layout });
         self.preparing = None;
@@ -527,20 +768,23 @@ impl RetainedGraphView {
                     .context("prepared retained layout is missing")
             })
             .transpose()?;
-        let slot = prepared.frame.trace_slot(
-            self.source
-                .as_deref()
-                .context("retained source mapping is absent")?,
-            layout,
-            cursor,
-            budget.bytes,
-        )?;
+        let slot = self.with_e_source(object, prepared.frame.record_start(), |source| {
+            prepared
+                .frame
+                .trace_slot(source, layout, cursor, budget.bytes)
+        })?;
         if let Some(child) = slot.child {
             ensure!(
                 self.inventory.contains(child.object_index),
                 "retained edge target {} is absent at E",
                 child.object_index
             );
+        }
+        #[cfg(all(test, feature = "transaction-logging-undo"))]
+        if slot.done {
+            if let Some(home) = &self.e_home {
+                home.trace.scanned.lock().unwrap().insert(object);
+            }
         }
         if slot.inspected_slots == 0 {
             return Ok(if slot.done {

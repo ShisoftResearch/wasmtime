@@ -634,6 +634,15 @@ mod tests;
 mod restart_undo_tests;
 #[cfg(test)]
 mod in_place_home_tests;
+#[cfg(all(
+    test,
+    feature = "transaction-logging-undo",
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat",
+    unix
+))]
+mod in_place_gc_tests;
 #[cfg(all(test, target_os = "linux", feature = "transaction-storage-optane"))]
 mod optane_home_recovery_tests;
 

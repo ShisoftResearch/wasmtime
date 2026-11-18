@@ -65,7 +65,7 @@ fn read(store: &mut Store<()>, instance: &Instance, name: &str) -> Result<i32> {
 }
 
 #[cfg_attr(
-    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    feature = "transaction-logging-redo",
     ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
 )]
 #[test]
@@ -179,7 +179,7 @@ fn closing_restart_preserves_partial_storage_gather_ids_and_live_cursor() -> Res
 }
 
 #[cfg_attr(
-    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    feature = "transaction-logging-redo",
     ignore = "needs GC behaviour in-place (Undo/Redo) logging excludes: retained or interleaved collection, compaction, control capture or versioned objects"
 )]
 #[test]

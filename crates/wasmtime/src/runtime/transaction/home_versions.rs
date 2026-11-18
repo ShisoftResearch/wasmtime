@@ -185,6 +185,10 @@ pub(crate) trait SnapshotPinSource: Send + Sync {
 pub(crate) trait PinSource: Send + Sync {
     fn min_snapshot_pin(&self) -> Option<Stamp>;
     fn min_gc_pin(&self) -> Option<Stamp>;
+    /// Drop every GC pin (store reset under recovery). Returns how many.
+    fn clear_gc_pins(&self) -> usize {
+        0
+    }
     fn min_pin(&self) -> Option<Stamp> {
         match (self.min_snapshot_pin(), self.min_gc_pin()) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -211,6 +215,18 @@ impl GcPinRegistry {
 
     pub(crate) fn min_stamp(&self) -> Option<Stamp> {
         self.lock().values().copied().min()
+    }
+
+    /// Drop every pin; returns how many were held.
+    pub(crate) fn clear(&self) -> usize {
+        let mut pins = self.lock();
+        let held = pins.len();
+        pins.clear();
+        held
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.lock().len()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<u64, Stamp>> {
@@ -246,6 +262,10 @@ impl PinSource for PinSet {
 
     fn min_gc_pin(&self) -> Option<Stamp> {
         self.gc.min_stamp()
+    }
+
+    fn clear_gc_pins(&self) -> usize {
+        self.gc.clear()
     }
 }
 
@@ -349,6 +369,15 @@ counters! {
     install_flushes,
     gc_e_overlay_hits,
     gc_e_home_reads,
+    /// Retries of a marker home read because a writer touched the shard.
+    gc_generation_retries,
+    /// Total time GC E pins were held, summed over cycles.
+    gc_pin_duration_ns,
+    /// Unfinished interleaved cycles abandoned by recovery (marking progress
+    /// that a crash made unusable; nothing was reclaimed).
+    gc_progress_lost_on_crash,
+    /// `reset()` calls (recovery replaced the storage under this store).
+    store_resets,
     txn_aborts_due_to_cap,
 }
 
@@ -1153,6 +1182,58 @@ impl HomeVersionStore {
             });
         }
         Ok(installed)
+    }
+
+    /// After a GC pin was released under exclusive admission (no commit
+    /// pending): prune what no pin needs, then drop the chains that collapsed
+    /// to their committed home entry. Returns the number of chains released.
+    pub(crate) fn drain_after_unpin(&self) -> Result<usize, HomeStoreError> {
+        loop {
+            if !self.advance_all(4096)?.more {
+                break;
+            }
+        }
+        Ok(self.release_collapsed_chains())
+    }
+
+    /// No chain, no held bytes: what compaction and recovery require.
+    pub(crate) fn is_drained(&self) -> bool {
+        let c = &self.counters;
+        c.chains_resident.load(Ordering::Relaxed) == 0
+            && c.preimage_entries.load(Ordering::Relaxed) == 0
+            && c.preimage_bytes_held.load(Ordering::Relaxed) == 0
+    }
+
+    // -- reset
+
+    /// Forget every chain, the bytes they hold and every GC pin. Only for the
+    /// recovery admission: no reader exists and the durable log, not this RAM
+    /// store, is authoritative. Counts the call in `store_resets`.
+    pub(crate) fn reset(&self) {
+        let mut chains = 0u64;
+        let mut entries = 0u64;
+        let mut bytes = 0u64;
+        for index in 0..SHARDS {
+            let mut shard = self.write_shard(index);
+            for object in shard.chains.values() {
+                chains += 1;
+                for version in object.chain.iter() {
+                    if let HomeBody::Bytes(body) = &version.value {
+                        entries += 1;
+                        bytes += body.len() as u64;
+                    }
+                }
+            }
+            shard.chains.clear();
+            self.bump_generation(index);
+        }
+        self.release(bytes);
+        self.entries_removed(entries);
+        self.counters
+            .chains_resident
+            .fetch_sub(chains, Ordering::Relaxed);
+        self.pins.clear_gc_pins();
+        self.counters.store_resets.fetch_add(1, Ordering::Relaxed);
     }
 
     // -- reads

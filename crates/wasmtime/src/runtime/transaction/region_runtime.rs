@@ -18,6 +18,31 @@ mod home_store;
     feature = "transaction-logging-redo"
 ))]
 pub(crate) use home_store::RegionHomeVersions;
+#[cfg(not(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+)))]
+impl TransactionRegionRuntime {
+    /// Zero keeps no home version store: nothing to pin, drain or reset.
+    pub(crate) fn pin_gc_e_view_into(
+        &self,
+        _epoch: u64,
+        _view: &mut super::retained_view::RetainedGraphView,
+    ) -> Result<bool> {
+        Ok(false)
+    }
+    pub(crate) fn release_gc_e_pin(&self) -> Result<bool> {
+        Ok(false)
+    }
+    pub(crate) fn note_gc_progress_lost_on_crash(&self, _lost: u64) {}
+    pub(crate) fn ensure_home_versions_drained(&self) -> Result<()> {
+        Ok(())
+    }
+    fn release_gc_pin_locked(&self, _state: &mut GcCoordinationState) -> bool {
+        false
+    }
+    fn drain_home_versions_after_unpin(&self, _unpinned: bool) {}
+}
 mod lock_authority;
 use lock_authority::{GranuleGuard, LockAuthority, StatusGuard};
 mod log_streams;
@@ -780,6 +805,14 @@ struct GcCoordinationState {
     // a full pin table. Every acquire/retirement transition holds this mutex
     // before the registry mutex. Tokens never acquire gc_state on drop.
     source_leases: Option<SourceLeaseRegistry>,
+    /// The GC E pin of the open interleaved cycle over in-place homes (see
+    /// `home_store`). Set at the E cut, released at `Finalized`, when the
+    /// cycle ends (`set_durable_gc_pending(false)`) and by recovery.
+    #[cfg(any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo"
+    ))]
+    home_gc_pin: Option<home_store::HomeGcPin>,
 }
 
 /// A retained graph can outlive one exclusive maintenance invocation.
@@ -1936,7 +1969,12 @@ impl TransactionRegionRuntime {
         if !pending {
             admission.retained_phase = None;
         }
+        // The cycle is over (completed, abandoned or failed before any
+        // publication): nothing reads an E version any more.
+        let unpinned = !pending && self.release_gc_pin_locked(&mut admission);
         self.publish_user_admission_fast(&admission);
+        drop(admission);
+        self.drain_home_versions_after_unpin(unpinned);
         Ok(())
     }
 
@@ -1951,7 +1989,12 @@ impl TransactionRegionRuntime {
         );
         self.close_user_admission_fast();
         state.retained_phase = Some(phase);
+        // `Finalized`: the marker is done and F is sealed, so the E pin ends
+        // and the pre-images it held can be dropped.
+        let unpinned = phase == RetainedGcAdmission::Finalized && self.release_gc_pin_locked(&mut state);
         self.publish_user_admission_fast(&state);
+        drop(state);
+        self.drain_home_versions_after_unpin(unpinned);
         Ok(())
     }
 
@@ -2521,7 +2564,7 @@ impl TransactionRegionRuntime {
             feature = "transaction-logging-undo",
             feature = "transaction-logging-redo"
         ))]
-        self.ensure_home_versions_empty()?;
+        self.reset_home_versions_for_recovery()?;
         {
             let mut current = self.lock_file_backed_storage()?;
             if let Some(existing) = current.as_ref() {
@@ -4694,6 +4737,11 @@ mod direct_reference_relocation_tests {
 mod gc_access_tests {
     mod retained_admission_tests {
         include!("region_runtime/retained_admission_tests.rs");
+    }
+
+    #[cfg(feature = "transaction-logging-undo")]
+    mod gc_pin_tests {
+        include!("region_runtime/gc_pin_tests.rs");
     }
 
     #[test]

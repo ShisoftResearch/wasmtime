@@ -4,23 +4,26 @@
 //! The store is RAM only: it is created empty with the runtime and is never
 //! persisted. Recovery repairs homes from the durable log, and every open
 //! builds a fresh runtime, so a reopen always starts with no chains.
-//! `ensure_home_versions_empty` guards the storage transition anyway.
+//! The storage transition resets the store (`reset_home_versions_for_recovery`)
+//! rather than checking it: a commit whose commit point was attempted leaves
+//! pending entries on purpose, and recovery decides its outcome.
 //!
 //! Pin sources: `PinSet` without MVCC snapshot pins in non-MVCC builds, plus
 //! the [`GcPinRegistry`] it owns. The registry lives here, next to
-//! `GcCoordinationState` (the runtime inner), and step 4 pins E in it.
+//! `GcCoordinationState` (the runtime inner), and the cycle pins E in it (`pin_gc_e_view`).
 //! Lock order: `gc_state -> store shard -> pin source`. Nothing in this module
 //! takes `gc_state`.
 
-use super::TransactionRegionRuntime;
+use super::{GcCoordinationState, TransactionRegionRuntime};
 use crate::prelude::*;
 use crate::runtime::transaction::home_versions::{
     GcPinRegistry, HomeIo, HomeLoc, HomeStoreConfig, HomeStoreCountersSnapshot, HomeVersionMode,
-    HomeVersionStore, PinSet,
+    HomeVersionStore, PinSet, Stamp,
 };
 use crate::runtime::transaction::logging::{LoggingScheme, SelectedLoggingScheme};
 use crate::runtime::vm::block_region::{GcDataRecordHeader, MappedRegionSource};
 use std::sync::{Arc, RwLock};
+use std::time::Instant;
 
 /// `HomeIo` over the region's mapped home bytes.
 ///
@@ -138,7 +141,7 @@ impl TransactionRegionRuntime {
         self.0.home_versions.as_ref().map(|h| &h.io)
     }
 
-    /// The GC E pin registry (step 4 pins E here; step 3 adds no pins).
+    /// The GC E pin registry.
     pub(crate) fn home_gc_pins(&self) -> Option<&GcPinRegistry> {
         self.0.home_versions.as_ref().map(|h| h.pins.gc())
     }
@@ -148,15 +151,147 @@ impl TransactionRegionRuntime {
         self.home_versions().map(|store| store.snapshot())
     }
 
-    /// Storage transitions (open, recovery) start from an empty RAM store.
-    pub(super) fn ensure_home_versions_empty(&self) -> Result<()> {
+    /// Cut E for an interleaved cycle: pin `E = clock_now()` under `epoch`.
+    ///
+    /// Must run under exclusive GC admission with no commit pending, which is
+    /// what makes the clock a stable E (the same condition under which the
+    /// cycle's inventory is captured). A pin left by an earlier cycle that was
+    /// abandoned without an exit hook is released first, so at most one pin is
+    /// ever held. Returns the store and E for the marker's view, or `None`
+    /// when the scheme keeps no store.
+    pub(crate) fn pin_gc_e_view(&self, epoch: u64) -> Result<Option<(Arc<HomeVersionStore>, Stamp)>> {
+        let Some(home) = self.0.home_versions.as_ref() else {
+            return Ok(None);
+        };
+        let mut state = self.lock_gc_state()?;
+        ensure!(
+            state.gc_active && state.user_commits() == 0,
+            "a GC E pin requires exclusive admission with no commit pending"
+        );
+        if let Some(stale) = state.home_gc_pin.take() {
+            self.end_gc_pin(home, stale);
+        }
+        let stamp = home.store.clock_now();
+        home.pins.gc().pin(epoch, stamp);
+        state.home_gc_pin = Some(HomeGcPin {
+            key: epoch,
+            stamp,
+            since: Instant::now(),
+        });
+        Ok(Some((home.store.clone(), stamp)))
+    }
+
+    /// `pin_gc_e_view`, then attach the store and E to the cycle's view.
+    /// Returns whether a pin was taken.
+    pub(crate) fn pin_gc_e_view_into(
+        &self,
+        epoch: u64,
+        view: &mut crate::runtime::transaction::retained_view::RetainedGraphView,
+    ) -> Result<bool> {
+        let Some((store, stamp)) = self.pin_gc_e_view(epoch)? else {
+            return Ok(false);
+        };
+        view.attach_home_store(store, stamp);
+        Ok(true)
+    }
+
+    /// Release the cycle's E pin if one is held. Returns whether it was.
+    /// Callers that hold `gc_state` use `release_gc_pin_locked` and then
+    /// `drain_home_versions_after_unpin` after dropping it.
+    pub(crate) fn release_gc_e_pin(&self) -> Result<bool> {
+        let released = {
+            let mut state = self.lock_gc_state()?;
+            self.release_gc_pin_locked(&mut state)
+        };
+        self.drain_home_versions_after_unpin(released);
+        Ok(released)
+    }
+
+    pub(super) fn release_gc_pin_locked(&self, state: &mut GcCoordinationState) -> bool {
+        match (state.home_gc_pin.take(), self.0.home_versions.as_ref()) {
+            (Some(pin), Some(home)) => {
+                self.end_gc_pin(home, pin);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn end_gc_pin(&self, home: &RegionHomeVersions, pin: HomeGcPin) {
+        home.pins.gc().release(pin.key);
+        let held = u64::try_from(pin.since.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        home.store
+            .counters()
+            .gc_pin_duration_ns
+            .fetch_add(held, core::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// After a pin ended: advance the store so the pre-images it held drop.
+    /// An error leaves entries in place (they are only memory) and is dropped
+    /// here; the next advance or the reset at recovery retries it.
+    pub(super) fn drain_home_versions_after_unpin(&self, unpinned: bool) {
+        if unpinned {
+            if let Some(home) = self.0.home_versions.as_ref() {
+                let _ = home.store.drain_after_unpin();
+            }
+        }
+    }
+
+    /// Test only: end the pin without draining, to observe the store between.
+    #[cfg(test)]
+    pub(super) fn release_gc_pin_for_test_without_drain(&self) {
+        let mut state = self.lock_gc_state().unwrap();
+        assert!(self.release_gc_pin_locked(&mut state));
+    }
+
+    /// The stamp of the held GC pin, if any.
+    pub(crate) fn gc_e_pin_stamp(&self) -> Option<Stamp> {
+        self.home_gc_pins().and_then(|pins| pins.min_stamp())
+    }
+
+    /// An unfinished interleaved cycle was abandoned by recovery.
+    pub(crate) fn note_gc_progress_lost_on_crash(&self, lost: u64) {
+        if let Some(store) = self.home_versions() {
+            store
+                .counters()
+                .gc_progress_lost_on_crash
+                .fetch_add(lost, core::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// In-place compaction moves homes, so it needs a store with no chains and
+    /// no pin (the cycle's pin is released at `Finalized`, before compaction).
+    pub(crate) fn ensure_home_versions_drained(&self) -> Result<()> {
         if let Some(home) = self.0.home_versions.as_ref() {
             ensure!(
-                home.store.snapshot().chains_resident == 0 && home.store.held_bytes() == 0,
-                "cannot replace storage while the home version store holds chains"
+                home.pins.gc().len() == 0 && home.store.is_drained(),
+                "in-place compaction requires an empty home version store with no GC pin"
             );
+        }
+        Ok(())
+    }
+
+    /// Storage transitions (open, recovery) run under the recovery admission:
+    /// no reader exists and the durable log is authoritative. Whatever the RAM
+    /// store holds (pre-images, the pending entries a commit left after its
+    /// commit point was attempted, a GC pin) is dropped, not checked.
+    pub(super) fn reset_home_versions_for_recovery(&self) -> Result<()> {
+        if let Some(home) = self.0.home_versions.as_ref() {
+            let mut state = self.lock_gc_state()?;
+            state.home_gc_pin = None;
+            home.store.reset();
+            drop(state);
             home.io.clear_reader();
         }
         Ok(())
     }
+}
+
+/// The open cycle's E pin (see `pin_gc_e_view`).
+#[derive(Debug)]
+pub(super) struct HomeGcPin {
+    key: u64,
+    #[allow(dead_code, reason = "read by tests and diagnostics")]
+    stamp: Stamp,
+    since: Instant,
 }
