@@ -1,0 +1,590 @@
+# In-place homes with MVCC and concurrent GC: one version store, delayed install
+
+Status: design only, nothing implemented. Worktree `.worktrees/generic-addressing-2026-11-19`
+(HEAD 3548fc2f5d, plus an uncommitted edit to `mvcc/recovered_install.rs` that I did not touch).
+Paths are relative to `crates/wasmtime/src/runtime/` unless they start with `docs/`, `tests/` or
+`crates/`. `T/` = `transaction/`, `V/` = `vm/`. Line numbers are as read on this HEAD.
+
+Options (from the request):
+- (A) Undo + MVCC: home = newest; older versions are pre-images; drop when no snapshot is older.
+- (B) Redo + MVCC, Zero style: newest committed image is uninstalled; home = older base; install
+  waits for the oldest-snapshot watermark.
+- (C) Concurrent marking (ParallelSnapshot / RetainedGraph) for Undo and Redo; copy/compaction stays
+  in the exclusive tail (`PagedPostmark::InPlaceCompact`).
+
+---------------------------------------------------------------------------------------
+
+## Part 1. Answers
+
+### Q1. Where MVCC snapshot reads get old versions today
+
+**RAM chains only, for persistent and volatile objects alike. Nothing is read from durable records.**
+
+- One table `objects: ObjectVersionTable` of `VersionChain<Arc<ObjectPayload>>` keyed by `ObjectId`
+  (`T/mvcc/domains.rs:85-90`, `:438-470`). `Version { commit: Arc<CommitRecord>, value }`, newest first
+  (`T/mvcc/version_chain.rs:9-16`). `CommitRecord` is one atomic u64: 0 pending, MAX aborted, else the
+  timestamp (`T/commit_record.rs:18-35`).
+- Persistent objects (Zero + MVCC): the chain is created lazily by the first writer in
+  `prepare_object` (`T/mvcc/domains.rs:1016-1049`): `current()` (the live object-table read of the
+  slot's mapped record) is cloned into a *baseline* version, then the pending version is pushed. Every
+  later version is a full payload clone in RAM, including the newest, which duplicates the durable
+  record. The durable side is separate: `prepare_mvcc_object_payload_publications`
+  (`T/state.rs:5628`) emits out-of-place publications (new records), and the chain never refers to them.
+- Volatile objects: same table, same `prepare_object`; `current()` reads the volatile heap. They are
+  `GranuleId::VolatileObject` for CC (`T/granule.rs` via manual 1.1) but share `domains.objects`.
+- Reader whose snapshot predates the latest version: `read_object_request`
+  (`T/mvcc/domains.rs:451-468`) takes the global `domains` mutex. If a chain exists it returns
+  `chain.read_visible(snapshot)` (newest committed version with `ts <= snapshot`,
+  `T/mvcc/version_chain.rs:41`). If none is visible it returns `None`, and "does not use a newer current heap
+  body as a fallback" (`:459-461`); the caller turns `None` into "object is not visible at transaction
+  snapshot" (`T/state.rs:5360-5362`). If there is no chain it calls `current()` under the same mutex. The
+  table-cache path does the same with `select_object_for_table` (`T/mvcc/domains.rs:472-482`,
+  called at `T/state/table_mutator.rs:399-401`).
+- Directory versions (`directory_version`, `slot.version`) are used only to validate CC reads
+  (`T/state.rs:5345-5347`, `T/object_table.rs:1214-1254`), never to locate an old version. The shared
+  directory holds exactly one `record_source` per object (`T/object_directory.rs:31-39`).
+- Does any MVCC structure assume one durable record per version? **No in ObjectTable addressing.**
+  The chains, the coordinator (`T/mvcc/coordinator.rs`), pruning (`T/mvcc/gc.rs:76`) and the rebase hold
+  only RAM values and timestamps. Only offset builds tie MVCC to physical history
+  (`T/mvcc/gc.rs:326-327`, `T/mvcc/recovered_install.rs:1-4` "native extern history"; direct chains).
+  Undo/Redo already require ObjectTable addressing (`T/logging/mod.rs:440-443`), so those paths never
+  meet in-place homes.
+- Precedent in the tree: linear memory already runs "in-place home + undo log + RAM version chains"
+  under Zero + MVCC (`V/libcalls.rs:2371-2406` install, `:2454-2505` `publish_mvcc_memory_undo_if_needed`,
+  rollback from `prepared.predecessor`). Objects under Undo + MVCC are the same pattern.
+- The persistent-GC side of MVCC is "current state only": the GC view "exposes no object payloads,
+  version chains, or roots" (`T/object_gc.rs:35-40`) and a full admission rebases (clears all chains,
+  `T/state/gc_admission_mvcc.rs:50-60`, `T/mvcc/gc.rs:154-170`).
+
+### Q2. Must pre-images / uninstalled versions be durable?
+
+Split by purpose:
+
+| Need | Durable? | Why |
+|---|---|---|
+| MVCC old-snapshot reads (A, B) | **No, RAM only.** | No snapshot survives a crash; recovery already discards all chains (`T/mvcc/recovered_install.rs:46-55`) and baseline-stamps recovered current values. |
+| Crash rollback (Undo) | Yes, already | The undo image is logged before the home write (`T/state.rs:2549-2566`, body = whole old record, `T/object_table.rs:149-164`). It is retired at commit (`T/state.rs:2796-2830`). RAM pre-images are a *second copy*; the durable one keeps its current lifetime. |
+| Crash replay (Redo) | Yes, already | The after-image is durable before the commit LP; recovery replays the newest committed image per object if its body is present (`V/memory/tmemory/recovery/undo_recovery.rs:84-135`, `:163-215`). **With delayed install the log chunk of an uninstalled image must outlive the install**, i.e. `finish_tmemory_redo_install` (`T/state.rs:2590-2598`) must move from "end of the commit" to "end of the install". Image-log block retirement is already gated on "no image-chunk retirement outstanding" (`T/state.rs:2837-2870`, `T/region_runtime.rs:2541`). |
+| GC E view, ParallelSnapshot | **No** | E is restarted from scratch after a crash. An unfinished interleaved cycle over in-place homes must be abandoned and recaptured (see 5.4), because homes changed after E. |
+| GC E view, RetainedGraph | Only if we want to *resume* E marking after a crash | Its E marks are durable checkpoints. A RAM-only store forces abandon + recapture on crash (correct, loses progress). Durable retention is the 5-6 week "retained undo images" design (`undo-incremental-gc-design.md`) and is **not** needed for correctness. |
+| MVCC "latest committed ts per object" for certification | No, but must not be lost until rebase | `latest_committed_timestamp` for `Object` granules reads the chain (`T/mvcc/domains.rs:761-775`). |
+
+**Conclusion: the version store is RAM-only.** Durability is needed only for (1) the undo image until commit,
+(2) the redo image until its install, and (3) log blocks while (2) holds. The thesis cost of (2) is "log blocks
+retained" and "install delay".
+
+### Q3. How an in-place object's location resolves today
+
+- Per-Store slot: `ObjectTableSlot { version, persistent, current_record: TxRecordHandle, ... }`
+  (`T/object_table.rs:48-59`). For a persistent mapped object the record's storage is
+  `ObjectRecordStorage::PersistentMapped { source, data_record_offset, record_len, location }`
+  (`T/object_heap.rs:1132-1153`). Every read goes `heap.read(slot.current_record, ..)` straight to the mapped
+  bytes (`T/object_table.rs:1920-1971`), so an in-place write is visible to every Store at once.
+- `object_home_update` (`T/object_table.rs:2348-2392`) re-encodes the payload with the home's own
+  `header.version` (`home_version`, "never changes after the first commit", `:157`), and fills
+  `ObjectHomeUpdate { object_id, logical_id, kind, type_layout_id, home_version, data_record_offset,
+  before, after }` (`:149-164`). `data_record_offset` is the home's position in the mapped region.
+- Undo: `install_homes_before_commit` -> `write_object_home` -> `DurableSink::overwrite_object_home`
+  (`V/libcalls.rs:1386-1405`, `T/state.rs:2568-2583`) before the LP. Redo: the same call after the LP
+  (`V/libcalls.rs:7790-7850`, via `CommitSequence::finish_after_commit`, `:1407-1425`). After either,
+  `note_home_updated` bumps only the local slot version (`V/libcalls.rs:1608-1611`,
+  `T/object_table.rs:3002-3012`); the directory's `record_source` and `directory_version` do not change
+  because the location does not.
+- So today **there is no pointer to switch**: location == home, always. Redo has no uninstalled-image state at
+  all, because it installs before the commit returns.
+
+How Redo points at an uninstalled image (two options):
+
+1. **Recommended: chain head in the version store, slot untouched.** Reads check the store first (4.3);
+   absent chain or `InHome` head means "read the home as today". Install = write home, then flip the
+   chain's head from `Bytes(after)` to `InHome`, both under the object's shard lock. The slot,
+   `current_record`, directory entry, GC inventory and table-borrow caches are unchanged. Readers are
+   atomic because the home write and the flip happen under the same shard lock that readers hold while
+   they read (4.4). Recovery is atomic because RAM state is irrelevant to it: durable truth is home +
+   redo log, replay is idempotent (a torn install is overwritten by replay; the body is retained until the
+   install is flushed).
+2. Zero-literal: repoint `slot.current_record` to a new `ObjectRecordStorage::LogImage` handle and publish a
+   new `PersistentObjectDirectoryEntry` (`T/object_directory.rs:31`) with a bumped `directory_version`, so
+   other Stores adopt it through `refresh_persistent_object_from_shared_directory`
+   (`T/object_table.rs:1214-1254`: adopts when `entry.directory_version > slot.version`). Install repeats the
+   bump to point back. Costs: two directory bumps per commit, a per-Store refresh per read, a second record
+   source the GC inventory and `validate_materialize` must understand, and the old snapshot still needs the
+   home through some other route. I would only do this if the thesis wants the literal Zero analogy.
+
+### Q4. Everything that forbids MVCC with in-place homes, or forces Reference GC
+
+| # | Site | Today | Becomes |
+|---|---|---|---|
+| 1 | `T/logging/mod.rs:436-439` (`validate_in_place_components`) | rejects `Mvcc` visibility | allowed iff the scheme's `VERSION_STORE != None`. Message kept for builds without the store. |
+| 2 | `T/logging/mod.rs:440-443` | requires ObjectTable addressing | keep (direct offsets keep physical chains) |
+| 3 | `T/logging/mod.rs:444-451` | rejects `OptimisticValidation` and `TimestampOrdering` | keep in step 6; later relax **only with MVCC**: persistent object reads do not enter CC under MVCC (manual 1.5, `T/state.rs:5330-5362`) and go through the store protocol, and committers are serialised per object by the certification permit held through publish (`V/libcalls.rs:2099-2106`, `terminal.certification`). Judgement item, optional. |
+| 4 | `T/logging/mod.rs:83,247-248,277-278` `REQUIRED_COLLECTOR`, check at `:452-457`, default at `T/collector.rs:48-66` | Undo/Redo accept only `Reference` | replace by `ALLOWED_COLLECTORS: &[Collector]` = `[Reference, RetainedGraph, ParallelSnapshot]`; default stays `Reference` (keep Zero-equivalent behaviour for existing suites). |
+| 5 | `T/logging/mod.rs:81` `CERTIFIED_COPY_ALLOWED = !IN_PLACE_OBJECTS` and consumers `T/durable_gc/cleaner.rs:176-189`, `T/state.rs:7529-7531`, `:7629-7680` | disables the sliced cleaner and control capture; whole-dead then `InPlaceCompact` | **keep unchanged.** Copy/compaction stays in the exclusive tail. |
+| 6 | `Cargo.toml:187-188` | `transaction-logging-undo/redo` imply only `transaction-gc-reference` | no change; `transaction-gc-parallel` / `-retained` (`:202-203`) are added by the user. `collector.rs:208,228` `AVAILABLE` already follows the features. |
+| 7 | `V/libcalls.rs:1284-1425` `CommitSequence`, all `#[cfg(not(feature = "transaction-mvcc"))]`; the MVCC commit (`:1693`, `:2087`, `:2129-2285`, `:2371-2406`) has no home updates | there is no in-place commit under MVCC | add home install/rollback/register to the MVCC terminal state machine (step 6). `prepare_mvcc_object_payload_publications` (`T/state.rs:5628`) must route persistent mapped objects to `ObjectHomeUpdate`s as `commit_object_payloads_into_with_homes` does (`T/state.rs:5564`). |
+| 8 | `T/state/gc_admission_mvcc.rs:28` -> `coordinator.begin_gc_barrier` (`T/mvcc/coordinator.rs:198-206`) | every GC admission, even `RetainedTrace`, fails if any snapshot or pending commit exists | for in-place + interleaved marking, slices must not need quiescence: split a "trace barrier" (blocks nothing, registers pins) from the full-rebase barrier (step 7). Judgement item and a likely liveness trap: with this gate a long-lived snapshot starves marking. |
+| 9 | `T/state/gc_admission_mvcc.rs:50-60` full rebase | clears all chains | also drains the store: Redo installs every uninstalled image (quiescent: horizon = visible), Undo drops all pre-images. |
+| 10 | `T/region_runtime.rs:1775-1790, 1950-1965, 2193-2204` (`!retains_graph() && attached_stores == 1 && user_commits() == 0`) | guard exclusive source retirement, capture session and the quiescent cleaner | keep: they protect the exclusive tail, which is unchanged. |
+| 11 | `T/state/reference.rs:94` `ensure!(!cycle.interleave)` | Reference needs a stable graph | keep (Reference stays synchronous). |
+| 12 | `T/state.rs:6251-6300` (`prepare_durable_gc_recovery`, `recover_paged_gc_from`) | rebuilds the E view over on-disk homes | for in-place, an unfinished interleaved cycle is abandoned and recaptured (5.4). |
+| 13 | `T/state.rs:2796-2870` `finish_commit_lp_cleanup`, `retire_committed_image_logs`; `T/region_runtime.rs:2527-2560` | image retirement at commit | Redo: retirement moves to install completion. Both: no change when the store holds nothing. |
+| 14 | `T/logging/tests.rs:40-80` `in_place_schemes_reject_unsupported_components`; ignored tests "needs GC behaviour in-place logging excludes" (`T/state/retained_closing/tests.rs:93`) | assert rejection | invert for the new combinations; add in-place variants. |
+| 15 | `T/state/table_mutator.rs:281-440`, `T/object_heap.rs:465` `borrow_current_table_record` | borrows a record in the mapped home without a lock | under in-place + MVCC/GC, must take the shard read lock for the borrow's lifetime or fall back to the copy path when an entry exists (see risk R3). Not verified: I did not read the borrow protocol in full. |
+
+---------------------------------------------------------------------------------------
+
+## Part 2. Design
+
+### 2.1 The invariant that makes A, B and C one mechanism
+
+For an object with home bytes `H` and a totally ordered sequence of committed images `v1 < v2 < ... < vn`
+(commit stamps `t1 < ... < tn`), let a *pin* be a stamp `p` that some reader needs to see (an MVCC snapshot
+timestamp, or the GC's E stamp). The version `v_k` is *needed* iff some pin `p` has `t_k <= p < t_{k+1}`.
+
+- Undo (A): the home holds `vn`. Writing `v_{n+1}` overwrites `vn`. Keep `vn`'s bytes (the pre-image)
+  iff some pin satisfies `t_n <= p < t_{n+1}` (or `t_{n+1}` is not yet published: pending counts as +infinity,
+  so any snapshot may need it).
+- Redo (B): the home holds `v_k` (the base). Installing `v_{k+1}` overwrites `v_k`. Install `v_{k+1}` iff
+  **no** pin satisfies `t_k <= p < t_{k+1}`, i.e. `min pin >= t_{k+1}`. Until then `v_{k+1}...` live as
+  uninstalled images.
+- Both: the same predicate, `state_before_needed(t)`. This is the existing prune rule
+  (`prune_for_horizon` keeps all versions newer than the horizon plus one committed predecessor,
+  `T/mvcc/version_chain.rs:105`) applied to a chain whose entries hold *either* bytes *or* the marker "this
+  version is the home".
+
+The collector's E is just one more pin: stamp `E`, held from capture until the replacement authority is durable.
+So "marker reads E from the pre-image store (Undo) or the not-yet-overwritten home (Redo)" is the same
+read function as an MVCC reader at snapshot `E`.
+
+### 2.2 Data structure: `HomeVersionStore`
+
+New module `T/home_versions.rs`, compiled `cfg(any(feature = "transaction-logging-undo", feature =
+"transaction-logging-redo"))`, so Zero builds do not change.
+
+```rust
+pub(crate) enum HomeBody {
+    InHome,                       // this version is what the home holds right now
+    Bytes(Arc<[u8]>),             // a complete object record (same length/header as the home)
+}
+struct ObjChain {                 // newest first, reusing the generic chain
+    chain: VersionChain<HomeBody>,       // Version { commit: Arc<CommitRecord>, value }
+    home: HomeLoc { data_record_offset: u64, logical_id: u64, home_version: u32, record_len: u32 },
+}
+pub(crate) struct HomeVersionStore {
+    shards: [RwLock<ShardState>; 64],    // shard = object_index % 64
+    generation: [AtomicU64; 64],         // bumped on every insert/flip; seqlock for lock-free probes
+    pins: PinSet,                        // see 2.3
+    counters: HomeStoreCounters,         // part 6
+    mode: HomeVersionMode,               // Undo: PreImage ; Redo: DelayedInstall
+}
+struct ShardState { chains: HashMap<ObjectId, ObjChain> }
+```
+
+- `VersionChain<T>` and `CommitRecord` are moved out of the MVCC gate (step 0): `T/mvcc/version_chain.rs` is
+  inside `#[cfg(feature = "transaction-mvcc")] mod mvcc` (`T/mod.rs:69-70`), while `T/commit_record.rs` is
+  already ungated (`T/mod.rs:49`). Moving the generic chain to `T/version_chain.rs` keeps MVCC byte-identical.
+- **Why `Arc<[u8]>` and not `Arc<ObjectPayload>`.** The pre-image (`ObjectHomeUpdate::before`) and the redo
+  image (`after`) already exist as `Vec<u8>` at commit (`T/object_table.rs:2373-2392`). Moving them into an
+  `Arc<[u8]>` costs no extra copy; decoding happens only on an old read (`object_heap::read_cost_decode`,
+  `decode_payload_bytes_for_recovery`, `T/object_heap.rs:2097,2145`; to be wrapped as
+  `decode_record_bytes -> ObjectPayload` in step 2). The collector's edge scan can run on the same bytes.
+- Chain shape. Undo: `[ (c3, InHome), (c2, Bytes(state after c2)), (c1, Bytes(...)) ]` — pre-image of `c3` is the
+  value stored under `c2`. Redo: `[ (c3, Bytes(after3)), (c2, Bytes(after2)), (c1, InHome) ]`. In both,
+  `read_visible(s)` (existing, `T/mvcc/version_chain.rs:41`) returns the right entry for snapshot `s`.
+- Stamps. With MVCC the `Arc<CommitRecord>` is the transaction's MVCC commit record and stamps come from
+  the coordinator (`T/mvcc/coordinator.rs:478`). Without MVCC the commit path creates a `CommitRecord` and
+  stamps it from a runtime `home_clock: AtomicU64` at the commit LP (non-MVCC builds have no timestamps
+  today; E is captured under exclusive admission with no pending commits, so a clock value is a valid E
+  stamp). `latest_committed_timestamp(Object)` (`T/mvcc/domains.rs:774`) must also consult the store
+  (in-place persistent objects have no chain in `domains.objects`): it returns the chain's newest committed
+  stamp, else baseline. The chain stays resident after its entries are pruned (like today's chains, "known
+  limit" manual 1.11) until rebase, because certification needs the last commit stamp.
+
+### 2.3 Ownership, locking, pins
+
+- Owner: **`TransactionRegionRuntime`** (one per region, shared by every attached Store), next to
+  `deferred_linear_undo_cleanup` and `object_image_version` (`T/region_runtime.rs:2267`; lock order
+  `gc_state -> store shard -> coordinator`, documented beside `SourceLeaseRegistry`,
+  `T/region_runtime/source_leases.rs:1-12`). A per-Store owner would be wrong: another Store's reader or the
+  collector must see this Store's pre-image, exactly as it sees the home today.
+  Without a shared runtime (volatile/unshared store) the code already refuses in-place homes
+  (`T/state.rs:2557-2562` "in-place object homes require a shared region runtime"), so no fallback owner is needed.
+- Locks: a 64-way sharded `RwLock` (not the MVCC `domains` mutex; that mutex stays as is for non-in-place
+  data and for baseline bookkeeping). Readers hold the shard read lock only while reading an `InHome` or `Bytes`
+  body. Writers hold the shard write lock to register, flip or prune. Pruning visits one shard at a time.
+  No lock is held across a disk flush: the Undo home write happens after the entry is registered and the lock is
+  released (4.2 explains why that is safe); the Redo install holds the shard write lock across the memcpy +
+  `commit_range` flush of one record (bounded, ~1 record).
+- `PinSet`: `fn min_pin(&self) -> Option<Stamp>` = `min(oldest active snapshot, E pins)`.
+  - MVCC snapshots: the coordinator's `active_snapshots` (`T/mvcc/coordinator.rs:159-174`, horizon at
+    `:221-229`). A new coordinator method `pruning_horizon()` already returns the right value; the store calls it
+    (coordinator lock, then no store lock held).
+  - GC pins: `Mutex<BTreeMap<epoch, Stamp>>` in `GcCoordinationState` (`T/region_runtime.rs:766-784`),
+    activated at capture, released at `RetainedGcAdmission::Finalized` or abandon.
+  - A cached `AtomicU64 horizon` is republished by `finish_snapshot`, pin changes and publishes, so the commit path
+    reads one atomic. Pins only *decrease* the retirement frontier at begin/activate, never retroactively: a
+    snapshot begins at `visible_timestamp` (`T/mvcc/coordinator.rs:164`), which is >= every published stamp, so
+    registering it cannot need an already-dropped entry. The pending-commit window is the one exception and is
+    covered by "pending counts as +infinity" (2.1).
+- Retirement driver: the coordinator's watermark drives retirement/installation from three places:
+  (1) `finish_snapshot` (today prunes 8 chains, `T/mvcc/visibility.rs:111-123`) also calls
+  `store.advance(horizon, budget)`; (2) commit publish calls `store.advance_object(id, horizon)` for the objects it
+  just wrote, so the common no-reader case drops/installs immediately, with zero standing state; (3) GC
+  pin release and the rebase call `advance_all`.
+
+### 2.4 Read paths
+
+Common entry `HomeVersionStore::read(id, snapshot, request) -> Option<ObjectReadResult>`:
+
+```
+fast path: generation[shard] unchanged and no chain for id  ->  caller reads the home (as today)
+otherwise: take shard read lock
+   chain = chains.get(id)
+   match chain.read_visible(snapshot):
+       Some(Bytes(b))  -> decode b, project(request)           // old version, RAM
+       Some(InHome)    -> read home bytes under the lock       // current version
+       None            -> object not visible at that snapshot
+```
+
+- **Current reader (no MVCC, Undo)**: lock-based CC already excludes concurrent writers of the same object
+  (`validate_in_place_components` requires lock policies, `T/logging/mod.rs:444-451`), so today it reads the
+  home directly. Unchanged. With no pins, the store is empty (2.3 driver), so the fast path costs one relaxed load.
+- **Current reader (no MVCC, Redo)**: today the home is installed before the commit returns, so same.
+  With the delayed install only under an E pin, a current reader sees `chain.newest committed`, which is `Bytes`
+  while uninstalled. Snapshot = `u64::MAX`.
+- **MVCC reader, current version, Undo**: newest committed entry is `InHome`, read the home under the shard read
+  lock. This replaces `current()` + the `domains` mutex for in-place persistent objects
+  (`T/mvcc/domains.rs:451-468` and `select_object_for_table` `:472-482` gain a "store owns this id" branch;
+  ownership = `object_table` slot is persistent + mapped, known to the caller, so `current` is not hit).
+- **MVCC reader, old snapshot, Undo**: `read_visible` skips newer entries (including the pending writer's
+  `InHome` head, whose commit record is `Pending`) and returns `Bytes`. The home may be mid-overwrite; the
+  reader never touches it because the entry was registered before the write began (4.2).
+- **MVCC reader, Redo**: newest visible is `Bytes` (uninstalled) or `InHome`; both are safe as above.
+- **GC marker (C)**: `store.read(id, Stamp::E, ..)`. Same function.
+- Reader-vs-writer race, Undo: writer = `insert entry (shard write lock, bumps generation)` then `overwrite home`.
+  A reader that found no chain and read the home must re-check `generation` after the read; a changed generation
+  means retry through the locked path. A reader under the shard read lock cannot overlap the insert. Since the
+  insert precedes the home write in program order and is a release store, any reader that observes torn home bytes
+  is guaranteed to observe the changed generation (acquire).
+
+### 2.5 Write paths
+
+**Undo (A and the Undo half of C)** — capture point: `TransactionState::write_object_home`
+(`T/state.rs:2568`) is the *last* possible point, but MVCC needs the entry earlier. Choose two places:
+- Non-MVCC: at the top of `write_object_home` (`T/state.rs:2568`), before `overwrite_object_home`:
+  `store.register_pre_image(commit_rec, update)` which moves `update.before` into `Arc<[u8]>`
+  (`update` is `&ObjectHomeUpdate`: take a clone of the Vec once, or change the staging to produce
+  `Arc<[u8]>` for both `before` and `after`; the latter is the zero-extra-copy option).
+- MVCC: at `prepare` (`begin_prepare`, `V/libcalls.rs:2087`), inside the same domains-lock window that creates
+  the pending version today (`T/mvcc/domains.rs:1016-1049`): push `(c, InHome)` and set the previous head to
+  `Bytes(before)`. This is where first-committer-wins already serialises per granule (certification permit,
+  `V/libcalls.rs:2099-2106`). The home write itself is a new `install_mvcc_home_values` step, sibling of
+  `install_mvcc_abortable_current_values` (`:2371-2406`), placed before the LP as for linear memory.
+- Abort/rollback before the LP: restore the home from `before` (the durable undo image or the RAM copy), then
+  remove the pending head via the existing `remove_aborted_commit_versions` pattern
+  (`T/mvcc/domains.rs:193-204`) and re-mark the previous `Bytes` as `InHome`. **Order matters**: restore the
+  home first, then flip the entry; reverse order exposes the torn state to the current reader.
+- After the LP: publish the commit record (visible), then `advance_object(id)`: drop `Bytes` entries that no pin
+  needs.
+- Recovery: unchanged (Undo rolls uncommitted images back from the log, `V/.../undo_recovery.rs:84-135`).
+
+**Redo (B and the Redo half of C)**
+- `stage_object_payloads` already yields `home_updates` (`T/logging/mod.rs` `stage_object_payloads`,
+  `T/state.rs:5564`). `publish_object_image_before_commit` (`T/state.rs:2549`) logs the after-image as today.
+- Register before the LP, invisible: `store.register_after_image(commit_rec, update)` pushes
+  `(c, Bytes(after))` on top of the chain (creating `[(c, Bytes(after)), (baseline, InHome)]` if absent).
+  The commit record is `Pending`, so nobody sees it; the `Pending` head also blocks install.
+- At the LP the record is published (MVCC: coordinator `publish`; non-MVCC: `home_clock.fetch_add`). Then
+  `try_install(id)`: while the oldest uninstalled version `v` has `min_pin >= stamp(v)` (and, for C, `v`'s object
+  is not E-pinned): take the shard write lock, `overwrite_object_home(v)` (the existing durable write, which
+  flushes), set `v` to `InHome`, drop the older `InHome`/`Bytes` (prune), release the lock, then
+  `finish_object_install(txid)` (see below). The no-pin case degenerates to exactly today's post-LP install.
+- `note_home_updated` (`V/libcalls.rs:1608`) stays at the commit; it is the CC version bump, independent of the
+  physical install.
+- Chunk retirement: `finish_tmemory_redo_install` (`T/state.rs:2590`) runs when *all* of the transaction's
+  images are installed or superseded by a newer committed image of the same object (recovery replays only the
+  newest committed image per object, `undo_recovery.rs:96-110`, so a superseded older image is dead for
+  recovery). Track `Arc<InstallGroup { remaining: AtomicU32, chunks }>` shared by the transaction's entries; the
+  last installer runs the retirement. Linear-memory granules of the same transaction keep today's immediate
+  install (RAM chains protect MVCC readers for memory; Redo + MVCC memory needs redo images published from the
+  MVCC commit path, which today always publishes undo: `V/libcalls.rs:2454-2505`; step 6b).
+- Abort before the LP: remove the pending head; nothing was written to the home. The durable redo image of an
+  uncommitted transaction is never replayed (committed-only, `object_redo_committed`).
+- Recovery: unchanged. Replays the newest committed image whose body exists (`undo_recovery.rs:84-135`); RAM
+  store starts empty; baseline stamps as today.
+
+**Install policy knob** (a thesis axis): `InstallPolicy::{AtPublish, Lazy{batch}}`. `AtPublish` installs in the
+committing thread as soon as the watermark allows; `Lazy` leaves it to `advance()` calls from
+`finish_snapshot`/maintenance, which batches flushes (many images per fence).
+
+### 2.6 Commit / abort summary
+
+| Step | Undo (A) | Redo (B) |
+|---|---|---|
+| prepare | pending `(c, InHome)`, previous head -> `Bytes(before)` | pending `(c, Bytes(after))` |
+| durable log | undo image before home write (as today) | redo image before LP (as today) |
+| home write | before LP (`write_object_home`), after the entry is visible to the store | at install, after LP, when watermark allows |
+| LP | commit record published | commit record published |
+| after LP | `advance_object`: drop unneeded `Bytes`; retire undo chunk (as today) | `try_install`; retire redo chunk when its group is installed |
+| abort pre-LP | restore home, then flip entry | drop pending head |
+| crash | undo rollback from log | replay newest committed image |
+
+---------------------------------------------------------------------------------------
+
+## 3. Delayed install and the MVCC watermark
+
+- `min_pin` is the MVCC oldest snapshot or `visible_timestamp` when none (`T/mvcc/coordinator.rs:221-229`),
+  min'ed with the E pin.
+- Redo install gate for version `v` (stamp `t`): `committed(v) && min_pin >= t && !e_blocked(object)`.
+  `e_blocked` is true while an E pin exists and the marker has not yet finished reading that object. v1: block
+  *all* installs of ids that existed at E until the pin is released (simple, bounded by the uninstalled-bytes
+  budget below). v2 optimisation: a per-object "E-scanned" bitmap lets the installer proceed for objects the
+  marker has already read (ParallelSnapshot tracks per-object completion in `T/state/parallel_snapshot.rs:240-411`).
+- **Budget / back-pressure.** If `held_bytes > cap` (config), a Redo committer waits for `advance()` or the
+  transaction fails with a retryable error; an Undo committer cannot fail after the home write, so back-pressure
+  for Undo applies at `prepare`. The cap is a thesis counter, not a correctness feature.
+- Exclusive tail: `InPlaceCompact` (`T/state.rs:7637-7680`) needs the store empty. It runs after `Finalized`, so the
+  pin is released first, `advance_all` installs every Redo image, and Undo pre-images drop. The full rebase
+  (`gc_admission_mvcc.rs:50-60`) does the same; it already requires no snapshots and no pending commits.
+
+---------------------------------------------------------------------------------------
+
+## 4. Collector integration (C)
+
+### 4.1 E view
+`RetainedGraphView` (`T/retained_view.rs:68`) keeps metadata (`inventory`, `layouts`) plus an `Arc` to the live
+mapped region and reads bodies lazily in `describe`, `prepare_object` (`:369`) and `edge_at` (`:514`), which end in
+`RetainedRecordFrame::read/trace_slot` over `mapped_value` (`T/object_heap.rs:1648-1734`, per
+`parallel-snapshot-in-place.md` section 1). That is why it is unsafe for in-place homes today.
+Change: the view holds `Option<Arc<HomeVersionStore>>` and a pin `E`. For each object access:
+
+```
+bytes = store.read_bytes(id, Stamp::E)      // Some(Arc<[u8]>) if the E version is not the home
+if let Some(bytes) = bytes { RetainedRecordFrame::from_bytes(bytes) } else { today's mapped read }
+```
+with the seqlock re-check of 2.4 around the mapped read. `RetainedRecordFrame` gets an in-memory source
+variant (judgement item; the mapped source is a trait object, so this is an additional `MappedRegionSource`-like
+adapter, not a new decoder).
+
+- **Undo**: the pre-image of the first post-E commit is exactly the state at E. With one pin the chain holds at
+  most one `Bytes` per object (the retention rule drops the rest), so the store behaves as the copy-on-first-write
+  "EHomeOverlay" of `parallel-snapshot-in-place.md` section 4, with no extra structure.
+- **Redo**: while the E pin is active, installs of E-existing objects are blocked (3), so the home *is* the E
+  version; the marker reads the home (and the seqlock check is a no-op because nothing writes it). The chain
+  heads `Bytes(afterN)` are post-E and invisible to `Stamp::E`.
+
+### 4.2 PostE and Keep(F)
+`Keep(F) = Marked(E) ∪ PostE`, `PostE = {ids whose F record version differs from E, or absent in E}`
+(`T/state/retained_closing/preparation.rs` `DeltaCursor`, `T/state/retained_closing/delta.rs:21-70`; manual
+03 3.4.5). In-place updates do not change record versions (`home_version` is constant,
+`T/object_table.rs:157`), so **PostE is unchanged and still sufficient**: anything reachable at F is reachable at
+E (marked, because the marker saw the faithful E version) or created/promoted after E (new record, so in the delta
+by version, and `id >= birth_frontier` for fresh ids, `T/state.rs:7584-7586`). This relies on the marker being a
+faithful snapshot, which is what 4.1 enforces and what the TLA+ control `bad_marker_reads_home_undo` tests. The
+conservative Zero-parity superset (also keep updated E-garbage) is available from the store: its chain ids since E
+(`store.touched_since(E)`), cost one set; I recommend *not* doing it unless a model run says it is needed.
+
+### 4.3 Admission, copying, recovery
+- ParallelSnapshot / RetainedGraph for Undo/Redo: `ALLOWED_COLLECTORS` (Q4 row 4). `interleave_transactions`
+  under in-place requires a version store (new rule in `T/collector.rs:141-170` `validate_gc`).
+- Copying stays exclusive: Q4 rows 5, 10.
+- **MVCC barrier** (Q4 row 8): slices must not need "no active snapshots". Design: `GcAdmissionMode::RetainedTrace`
+  and `RetainedPreparation` in MVCC builds take a *trace barrier* that only registers the E pin and blocks the
+  full rebase; the existing `begin_gc_barrier` (`coordinator.rs:198`) stays for full-admission calls. The E pin is
+  registered with the coordinator as a snapshot-like pin that `begin_gc_barrier` does not count as an active
+  snapshot (otherwise closing could never rebase). Handoff/closing runs after the pin is released.
+- **Recovery** (`T/state.rs:6251-6300`): an unfinished interleaved cycle over in-place homes is abandoned and
+  recaptured (nothing was reclaimed before the F seal, so this loses time, not data). "E complete, before F seal"
+  is fine: marks are durable and only versions are read. Counter: `gc_progress_lost_on_crash`.
+  This also resolves the RetainedGraph durable-E question without retaining undo logs.
+
+---------------------------------------------------------------------------------------
+
+## 5. Cost counters (all in `HomeStoreCounters`, exposed through the existing benchmark report path
+`T/benchmark/`)
+
+| Counter | Meaning |
+|---|---|
+| `preimage_bytes_held` / `_peak` | sum of `Bytes` lengths (Undo pre-images, Redo uninstalled images) |
+| `preimage_entries_peak`, `chains_resident` | memory scale |
+| `preimage_registered`, `preimage_dropped`, `preimage_dropped_at_publish` | share dropped immediately (no pin) |
+| `old_read_walks` / `old_read_chain_len_sum` / `_max` | chain length walked per old read |
+| `old_read_decode_bytes`, `old_read_ns` | decode cost of old reads |
+| `current_read_store_probes`, `fast_path_hits` | cost added to the current read |
+| `generation_retries` | seqlock retries (reader/writer overlap) |
+| `install_delay_ns` histogram (publish -> install), `installs_blocked_by_snapshot`, `installs_blocked_by_gc_pin` | Redo B |
+| `installs_batched`, `install_flushes` | Lazy policy effect |
+| `redo_log_blocks_retained_peak`, `redo_chunk_retire_delay_ns` | log retention |
+| `undo_chunk_retire_delay_ns` | unchanged lifetime, confirms no regression |
+| `gc_e_overlay_hits`, `gc_e_home_reads`, `gc_e_seqlock_retries` | C |
+| `gc_installs_blocked_objects`, `gc_pin_duration_ns` | C cost of delaying installs |
+| `gc_progress_lost_on_crash` | abandon + recapture |
+| `txn_aborts_due_to_cap`, `backpressure_wait_ns` | budget |
+| `trace_barrier_wait_ns` | MVCC trace barrier cost |
+
+Baselines to report against: Zero (+ MVCC) for the same workloads, and Undo/Redo without the store (store is
+empty, only the fast-path load remains).
+
+---------------------------------------------------------------------------------------
+
+## 6. TLA+ model plan
+
+New directories under `tests/transaction_gc_tla/`, each with the usual layout (`*.tla`, `safe.cfg`, `bad_*.cfg`,
+`witness_*.cfg`, `check.py` copying `certification_shards/check.py` expected-result convention, `evidence/`,
+`README.md` stating non-claims).
+
+### 6.1 `inplace_version_store/InPlaceVersions.tla`
+Constants: `Scheme in {Undo, Redo}`, 1-2 objects, 2-3 writers (commit ordered by object lock), 1-2 readers that
+`Begin` (pin = visible stamp) and `Read`, `Install`/`Drop` actions, `Crash`+`Recover`.
+State: durable `home[o]`, `log` (undo images / redo images with committed flag), RAM `chain[o]` (entries with
+stamp, body-or-InHome, committed/pending/aborted), `visible`, `pins`.
+Actions mirror 2.5: `Prepare`, `HomeWrite` (Undo: after entry visible; Redo: only in `Install`), `Publish`,
+`Abort`(restore then flip), `ReaderBegin/Read/End`, `Advance` (drop/install), `Crash`, `Recover` (rollback
+uncommitted undo, replay newest committed redo, clear RAM).
+
+Invariants:
+- `SnapshotRead`: every completed `Read(o, s)` returns the value of the newest commit with stamp <= s.
+- `NoEarlyDrop`: for every active pin `p` and object `o` the version at `p` is reconstructible from `chain[o] + home[o]`.
+- `NoEarlyInstall`: `Install(v)` only when `min_pin >= stamp(v)`.
+- `HomeNeverTornForReaders`: a reader never reads `home[o]` while a writer is mid-overwrite for a version the reader
+  must not see (entry registered before overwrite).
+- `RecoveryCommitted`: after `Recover`, `home` equals the state of exactly the committed transactions (Undo: no
+  uncommitted write survives; Redo: every committed image is applied).
+- `RedoRetentionSound`: a redo chunk is retired only if all its images are installed or superseded by a durable
+  newer committed image.
+- `AbortRestores`: after abort, home equals the pre-transaction value before the entry is flipped.
+
+Negative controls (each must violate exactly the named invariant):
+- `bad_drop_early`: drop a pre-image while a pin older than the writer exists -> `NoEarlyDrop`/`SnapshotRead`.
+- `bad_install_early`: Redo installs while `min_pin < stamp` -> `NoEarlyInstall`.
+- `bad_read_home_old`: old snapshot reads the home -> `SnapshotRead`.
+- `bad_entry_after_write`: Undo registers the entry after the home write -> `HomeNeverTornForReaders`.
+- `bad_abort_flip_first`: flip the entry before restoring the home -> `AbortRestores`.
+- `bad_retire_before_install`: Redo retires the chunk before install + crash -> `RecoveryCommitted`.
+- `bad_pending_as_old`: treat a pending head as `stamp 0` (visible) -> `SnapshotRead`.
+- `bad_recovery_keeps_ram`: recovery keeps pre-crash chains -> `RecoveryCommitted`.
+
+Witnesses (reachability, `NoWitness` invariants expected to be violated): old reader served from `Bytes`;
+install delayed then performed after the last old reader ends; Undo drop at publish with no readers; crash after
+the LP but before Redo install and recovery replays; a chain of length >= 3 walked.
+
+### 6.2 `inplace_gc_view/InPlaceGcView.tla`
+Model: heap of objects with pointers, mutator committing pointer moves in place, marker with E pin, closing with
+Keep = Marked ∪ PostE, reclaim only after closing. `Scheme in {Undo, Redo}`; marker reads `ReadE(o)` per 4.1.
+Invariants: `NoLiveReclaimed` (every object reachable in the final state is retained), `MarkerSeesE` (each marker
+read equals the E value), `PinReleasedBeforeCompact` (compaction only with empty store), `NoInstallWhilePinned`
+(Redo, E-existing objects), `RecoveryAbandonsE` (a crash during marking restarts E).
+Controls: `bad_marker_reads_home_undo` (lost-object race), `bad_no_poste` (new objects not kept), `bad_install_during_pin`
+(Redo), `bad_pin_release_early` (drop overlay while the marker still needs it), `bad_resume_e_after_crash`
+(recovery resumes E over mutated homes), `bad_compact_with_store` (compaction with uninstalled images).
+Witnesses: marker hits overlay; marker reads home; a post-E object survives only through PostE.
+
+Both models: exhaustive TLC, state counts in `evidence/`, run from the Selene server only for cargo; TLC
+runs locally (memory note "TLA+ model checking runs locally").
+
+---------------------------------------------------------------------------------------
+
+## 7. Ordered implementation plan
+
+Rule: every commit builds and passes its tests in default, `offset`, `mvcc`, `offset+mvcc`, `undo`, `redo`,
+`undo+mvcc`, `redo+mvcc`. Until step 6 the two `+mvcc` in-place builds still compile and are rejected at runtime
+by `validate_components` (they compile today: `V/libcalls.rs` gates the single-version commit by
+`not(mvcc)`, and the MVCC commit ignores home updates; step 0-5 do not change that). Use
+`scripts/transaction-component-modules-check.py` and `scripts/transaction-gc-tlc` style runners on the
+test server (memory: build/test/bench on Selene).
+
+| # | Commit | Kind | Tests added |
+|---|---|---|---|
+| 0 | Move `VersionChain` and `Version` to ungated `T/version_chain.rs`; re-export from `mvcc` | mechanical | existing `version_chain` tests move with it |
+| 1 | `LoggingScheme`: add `VERSION_STORE: VersionStoreKind {None, PreImage, DelayedInstall}` and `ALLOWED_COLLECTORS`; keep `REQUIRED_COLLECTOR` as a deprecated alias until step 4; `collector.rs` default unchanged; `validate_in_place_components` unchanged behaviour | mechanical | `logging/tests.rs` assertions mirrored |
+| 2 | `T/home_versions.rs`: store, `HomeBody`, shards, `PinSet` trait, counters, `read/register/advance/install` over an injected `HomeIo` trait (so it is unit-testable without storage); `decode_record_bytes`; compiled only for Undo/Redo builds | **judgement** | unit tests: chain rules for both directions, prune = drop/install, seqlock, concurrent reader/writer stress (loom-free, thread-based), counters |
+| 3 | Own it in `TransactionRegionRuntime`; wire non-MVCC Undo: `write_object_home` registers the pre-image, publish stamps via `home_clock`, `advance_object` drops it; abort restores then flips. Store is empty without pins, so behaviour is unchanged | **judgement** | `in_place_home_tests.rs` variants; crash tests `restart_undo_tests.rs` unchanged and green; counter tests |
+| 4 | GC pin API in `GcCoordinationState`; `RetainedGraphView` reads E through the store; `ALLOWED_COLLECTORS` admits ParallelSnapshot/RetainedGraph for Undo; recovery abandons unfinished interleaved cycles; `validate_gc` rule for interleave | **judgement** | un-ignore/adapt `T/state/retained_closing/tests.rs:93`; `durable_gc_integration_tests.rs` in-place variants; lost-object race test (mutator moves B under a running marker) |
+| 5 | Redo delayed install: register at prepare, `try_install` after LP, `InstallGroup` retirement, E-pin block; `ALLOWED_COLLECTORS` for Redo | **judgement** | redo crash matrix (crash before install, mid-install, after install), `optane_home_recovery_tests.rs` variants, install-delay counter test |
+| 6a | Undo + MVCC: relax rule 1 for `PreImage`; `prepare_mvcc_object_payload_publications` -> home updates for mapped objects; MVCC terminal commit gets `install_mvcc_home_values` + rollback; `read_object_request`/`select_object_for_table` use the store for in-place ids; `latest_committed_timestamp(Object)`; `finish_snapshot` advances the store | **judgement (largest)** | the MVCC unit suites (`tests.rs:443-1181`) run against Undo; `SerializableMvccModel` schedules (`mvcc/model.rs`) driven with in-place homes; fault-injection points (`MvccCommitFaultPoint`) at the new step |
+| 6b | Redo + MVCC: same for `DelayedInstall`; MVCC commit publishes redo images for linear memory as well; install gate from coordinator horizon | **judgement** | as 6a plus the "install waits for the oldest snapshot" and "install after the last old reader ends" tests |
+| 7 | GC admission under MVCC: trace barrier, E pin not counted as an active snapshot, rebase drains the store; table-borrow protocol under in-place (R3) | **judgement** | `mvcc_gc_policy_*` (`tests.rs:666-1181`) in-place variants; starvation test (long snapshot does not block marking slices) |
+| 8 | Counters wired into `T/benchmark/`, report columns, runner flags (`--home-store {off,on}`, `--install-policy`, `--home-cap`) | mechanical | benchmark smoke test |
+| 9 | Docs: update manuals 01 (1.8 combination rules), 02 (Undo/Redo sequences), 03 (3.2.5, 3.4.8, 3.9), `inplace-mvcc-gc` evidence section | mechanical | none |
+| T | TLA+ models 6.1 and 6.2, runnable independently; **write them before steps 3 and 5**, since they decide the abort order and the E-block rule | **judgement** | `check.py` + `evidence/` |
+
+Commit-ordering notes: step 3 and 5 must not change behaviour when no pin exists (so default suites stay green);
+step 6 is the first step that flips the `validate_components` decision for MVCC.
+
+Tests to add overall: (1) store unit tests; (2) per-scheme crash matrices (before/after LP, mid-install); (3)
+old-reader tests (snapshot older than 1, 2, 5 commits; pending writer; abort); (4) concurrent stress (readers vs
+Undo writer, torn-read detector with a checksummed record); (5) GC race tests (mutator moves a pointer under a
+paused marker, then resumes) for Undo and Redo, with and without MVCC; (6) memory-bound tests (cap, back-pressure);
+(7) recovery tests (E abandon, mid-closing crash); (8) `logging/tests.rs` matrix; (9) property test: random
+schedules against `SerializableMvccModel`.
+
+---------------------------------------------------------------------------------------
+
+## 8. Risks
+
+- **R1. Thesis code freeze.** Memory note "Thesis code freeze: Nov 2026: no new features". Today is 2026-11-18. This
+  is a new feature set; flag it with the user before step 3 (the request says they decided; this is only a
+  reminder).
+- **R2. Reader/writer race on the home.** The seqlock + "entry before write" protocol is the correctness core.
+  Mitigation: TLA+ first, torn-read stress test with checksummed records.
+- **R3. Borrowed table records** (`borrow_current_table_record`, `T/object_heap.rs:465`, `T/state/table_mutator.rs:399-440`)
+  alias the mapped home outside any lock, relying on lock-based CC today. Under MVCC reads that do not enter CC, or
+  under GC marking, a borrower can see an overwrite. Needs the shard read lock for the borrow's lifetime or a
+  fallback to copying when `chains` has the id. Not read in full; verify before step 6.
+- **R4. MVCC trace barrier / starvation** (Q4 row 8). A long snapshot blocks every GC slice today. Fixing it
+  changes `GcAdmissionMode` handling in `gc_admission_mvcc.rs`; subtle with `RetainedPreparation`.
+- **R5. Memory growth.** Undo with a long snapshot holds `Bytes` per overwritten object (full records, no
+  delta); Redo with an E pin holds *every* updated object during marking. Counters + cap + back-pressure.
+  Redo + E pin may be the worst-case cost in the thesis; the per-object E-scanned bitmap (3, v2) is the
+  mitigation.
+- **R6. Certification interplay.** `latest_committed_timestamp` must see in-place commits; missing it silently
+  breaks first-committer-wins. Covered by running the MVCC model suite on in-place homes (step 6a).
+- **R7. Redo log retention.** Delayed install extends chunk lifetime; the "no outstanding retirement" log-block
+  guard (`T/state.rs:2837-2870`) may hold blocks for the whole cycle. Counter `redo_log_blocks_retained_peak`.
+- **R8. Redo + MVCC linear memory.** The MVCC commit always writes undo for memory (`V/libcalls.rs:2454`). Redo
+  schemes must publish redo images for memory there (step 6b); recovery `object_redo_committed` vs
+  `redo_committed` separation already exists (`undo_recovery.rs:73-78`).
+- **R9. RetainedGraph resume.** RAM-only means a crash mid-marking loses E progress for RetainedGraph. Accepted;
+  document it. Durable retention remains available as the 5-6 week extension.
+- **R10. Per-object lock vs timestamp order.** Entries are appended in lock order; MVCC stamps are assigned at
+  publish. Per-object commit order must equal stamp order. Holds because the certification permit is held through
+  publish (`V/libcalls.rs:2099-2106`); assert it in the store (debug `ensure!(stamp > previous)`). Optimistic /
+  timestamp CC stay rejected (Q4 row 3) until this is shown.
+- **R11. Global `domains` mutex.** Reads under it call `current()` for chain-less ids
+  (`T/mvcc/domains.rs:466`); the new store avoids it for in-place ids, but `latest_committed_timestamp` and
+  baseline still touch it. Scalability numbers will be pessimistic vs Zero until sharded (not in scope).
+
+---------------------------------------------------------------------------------------
+
+## 9. Effort estimate
+
+Single engineer, with TLA+ done by the same person. Includes tests and benchmarks, excludes thesis writing.
+
+| Part | Weeks |
+|---|---|
+| TLA+ models (6.1, 6.2) with controls and witnesses | 1.0 |
+| Steps 0-2 (move, trait constants, store + unit tests) | 1.0 |
+| Step 3 (Undo non-MVCC wiring, abort order, stress) | 0.75 |
+| Step 4 (E view, pin, recovery abandon, collectors for Undo) | 1.25 |
+| Step 5 (Redo delayed install, retention, collectors for Redo) | 1.25 |
+| Steps 6a + 6b (MVCC commit integration, borrowed-table path, certification) | 2.0 |
+| Step 7 (trace barrier, rebase drain) | 0.75 |
+| Steps 8-9 (counters, benchmark, docs) | 0.75 |
+| **Total** | **~8.5 weeks (range 7-10)** |
+
+For comparison: Undo-only retained undo images (`undo-incremental-gc-design.md`) was 5-6 weeks and covered neither Redo
+nor MVCC. Cheapest useful subset: 0-3 + 6a (Undo + MVCC without GC) is about 4 weeks; C for Undo alone (0-4 +
+TLA+) is about 4.5 weeks.
+
+## Correction from model checking (2026-11-19)
+
+Section 4.1 claimed that under Redo the marker may read the home because installs of
+E-existing objects are blocked while the E pin is held. That is wrong for an image committed
+before E but not yet installed (installs are lazy and may be held back by an MVCC pin): the
+pre-E image belongs to the E version but is not in the home when the pin is taken. The marker
+must always read through `read_bytes(id, E)`, under Undo and Redo alike. Draining all pre-E
+installs at capture is not an alternative, because an MVCC pin can prevent the drain.
+Checked by `tests/transaction_gc_tla/inplace_gc_view` control `bad_redo_marker_reads_home`.
+Further rules the models fixed: the newest committed entry is always retained; Undo must
+register the entry before the home write; the Redo home write and chain-head flip are one
+atomic step.

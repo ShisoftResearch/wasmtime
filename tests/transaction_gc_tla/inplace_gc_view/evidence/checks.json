@@ -1,0 +1,144 @@
+{
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-3-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-3-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "InPlaceGcView.tla": "16b7d61416956c832f223100c998c154cc914b8b1a7cbc9a22be7cec09cd1729",
+    "check.py": "6cfea94cc99bc3231f796d3e3783190e09d681951d44c68828467fc4b57477c0",
+    "README.md": "68f8c7efd23fb023cf001fbfe8c17d01d46cbe387d99ee09350aba95f17ee3a7",
+    "bad_marker_reads_home.cfg": "23e7ac89205808910eda5f6b6681bffb9b922aba601f407b0458f020006a0419",
+    "bad_no_gc_pin.cfg": "eb620482b916f17644c6d1ac75bbafa7ee57c0efd6d68fe7d4b1f2440c46bd31",
+    "bad_no_poste.cfg": "e1aeac5515a8cb843f84520fe43157f0664bca89b099a89e8f0c4a58244fe7da",
+    "bad_pin_release_early.cfg": "3d00ad7622d4c270642317e3b0587721f0df39990fd777539ad81370daa8260f",
+    "bad_redo_install_ignores_pin.cfg": "46c4aec8106552db34dfd0b8cc92b061e9fe04371a6766fd3fd7fb8ff5a442b5",
+    "bad_redo_marker_reads_home.cfg": "83e1f0b8f37651d0393443bfa9b79048dd87ad22798b763f4edab2eeacdba229",
+    "bad_resume_after_crash.cfg": "61d54398d7171141f65a0148244e4a59a17c78d698dea621860897e7778ece01",
+    "safe_redo.cfg": "48569287da87d4f2522303da523495eb743c789040a94f86980ba31cb1b58449",
+    "safe_undo.cfg": "94e5257cd3f41521c628d671787e1e6bd18f177e2cf9b546cb2f20a705c34452",
+    "witness_updated_traced_redo.cfg": "d743ffd6532383eff7608243cf56918d9a9f9024cc4f2b6d85c512fdc6f9d0b1",
+    "witness_updated_traced_undo.cfg": "f6d364f64933b034423eac401f45e34d4dc249f05bc6a605ce518e8875714439"
+  },
+  "results": [
+    {
+      "case": "safe_undo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 2592625,
+        "distinct": 1040875,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_redo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 2477955,
+        "distinct": 1078395,
+        "queued": 0
+      }
+    },
+    {
+      "case": "bad_redo_marker_reads_home",
+      "expected_invariant": "EViewConsistent",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 3523,
+        "distinct": 3508,
+        "queued": 3369
+      }
+    },
+    {
+      "case": "bad_marker_reads_home",
+      "expected_invariant": "NoLiveReclaimed",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 401696,
+        "distinct": 222918,
+        "queued": 88152
+      }
+    },
+    {
+      "case": "bad_no_gc_pin",
+      "expected_invariant": "EViewConsistent",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 63313,
+        "distinct": 45586,
+        "queued": 31236
+      }
+    },
+    {
+      "case": "bad_pin_release_early",
+      "expected_invariant": "EViewConsistent",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 200493,
+        "distinct": 117594,
+        "queued": 68192
+      }
+    },
+    {
+      "case": "bad_no_poste",
+      "expected_invariant": "NoLiveReclaimed",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 129418,
+        "distinct": 83487,
+        "queued": 46747
+      }
+    },
+    {
+      "case": "bad_resume_after_crash",
+      "expected_invariant": "NoLiveReclaimed",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 767596,
+        "distinct": 420983,
+        "queued": 116775
+      }
+    },
+    {
+      "case": "bad_redo_install_ignores_pin",
+      "expected_invariant": "EViewConsistent",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 87352,
+        "distinct": 55477,
+        "queued": 38416
+      }
+    },
+    {
+      "case": "witness_updated_traced_undo",
+      "expected_invariant": "NoUpdatedTraced",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 16275,
+        "distinct": 14108,
+        "queued": 11697
+      }
+    },
+    {
+      "case": "witness_updated_traced_redo",
+      "expected_invariant": "NoUpdatedTraced",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 15281,
+        "distinct": 13270,
+        "queued": 10915
+      }
+    }
+  ]
+}

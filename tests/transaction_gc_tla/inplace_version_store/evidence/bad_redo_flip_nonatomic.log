@@ -1,0 +1,202 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 47 and seed -9116521230219358313 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 3511009] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/generic-addressing-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module InPlaceVersions
+Starting... (2026-11-18 12:07:52)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-18 12:07:53.
+Error: Invariant CurrentReadsCorrect is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ phase = "up"
+/\ home = (o1 :> 0)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 0
+/\ oldFromStore = FALSE
+/\ cr = 0
+/\ clock = 0
+/\ recBad = FALSE
+/\ rd = ( s1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  g1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  c1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] )
+/\ curBad = FALSE
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>>)
+/\ rlog = (o1 :> <<>>)
+/\ chain = (o1 :> <<>>)
+/\ replayed = FALSE
+/\ delayed = (o1 :> FALSE)
+/\ act = (s1 :> FALSE @@ g1 :> FALSE @@ c1 :> TRUE)
+/\ nid = 0
+/\ pin = (s1 :> 104 @@ g1 :> 104 @@ c1 :> 104)
+/\ lateInstall = FALSE
+/\ inst = (o1 :> 102)
+/\ ulog = (o1 :> 102)
+/\ gen = (o1 :> 0)
+/\ wr = (o1 :> "idle")
+/\ wv = (o1 :> 0)
+/\ rolledBack = FALSE
+
+State 2: <Prepare line 91, col 3 to line 108, col 91 of module InPlaceVersions>
+/\ phase = "up"
+/\ home = (o1 :> 0)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 0
+/\ oldFromStore = FALSE
+/\ cr = 0
+/\ clock = 0
+/\ recBad = FALSE
+/\ rd = ( s1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  g1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  c1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] )
+/\ curBad = FALSE
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>>)
+/\ rlog = (o1 :> <<>>)
+/\ chain = (o1 :> <<[st |-> 100, body |-> 1], [st |-> 0, body |-> 103]>>)
+/\ replayed = FALSE
+/\ delayed = (o1 :> FALSE)
+/\ act = (s1 :> FALSE @@ g1 :> FALSE @@ c1 :> TRUE)
+/\ nid = 1
+/\ pin = (s1 :> 104 @@ g1 :> 104 @@ c1 :> 104)
+/\ lateInstall = FALSE
+/\ inst = (o1 :> 102)
+/\ ulog = (o1 :> 102)
+/\ gen = (o1 :> 1)
+/\ wr = (o1 :> "ready")
+/\ wv = (o1 :> 1)
+/\ rolledBack = FALSE
+
+State 3: <Publish line 137, col 3 to line 149, col 91 of module InPlaceVersions>
+/\ phase = "up"
+/\ home = (o1 :> 0)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 0
+/\ oldFromStore = FALSE
+/\ cr = 0
+/\ clock = 1
+/\ recBad = FALSE
+/\ rd = ( s1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  g1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  c1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] )
+/\ curBad = FALSE
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0], [v |-> 1, st |-> 1]>>)
+/\ rlog = (o1 :> <<[v |-> 1, st |-> 1]>>)
+/\ chain = (o1 :> <<[st |-> 1, body |-> 1], [st |-> 0, body |-> 103]>>)
+/\ replayed = FALSE
+/\ delayed = (o1 :> FALSE)
+/\ act = (s1 :> FALSE @@ g1 :> FALSE @@ c1 :> TRUE)
+/\ nid = 1
+/\ pin = (s1 :> 104 @@ g1 :> 104 @@ c1 :> 104)
+/\ lateInstall = FALSE
+/\ inst = (o1 :> 102)
+/\ ulog = (o1 :> 102)
+/\ gen = (o1 :> 1)
+/\ wr = (o1 :> "idle")
+/\ wv = (o1 :> 1)
+/\ rolledBack = FALSE
+
+State 4: <Prepare line 91, col 3 to line 108, col 91 of module InPlaceVersions>
+/\ phase = "up"
+/\ home = (o1 :> 0)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 0
+/\ oldFromStore = FALSE
+/\ cr = 0
+/\ clock = 1
+/\ recBad = FALSE
+/\ rd = ( s1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  g1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  c1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] )
+/\ curBad = FALSE
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0], [v |-> 1, st |-> 1]>>)
+/\ rlog = (o1 :> <<[v |-> 1, st |-> 1]>>)
+/\ chain = ( o1 :>
+      << [st |-> 100, body |-> 2],
+         [st |-> 1, body |-> 1],
+         [st |-> 0, body |-> 103] >> )
+/\ replayed = FALSE
+/\ delayed = (o1 :> FALSE)
+/\ act = (s1 :> FALSE @@ g1 :> FALSE @@ c1 :> TRUE)
+/\ nid = 2
+/\ pin = (s1 :> 104 @@ g1 :> 104 @@ c1 :> 104)
+/\ lateInstall = FALSE
+/\ inst = (o1 :> 102)
+/\ ulog = (o1 :> 102)
+/\ gen = (o1 :> 2)
+/\ wr = (o1 :> "ready")
+/\ wv = (o1 :> 2)
+/\ rolledBack = FALSE
+
+State 5: <InstallFlip line 211, col 3 to line 219, col 78 of module InPlaceVersions>
+/\ phase = "up"
+/\ home = (o1 :> 0)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 0
+/\ oldFromStore = FALSE
+/\ cr = 0
+/\ clock = 1
+/\ recBad = FALSE
+/\ rd = ( s1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  g1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  c1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] )
+/\ curBad = FALSE
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0], [v |-> 1, st |-> 1]>>)
+/\ rlog = (o1 :> <<[v |-> 1, st |-> 1]>>)
+/\ chain = (o1 :> <<[st |-> 100, body |-> 2], [st |-> 1, body |-> 103]>>)
+/\ replayed = FALSE
+/\ delayed = (o1 :> FALSE)
+/\ act = (s1 :> FALSE @@ g1 :> FALSE @@ c1 :> TRUE)
+/\ nid = 2
+/\ pin = (s1 :> 104 @@ g1 :> 104 @@ c1 :> 104)
+/\ lateInstall = FALSE
+/\ inst = (o1 :> 1)
+/\ ulog = (o1 :> 102)
+/\ gen = (o1 :> 3)
+/\ wr = (o1 :> "ready")
+/\ wv = (o1 :> 2)
+/\ rolledBack = FALSE
+
+State 6: <ReadStart line 259, col 3 to line 272, col 85 of module InPlaceVersions>
+/\ phase = "up"
+/\ home = (o1 :> 0)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 0
+/\ oldFromStore = FALSE
+/\ cr = 0
+/\ clock = 1
+/\ recBad = FALSE
+/\ rd = ( s1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  g1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  c1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] )
+/\ curBad = TRUE
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0], [v |-> 1, st |-> 1]>>)
+/\ rlog = (o1 :> <<[v |-> 1, st |-> 1]>>)
+/\ chain = (o1 :> <<[st |-> 100, body |-> 2], [st |-> 1, body |-> 103]>>)
+/\ replayed = FALSE
+/\ delayed = (o1 :> FALSE)
+/\ act = (s1 :> FALSE @@ g1 :> FALSE @@ c1 :> TRUE)
+/\ nid = 2
+/\ pin = (s1 :> 104 @@ g1 :> 104 @@ c1 :> 104)
+/\ lateInstall = FALSE
+/\ inst = (o1 :> 1)
+/\ ulog = (o1 :> 102)
+/\ gen = (o1 :> 3)
+/\ wr = (o1 :> "ready")
+/\ wv = (o1 :> 2)
+/\ rolledBack = FALSE
+
+532 states generated, 269 distinct states found, 165 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 6 and the 95th percentile is 5).
+Finished in 00s at (2026-11-18 12:07:53)

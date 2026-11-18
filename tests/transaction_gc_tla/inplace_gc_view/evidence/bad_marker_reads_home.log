@@ -1,0 +1,203 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 82 and seed -618810970971308565 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 3511671] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/generic-addressing-2026-11-19/tests/transaction_gc_tla/inplace_gc_view/InPlaceGcView.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module InPlaceGcView
+Starting... (2026-11-18 12:08:03)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-18 12:08:03.
+Error: Invariant NoLiveReclaimed is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ tracedUpd = FALSE
+/\ home = [ o1 |-> [st |-> 0, v |-> {"o2"}],
+  o2 |-> [st |-> 0, v |-> {"o3"}],
+  o3 |-> [st |-> 0, v |-> {}],
+  o4 |-> [st |-> 0, v |-> {}] ]
+/\ E = 0
+/\ pinE = 99
+/\ exists = {"o1", "o2", "o3"}
+/\ cr = 0
+/\ clock = 0
+/\ reclaimed = {}
+/\ marked = {}
+/\ old = [o1 |-> {}, o2 |-> {}, o3 |-> {}, o4 |-> {}]
+/\ hist = [ o1 |-> <<[st |-> 0, v |-> {"o2"}]>>,
+  o2 |-> <<[st |-> 0, v |-> {"o3"}]>>,
+  o3 |-> <<[st |-> 0, v |-> {}]>>,
+  o4 |-> <<>> ]
+/\ cycles = 0
+/\ badView = FALSE
+/\ gcPhase = "idle"
+/\ up = TRUE
+/\ gray = {}
+/\ everUsed = {"o1", "o2", "o3"}
+
+State 2: <Capture line 110, col 3 to line 115, col 98 of module InPlaceGcView>
+/\ tracedUpd = FALSE
+/\ home = [ o1 |-> [st |-> 0, v |-> {"o2"}],
+  o2 |-> [st |-> 0, v |-> {"o3"}],
+  o3 |-> [st |-> 0, v |-> {}],
+  o4 |-> [st |-> 0, v |-> {}] ]
+/\ E = 0
+/\ pinE = 0
+/\ exists = {"o1", "o2", "o3"}
+/\ cr = 0
+/\ clock = 0
+/\ reclaimed = {}
+/\ marked = {"o1"}
+/\ old = [o1 |-> {}, o2 |-> {}, o3 |-> {}, o4 |-> {}]
+/\ hist = [ o1 |-> <<[st |-> 0, v |-> {"o2"}]>>,
+  o2 |-> <<[st |-> 0, v |-> {"o3"}]>>,
+  o3 |-> <<[st |-> 0, v |-> {}]>>,
+  o4 |-> <<>> ]
+/\ cycles = 1
+/\ badView = FALSE
+/\ gcPhase = "marking"
+/\ up = TRUE
+/\ gray = {"o1"}
+/\ everUsed = {"o1", "o2", "o3"}
+
+State 3: <Scan line 118, col 3 to line 125, col 26 of module InPlaceGcView>
+/\ tracedUpd = FALSE
+/\ home = [ o1 |-> [st |-> 0, v |-> {"o2"}],
+  o2 |-> [st |-> 0, v |-> {"o3"}],
+  o3 |-> [st |-> 0, v |-> {}],
+  o4 |-> [st |-> 0, v |-> {}] ]
+/\ E = 0
+/\ pinE = 0
+/\ exists = {"o1", "o2", "o3"}
+/\ cr = 0
+/\ clock = 0
+/\ reclaimed = {}
+/\ marked = {"o1", "o2"}
+/\ old = [o1 |-> {}, o2 |-> {}, o3 |-> {}, o4 |-> {}]
+/\ hist = [ o1 |-> <<[st |-> 0, v |-> {"o2"}]>>,
+  o2 |-> <<[st |-> 0, v |-> {"o3"}]>>,
+  o3 |-> <<[st |-> 0, v |-> {}]>>,
+  o4 |-> <<>> ]
+/\ cycles = 1
+/\ badView = FALSE
+/\ gcPhase = "marking"
+/\ up = TRUE
+/\ gray = {"o2"}
+/\ everUsed = {"o1", "o2", "o3"}
+
+State 4: <Commit line 67, col 3 to line 88, col 96 of module InPlaceGcView>
+/\ tracedUpd = FALSE
+/\ home = [ o1 |-> [st |-> 1, v |-> {"o2", "o3"}],
+  o2 |-> [st |-> 0, v |-> {"o3"}],
+  o3 |-> [st |-> 0, v |-> {}],
+  o4 |-> [st |-> 1, v |-> {}] ]
+/\ E = 0
+/\ pinE = 0
+/\ exists = {"o1", "o2", "o3", "o4"}
+/\ cr = 0
+/\ clock = 1
+/\ reclaimed = {}
+/\ marked = {"o1", "o2"}
+/\ old = [o1 |-> {[st |-> 0, v |-> {"o2"}]}, o2 |-> {}, o3 |-> {}, o4 |-> {}]
+/\ hist = [ o1 |-> <<[st |-> 0, v |-> {"o2"}], [st |-> 1, v |-> {"o2", "o3"}]>>,
+  o2 |-> <<[st |-> 0, v |-> {"o3"}]>>,
+  o3 |-> <<[st |-> 0, v |-> {}]>>,
+  o4 |-> <<[st |-> 1, v |-> {}]>> ]
+/\ cycles = 1
+/\ badView = FALSE
+/\ gcPhase = "marking"
+/\ up = TRUE
+/\ gray = {"o2"}
+/\ everUsed = {"o1", "o2", "o3", "o4"}
+
+State 5: <Commit line 67, col 3 to line 88, col 96 of module InPlaceGcView>
+/\ tracedUpd = FALSE
+/\ home = [ o1 |-> [st |-> 1, v |-> {"o2", "o3"}],
+  o2 |-> [st |-> 2, v |-> {}],
+  o3 |-> [st |-> 0, v |-> {}],
+  o4 |-> [st |-> 1, v |-> {}] ]
+/\ E = 0
+/\ pinE = 0
+/\ exists = {"o1", "o2", "o3", "o4"}
+/\ cr = 0
+/\ clock = 2
+/\ reclaimed = {}
+/\ marked = {"o1", "o2"}
+/\ old = [ o1 |-> {[st |-> 0, v |-> {"o2"}]},
+  o2 |-> {[st |-> 0, v |-> {"o3"}]},
+  o3 |-> {},
+  o4 |-> {} ]
+/\ hist = [ o1 |-> <<[st |-> 0, v |-> {"o2"}], [st |-> 1, v |-> {"o2", "o3"}]>>,
+  o2 |-> <<[st |-> 0, v |-> {"o3"}], [st |-> 2, v |-> {}]>>,
+  o3 |-> <<[st |-> 0, v |-> {}]>>,
+  o4 |-> <<[st |-> 1, v |-> {}]>> ]
+/\ cycles = 1
+/\ badView = FALSE
+/\ gcPhase = "marking"
+/\ up = TRUE
+/\ gray = {"o2"}
+/\ everUsed = {"o1", "o2", "o3", "o4"}
+
+State 6: <Scan line 118, col 3 to line 125, col 26 of module InPlaceGcView>
+/\ tracedUpd = FALSE
+/\ home = [ o1 |-> [st |-> 1, v |-> {"o2", "o3"}],
+  o2 |-> [st |-> 2, v |-> {}],
+  o3 |-> [st |-> 0, v |-> {}],
+  o4 |-> [st |-> 1, v |-> {}] ]
+/\ E = 0
+/\ pinE = 0
+/\ exists = {"o1", "o2", "o3", "o4"}
+/\ cr = 0
+/\ clock = 2
+/\ reclaimed = {}
+/\ marked = {"o1", "o2"}
+/\ old = [ o1 |-> {[st |-> 0, v |-> {"o2"}]},
+  o2 |-> {[st |-> 0, v |-> {"o3"}]},
+  o3 |-> {},
+  o4 |-> {} ]
+/\ hist = [ o1 |-> <<[st |-> 0, v |-> {"o2"}], [st |-> 1, v |-> {"o2", "o3"}]>>,
+  o2 |-> <<[st |-> 0, v |-> {"o3"}], [st |-> 2, v |-> {}]>>,
+  o3 |-> <<[st |-> 0, v |-> {}]>>,
+  o4 |-> <<[st |-> 1, v |-> {}]>> ]
+/\ cycles = 1
+/\ badView = TRUE
+/\ gcPhase = "marking"
+/\ up = TRUE
+/\ gray = {}
+/\ everUsed = {"o1", "o2", "o3", "o4"}
+
+State 7: <Finalize line 136, col 3 to line 142, col 96 of module InPlaceGcView>
+/\ tracedUpd = FALSE
+/\ home = [ o1 |-> [st |-> 1, v |-> {"o2", "o3"}],
+  o2 |-> [st |-> 2, v |-> {}],
+  o3 |-> [st |-> 0, v |-> {}],
+  o4 |-> [st |-> 1, v |-> {}] ]
+/\ E = 0
+/\ pinE = 99
+/\ exists = {"o1", "o2", "o4"}
+/\ cr = 0
+/\ clock = 2
+/\ reclaimed = {"o3"}
+/\ marked = {}
+/\ old = [ o1 |-> {[st |-> 0, v |-> {"o2"}]},
+  o2 |-> {[st |-> 0, v |-> {"o3"}]},
+  o3 |-> {},
+  o4 |-> {} ]
+/\ hist = [ o1 |-> <<[st |-> 0, v |-> {"o2"}], [st |-> 1, v |-> {"o2", "o3"}]>>,
+  o2 |-> <<[st |-> 0, v |-> {"o3"}], [st |-> 2, v |-> {}]>>,
+  o3 |-> <<[st |-> 0, v |-> {}]>>,
+  o4 |-> <<[st |-> 1, v |-> {}]>> ]
+/\ cycles = 1
+/\ badView = TRUE
+/\ gcPhase = "idle"
+/\ up = TRUE
+/\ gray = {}
+/\ everUsed = {"o1", "o2", "o3", "o4"}
+
+401696 states generated, 222918 distinct states found, 88152 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 31 and the 95th percentile is 3).
+Finished in 01s at (2026-11-18 12:08:04)
