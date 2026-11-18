@@ -216,13 +216,15 @@ fn real_tfunc_root_publication_reopens_without_version_collision() -> Result<()>
     let engine = transaction_root_engine()?;
     let module = persistent_root_module(&engine)?;
 
-    call_publish_root(&engine, &module, &tmemory_path, &tx_log_path, true)?;
+    call_publish_root(&engine, &module, &tmemory_path, &tx_log_path, true, true)?;
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids, vec![0]);
 
-    call_publish_root(&engine, &module, &tmemory_path, &tx_log_path, false)?;
+    call_publish_root(&engine, &module, &tmemory_path, &tx_log_path, false, true)?;
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
-    assert_eq!(recovered.root_object_ids, vec![0]);
+    // The second publication promotes a fresh object; retired object
+    // identities are never reused, so the root now names object 1.
+    assert_eq!(recovered.root_object_ids, vec![1]);
     let root_winner = recovered
         .winners
         .iter()
@@ -245,14 +247,14 @@ fn real_tfunc_promotes_tstruct_root_and_recovers() -> Result<()> {
             r#"
             (module
               (type $s (tstruct (field (mut i32))))
-              (tglobal $root (mut (tref null $s)) (tref.null $s))
+              (pglobal $root (mut (tref null $s)) (tref.null $s))
               (tfunc (export "publish")
                 (tglobal.set $root (tstruct.new $s (i32.const 77)))))
             "#,
         )?,
     )?;
 
-    call_publish_root(&engine, &module, &tmemory_path, &tx_log_path, true)?;
+    call_publish_root(&engine, &module, &tmemory_path, &tx_log_path, true, false)?;
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 1);
@@ -278,14 +280,14 @@ fn real_tfunc_promotes_ordinary_array_root_and_recovers() -> Result<()> {
             (module
               (type $a (array (mut i32)))
               (global $source (ref $a) (array.new $a (i32.const 9) (i32.const 3)))
-              (tglobal $root (mut (ref null $a)) (ref.null $a))
+              (pglobal $root (mut (ref null $a)) (ref.null $a))
               (tfunc (export "publish")
                 (tglobal.set $root (global.get $source))))
             "#,
         )?,
     )?;
 
-    call_publish_root(&engine, &module, &tmemory_path, &tx_log_path, true)?;
+    call_publish_root(&engine, &module, &tmemory_path, &tx_log_path, true, false)?;
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 1);
@@ -315,14 +317,14 @@ fn real_tfunc_promotes_ordinary_ref_array_with_i31_leaf_and_child_object() -> Re
                 (array.new_fixed $a 2
                   (ref.i31 (i32.const 7))
                   (struct.new $s (i32.const 9))))
-              (tglobal $root (mut (ref null $a)) (ref.null $a))
+              (pglobal $root (mut (ref null $a)) (ref.null $a))
               (tfunc (export "publish")
                 (tglobal.set $root (global.get $source))))
             "#,
         )?,
     )?;
 
-    call_publish_root(&engine, &module, &tmemory_path, &tx_log_path, true)?;
+    call_publish_root(&engine, &module, &tmemory_path, &tx_log_path, true, false)?;
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 1);
@@ -352,7 +354,7 @@ fn real_tfunc_promotes_exported_funcref_leaf_and_recovers() -> Result<()> {
               (func $target (export "target"))
               (elem declare func $target)
               (global $source (ref $s) (struct.new $s (ref.func $target)))
-              (tglobal $root (mut (ref null $s)) (ref.null $s))
+              (pglobal $root (mut (ref null $s)) (ref.null $s))
               (tfunc (export "publish")
                 (tglobal.set $root (global.get $source))))
             "#,
@@ -375,6 +377,8 @@ fn real_tfunc_promotes_exported_funcref_leaf_and_recovers() -> Result<()> {
 
     let publish = instance.get_typed_func::<(), ()>(&mut store, "publish")?;
     publish.call(&mut store, ())?;
+    // Storage is owned by one execution runtime; release it before recovery.
+    drop(store);
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 1);
@@ -712,7 +716,7 @@ fn real_tfunc_rejects_unregistered_funcref_leaf_before_commit() -> Result<()> {
               (func $target)
               (elem declare func $target)
               (global $source (ref $s) (struct.new $s (ref.func $target)))
-              (tglobal $root (mut (ref null $s)) (ref.null $s))
+              (pglobal $root (mut (ref null $s)) (ref.null $s))
               (tfunc (export "publish")
                 (tglobal.set $root (global.get $source))))
             "#,
@@ -753,7 +757,7 @@ fn real_tfunc_promotes_durable_externref_leaf_and_recovers() -> Result<()> {
               (import "" "source" (global $source externref))
               (type $s (struct (field (mut externref))))
               (global $boxed (ref $s) (struct.new $s (global.get $source)))
-              (tglobal $root (mut (ref null $s)) (ref.null $s))
+              (pglobal $root (mut (ref null $s)) (ref.null $s))
               (tfunc (export "publish")
                 (tglobal.set $root (global.get $boxed))))
             "#,
@@ -782,6 +786,8 @@ fn real_tfunc_promotes_durable_externref_leaf_and_recovers() -> Result<()> {
 
     let publish = instance.get_typed_func::<(), ()>(&mut store, "publish")?;
     publish.call(&mut store, ())?;
+    // Storage is owned by one execution runtime; release it before recovery.
+    drop(store);
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 1);
@@ -852,58 +858,37 @@ fn real_tstruct_registered_externref_leaf_roundtrips_through_get() -> Result<()>
     Ok(())
 }
 
+// A durable externref can no longer be stored as an `anyref` field of a
+// native transactional struct: `anyref` is an ordinary WasmGC object reference
+// type and transactional fields must capture the referenced type instead. The
+// externref-leaf roundtrip itself is still covered by
+// `real_tstruct_registered_externref_leaf_roundtrips_through_get`.
 #[test]
-fn real_tstruct_registered_externref_as_anyref_roundtrips_through_get() -> Result<()> {
-    let dir = tempdir()?;
-    let tmemory_path = dir.path().join("roundtrip-extern-any-root.tmemory");
-    let tx_log_path = dir.path().join("roundtrip-extern-any-root.txlog");
+fn real_tstruct_externref_as_anyref_field_is_rejected_by_capture_rule() -> Result<()> {
     let engine = transaction_root_engine()?;
-    let module = Module::new(
+    let err = Module::new(
         &engine,
         wat::parse_str(
             r#"
             (module
               (import "" "source" (global $source externref))
               (type $s (tstruct (field (mut anyref))))
-              (tglobal $root (mut (tref null $s)) (tref.null $s))
+              (pglobal $root (mut (tref null $s)) (tref.null $s))
               (tfunc (export "publish")
                 (tglobal.set $root
-                  (tstruct.new $s (any.convert_extern (global.get $source)))))
-              (tfunc (export "leaf") (result externref)
-                (extern.convert_any
-                  (tstruct.get $s 0
-                    (tref.cast_read (tref.as_non_null (tglobal.get $root)))))))
+                  (tstruct.new $s (any.convert_extern (global.get $source))))))
             "#,
         )?,
-    )?;
-
-    let mut store = Store::new(&engine, ());
-    wasmtime::_internal::transaction_persistence::create_file_backed_storage_for_test(
-        &mut store,
-        tmemory_path,
-        tx_log_path,
-        64,
-    )?;
-    let extern_ref = wasmtime::_internal::transaction_persistence::new_durable_extern_ref_for_test(
-        &mut store,
-        10,
-        0x2234_5678_90ab_cdef,
-        2,
-    )?;
-    let source_global = Global::new(
-        &mut store,
-        GlobalType::new(ValType::EXTERNREF, Mutability::Const),
-        extern_ref.into(),
-    )?;
-    let instance = Instance::new(&mut store, &module, &[source_global.into()])?;
-
-    let publish = instance.get_typed_func::<(), ()>(&mut store, "publish")?;
-    publish.call(&mut store, ())?;
-    let leaf = instance.get_typed_func::<(), Option<Rooted<ExternRef>>>(&mut store, "leaf")?;
-    let returned = leaf
-        .call(&mut store, ())?
-        .expect("registered durable externref stored as anyref should roundtrip");
-    assert_eq!(returned.to_raw(&mut store)?, extern_ref.to_raw(&mut store)?);
+    )
+    .unwrap_err();
+    let err = format!("{err:#}");
+    assert!(
+        err.contains(
+            "native transactional fields cannot contain ordinary WasmGC object references; \
+             capture the referenced type too"
+        ),
+        "{err}"
+    );
 
     Ok(())
 }
@@ -978,7 +963,7 @@ fn real_tfunc_rejects_unregistered_externref_leaf_before_commit() -> Result<()> 
               (import "" "source" (global $source externref))
               (type $s (struct (field (mut externref))))
               (global $boxed (ref $s) (struct.new $s (global.get $source)))
-              (tglobal $root (mut (ref null $s)) (ref.null $s))
+              (pglobal $root (mut (ref null $s)) (ref.null $s))
               (tfunc (export "publish")
                 (tglobal.set $root (global.get $boxed))))
             "#,
@@ -1033,12 +1018,19 @@ fn shared_runtime_two_store_object_graphs_recover_both_roots() -> Result<()> {
         .get_typed_func::<i32, ()>(&mut right_store, "publish-right")?
         .call(&mut right_store, 22)?;
 
+    drop(left_store);
+    drop(right_store);
+    // Storage is owned by one execution runtime; release it before reopening.
+    drop(runtime);
+
     let mut reopened_store = Store::new(&engine, ());
     wasmtime::_internal::transaction_persistence::open_file_backed_storage_for_test(
         &mut reopened_store,
         tmemory_path,
         tx_log_path.clone(),
     )?;
+
+    drop(reopened_store);
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 2);
@@ -1144,6 +1136,9 @@ fn shared_runtime_same_object_conflict_recovers_only_committed_version() -> Resu
         assert_mvcc_certification_conflict(&err);
     }
 
+    drop(second_store);
+    drop(runtime);
+
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 1);
     assert_eq!(recovered.object_winners.len(), 2);
@@ -1199,6 +1194,8 @@ fn shared_runtime_threaded_tmemory_commits_recover_together() -> Result<()> {
 
     left.join().unwrap()?;
     right.join().unwrap()?;
+
+    drop(runtime);
 
     wasmtime::_internal::transaction_persistence::recover_file_backed_tmemory_for_test(
         &tx_log_path,
@@ -1392,6 +1389,10 @@ fn mvcc_file_backed_restart_pre_lp_growth_tail_failure_recovers_predecessor() ->
     );
     assert_eq!(grow_read.call(&mut store, ())?, 0);
 
+    // Storage is owned by one execution runtime; release it before recovery.
+    drop(store);
+    drop(runtime);
+
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.committed_tmemory_pages, Some(2));
     assert_eq!(recovered.winners.len(), 1);
@@ -1436,6 +1437,10 @@ fn mvcc_file_backed_restart_post_lp_growth_tail_recovers_committed_value() -> Re
     instance
         .get_typed_func::<(), ()>(&mut store, "grow-write")?
         .call(&mut store, ())?;
+
+    // Storage is owned by one execution runtime; release it before recovery.
+    drop(store);
+    drop(runtime);
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.committed_tmemory_pages, Some(2));
@@ -1490,6 +1495,8 @@ fn shared_runtime_threaded_object_graphs_recover_both_roots() -> Result<()> {
 
     left.join().unwrap()?;
     right.join().unwrap()?;
+
+    drop(runtime);
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 2);
@@ -1597,6 +1604,9 @@ fn shared_runtime_threaded_tmemory_conflict_recovers_only_committed_version() ->
         let err = format!("{:?}", first_outcome.unwrap_err());
         assert_mvcc_certification_conflict(&err);
     }
+
+    drop(second_store);
+    drop(runtime);
 
     wasmtime::_internal::transaction_persistence::recover_file_backed_tmemory_for_test(
         &tx_log_path,
@@ -1791,6 +1801,9 @@ fn shared_runtime_threaded_mixed_conflict_recovers_only_committed_version() -> R
         assert_mvcc_certification_conflict(&err);
     }
 
+    drop(second_store);
+    drop(runtime);
+
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 1);
     assert_eq!(recovered.object_winners.len(), 2);
@@ -1847,12 +1860,19 @@ fn shared_runtime_mixed_object_and_tmemory_commits_recover_together() -> Result<
         .get_typed_func::<i32, ()>(&mut right_store, "publish-right")?
         .call(&mut right_store, 0x5566_7788)?;
 
+    drop(left_store);
+    drop(right_store);
+    // Storage is owned by one execution runtime; release it before reopening.
+    drop(runtime);
+
     let mut reopened_store = Store::new(&engine, ());
     wasmtime::_internal::transaction_persistence::open_file_backed_storage_for_test(
         &mut reopened_store,
         tmemory_path.clone(),
         tx_log_path.clone(),
     )?;
+
+    drop(reopened_store);
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 2);
@@ -1928,7 +1948,7 @@ fn persistent_root_module(engine: &Engine) -> Result<Module> {
             (module
               (type $s (tstruct (field (mut i32))))
               (tglobal $source (tref $s) (tstruct.new $s (i32.const 41)))
-              (tglobal $root (mut (tref null $s)) (tref.null $s))
+              (pglobal $root (mut (tref null $s)) (tref.null $s))
               (tfunc (export "publish")
                 (tglobal.set $root (tglobal.get $source))))
             "#,
@@ -2018,8 +2038,8 @@ fn two_root_object_graph_module(engine: &Engine) -> Result<Module> {
             (module
               (type $leaf (tstruct (field (mut i32))))
               (type $root (tstruct (field (mut (tref null $leaf)))))
-              (tglobal $left (mut (tref null $root)) (tref.null $root))
-              (tglobal $right (mut (tref null $root)) (tref.null $root))
+              (pglobal $left (mut (tref null $root)) (tref.null $root))
+              (pglobal $right (mut (tref null $root)) (tref.null $root))
               (tfunc (export "publish-left") (param $value i32)
                 (tglobal.set $left
                   (tstruct.new $root
@@ -2059,7 +2079,7 @@ fn blocking_single_root_object_module(engine: &Engine) -> Result<Module> {
               (import "" "pause" (tfunc $pause))
               (type $leaf (tstruct (field (mut i32))))
               (type $root (tstruct (field (mut (tref null $leaf)))))
-              (tglobal $root (mut (tref null $root)) (tref.null $root))
+              (pglobal $root (mut (tref null $root)) (tref.null $root))
               (tfunc (export "publish") (param $value i32)
                 (tglobal.set $root
                   (tstruct.new $root
@@ -2080,7 +2100,7 @@ fn blocking_mixed_tmemory_object_module(engine: &Engine) -> Result<Module> {
               (tmemory 1)
               (type $leaf (tstruct (field (mut i32))))
               (type $root (tstruct (field (mut (tref null $leaf)))))
-              (tglobal $root (mut (tref null $root)) (tref.null $root))
+              (pglobal $root (mut (tref null $root)) (tref.null $root))
               (tfunc (export "publish") (param $value i32)
                 (i32.tstore (i32.const 0) (local.get $value))
                 (drop (tmemory.size))
@@ -2102,8 +2122,8 @@ fn mixed_tmemory_object_graph_module(engine: &Engine) -> Result<Module> {
               (tmemory 1)
               (type $leaf (tstruct (field (mut i32))))
               (type $root (tstruct (field (mut (tref null $leaf)))))
-              (tglobal $left (mut (tref null $root)) (tref.null $root))
-              (tglobal $right (mut (tref null $root)) (tref.null $root))
+              (pglobal $left (mut (tref null $root)) (tref.null $root))
+              (pglobal $right (mut (tref null $root)) (tref.null $root))
               (tfunc (export "publish-left") (param $value i32)
                 (i32.tstore (i32.const 0) (local.get $value))
                 (tglobal.set $left
@@ -2206,27 +2226,53 @@ fn assert_tmemory_file_bytes(tmemory_path: &Path, offset: usize, expected: &[u8]
     Ok(())
 }
 
+/// Publishes through the module's `publish` export. With `checked`, storage is
+/// created and reopened through checked module storage, which rebinds
+/// recovered persistent globals; it supports only transactional object roots.
 fn call_publish_root(
     engine: &Engine,
     module: &Module,
     tmemory_path: &Path,
     tx_log_path: &Path,
     create: bool,
+    checked: bool,
 ) -> Result<()> {
     let mut store = Store::new(engine, ());
-    if create {
-        wasmtime::_internal::transaction_persistence::create_file_backed_storage_for_test(
-            &mut store,
-            tmemory_path.to_path_buf(),
-            tx_log_path.to_path_buf(),
-            64,
-        )?;
-    } else {
-        wasmtime::_internal::transaction_persistence::open_file_backed_storage_for_test(
-            &mut store,
-            tmemory_path.to_path_buf(),
-            tx_log_path.to_path_buf(),
-        )?;
+    let tmemory_path = tmemory_path.to_path_buf();
+    let tx_log_path = tx_log_path.to_path_buf();
+    match (create, checked) {
+        (true, true) => {
+            wasmtime::_internal::transaction_persistence::create_checked_module_storage_for_test(
+                &mut store,
+                module,
+                tmemory_path,
+                tx_log_path,
+                64,
+            )?
+        }
+        (true, false) => {
+            wasmtime::_internal::transaction_persistence::create_file_backed_storage_for_test(
+                &mut store,
+                tmemory_path,
+                tx_log_path,
+                64,
+            )?
+        }
+        (false, true) => {
+            wasmtime::_internal::transaction_persistence::open_checked_module_storage_for_test(
+                &mut store,
+                module,
+                tmemory_path,
+                tx_log_path,
+            )?
+        }
+        (false, false) => {
+            wasmtime::_internal::transaction_persistence::open_file_backed_storage_for_test(
+                &mut store,
+                tmemory_path,
+                tx_log_path,
+            )?
+        }
     }
     let instance = Instance::new(&mut store, module, &[])?;
     let publish = instance.get_typed_func::<(), ()>(&mut store, "publish")?;
