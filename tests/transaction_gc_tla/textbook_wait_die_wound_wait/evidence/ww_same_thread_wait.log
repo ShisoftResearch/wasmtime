@@ -1,0 +1,97 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 120 and seed 2944233440805961864 with 8 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2860239] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/textbook-wdww-2026-11-18/tests/transaction_gc_tla/textbook_wait_die_wound_wait/TextbookWaitDieWoundWait.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TextbookWaitDieWoundWait
+Starting... (2026-11-18 01:36:46)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-18 01:36:47.
+Error: Invariant NoWaitCycle is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ bad = [wound_commit |-> FALSE, killed_by_younger |-> FALSE]
+/\ waitFor = <<0, 0, 0>>
+/\ txns = <<0, 0, 0>>
+/\ k = <<1, 1, 1>>
+/\ clock = 1
+/\ pc = <<"idle", "idle", "idle">>
+/\ restarted = <<FALSE, FALSE, FALSE>>
+/\ doomed = <<FALSE, FALSE, FALSE>>
+/\ first = <<0, 0, 0>>
+/\ ts = <<0, 0, 0>>
+/\ owner = <<0, 0>>
+
+State 2: <Begin line 66, col 5 to line 75, col 40 of module TextbookWaitDieWoundWait>
+/\ bad = [wound_commit |-> FALSE, killed_by_younger |-> FALSE]
+/\ waitFor = <<0, 0, 0>>
+/\ txns = <<1, 0, 0>>
+/\ k = <<1, 1, 1>>
+/\ clock = 2
+/\ pc = <<"run", "idle", "idle">>
+/\ restarted = <<FALSE, FALSE, FALSE>>
+/\ doomed = <<FALSE, FALSE, FALSE>>
+/\ first = <<1, 0, 0>>
+/\ ts = <<1, 0, 0>>
+/\ owner = <<0, 0>>
+
+State 3: <Acquire line 114, col 5 to line 128, col 29 of module TextbookWaitDieWoundWait>
+/\ bad = [wound_commit |-> FALSE, killed_by_younger |-> FALSE]
+/\ waitFor = <<0, 0, 0>>
+/\ txns = <<1, 0, 0>>
+/\ k = <<2, 1, 1>>
+/\ clock = 2
+/\ pc = <<"run", "idle", "idle">>
+/\ restarted = <<FALSE, FALSE, FALSE>>
+/\ doomed = <<FALSE, FALSE, FALSE>>
+/\ first = <<1, 0, 0>>
+/\ ts = <<1, 0, 0>>
+/\ owner = <<1, 0>>
+
+State 4: <Acquire line 114, col 5 to line 128, col 29 of module TextbookWaitDieWoundWait>
+/\ bad = [wound_commit |-> FALSE, killed_by_younger |-> FALSE]
+/\ waitFor = <<0, 0, 0>>
+/\ txns = <<1, 0, 0>>
+/\ k = <<3, 1, 1>>
+/\ clock = 2
+/\ pc = <<"run", "idle", "idle">>
+/\ restarted = <<FALSE, FALSE, FALSE>>
+/\ doomed = <<FALSE, FALSE, FALSE>>
+/\ first = <<1, 0, 0>>
+/\ ts = <<1, 0, 0>>
+/\ owner = <<1, 1>>
+
+State 5: <Begin line 66, col 5 to line 75, col 40 of module TextbookWaitDieWoundWait>
+/\ bad = [wound_commit |-> FALSE, killed_by_younger |-> FALSE]
+/\ waitFor = <<0, 0, 0>>
+/\ txns = <<1, 1, 0>>
+/\ k = <<3, 1, 1>>
+/\ clock = 3
+/\ pc = <<"run", "run", "idle">>
+/\ restarted = <<FALSE, FALSE, FALSE>>
+/\ doomed = <<FALSE, FALSE, FALSE>>
+/\ first = <<1, 2, 0>>
+/\ ts = <<1, 2, 0>>
+/\ owner = <<1, 1>>
+
+State 6: <Acquire line 114, col 5 to line 128, col 29 of module TextbookWaitDieWoundWait>
+/\ bad = [wound_commit |-> FALSE, killed_by_younger |-> FALSE]
+/\ waitFor = <<0, 1, 0>>
+/\ txns = <<1, 1, 0>>
+/\ k = <<3, 1, 1>>
+/\ clock = 3
+/\ pc = <<"run", "wait", "idle">>
+/\ restarted = <<FALSE, FALSE, FALSE>>
+/\ doomed = <<FALSE, FALSE, FALSE>>
+/\ first = <<1, 2, 0>>
+/\ ts = <<1, 2, 0>>
+/\ owner = <<1, 1>>
+
+122 states generated, 93 distinct states found, 47 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 2 (minimum is 1, the maximum 3 and the 95th percentile is 3).
+Finished in 00s at (2026-11-18 01:36:47)

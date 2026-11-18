@@ -624,3 +624,27 @@ mod optane_home_recovery_tests;
     target_os = "linux"
 ))]
 mod cxl_failure_tests;
+
+/// Whether a transaction error is a concurrency-control conflict (the
+/// transaction may be retried), as opposed to a failed abort or another error.
+pub(crate) fn transaction_error_is_conflict(error: &Error) -> bool {
+    const CONFLICT_MARKERS: &[&str] = &[
+        "transaction read conflict",
+        "transaction write conflict",
+        "transaction conflict would wait",
+        "transaction was conflict-aborted",
+        "transaction MVCC certification conflict",
+    ];
+
+    let mut conflict = false;
+    for cause in error.chain() {
+        let message = cause.to_string();
+        if message.contains("failed to abort") {
+            return false;
+        }
+        conflict |= CONFLICT_MARKERS
+            .iter()
+            .any(|marker| message.contains(marker));
+    }
+    conflict
+}

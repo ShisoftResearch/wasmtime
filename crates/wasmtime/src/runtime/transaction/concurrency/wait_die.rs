@@ -1,13 +1,22 @@
+//! Wait-die (Rosenkrantz, Stearns and Lewis, 1978) over shared-read /
+//! exclusive-write granule locks.
+//!
+//! A requester older than every conflicting holder waits
+//! (`TransactionConflictAction::WouldWait`; the runtime blocks it until a
+//! holder releases). A requester younger than any conflicting holder dies:
+//! it aborts and restarts with its original timestamp, so it eventually
+//! becomes the oldest. Waits only go from older to younger, so the waits-for
+//! graph is acyclic.
 use crate::prelude::*;
-use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 
 use super::super::{GranuleId, TransactionId};
-use super::{TransactionConcurrencyControl, TransactionConflictAction, is_older};
+use super::lock_table::LockTable;
+use super::{TransactionConcurrencyControl, TransactionConflictAction, TransactionTimestamps};
 
 #[derive(Debug, Default)]
 pub(crate) struct WaitDie {
-    pub(crate) owners: BTreeMap<GranuleId, TransactionId>,
-    pub(crate) read_versions: BTreeMap<(TransactionId, GranuleId), u64>,
+    pub(crate) locks: LockTable,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -15,6 +24,7 @@ pub(crate) enum WaitDieConflictKind {
     ReadOwnedByOther,
     ReadVersionMismatch,
     WriteOwnedByOther,
+    WriteReadLockedByOther,
     WriteVersionMismatch,
 }
 
@@ -29,6 +39,9 @@ impl WaitDieConflictKind {
             }
             Self::WriteOwnedByOther => {
                 "transaction write conflict: granule is owned by another transaction"
+            }
+            Self::WriteReadLockedByOther => {
+                "transaction write conflict: granule is read-locked by another transaction"
             }
             Self::WriteVersionMismatch => {
                 "transaction write conflict: optimistic read version changed"
@@ -83,15 +96,12 @@ impl WaitDie {
         granule: GranuleId,
         current_version: u64,
     ) {
-        if let Some(version) = self.read_versions.get_mut(&(transaction, granule)) {
-            *version = current_version;
-        }
+        self.locks
+            .refresh_read_version(transaction, granule, current_version);
     }
 
     pub(crate) fn release_transaction(&mut self, transaction: TransactionId) {
-        self.owners.retain(|_, owner| *owner != transaction);
-        self.read_versions
-            .retain(|(reader, _), _| *reader != transaction);
+        self.locks.release(transaction);
     }
 
     pub(crate) fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
@@ -100,7 +110,7 @@ impl WaitDie {
     }
 
     pub(crate) fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId> {
-        self.owners.get(&granule).copied()
+        self.locks.owners.get(&granule).copied()
     }
 
     fn map_conflict_result<T>(result: core::result::Result<T, WaitDieConflictKind>) -> Result<T> {
@@ -110,28 +120,47 @@ impl WaitDie {
         }
     }
 
+    /// Wait if older than every conflicting holder; otherwise die.
+    fn resolve(
+        &self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        is_write: bool,
+    ) -> core::result::Result<TransactionConflictAction, WaitDieConflictKind> {
+        let holders = self.locks.holders(transaction, granule, is_write);
+        let Some(first) = holders.first().copied() else {
+            return Ok(TransactionConflictAction::Continue);
+        };
+        if let Some(older) = holders
+            .iter()
+            .copied()
+            .find(|holder| !self.locks.is_older(transaction, *holder))
+        {
+            return Err(if !is_write {
+                WaitDieConflictKind::ReadOwnedByOther
+            } else if self.locks.owners.get(&granule) == Some(&older) {
+                WaitDieConflictKind::WriteOwnedByOther
+            } else {
+                WaitDieConflictKind::WriteReadLockedByOther
+            });
+        }
+        Ok(TransactionConflictAction::WouldWait(first))
+    }
+
     fn record_read_typed(
         &mut self,
         transaction: TransactionId,
         granule: GranuleId,
         version: u64,
     ) -> core::result::Result<TransactionConflictAction, WaitDieConflictKind> {
-        let action = self.resolve_writer_conflict_typed(transaction, granule, false)?;
-        if action.would_wait_owner().is_some() {
+        if self.locks.read_version_differs(transaction, granule, version) {
+            return Err(WaitDieConflictKind::ReadVersionMismatch);
+        }
+        let action = self.resolve(transaction, granule, false)?;
+        if action != TransactionConflictAction::Continue {
             return Ok(action);
         }
-
-        match self.read_versions.entry((transaction, granule)) {
-            alloc::collections::btree_map::Entry::Vacant(entry) => {
-                entry.insert(version);
-            }
-            alloc::collections::btree_map::Entry::Occupied(entry) => {
-                if *entry.get() != version {
-                    return Err(WaitDieConflictKind::ReadVersionMismatch);
-                }
-            }
-        }
-
+        self.locks.grant_read(transaction, granule, version);
         Ok(TransactionConflictAction::Continue)
     }
 
@@ -141,19 +170,18 @@ impl WaitDie {
         granule: GranuleId,
         current_version: u64,
     ) -> core::result::Result<TransactionConflictAction, WaitDieConflictKind> {
-        let action = self.resolve_writer_conflict_typed(transaction, granule, true)?;
-        if action.would_wait_owner().is_some() {
-            return Ok(action);
-        }
         if self
-            .read_versions
-            .get(&(transaction, granule))
-            .is_some_and(|version| *version != current_version)
+            .locks
+            .read_version_differs(transaction, granule, current_version)
         {
             return Err(WaitDieConflictKind::WriteVersionMismatch);
         }
-
-        self.owners.insert(granule, transaction);
+        let action = self.resolve(transaction, granule, true)?;
+        if action != TransactionConflictAction::Continue {
+            return Ok(action);
+        }
+        self.locks
+            .grant_write(transaction, granule, current_version);
         Ok(TransactionConflictAction::Continue)
     }
 
@@ -163,21 +191,15 @@ impl WaitDie {
         granule: GranuleId,
         current_version: u64,
     ) -> core::result::Result<(), WaitDieConflictKind> {
-        if self
-            .owners
-            .get(&granule)
-            .is_some_and(|owner| *owner != transaction)
-        {
+        if self.locks.foreign_owner(transaction, granule) {
             return Err(WaitDieConflictKind::ReadOwnedByOther);
         }
         if self
-            .read_versions
-            .get(&(transaction, granule))
-            .is_some_and(|version| *version != current_version)
+            .locks
+            .read_version_differs(transaction, granule, current_version)
         {
             return Err(WaitDieConflictKind::ReadVersionMismatch);
         }
-
         Ok(())
     }
 
@@ -186,32 +208,10 @@ impl WaitDie {
         transaction: TransactionId,
         granule: GranuleId,
     ) -> core::result::Result<(), WaitDieConflictKind> {
-        if self.owners.get(&granule).copied() != Some(transaction) {
+        if self.locks.owners.get(&granule).copied() != Some(transaction) {
             return Err(WaitDieConflictKind::WriteOwnedByOther);
         }
         Ok(())
-    }
-
-    fn resolve_writer_conflict_typed(
-        &self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        is_write: bool,
-    ) -> core::result::Result<TransactionConflictAction, WaitDieConflictKind> {
-        let Some(owner) = self.owners.get(&granule).copied() else {
-            return Ok(TransactionConflictAction::Continue);
-        };
-        if owner == transaction {
-            return Ok(TransactionConflictAction::Continue);
-        }
-        if is_older(transaction, owner) {
-            return Ok(TransactionConflictAction::WouldWait(owner));
-        }
-        Err(if is_write {
-            WaitDieConflictKind::WriteOwnedByOther
-        } else {
-            WaitDieConflictKind::ReadOwnedByOther
-        })
     }
 }
 
@@ -283,7 +283,11 @@ impl WaitDie {
     }
 
     pub(crate) fn owner_for_test(&self, granule: GranuleId) -> Option<TransactionId> {
-        self.owners.get(&granule).copied()
+        self.locks.owners.get(&granule).copied()
+    }
+
+    pub(crate) fn timestamps_for_test(&self) -> &Arc<TransactionTimestamps> {
+        &self.locks.timestamps
     }
 }
 
@@ -345,22 +349,29 @@ impl TransactionConcurrencyControl for WaitDie {
         WaitDie::owner_for_granule(self, granule)
     }
 
+    fn conflicting_holders(
+        &self,
+        transaction: TransactionId,
+        granule: GranuleId,
+        is_write: bool,
+    ) -> Vec<TransactionId> {
+        self.locks.holders(transaction, granule, is_write)
+    }
+
+    fn attach_transaction_timestamps(&mut self, timestamps: Arc<TransactionTimestamps>) {
+        self.locks.timestamps = timestamps;
+    }
+
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
-        self.read_versions
-            .keys()
-            .filter_map(|(reader, granule)| (*reader == transaction).then_some(*granule))
-            .collect()
+        self.locks.read_granules(transaction)
     }
 
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId> {
-        self.owners
-            .iter()
-            .filter_map(|(granule, owner)| (*owner == transaction).then_some(*granule))
-            .collect()
+        self.locks.write_granules(transaction)
     }
 
     #[cfg(test)]
     fn remove_owner_for_granule_for_test(&mut self, granule: GranuleId) -> Option<TransactionId> {
-        self.owners.remove(&granule)
+        self.locks.owners.remove(&granule)
     }
 }

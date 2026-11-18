@@ -4938,7 +4938,10 @@ fn single_version_tfunc_certification_prevents_write_skew() {
             .iter()
             .filter_map(|outcome| outcome.as_ref().err())
             .all(|error| error.contains("transaction read conflict")
-                || error.contains("transaction write conflict")),
+                || error.contains("transaction write conflict")
+                // Wound-wait: the younger transaction is wounded.
+                || (super::concurrency::SELECTED_POLICY_WAITS
+                    && error.contains("transaction was conflict-aborted"))),
         "unexpected write-skew outcomes: {outcomes:?}"
     );
 
@@ -4969,7 +4972,11 @@ fn single_version_tfunc_certification_prevents_write_skew() {
     unix,
     has_virtual_memory,
     not(feature = "transaction-mvcc"),
-    not(feature = "transaction-cc-strict-2pl")
+    not(feature = "transaction-cc-strict-2pl"),
+    // Read locks (strict 2PL, wait-die, wound-wait) block the conflicting
+    // access this scenario needs to proceed concurrently.
+    not(feature = "transaction-cc-wait-die"),
+    not(feature = "transaction-cc-wound-wait")
 ))]
 fn single_version_tblock_commit_conflicts_route_all_exits_to_handler() {
     use std::sync::Arc;
@@ -10463,7 +10470,12 @@ fn shared_region_runtime_detects_cross_thread_write_conflict() {
         if transaction_cc_is_ownerless_multiwriter() {
             result.is_ok()
         } else {
+            // Wound-wait reports the younger requester's conflict as a wait.
             result.is_err()
+                || matches!(
+                    result,
+                    Ok(super::concurrency::TransactionConflictAction::WouldWait(_))
+                )
         }
     });
 
@@ -10935,6 +10947,16 @@ fn shared_region_runtime_terminal_owner_cannot_be_preempted() {
         assert_eq!(
             action,
             super::concurrency::TransactionConflictAction::Continue
+        );
+    } else if super::concurrency::SELECTED_POLICY_WAITS {
+        // Wait-die / wound-wait: an older requester waits for the committing
+        // owner instead of wounding it.
+        let action = runtime
+            .acquire_granule_write_for_test(older, granule, 0)
+            .unwrap();
+        assert_eq!(
+            action,
+            super::concurrency::TransactionConflictAction::WouldWait(owner)
         );
     } else {
         let error = runtime
@@ -15485,8 +15507,12 @@ fn higher_transaction_id_cannot_write_lower_owned_object() {
         let error = state
             .acquire_object_write(&mut objects, object)
             .unwrap_err();
+        // Wound-wait makes the younger requester wait; on this thread that
+        // is an abort ("would wait").
         assert!(
-            error.to_string().contains("transaction write conflict"),
+            error.to_string().contains("transaction write conflict")
+                || (super::concurrency::SELECTED_POLICY_WAITS
+                    && error.to_string().contains("transaction conflict would wait")),
             "{error:?}"
         );
         assert!(!state.owns_object_write(object));
@@ -15580,7 +15606,12 @@ fn aborting_suspended_transaction_releases_only_its_locks() {
         state.acquire_memory_granule_read(0, 0).unwrap();
     } else {
         let conflict = state.acquire_memory_granule_read(0, 0).unwrap_err();
-        assert!(conflict.to_string().contains("transaction read conflict"));
+        assert!(
+            conflict.to_string().contains("transaction read conflict")
+                || (super::concurrency::SELECTED_POLICY_WAITS
+                    && conflict.to_string().contains("transaction conflict would wait")),
+            "{conflict:?}"
+        );
     }
 
     assert!(state.abort_transaction(first).unwrap());
@@ -24844,7 +24875,11 @@ fn unchanged_materialized_publication_preserves_suspended_reader_version() -> Re
 #[test]
 #[cfg(all(
     not(feature = "transaction-mvcc"),
-    not(feature = "transaction-cc-strict-2pl")
+    not(feature = "transaction-cc-strict-2pl"),
+    // Read locks (strict 2PL, wait-die, wound-wait) block the conflicting
+    // access this scenario needs to proceed concurrently.
+    not(feature = "transaction-cc-wait-die"),
+    not(feature = "transaction-cc-wound-wait")
 ))]
 fn changed_materialized_publication_invalidates_suspended_reader_version() -> Result<()> {
     clear_current_thread_transaction_for_test();
@@ -25807,21 +25842,33 @@ fn shared_runtime_deref_rejects_refreshed_payload_under_stale_read_authority() -
 
     let second_tx = publisher_state.begin_with_region_runtime(&runtime)?;
     let publisher_write = publisher_state.acquire_object_write(&mut publisher_objects, object);
-    #[cfg(feature = "transaction-cc-strict-2pl")]
+    #[cfg(any(
+        feature = "transaction-cc-strict-2pl",
+        feature = "transaction-cc-wait-die",
+        feature = "transaction-cc-wound-wait"
+    ))]
     {
+        // The suspended observer's read lock blocks the publisher: strict 2PL
+        // and a dying wait-die requester report it; a waiter on this thread
+        // aborts instead of blocking.
         let _ = second_tx;
         let error = publisher_write.unwrap_err();
         assert!(
             error
                 .to_string()
-                .contains("granule is read-locked by another transaction"),
+                .contains("granule is read-locked by another transaction")
+                || error.to_string().contains("transaction conflict would wait"),
             "{error:?}"
         );
         publisher_state.abort()?;
         observer_state.restore_transaction(Some(observer_tx))?;
         observer_state.abort()?;
     }
-    #[cfg(not(feature = "transaction-cc-strict-2pl"))]
+    #[cfg(not(any(
+        feature = "transaction-cc-strict-2pl",
+        feature = "transaction-cc-wait-die",
+        feature = "transaction-cc-wound-wait"
+    )))]
     {
         publisher_write?;
         publisher_state.stage_struct_field(
@@ -32362,22 +32409,25 @@ fn no_wait_abort_abort_releases_owned_granules() {
     assert_eq!(locks.owner_for_test(granule), None);
 }
 
+fn textbook_granule(index: u64) -> GranuleId {
+    GranuleId::TMemory {
+        instance: Some(1),
+        memory_index: 0,
+        granule_index: index,
+    }
+}
+
 #[test]
 #[cfg(feature = "transaction-cc-wound-wait")]
 fn wound_wait_older_writer_wounds_younger_owner() {
     let mut policy = WoundWait::default();
-    let older = TransactionId::from_raw(1);
-    let younger = TransactionId::from_raw(2);
-    let granule = GranuleId::TMemory {
-        instance: Some(1),
-        memory_index: 0,
-        granule_index: 7,
-    };
+    let (older, younger) = (TransactionId::from_raw(1), TransactionId::from_raw(2));
+    let granule = textbook_granule(7);
 
     policy.acquire_write_for_test(younger, granule, 3).unwrap();
-    let wounded = policy.acquire_write(older, granule, 3).unwrap();
+    let action = policy.acquire_write(older, granule, 3).unwrap();
 
-    assert_eq!(wounded, Some(younger));
+    assert_eq!(action, super::concurrency::TransactionConflictAction::AbortOther(younger));
     assert_eq!(policy.owner_for_test(granule), Some(older));
 }
 
@@ -32385,67 +32435,101 @@ fn wound_wait_older_writer_wounds_younger_owner() {
 #[cfg(feature = "transaction-cc-wound-wait")]
 fn wound_wait_older_reader_wounds_younger_writer() {
     let mut policy = WoundWait::default();
-    let older = TransactionId::from_raw(1);
-    let younger = TransactionId::from_raw(2);
-    let granule = GranuleId::TMemory {
-        instance: Some(1),
-        memory_index: 0,
-        granule_index: 7,
-    };
+    let (older, younger) = (TransactionId::from_raw(1), TransactionId::from_raw(2));
+    let granule = textbook_granule(7);
 
     policy.acquire_write_for_test(younger, granule, 3).unwrap();
-    let wounded = policy.record_read(older, granule, 3).unwrap();
+    let action = policy.record_read(older, granule, 3).unwrap();
 
-    assert_eq!(wounded, Some(younger));
+    assert_eq!(action, super::concurrency::TransactionConflictAction::AbortOther(younger));
     assert_eq!(policy.owner_for_test(granule), None);
     assert_eq!(policy.read_granules_for_transaction(older), vec![granule]);
 }
 
 #[test]
 #[cfg(feature = "transaction-cc-wound-wait")]
-fn wound_wait_younger_requester_conflicts_with_older_owner() {
+fn wound_wait_younger_requester_waits_for_older_holder() {
     let mut policy = WoundWait::default();
-    let older = TransactionId::from_raw(1);
-    let younger = TransactionId::from_raw(2);
-    let granule = GranuleId::TMemory {
-        instance: Some(1),
-        memory_index: 0,
-        granule_index: 7,
-    };
+    let (older, younger) = (TransactionId::from_raw(1), TransactionId::from_raw(2));
+    let granule = textbook_granule(7);
 
     policy.acquire_write_for_test(older, granule, 3).unwrap();
-
-    let read_error = policy
-        .record_read_result_for_test(younger, granule, 3)
-        .unwrap_err();
-    assert_eq!(read_error, WoundWaitConflictKindForTest::ReadOwnedByOther);
-
-    let write_error = policy
-        .acquire_write_result_for_test(younger, granule, 3)
-        .unwrap_err();
-    assert_eq!(write_error, WoundWaitConflictKindForTest::WriteOwnedByOther);
+    assert_eq!(
+        policy.record_read_result_for_test(younger, granule, 3),
+        Ok(super::concurrency::TransactionConflictAction::WouldWait(older))
+    );
+    assert_eq!(
+        policy.acquire_write_result_for_test(younger, granule, 3),
+        Ok(super::concurrency::TransactionConflictAction::WouldWait(older))
+    );
+    assert_eq!(policy.owner_for_test(granule), Some(older));
+    assert!(policy.read_granules_for_transaction(younger).is_empty());
 }
 
 #[test]
 #[cfg(feature = "transaction-cc-wound-wait")]
-fn wound_wait_validates_optimistic_reads_at_commit() {
+fn wound_wait_readers_share_and_writers_respect_read_locks() {
     let mut policy = WoundWait::default();
-    let reader = TransactionId::from_raw(1);
-    let writer = TransactionId::from_raw(2);
-    let granule = GranuleId::TMemory {
-        instance: Some(1),
-        memory_index: 0,
-        granule_index: 0,
-    };
+    let (older, younger) = (TransactionId::from_raw(1), TransactionId::from_raw(2));
+    let granule = textbook_granule(7);
 
-    policy.record_read_for_test(reader, granule, 7).unwrap();
-    policy.acquire_write_for_test(writer, granule, 7).unwrap();
-    policy.abort_for_test(writer);
+    policy.record_read_for_test(older, granule, 3).unwrap();
+    policy.record_read_for_test(younger, granule, 3).unwrap();
+    // A younger writer waits for the older reader...
+    assert_eq!(
+        policy.acquire_write_result_for_test(younger, granule, 3),
+        Ok(super::concurrency::TransactionConflictAction::WouldWait(older))
+    );
+    // ...and an older writer wounds the younger reader.
+    assert_eq!(
+        policy.acquire_write_result_for_test(older, granule, 3),
+        Ok(super::concurrency::TransactionConflictAction::AbortOther(younger))
+    );
+    assert_eq!(policy.owner_for_test(granule), Some(older));
+}
 
-    let error = policy
-        .validate_read_result_for_test(reader, granule, 8)
-        .unwrap_err();
-    assert_eq!(error, WoundWaitConflictKindForTest::ReadVersionMismatch);
+#[test]
+#[cfg(feature = "transaction-cc-wound-wait")]
+fn wound_wait_wounds_every_younger_holder_before_granting() {
+    let mut policy = WoundWait::default();
+    let older = TransactionId::from_raw(1);
+    let (first, second) = (TransactionId::from_raw(2), TransactionId::from_raw(3));
+    let granule = textbook_granule(7);
+
+    policy.record_read_for_test(first, granule, 3).unwrap();
+    policy.record_read_for_test(second, granule, 3).unwrap();
+    assert_eq!(
+        policy.acquire_write_result_for_test(older, granule, 3),
+        Ok(super::concurrency::TransactionConflictAction::AbortOther(first))
+    );
+    assert_eq!(policy.owner_for_test(granule), None, "not granted while a holder remains");
+    assert_eq!(
+        policy.acquire_write_result_for_test(older, granule, 3),
+        Ok(super::concurrency::TransactionConflictAction::AbortOther(second))
+    );
+    assert_eq!(policy.owner_for_test(granule), Some(older));
+}
+
+#[test]
+#[cfg(feature = "transaction-cc-wound-wait")]
+fn wound_wait_restarted_transaction_keeps_its_priority() {
+    let mut policy = WoundWait::default();
+    let original = TransactionId::from_raw(1);
+    let holder = TransactionId::from_raw(2);
+    let restart = TransactionId::from_raw(3);
+    let granule = textbook_granule(7);
+
+    policy.acquire_write_for_test(holder, granule, 3).unwrap();
+    // Without its original timestamp the restart is younger and waits.
+    assert_eq!(
+        policy.acquire_write_result_for_test(restart, granule, 3),
+        Ok(super::concurrency::TransactionConflictAction::WouldWait(holder))
+    );
+    policy.timestamps_for_test().register(restart, original);
+    assert_eq!(
+        policy.acquire_write_result_for_test(restart, granule, 3),
+        Ok(super::concurrency::TransactionConflictAction::AbortOther(holder))
+    );
 }
 
 #[test]
@@ -32453,84 +32537,45 @@ fn wound_wait_validates_optimistic_reads_at_commit() {
 fn wound_wait_rejects_write_after_stale_read_version() {
     let mut policy = WoundWait::default();
     let transaction = TransactionId::from_raw(1);
-    let granule = GranuleId::TMemory {
-        instance: Some(1),
-        memory_index: 0,
-        granule_index: 0,
-    };
+    let granule = textbook_granule(0);
 
     policy
         .record_read_for_test(transaction, granule, 7)
         .unwrap();
-
-    let error = policy
-        .acquire_write_result_for_test(transaction, granule, 8)
-        .unwrap_err();
-    assert_eq!(error, WoundWaitConflictKindForTest::WriteVersionMismatch);
+    assert_eq!(
+        policy.acquire_write_result_for_test(transaction, granule, 8),
+        Err(WoundWaitConflictKindForTest::WriteVersionMismatch)
+    );
 }
 
 #[test]
 #[cfg(feature = "transaction-cc-wound-wait")]
-fn wound_wait_stale_read_does_not_release_another_writer() {
+fn wound_wait_stale_read_does_not_wound() {
     let mut policy = WoundWait::default();
-    let older = TransactionId::from_raw(1);
-    let younger = TransactionId::from_raw(2);
-    let granule = GranuleId::TMemory {
-        instance: Some(1),
-        memory_index: 0,
-        granule_index: 0,
-    };
+    let (older, younger) = (TransactionId::from_raw(1), TransactionId::from_raw(2));
+    let granule = textbook_granule(0);
 
     policy.record_read_for_test(older, granule, 7).unwrap();
-    policy.acquire_write_for_test(younger, granule, 7).unwrap();
-
-    let error = policy
-        .record_read_result_for_test(older, granule, 8)
-        .unwrap_err();
-    assert_eq!(error, WoundWaitConflictKindForTest::ReadVersionMismatch);
-    assert_eq!(policy.owner_for_test(granule), Some(younger));
-}
-
-#[test]
-#[cfg(feature = "transaction-cc-wound-wait")]
-fn wound_wait_stale_write_does_not_release_another_writer() {
-    let mut policy = WoundWait::default();
-    let older = TransactionId::from_raw(1);
-    let younger = TransactionId::from_raw(2);
-    let granule = GranuleId::TMemory {
-        instance: Some(1),
-        memory_index: 0,
-        granule_index: 0,
-    };
-
-    policy.record_read_for_test(older, granule, 7).unwrap();
-    policy.acquire_write_for_test(younger, granule, 7).unwrap();
-
-    let error = policy
-        .acquire_write_result_for_test(older, granule, 8)
-        .unwrap_err();
-    assert_eq!(error, WoundWaitConflictKindForTest::WriteVersionMismatch);
-    assert_eq!(policy.owner_for_test(granule), Some(younger));
+    policy.record_read_for_test(younger, granule, 7).unwrap();
+    assert_eq!(
+        policy.acquire_write_result_for_test(older, granule, 8),
+        Err(WoundWaitConflictKindForTest::WriteVersionMismatch)
+    );
+    assert_eq!(policy.read_granules_for_transaction(younger), vec![granule]);
 }
 
 #[test]
 #[cfg(feature = "transaction-cc-wound-wait")]
 fn wound_wait_refreshes_read_version_after_wounding_owner() {
     let mut policy = WoundWait::default();
-    let older = TransactionId::from_raw(1);
-    let younger = TransactionId::from_raw(2);
-    let granule = GranuleId::TMemory {
-        instance: Some(1),
-        memory_index: 0,
-        granule_index: 0,
-    };
+    let (older, younger) = (TransactionId::from_raw(1), TransactionId::from_raw(2));
+    let granule = textbook_granule(0);
 
-    policy.record_read_for_test(older, granule, 7).unwrap();
     policy.acquire_write_for_test(younger, granule, 7).unwrap();
-
-    let wounded = policy.record_read(older, granule, 7).unwrap();
-    assert_eq!(wounded, Some(younger));
-
+    assert_eq!(
+        policy.record_read(older, granule, 7).unwrap(),
+        super::concurrency::TransactionConflictAction::AbortOther(younger)
+    );
     policy.refresh_read_version(older, granule, 8);
     policy.validate_read_for_test(older, granule, 8).unwrap();
 }
@@ -32539,21 +32584,13 @@ fn wound_wait_refreshes_read_version_after_wounding_owner() {
 #[cfg(feature = "transaction-cc-wait-die")]
 fn wait_die_older_requester_would_wait_for_younger_owner() {
     let mut policy = WaitDie::default();
-    let older = TransactionId::from_raw(1);
-    let younger = TransactionId::from_raw(2);
-    let granule = GranuleId::TMemory {
-        instance: Some(1),
-        memory_index: 0,
-        granule_index: 7,
-    };
+    let (older, younger) = (TransactionId::from_raw(1), TransactionId::from_raw(2));
+    let granule = textbook_granule(7);
 
     policy.acquire_write_for_test(younger, granule, 3).unwrap();
     let action = policy.acquire_write(older, granule, 3).unwrap();
 
-    assert_eq!(
-        action,
-        super::concurrency::TransactionConflictAction::WouldWait(younger)
-    );
+    assert_eq!(action, super::concurrency::TransactionConflictAction::WouldWait(younger));
     assert_eq!(policy.owner_for_test(granule), Some(younger));
 }
 
@@ -32561,43 +32598,64 @@ fn wait_die_older_requester_would_wait_for_younger_owner() {
 #[cfg(feature = "transaction-cc-wait-die")]
 fn wait_die_younger_requester_dies_against_older_owner() {
     let mut policy = WaitDie::default();
-    let older = TransactionId::from_raw(1);
-    let younger = TransactionId::from_raw(2);
-    let granule = GranuleId::TMemory {
-        instance: Some(1),
-        memory_index: 0,
-        granule_index: 7,
-    };
+    let (older, younger) = (TransactionId::from_raw(1), TransactionId::from_raw(2));
+    let granule = textbook_granule(7);
 
     policy.acquire_write_for_test(older, granule, 3).unwrap();
-
-    let error = policy
-        .acquire_write_result_for_test(younger, granule, 3)
-        .unwrap_err();
-    assert_eq!(error, WaitDieConflictKindForTest::WriteOwnedByOther);
+    assert_eq!(
+        policy.acquire_write_result_for_test(younger, granule, 3),
+        Err(WaitDieConflictKindForTest::WriteOwnedByOther)
+    );
+    assert_eq!(
+        policy.record_read_result_for_test(younger, granule, 3),
+        Err(WaitDieConflictKindForTest::ReadOwnedByOther)
+    );
     assert_eq!(policy.owner_for_test(granule), Some(older));
 }
 
 #[test]
 #[cfg(feature = "transaction-cc-wait-die")]
-fn wait_die_validates_optimistic_reads_at_commit() {
+fn wait_die_writers_respect_read_locks() {
     let mut policy = WaitDie::default();
-    let reader = TransactionId::from_raw(1);
-    let writer = TransactionId::from_raw(2);
-    let granule = GranuleId::TMemory {
-        instance: Some(1),
-        memory_index: 0,
-        granule_index: 0,
-    };
+    let (older, younger) = (TransactionId::from_raw(1), TransactionId::from_raw(2));
+    let granule = textbook_granule(7);
 
-    policy.record_read_for_test(reader, granule, 7).unwrap();
-    policy.acquire_write_for_test(writer, granule, 7).unwrap();
-    policy.abort_for_test(writer);
+    policy.record_read_for_test(older, granule, 3).unwrap();
+    policy.record_read_for_test(younger, granule, 3).unwrap();
+    // A younger writer dies against the older reader...
+    assert_eq!(
+        policy.acquire_write_result_for_test(younger, granule, 3),
+        Err(WaitDieConflictKindForTest::WriteReadLockedByOther)
+    );
+    // ...and an older writer waits for the younger reader.
+    assert_eq!(
+        policy.acquire_write_result_for_test(older, granule, 3),
+        Ok(super::concurrency::TransactionConflictAction::WouldWait(younger))
+    );
+    assert_eq!(policy.owner_for_test(granule), None);
+}
 
-    let error = policy
-        .validate_read_result_for_test(reader, granule, 8)
-        .unwrap_err();
-    assert_eq!(error, WaitDieConflictKindForTest::ReadVersionMismatch);
+#[test]
+#[cfg(feature = "transaction-cc-wait-die")]
+fn wait_die_restarted_transaction_keeps_its_priority() {
+    let mut policy = WaitDie::default();
+    let original = TransactionId::from_raw(1);
+    let holder = TransactionId::from_raw(2);
+    let restart = TransactionId::from_raw(3);
+    let granule = textbook_granule(7);
+
+    policy.acquire_write_for_test(holder, granule, 3).unwrap();
+    // Without its original timestamp the restart is younger and dies...
+    assert_eq!(
+        policy.acquire_write_result_for_test(restart, granule, 3),
+        Err(WaitDieConflictKindForTest::WriteOwnedByOther)
+    );
+    // ...with it, it is older and waits.
+    policy.timestamps_for_test().register(restart, original);
+    assert_eq!(
+        policy.acquire_write_result_for_test(restart, granule, 3),
+        Ok(super::concurrency::TransactionConflictAction::WouldWait(holder))
+    );
 }
 
 #[test]
@@ -32605,20 +32663,29 @@ fn wait_die_validates_optimistic_reads_at_commit() {
 fn wait_die_rejects_write_after_stale_read_version() {
     let mut policy = WaitDie::default();
     let transaction = TransactionId::from_raw(1);
-    let granule = GranuleId::TMemory {
-        instance: Some(1),
-        memory_index: 0,
-        granule_index: 0,
-    };
+    let granule = textbook_granule(0);
 
     policy
         .record_read_for_test(transaction, granule, 7)
         .unwrap();
+    assert_eq!(
+        policy.acquire_write_result_for_test(transaction, granule, 8),
+        Err(WaitDieConflictKindForTest::WriteVersionMismatch)
+    );
+}
 
-    let error = policy
-        .acquire_write_result_for_test(transaction, granule, 8)
-        .unwrap_err();
-    assert_eq!(error, WaitDieConflictKindForTest::WriteVersionMismatch);
+#[test]
+#[cfg(feature = "transaction-cc-wait-die")]
+fn wait_die_validates_read_versions_at_commit() {
+    let mut policy = WaitDie::default();
+    let reader = TransactionId::from_raw(1);
+    let granule = textbook_granule(0);
+
+    policy.record_read_for_test(reader, granule, 7).unwrap();
+    assert_eq!(
+        policy.validate_read_result_for_test(reader, granule, 8),
+        Err(WaitDieConflictKindForTest::ReadVersionMismatch)
+    );
 }
 
 #[test]
@@ -37490,5 +37557,226 @@ fn linear_memory_image_role() -> crate::runtime::vm::TxLogEntryRole {
         crate::runtime::vm::TxLogEntryRole::RedoImage
     } else {
         crate::runtime::vm::TxLogEntryRole::TMemoryUndo
+    }
+}
+
+/// Wait-die and wound-wait block on a conflicting holder and keep a
+/// transaction's timestamp across conflict restarts.
+#[cfg(any(
+    feature = "transaction-cc-wait-die",
+    feature = "transaction-cc-wound-wait"
+))]
+mod textbook_waiting_tests {
+    use super::*;
+    use std::sync::{Arc, Barrier, mpsc};
+    use std::time::{Duration, Instant};
+
+    const HOLD: Duration = Duration::from_millis(300);
+
+    fn granule(index: u64) -> GranuleId {
+        GranuleId::TMemory {
+            instance: Some(1),
+            memory_index: 0,
+            granule_index: index,
+        }
+    }
+
+    /// Under wait-die the older requester waits for a younger holder; under
+    /// wound-wait the younger requester waits for an older holder. Either way
+    /// it blocks until the holder releases and then gets the lock; nobody is
+    /// aborted.
+    #[test]
+    fn waiting_requester_blocks_until_the_holder_releases() {
+        let wait_die = cfg!(feature = "transaction-cc-wait-die");
+        let runtime = TransactionRegionRuntime::default();
+        let held = Arc::new(Barrier::new(2));
+        let (older_begun_tx, older_begun_rx) = mpsc::channel();
+
+        let worker = |runtime: TransactionRegionRuntime,
+                      held: Arc<Barrier>,
+                      waiter: bool,
+                      before_begin: Box<dyn FnOnce() + Send>,
+                      after_begin: Box<dyn FnOnce() + Send>| {
+            std::thread::spawn(move || -> Result<(TransactionId, Duration)> {
+                let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+                let mut state = TransactionState::default();
+                before_begin();
+                let transaction = state.begin_with_region_runtime(&runtime)?;
+                after_begin();
+                let waited = if waiter {
+                    held.wait();
+                    let start = Instant::now();
+                    state.acquire_granule_write(granule(1), 0)?;
+                    assert!(state.owns_granule_write(granule(1)));
+                    start.elapsed()
+                } else {
+                    state.acquire_granule_write(granule(1), 0)?;
+                    held.wait();
+                    std::thread::sleep(HOLD);
+                    Duration::ZERO
+                };
+                state.abort()?;
+                Ok((transaction, waited))
+            })
+        };
+
+        // The older transaction begins first.
+        let older = worker(
+            runtime.clone(),
+            held.clone(),
+            wait_die,
+            Box::new(|| {}),
+            Box::new(move || older_begun_tx.send(()).unwrap()),
+        );
+        let younger = worker(
+            runtime.clone(),
+            held,
+            !wait_die,
+            Box::new(move || older_begun_rx.recv().unwrap()),
+            Box::new(|| {}),
+        );
+        let (older_id, older_waited) = older.join().unwrap().unwrap();
+        let (younger_id, younger_waited) = younger.join().unwrap().unwrap();
+        assert!(older_id < younger_id);
+        let waited = if wait_die { older_waited } else { younger_waited };
+        assert!(
+            waited >= HOLD - Duration::from_millis(50),
+            "the waiter must block while the holder holds the lock: {waited:?}"
+        );
+        assert_eq!(runtime.registered_timestamps_for_test(), 0);
+    }
+
+    /// Wound-wait: an older transaction wounds a younger one that is itself
+    /// waiting (for the older one's lock); the victim wakes and aborts.
+    #[test]
+    #[cfg(feature = "transaction-cc-wound-wait")]
+    fn wound_wait_wounded_waiter_wakes_and_aborts() {
+        let runtime = TransactionRegionRuntime::default();
+        let older_holds = Arc::new(Barrier::new(2));
+        let younger_holds = Arc::new(Barrier::new(2));
+        let (older_begun_tx, older_begun_rx) = mpsc::channel();
+
+        let older = {
+            let runtime = runtime.clone();
+            let older_holds = older_holds.clone();
+            let younger_holds = younger_holds.clone();
+            std::thread::spawn(move || -> Result<()> {
+                let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+                let mut state = TransactionState::default();
+                state.begin_with_region_runtime(&runtime)?;
+                older_begun_tx.send(()).unwrap();
+                state.acquire_granule_write(granule(1), 0)?;
+                older_holds.wait();
+                younger_holds.wait();
+                // Let the younger transaction block on granule 1.
+                std::thread::sleep(Duration::from_millis(200));
+                state.acquire_granule_write(granule(2), 0)?;
+                assert!(state.owns_granule_write(granule(2)));
+                state.abort()
+            })
+        };
+        let younger = std::thread::spawn(move || -> Result<Duration> {
+            let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+            let mut state = TransactionState::default();
+            older_begun_rx.recv().unwrap();
+            state.begin_with_region_runtime(&runtime)?;
+            older_holds.wait();
+            state.acquire_granule_write(granule(2), 0)?;
+            younger_holds.wait();
+            let start = Instant::now();
+            let error = state.acquire_granule_write(granule(1), 0).unwrap_err();
+            assert!(
+                format!("{error:#}").contains("conflict-aborted"),
+                "{error:#}"
+            );
+            let woke = start.elapsed();
+            state.abort()?;
+            Ok(woke)
+        });
+        older.join().unwrap().unwrap();
+        let woke = younger.join().unwrap().unwrap();
+        assert!(woke < Duration::from_secs(10), "{woke:?}");
+    }
+
+    /// A requester whose thread runs another live transaction (here a
+    /// suspended workspace) must not block: blocking would stall that
+    /// transaction, which nobody else can run, and the TLA+ model shows the
+    /// resulting deadlock. It aborts as a conflict instead.
+    #[test]
+    fn waiter_sharing_its_thread_aborts_instead_of_blocking() {
+        let wait_die = cfg!(feature = "transaction-cc-wait-die");
+        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        let runtime = TransactionRegionRuntime::default();
+        let suspended_id = TransactionId::from_raw(1_000_000);
+        let mut suspended = TransactionState::default();
+        suspended.shared_region_runtime = Some(runtime.clone());
+        suspended.enter_transaction(suspended_id).unwrap();
+        suspended.restore_transaction(None).unwrap();
+
+        let mut state = TransactionState::default();
+        // Wait-die waits when older, wound-wait when younger than the holder.
+        if wait_die {
+            state.begin_with_region_runtime(&runtime).unwrap();
+        }
+        let holds = Arc::new(Barrier::new(2));
+        let release = Arc::new(Barrier::new(2));
+        let holder = {
+            let runtime = runtime.clone();
+            let holds = holds.clone();
+            let release = release.clone();
+            std::thread::spawn(move || -> Result<()> {
+                let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+                let mut holder = TransactionState::default();
+                holder.begin_with_region_runtime(&runtime)?;
+                holder.acquire_granule_write(granule(3), 0)?;
+                holds.wait();
+                release.wait();
+                holder.abort()
+            })
+        };
+        holds.wait();
+        if !wait_die {
+            state.begin_with_region_runtime(&runtime).unwrap();
+        }
+        let start = Instant::now();
+        let error = state.acquire_granule_write(granule(3), 0).unwrap_err();
+        assert!(
+            format!("{error:#}").contains("which runs other transactions"),
+            "{error:#}"
+        );
+        assert!(start.elapsed() < Duration::from_secs(5));
+        state.abort().unwrap();
+        release.wait();
+        holder.join().unwrap().unwrap();
+        suspended.enter_transaction(suspended_id).unwrap();
+        suspended.abort().unwrap();
+    }
+
+    /// A conflict restart keeps the original timestamp; any other abort, or
+    /// a commit, does not carry it further.
+    #[test]
+    fn conflict_restart_keeps_the_original_timestamp() {
+        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        let runtime = TransactionRegionRuntime::default();
+        let mut state = TransactionState::default();
+        let first = state.begin_with_region_runtime(&runtime).unwrap();
+        assert_eq!(runtime.transaction_timestamp(first), first);
+        state.note_conflict_restart();
+        state.abort().unwrap();
+
+        let second = state.begin_with_region_runtime(&runtime).unwrap();
+        assert_ne!(second, first);
+        assert_eq!(runtime.transaction_timestamp(second), first);
+        state.note_conflict_restart();
+        state.abort().unwrap();
+
+        let third = state.begin_with_region_runtime(&runtime).unwrap();
+        assert_eq!(runtime.transaction_timestamp(third), first, "restarts keep aging");
+        state.abort().unwrap();
+
+        let fourth = state.begin_with_region_runtime(&runtime).unwrap();
+        assert_eq!(runtime.transaction_timestamp(fourth), fourth);
+        state.abort().unwrap();
+        assert_eq!(runtime.registered_timestamps_for_test(), 0);
     }
 }
