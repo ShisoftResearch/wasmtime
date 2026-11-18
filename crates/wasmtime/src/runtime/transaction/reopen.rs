@@ -80,8 +80,10 @@ impl CheckedModule {
     ) -> Result<Self> {
         storage_backend.validate_available()?;
         collector.validate()?;
-        TransactionLoggingScheme::compiled()
-            .validate_components(super::TransactionBuildComponents::compiled(), Some(collector))?;
+        <super::SelectedLoggingScheme as super::LoggingScheme>::validate_components(
+            super::TransactionBuildComponents::compiled(),
+            Some(collector),
+        )?;
         ensure!(
             storage_backend == super::storage::PersistentStorageBackend::FileBacked
                 || module.env_module().tmemories.is_empty(),

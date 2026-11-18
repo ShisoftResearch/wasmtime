@@ -75,6 +75,13 @@ pub(crate) trait LoggingScheme: 'static {
     const CERTIFIED_COPY_ALLOWED: bool = !Self::IN_PLACE_OBJECTS;
     /// The only persistent collector this scheme supports, if it is restricted.
     const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> = None;
+
+    /// Reject build and collector choices this scheme does not support, with
+    /// the reason.
+    fn validate_components(
+        build: TransactionBuildComponents,
+        collector: Option<TransactionPersistentCollector>,
+    ) -> Result<()>;
 }
 
 /// Objects as out-of-place versions ("the data is the log"); linear memory
@@ -94,6 +101,14 @@ impl LoggingScheme for ZeroLogging {
     const IN_PLACE_OBJECTS: bool = false;
     const HOMES_AFTER_COMMIT: bool = false;
     const ACCEPTS_REDO_RECORDS: bool = false;
+
+    /// Zero supports everything it supported before the schemes existed.
+    fn validate_components(
+        _build: TransactionBuildComponents,
+        _collector: Option<TransactionPersistentCollector>,
+    ) -> Result<()> {
+        Ok(())
+    }
 }
 
 impl LoggingScheme for UndoLogging {
@@ -105,6 +120,13 @@ impl LoggingScheme for UndoLogging {
     const ACCEPTS_REDO_RECORDS: bool = false;
     const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> =
         Some(TransactionPersistentCollector::Reference);
+
+    fn validate_components(
+        build: TransactionBuildComponents,
+        collector: Option<TransactionPersistentCollector>,
+    ) -> Result<()> {
+        validate_in_place_components::<Self>(build, collector)
+    }
 }
 
 impl LoggingScheme for RedoLogging {
@@ -116,6 +138,13 @@ impl LoggingScheme for RedoLogging {
     const ACCEPTS_REDO_RECORDS: bool = true;
     const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> =
         Some(TransactionPersistentCollector::Reference);
+
+    fn validate_components(
+        build: TransactionBuildComponents,
+        collector: Option<TransactionPersistentCollector>,
+    ) -> Result<()> {
+        validate_in_place_components::<Self>(build, collector)
+    }
 }
 
 /// The scheme compiled into this library.
@@ -197,50 +226,57 @@ impl TransactionLoggingScheme {
         }
     }
 
-    /// Reject build and collector choices this scheme does not support, with
-    /// the reason. Zero supports everything it supported before.
-    ///
-    /// In-place homes (Undo, Redo) are restricted in this first version:
-    /// - single-version visibility: MVCC readers need the old versions an
-    ///   in-place write destroys (the undo log as a version store is future
-    ///   work);
-    /// - object-table addressing: direct offsets keep version chains;
-    /// - lock-based concurrency control: optimistic and timestamp policies read
-    ///   object bytes without excluding a committer, so they could observe a
-    ///   home mid-commit;
-    /// - the reference collector, which never overlaps a transaction.
+    /// [`LoggingScheme::validate_components`] of this scheme.
     pub(crate) fn validate_components(
         self,
         build: TransactionBuildComponents,
         collector: Option<TransactionPersistentCollector>,
     ) -> Result<()> {
-        if !self.in_place_objects() {
-            return Ok(());
+        match self {
+            Self::Zero => ZeroLogging::validate_components(build, collector),
+            Self::Undo => UndoLogging::validate_components(build, collector),
+            Self::Redo => RedoLogging::validate_components(build, collector),
         }
-        ensure!(
-            build.visibility == TransactionVisibilityMode::SingleVersion,
-            "{self:?} logging requires single-version visibility; MVCC is not supported with in-place object homes"
-        );
-        ensure!(
-            build.addressing == TransactionAddressingMode::ObjectTable,
-            "{self:?} logging requires object-table addressing"
-        );
-        ensure!(
-            !matches!(
-                build.concurrency_control,
-                ConcurrencyControl::OptimisticValidation | ConcurrencyControl::TimestampOrdering
-            ),
-            "{self:?} logging requires a lock-based concurrency control policy, not {:?}",
-            build.concurrency_control
-        );
-        if let Some(collector) = collector {
-            ensure!(
-                collector == TransactionPersistentCollector::Reference,
-                "{self:?} logging requires the reference persistent collector, not {collector:?}"
-            );
-        }
-        Ok(())
     }
+}
+
+/// In-place homes (Undo, Redo) are restricted in this first version:
+/// - single-version visibility: MVCC readers need the old versions an
+///   in-place write destroys (the undo log as a version store is future
+///   work);
+/// - object-table addressing: direct offsets keep version chains;
+/// - lock-based concurrency control: optimistic and timestamp policies read
+///   object bytes without excluding a committer, so they could observe a
+///   home mid-commit;
+/// - the reference collector, which never overlaps a transaction.
+fn validate_in_place_components<S: LoggingScheme>(
+    build: TransactionBuildComponents,
+    collector: Option<TransactionPersistentCollector>,
+) -> Result<()> {
+    let scheme = S::KIND;
+    ensure!(
+        build.visibility == TransactionVisibilityMode::SingleVersion,
+        "{scheme:?} logging requires single-version visibility; MVCC is not supported with in-place object homes"
+    );
+    ensure!(
+        build.addressing == TransactionAddressingMode::ObjectTable,
+        "{scheme:?} logging requires object-table addressing"
+    );
+    ensure!(
+        !matches!(
+            build.concurrency_control,
+            ConcurrencyControl::OptimisticValidation | ConcurrencyControl::TimestampOrdering
+        ),
+        "{scheme:?} logging requires a lock-based concurrency control policy, not {:?}",
+        build.concurrency_control
+    );
+    if let (Some(collector), Some(required)) = (collector, S::REQUIRED_COLLECTOR) {
+        ensure!(
+            collector == required,
+            "{scheme:?} logging requires the reference persistent collector, not {collector:?}"
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]
