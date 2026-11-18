@@ -20,10 +20,12 @@ const EXAMPLES: &str = "examples/transaction-kotlin";
 /// Returned by a Kotlin export whose transaction aborted; `lastAbortCode`
 /// reports why.
 const ABORTED: i64 = i64::MIN;
-/// Durable log size for a new store, in 512 KiB blocks. Every transaction
-/// that creates objects takes a fresh object-data chunk under every logging
-/// scheme, and nothing reclaims it without a durable GC, so the key-value
-/// scenario's ~650 transactions need far more than the Rust guests' 64.
+/// Durable log size for a new store, in 512 KiB blocks. Under Zero, MVCC and
+/// Redo the key-value scenario's ~650 object transactions fit in 64, because
+/// a Store keeps its stream, and so its data chunk, across transactions.
+/// Undo's in-place updates leave undo chunks to clean up after commit, so
+/// those transactions still take a stream (and a data chunk) each, and the
+/// scenario needs more than 1024 blocks.
 const LOG_BLOCKS: u32 = 4096;
 
 fn gradle_available() -> bool {

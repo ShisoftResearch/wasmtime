@@ -1,0 +1,108 @@
+{
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "WorkerStreamLease.tla": "09331647ed337895d326db203318ce81ab0f1520938b0507371e5802e4f4d147",
+    "check.py": "6ec2356930ee343751432e65452e78a5c0d0cae07f8bfe3f9cc0d1d365c86e3d",
+    "README.md": "d469551bf3fdfd5e76dde8398b3b95f23fe3bb01681f9405945454f9fe23b04a",
+    "hold_dirty.cfg": "2a831a377b3533b3c6550e19ab4d46878a1ee6f0613dcdb7d8a11e6ee5c86681",
+    "known_continuation_witness.cfg": "9e107ed84a7f142fb21f4deffd886563b8ce94d0b9dca8325a93ce2ef45bbd30",
+    "release_always.cfg": "6577f6f5945edc1f98ab27147257e86f40f394594fecfe5426e03b28e5dc77ae",
+    "release_always_safe.cfg": "8622132a466040a5870e9e33f0c314a5ccecc865fec995e4890301c365cdd8c9",
+    "safe.cfg": "66905281d0ce9e0878998cdbe917ab603e464e60c423216795ddf3c177d68fe8",
+    "shared_stream_witness.cfg": "63855c7b772ae32328da3d76c99796001430004c1fbe6656e865efbfec9ab97d",
+    "skip_rebind_authority.cfg": "6ba9c91ad0aef2691ce44bb217e1053b8a491c30c55f7da7781ede3bdeaf42b8",
+    "skip_rebind_scope.cfg": "92dc1390e3376014cee56378c38a94c299ad7969b0c066987038b45962ef78df"
+  },
+  "results": [
+    {
+      "case": "safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 15009961,
+        "distinct": 4679062,
+        "queued": 0
+      }
+    },
+    {
+      "case": "release_always_safe",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 18962275,
+        "distinct": 5918586,
+        "queued": 0
+      }
+    },
+    {
+      "case": "release_always",
+      "expected_invariant": "FreshOnlyWhenForced",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 222,
+        "distinct": 157,
+        "queued": 114
+      }
+    },
+    {
+      "case": "skip_rebind_authority",
+      "expected_invariant": "Authority",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 3775,
+        "distinct": 2059,
+        "queued": 1503
+      }
+    },
+    {
+      "case": "skip_rebind_scope",
+      "expected_invariant": "ScopeStable",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 2067,
+        "distinct": 1144,
+        "queued": 844
+      }
+    },
+    {
+      "case": "hold_dirty",
+      "expected_invariant": "NoReuseDirty",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 2022,
+        "distinct": 1063,
+        "queued": 771
+      }
+    },
+    {
+      "case": "known_continuation_witness",
+      "expected_invariant": "NoKnownContinuation",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 2899,
+        "distinct": 1476,
+        "queued": 1067
+      }
+    },
+    {
+      "case": "shared_stream_witness",
+      "expected_invariant": "NoSharedStream",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 875,
+        "distinct": 478,
+        "queued": 347
+      }
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 94 and seed 210341382624338913 with 8 workers on 32 cores with 1857MB heap and 64MB offheap memory [pid: 2205645] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-schemes-2026-11-14/tests/transaction_gc_tla/worker_stream_lease/WorkerStreamLease.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WorkerStreamLease
+Starting... (2026-11-17 19:09:55)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-17 19:09:55.
+Error: Invariant NoKnownContinuation is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ forced = 0
+/\ dirty = {}
+/\ txns = 0
+/\ effects = [w1 |-> FALSE, w2 |-> FALSE]
+/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE]
+/\ next = 1
+/\ crashes = 0
+/\ region = [w1 |-> 0, w2 |-> 0]
+/\ floor = 0
+/\ entitled = [w1 |-> TRUE, w2 |-> TRUE]
+/\ bound = [w1 |-> 0, w2 |-> 0]
+/\ fresh = 0
+/\ phase = [w1 |-> "idle", w2 |-> "idle"]
+/\ durable = {}
+/\ captured = {}
+/\ shadow = [w1 |-> 0, w2 |-> 0]
+/\ lease = [w1 |-> 0, w2 |-> 0]
+/\ captures = 0
+
+State 2: <Begin line 73, col 5 to line 102, col 71 of module WorkerStreamLease>
+/\ forced = 1
+/\ dirty = {}
+/\ txns = 1
+/\ effects = [w1 |-> FALSE, w2 |-> FALSE]
+/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE]
+/\ next = 2
+/\ crashes = 0
+/\ region = [w1 |-> 1, w2 |-> 0]
+/\ floor = 0
+/\ entitled = [w1 |-> FALSE, w2 |-> TRUE]
+/\ bound = [w1 |-> 1, w2 |-> 0]
+/\ fresh = 1
+/\ phase = [w1 |-> "txn", w2 |-> "idle"]
+/\ durable = {}
+/\ captured = {}
+/\ shadow = [w1 |-> 1, w2 |-> 0]
+/\ lease = [w1 |-> 1, w2 |-> 0]
+/\ captures = 0
+
+State 3: <Abort line 137, col 5 to line 146, col 72 of module WorkerStreamLease>
+/\ forced = 1
+/\ dirty = {}
+/\ txns = 1
+/\ effects = [w1 |-> FALSE, w2 |-> FALSE]
+/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE]
+/\ next = 2
+/\ crashes = 0
+/\ region = [w1 |-> 1, w2 |-> 0]
+/\ floor = 0
+/\ entitled = [w1 |-> FALSE, w2 |-> TRUE]
+/\ bound = [w1 |-> 1, w2 |-> 0]
+/\ fresh = 1
+/\ phase = [w1 |-> "idle", w2 |-> "idle"]
+/\ durable = {}
+/\ captured = {}
+/\ shadow = [w1 |-> 1, w2 |-> 0]
+/\ lease = [w1 |-> 1, w2 |-> 0]
+/\ captures = 0
+
+State 4: <Capture line 150, col 5 to line 156, col 72 of module WorkerStreamLease>
+/\ forced = 1
+/\ dirty = {}
+/\ txns = 1
+/\ effects = [w1 |-> FALSE, w2 |-> FALSE]
+/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE]
+/\ next = 2
+/\ crashes = 0
+/\ region = [w1 |-> 1, w2 |-> 0]
+/\ floor = 2
+/\ entitled = [w1 |-> FALSE, w2 |-> TRUE]
+/\ bound = [w1 |-> 1, w2 |-> 0]
+/\ fresh = 1
+/\ phase = [w1 |-> "idle", w2 |-> "idle"]
+/\ durable = {}
+/\ captured = {<<1, 1>>}
+/\ shadow = [w1 |-> 1, w2 |-> 0]
+/\ lease = [w1 |-> 1, w2 |-> 0]
+/\ captures = 1
+
+State 5: <Begin line 73, col 5 to line 102, col 71 of module WorkerStreamLease>
+/\ forced = 1
+/\ dirty = {}
+/\ txns = 2
+/\ effects = [w1 |-> FALSE, w2 |-> FALSE]
+/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE]
+/\ next = 2
+/\ crashes = 0
+/\ region = [w1 |-> 1, w2 |-> 0]
+/\ floor = 2
+/\ entitled = [w1 |-> FALSE, w2 |-> TRUE]
+/\ bound = [w1 |-> 1, w2 |-> 0]
+/\ fresh = 1
+/\ phase = [w1 |-> "txn", w2 |-> "idle"]
+/\ durable = {}
+/\ captured = {<<1, 1>>}
+/\ shadow = [w1 |-> 1, w2 |-> 0]
+/\ lease = [w1 |-> 1, w2 |-> 0]
+/\ captures = 1
+
+State 6: <Effect line 106, col 5 to line 119, col 77 of module WorkerStreamLease>
+/\ forced = 1
+/\ dirty = {}
+/\ txns = 2
+/\ effects = [w1 |-> TRUE, w2 |-> FALSE]
+/\ bad = [authority |-> FALSE, scope |-> FALSE, reissue |-> FALSE, reuse_dirty |-> FALSE]
+/\ next = 2
+/\ crashes = 0
+/\ region = [w1 |-> 1, w2 |-> 0]
+/\ floor = 2
+/\ entitled = [w1 |-> FALSE, w2 |-> TRUE]
+/\ bound = [w1 |-> 1, w2 |-> 0]
+/\ fresh = 1
+/\ phase = [w1 |-> "txn", w2 |-> "idle"]
+/\ durable = {<<1, 1>>}
+/\ captured = {<<1, 1>>}
+/\ shadow = [w1 |-> 1, w2 |-> 0]
+/\ lease = [w1 |-> 1, w2 |-> 0]
+/\ captures = 1
+
+2899 states generated, 1476 distinct states found, 1067 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 4 (minimum is 0, the maximum 7 and the 95th percentile is 7).
+Finished in 00s at (2026-11-17 19:09:55)

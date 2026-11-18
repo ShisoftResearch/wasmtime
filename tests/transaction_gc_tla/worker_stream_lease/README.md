@@ -1,0 +1,74 @@
+# Worker-held stream leases
+
+Model for keeping a worker's durable stream lease across transactions. It
+fixes the regression bisected to `1d04f9b5ae` (2026-10-26, "Issue fresh stream
+names"). After that commit every transaction leased a never-reused stream, so
+every object transaction started its own 512 KiB data chunk: the four-worker
+Deuce counter test ran 512 blocks out of chunks, where it had passed in 26 s
+at `48a616d8ce`.
+
+## Design
+
+A worker keeps its lease after a clean outcome: a commit with no pending
+cleanup, or an abort before any durable effect. The next transaction passes
+the held lease to the existing bind, which applies the stream-birth rules
+of `scan_stream_birth`:
+
+- **Known**: the selected seal captured `<<region, name>>`; the stream continues.
+- **BornUntrimmed**: no seal, or the name is at or above the selected birth
+  floor, and the lease is unbound or bound to this region; it is kept.
+- Otherwise the bind replaces it with a fresh name.
+
+An abort after durable effects, a commit with pending cleanup, a commit that
+logged only undo/redo images, or a crash ends the lease exactly as before.
+Names are still never reissued. The image-only case keeps image-log retirement
+working: `retire_committed_image_logs` retires such a commit block once a
+*later* stream of the Store commits, and only when the block holds nothing
+but images, so those transactions must keep moving to newer streams. In the
+model, `Commit(w, TRUE)` stands for every commit that releases its lease.
+
+In the runtime (`TransactionState::held_log_segment`), this keeps one stream
+per Store for object transactions under Zero, MVCC and Redo. Under Undo an
+in-place update leaves undo chunks to clean up after commit, so those
+transactions still take a stream each; keeping a lease through pending cleanup
+would mix two transactions' cleanup accounting on one name, which this model
+does not cover.
+
+## What the model checks
+
+`Safe` (`safe.cfg`, and the old release-always policy in `release_always_safe.cfg`):
+
+- `Authority`: every durable record lands on a name the selected seal captured
+  in that region, or on one born at or above the floor.
+- `ScopeStable`: a stream name belongs to one region.
+- `NoReissue`: a fresh name never repeats a name with durable or captured
+  history, a live lease, or a dirty stream.
+- `NoReuseDirty`: a stream with an aborted transaction's records gets no later
+  appends.
+- `UniqueLease`: no two workers hold one name.
+
+`FreshOnlyWhenForced`: a fresh name is taken only when the held lease could
+not continue (no lease after a start, crash or required release; another
+region; uncaptured below the floor).
+
+| Case | Expected |
+| --- | --- |
+| `safe` | `Safe` and `FreshOnlyWhenForced` hold |
+| `release_always_safe` | the pre-fix policy is safe too |
+| `release_always` | violates `FreshOnlyWhenForced`: the regression |
+| `skip_rebind_authority` | reusing a held lease without bind violates `Authority` |
+| `skip_rebind_scope` | ... and `ScopeStable` |
+| `hold_dirty` | keeping a lease after an abort with effects violates `NoReuseDirty` |
+| `known_continuation_witness` | a held lease continues as Known after a capture |
+| `shared_stream_witness` | one stream carries two transactions |
+
+Bounds: two workers, two regions, names 1–8, five transactions, one GC capture
+and seal, one crash. Run `./check.py`; it writes `evidence/`.
+
+## Limits
+
+The model abstracts the seal to "every physical stream and every assigned
+lease, with the high-water as the floor", which is what capture records under
+quiescent admission. It does not model log/chunk retirement inside a held
+stream; the block layer revalidates a cached tail (`data_chunk_is_current_stream_tail`)
+before every append and starts a new chunk if the GC retired or reused it.

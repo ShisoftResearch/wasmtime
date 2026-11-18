@@ -663,6 +663,12 @@ pub(crate) struct TransactionState {
     pub(super) read_granules: BTreeSet<GranuleId>,
     pub(super) write_granules: BTreeSet<GranuleId>,
     pub(super) active_publication: Option<ActivePublication>,
+    /// A clean stream lease kept for this Store's next transaction, so its
+    /// records continue the same stream and data chunk instead of starting a
+    /// fresh 512 KiB chunk per transaction. The next publication rebinds it
+    /// (Known, kept as born, or replaced by a fresh name); see
+    /// `tests/transaction_gc_tla/worker_stream_lease`. Dropping it releases it.
+    pub(super) held_log_segment: Option<DurableLogSegmentLease>,
     /// Process-local fail-closed state, including failures after active cleanup.
     pub(super) publication_recovery_required: bool,
     #[cfg(feature = "transaction-gc-offset-moving")]
@@ -758,6 +764,12 @@ pub(super) struct ActivePublication {
     lease: Option<DurableLogSegmentLease>,
     binding: Arc<persist::BoundPublication>,
     phase: PublicationPhase,
+    /// Whether this publication logged an undo or redo image, and whether it
+    /// published object, root or size records. An image-only commit block is
+    /// retired once a later stream commits (`retire_committed_image_logs`),
+    /// so its lease is not kept; any other block stays until persistent GC.
+    image_logged: bool,
+    records_published: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -788,7 +800,19 @@ impl ActivePublication {
         }
     }
 
-    fn release(mut self) -> Result<()> {
+    fn release(self) -> Result<()> {
+        if let Some(lease) = self.release_keeping_clean_lease()? {
+            lease.release()?;
+        }
+        Ok(())
+    }
+
+    /// End the publication. A clean lease (a commit with nothing to clean up,
+    /// or no durable effect at all) is returned for the next transaction,
+    /// unless the commit logged only images: its block is retirable, which
+    /// needs the next transaction on a newer stream. Any other lease is
+    /// released as before.
+    fn release_keeping_clean_lease(mut self) -> Result<Option<DurableLogSegmentLease>> {
         if matches!(
             self.phase,
             PublicationPhase::CommitAttempted | PublicationPhase::RecoveryRequired
@@ -796,10 +820,19 @@ impl ActivePublication {
             self.binding.mark_recovery_required()?;
             bail!("durable publication outcome requires recovery");
         }
-        if let Some(lease) = self.lease.take() {
-            lease.release()?;
+        let Some(lease) = self.lease.take() else {
+            return Ok(None);
+        };
+        if matches!(
+            self.phase,
+            PublicationPhase::Prepared | PublicationPhase::CommitAcknowledged
+        ) && lease.release == DurableLogSegmentRelease::Reusable
+            && !(self.image_logged && !self.records_published)
+        {
+            return Ok(Some(lease));
         }
-        Ok(())
+        lease.release()?;
+        Ok(None)
     }
 }
 
@@ -935,6 +968,7 @@ impl Default for TransactionState {
             read_granules: BTreeSet::new(),
             write_granules: BTreeSet::new(),
             active_publication: None,
+            held_log_segment: None,
             publication_recovery_required: false,
             #[cfg(feature = "transaction-gc-offset-moving")]
             direct_moving_publication: None,
@@ -1986,8 +2020,8 @@ impl TransactionState {
                 // Target preparation acquires actual admission and freezes the
                 // destination/revision before even attempting lease binding.
                 let target = self.durable_log.prepare_publication_target(&runtime)?;
-                let segment = runtime.acquire_log_segment_for_permit(target.permit())?;
-                let mut lease = DurableLogSegmentLease::new(runtime.clone(), segment);
+                let mut lease = self.held_or_fresh_log_segment(&runtime, target.permit())?;
+                let segment = lease.segment.context("held stream lease has no segment")?;
                 let (segment, binding) = target.bind(&runtime, segment, txid)?;
                 // No fallible operation may intervene after successful rebinding:
                 // otherwise dropping the old lease could orphan the replacement.
@@ -2006,8 +2040,29 @@ impl TransactionState {
             lease,
             binding,
             phase: PublicationPhase::Prepared,
+            image_logged: false,
+            records_published: false,
         });
         Ok(())
+    }
+
+    /// This Store's held clean lease on `runtime`, or a fresh one. The caller
+    /// binds it before any durable effect, which applies the stream-birth
+    /// rules to a held name exactly as to a fresh one.
+    fn held_or_fresh_log_segment(
+        &mut self,
+        runtime: &TransactionRegionRuntime,
+        permit: &region_runtime::UserTransactionRegionPermit,
+    ) -> Result<DurableLogSegmentLease> {
+        if let Some(mut held) = self.held_log_segment.take() {
+            if held.segment.is_some() && held.runtime.is_shared_with(runtime) {
+                held.release = DurableLogSegmentRelease::Reusable;
+                return Ok(held);
+            }
+            // Another runtime's lease: dropping it releases it there.
+        }
+        let segment = runtime.acquire_log_segment_for_permit(permit)?;
+        Ok(DurableLogSegmentLease::new(runtime.clone(), segment))
     }
 
     pub(crate) fn durable_publication_ids(&mut self) -> Result<(u32, u32)> {
@@ -2114,8 +2169,8 @@ impl TransactionState {
             self.set_shared_region_runtime(Some(runtime.clone()));
         }
         let target = self.durable_log.prepare_publication_target(&runtime)?;
-        let segment = runtime.acquire_log_segment_for_permit(target.permit())?;
-        let mut lease = DurableLogSegmentLease::new(runtime.clone(), segment);
+        let mut lease = self.held_or_fresh_log_segment(&runtime, target.permit())?;
+        let segment = lease.segment.context("held stream lease has no segment")?;
         let (segment, binding) = target.bind(&runtime, segment, txid)?;
         lease.segment = Some(segment);
         let ids = (binding.stream_id(), binding.txid());
@@ -2124,6 +2179,8 @@ impl TransactionState {
             lease: Some(lease),
             binding,
             phase: PublicationPhase::Prepared,
+            image_logged: false,
+            records_published: false,
         });
         Ok(ids)
     }
@@ -2151,6 +2208,10 @@ impl TransactionState {
 
     pub(crate) fn set_shared_region_runtime(&mut self, runtime: Option<TransactionRegionRuntime>) {
         self.invalidate_mutator();
+        if !matches!((&runtime, &self.shared_region_runtime), (Some(new), Some(old)) if new.is_shared_with(old))
+        {
+            self.held_log_segment = None;
+        }
         if let Some(runtime) = &runtime {
             if !self
                 .region_store_attachment
@@ -2346,6 +2407,7 @@ impl TransactionState {
                 "tmemory undo stream does not match the active durable log segment lease"
             );
             lease.mark_uncommitted();
+            lease.image_logged = true;
         }
         self.uncommitted_publication_streams.insert(stream_id);
         let mut sink = self.durable_log.bound_stream_sink(&binding)?;
@@ -2373,6 +2435,7 @@ impl TransactionState {
                 "tmemory redo stream does not match the active durable log segment lease"
             );
             lease.mark_uncommitted();
+            lease.image_logged = true;
         }
         self.uncommitted_publication_streams.insert(stream_id);
         let mut sink = self.durable_log.bound_stream_sink(&binding)?;
@@ -2490,6 +2553,7 @@ impl TransactionState {
                 "object publication stream does not match the active durable log segment lease"
             );
             lease.mark_uncommitted();
+            lease.records_published = true;
         }
         self.uncommitted_publication_streams.insert(stream_id);
         let mut required_layout_ids = BTreeSet::new();
@@ -9257,10 +9321,15 @@ impl TransactionState {
                 self.release_transaction_authority(transaction),
                 "failed to release transaction authority",
             );
-            if let Some(lease) = log_segment {
+            if let Some(publication) = log_segment {
+                let ended = publication.release_keeping_clean_lease().map(|held| {
+                    if let Some(held) = held {
+                        self.held_log_segment = Some(held);
+                    }
+                });
                 result = Self::combine_results(
                     result,
-                    lease.release(),
+                    ended,
                     "failed to release transaction log segment",
                 );
             }
