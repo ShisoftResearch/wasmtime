@@ -1,0 +1,554 @@
+> Part of the [component interface manual](00-overview.md). Describes commit `51100ce5e6`; passages marked **changing** are affected by the freeze changes listed in the overview (0.5).
+
+# 3. Persistent garbage collection and collectors
+
+Base commit: `51100ce5e6` (worktree `.worktrees/logging-schemes-2026-11-14`).
+The code is the authority. Where a design note disagrees, this section follows the code and says so.
+
+Path abbreviations used below:
+
+| Prefix | Expands to |
+|---|---|
+| `T/` | `crates/wasmtime/src/runtime/transaction/` |
+| `S/` | `crates/wasmtime/src/runtime/store/` |
+| `TLA/` | `tests/transaction_gc_tla/` |
+
+## 3.1 Overview
+
+Persistent GC reclaims durable storage that holds unreachable persistent objects. It is separate from two other collectors:
+
+- The WasmGC heap collector that upstream Wasmtime already has.
+- The volatile transactional-object collector (`Store::transaction_gc`). It removes unreachable non-persistent objects from the Store's RAM object table. It never deletes durable records.
+
+A persistent GC *cycle* has these stages:
+
+1. **Admission.** Close user transaction admission. Require one attached Store and a quiescent host boundary.
+2. **Capture.** Record a cut E: roots, the application log frontier, and a retained source view. Publish them as a durable context.
+3. **Mark.** Trace from the captured roots over the immutable E graph. Publish mark progress as paged manifests (PGC1) in the main log.
+4. **Close (interleaved cycles only).** Capture a later cut F. Seal the union of E-marked objects and objects published since E.
+5. **Resident cleanup.** Drop dead slots and directory entries from RAM metadata.
+6. **Post-mark maintenance.** Retire wholly dead chunks. Optionally copy survivors out of mixed chunks. Publish a new control seal, then retire history it covers.
+
+The *collector* choice only changes stage 3 (and whether stages can be split across calls). Stages 1, 2 and 4–6 are shared.
+
+## 3.2 The collector component
+
+### 3.2.1 Type
+
+`T/collector.rs:7`
+
+```rust
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TransactionPersistentCollector {
+    Reference,         // synchronous, single-threaded full trace
+    RetainedGraph,     // durable incremental tracing of the retained graph
+    ParallelSnapshot,  // concurrent parallel tracing of an immutable snapshot
+}
+```
+
+Re-exported as `wasmtime::TransactionPersistentCollector` (`T/mod.rs:52`).
+
+Capability methods (`T/collector.rs:37-117`):
+
+```rust
+pub const fn is_available(self) -> bool;
+pub const fn supports_incremental_collection(self) -> bool; // !Reference && available
+pub const fn supports_interleaved_marking(self) -> bool;    // == incremental
+pub const fn supports_moving_objects(self) -> bool;
+pub(crate) fn validate(self) -> Result<()>;                  // errors if !is_available
+pub(crate) fn validate_gc(self, config: TransactionPersistentGcConfig) -> Result<()>;
+pub(crate) const fn recovery_format(self) -> u8;
+```
+
+`validate_gc` (`T/collector.rs:72`) checks, in order:
+
+1. The collector is compiled in.
+2. `config.validate()` passes (see 3.3.2).
+3. `interleave_transactions` is false unless the collector supports interleaved marking.
+4. `max_slices` is `None` for `Reference`. Message: "reference collection is synchronous and requires max_slices = None".
+
+### 3.2.2 Cargo features
+
+Declared in `crates/wasmtime/Cargo.toml:184-209`. The CLI crate forwards them (`Cargo.toml:641-645`).
+
+| Feature | Effect |
+|---|---|
+| `transaction-gc-retained` | Compiles `RetainedGraph`. **In the default feature set** of both `wasmtime` and the CLI. |
+| `transaction-gc-parallel` | Compiles `ParallelSnapshot`. |
+| `transaction-gc-batching-experiment` | Implies `-parallel`. Adds A/B mark batching via `WASMTIME_GC_MARK_BATCHING=baseline|batched` and four extra report fields. Research only. |
+| `transaction-gc-reference` | Compiles `Reference`. |
+| `transaction-gc-offset-moving` | Implies `transaction-address-offset` and `-retained`. Adds an exclusive moving compaction after `RetainedGraph` marking, and `Store::transaction_persistent_gc_relocate`. |
+| `transaction-logging-undo`, `transaction-logging-redo` | Each implies `transaction-gc-reference`. Undo/Redo require the reference collector. |
+
+Several collector features may be compiled at once. Each Store binds exactly one collector to its storage.
+
+### 3.2.3 Default selection
+
+`impl Default` (`T/collector.rs:19`) picks the first match:
+
+| Condition | Default |
+|---|---|
+| Compiled logging scheme keeps objects in place (Undo or Redo) | `Reference` |
+| `transaction-gc-retained` | `RetainedGraph` |
+| `transaction-gc-parallel` | `ParallelSnapshot` |
+| `transaction-gc-reference` | `Reference` |
+| none of the above | `RetainedGraph` (then fails `validate`) |
+
+### 3.2.4 How a collector is chosen and bound
+
+- `Store::create_transaction_storage` (`crates/wasmtime/src/runtime/store.rs:1052`) and `open_transaction_storage` (`store.rs:1158`) use `TransactionPersistentCollector::default()`.
+- `Store::configure_transaction_components(module, &TransactionComponentConfig)` (`store.rs:974`) uses `config.persistent_collector` (`T/components.rs:185`). `TransactionComponentConfig::new` fills in the default (`T/components.rs:198`).
+- `TransactionComponentConfig::validate` (`T/components.rs:205`) calls `persistent_collector.validate()` and `build.logging.validate_components(build, Some(collector))`. It also validates `automatic_gc` against the collector.
+- `CheckedModule::with_storage_backend` (`T/reopen.rs:74`) repeats `collector.validate()` and `validate_components`.
+- The checked manifest stores one recovery-format byte (`T/reopen.rs:57`): collector format in bits 0–3, logging scheme in bits 4–5. Reopen compares both (`T/reopen.rs:243-258`). A mismatch fails before backend recovery: "persistent GC recovery format mismatch".
+- At run time the Store reads the bound collector with `selected_persistent_collector()` (`store.rs:2249`). Without checked storage it falls back to the default.
+
+Recovery-format codes (`T/collector.rs:60`):
+
+| Collector | Table addressing | `transaction-address-offset` | `transaction-gc-offset-moving` |
+|---|---|---|---|
+| `RetainedGraph` | 1 | 2 | 3 |
+| `ParallelSnapshot` | 4 | 5 | n/a (unavailable) |
+| `Reference` | 6 | 7 | 7 |
+
+The durable mark context also carries a collector byte (`T/state.rs:394`, decoded at `T/state.rs:456`): 0 = RetainedGraph, 1 = ParallelSnapshot, 2 = Reference. Recovery rejects a manifest whose byte differs from the bound collector (`T/state.rs:6365`).
+
+### 3.2.5 Restrictions from the logging scheme
+
+`TransactionLoggingScheme::validate_components` (`T/logging/mod.rs:120`) is a no-op for `Zero`. For `Undo` and `Redo` (in-place object homes) it requires:
+
+- single-version visibility (no MVCC);
+- object-table addressing (no direct offsets);
+- a lock-based concurrency-control policy (not optimistic validation or timestamp ordering);
+- the `Reference` collector, when a collector is given.
+
+The reason given in the code: the reference collector never overlaps a transaction. Copying is also unsafe for in-place homes, because a copy certificate checksums bytes that later in-place writes change (`T/state.rs:7581-7585`).
+
+## 3.3 Public API
+
+### 3.3.1 Entry points
+
+`S/gc.rs:70-212`
+
+```rust
+// Volatile objects only. Never deletes durable records.
+pub fn transaction_gc(&mut self) -> Result<TransactionGcReport>;
+
+// One bounded, synchronous step of persistent collection.
+pub fn transaction_persistent_gc(
+    &mut self,
+    config: TransactionPersistentGcConfig,
+) -> Result<TransactionPersistentGcReport>;
+
+// Only with transaction-gc-offset-moving, only for RetainedGraph.
+pub fn transaction_persistent_gc_relocate(&mut self)
+    -> Result<TransactionPersistentGcReport>;
+
+// Upstream API. With `transaction`, also runs transaction_gc first.
+pub fn gc(&mut self, why: Option<&GcHeapOutOfMemory<()>>) -> Result<()>;
+```
+
+**`Store::gc(None)` versus durable GC.** `Store::gc` reaches `StoreOpaque::do_gc` (`S/gc.rs:741`). That calls `collect_transaction_objects` (`S/gc.rs:1154`), then the WasmGC heap collector. `collect_transaction_objects` is the volatile collector. It returns `deferred: true` while there are Wasm frames, suspended continuations, concurrent component instances, a borrowed raw callback buffer, or non-quiescent transaction state. It never starts, resumes or completes a persistent cycle. Durable storage is reclaimed only by `transaction_persistent_gc` or by the automatic scheduler (3.3.5).
+
+**Contract of `transaction_persistent_gc`** (doc comment at `S/gc.rs:86-156`; checks at `S/gc.rs:1269`):
+
+- Requires checked file-backed module storage that is `ready`.
+- Requires no guest frame, no suspended execution, no concurrent component execution, and no borrowed raw callback buffer.
+- Requires `TransactionState::can_service_persistent_gc()` (`T/state.rs:6280`). That means no active, suspended or thread-local transaction, no terminal commit in progress, and no recovery-pending publication. The offset-moving build also allows resuming an installed moving cursor.
+- Requires exactly one Store attached to the shared region runtime (`T/region_runtime.rs:2210`).
+- The caller must have exclusive control of the storage files.
+- Each call is synchronous. It runs until the cycle completes, `max_slices` is reached, or a stage needs another call.
+- Read `report.transactions_allowed` to decide whether application transactions may run. An incomplete report does not grant admission by itself.
+
+Dispatch (`S/gc.rs:1198`):
+
+| Collector | Path |
+|---|---|
+| `Reference`, `ParallelSnapshot` | `collect_persistent_transaction_objects_in_place` (`S/gc.rs:1308`) |
+| `RetainedGraph` | `collect_retained_graph` (`S/gc.rs:1218`). Wraps the same path. With offset-moving it holds a relocation guard, resumes a pending move, bootstraps moving control, and compacts after completion. |
+
+`collect_persistent_transaction_objects_in_place` enumerates roots only when needed (`T/state.rs:6778`): registered handles, globals, tables and passive element segments. It then calls `TransactionState::durable_persistent_gc_with_collector` (`T/state.rs:6815`).
+
+### 3.3.2 `TransactionPersistentGcConfig`
+
+`T/state.rs:86`. Re-exported from `T/mod.rs:262`. `Clone, Copy, Debug, Eq, PartialEq`.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `interleave_transactions` | `bool` | `false` | Start a new cycle that admits transactions between marking increments. Durable; fixed for the cycle even if a later call passes a different value. Not allowed for `Reference`. Copying and reclamation stay exclusive. |
+| `slice_bytes` | `u64` | 64 KiB | Max object payload bytes inspected per incremental scan slice. Must be ≥ 56 (fixed record prefix). |
+| `slice_work` | `u64` | 1024 | Max root/object slots or maintenance work units per slice. Must be > 0. |
+| `slices_per_batch` | `u64` | 8 | Mark slices combined into one durable progress flush. Must be > 0. |
+| `metadata_cache_bytes` | `Option<usize>` | `None` | Experimental RAM budget for collector mark metadata. `None` lets the dirty buffer grow. If set, it must cover 16 KiB of root buffers plus `PagedGcConfig::minimum_cache_bytes()` (`T/durable_gc/paged.rs:62`). |
+| `metadata_work` | `u64` | 16 Ki | Max graph or completed-mark import work buffered before a metadata flush. Must be > 0. |
+| `max_slices` | `Option<u64>` | `None` | Limit on preparation, scan, checkpoint and cleanup slices per call. Must be `None` for `Reference`. Root enumeration, recovery, retained inventory construction and MVCC rebasing are outside it. The offset-moving final epoch is outside it. |
+
+`validate()` (`T/state.rs:133`) checks the bounds above and converts to `PagedGcConfig` (`T/state.rs:362`). The budgets do not bound wall-clock time, total RAM or disk use.
+
+### 3.3.3 `TransactionPersistentGcReport`
+
+`T/state.rs:159`. `Clone, Debug, Default, Eq, PartialEq`. Counters are per call, not cumulative.
+
+Core fields:
+
+| Field | Meaning |
+|---|---|
+| `transactions_allowed: bool` | Whether application transactions may run after this call. True when the cycle completed, or when an interleaved cycle is in an open marking or interleavable closing stage. |
+| `epoch: u64` | Durable cycle identity. |
+| `complete: bool` | Tracing, resident cleanup and conservative reclamation all finished. The durable cycle is closed. |
+| `slices: u64` | Preparation, scan, checkpoint and cleanup steps run. |
+| `marked_objects: u64` | Identities marked in the current cycle so far. |
+| `reclaimed_chunks: Vec<u32>` | Whole object-data chunks retired by this call (from whole-dead, mixed cleaning and control retirement). |
+| `copied_objects`, `copied_bytes` | Objects (and encoded bytes) whose relocation committed *and* whose resident source was refreshed. |
+| `reused_copy_certificates` | Existing committed certificates carried forward after full validation. Not new copies. |
+| `retained_oversize_chunks` | Cleaner candidates kept because an object exceeds the copy size limit. |
+| `recovery_retraced: bool` | Opening this Store needed a fresh reachability trace (no usable manifest). |
+| `root_inventories`, `root_handles`, `root_enumeration_nanos` | Store root enumeration done by this call. |
+| `durable_batches`, `durable_metadata_bytes` | PGC manifest publications and their payload bytes (excluding 44-byte framing). |
+| `source_preparation_bytes`, `source_preparation_work` | Retained-source validation work done before edge traversal. |
+
+Control and reclamation fields: `control_capture_encoded_bytes`, `control_capture_encoded_records`, `control_capture_synchronous_nanos`, `control_capture_rollback_bytes`, `control_retired_bytes`, `control_forget_batches`, `control_prepare_calls`, `control_finalize_calls`, `control_prepare_unbounded_calls`, `control_prepare_unbounded_nanos`.
+
+Phase wall times: `retained_close_nanos`, `closing_retries`, `resident_cleanup_nanos`, `whole_dead_nanos`, `mixed_clean_nanos`, `control_prepare_nanos`, `control_finalize_nanos`, `control_retire_nanos`, `forget_control_nanos`.
+
+Diagnostic timers: about twenty `measurement_*_nanos` fields (`T/state.rs:186-227`). They are wall time for nested parts of one call (Store adapter, state operation, root authentication, entry probe, capture, control initialization, cycle take/restore). None is an admission-wait measurement. `measurement_cycle_size_bytes` is a compile-time size, not traffic.
+
+With `transaction-gc-batching-experiment` only: `parallel_mark_wall_nanos`, `parallel_publication_locks`, `parallel_discovery_input_ids`, `parallel_published_ids`.
+
+### 3.3.4 Volatile report
+
+`TransactionGcReport` (`T/object_gc.rs:10`): `deferred`, `live_objects`, `reclaimed_objects`, `retained_records`, `reclaimed_records`, `volatile_record_bytes`, `volatile_capacity_bytes`, `retired_handle_ranges`. It describes RAM only.
+
+### 3.3.5 Automatic scheduling
+
+`S/transaction_gc_schedule.rs`. Re-exported from `store.rs:161` (needs `transaction` and `gc`).
+
+```rust
+pub struct TransactionPersistentGcSchedule {        // :14
+    pub gc: TransactionPersistentGcConfig,
+    pub interval_calls: u64,          // completed outer calls between cycles; 0 = pressure/request only
+    pub pressure_check_calls: u64,    // host attempts between pressure samples; must be > 0
+    pub free_block_watermark: Option<u64>, // None disables sampling
+}
+
+impl<T> Store<T> {
+    pub fn set_transaction_persistent_gc_schedule(&mut self, config: Option<TransactionPersistentGcSchedule>) -> Result<()>; // :181
+    pub fn request_transaction_persistent_gc(&mut self) -> Result<()>;                       // :218
+    pub fn transaction_persistent_gc_status(&self) -> TransactionPersistentGcStatus;          // :233
+    pub fn poll_transaction_persistent_gc(&mut self) -> Result<TransactionPersistentGcStatus>; // :241
+}
+```
+
+Default schedule (`:31`): `interval_calls = 32`, `pressure_check_calls = 64`, `free_block_watermark = None`. If the default collector is incremental, `gc.interleave_transactions = true` and `gc.max_slices = Some(8)`. For `Reference`, `interleave_transactions = false` and `max_slices = None`.
+
+Validation (`:49`): `collector.validate_gc(gc)`; incremental collectors need `max_slices = Some(n > 0)`; `pressure_check_calls > 0`. Enabling also needs ready checked storage and one quiescent Store (`with_gc_observation`, `T/region_runtime.rs:2170`). `TransactionComponentConfig::automatic_gc` applies a schedule during setup; it is rejected for volatile storage.
+
+Behaviour:
+
+- Hooks run only at the *outer* typed/untyped call boundary (`func.rs:1406,1448`, `func/typed.rs:175,232`) and before instance creation (`instance.rs:331`). Nested calls and unsafe raw calls do not run GC.
+- `transaction_gc_before_call` (`:469`) may sample pressure and run one maintenance tick. If admission stays closed, the call fails with `TransactionPersistentGcBackpressure` *before* the guest executes. Retrying advances another step.
+- `transaction_gc_after_call` (`:553`) counts the call, latches a request every `interval_calls`, and ticks. Errors here go to `status.last_error`. They never change the call's own result or trap.
+- `transaction_gc_tick` (`:404`) runs only when a cycle is active or requested. It calls the same `collect_persistent_transaction_objects` with `schedule.gc`.
+- Pressure: when any region's sampled free blocks are ≤ the watermark, a cycle is requested. If a completed pressured cycle does not restore the watermark, `pressure_hold` defers entries until geometry changes, a request, or reconfiguration. Probes read ≤ 1024 block entries per batch.
+- Scheduling is process-local. Re-enable it after reopen. The durable manifest restores the cycle itself.
+
+`TransactionPersistentGcStatus` (`:102`) fields: `enabled`, `requested`, `phase` (`idle`, `requested`, `capture`, `mark`, `seal`, `reclaim`, `recovery`, `pressure`), `transactions_allowed`, `pressure`, `pressure_hold`, `application_calls`, `maintenance_calls`, `completed_cycles`, `deferred_calls`, `sampled_blocks`, `sampling_nanos`, `max_maintenance_nanos`, `retired_bytes`, `metadata_bytes`, `copied_bytes`, `last_error`, `last_report`, `space: Vec<TransactionPersistentGcSpace>`. `phase` comes from `TransactionState::durable_gc_phase` (`T/state.rs:6722`).
+
+`TransactionPersistentGcSpace` (`:69`): `region`, `total_blocks`, `free_blocks`, `largest_free_run`. It is a rolling observation, not a snapshot or reservation.
+
+## 3.4 Internal interfaces
+
+### 3.4.1 Cycle state
+
+`RuntimePagedGc` (`T/state.rs:300`) is the per-cycle state held in `TransactionState::paged_gc`. Key fields: `collector: PagedDurableGc`, `parallel_trace`, `retained_view: Option<RetainedGraphView>`, `interleave`, `finalized`, `closing: Option<RetainedClosing>`, resident cleanup cursors, `retirement: GcObjectRetirementCursor`, `cleaner: MixedChunkCleaner`, `control: Option<ControlCaptureCycle>`, `retirement_control`, `forget_barrier`, `forget_control`, `anchor`, `cleanup_done`, `postmark: PagedPostmark`.
+
+Other GC fields on `TransactionState` (`T/state.rs:606-616`): `gc_capture: Option<RuntimeGcCapture>`, `gc_maintenance_replay: bool`, `gc_epoch_floor: u64`, `durable_gc_recovery_retraced: bool`.
+
+### 3.4.2 GC admission
+
+Purpose: make GC and user commits mutually exclusive, and pin the Store count to one while a durable cycle is pending.
+
+Files and types:
+
+- `TransactionRegionRuntime` (`T/region_runtime.rs:190`) with `GcCoordinationState` (`:737`): `gc_active`, `durable_gc_pending`, `retained_phase`, `attached_stores`, capture session, source leases.
+- `PersistentGcRegionPermit` (`:199`). Dropping it clears `gc_active` and republishes user admission (`:4376`).
+- `RetainedGcAdmission` (`:761`): `ExclusiveTrace`, `OpenTrace`, `Finalized`.
+- `GcAdmissionMode` (`T/state.rs:118`): `Exclusive`, `Durable`, `RetainedTrace`, `RetainedPreparation`.
+
+Rule for user admission (`:768`): users may commit when no durable GC is pending, or when the retained phase is `OpenTrace`. Direct-chain recovery closes it in offset builds.
+
+Methods:
+
+```rust
+fn begin_gc_with_policy(&self, durable: bool) -> Result<PersistentGcRegionAdmission>; // :2210
+pub(crate) fn set_durable_gc_pending(&self, pending: bool) -> Result<()>;             // :1900
+pub(crate) fn set_retained_gc_admission(&self, phase: RetainedGcAdmission) -> Result<()>; // :1915
+pub(crate) fn close_retained_gc_admission(&self) -> Result<()>;                       // :1931
+pub(crate) fn ensure_quiescent_cleaner_admission(&self) -> Result<()>;                // :2197
+pub(crate) fn source_retirement_authority<'a>(&'a self, permit: &'a PersistentGcRegionPermit)
+    -> Result<SourceRetirementAuthority<'a>>;                                          // :1759
+pub(crate) fn begin_capture_session(&self, permit: &PersistentGcRegionPermit)
+    -> Result<PersistentGcCaptureSession>;                                             // :1946
+pub(crate) fn with_gc_observation<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T>; // :2170
+pub(crate) fn ensure_durable_gc_mutation_allowed(&self) -> Result<()>;                 // :2181
+```
+
+Contracts:
+
+- `begin_gc_with_policy`: fails if GC is already active or a user commit is in progress. Durable mode requires exactly one attached Store. Exclusive (volatile) mode instead requires no durable GC pending. On success it closes the user fast path and sets `gc_active`.
+- `set_retained_gc_admission`: requires `gc_active`, `durable_gc_pending`, one attached Store and no user commits.
+- `close_retained_gc_admission`: runs at the start of every durable GC call. It moves `OpenTrace` back to `ExclusiveTrace`.
+- `ensure_quiescent_cleaner_admission`: requires active, pending, exclusive GC that does **not** retain a graph (`retained_phase` not `ExclusiveTrace`/`OpenTrace`). The mixed cleaner, copy publication and source retirement all check it.
+- `PersistentGcCaptureSession`: a process-local identity for a resumable control capture. It is not a permit. While it lives, `set_durable_gc_pending(false)` fails. A new Store in the same process can adopt the pending runtime through `attach_store_for_pending_recovery` (`store.rs:2344`).
+
+Wrapper: `TransactionState::with_persistent_gc_admission` has two builds.
+
+- Single-version (`T/state/gc_admission_single_version.rs:6`): take the runtime admission, retry post-commit linear undo retirement, then run the operation with the policy and the permit.
+- MVCC (`T/state/gc_admission_mvcc.rs:6`): take the MVCC GC barrier first, then the runtime admission. For `Durable` and `Exclusive` modes, run a full MVCC rebase and pass a `TransactionMvccGcView`. `RetainedTrace` and `RetainedPreparation` skip the rebase.
+
+Mode choice (`T/state.rs:6828`): `RetainedTrace` when `max_slices` is set and the Store owns an unfinished retained trace; `RetainedPreparation` for a one-slice private closing step; otherwise `Durable`.
+
+Inside the admitted operation, root handles are authenticated under the permit. In offset builds a persistent direct root that cannot be authenticated stops the call.
+
+### 3.4.3 Capture
+
+`start_paged_gc_capture` (`T/state.rs:7172`) and `advance_gc_capture` (`T/state.rs:7262`).
+
+- Starts when no cycle exists or the previous one finished cleanup.
+- `PreparedCaptureCut` (`T/state.rs:515`) records the application frontier, the anonymous (forgotten) commit count, a `RetainedGraphView` of E, and its encoded cut. It requires mapped storage.
+- Sets `durable_gc_pending = true` (`T/state.rs:7228`). User admission closes.
+- `GcCapturePhase` (`T/state.rs:501`): `DurableRoots → Handles → Bridges → Visit → RootsFinish → Frontier → FrontierFinish → View → ViewFinish → Publish`. Roots include durable roots, registered host handles and persistent targets reached through volatile bridges. Process-local handles are not persisted.
+- `Publish` builds the runtime context (roots, frontier, view, interleave flag, collector byte) and calls `PagedDurableGc::begin` (`T/durable_gc/paged.rs:491`). The new epoch comes from `fresh_gc_epoch`, never below `gc_epoch_floor`.
+
+### 3.4.4 Marking
+
+Common interfaces in `T/durable_gc.rs`:
+
+```rust
+pub struct GcView { pub generation: u64, pub publication_cut: u64, pub birth_frontier: u64 } // :31
+pub trait GcGraph {                                                                          // :81
+    type Error;
+    fn root_at(&mut self, view: GcView, cursor: u64, budget: ReadBudget) -> Result<ScanRead, Self::Error>;
+    fn edge_at(&mut self, view: GcView, object: u64, cursor: u64, budget: ReadBudget) -> Result<ScanRead, Self::Error>;
+}
+pub enum GcPhase { Roots, Marking, Marked, Complete }                                        // :149
+```
+
+`GcGraph` contract: cursors strictly increase; every non-yield result consumes nonzero work; reads stay within budget even on error; the graph is never mutated.
+
+`PagedDurableGc` (`T/durable_gc/paged.rs:444`) is the durable mark store. A leaf covers 256 identities; 14 levels of 16-way index cover the rest. `flush_step` (`:832`) copies dirty leaves and their ancestor paths, then commits one PGC1 manifest on stream `PAGED_GC_STREAM = 0x1fff_fffd` (`T/persist/gc_pages.rs:15`). Any append error poisons the writer. Liveness after completion is `id >= birth_frontier || marked(id)`.
+
+`TransactionState::advance_paged_gc_cycle` (`T/state.rs:7923`) loops until `max_slices`. It flushes when the collector asks or after `slices_per_batch` slices, then dispatches to one trace step:
+
+| Collector | Step function | Behaviour |
+|---|---|---|
+| `Reference` | `advance_reference_trace` (`T/state/reference.rs:89`) | Calls `durable_gc::reference::trace` (`T/durable_gc/reference.rs:28`): unbounded stack + `BTreeSet`, full trace in one call. Then imports every live ID as a completed mark and publishes. Requires `!interleave`. |
+| `RetainedGraph` | `advance_retained_trace` (`T/state/retained_graph.rs:62`) | One bounded slice per step: either prepares (validates) one source object, or runs `PagedDurableGc::slice` over root/edge cursors. Progress is durable at each flush. |
+| `ParallelSnapshot` | `advance_parallel_trace` (`T/state/parallel_snapshot.rs:411`) | First call starts a coordinator thread (`wasmtime-persistent-gc`) with 2–4 workers (`:275`) over a read-only copy of E. Returns `Waiting` while it runs. When joined, the Store thread imports marks in `slice_work` chunks. |
+
+`parallel_trace_waiting_report` (`T/state/parallel_snapshot.rs:392`) returns early, with no admission, while workers run and `max_slices` is set. `ParallelTrace::drop` cancels and joins workers before the Store releases source admission.
+
+### 3.4.5 Retained closing (interleaved cycles)
+
+`RetainedClosing` (`T/state/retained_closing.rs:30`) and `advance_retained_closing` (`:489`).
+
+- Runs after E marking completes, only when `interleave` is set.
+- Phases (`:134`): `Gather, Prepare, Handoff, Layouts, Reconcile, DurableRoots, Handles, Bridges, Visit, AddDelta, DrainUnion, View, ViewFinish, Frontier, FrontierFinish, SetContext, Seal`.
+- Captures F. Keeps the union of E-marked identities and identities published or changed since E. Installs their latest F records.
+- Returns true only after the Keep union and the exact F context are durably published. Then the runtime moves to `RetainedGcAdmission::Finalized`.
+- Objects that died during the cycle survive until a later cycle.
+
+### 3.4.6 Resident cleanup
+
+After the mark is complete (and finalized, if interleaved):
+
+1. `ObjectTable::persistent_gc_cleanup_step` removes dead object slots. Each dead ID is passed to `forget_gc_collected_persistent_object` (`T/region_runtime.rs:3744`). That removes resident directory metadata only; it retires no physical source.
+2. A second pass walks `next_persistent_directory_candidate` for directory entries not in the slot table.
+
+### 3.4.7 Post-mark maintenance
+
+`advance_paged_postmark` (`T/state.rs:7560`). Requires `ensure_quiescent_cleaner_admission`, a complete mark, and finished resident cleanup. `PagedPostmark` (`T/state.rs:339`):
+
+```text
+WholeDead, Mixed, Control, ControlRetire, ForgetControl, PgcHistory, Complete
+```
+
+Order by configuration:
+
+| Configuration | Sequence |
+|---|---|
+| Table addressing, Zero logging | Control init → WholeDead → Mixed → Control (prepare, finalize, install) → ControlRetire → ForgetControl → Complete |
+| Table addressing, Undo/Redo (in-place homes) | WholeDead → Complete |
+| `transaction-address-offset` | Control init → Control (GCIP1 in-place witnesses) → ControlRetire → ForgetControl → Complete. WholeDead is skipped; dead bodies are retired under ControlRetire. Mixed cleaner starts `Done`. |
+| `+ transaction-gc-offset-moving` | As above, then `compact_direct_persistent_graph` (`S/transaction_direct_gc.rs:9`) |
+
+**Whole-dead chunk retirement.** `TxDurableLog::retire_dead_object_chunks_step` (`T/persist/gc_retirement.rs:111`):
+
+```rust
+pub(crate) fn retire_dead_object_chunks_step(
+    &mut self,
+    cursor: &mut GcObjectRetirementCursor,
+    work: usize,
+    retain: &mut dyn FnMut(u64) -> Result<bool>,
+    authority: &SourceRetirementAuthority<'_>,
+) -> Result<GcRetirementReport>;
+```
+
+`retain(id)` returns true for live or unknown IDs; only a proven dead ID may return false. A chunk retires only if every record in it is dead. All physical versions of a retained identity stay. A live source lease reports `blocked`. The call then returns with progress but not completion; this is backpressure, not an error.
+
+**Mixed-chunk cleaner.** `MixedChunkCleaner` (`T/durable_gc/cleaner.rs:167`):
+
+```rust
+pub(crate) fn step(
+    &mut self, log: &mut TxDurableLog, objects: &mut ObjectTable,
+    runtime: &TransactionRegionRuntime, context: &mut GcCopyContext,
+    work: usize, byte_budget: usize,
+    is_live: &mut dyn FnMut(&mut TxDurableLog, u64) -> Result<bool>,
+) -> Result<CleanerReport>;
+```
+
+Phases (`:104`): `Select → Preflight → Scan → ValidateSource → Allocate → Copy → VerifyDestination → Finalize → Publish → ReleaseCaches → Retire → Done`, plus `Poisoned`. It copies live records out of a sealed, object-only chunk, then retires the chunk. Byte work is ranged (min 56 bytes per step). Any error installs `Poisoned`; the cleaner then refuses to run until relocation replay. It starts in `Done` under direct-offset addressing or in-place homes (`:176-189`).
+
+**Copy groups and certificates.**
+
+- `GcCopyCertificate` (`T/persist/gc_copy/certificate.rs:25`), 264 bytes. Fields: `serial`, `epoch`, `predecessor_serial`, `kind`, `origin: GcPublicationOrigin`, `expected`, `replacement`. `validate` requires the same object, version, layout, length and checksum on both sides. Table builds use magic `GCRL2` and require a physical copy (`expected != replacement`). Direct builds use `GCIP1`: original and replacement are identical, and only the selected main control seal commits it (`T/direct_gc.rs`).
+- `GcCopyBatch` (`T/copy_batch.rs:72`): `stage(PendingGcCopy)` enforces one scope, one epoch, increasing serials and no repeated object. `publish(...)` (`:146`) marks itself poisoned, rechecks cleaner admission, rechecks each source's provenance and current directory entry, and calls `TxDurableLog::publish_gc_copy_group` (`T/persist/gc_copy/publisher.rs:31`). That writes one GC wrapper and one LP for the group. Only after commit does it install each relocation into the resident directory. Success clears the poison.
+- A copy is not a publication. Only a committed GCRL2 group redirects a source. Logical identity and record version never change.
+
+**Control capture, seal and deferred retirement.** `ControlCaptureCycle` (`T/state/control_capture.rs:40`): `Initializing(ControlInitializationCursor)`, `Preparing(PreparedControlCapture)`, `Finalizing(FinalControlCapture)`.
+
+- Preparing enumerates the whole resident table after cleanup. In table mode each survivor gets a raw copy, readback and committed GCRL2 record, unless an existing certificate validates and is reused. In direct mode survivors stay in place with GCIP1 witnesses.
+- Finalizing encodes control carriers (`T/persist/gc_control.rs`), publishes the main control seal, verifies it, and installs it with `install_control_publication`. Only that installation consumes the session and moves to `ControlRetire`. It also raises `gc_epoch_floor`.
+- `ControlRetire` retires history and data chunks covered by the installed control authority (`report.control_retired_bytes`, `reclaimed_chunks`). Retirement is deferred until this point: no history goes before an installed seal names its replacement.
+- `ForgetControl` optionally installs a fact-preserving successor that forgets retired names. It may be deferred; the installed seal remains authoritative.
+- `Complete` discards obsolete resident records, clears `durable_gc_pending`, sets `cleanup_done` and `report.complete`.
+
+### 3.4.8 What each collector does differently
+
+| Aspect | `Reference` | `RetainedGraph` | `ParallelSnapshot` |
+|---|---|---|---|
+| Feature | `transaction-gc-reference` | `transaction-gc-retained` (default) | `transaction-gc-parallel` |
+| Mark algorithm | DFS, stack + `BTreeSet`, one call | Durable paged marking with per-object cursors | 2–4 worker threads over immutable E, batched discovery |
+| Mark RAM | Whole live set in RAM | Dirty leaves (optional cap) | Whole live set in RAM |
+| Mark progress durable before completion | No (imports after full trace) | Yes, each flush | No (imports after join) |
+| `max_slices` | Must be `None` | Any | Any |
+| Interleaving | Rejected | Supported | Supported |
+| Recovery of unfinished mark | Restart; manifest must be at `Roots`, cursor 0 | Resume from durable frontier | Restart; same check as Reference |
+| Undo/Redo logging | Required | Rejected | Rejected |
+| Moving in table mode (Zero) | Yes (mixed cleaner, control copies) | Yes | Yes |
+| Direct offset | Nonmoving | Nonmoving, or moving with `-offset-moving` | Nonmoving; unavailable with `-offset-moving` |
+| `transaction_persistent_gc_relocate` | No | Yes (offset-moving) | No |
+| Recovery format | 6 / 7 | 1 / 2 / 3 | 4 / 5 |
+
+All three share capture, closing, resident cleanup, post-mark maintenance and recovery.
+
+## 3.5 Crash points and recovery
+
+Recovery entry points: `prepare_durable_gc_recovery` at open (`T/state.rs:6304`), the manifest probe at the start of every GC call (`T/state.rs:6901-6979`), `recover_paged_gc_from` (`T/state.rs:6348`), `durable_gc_recovery_required_roots` (`T/state.rs:6568`) and `recover_gc_maintenance_objects` (`T/state.rs:7125`).
+
+General rules:
+
+- A PGC manifest is the only durable cycle record. If there is none, the next call starts a fresh capture and `recovery_retraced` is true.
+- Recovery validates every page reference. A missing page is an error, never "empty".
+- A sink or publication error poisons the in-memory writer. Work resumes only from committed records.
+- `durable_gc_pending` (user admission closed) is restored as `!completed_authority || gc_maintenance_replay`.
+- Completed marks are structural evidence only. Reopening never resumes physical retirement from an old manifest. It needs a new acknowledged manifest.
+
+| Crash or failure point | What is durable | How recovery resolves it | Guarantee |
+|---|---|---|---|
+| During capture, before `PagedDurableGc::begin` publishes | Nothing for this cycle | No manifest → fresh trace on the next call | No reclamation authority exists |
+| During marking, between flushes | Last committed PGC prefix | `RetainedGraph` resumes from the durable frontier; buffered work repeats. `Reference`/`ParallelSnapshot` restart the full trace. All captured roots, including host/bridge roots, are re-required | Partial marks never authorize reclamation. Non-interleaved cycles fail if the application frontier changed |
+| Mark flush append error (in process) | Unknown | Cycle is dropped; next call re-probes the committed manifest | Committed and uncommitted outcomes are both handled |
+| Interleaved, E complete, before F seal | E manifest without final view | Closing is restartable and rederived from committed E and a fresh F snapshot | Nothing is cleaned before the F seal |
+| After completed (and finalized) manifest, during resident cleanup, whole-dead or mixed cleaning | Completed mark; any retired chunks | Reopen sets `cleanup_done`, clears pending, admits the application. Remaining maintenance waits for a fresh cycle | Retired chunks held only dead records. Others are kept |
+| GCRL2 copy group, in-process error or lost acknowledgement | Group may or may not be committed | `gc_maintenance_replay = true`. Next call recovers the manifest (must be complete and unchanged), refreshes allocator state, rematerializes reachable objects with all required roots, and reconciles resident sources with committed redirects | No source retires and no new copy starts until reconciliation |
+| GCRL2 copy group, process crash | Committed groups | Recovery validates committed redirect chains before decoding application publications | Identity and version preserved; uncommitted destinations are abandoned |
+| Control finalize/install, or ControlRetire/ForgetControl/Complete, error | Seal may be committed | Cycle stays installed; the error is returned; pending stays set. Only authenticated installation reopens admission. The offset-moving docs require reopening storage before reuse | Old authority stays valid until the new seal is installed |
+| During retirement (whole-dead or ControlRetire) | Some blocks retired | Recovered backend authority governs; process-local leases do not survive | Only proven-dead or covered sources retire; live leases block retirement |
+| Offset-moving after move installation | Pending move completion | `resume_direct_move_retirement` (`S/transaction_direct_gc.rs:133`) finishes retirement; `can_service_persistent_gc` allows it | Application stays closed until done |
+
+Tests that inject these failures include `T/durable_gc/cleaner.rs` (`fail_after_next_relocation_commit_for_test`, `fail_after_next_copy_increment_for_test`), `T/copy_batch.rs` (`fail_after_install_for_test`), `T/durable_gc_integration_tests/reference.rs` (`reference_gc_real_io_fault_process_exit_and_cold_recovery`), and `S/transaction_gc_schedule/tests/{crash.rs,reference_crash.rs}`.
+
+## 3.6 How to add a collector
+
+1. Add a variant to `TransactionPersistentCollector` (`T/collector.rs:7`). Add a Cargo feature in `crates/wasmtime/Cargo.toml` and forward it in the root `Cargo.toml`.
+2. Fill in `is_available`, `supports_incremental_collection`, `supports_interleaved_marking` and `supports_moving_objects`. Decide where it sits in `Default`.
+3. Give it unused `recovery_format` codes for each addressing profile. The value must fit in bits 0–3 (bits 4–5 are the logging scheme). Codes 1–7 are taken.
+4. Add a collector byte in `paged_runtime_context_for_mode` (`T/state.rs:394`) and `runtime_context_collector` (`T/state.rs:456`). Decide the unfinished-recovery rule in `recover_paged_gc_from` (`T/state.rs:6365-6382`).
+5. Implement a trace step returning `TraceStep` and add it to the match in `advance_paged_gc_cycle` (`T/state.rs:7923`). Reuse `GcGraph` (`T/durable_gc.rs:81`) over `RetainedGraphView`. Publish marks only through `PagedDurableGc`: `slice` (`T/durable_gc/paged/retained.rs:48`) or `import_completed_mark` + `finish_completed_import` (`T/durable_gc/paged/completed_import.rs:7,39`).
+6. Add dispatch in `collect_persistent_transaction_objects` (`S/gc.rs:1198`) and, if needed, `transaction_persistent_gc_relocate`.
+7. Update `validate_gc` and `TransactionLoggingScheme::validate_components` if the collector has restrictions.
+8. Check `TransactionPersistentGcSchedule::default` still validates.
+9. Add tests modelled on `T/durable_gc_integration_tests/reference.rs`: format-tag rejection, swapped sidecars, crash and reopen, and comparison runs. Add a TLA+ model if the marking protocol is new.
+
+## 3.7 Tests
+
+Unit and integration tests (all under `crates/wasmtime/src/runtime/`):
+
+| File | Covers |
+|---|---|
+| `transaction/durable_gc/tests.rs`, `durable_gc/paged/{tests,validation_tests,final_keep_tests}.rs` | Mark protocol, paged manifests, validation |
+| `transaction/durable_gc/reference/tests.rs`, `transaction/state/reference/tests.rs` | Reference trace |
+| `transaction/state/parallel_snapshot/tests.rs` | Parallel workers, cancellation |
+| `transaction/state/retained_closing/tests.rs`, `.../tests/native_seams.rs` | F closing |
+| `transaction/durable_gc/cleaner/multi_region_tests.rs`, `transaction/persist/gc_copy/{tests,multi_region_tests}.rs` | Cleaner, copy groups |
+| `transaction/state/control_capture/retention_tests.rs` | Control capture retention |
+| `transaction/durable_gc_integration_tests/{reference,interleaved,pending_publication,native_extern_root_tests,moving_epoch_report_regression}.rs` | End-to-end cycles, interleaving, collector tag checks |
+| `transaction/in_place_home_tests.rs` (`persistent_gc_preserves_in_place_homes`) | Undo/Redo: no copies, home not moved, whole-dead chunks reclaimed |
+| `store/transaction_gc_schedule/{tests,pressure_tests}.rs`, `tests/{crash,reference_crash}.rs` | Scheduler, pressure, crash |
+| `store/transaction_direct_gc/tests.rs`, `tests/overlap.rs` | Offset moving |
+| `transaction/durable_gc_*measurement_tests*.rs` | Measurements (not correctness gates) |
+
+Root-level tests calling `transaction_persistent_gc`: `tests/transaction_offset_mutator.rs`, `tests/transaction_lifetime_stress.rs`, `tests/transaction_offset_forward_chain.rs`.
+
+## 3.8 TLA+ models
+
+All under `TLA/`. Each suite has its own `check.py` (the root `TLA/check.py` runs the original five suites). Configurations are finite. Each suite has positive exhaustive checks and negative controls that must fail on a named invariant. They are protocol checks, not refinement proofs of the Rust code.
+
+| Suite | Modules | What it checks |
+|---|---|---|
+| `progress/` | `Progress.tla` | Durable mark progress: child discoveries commit with the cursor that depends on them; `DurablePrefix`, `WorkingPrefix`, `CompletionSound`; liveness including unreachable objects |
+| `checkpoint/` | `Checkpoint.tla`, `CommittedCuts.tla` | Pages/indexes durable before the manifest; `MissingPagesNotEmpty`, `NoUnsafeTrim`, `RecoveryExact`, `RecoverySelectsLatest`, `CommittedBoundaries` |
+| `relocation/` | `Relocation.tla`, `Generation.tla` | Copy, conditional publish, retire: `NeededSourceNeverFreed`, `RetirementAuthorized`, `LatestVersionPreserved`, `LogicalTimestampPreserved`, `MappingDurableComplete`, `NoABA`, `GenerationBeforeReuse` |
+| `directory_checkpoint/` | `DirectoryCheckpoint.tla`, `ReplacementCheckpoint.tla` | Complete object base with closed cuts; replacement checkpoints keep the previous base readable (`CrashBaseReadable`) |
+| `incremental_directory/` | `IncrementalDirectory.tla`, `StableRanges.tla` | Page reuse across generations, pruning, previous vs attempted publication |
+| `interleaved_view/` | `InterleavedView.tla` | Interleaved marking: `CapturedRootClasses`, `ClosedReferenceContainment`, `ContextStable`, `EventuallyReclaims`, `EventuallyTerminates` |
+| `retained_cut/` | `RetainedCut.tla`, `RetainedProgress.tla`, `ReferenceClosure.tla`, `SingleVersionGc.tla` | Retained E view: `RetainedE`, `GraphReadsE`, `ApplicationReadsCurrent`, `ExclusiveClosing`, `LatestFinal`, `PrivateInvisible`, `RecoveredView` |
+| `retained_transactions/` | `RetainedTransactions.tla` | Transactions during retained marking: `DeltaEqualsPublications`, `EReadAvailable`, `CurrentReadAvailable` |
+| `parallel_mark_batching/` | `ParallelMarkBatching.tla` | `ParallelSnapshot` batching: exact mark set, `NoFalseCompletion`, `UniqueWork`, `NoExportOnError`, `PartialImportIncomplete` |
+| `relocation_packing/` | `RelocationPacking.tla` | Grouped GCRL2 publication under append error, lost ack, partial error and power loss: `VisibleContainsDurable`, `SourceRecoverable`, `ReplayBeforeResume`, `OpenOnlyInstalled` |
+| `carrier_packing/` | `CarrierPacking.tla` | Packing control-carrier frames into GC records; reader accepts only whole, contiguous groups |
+| `scan_recovery/` | `CopyCertificate.tla` | Certificates: `PublishedCopyComplete`, `PreviousSourceExact`, `CanonicalOriginalStable` |
+| `scan_capture_inventory/`, `scan_capture_supersession/` | `CaptureInventory.tla`, `CaptureSupersession.tla` | Control capture inventory; the seal is the only PGC reset: `SealHasCompleteReplacement`, `ResetOnlyAfterSeal`, `NoFakeCommit`, `NoStaleUndo` |
+| `scan_control_rollover/`, `scan_stream_birth/`, `scan_stream_forgetting/` | `ControlRollover.tla`, `StreamBirth.tla`, `StreamForgetting.tla` | Control rollover receipts, stream naming, the forget successor (ForgetControl) |
+| `scan_retirement_repair/` | `RetirementRepair.tla`, `OrphanGeneration.tla` | Retirement: `WriterRetirementAuthorized`, `WriterPinsDischarged`, `ReuseAfterCleanupFence` |
+| `scan_allocation_publication/` | `AllocationPublication.tla` | Allocation/publication repair across owners and kinds |
+| `bounded_metadata/` | `EpochFloors.tla`, `ReservationFloors.tla`, others | Epoch floors and identity frontiers survive replacement (`EpochBurnsPreserved`, `IdentityFrontierPreserved`) |
+| `automatic_scheduling/` | `BoundaryScheduler.tla`, `SpacePolicy.tla`, `PressureHold.tla`, `OngoingCalls.tla` | Scheduler: `OuterBoundaryOnly`, `RefusalBeforeExecution`, `CommittedNeverFails`, `DeliveredRooted`, `AdmissionClosed` |
+| `offset_segment_retention/`, `offset_shortening/` | `SegmentRetention.tla`, `CertificateLifecycle.tla`, others | Direct-offset certificate and segment lifecycles |
+
+Not GC-specific (listed for completeness): `certification_shards`, `user_permit_stripes`, `worker_stream_lease`, `rust_alloc_chunks`, `stream_authority_cache`, `table_borrowed_*`, and the other `offset_*` read/barrier suites.
+
+## 3.9 Known limits
+
+- **In-place homes reclaim only wholly dead chunks.** Under Undo/Redo, control capture never starts, the mixed cleaner starts `Done`, and the postmark goes `WholeDead → Complete` (`T/state.rs:7581-7690`, `T/durable_gc/cleaner.rs:176-189`). A chunk with one live record is never reclaimed. There is no compaction and no control retirement. Covered by `persistent_gc_preserves_in_place_homes`.
+- Undo/Redo also force `Reference`, single-version visibility, object-table addressing and lock-based CC.
+- **Direct-offset addressing is nonmoving** unless `transaction-gc-offset-moving` is compiled. Mixed chunks are not cleaned; dead bodies retire only under ControlRetire.
+- **Reference** keeps the whole live set in RAM and runs unbounded. It cannot interleave or be sliced.
+- **ParallelSnapshot** also keeps the whole live set in RAM. It is unavailable with offset-moving.
+- Exactly one Store may be attached while a durable cycle runs. Persistent GC never runs inside a guest frame.
+- Copy and reclamation phases are always exclusive, even in interleaved cycles.
+- Objects that die during an interleaved cycle survive until a later cycle.
+- Budgets bound slices, not wall time, RAM or disk. Backend allocation and retirement metadata scans are synchronous. Control preparation in moving builds has explicitly unbounded calls (`control_prepare_unbounded_*`).
+- Copy-stream chunks and relocation records stay protected until a certified control boundary retires them. The code does not claim bounded long-run copy storage (`T/persist/gc_copy.rs:1-10`).
+- Physical maintenance left after a completed seal is not resumed on reopen. It waits for a fresh cycle.
+- Scheduling is process-local and has no background thread.
+
+## 3.10 Open questions
+
+1. `PagedPostmark::PgcHistory` (`T/state.rs:345`, handled at `:7853`) is never assigned in this commit. PGC history retirement appears unreachable. Is it dead code or awaiting a caller?
+2. `docs/shisoft/2026-11-04-automatic-gc-results.md` says default builds keep the exclusive mode and MVCC builds interleave. The code (`S/transaction_gc_schedule.rs:31-45`) interleaves whenever the default collector is incremental, which includes the default `RetainedGraph` build without MVCC. Which is intended?
+3. If no collector feature is compiled, `Default` returns `RetainedGraph`, which then fails validation. Is a build without any `transaction-gc-*` feature supported at all?
+4. `ParallelSnapshot` and `Reference` report `supports_moving_objects() == true` in table mode. That relies on the shared mixed cleaner and control copies, not on the collector. Should the capability move off the collector type?
+5. For control-install failures in table mode, the code keeps the cycle and returns the error. The public docs require reopening only for the offset-moving build. Is in-process retry after an uncertain seal supported in table mode?
+6. `GcAdmissionMode::RetainedTrace` and `RetainedPreparation` take the same runtime admission as `Durable` in the single-version build. The difference only shows in the MVCC build (no rebase). Confirm this is intended.
