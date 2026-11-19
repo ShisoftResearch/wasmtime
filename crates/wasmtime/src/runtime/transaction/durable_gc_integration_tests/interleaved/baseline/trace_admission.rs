@@ -4,32 +4,24 @@ use crate::AsContextMut;
 use crate::runtime::transaction::visibility::TransactionVisibility;
 use std::time::Duration;
 
-/// MVCC history held outside the domains: under Undo the versions of objects
-/// updated in place live in the region's home version store (its entries and
-/// resident chains). Zero for every other scheme.
+/// MVCC history held outside the domains: under Undo and Redo the versions
+/// of objects updated in place live in the region's home version store (its
+/// entries and resident chains). Zero for every other scheme (no store is
+/// attached to the MVCC runtime).
 fn in_place_history(runtime: &crate::runtime::transaction::MvccRuntime) -> u64 {
-    #[cfg(feature = "transaction-logging-undo")]
-    if let Some(store) = runtime.in_place_store() {
+    runtime.in_place_store().map_or(0, |store| {
         let c = store.snapshot();
-        return c.preimage_entries + c.chains_resident;
-    }
-    let _ = runtime;
-    0
+        c.preimage_entries + c.chains_resident
+    })
 }
 
-/// Whether the cycle's E pin still holds in-place pre-images (Undo).
+/// Whether the cycle's E pin still holds in-place versions (Undo, Redo).
 fn in_place_pinned(store: &Store<()>) -> bool {
-    #[cfg(feature = "transaction-logging-undo")]
-    return store
+    store
         .transaction_state()
         .shared_region_runtime_for_publication()
         .and_then(|runtime| runtime.gc_e_pin_stamp())
-        .is_some();
-    #[cfg(not(feature = "transaction-logging-undo"))]
-    {
-        let _ = store;
-        false
-    }
+        .is_some()
 }
 
 /// Committed object versions retained for MVCC readers. Object-table builds

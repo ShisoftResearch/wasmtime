@@ -36,43 +36,37 @@ fn in_place_schemes_reject_unsupported_components() {
         validate(supported, reference).unwrap();
         validate(supported, None).unwrap();
 
-        // MVCC needs a pre-image store (Undo, step 6a); Redo's delayed
-        // install is not gated by the snapshot horizon yet (step 6b).
+        // MVCC needs a version store that serves snapshots: Undo's
+        // pre-images (step 6a) and Redo's delayed installs gated by the
+        // snapshot horizon (step 6b) both do.
         let mvcc = TransactionBuildComponents {
             visibility: TransactionVisibilityMode::Mvcc,
             ..supported
         };
-        match scheme {
-            TransactionLoggingScheme::Undo => {
-                validate(mvcc, reference).unwrap();
-                for collector in [
-                    TransactionPersistentCollector::RetainedGraph,
-                    TransactionPersistentCollector::ParallelSnapshot,
-                ] {
-                    validate(mvcc, Some(collector)).unwrap();
-                }
-                // The remaining rules still apply under MVCC.
-                for policy in [
-                    ConcurrencyControl::OptimisticValidation,
-                    ConcurrencyControl::TimestampOrdering,
-                ] {
-                    let build = TransactionBuildComponents {
-                        concurrency_control: policy,
-                        ..mvcc
-                    };
-                    assert!(validate(build, reference).is_err());
-                }
-                let offsets = TransactionBuildComponents {
-                    addressing: TransactionAddressingMode::PersistentOffset,
-                    ..mvcc
-                };
-                assert!(validate(offsets, reference).is_err());
-            }
-            _ => {
-                let error = validate(mvcc, reference).unwrap_err();
-                assert!(format!("{error}").contains("pre-image version store"), "{error}");
-            }
+        assert!(scheme.version_store().serves_snapshots());
+        validate(mvcc, reference).unwrap();
+        for collector in [
+            TransactionPersistentCollector::RetainedGraph,
+            TransactionPersistentCollector::ParallelSnapshot,
+        ] {
+            validate(mvcc, Some(collector)).unwrap();
         }
+        // The remaining rules still apply under MVCC.
+        for policy in [
+            ConcurrencyControl::OptimisticValidation,
+            ConcurrencyControl::TimestampOrdering,
+        ] {
+            let build = TransactionBuildComponents {
+                concurrency_control: policy,
+                ..mvcc
+            };
+            assert!(validate(build, reference).is_err());
+        }
+        let offsets = TransactionBuildComponents {
+            addressing: TransactionAddressingMode::PersistentOffset,
+            ..mvcc
+        };
+        assert!(validate(offsets, reference).is_err());
 
         let offsets = TransactionBuildComponents {
             addressing: TransactionAddressingMode::PersistentOffset,
