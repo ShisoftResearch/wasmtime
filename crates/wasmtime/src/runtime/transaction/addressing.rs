@@ -61,12 +61,8 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// Width of one root slot in a durable root publication payload.
     const ROOT_SLOT_BYTES: usize;
 
-    /// What a persistent reference inside a durable record denotes.
-    type PersistentRef: Copy + Eq + core::hash::Hash + core::fmt::Debug;
     /// Machine word of a transactional reference in Wasm and libcalls.
     type RefBits: Copy + Eq + core::fmt::Debug + Into<u64>;
-    /// Resolved physical location of a record.
-    type RecordPointer: Copy + Eq + core::fmt::Debug;
     /// Per-Store mutator state, kept behind one lock in the transaction state.
     type Mutator: Default + Send + core::fmt::Debug;
     /// Other per-Store mode state (direct commit publication state in offset
@@ -277,8 +273,6 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
         durable_publications: &[PendingPublication],
         physical_values: &mut PreparedDomainValues,
     ) -> Result<()>;
-    /// Persistent object storage is attached (objects live in a physical chain).
-    fn has_native_direct_storage(state: &TransactionStateG<Self>) -> bool;
 
     /// Enable or disable the mutator for the current Store thread; returns
     /// whether an admitted segment was dropped.
@@ -352,9 +346,7 @@ impl Addressing for ObjectTableAddressing {
     const GC_IN_PLACE_SURVIVORS: bool = false;
     const ROOT_SLOT_BYTES: usize = 8;
 
-    type PersistentRef = super::ObjectId;
     type RefBits = wasmtime_environ::TransactionRefBits;
-    type RecordPointer = super::persist::DurableDataRecordPointer;
     type Mutator = super::state::TableMutatorState;
     type StateExt = ();
 
@@ -619,10 +611,6 @@ impl Addressing for ObjectTableAddressing {
     ) -> Result<()> {
         Ok(())
     }
-    #[inline(always)]
-    fn has_native_direct_storage(_state: &TransactionStateG<Self>) -> bool {
-        false
-    }
 
     #[inline]
     fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool {
@@ -724,9 +712,7 @@ impl Addressing for PersistentOffset {
     const GC_IN_PLACE_SURVIVORS: bool = true;
     const ROOT_SLOT_BYTES: usize = 16;
 
-    type PersistentRef = super::direct_address::PersistentDirectRef;
     type RefBits = wasmtime_environ::TransactionRefBits;
-    type RecordPointer = super::direct_address::PersistentDirectRef;
     type Mutator = super::state::DirectMutatorState;
     type StateExt = super::state::DirectStateExt;
 
@@ -1082,10 +1068,6 @@ impl Addressing for PersistentOffset {
             .objects
             .retain(|object, _| !persisted.contains(object));
         Ok(())
-    }
-    #[inline]
-    fn has_native_direct_storage(state: &TransactionStateG<Self>) -> bool {
-        state.has_native_direct_storage()
     }
 
     #[inline]

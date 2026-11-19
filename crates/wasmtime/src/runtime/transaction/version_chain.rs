@@ -48,10 +48,6 @@ impl<T> VersionChain<T> {
     }
 
     /// `read_visible` with the timestamp of the visible version.
-    #[cfg_attr(
-        not(all(feature = "transaction-logging-undo", feature = "transaction-mvcc")),
-        allow(dead_code, reason = "Undo + MVCC compares it with the home version store")
-    )]
     pub(crate) fn read_visible_stamped(
         &self,
         snapshot: CommitTimestamp,
