@@ -748,6 +748,109 @@ and the marker fallback guard"):
 - With that rule the fallback guard never fails and the fallback read is correct; relocation
   as ordered (after the commit point, before the stamp) is sound.
 
+### GC beside open snapshots (step 7, model-checked before implementation)
+
+Checked by `tests/transaction_gc_tla/mvcc_snapshot_gc/MvccSnapshotGc.tla` (README there;
+Zero, Undo and Redo; every rule has a negative control).
+
+**What the old barrier protected.** `begin_gc_barrier` (no open snapshot, no pending commit,
+and no new snapshot or commit for the call) was taken by every GC call. Per step:
+
+| Step | What "no snapshot" protected | What "no pending commit" protected |
+|---|---|---|
+| E cut (capture, recovery of a cycle from its manifest) | nothing by itself; it made every snapshot of the cycle start at or after E | E = visible stamp is the state of the durable inventory: a commit past its commit point but unstamped is in the inventory and not at E |
+| marking slices, closing preparation, F seal, handoff (`Finalized`) | nothing: the marker reads the retained E view (Zero: E records; Undo/Redo: the version store pinned at E) and nothing is reclaimed before reclamation | nothing: a commit between slices is PostE; the region's user permit already keeps commits out of a GC call |
+| full rebase | the history a snapshot reads (the rebase drops it) | no pending version in a chain (rebase validation) |
+| reclamation (object-table cleanup, directory forgetting, whole-dead retirement, copying cleaner, control retirement) | a snapshot older than E reaches objects that are garbage at E; reclaiming them breaks its reads | covered by the snapshot rule (the committer's snapshot is open until its stamp) |
+| in-place compaction | moved homes are named by the version store's chains; it needs the store drained, which needs the rebase | as rebase |
+| Offset builds, reclamation | snapshot reads walk superseded physical records (direct chains), which reclamation retires | as above |
+
+**The key question.** A snapshot older than E reads the graph as of its stamp, which can
+reach objects the graph at E no longer references. A snapshot at or after E cannot: MVCC
+certification validates every read and write granule against the snapshot, so a transaction
+whose snapshot is older than E cannot commit a reference to an object that is garbage at E
+(it reached it through an object some commit changed before E; model control
+`bad_no_read_validation` shows the resurrection without read validation). So nothing has to be
+added to the roots: it suffices that reclamation waits until every open snapshot is at or after
+E. New snapshots always begin at the visible stamp, which is at least E, so this condition is
+monotone within a cycle and is reached once the snapshots older than E end, however many newer
+ones overlap.
+
+**Rules.**
+
+1. *Trace admission.* A durable-GC call (the paged cycle) that finds a snapshot open or a commit
+   pending takes a trace admission instead of failing (`MvccCoordinator::begin_gc_admission`):
+   snapshots may begin and end during the call, a commit registered before the call may
+   publish, new commit registrations wait for the call, the call never rebases and hands no
+   MVCC view to the policy. Quiescent calls still take the full barrier. Exclusive calls
+   (synchronous collectors over the current state, compaction, volatile collection) keep it.
+2. *Trace steps* (marking slices, closing preparation, F seal and handoff) run under it with no
+   condition.
+3. *E cut* needs no pending commit (`bad_capture_pending_{zero,undo,redo}`).
+4. *Reclamation* needs every open snapshot at or after E (`bad_reclaim_ignores_snapshots`).
+5. *Collected history.* A reclaimed object's MVCC history goes with it (domains chain, and its
+   in-place store chain once collapsed); otherwise the next full rebase finds a chain without a
+   live slot and fails (`bad_keep_collected_history`).
+6. *Rebase* only with no snapshot, no pending commit and no GC E pin
+   (`bad_rebase_with_snapshots`; the E-pin half is `InPlaceMvccGuard.tla`).
+7. *Redo.* Before the first reclaiming step the call installs every image the pins allow; the
+   images of the objects about to be collected all qualify (stamped at or before E, every
+   snapshot at or after E, the E pin ended at the handoff), so none is installed into a
+   reclaimed home later (`bad_reclaim_uninstalled_redo`). A failed install defers.
+8. *Moving in-place homes* (in-place compaction with something to move) keeps the full barrier.
+   Offset builds (`Addressing::SNAPSHOT_HISTORY_IN_RECORDS`) make reclamation wait for it too.
+
+**Progress.** With every snapshot finite, a cycle that starts marking completes while new
+snapshots keep overlapping (`live_zero`, `live_redo`); with the old barrier it does not
+(`bad_old_barrier_live`, a 13-state lasso). Model results (TLC, exhaustive): `safe_zero` 11,013,405,
+`safe_undo` 10,088,173, `safe_redo` 21,885,513 distinct states with every invariant;
+`live_zero` 30,108 and `live_redo` 41,180 with `Progress`; every control violates its named
+property (counterexample lengths 5-13 states, table in the README).
+
+**Checkpoint.** The safe design needs no snapshot-version tracing (rule 4 replaces it), so the
+implementation is small and was done; see the notes below.
+
+### Step 7 notes: implementation (2026-11-19)
+
+- **Interface.** `T/gc_step.rs` names the step classes (`GcStep::{Trace, Capture, Reclaim,
+  Quiescent}`) and what each needs from the visibility (`GcVisibilityNeed`), with the derived
+  fact `RECLAIM_NEEDS_QUIESCENCE = MULTIVERSION && Addressing::SNAPSHOT_HISTORY_IN_RECORDS`
+  (new addressing fact, enum mirror and const asserts as for `MUTABLE_HOMES`).
+  `TransactionVisibility` gained four hooks with single-version defaults: `gc_cut_timestamp`,
+  `gc_need_met`, `forget_collected_object`, `note_gc_trace_slices`. Single-version calls always
+  hold the full barrier, so they never ask.
+- **Admission.** `gc_admission_mvcc.rs` asks `MvccVisibility::begin_gc_admission(allow_trace)`
+  (`allow_trace` for every mode but `Exclusive`); `TransactionState::gc_call_traced` tells the
+  cycle which it got, and `gc_step_admits(step)` answers each step (always true under the full
+  barrier). The no-rebase-under-an-E-pin rule is unchanged; a trace admission never rebases, so
+  the Redo full-rebase drain does not arise; installs still run at the call's own service point,
+  bounded by the snapshot horizon.
+- **Steps in the cycle** (`state.rs`): an E cut (new capture, capture in progress, cycle
+  recovered from its manifest) checks `Capture` before the retained-admission latch and fails
+  with "MVCC commits are pending"; maintenance replay checks `Quiescent` ("MVCC snapshots are
+  active"); everything after marking and the F handoff in `advance_paged_gc_cycle` checks
+  `Reclaim` and stops the call with the cycle intact (a deferral, counted); the in-place
+  compaction step checks `Quiescent` only when it has something to move, and returns
+  "blocked" otherwise (one edit in the postmark state machine). The E stamp is recorded at the
+  cut (`gc_snapshot_floor`; a cycle adopted from storage takes the stamp at its first check,
+  which only waits longer).
+- **Collected history.** The object-table cleanup and the directory cleanup call
+  `forget_collected_object` for every collected object: the domains chain goes, the in-place
+  store chain is pruned (Undo) and released when collapsed. This also fixes a latent failure of
+  the post-handoff rebase under an E pin, which found chains of objects the same call collected.
+- **Counters** (`MvccGcSnapshotCounters`, `MvccVisibility::gc_snapshot_counters`):
+  `full_admissions`, `trace_admissions`, `trace_admissions_with_snapshots`, `trace_slices`
+  (slices run under trace admissions), `steps_deferred`, `max_snapshot_age` /
+  `cycle_max_snapshot_age` (visible minus oldest open snapshot, in commits, at admissions),
+  `max_versions_kept_for_snapshots` (domain versions beyond each chain's newest plus in-place
+  store entries a trace admission left unrebased), `collected_histories_dropped`.
+- **What still waits for no snapshot.** In-place compaction that moves a home (it needs the
+  version store drained, which under MVCC needs the full rebase); every reclaiming step in
+  offset + MVCC builds (snapshot history lives in superseded physical records); maintenance
+  replay after an uncertain failure; Exclusive calls (synchronous collectors, compaction entry
+  point, volatile collection). A non-moving reclamation option removes the first; relocating
+  store chains with the move would too.
+
 ## Step 6b notes: Redo + MVCC (2026-11-19)
 
 Implemented as the nine rules above say; the model's rules are unchanged. Behaviour is routed
