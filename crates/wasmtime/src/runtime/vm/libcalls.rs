@@ -495,6 +495,7 @@ fn transaction_commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<(
 /// Commit the Store's active transaction (one a test began from the host with
 /// `begin_with_region_runtime`), as a `tfunc` return does.
 #[cfg(all(test, feature = "transaction-mvcc"))]
+#[allow(dead_code, reason = "only the in-place MVCC tests (Undo or Redo builds) use it")]
 pub(crate) fn transaction_commit_for_test(
     store: &mut dyn VMStore,
     instance: InstanceId,
