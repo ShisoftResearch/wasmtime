@@ -11,6 +11,13 @@ mod pause_audit;
 ))]
 mod trace_admission;
 
+#[cfg(all(
+    feature = "transaction-mvcc",
+    feature = "transaction-gc-retained",
+    not(feature = "transaction-gc-offset-moving")
+))]
+mod snapshot_gc;
+
 #[test]
 #[ignore = "manual file-backed collector baseline"]
 fn retained_collector_baseline() -> Result<()> {
