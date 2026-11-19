@@ -30,8 +30,8 @@ pub(crate) use coordinator::{
     reason = "reserved for the next MVCC implementation stages"
 )]
 pub(crate) use domains::{
-    InstalledDomainKeys, MvccPrepareGuard, MvccRuntime, PreparedDomainValues, PreparedObjectValue,
-    PreparedValue, TableObjectSelection,
+    InPlaceRegistration, InstalledDomainKeys, MvccPrepareGuard, MvccRuntime, PreparedDomainValues,
+    PreparedObjectValue, PreparedValue, TableObjectSelection,
 };
 #[cfg(test)]
 pub(crate) use domains::{MvccCommitFaultPoint, MvccCommitTestHook};

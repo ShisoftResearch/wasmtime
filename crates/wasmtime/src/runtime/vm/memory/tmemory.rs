@@ -557,6 +557,36 @@ impl TMemory {
         Ok(PendingGranuleUndo::tmemory(logical_id, version, old_bytes))
     }
 
+    /// Redo after-image of a granule beyond the current size, within the
+    /// reserved capacity (an MVCC commit that also grows the memory). The
+    /// version is the one the undo variant uses; the home is installed after
+    /// the commit point, once the memory has grown.
+    #[cfg(feature = "transaction-mvcc")]
+    pub(crate) fn prepare_tmemory_redo_record_within_capacity_for_mvcc(
+        &self,
+        owner_instance: Option<u32>,
+        memory_index: u32,
+        granule_index: u64,
+        bytes: &[u8],
+    ) -> Result<PendingGranuleRedo> {
+        let granule = usize::try_from(granule_index)
+            .context("tmemory granule index does not fit host usize")?;
+        let range = tmemory_granule_range(granule, self.byte_capacity())?;
+        ensure!(
+            bytes.len() == range.end - range.start,
+            "persistent tmemory staged capacity granule length mismatch"
+        );
+        let current_version = self.storage.granule_info_within_capacity(granule)?.version;
+        let version = u32::try_from(
+            current_version
+                .checked_add(1)
+                .context("tmemory granule version overflow")?,
+        )
+        .context("tmemory granule version does not fit durable log")?;
+        let logical_id = pack_tmemory_granule_id(owner_instance, memory_index, granule_index)?;
+        Ok(PendingGranuleRedo::tmemory(logical_id, version, bytes.to_vec()))
+    }
+
     #[cfg(feature = "transaction-mvcc")]
     pub(crate) fn commit_staged_tmemory_granule_within_capacity_for_mvcc(
         &mut self,

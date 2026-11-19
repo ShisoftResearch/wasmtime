@@ -950,18 +950,19 @@ fn run_in_place_model_schedule(
                                 let id = object(*granule)?;
                                 let before =
                                     homes.lock().unwrap().get(&id).cloned().context("home")?;
-                                registrations.push((
+                                registrations.push(super::mvcc::InPlaceRegistration {
                                     id,
-                                    HomeLoc {
+                                    home: HomeLoc {
                                         data_record_offset: id.object_index,
                                         record_len: u32::try_from(before.len())?,
                                         ..HomeLoc::default()
                                     },
-                                    Arc::<[u8]>::from(before.as_slice()),
-                                ));
+                                    image: Arc::<[u8]>::from(before.as_slice()),
+                                    out_of_place: false,
+                                });
                             }
                             let mut prepare = mvcc.begin_prepare(commit.clone())?;
-                            prepare.register_in_place_homes(&store, &registrations)?;
+                            prepare.register_in_place_homes(&store, &registrations, None)?;
                             drop(prepare);
                             // The in-place home writes, before the commit point.
                             for (granule, value) in &real.writes {
@@ -969,9 +970,9 @@ fn run_in_place_model_schedule(
                                 homes.lock().unwrap().insert(id, record(id, *value)?);
                             }
                             let timestamp = pending.publish()?;
-                            for (id, _, _) in &registrations {
+                            for registration in &registrations {
                                 store
-                                    .publish_object(*id)
+                                    .publish_object(registration.id)
                                     .map_err(|error| format_err!("{error}"))?;
                             }
                             drop(permit);

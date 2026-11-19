@@ -1209,9 +1209,18 @@ impl StoreOpaque {
         } else {
             self.collect_persistent_transaction_objects_in_place(config)
         };
-        // Redo: a cycle that ended released its E pin, which delayed installs
-        // behind it. GC runs in a Store call, which owns the sink they need.
-        if crate::runtime::transaction::version_store::DEFERRED_INSTALLS {
+        // Delayed install: a cycle that ended released its E pin, which
+        // delayed installs behind it. GC runs in a Store call, which owns the
+        // sink they need. Under MVCC a full admission also rebased the
+        // domains without draining the store (that drain needs a sink), so
+        // the drain and the MVCC-limited release run here.
+        use crate::runtime::transaction::version_store as facts;
+        if facts::DEFERRED_INSTALLS {
+            if facts::SNAPSHOT_PINS_VERSION_STORE {
+                if let Some(runtime) = self.transaction_state().shared_region_runtime_for_publication() {
+                    runtime.request_install_service();
+                }
+            }
             let serviced = self.transaction_state_mut().service_home_installs();
             if result.is_ok() {
                 serviced?;

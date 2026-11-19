@@ -20,8 +20,23 @@ use std::time::Duration;
 #[path = "recovered_install.rs"]
 mod recovered_install;
 
+use crate::runtime::transaction::home_versions::{HomeLoc, HomeVersionStore, InstallGroup};
+
 #[path = "in_place.rs"]
 mod in_place;
+
+/// One object an MVCC commit registers in the home version store
+/// ([`MvccPrepareGuard::register_in_place_homes`]).
+#[derive(Clone, Debug)]
+pub(crate) struct InPlaceRegistration {
+    pub(crate) id: ObjectId,
+    pub(crate) home: HomeLoc,
+    /// In place: the record the home holds now (Undo) or will hold (Redo).
+    /// Out of place: the object's current record.
+    pub(crate) image: Arc<[u8]>,
+    /// The commit publishes the object as a new record.
+    pub(crate) out_of_place: bool,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PreparedValue<T> {
@@ -465,7 +480,7 @@ impl MvccRuntime {
         current: impl FnOnce() -> Result<Option<ObjectReadResult>>,
     ) -> Result<Option<ObjectReadResult>> {
         let state = self.domains.lock()?;
-        match self.in_place.select(&state, snapshot, object) {
+        match self.in_place.select(&state, snapshot, object)? {
             in_place::Selection::Unowned | in_place::Selection::Domains => {}
             in_place::Selection::Bytes(bytes) => {
                 return in_place::decode(&bytes)
@@ -495,7 +510,7 @@ impl MvccRuntime {
         current: impl FnOnce() -> Result<T>,
     ) -> Result<TableObjectSelection<T>> {
         let state = self.domains.lock()?;
-        match self.in_place.select(&state, snapshot, object) {
+        match self.in_place.select(&state, snapshot, object)? {
             in_place::Selection::Unowned | in_place::Selection::Domains => {}
             in_place::Selection::Bytes(bytes) => {
                 return Ok(TableObjectSelection::Version(Arc::new(in_place::decode(
@@ -957,31 +972,38 @@ impl MvccPrepareGuard<'_> {
         })
     }
 
-    /// Undo + MVCC, in the same domains-lock window that appended this
-    /// commit's pending versions: register the pre-image of every object the
-    /// commit overwrites in place, and of every object with a store chain the
-    /// commit publishes out of place (registered exactly like an in-place
-    /// write, so the store head is always the object's newest version:
-    /// findings 1 and 3 of `InPlaceMvcc.tla`, `FixRegisterOop`). Each
-    /// pre-image is stamped with the object's newest committed stamp from
-    /// every source, so a snapshot older than that version finds no version
-    /// in the store.
+    /// In the same domains-lock window that appended this commit's pending
+    /// versions, register every object the commit writes in place, and every
+    /// object with a store chain that the commit publishes out of place, in
+    /// the home version store:
+    ///
+    /// - in place: Undo registers the pre-image (`(commit, InHome)` over
+    ///   `Bytes(before)`), Redo the pending after-image
+    ///   (`(commit, Bytes(after))`, installed after the commit point, the
+    ///   transaction's `group` retired when its images are);
+    /// - out of place: registered like an in-place write, so the store head
+    ///   is always the object's newest version (findings 1 and 3 of
+    ///   `InPlaceMvcc.tla`, `FixRegisterOop`; under Redo the object's newest
+    ///   committed `InHome` entry is the one frozen, rule 3 of the 6b notes).
+    ///
+    /// A new chain's base entry is stamped with the object's newest committed
+    /// stamp from every source (the domains chain, the store, the coordinator
+    /// baseline), so a snapshot older than that version finds no version in
+    /// the store (rule 2).
     ///
     /// Readers hold the domains lock across their store lookup and home read,
     /// and every registration happens here under the same lock, so no home
     /// write can start between a reader's lookup and its read of an `InHome`
     /// version (the writer registers first and writes the home only after
-    /// this guard is dropped).
+    /// this guard is dropped; Redo writes it only at an install, under the
+    /// shard write lock).
     ///
     /// On failure nothing this commit registered or appended stays behind.
     pub(crate) fn register_in_place_homes(
         &mut self,
-        store: &crate::runtime::transaction::home_versions::HomeVersionStore,
-        homes: &[(
-            ObjectId,
-            crate::runtime::transaction::home_versions::HomeLoc,
-            Arc<[u8]>,
-        )],
+        store: &HomeVersionStore,
+        homes: &[InPlaceRegistration],
+        group: Option<&Arc<InstallGroup>>,
     ) -> Result<()> {
         let baseline = match self.baseline_commit.state() {
             CommitState::Committed(timestamp) => timestamp,
@@ -991,28 +1013,45 @@ impl MvccPrepareGuard<'_> {
         };
         let result = (|| -> Result<usize> {
             let mut registered = 0;
-            for (object, home, before) in homes {
+            for home in homes {
+                let object = home.id;
                 let predecessor = self
                     .state
                     .objects
                     .chains
-                    .get(object)
+                    .get(&object)
                     .and_then(VersionChain::newest_committed_timestamp)
                     .into_iter()
-                    .chain(store.latest_committed_stamp(*object))
+                    .chain(store.latest_committed_stamp(object))
                     .fold(baseline, CommitTimestamp::max);
-                if let Err(error) = store.register_pre_image_at(
-                    &self.commit,
-                    *object,
-                    *home,
-                    before.clone(),
-                    predecessor,
-                ) {
-                    for (object, _, _) in homes[..registered].iter().rev() {
-                        let aborted = store.abort_pre_image(&self.commit, *object).is_ok();
-                        debug_assert!(aborted, "a pre-image this commit registered did not abort");
+                let outcome = if home.out_of_place {
+                    store.register_out_of_place_at(
+                        &self.commit,
+                        object,
+                        home.home,
+                        home.image.clone(),
+                        predecessor,
+                    )
+                } else {
+                    store.register_in_place_at(
+                        &self.commit,
+                        object,
+                        home.home,
+                        home.image.clone(),
+                        group.cloned(),
+                        predecessor,
+                    )
+                };
+                if let Err(error) = outcome {
+                    for home in homes[..registered].iter().rev() {
+                        let aborted = if home.out_of_place {
+                            store.abort_out_of_place(&self.commit, home.id)
+                        } else {
+                            store.abort_in_place(&self.commit, home.id)
+                        };
+                        debug_assert!(aborted.is_ok(), "an entry this commit registered did not abort");
                     }
-                    bail!("in-place home pre-image refused: {error}");
+                    bail!("in-place home registration refused: {error}");
                 }
                 registered += 1;
             }

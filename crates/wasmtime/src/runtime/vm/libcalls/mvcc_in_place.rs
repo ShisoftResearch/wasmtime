@@ -1,13 +1,23 @@
-//! Undo + MVCC: the in-place steps of the MVCC terminal commit (see
-//! `transaction/state/mvcc_in_place.rs` for the whole sequence).
+//! In-place homes under MVCC (Undo and Redo): the in-place steps of the
+//! MVCC terminal commit (see `transaction/state/mvcc_in_place.rs` for the
+//! whole sequence). Every step is a no-op for a commit that registered no
+//! object in the home version store, which is every commit of a build whose
+//! snapshots do not read the store.
 use super::*;
 
-/// Before the commit point, after the linear-memory undo images and the
-/// object publications: log the undo image of every object written in place,
-/// then overwrite the homes. Each undo image is durable before any home is
+/// Homes are written after the commit point (Redo): the in-place steps log
+/// after-images, write no home before the commit point and install through
+/// the store afterwards.
+const HOMES_AFTER_COMMIT: bool = <SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT;
+
+/// Before the commit point, after the linear-memory images and the object
+/// publications: log the image of every object written in place (the
+/// scheme's image: Undo's before-image, Redo's after-image), then, Undo
+/// only, overwrite the homes. Each undo image is durable before any home is
 /// touched, and the pre-images were registered at prepare, so a snapshot
-/// reader never reads a home this commit is writing. Resumable: progress is
-/// kept per entry.
+/// reader never reads a home this commit is writing. Redo writes no home
+/// here: its images are installed after the commit point, as the snapshot
+/// horizon allows. Resumable: progress is kept per entry.
 pub(super) fn install_mvcc_home_values(
     store: &mut dyn VMStore,
     visibility: &Arc<MvccRuntime>,
@@ -38,6 +48,9 @@ pub(super) fn install_mvcc_home_values(
     }
     #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterHomeImageLogged)?;
+    if HOMES_AFTER_COMMIT {
+        return Ok(());
+    }
     for entry in homes.entries.iter_mut().filter(|entry| !entry.written) {
         let Some(update) = entry.update.as_ref() else {
             continue;
@@ -113,12 +126,30 @@ fn relocate_mvcc_out_of_place_homes(
 }
 
 /// After the coordinator stamped the commit record (which the store's entries
-/// share): publish every written object in the store, which drops the
-/// pre-images no snapshot or GC pin needs. The chains stay resident: MVCC
-/// certification reads their newest stamp (they go at a rebase or when
-/// nothing can need them, `release_collapsed_in_place_chains`).
-pub(super) fn publish_mvcc_homes(terminal: &mut SelectedMvccTerminalCommitState) -> Result<()> {
+/// share): publish every written object in the store. Undo drops the
+/// pre-images no snapshot or GC pin needs. Redo installs the images the pins
+/// allow through this Store's sink (the committer's own snapshot is still
+/// registered, so its own images wait for a later advance) and retires the
+/// images an out-of-place publication made dead; then the commit's redo
+/// chunks retire, or wait for its last image (`finish_mvcc_redo_images`).
+/// The chains stay resident: MVCC certification reads their newest stamp
+/// (they go at a rebase or when nothing can need them,
+/// `release_collapsed_in_place_chains`).
+pub(super) fn publish_mvcc_homes(
+    store: &mut dyn VMStore,
+    terminal: &mut SelectedMvccTerminalCommitState,
+) -> Result<()> {
+    let stream_id = terminal.stream_id;
+    let durable = terminal.lp_published;
     let Some(homes) = terminal.homes.homes.as_mut() else {
+        // A Redo commit with linear-memory images only: they were installed
+        // before the record was stamped.
+        if HOMES_AFTER_COMMIT && durable {
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .finish_tmemory_redo_install(stream_id);
+        }
         return Ok(());
     };
     if homes.published || homes.entries.is_empty() {
@@ -131,23 +162,47 @@ pub(super) fn publish_mvcc_homes(terminal: &mut SelectedMvccTerminalCommitState)
         ),
         "in-place homes are published only after their commit record"
     );
+    if !HOMES_AFTER_COMMIT {
+        for entry in &homes.entries {
+            // Undo publication only prunes RAM entries; it cannot fail in a
+            // way that changes the committed outcome.
+            let published = homes.store.publish_object(entry.id);
+            debug_assert!(published.is_ok(), "Undo publish cannot fail");
+        }
+        homes.published = true;
+        return Ok(());
+    }
+    let state = store.store_opaque_mut().transaction_state_mut();
+    // The commit is durable and stamped: an install that fails here leaves
+    // its image in the store (readers see it there) and the next service
+    // point retries; it never changes the outcome.
+    let mut install_failed = false;
     for entry in &homes.entries {
-        // Undo publication only prunes RAM entries; it cannot fail in a way
-        // that changes the committed outcome.
-        let published = homes.store.publish_object(entry.id);
-        debug_assert!(published.is_ok(), "Undo publish cannot fail");
+        install_failed |= !state.publish_in_home_store_installing(&homes.store, entry.id);
+    }
+    if install_failed {
+        homes.store.request_install_service();
     }
     homes.published = true;
+    let group = homes.group.clone();
+    if durable {
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .finish_mvcc_redo_images(stream_id, group);
+    }
     Ok(())
 }
 
 /// Abort before the commit point, after the commit record was aborted: for
 /// each object, newest first, restore the home from its pre-image if its
-/// write began (the same durable overwrite recovery would do from the undo
-/// image), then remove the pending entry and flip the pre-image back to
-/// `InHome`. The order keeps every reader on the pre-image until the home
-/// holds it again. The caller removes the domains' pending versions after.
-/// A failure keeps the progress for an explicit retry.
+/// write began (Undo; the same durable overwrite recovery would do from the
+/// undo image), then remove the pending entry and flip what it covered back
+/// (Undo: the pre-image; out of place: the frozen entry; Redo in place:
+/// nothing, no home was written). The order keeps every reader on the
+/// pre-image until the home holds it again. The caller removes the domains'
+/// pending versions after. A failure keeps the progress for an explicit
+/// retry.
 pub(super) fn rollback_mvcc_home_values(
     store: &mut dyn VMStore,
     visibility: &Arc<MvccRuntime>,
@@ -171,15 +226,16 @@ pub(super) fn rollback_mvcc_home_values(
             store
                 .store_opaque_mut()
                 .transaction_state_mut()
-                .restore_object_home(stream_id, txid, &entry.home, &entry.before)?;
+                .restore_object_home(stream_id, txid, &entry.home, &entry.image)?;
             entry.restored = true;
             #[cfg(test)]
             visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::DuringRollback)?;
         }
-        homes
-            .store
-            .abort_pre_image(&commit, entry.id)
-            .map_err(|error| crate::format_err!("in-place home rollback failed: {error}"))?;
+        crate::runtime::transaction::MvccInPlaceHomes::abort_entry(
+            &homes.store,
+            &commit,
+            entry,
+        )?;
         entry.flipped = true;
     }
     Ok(())

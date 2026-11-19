@@ -389,6 +389,23 @@ counters! {
     redo_groups_retained,
     redo_groups_retained_peak,
     redo_log_blocks_retained_peak,
+    /// Delayed install under MVCC: committed images an install pass left
+    /// uninstalled because a snapshot older than their stamp was active
+    /// (each image counted once).
+    installs_deferred_by_snapshot,
+    /// Images that left the store without being installed: superseded by
+    /// a newer install, pruned, or made dead by an out-of-place publication
+    /// of the object (their record is no longer the object's).
+    images_superseded_uninstalled,
+    /// Of those, the images made dead by an out-of-place publication.
+    images_dead_after_out_of_place,
+    /// MVCC snapshot reads the store answered from its own bytes (an older
+    /// or uninstalled version, or, under delayed install, a home read under
+    /// the shard lock).
+    snapshot_reads_from_store,
+    /// Of those, delayed install: the snapshot's version was the home's,
+    /// read under the shard lock while a newer image waited.
+    snapshot_home_reads,
     gc_e_overlay_hits,
     gc_e_home_reads,
     /// Retries of a marker home read because a writer touched the shard.
@@ -415,8 +432,35 @@ struct ObjChain {
     home: HomeLoc,
     groups: Vec<(Arc<CommitRecord>, Arc<InstallGroup>)>,
     /// Redo: when each uninstalled image was first seen committed by an
-    /// `advance`/`publish` call (for `install_delay_ns`).
-    published: Vec<(Arc<CommitRecord>, Option<Instant>)>,
+    /// `advance`/`publish` call (for `install_delay_ns`), and whether a
+    /// snapshot has deferred its install (`installs_deferred_by_snapshot`).
+    published: Vec<(Arc<CommitRecord>, Option<Instant>, bool)>,
+    /// Out-of-place registrations that froze an `InHome` entry into
+    /// `Bytes`: `(registering commit, frozen entry's commit)`. An abort flips
+    /// that entry back (under delayed install it can lie below uninstalled
+    /// images, so it is not the head).
+    frozen: Vec<(Arc<CommitRecord>, Arc<CommitRecord>)>,
+}
+
+impl ObjChain {
+    fn new(chain: VersionChain<HomeBody>, home: HomeLoc) -> Self {
+        Self {
+            chain,
+            home,
+            groups: Vec::new(),
+            published: Vec::new(),
+            frozen: Vec::new(),
+        }
+    }
+
+    /// Position of the newest entry the home stands for (pending included:
+    /// a pending out-of-place head stands for its new record), if any.
+    fn newest_in_home(&self) -> Option<usize> {
+        self.chain.iter().position(|version| {
+            matches!(version.value, HomeBody::InHome)
+                && !matches!(version.commit.state(), CommitState::Aborted)
+        })
+    }
 }
 
 #[derive(Default)]
@@ -800,15 +844,7 @@ impl HomeVersionStore {
                 let mut chain = VersionChain::new_baseline(base, HomeBody::Bytes(before))?;
                 self.try_reserve(len)?;
                 chain.push_newest(commit.clone(), HomeBody::InHome);
-                shard.chains.insert(
-                    id,
-                    ObjChain {
-                        chain,
-                        home,
-                        groups: Vec::new(),
-                        published: Vec::new(),
-                    },
-                );
+                shard.chains.insert(id, ObjChain::new(chain, home));
                 true
             }
         };
@@ -949,6 +985,10 @@ impl HomeVersionStore {
     /// creating `[(commit, after), (baseline, InHome)]` when there is no chain.
     /// Invisible to readers until `commit` is committed. `group` is retired
     /// when this image is installed or superseded.
+    ///
+    /// A new chain's base entry is stamped with the baseline (0): without
+    /// MVCC no reader is older than an object. MVCC callers use
+    /// [`Self::register_after_image_at`].
     pub(crate) fn register_after_image(
         &self,
         commit: &Arc<CommitRecord>,
@@ -956,6 +996,25 @@ impl HomeVersionStore {
         home: HomeLoc,
         after: Arc<[u8]>,
         group: Option<Arc<InstallGroup>>,
+    ) -> Result<(), HomeStoreError> {
+        self.register_after_image_at(commit, id, home, after, group, BASELINE_TIMESTAMP)
+    }
+
+    /// `register_after_image` with the stamp of the version the home holds:
+    /// the object's newest committed stamp from every source (MVCC: its
+    /// domains chain, this store and the coordinator baseline). It stamps a
+    /// new chain's base `InHome` entry, so a snapshot older than that version
+    /// (for example older than the object's creation) finds no version here
+    /// instead of the home (`bad_redo_after_baseline_zero` of
+    /// `InPlaceMvccRedo.tla`). An existing chain keeps its entries.
+    pub(crate) fn register_after_image_at(
+        &self,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+        home: HomeLoc,
+        after: Arc<[u8]>,
+        group: Option<Arc<InstallGroup>>,
+        predecessor: Stamp,
     ) -> Result<(), HomeStoreError> {
         if self.config.mode != HomeVersionMode::DelayedInstall {
             return Err(HomeStoreError::WrongMode(
@@ -983,31 +1042,26 @@ impl HomeVersionStore {
                 if let Some(group) = group {
                     object.groups.push((commit.clone(), group));
                 }
-                object.published.push((commit.clone(), None));
+                object.published.push((commit.clone(), None, false));
                 false
             }
             None => {
-                let mut chain =
-                    match VersionChain::new_baseline(self.baseline.clone(), HomeBody::InHome) {
-                        Ok(chain) => chain,
-                        Err(error) => {
-                            drop(shard);
-                            self.release(len);
-                            return Err(error.into());
-                        }
-                    };
+                let chain = self.baseline_at(predecessor).and_then(|base| {
+                    VersionChain::new_baseline(base, HomeBody::InHome).map_err(Into::into)
+                });
+                let mut chain = match chain {
+                    Ok(chain) => chain,
+                    Err(error) => {
+                        drop(shard);
+                        self.release(len);
+                        return Err(error);
+                    }
+                };
                 chain.push_newest(commit.clone(), HomeBody::Bytes(after));
-                let groups = group.map(|g| (commit.clone(), g)).into_iter().collect();
-                let published = vec![(commit.clone(), None)];
-                shard.chains.insert(
-                    id,
-                    ObjChain {
-                        chain,
-                        home,
-                        groups,
-                        published,
-                    },
-                );
+                let mut object = ObjChain::new(chain, home);
+                object.groups = group.map(|g| (commit.clone(), g)).into_iter().collect();
+                object.published = vec![(commit.clone(), None, false)];
+                shard.chains.insert(id, object);
                 true
             }
         };
@@ -1020,6 +1074,165 @@ impl HomeVersionStore {
         self.counters
             .preimage_registered
             .fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// An in-place write of `id` by `commit`, before its commit point, in
+    /// this store's mode: `image` is the record the home holds now (Undo,
+    /// [`Self::register_pre_image_at`]; the caller writes the home after this
+    /// returns) or the record it will hold (Redo,
+    /// [`Self::register_after_image_at`]; installed after the commit point).
+    /// `group` is the delayed install's retirement group (ignored by Undo).
+    pub(crate) fn register_in_place_at(
+        &self,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+        home: HomeLoc,
+        image: Arc<[u8]>,
+        group: Option<Arc<InstallGroup>>,
+        predecessor: Stamp,
+    ) -> Result<(), HomeStoreError> {
+        match self.config.mode {
+            HomeVersionMode::PreImage => {
+                self.register_pre_image_at(commit, id, home, image, predecessor)
+            }
+            HomeVersionMode::DelayedInstall => {
+                self.register_after_image_at(commit, id, home, image, group, predecessor)
+            }
+        }
+    }
+
+    /// Abort a [`Self::register_in_place_at`] (Undo: after the caller restored
+    /// the home).
+    pub(crate) fn abort_in_place(
+        &self,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+    ) -> Result<(), HomeStoreError> {
+        match self.config.mode {
+            HomeVersionMode::PreImage => self.abort_pre_image(commit, id),
+            HomeVersionMode::DelayedInstall => self.abort_after_image(commit, id),
+        }
+    }
+
+    /// MVCC: `commit` publishes the store-chained object `id` out of place
+    /// (as a new record), before its commit point. The object's newest
+    /// committed `InHome` entry is frozen into `Bytes(the record the home
+    /// holds)` and a pending `(commit, InHome)` is pushed; it stands for the
+    /// new record once [`Self::relocate_home`] points the chain at it. So
+    /// the store head stays the object's newest version (`FixRegisterOop` of
+    /// `InPlaceMvcc.tla`).
+    ///
+    /// Undo: the `InHome` entry is the head and `before` is the home's record
+    /// ([`Self::register_pre_image_at`]). Delayed install: committed
+    /// uninstalled images may lie above the `InHome` entry; the frozen bytes
+    /// are read from the home under the shard lock (`before`, read through
+    /// the object heap, would be the newest image), and the images left
+    /// between stay readable for snapshots but are never installed: their
+    /// record is no longer the object's (`bad_redo_install_after_oop`).
+    /// Their install groups are retired as superseded once `commit` is
+    /// committed (the next advance of the object).
+    pub(crate) fn register_out_of_place_at(
+        &self,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+        home: HomeLoc,
+        before: Arc<[u8]>,
+        predecessor: Stamp,
+    ) -> Result<(), HomeStoreError> {
+        if self.config.mode == HomeVersionMode::PreImage {
+            return self.register_pre_image_at(commit, id, home, before, predecessor);
+        }
+        let index = shard_of(id);
+        let mut shard = self.write_shard(index);
+        let object = shard
+            .chains
+            .get_mut(&id)
+            .ok_or(HomeStoreError::Invariant("out-of-place registration without a chain"))?;
+        if object
+            .chain
+            .iter()
+            .next()
+            .is_some_and(|head| is_committed(&head.commit).is_none())
+        {
+            return Err(HomeStoreError::Invariant(
+                "out-of-place registration over a pending or aborted head",
+            ));
+        }
+        let position = object
+            .chain
+            .iter()
+            .position(|version| {
+                matches!(version.value, HomeBody::InHome) && is_committed(&version.commit).is_some()
+            })
+            .ok_or(HomeStoreError::Invariant(
+                "out-of-place registration: no committed home entry",
+            ))?;
+        let current = self.io.read_home(&object.home)?;
+        let len = current.len() as u64;
+        self.try_reserve(len)?;
+        let frozen = match object.chain.iter_mut().nth(position) {
+            Some(version) => {
+                version.value = HomeBody::Bytes(Arc::from(current));
+                version.commit.clone()
+            }
+            None => unreachable!("the position was found above"),
+        };
+        object.chain.push_newest(commit.clone(), HomeBody::InHome);
+        object.frozen.push((commit.clone(), frozen));
+        object.home = home;
+        self.bump_generation(index);
+        drop(shard);
+        self.entries_added(1);
+        self.counters
+            .preimage_registered
+            .fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Abort a [`Self::register_out_of_place_at`]: remove the pending head and
+    /// flip the frozen entry back to `InHome` (under delayed install it is not
+    /// the head, `bad_redo_abort_flips_head`). The home was never written.
+    pub(crate) fn abort_out_of_place(
+        &self,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+    ) -> Result<(), HomeStoreError> {
+        if self.config.mode == HomeVersionMode::PreImage {
+            return self.abort_pre_image(commit, id);
+        }
+        let index = shard_of(id);
+        let mut shard = self.write_shard(index);
+        let object = shard
+            .chains
+            .get_mut(&id)
+            .ok_or(HomeStoreError::Invariant("abort without a chain"))?;
+        let at = object
+            .frozen
+            .iter()
+            .position(|(c, _)| Arc::ptr_eq(c, commit))
+            .ok_or(HomeStoreError::Invariant("out-of-place abort: nothing frozen"))?;
+        if !object.chain.remove_newest_for_commit(commit) {
+            return Err(HomeStoreError::Invariant("abort: head is not this commit"));
+        }
+        let (_, frozen) = object.frozen.swap_remove(at);
+        let mut released = 0;
+        if let Some(version) = object
+            .chain
+            .iter_mut()
+            .find(|version| Arc::ptr_eq(&version.commit, &frozen))
+        {
+            if let HomeBody::Bytes(bytes) = &version.value {
+                released = bytes.len() as u64;
+            }
+            version.value = HomeBody::InHome;
+        }
+        self.bump_generation(index);
+        drop(shard);
+        self.release(released);
+        if released != 0 {
+            self.entries_removed(1);
+        }
         Ok(())
     }
 
@@ -1042,7 +1255,7 @@ impl HomeVersionStore {
         };
         object.chain.remove_newest_for_commit(commit);
         object.groups.retain(|(c, _)| !Arc::ptr_eq(c, commit));
-        object.published.retain(|(c, _)| !Arc::ptr_eq(c, commit));
+        object.published.retain(|(c, _, _)| !Arc::ptr_eq(c, commit));
         self.bump_generation(index);
         drop(shard);
         self.release(released);
@@ -1186,9 +1399,129 @@ impl HomeVersionStore {
                 Ok(Vec::new())
             }
             HomeVersionMode::DelayedInstall => {
-                self.install_images(index, id, object, min_pin, min_batch, writer)
+                let mut installed =
+                    self.install_images(index, id, object, min_pin, min_batch, writer)?;
+                // Below the newest committed `InHome` entry the chain holds
+                // only pre-images (an out-of-place publication left them):
+                // the Undo retention rule applies to them (rule 6 of the 6b
+                // notes). An image left there is never installed; its group
+                // is retired as superseded (rule 9).
+                self.prune_below_home(index, object, min_pin);
+                installed.extend(self.retire_dead_images(id, object));
+                Ok(installed)
             }
         }
+    }
+
+    /// Delayed install: apply the pre-image retention rule to the entries at
+    /// and below the newest committed `InHome` entry. Entries above it
+    /// (uninstalled images, a pending head) are untouched.
+    fn prune_below_home(&self, index: usize, object: &mut ObjChain, min_pin: Option<Stamp>) {
+        let Some(home_at) = object.chain.iter().position(|version| {
+            matches!(version.value, HomeBody::InHome) && is_committed(&version.commit).is_some()
+        }) else {
+            return;
+        };
+        if home_at + 1 >= object.chain.len() {
+            return;
+        }
+        let horizon = min_pin.unwrap_or(NO_PIN);
+        let mut kept_predecessor = false;
+        let mut position = 0usize;
+        let mut dropped = 0u64;
+        let mut dropped_bytes = 0u64;
+        object.chain.retain(|version| {
+            let at = position;
+            position += 1;
+            if at < home_at {
+                return true;
+            }
+            let keep = match version.commit.state() {
+                CommitState::Pending => true,
+                CommitState::Aborted => false,
+                CommitState::Committed(stamp) => {
+                    if stamp > horizon {
+                        true
+                    } else if !kept_predecessor {
+                        kept_predecessor = true;
+                        true
+                    } else {
+                        false
+                    }
+                }
+            };
+            if !keep {
+                dropped += 1;
+                dropped_bytes += body_len(&version.value);
+            }
+            keep
+        });
+        if dropped != 0 {
+            self.bump_generation(index);
+            self.release(dropped_bytes);
+            self.entries_removed(dropped);
+            self.counters
+                .preimage_dropped
+                .fetch_add(dropped, Ordering::Relaxed);
+        }
+    }
+
+    /// Delayed install: retire, as superseded, the install group of every
+    /// image that can no longer be installed: it lies below a committed
+    /// `InHome` entry (an out-of-place publication moved the object to a new
+    /// record, so recovery skips the image, `bad_redo_replay_ignores_record`)
+    /// or it was pruned. Without this its group would hold the commit's redo
+    /// chunks (and `redo_groups_retained`) forever. Also forgets the frozen
+    /// entries of out-of-place registrations that are no longer pending.
+    fn retire_dead_images(&self, id: ObjectId, object: &mut ObjChain) -> Vec<InstalledVersion> {
+        object
+            .frozen
+            .retain(|(commit, _)| matches!(commit.state(), CommitState::Pending));
+        let Some(home_at) = object.chain.iter().position(|version| {
+            matches!(version.value, HomeBody::InHome) && is_committed(&version.commit).is_some()
+        }) else {
+            return Vec::new();
+        };
+        let mut dead = Vec::new();
+        let mut at = 0;
+        while at < object.groups.len() {
+            let position = object
+                .chain
+                .iter()
+                .position(|version| Arc::ptr_eq(&version.commit, &object.groups[at].0));
+            if position.is_some_and(|position| position < home_at) {
+                at += 1;
+                continue;
+            }
+            let (commit, group) = object.groups.swap_remove(at);
+            if position.is_some() {
+                self.counters
+                    .images_dead_after_out_of_place
+                    .fetch_add(1, Ordering::Relaxed);
+            }
+            self.counters
+                .images_superseded_uninstalled
+                .fetch_add(1, Ordering::Relaxed);
+            let group_complete = group.retire_one();
+            dead.push(InstalledVersion {
+                id,
+                stamp: is_committed(&commit).unwrap_or(BASELINE_TIMESTAMP),
+                commit,
+                superseded: true,
+                group: Some(group),
+                group_complete,
+            });
+        }
+        if !dead.is_empty() {
+            let chain = &object.chain;
+            object.published.retain(|(c, _, _)| {
+                chain
+                    .iter()
+                    .position(|v| Arc::ptr_eq(&v.commit, c))
+                    .is_some_and(|position| position < home_at)
+            });
+        }
+        dead
     }
 
     /// Undo: the retention rule of `prune_for_horizon` applied to `Bytes`
@@ -1299,15 +1632,16 @@ impl HomeVersionStore {
             return Ok(Vec::new());
         }
         let seen = Instant::now();
-        for (position, _) in &uninstalled {
-            if let Some(version) = object.chain.iter().nth(*position) {
-                if let Some(entry) = object
-                    .published
-                    .iter_mut()
-                    .find(|(c, _)| Arc::ptr_eq(c, &version.commit))
-                {
-                    entry.1.get_or_insert(seen);
-                }
+        for version in object.chain.iter().take(in_home) {
+            if is_committed(&version.commit).is_none() {
+                continue;
+            }
+            if let Some(entry) = object
+                .published
+                .iter_mut()
+                .find(|(c, _, _)| Arc::ptr_eq(c, &version.commit))
+            {
+                entry.1.get_or_insert(seen);
             }
         }
         if uninstalled.len() < min_batch {
@@ -1321,10 +1655,35 @@ impl HomeVersionStore {
             None => uninstalled.last().map(|(_, stamp)| *stamp),
         };
         if let Some(blocked) = blocked_stamp {
-            if self.pins.min_snapshot_pin().is_some_and(|pin| pin < blocked) {
+            let snapshot_pin = self.pins.min_snapshot_pin();
+            if snapshot_pin.is_some_and(|pin| pin < blocked) {
                 self.counters
                     .installs_blocked_by_snapshot
                     .fetch_add(1, Ordering::Relaxed);
+                // Each image a snapshot holds back, once: the committed
+                // entries above the target (or above the base if none is
+                // eligible) with a stamp above the snapshot pin. One pass.
+                let limit = eligible.map_or(in_home, |at| uninstalled[at].0);
+                for version in object.chain.iter().take(limit) {
+                    let Some(stamp) = is_committed(&version.commit) else {
+                        continue;
+                    };
+                    if !snapshot_pin.is_some_and(|pin| pin < stamp) {
+                        continue;
+                    }
+                    if let Some(entry) = object
+                        .published
+                        .iter_mut()
+                        .find(|(c, _, _)| Arc::ptr_eq(c, &version.commit))
+                    {
+                        if !entry.2 {
+                            entry.2 = true;
+                            self.counters
+                                .installs_deferred_by_snapshot
+                                .fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                }
             }
             if self.pins.min_gc_pin().is_some_and(|pin| pin < blocked) {
                 self.counters
@@ -1390,6 +1749,9 @@ impl HomeVersionStore {
         self.counters
             .installs_superseded
             .fetch_add(retired.len() as u64 - 1, Ordering::Relaxed);
+        self.counters
+            .images_superseded_uninstalled
+            .fetch_add(retired.len() as u64 - 1, Ordering::Relaxed);
 
         let mut installed = Vec::with_capacity(retired.len());
         for (number, (commit, stamp)) in retired.into_iter().enumerate() {
@@ -1402,7 +1764,7 @@ impl HomeVersionStore {
             let delay = object
                 .published
                 .iter()
-                .position(|(c, _)| Arc::ptr_eq(c, &commit))
+                .position(|(c, _, _)| Arc::ptr_eq(c, &commit))
                 .map(|at| object.published.swap_remove(at).1)
                 .flatten()
                 .map_or(0, |seen| {
@@ -1428,7 +1790,7 @@ impl HomeVersionStore {
         let chain = &object.chain;
         object
             .published
-            .retain(|(c, _)| chain.iter().any(|v| Arc::ptr_eq(&v.commit, c)));
+            .retain(|(c, _, _)| chain.iter().any(|v| Arc::ptr_eq(&v.commit, c)));
         Ok(installed)
     }
 
@@ -1598,10 +1960,20 @@ impl HomeVersionStore {
     /// not in the home yet (committed, uninstalled), else `None` and the
     /// caller reads the home. Cheap when the store holds no chain at all.
     ///
-    /// A lock-based current reader excludes the object's writers, so no
-    /// image of `id` can be registered or committed while it reads; installs
-    /// of older images happen only while a newer uninstalled image exists, in
-    /// which case this returns that newest image.
+    /// An uninstalled image is a committed `Bytes` entry above every entry the
+    /// home stands for. A pending `InHome` head (an out-of-place publication
+    /// whose new record is installed but not yet stamped) stands for the
+    /// record the caller reads, so the images below it are not that record's
+    /// newest version; neither is a frozen pre-image.
+    ///
+    /// For current readers only. A lock-based current reader excludes the
+    /// object's writers, so no image of `id` can be registered or committed
+    /// while it reads; installs of older images happen only while a newer
+    /// uninstalled image exists, in which case this returns that newest
+    /// image. MVCC snapshot readers never come here for a store-chained
+    /// object: their version is answered by the store under its shard lock
+    /// ([`Self::visible_entry_reading_home`]), because a commit stamped
+    /// during their read would make its image the newest committed one.
     pub(crate) fn current_uninstalled_image(
         &self,
         id: ObjectId,
@@ -1616,10 +1988,16 @@ impl HomeVersionStore {
             // A record handle for another copy of the object (GC moved it).
             return None;
         }
-        match self.locate(object, Stamp::MAX) {
-            Some((HomeBody::Bytes(bytes), _, _)) => Some(bytes.clone()),
-            _ => None,
+        for version in object.chain.iter() {
+            match (&version.value, version.commit.state()) {
+                (_, CommitState::Aborted) | (HomeBody::Bytes(_), CommitState::Pending) => {}
+                (HomeBody::InHome, _) => return None,
+                (HomeBody::Bytes(bytes), CommitState::Committed(_)) => {
+                    return Some(bytes.clone());
+                }
+            }
         }
+        None
     }
 
     /// The visible body, how many entries were walked, and whether the entry
@@ -1680,6 +2058,60 @@ impl HomeVersionStore {
             Some((HomeBody::InHome, stamp, _, _)) => StoreVisible::Home { stamp },
             None => StoreVisible::NotVisible,
         }
+    }
+
+    /// Delayed install, MVCC readers: [`Self::visible_entry`], with an
+    /// `InHome` answer read from the home under the same shard read lock and
+    /// returned as `Bytes`. Under delayed install the record a reader would
+    /// otherwise read (through the object heap's overlay) is the newest
+    /// committed image, which a commit stamped during the read can make newer
+    /// than the snapshot; an install, the only home write, needs the shard
+    /// write lock, so the bytes read here are the visible version.
+    pub(crate) fn visible_entry_reading_home(
+        &self,
+        id: ObjectId,
+        snapshot: Stamp,
+    ) -> Result<StoreVisible, HomeStoreError> {
+        self.counters
+            .current_read_store_probes
+            .fetch_add(1, Ordering::Relaxed);
+        let shard = self.read_shard(shard_of(id));
+        let Some(object) = shard.chains.get(&id) else {
+            self.counters.fast_path_hits.fetch_add(1, Ordering::Relaxed);
+            return Ok(StoreVisible::NoChain);
+        };
+        Ok(match self.locate_stamped(object, snapshot) {
+            Some((HomeBody::Bytes(bytes), stamp, walked, old)) => {
+                if old {
+                    self.note_old_read(walked);
+                }
+                StoreVisible::Bytes {
+                    stamp,
+                    bytes: bytes.clone(),
+                }
+            }
+            Some((HomeBody::InHome, stamp, walked, old)) => {
+                if old {
+                    self.note_old_read(walked);
+                }
+                let bytes = self.io.read_home(&object.home)?;
+                self.counters
+                    .snapshot_home_reads
+                    .fetch_add(1, Ordering::Relaxed);
+                StoreVisible::Bytes {
+                    stamp,
+                    bytes: Arc::from(bytes),
+                }
+            }
+            None => StoreVisible::NotVisible,
+        })
+    }
+
+    /// Count one MVCC snapshot read answered from the store's bytes.
+    pub(crate) fn note_snapshot_read_from_store(&self) {
+        self.counters
+            .snapshot_reads_from_store
+            .fetch_add(1, Ordering::Relaxed);
     }
 
     fn note_old_read(&self, walked: u64) {

@@ -67,7 +67,7 @@ mod gc_admission_mvcc;
 #[cfg(feature = "transaction-mvcc")]
 mod mvcc_in_place;
 #[cfg(feature = "transaction-mvcc")]
-pub(crate) use mvcc_in_place::MvccTerminalHomes;
+pub(crate) use mvcc_in_place::{MvccInPlaceHomes, MvccTerminalHomes};
 #[cfg(not(feature = "transaction-mvcc"))]
 mod gc_admission_single_version;
 mod recovered_install;
@@ -8090,8 +8090,16 @@ impl TransactionState {
                 // Compaction moves homes: the version store must be empty and
                 // hold no GC pin. This step follows `Finalized`, which ended
                 // the cycle's pin and drained the store.
-                // Redo: the pin's release asked for the delayed images to be
-                // installed; this Store owns a sink, so do it before the check.
+                // Delayed install: the pin's release asked for the delayed
+                // images to be installed; this Store owns a sink, so do it
+                // before the check. Asked here as well: under MVCC the full
+                // rebase of this admission leaves the store's chains (its
+                // drain needs a sink too), and nothing pins them any more.
+                if super::version_store::DEFERRED_INSTALLS {
+                    if let Some(runtime) = self.shared_region_runtime.as_ref() {
+                        runtime.request_install_service();
+                    }
+                }
                 self.service_home_installs()?;
                 self.shared_region_runtime
                     .as_ref()
@@ -9808,6 +9816,21 @@ impl TransactionState {
             finish_snapshot,
             "failed to finish transaction visibility snapshot",
         );
+        // Delayed install: the snapshot that just ended may have been the
+        // last one holding committed images out of their homes (the MVCC
+        // snapshot finish only requests the install, it has no sink). This
+        // Store owns one. Best effort: the transaction is over, a failed
+        // install keeps its request for the next service point.
+        if super::version_store::DEFERRED_INSTALLS
+            && result.is_ok()
+            && self
+                .shared_region_runtime
+                .as_ref()
+                .and_then(|runtime| runtime.home_versions())
+                .is_some_and(|store| store.install_service_requested())
+        {
+            let _ = self.service_home_installs();
+        }
         self.install_workspace(TransactionWorkspace::default());
         #[cfg(test)]
         if result.is_err() {

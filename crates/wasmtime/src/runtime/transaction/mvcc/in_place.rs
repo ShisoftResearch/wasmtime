@@ -79,14 +79,19 @@ impl InPlaceStore {
 
     /// Choose the version source for `object` at `snapshot`. The caller holds
     /// the domains lock (`state`) for the lookup and the read that follows.
+    ///
+    /// Delayed install (`CURRENT_IN_STORE`): the store answers every version
+    /// it holds, the home's too (read under its shard lock), so `Home` is
+    /// never returned: the current record a caller would read is the newest
+    /// committed image, not the home (`visible_entry_reading_home`).
     pub(crate) fn select(
         &self,
         state: &MvccDomainState,
         snapshot: CommitTimestamp,
         object: ObjectId,
-    ) -> Selection {
+    ) -> Result<Selection> {
         let Some(store) = self.get() else {
-            return Selection::Unowned;
+            return Ok(Selection::Unowned);
         };
         let domains = state
             .objects
@@ -95,7 +100,14 @@ impl InPlaceStore {
             .and_then(|chain| chain.read_visible_stamped(snapshot))
             .map(|(stamp, _)| stamp);
         let newer_in_domains = |stamp: Stamp| domains.is_some_and(|d| d > stamp);
-        match store.visible_entry(object, snapshot) {
+        let visible = if <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE {
+            store
+                .visible_entry_reading_home(object, snapshot)
+                .map_err(|error| crate::format_err!("home version store read failed: {error}"))?
+        } else {
+            store.visible_entry(object, snapshot)
+        };
+        Ok(match visible {
             StoreVisible::NoChain => Selection::Unowned,
             StoreVisible::NotVisible if domains.is_some() => Selection::Domains,
             StoreVisible::NotVisible => Selection::Missing,
@@ -104,9 +116,12 @@ impl InPlaceStore {
             {
                 Selection::Domains
             }
-            StoreVisible::Bytes { bytes, .. } => Selection::Bytes(bytes),
+            StoreVisible::Bytes { bytes, .. } => {
+                store.note_snapshot_read_from_store();
+                Selection::Bytes(bytes)
+            }
             StoreVisible::Home { .. } => Selection::Home,
-        }
+        })
     }
 }
 
