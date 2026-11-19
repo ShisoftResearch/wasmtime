@@ -425,14 +425,17 @@ fn reject_incompatible_gc_format(
     let path = directory.join("log.module");
     let original = std::fs::read(&path)?;
     let mut incompatible = original.clone();
-    // Manifest header: magic\0, backend tag, collector tag, identity length.
-    // Identity bytes are variable-sized and precede the exact Wasm bytes.
-    let tag = incompatible.iter().position(|byte| *byte == 0).unwrap() + 2;
+    // Manifest header: magic\0, backend tag, format tag (collector recovery
+    // format | logging-scheme bits), identity length. Identity bytes are
+    // variable-sized and precede the exact Wasm bytes.
+    let tag = crate::runtime::transaction::reopen::MANIFEST_FORMAT_OFFSET;
+    let logging = crate::runtime::transaction::TransactionLoggingScheme::compiled().manifest_bits();
     assert_eq!(
         incompatible[tag],
-        profile.persistent_collector.recovery_format()
+        profile.persistent_collector.recovery_format() | logging
     );
-    incompatible[tag] = if incompatible[tag] == 3 { 2 } else { 3 };
+    let format = incompatible[tag] & !logging;
+    incompatible[tag] = (if format == 3 { 2 } else { 3 }) | logging;
     std::fs::write(&path, &incompatible)?;
     let _measure = io_measurement::begin();
     let error = store.configure_transaction_components(module, profile);
