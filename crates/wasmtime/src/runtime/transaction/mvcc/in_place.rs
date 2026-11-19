@@ -73,6 +73,10 @@ impl InPlaceStore {
         self.0.get()
     }
 
+    pub(crate) fn get_store(&self) -> Option<&Arc<HomeVersionStore>> {
+        self.0.get()
+    }
+
     pub(crate) fn latest_committed_stamp(&self, object: ObjectId) -> Option<Stamp> {
         self.get()?.latest_committed_stamp(object)
     }

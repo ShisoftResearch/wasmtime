@@ -1190,9 +1190,10 @@ fn serializable_model_schedules_match_in_place_homes() -> Result<()> {
 
 /// Undo + MVCC with a concurrent collector: in-place commits between marking
 /// slices keep their pre-images for the E pin and for MVCC snapshots in one
-/// `PinSet`. An open snapshot keeps the MVCC GC barrier closed (a step-7 gap:
-/// marking waits for snapshots); the refusal leaks no pin, and the cycle
-/// completes once the snapshot ends.
+/// `PinSet`. Since step 7 a marking slice runs beside an open snapshot (a
+/// trace admission) and moves no pin; the cycle completes once the snapshot
+/// ends. (Before step 7 the slice was refused with "MVCC snapshots are
+/// active".)
 #[test]
 fn concurrent_collectors_run_alongside_in_place_mvcc_commits() -> Result<()> {
     use super::TransactionPersistentCollector;
@@ -1228,13 +1229,15 @@ fn concurrent_collectors_run_alongside_in_place_mvcc_commits() -> Result<()> {
         );
         finish(&mut race.store, snapshot)?;
 
-        // A live snapshot registration keeps the MVCC GC barrier closed.
+        // A live snapshot registration no longer closes the MVCC GC barrier
+        // for marking: the slice is admitted and leaves the E pin alone.
         let visibility = runtime.visibility();
         let registration = visibility.begin_snapshot()?;
-        let refused = race.store.transaction_persistent_gc(stepping());
-        let refused = format!("{:#}", refused.expect_err("a GC slice ran beside a snapshot"));
-        assert!(refused.contains("MVCC snapshots are active"), "{collector:?}: {refused}");
-        assert_eq!(runtime.gc_e_pin_stamp(), Some(e), "{collector:?}: the refusal moved the pin");
+        race.store.transaction_persistent_gc(stepping())?;
+        if race.store.transaction_state().durable_gc_phase() == "mark" {
+            assert_eq!(runtime.gc_e_pin_stamp(), Some(e), "{collector:?}: the slice moved the pin");
+        }
+        assert!(visibility.gc_snapshot_counters()?.trace_admissions_with_snapshots >= 1);
         visibility.finish_snapshot(registration)?;
 
         let outcome = finish_and_inspect(&mut race, stepping())?;

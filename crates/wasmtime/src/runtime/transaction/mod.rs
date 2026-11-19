@@ -63,6 +63,7 @@ pub(crate) mod durable_gc;
 mod durable_ref;
 #[cfg(test)]
 pub(crate) mod gc_test_support;
+mod gc_step;
 mod granule;
 mod home_versions;
 #[cfg(all(

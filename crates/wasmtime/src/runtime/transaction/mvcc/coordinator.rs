@@ -1,3 +1,4 @@
+use super::super::gc_step::GcVisibilityNeed;
 use super::super::visibility::CommitTimestamp;
 use super::{CommitRecord, CommitState};
 use crate::prelude::*;
@@ -35,6 +36,11 @@ struct CoordinatorState {
     #[cfg(test)]
     pending_commits_aborted: usize,
     gc_active: bool,
+    /// A GC call holds a trace admission (step 7): snapshots may begin and
+    /// end, a commit registered before the call may be published, new
+    /// commits are not registered until the call ends.
+    gc_trace_active: bool,
+    gc_counters: MvccGcSnapshotCounters,
     gc_barrier_generation: u64,
     /// `pruning_horizon()` published for lock-free readers (the in-place home
     /// version store reads it under its shard locks, so it must not take this
@@ -70,6 +76,42 @@ impl CoordinatorState {
         );
         Ok(())
     }
+}
+
+/// Step 7 counters: how persistent GC calls met open snapshots.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct MvccGcSnapshotCounters {
+    /// GC calls admitted with the full barrier (no snapshot, no pending commit).
+    pub(crate) full_admissions: u64,
+    /// GC calls admitted under a trace admission: a snapshot was open or a
+    /// commit pending, so the call did not rebase.
+    pub(crate) trace_admissions: u64,
+    /// Of those, the calls with at least one snapshot open at admission.
+    pub(crate) trace_admissions_with_snapshots: u64,
+    /// GC slices (marking, closing, reclamation) run under trace admissions.
+    pub(crate) trace_slices: u64,
+    /// GC steps a trace admission deferred because their need did not hold.
+    pub(crate) steps_deferred: u64,
+    /// Largest age of the oldest open snapshot at an admission, in commits
+    /// (`visible - oldest`), over all cycles.
+    pub(crate) max_snapshot_age: u64,
+    /// The same since the current cycle's E cut.
+    pub(crate) cycle_max_snapshot_age: u64,
+    /// Largest number of MVCC versions (domain chain versions plus in-place
+    /// store entries) a trace admission kept that a full rebase would have
+    /// collapsed.
+    pub(crate) max_versions_kept_for_snapshots: u64,
+    /// Collected objects whose MVCC history a reclaiming step dropped.
+    pub(crate) collected_histories_dropped: u64,
+}
+
+/// How an MVCC GC call was admitted.
+#[derive(Debug)]
+pub(crate) enum MvccGcAdmission {
+    /// No snapshot open and no commit pending: the full barrier.
+    Full(MvccGcBarrierPermit),
+    /// Snapshots open or a commit pending: steps check their own needs.
+    Trace(MvccGcTracePermit),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -120,7 +162,10 @@ impl MvccCoordinator {
     ) -> Result<PreparedRecoveredCoordinatorInstall<'_>> {
         ensure!(floor != u64::MAX, "MVCC commit timestamp overflow");
         let state = self.lock()?;
-        ensure!(!state.gc_active, "persistent GC is active");
+        ensure!(
+            !state.gc_active && !state.gc_trace_active,
+            "persistent GC is active"
+        );
         ensure!(state.pending_commits == 0, "MVCC commits are pending");
         ensure!(
             state.active_snapshots.is_empty(),
@@ -164,7 +209,10 @@ impl MvccCoordinator {
     pub(crate) fn restore_timestamp_floor(&self, durable_max: CommitTimestamp) -> Result<()> {
         ensure!(durable_max != u64::MAX, "MVCC commit timestamp overflow");
         let mut state = self.lock()?;
-        ensure!(!state.gc_active, "persistent GC is active");
+        ensure!(
+            !state.gc_active && !state.gc_trace_active,
+            "persistent GC is active"
+        );
         ensure!(state.pending_commits == 0, "MVCC commits are pending");
         ensure!(
             state.active_snapshots.is_empty(),
@@ -207,7 +255,10 @@ impl MvccCoordinator {
     ) -> Result<PendingCommitRegistration> {
         let mut state = self.lock()?;
         state.check_admission()?;
-        ensure!(!state.gc_active, "persistent GC is active");
+        ensure!(
+            !state.gc_active && !state.gc_trace_active,
+            "persistent GC is active"
+        );
         state.pending_commits += 1;
         #[cfg(test)]
         {
@@ -224,8 +275,110 @@ impl MvccCoordinator {
     /// Begins a persistent-GC interval once no MVCC work remains active.
     pub(crate) fn begin_gc_barrier(&self) -> Result<MvccGcBarrierPermit> {
         let mut state = self.lock()?;
+        self.begin_gc_barrier_locked(&mut state)
+    }
+
+    /// Admit a persistent-GC call (step 7). Quiescent: the full barrier, as
+    /// `begin_gc_barrier`. Otherwise, if `allow_trace`, a trace admission:
+    /// new commits wait for the call, snapshots do not, and every step of
+    /// the call checks its need (`gc_need_met`). Without `allow_trace` the
+    /// call is refused as by `begin_gc_barrier`.
+    pub(crate) fn begin_gc_admission(&self, allow_trace: bool) -> Result<MvccGcAdmission> {
+        let mut state = self.lock()?;
         state.check_admission()?;
-        ensure!(!state.gc_active, "persistent GC is already active");
+        ensure!(
+            !state.gc_active && !state.gc_trace_active,
+            "persistent GC is already active"
+        );
+        if !allow_trace || (state.active_snapshots.is_empty() && state.pending_commits == 0) {
+            let permit = self.begin_gc_barrier_locked(&mut state)?;
+            state.gc_counters.full_admissions += 1;
+            return Ok(MvccGcAdmission::Full(permit));
+        }
+        state.gc_trace_active = true;
+        state.gc_counters.trace_admissions += 1;
+        let oldest = state.active_snapshots.keys().next().copied();
+        if let Some(oldest) = oldest {
+            let age = state.visible_timestamp.saturating_sub(oldest);
+            let counters = &mut state.gc_counters;
+            counters.trace_admissions_with_snapshots += 1;
+            counters.max_snapshot_age = counters.max_snapshot_age.max(age);
+            counters.cycle_max_snapshot_age = counters.cycle_max_snapshot_age.max(age);
+        }
+        Ok(MvccGcAdmission::Trace(MvccGcTracePermit {
+            state: Some(self.state.clone()),
+        }))
+    }
+
+    /// The E cut of a GC cycle: the visible timestamp. Starts the cycle's
+    /// snapshot-age counter.
+    pub(crate) fn gc_cut(&self) -> Result<CommitTimestamp> {
+        let mut state = self.lock()?;
+        state.gc_counters.cycle_max_snapshot_age = state
+            .active_snapshots
+            .keys()
+            .next()
+            .map_or(0, |oldest| state.visible_timestamp.saturating_sub(*oldest));
+        Ok(state.visible_timestamp)
+    }
+
+    /// Whether `need` holds now. Under a trace admission new commits are not
+    /// registered and new snapshots begin at the visible timestamp, so
+    /// `NoPendingCommit` and `NoSnapshotBefore(e)` (`e <= visible`) stay true
+    /// for the rest of the call once they hold. `Quiescent` never holds here:
+    /// only the full barrier keeps snapshots out for a whole call.
+    pub(crate) fn gc_need_met(&self, need: GcVisibilityNeed) -> Result<bool> {
+        let mut state = self.lock()?;
+        let met = match need {
+            GcVisibilityNeed::Nothing => true,
+            GcVisibilityNeed::NoPendingCommit => {
+                state.pending_commits == 0 && state.check_admission().is_ok()
+            }
+            GcVisibilityNeed::NoSnapshotBefore(e) => state
+                .active_snapshots
+                .keys()
+                .next()
+                .is_none_or(|oldest| *oldest >= e),
+            GcVisibilityNeed::Quiescent => false,
+        };
+        if !met {
+            state.gc_counters.steps_deferred += 1;
+        }
+        Ok(met)
+    }
+
+    pub(crate) fn record_gc_trace_slices(&self, slices: u64) -> Result<()> {
+        let mut state = self.lock()?;
+        state.gc_counters.trace_slices = state.gc_counters.trace_slices.saturating_add(slices);
+        Ok(())
+    }
+
+    pub(crate) fn record_gc_versions_kept(&self, versions: u64) -> Result<()> {
+        let mut state = self.lock()?;
+        let counters = &mut state.gc_counters;
+        counters.max_versions_kept_for_snapshots =
+            counters.max_versions_kept_for_snapshots.max(versions);
+        Ok(())
+    }
+
+    pub(crate) fn record_collected_history_dropped(&self) -> Result<()> {
+        self.lock()?.gc_counters.collected_histories_dropped += 1;
+        Ok(())
+    }
+
+    pub(crate) fn gc_snapshot_counters(&self) -> Result<MvccGcSnapshotCounters> {
+        Ok(self.lock()?.gc_counters)
+    }
+
+    fn begin_gc_barrier_locked(
+        &self,
+        state: &mut MutexGuard<'_, CoordinatorState>,
+    ) -> Result<MvccGcBarrierPermit> {
+        state.check_admission()?;
+        ensure!(
+            !state.gc_active && !state.gc_trace_active,
+            "persistent GC is already active"
+        );
         ensure!(
             state.active_snapshots.is_empty(),
             "MVCC snapshots are active"
@@ -630,6 +783,23 @@ fn next_timestamp(state: &CoordinatorState) -> Result<CommitTimestamp> {
 }
 
 /// Keeps the persistent-GC begin barrier active for its lifetime.
+/// A persistent-GC call's trace admission (`begin_gc_admission`). Dropping
+/// it lets commits register again.
+#[derive(Debug)]
+pub(crate) struct MvccGcTracePermit {
+    state: Option<Arc<Mutex<CoordinatorState>>>,
+}
+
+impl Drop for MvccGcTracePermit {
+    fn drop(&mut self) {
+        let Some(state) = self.state.take() else {
+            return;
+        };
+        let mut state = state.lock().unwrap_or_else(|error| error.into_inner());
+        state.gc_trace_active = false;
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct MvccGcBarrierPermit {
     state: Option<Arc<Mutex<CoordinatorState>>>,
@@ -766,6 +936,80 @@ mod tests {
             "MVCC commits are pending"
         );
         pending.abort().unwrap();
+    }
+
+    /// Step 7: with a snapshot open a GC call takes a trace admission, which
+    /// lets snapshots begin, keeps new commits out for the call, and answers
+    /// each step's need; the full barrier is still taken when quiescent.
+    #[test]
+    fn gc_trace_admission_admits_snapshots_and_answers_needs() {
+        let coordinator = MvccCoordinator::default();
+        coordinator
+            .register_pending_commit(Arc::new(CommitRecord::pending()))
+            .unwrap()
+            .publish()
+            .unwrap();
+        let old = coordinator.begin_snapshot().unwrap();
+        coordinator
+            .register_pending_commit(Arc::new(CommitRecord::pending()))
+            .unwrap()
+            .publish()
+            .unwrap();
+        assert_eq!(old.timestamp(), 1);
+        let e = coordinator.gc_cut().unwrap();
+        assert_eq!(e, 2);
+
+        // Exclusive calls still need the full barrier.
+        assert_eq!(
+            coordinator.begin_gc_admission(false).unwrap_err().to_string(),
+            "MVCC snapshots are active"
+        );
+        let admission = coordinator.begin_gc_admission(true).unwrap();
+        assert!(matches!(admission, MvccGcAdmission::Trace(_)));
+        assert_eq!(
+            coordinator.begin_gc_admission(true).unwrap_err().to_string(),
+            "persistent GC is already active"
+        );
+        // Snapshots begin during the call; new commits wait for it.
+        let newer = coordinator.begin_snapshot().unwrap();
+        assert_eq!(newer.timestamp(), 2);
+        assert_eq!(
+            coordinator
+                .register_pending_commit(Arc::new(CommitRecord::pending()))
+                .unwrap_err()
+                .to_string(),
+            "persistent GC is active"
+        );
+        assert!(coordinator.gc_need_met(GcVisibilityNeed::Nothing).unwrap());
+        assert!(coordinator.gc_need_met(GcVisibilityNeed::NoPendingCommit).unwrap());
+        assert!(!coordinator.gc_need_met(GcVisibilityNeed::NoSnapshotBefore(e)).unwrap());
+        assert!(!coordinator.gc_need_met(GcVisibilityNeed::Quiescent).unwrap());
+        old.finish().unwrap();
+        assert!(coordinator.gc_need_met(GcVisibilityNeed::NoSnapshotBefore(e)).unwrap());
+        drop(admission);
+
+        let counters = coordinator.gc_snapshot_counters().unwrap();
+        assert_eq!(counters.trace_admissions, 1);
+        assert_eq!(counters.trace_admissions_with_snapshots, 1);
+        assert_eq!(counters.max_snapshot_age, 1);
+        assert_eq!(counters.steps_deferred, 2);
+
+        // A commit registered before a call may still publish during it.
+        let mut pending = coordinator
+            .register_pending_commit(Arc::new(CommitRecord::pending()))
+            .unwrap();
+        let admission = coordinator.begin_gc_admission(true).unwrap();
+        assert!(!coordinator.gc_need_met(GcVisibilityNeed::NoPendingCommit).unwrap());
+        assert_eq!(pending.publish().unwrap(), 3);
+        assert!(coordinator.gc_need_met(GcVisibilityNeed::NoPendingCommit).unwrap());
+        drop(admission);
+        newer.finish().unwrap();
+        let full = coordinator.begin_gc_admission(true).unwrap();
+        assert!(matches!(full, MvccGcAdmission::Full(_)));
+        assert_eq!(
+            coordinator.begin_snapshot().unwrap_err().to_string(),
+            "persistent GC is active"
+        );
     }
 
     #[test]

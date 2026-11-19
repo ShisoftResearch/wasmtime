@@ -22,8 +22,8 @@ pub(crate) use super::version_chain::{CommitRecord, CommitState, Version, Versio
     reason = "reserved for the next MVCC implementation stages"
 )]
 pub(crate) use coordinator::{
-    MvccCoordinator, MvccGcBarrierPermit, MvccGcMetadata, PendingCommitRegistration,
-    SnapshotRegistration,
+    MvccCoordinator, MvccGcAdmission, MvccGcBarrierPermit, MvccGcMetadata,
+    MvccGcSnapshotCounters, MvccGcTracePermit, PendingCommitRegistration, SnapshotRegistration,
 };
 #[allow(
     unused_imports,

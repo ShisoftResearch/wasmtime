@@ -714,6 +714,14 @@ pub(crate) struct TransactionStateG<A: Addressing> {
     /// An uncertain post-mark operation must replay durable authority before
     /// any new copy, retirement, or release of mutation admission.
     pub(super) gc_maintenance_replay: bool,
+    /// The current persistent-GC call holds a trace admission of the
+    /// visibility, not its full barrier: each step checks its need
+    /// (`gc_step_admits`, step 7). False outside GC calls.
+    pub(super) gc_call_traced: bool,
+    /// The visibility stamp of the open cycle's E cut (`gc_step.rs`): a
+    /// reclaiming step waits for no snapshot before it. `None` when unknown
+    /// (no cycle, or one adopted from storage), which reads as "now".
+    pub(super) gc_snapshot_floor: Option<super::visibility::CommitTimestamp>,
     /// Next usable epoch from selected control authority. PGC replacement or
     /// reset must never discard this independently durable allocation floor.
     pub(super) gc_epoch_floor: u64,
@@ -1060,6 +1068,8 @@ impl<A: Addressing> Default for TransactionStateG<A> {
             gc_capture: None,
             recovery_gc_reader: None,
             gc_maintenance_replay: false,
+            gc_call_traced: false,
+            gc_snapshot_floor: None,
             gc_epoch_floor: 0,
             durable_gc_recovery_retraced: false,
             gc_progress_lost_on_crash: 0,
@@ -7105,6 +7115,14 @@ impl TransactionState {
         }
     }
 
+    /// Test only: the open cycle's postmark step, by name.
+    #[cfg(test)]
+    pub(crate) fn gc_postmark_for_test(&self) -> Option<String> {
+        self.paged_gc
+            .as_ref()
+            .map(|cycle| format!("{:?}", cycle.postmark))
+    }
+
     fn owns_retained_trace(&self) -> bool {
         self.gc_capture.is_none()
             && !self.gc_maintenance_replay
@@ -7198,6 +7216,23 @@ impl TransactionState {
             |_, _, permit, state, objects| {
                 let operation_started = std::time::Instant::now();
                 let operation_result = (|| {
+                    // Step 7: under a trace admission an E cut (a new capture,
+                    // a capture in progress, or a cycle recovered from its
+                    // manifest) needs no pending commit, and maintenance
+                    // replay the full barrier. Checked before the retained
+                    // admission latch, so a refusal leaves it as it was.
+                    let cutting = state.gc_capture.is_some()
+                        || state.paged_gc.as_ref().is_none_or(|cycle| {
+                            cycle.collector.complete() && cycle.cleanup_done
+                        });
+                    if cutting && !state.gc_step_admits(super::gc_step::GcStep::Capture)? {
+                        bail!("MVCC commits are pending");
+                    }
+                    if state.gc_maintenance_replay
+                        && !state.gc_step_admits(super::gc_step::GcStep::Quiescent)?
+                    {
+                        bail!("MVCC snapshots are active");
+                    }
                     if let Some(runtime) = &state.shared_region_runtime {
                         runtime.close_retained_gc_admission()?;
                     }
@@ -7316,6 +7351,7 @@ impl TransactionState {
                         measurements[3] = gc_measurement_nanos(snapshot_started);
                         if let Some(reference) = reference {
                             let recovery_started = std::time::Instant::now();
+                            state.note_gc_cut()?;
                             state.recover_paged_gc_from(
                                 reference, &frontier, anonymous, None, algorithm,
                             )?;
@@ -7343,6 +7379,7 @@ impl TransactionState {
                             .is_none_or(|cycle| cycle.collector.complete() && cycle.cleanup_done)
                     {
                         let capture_started = std::time::Instant::now();
+                        state.note_gc_cut()?;
                         state.start_paged_gc_capture(
                             objects,
                             handles.clone(),
@@ -7452,11 +7489,21 @@ impl TransactionState {
                     report.transactions_allowed |= report.complete;
                     let cycle_started = std::time::Instant::now();
                     state.paged_gc = if report.complete { None } else { Some(cycle) };
+                    if report.complete {
+                        state.gc_snapshot_floor = None;
+                    }
                     measurements[11] =
                         measurements[11].saturating_add(gc_measurement_nanos(cycle_started));
                     Ok(report)
                 })();
                 measurements[7] = gc_measurement_nanos(operation_started);
+                if state.gc_call_traced {
+                    if let Ok(report) = &operation_result {
+                        state
+                            .visibility_for_new_workspace()
+                            .note_gc_trace_slices(report.slices);
+                    }
+                }
                 operation_result
             },
         );
@@ -8087,24 +8134,6 @@ impl TransactionState {
                 // one attached Store and no user commit, and this Store has no
                 // active transaction, so no write lock predates the move.
                 ensure!(in_place, "in-place compaction outside an in-place build");
-                // Compaction moves homes: the version store must be empty and
-                // hold no GC pin. This step follows `Finalized`, which ended
-                // the cycle's pin and drained the store.
-                // Delayed install: the pin's release asked for the delayed
-                // images to be installed; this Store owns a sink, so do it
-                // before the check. Asked here as well: under MVCC the full
-                // rebase of this admission leaves the store's chains (its
-                // drain needs a sink too), and nothing pins them any more.
-                if super::version_store::DEFERRED_INSTALLS {
-                    if let Some(runtime) = self.shared_region_runtime.as_ref() {
-                        runtime.request_install_service();
-                    }
-                }
-                self.service_home_installs()?;
-                self.shared_region_runtime
-                    .as_ref()
-                    .context("GC maintenance requires shared runtime")?
-                    .ensure_home_versions_drained()?;
                 let identities = self.selected_persistent_object_identities()?;
                 let (reachable, unreachable) = {
                     let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
@@ -8121,6 +8150,35 @@ impl TransactionState {
                     }
                     (reachable, unreachable)
                 };
+                // Step 7: moving homes needs the full barrier of the visibility
+                // (below); with nothing to move the step needs nothing.
+                if !unreachable.is_empty()
+                    && !self.gc_step_admits(super::gc_step::GcStep::Quiescent)?
+                {
+                    return Ok(true);
+                }
+                // Compaction moves homes: the version store must be empty and
+                // hold no GC pin. This step follows `Finalized`, which ended
+                // the cycle's pin and drained the store.
+                // Delayed install: the pin's release asked for the delayed
+                // images to be installed; this Store owns a sink, so do it
+                // before the check. Asked here as well: under MVCC the full
+                // rebase of this admission leaves the store's chains (its
+                // drain needs a sink too), and nothing pins them any more.
+                // A trace admission that moves nothing skips both: open
+                // snapshots may still hold versions in the store.
+                if !unreachable.is_empty() || !self.gc_call_traced {
+                    if super::version_store::DEFERRED_INSTALLS {
+                        if let Some(runtime) = self.shared_region_runtime.as_ref() {
+                            runtime.request_install_service();
+                        }
+                    }
+                    self.service_home_installs()?;
+                    self.shared_region_runtime
+                        .as_ref()
+                        .context("GC maintenance requires shared runtime")?
+                        .ensure_home_versions_drained()?;
+                }
                 if !unreachable.is_empty() {
                     let compacted = self.compact_persistent_object_chunks_with_liveness(
                         objects,
@@ -8377,6 +8435,7 @@ impl TransactionState {
     ) -> Result<()> {
         report.epoch = cycle.collector.epoch();
         let mut batch_slices = 0;
+        let mut reclaim_prepared = false;
         loop {
             if config
                 .max_slices
@@ -8406,6 +8465,21 @@ impl TransactionState {
                     }
                     continue;
                 }
+                // Step 7: everything after marking and the F handoff makes
+                // dead objects unreadable. Under a trace admission it waits
+                // for no snapshot older than E; the call stops with the cycle
+                // intact. (In-place compaction, which moves homes the version
+                // store names, also needs the full barrier: checked in its
+                // postmark step, which knows whether anything moves.)
+                if !self.gc_step_admits(super::gc_step::GcStep::Reclaim)? {
+                    break;
+                }
+                if !reclaim_prepared {
+                    if !self.prepare_gc_reclaim()? {
+                        break;
+                    }
+                    reclaim_prepared = true;
+                }
                 if cycle.cleanup.done && !cycle.resident_done {
                     let started = std::time::Instant::now();
                     let runtime = self
@@ -8430,6 +8504,7 @@ impl TransactionState {
                                 object,
                                 cycle.collector.view().birth_frontier,
                             )?;
+                            runtime.visibility().forget_collected_object(object)?;
                         }
                         cycle.resident_cursor = Some(object);
                     }
@@ -8504,6 +8579,13 @@ impl TransactionState {
                     cycle.next_txid,
                 )?;
                 let mut marks = cycle.collector.completed_mark_reads(&mut store)?;
+                // Collected objects take their MVCC history with them (step 7):
+                // a later full rebase expects a live slot for every chain.
+                let visibility = self
+                    .shared_region_runtime
+                    .as_ref()
+                    .map(TransactionRegionRuntime::visibility)
+                    .unwrap_or_else(|| self.visibility.clone());
                 let cleanup = objects.persistent_gc_cleanup_step(
                     &mut cycle.cleanup,
                     usize::try_from(config.slice_work).unwrap_or(usize::MAX),
@@ -8519,6 +8601,7 @@ impl TransactionState {
                                     cycle.collector.view().birth_frontier,
                                 )?;
                             }
+                            visibility.forget_collected_object(object)?;
                         }
                         Ok(live)
                     },
@@ -8565,6 +8648,52 @@ impl TransactionState {
         }
         report.marked_objects = cycle.collector.report().discovered;
         Ok(())
+    }
+
+    /// Whether `step` of the current persistent-GC call may run now (step 7,
+    /// `gc_step.rs`). A call holding the visibility's full barrier runs every
+    /// step; under a trace admission the visibility decides from the step's
+    /// need. A `false` answer is a deferral (counted by the visibility), not
+    /// an error: the caller stops the call with the cycle intact.
+    pub(super) fn gc_step_admits(&mut self, step: super::gc_step::GcStep) -> Result<bool> {
+        if !self.gc_call_traced {
+            return Ok(true);
+        }
+        let visibility = self.visibility_for_new_workspace();
+        let floor = match self.gc_snapshot_floor {
+            Some(floor) => floor,
+            // An E cut this Store did not take (a cycle adopted from storage):
+            // the stamp now is at or after it, which only waits longer.
+            None => {
+                let floor = visibility.gc_cut_timestamp()?;
+                self.gc_snapshot_floor = Some(floor);
+                floor
+            }
+        };
+        visibility.gc_need_met(step.need(floor))
+    }
+
+    /// The E cut of a cycle this call starts or recovers: record the
+    /// visibility stamp reclamation must wait for.
+    pub(super) fn note_gc_cut(&mut self) -> Result<()> {
+        self.gc_snapshot_floor = Some(self.visibility_for_new_workspace().gc_cut_timestamp()?);
+        Ok(())
+    }
+
+    /// Before the first reclaiming step of a call under a trace admission:
+    /// under delayed install, install every image the pins allow. The images
+    /// of the objects about to be collected all qualify (they are stamped at
+    /// or before E, every open snapshot is at or after E, and the E pin ended
+    /// at the handoff), so none is left to be installed into a reclaimed home
+    /// (model `bad_reclaim_uninstalled_redo`). A failed install defers.
+    fn prepare_gc_reclaim(&mut self) -> Result<bool> {
+        if !self.gc_call_traced || !super::version_store::DEFERRED_INSTALLS {
+            return Ok(true);
+        }
+        if let Some(runtime) = self.shared_region_runtime.as_ref() {
+            runtime.request_install_service();
+        }
+        Ok(self.service_home_installs().is_ok())
     }
 
     pub(crate) fn collect_volatile_objects(
