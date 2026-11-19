@@ -58,12 +58,39 @@ class RunData:
     aggregate_counts: Mapping[str, int]
 
 
+# In-place home version store counters (Undo/Redo builds; `metrics.in_place`)
+# copied into the CSV. Totals cover the measurement window; the `_peak`
+# counters are levels at its end. Runs from before the counters were reported
+# leave these columns empty.
+IN_PLACE_COUNTERS = (
+    "installs",
+    "installs_superseded",
+    "installs_blocked_by_snapshot",
+    "installs_blocked_by_gc_pin",
+    "installs_deferred_by_snapshot",
+    "images_superseded_uninstalled",
+    "images_dead_after_out_of_place",
+    "snapshot_reads_from_store",
+    "snapshot_home_reads",
+    "preimage_registered",
+    "preimage_dropped",
+    "install_delay_ns",
+    "install_delay_samples",
+    "txn_aborts_due_to_cap",
+    "preimage_bytes_held_peak",
+    "preimage_entries_peak",
+    "redo_groups_retained_peak",
+    "redo_log_blocks_retained_peak",
+)
+IN_PLACE_VERSION_STORES = ("none", "pre-image", "delayed-install")
+
 CSV_COLUMNS = (
     "record_kind",
     "status",
     "policy",
     "visibility_mode",
     "concurrency_control",
+    "logging_scheme",
     "compiled_features",
     "backend",
     "workload",
@@ -95,6 +122,8 @@ CSV_COLUMNS = (
     "versions_opportunistically_pruned",
     "versions_barrier_pruned",
     "versions_resident_after_final_barrier",
+    "in_place_version_store",
+    *(f"in_place_{name}" for name in IN_PLACE_COUNTERS),
     "schedules_per_second",
     "restore_attempts",
     "restore_successful_attempts",
@@ -311,6 +340,22 @@ def _validate_metrics(metrics: Any, context: str, *, control: bool = False) -> N
         "resident_after_final_barrier",
     ):
         _nonnegative_integer(versions.get(name), f"{context}.versions.{name}")
+
+    in_place = metrics.get("in_place")
+    if in_place is not None:
+        if not isinstance(in_place, dict):
+            raise ValueError(f"{context}.in_place must be an object")
+        if in_place.get("version_store") not in IN_PLACE_VERSION_STORES:
+            raise ValueError(
+                f"{context}.in_place.version_store is not a Rust version store: "
+                f"{in_place.get('version_store')!r}"
+            )
+        for section in ("totals", "levels"):
+            counters = in_place.get(section)
+            if not isinstance(counters, dict):
+                raise ValueError(f"{context}.in_place.{section} must be an object")
+            for name, value in counters.items():
+                _nonnegative_integer(value, f"{context}.in_place.{section}.{name}")
 
     schedules = metrics.get("schedules_per_second")
     if schedules is not None:
@@ -756,6 +801,12 @@ def _metrics_row(metrics: Mapping[str, Any]) -> dict[str, Any]:
         "schedules_per_second": metrics["schedules_per_second"],
         "anomalous_conflict": metrics["anomalous_conflict"],
     }
+    in_place = metrics.get("in_place")
+    if in_place is not None:
+        row["in_place_version_store"] = in_place["version_store"]
+        counters = {**in_place["totals"], **in_place["levels"]}
+        for name in IN_PLACE_COUNTERS:
+            row[f"in_place_{name}"] = counters.get(name)
     restore = metrics["restore"]
     if restore is not None:
         for name, value in restore["counts"].items():
@@ -778,6 +829,7 @@ def _csv_rows(data: RunData) -> Iterable[dict[str, Any]]:
                     "policy": spec["policy"],
                     "visibility_mode": spec["visibility_mode"],
                     "concurrency_control": spec["concurrency_control"],
+                    "logging_scheme": spec.get("logging_scheme", ""),
                     "compiled_features": ",".join(spec["compiled_features"]),
                     "backend": spec["backend"],
                     "workload": spec["workload"],
@@ -1126,6 +1178,56 @@ def write_markdown(data: RunData, path: Path) -> None:
             gc_rows,
         )
     )
+
+    in_place_rows = []
+    for record in data.cells:
+        in_place = record["metrics"].get("in_place")
+        if in_place is None or in_place["version_store"] == "none":
+            continue
+        spec = record["spec"]
+        totals = in_place["totals"]
+        levels = in_place["levels"]
+        in_place_rows.append(
+            (
+                spec["policy"],
+                spec["backend"],
+                spec["workload"],
+                spec["workers"],
+                spec["repetition"],
+                spec["seed"],
+                in_place["version_store"],
+                totals.get("installs", 0),
+                totals.get("installs_deferred_by_snapshot", 0),
+                totals.get("images_superseded_uninstalled", 0),
+                totals.get("images_dead_after_out_of_place", 0),
+                totals.get("snapshot_reads_from_store", 0),
+                totals.get("snapshot_home_reads", 0),
+                levels.get("preimage_entries_peak", 0),
+            )
+        )
+    if in_place_rows:
+        lines.extend(
+            _comparison_table(
+                "In-place version store",
+                (
+                    "policy",
+                    "backend",
+                    "workload",
+                    "workers",
+                    "repetition",
+                    "seed",
+                    "store",
+                    "installs",
+                    "deferred by snapshot",
+                    "superseded uninstalled",
+                    "dead after out-of-place",
+                    "snapshot reads from store",
+                    "snapshot home reads",
+                    "entries peak",
+                ),
+                in_place_rows,
+            )
+        )
 
     control_rows = []
     for control in data.controls:

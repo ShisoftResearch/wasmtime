@@ -434,6 +434,61 @@ class TransactionCcBenchReportTests(unittest.TestCase):
 
             report.load_complete_run(run_dir)
 
+    def test_in_place_counters_reach_csv_and_summary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run_dir = make_run(directory)
+            raw_path = run_dir / "raw" / "mvcc-optimistic.jsonl"
+            records = [json.loads(line) for line in raw_path.read_text().splitlines()]
+            for record in records:
+                if record.get("record_type") == "cell":
+                    record["spec"]["logging_scheme"] = "redo"
+                    record["metrics"]["in_place"] = {
+                        "version_store": "delayed-install",
+                        "totals": {
+                            "installs": 7,
+                            "installs_deferred_by_snapshot": 3,
+                            "snapshot_home_reads": 2,
+                        },
+                        "levels": {"preimage_entries_peak": 5},
+                    }
+            write_jsonl(raw_path, records)
+
+            report.generate_reports(run_dir)
+            with (run_dir / "results.csv").open(newline="", encoding="utf-8") as stream:
+                rows = list(csv.DictReader(stream))
+            mvcc = [
+                row for row in rows
+                if row["policy"] == "mvcc-optimistic" and row["status"] == "completed"
+            ]
+            self.assertTrue(mvcc)
+            for row in mvcc:
+                self.assertEqual("redo", row["logging_scheme"])
+                self.assertEqual("delayed-install", row["in_place_version_store"])
+                self.assertEqual("3", row["in_place_installs_deferred_by_snapshot"])
+                self.assertEqual("5", row["in_place_preimage_entries_peak"])
+                self.assertEqual("", row["in_place_images_dead_after_out_of_place"])
+            single = [row for row in rows if row["policy"] == "optimistic"]
+            self.assertTrue(all(row["in_place_version_store"] == "" for row in single))
+            summary = (run_dir / "summary.md").read_text(encoding="utf-8")
+            self.assertIn("## In-place version store", summary)
+            self.assertIn("| delayed-install | 7 | 3 | 0 | 0 | 0 | 2 | 5 |", summary)
+
+    def test_unknown_in_place_version_store_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run_dir = make_run(directory)
+            raw_path = run_dir / "raw" / "optimistic.jsonl"
+            records = [json.loads(line) for line in raw_path.read_text().splitlines()]
+            for record in records:
+                if record.get("record_type") == "cell":
+                    record["metrics"]["in_place"] = {
+                        "version_store": "shadow-paging",
+                        "totals": {},
+                        "levels": {},
+                    }
+            write_jsonl(raw_path, records)
+            with self.assertRaisesRegex(ValueError, "version store"):
+                report.load_complete_run(run_dir)
+
     def test_policy_requests_must_have_the_same_profile(self):
         with tempfile.TemporaryDirectory() as directory:
             run_dir = make_run(directory)

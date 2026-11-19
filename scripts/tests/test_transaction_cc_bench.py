@@ -127,6 +127,44 @@ class TransactionCcBenchTests(unittest.TestCase):
             command,
         )
 
+    def test_logging_scheme_and_pmem_log_blocks_reach_the_driver_build(self):
+        args = bench.parse_args(
+            [
+                "--policies",
+                "mvcc-optimistic",
+                "--backends",
+                "optane-pmem",
+                "--logging",
+                "redo",
+                "--pmem-log-blocks",
+                "8192",
+            ]
+        )
+        calls = []
+
+        def fake_run(command, **kwargs):
+            calls.append((command, kwargs["env"]))
+            raw_path = Path(kwargs["env"]["WASMTIME_TRANSACTION_BENCH_OUTPUT"])
+            raw_path.write_text('{"record_type": "complete"}\n', encoding="utf-8")
+            return subprocess.CompletedProcess(command, 0)
+
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(
+            bench.subprocess, "run", side_effect=fake_run
+        ):
+            result = bench.run_policy("mvcc-optimistic", Path(directory), args)
+
+        self.assertTrue(result.succeeded, result)
+        ((command, environment),) = calls
+        features = command[command.index("--features") + 1].split(",")
+        self.assertIn("transaction-mvcc", features)
+        self.assertIn("transaction-logging-redo", features)
+        self.assertIn("transaction-storage-optane", features)
+        self.assertEqual("8192", environment["WASMTIME_TRANSACTION_BENCH_PMEM_LOG_BLOCKS"])
+
+        default = bench.parse_args(["--policies", "optimistic"])
+        self.assertIsNone(default.pmem_log_blocks)
+        self.assertEqual("zero", default.logging)
+
     def test_request_serialization_is_stable_and_uses_cli_filters(self):
         args = bench.parse_args(
             [

@@ -263,6 +263,14 @@ def argument_parser() -> argparse.ArgumentParser:
         help="primary durability logging scheme compiled into the benchmark build",
     )
     parser.add_argument(
+        "--pmem-log-blocks",
+        type=_positive_integer,
+        default=None,
+        help="512 KiB log blocks per optane-pmem cell "
+        "(WASMTIME_TRANSACTION_BENCH_PMEM_LOG_BLOCKS); Redo keeps committed images "
+        "in the log until they are installed; default: 4096",
+    )
+    parser.add_argument(
         "--arena-blocks",
         type=_positive_integer,
         default=None,
@@ -369,6 +377,10 @@ def run_policy(
     environment["WASMTIME_TRANSACTION_BENCH_OUTPUT"] = str(output_path.resolve())
     if args.arena_blocks is not None:
         environment["WASMTIME_TX_ARENA_BLOCKS"] = str(args.arena_blocks)
+    if args.pmem_log_blocks is not None:
+        environment["WASMTIME_TRANSACTION_BENCH_PMEM_LOG_BLOCKS"] = str(
+            args.pmem_log_blocks
+        )
     started_utc = _utc_now()
     started = time.perf_counter()
     returncode = 127
@@ -550,6 +562,7 @@ def run(args: argparse.Namespace, argv: Sequence[str] | None = None) -> int:
             "workers": list(args.workers),
             "logging": args.logging,
             "arena_blocks": args.arena_blocks,
+            "pmem_log_blocks": args.pmem_log_blocks,
         },
     )
 
