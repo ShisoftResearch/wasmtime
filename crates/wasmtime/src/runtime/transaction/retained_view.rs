@@ -222,8 +222,9 @@ impl RetainedGraphView {
     ///   validated after the mapped read; a change means a writer registered
     ///   or dropped a chain entry meanwhile, and the read is repeated through
     ///   the store;
-    /// - `NotVisible`: the object did not exist at E, which an E inventory
-    ///   member never does, so it is an error.
+    /// - `NotVisible`: the store chain starts after E; the E version is the
+    ///   E record (the object was published out of place after E), read
+    ///   from the mapping like `NoChain`.
     fn with_e_source<T>(
         &self,
         object: u64,
@@ -283,7 +284,42 @@ impl RetainedGraphView {
                     });
                 }
                 BytesRead::NotVisible => {
-                    bail!("retained E object {object} did not exist at the pinned E stamp")
+                    // The store chain starts after E. The object is in E's
+                    // inventory, so E's version is in the other source: the
+                    // object was published out of place after E (its E
+                    // record, at `base`, is no longer its current record
+                    // and is never written in place again) and its later
+                    // in-place writes started the chain. Read the E record,
+                    // as a snapshot at E reads the domains' version
+                    // (`redo_mvcc_code_marker_not_visible`). If the chain
+                    // instead writes the E record itself (a chain started
+                    // after E over the same record, reachable only after a
+                    // full rebase moved the baseline above a held E pin), the
+                    // mapped bytes are not E's: fail the cycle as before.
+                    let chain_home = home
+                        .store
+                        .home_location(id)
+                        .and_then(|loc| usize::try_from(loc.data_record_offset).ok())
+                        .and_then(|offset| {
+                            offset.checked_add(core::mem::size_of::<
+                                crate::runtime::vm::TxDataRecordHeader,
+                            >())
+                        });
+                    ensure!(
+                        chain_home.is_some_and(|start| start != base),
+                        "retained E object {object} has no store entry at the pinned E stamp \
+                         and its E record is the one the store chain overwrites in place"
+                    );
+                    let result = read(mapped);
+                    if home.store.validate_generation(id, before) {
+                        counters
+                            .gc_e_home_reads
+                            .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                        return result;
+                    }
+                    counters
+                        .gc_generation_retries
+                        .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
                 }
                 BytesRead::NoChain => {
                     let result = read(mapped);

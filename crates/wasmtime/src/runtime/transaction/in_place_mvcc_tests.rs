@@ -1305,3 +1305,71 @@ fn a_new_domains_baseline_does_not_hide_an_older_in_place_version() -> Result<()
     assert_eq!(call_get(&mut store, &instance)?, 6);
     Ok(())
 }
+
+/// Finding from the Redo + MVCC model (`redo_mvcc_code_marker_not_visible`),
+/// which applies to Undo + MVCC: E is pinned; the object is then published
+/// out of place (no store chain yet, so the domains hold it), and an in-place
+/// write starts a store chain stamped with that publication. The marker's E
+/// read finds no store entry at E, although the E record (the object's record
+/// before the publication) holds the E version: it must read that record, not
+/// fail the cycle.
+#[test]
+fn the_marker_reads_the_e_record_when_the_store_chain_starts_after_e() -> Result<()> {
+    use super::TransactionPersistentCollector;
+    use super::in_place_gc_tests::{e_trace, open_marking, profile, stepping};
+    let _clear = clear_current_thread_transaction_on_drop_for_test();
+    let collector = TransactionPersistentCollector::RetainedGraph;
+    let (engine, module) = oop_module()?;
+    let directory = tempfile::tempdir()?;
+    let mut store = Store::new(&engine, ());
+    store.configure_transaction_components(
+        &module,
+        &profile(
+            directory.path(),
+            crate::TransactionStorageMode::Create { log_blocks: 256 },
+            collector,
+        ),
+    )?;
+    let instance = Instance::new(&mut store, &module, &[])?;
+    call(&mut store, &instance, "seed", 1)?;
+    call(&mut store, &instance, "make_volatile", 9)?;
+    let id = oop_root(&store)?;
+    open_marking(&mut store)?;
+    let runtime = runtime(&store);
+    let home_store = runtime.home_versions().unwrap().clone();
+    let e = runtime.gc_e_pin_stamp().context("the cycle pins E")?;
+    let trace = e_trace(&store).context("the cycle's view reads E through the store")?;
+    ensure!(
+        !trace.touched.lock().unwrap().contains(&id.object_index),
+        "the marker read the root before the schedule"
+    );
+    assert_eq!(home_store.chain_len(id), 0);
+    let before = root_offset(&store, id)?;
+    call(&mut store, &instance, "set_and_promote", 3)?;
+    assert_ne!(root_offset(&store, id)?, before, "the root went out of place");
+    call(&mut store, &instance, "set", 4)?;
+    assert!(home_store.chain_len(id) >= 2, "the in-place write started a chain");
+    assert!(
+        matches!(
+            home_store.read_bytes(id, e).map_err(|e| format_err!("{e}"))?,
+            super::home_versions::BytesRead::NotVisible
+        ),
+        "the schedule needs a store chain that starts after E"
+    );
+    let mut completed = false;
+    for _ in 0..100_000 {
+        let report = store.transaction_persistent_gc(stepping())?;
+        if report.complete {
+            completed = true;
+            break;
+        }
+    }
+    ensure!(completed, "the cycle did not complete");
+    assert!(
+        trace.touched.lock().unwrap().contains(&id.object_index),
+        "the marker never read the root"
+    );
+    assert_eq!(runtime.gc_e_pin_stamp(), None);
+    assert_eq!(call_get(&mut store, &instance)?, 4);
+    Ok(())
+}

@@ -1661,6 +1661,13 @@ impl HomeVersionStore {
             .and_then(|object| object.chain.newest_committed_timestamp())
     }
 
+    /// The record the chain of `id` stands for (its `InHome` entry), if the
+    /// store has a chain.
+    pub(crate) fn home_location(&self, id: ObjectId) -> Option<HomeLoc> {
+        let shard = self.read_shard(shard_of(id));
+        shard.chains.get(&id).map(|object| object.home)
+    }
+
     pub(crate) fn chain_len(&self, id: ObjectId) -> usize {
         let shard = self.read_shard(shard_of(id));
         shard.chains.get(&id).map_or(0, |object| object.chain.len())
