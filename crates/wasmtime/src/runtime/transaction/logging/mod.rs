@@ -317,10 +317,16 @@ impl LoggingScheme for RedoLogging {
     const HOMES_AFTER_COMMIT: bool = true;
     const ACCEPTS_REDO_RECORDS: bool = true;
     const VERSION_STORE: VersionStoreKind = VersionStoreKind::DelayedInstall;
-    const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector] =
-        &[TransactionPersistentCollector::Reference];
+    const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector] = &[
+        TransactionPersistentCollector::Reference,
+        TransactionPersistentCollector::RetainedGraph,
+        TransactionPersistentCollector::ParallelSnapshot,
+    ];
     const DEFAULT_COLLECTOR: Option<TransactionPersistentCollector> =
         Some(TransactionPersistentCollector::Reference);
+    // The marker reads `read_bytes(id, E)`: an image committed before E that a
+    // pin kept out of the home is part of the E version.
+    const GC_E_VIEW_FROM_STORE: bool = true;
 
     fn validate_components(
         build: TransactionBuildComponents,

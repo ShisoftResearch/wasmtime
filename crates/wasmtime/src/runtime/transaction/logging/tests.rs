@@ -84,20 +84,15 @@ fn in_place_schemes_reject_unsupported_components() {
             scheme.validate_components(build, reference).unwrap();
         }
 
-        // Undo admits the concurrent collectors (its marker reads E through
-        // the home version store); Redo keeps the reference collector until
-        // its delayed install exists.
+        // Undo and Redo admit the concurrent collectors: their markers read E
+        // through the home version store.
         for collector in [
             TransactionPersistentCollector::RetainedGraph,
             TransactionPersistentCollector::ParallelSnapshot,
         ] {
-            assert_eq!(
-                scheme
-                    .validate_components(supported, Some(collector))
-                    .is_ok(),
-                scheme == TransactionLoggingScheme::Undo,
-                "{scheme:?} {collector:?}"
-            );
+            scheme
+                .validate_components(supported, Some(collector))
+                .unwrap_or_else(|error| panic!("{scheme:?} {collector:?}: {error}"));
         }
     }
 }
@@ -106,7 +101,7 @@ fn in_place_schemes_reject_unsupported_components() {
 fn interleaving_over_in_place_homes_needs_a_store_that_reproduces_e() {
     assert!(validate_interleaving::<UndoLogging>(true).is_ok());
     assert!(validate_interleaving::<UndoLogging>(false).is_ok());
-    assert!(validate_interleaving::<RedoLogging>(true).is_err());
+    assert!(validate_interleaving::<RedoLogging>(true).is_ok());
     assert!(validate_interleaving::<RedoLogging>(false).is_ok());
     // Zero keeps no in-place homes: its collectors interleave as before.
     assert!(validate_interleaving::<ZeroLogging>(true).is_ok());

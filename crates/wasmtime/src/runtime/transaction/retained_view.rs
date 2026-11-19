@@ -607,7 +607,7 @@ impl RetainedGraphView {
         budget: ReadBudget,
     ) -> Result<SourcePreparation> {
         self.validate_root(object)?;
-        #[cfg(all(test, feature = "transaction-logging-undo"))]
+        #[cfg(all(test, any(feature = "transaction-logging-undo", feature = "transaction-logging-redo")))]
         if let Some(home) = &self.e_home {
             home.trace.touched.lock().unwrap().insert(object);
         }
@@ -780,7 +780,7 @@ impl RetainedGraphView {
                 child.object_index
             );
         }
-        #[cfg(all(test, feature = "transaction-logging-undo"))]
+        #[cfg(all(test, any(feature = "transaction-logging-undo", feature = "transaction-logging-redo")))]
         if slot.done {
             if let Some(home) = &self.e_home {
                 home.trace.scanned.lock().unwrap().insert(object);

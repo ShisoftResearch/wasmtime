@@ -355,7 +355,10 @@ fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
 /// The lost-object race under ParallelSnapshot: a worker is held after
 /// claiming `a`, another scans `c` (null), the mutator moves the only pointer
 /// to `b` from `a` into `c` and commits in place, and the held worker resumes.
-#[cfg(all(feature = "transaction-logging-undo", not(feature = "transaction-gc-offset-moving")))]
+#[cfg(all(
+    any(feature = "transaction-logging-undo", feature = "transaction-logging-redo"),
+    not(feature = "transaction-gc-offset-moving")
+))]
 mod in_place_race {
     use super::*;
     use crate::runtime::transaction::in_place_gc_tests::*;
@@ -412,13 +415,85 @@ mod in_place_race {
             outcome.b_value,
             outcome.b_exists
         );
-        ensure!(counters.gc_e_overlay_hits > 0, "{counters:?}");
+        assert_moved_under_pin_counters(&counters);
         assert_eq!(counters.chains_resident, 0);
         assert_eq!(counters.preimage_entries, 0);
         assert_eq!(counters.preimage_bytes_held, 0);
         Ok(())
     }
 
+    /// Redo: the move committed before E, half installed when the held worker
+    /// resumes (see `in_place_gc_tests::redo`).
+    #[cfg(all(
+        feature = "transaction-logging-redo",
+        not(feature = "transaction-mvcc")
+    ))]
+    fn pre_e_race(bypass: bool) -> Result<Outcome> {
+        let mut race = create_race(TransactionPersistentCollector::ParallelSnapshot)?;
+        redo::early_pin_and_move(&mut race)?;
+        let probe = Arc::new(WorkerProbe::default());
+        // Both a and c are held after being claimed, so neither body is read
+        // before the homes are in their half-installed state.
+        *probe.hold_only.lock().unwrap() =
+            Some(BTreeSet::from([race.a.object_index, race.c.object_index]));
+        PROBE.with(|slot| *slot.borrow_mut() = Some(probe.clone()));
+        let gc = TransactionPersistentGcConfig {
+            interleave_transactions: true,
+            max_slices: Some(1),
+            ..Default::default()
+        };
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while {
+            let active = probe.active.lock().unwrap();
+            !(active.contains(&race.a.object_index) && active.contains(&race.c.object_index))
+        } {
+            let report = race.store.transaction_persistent_gc(gc)?;
+            assert!(!report.complete);
+            ensure!(Instant::now() < deadline, "workers never claimed a and c");
+            thread::yield_now();
+        }
+        if bypass {
+            bypass_switch(&race.store)
+                .context("bypass switch")?
+                .store(true, Ordering::Release);
+        }
+        let a = race.a;
+        redo::release_early_pin_and_install_only(&mut race, a)?;
+        probe.release();
+        finish_and_inspect(&mut race, gc)
+    }
+
+    #[cfg(all(
+        feature = "transaction-logging-redo",
+        not(feature = "transaction-mvcc")
+    ))]
+    #[test]
+    fn parallel_snapshot_marker_sees_the_image_committed_before_e() -> Result<()> {
+        let outcome = pre_e_race(false)?;
+        ensure!(outcome.error.is_none(), "cycle failed: {:?}", outcome.error);
+        ensure!(outcome.survived(), "b lost: {:?}", outcome.b_value);
+        Ok(())
+    }
+
+    #[cfg(all(
+        feature = "transaction-logging-redo",
+        not(feature = "transaction-mvcc")
+    ))]
+    #[test]
+    fn parallel_snapshot_marker_reading_homes_loses_the_pre_e_image() -> Result<()> {
+        let outcome = pre_e_race(true)?;
+        eprintln!(
+            "redo parallel bypass: completed={} b_value={:?} b_exists={} error={:?}",
+            outcome.completed, outcome.b_value, outcome.b_exists, outcome.error
+        );
+        ensure!(
+            !outcome.survived(),
+            "the bypassed marker should lose b under this schedule (or be caught)"
+        );
+        Ok(())
+    }
+
+    #[cfg(feature = "transaction-logging-undo")]
     #[test]
     fn parallel_snapshot_marker_reading_homes_loses_the_object() -> Result<()> {
         let (outcome, _) = race(true)?;

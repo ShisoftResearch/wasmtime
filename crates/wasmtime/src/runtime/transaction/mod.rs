@@ -644,7 +644,10 @@ mod restart_undo_tests;
 mod in_place_home_tests;
 #[cfg(all(
     test,
-    feature = "transaction-logging-undo",
+    any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo"
+    ),
     feature = "cranelift",
     feature = "gc",
     feature = "wat",

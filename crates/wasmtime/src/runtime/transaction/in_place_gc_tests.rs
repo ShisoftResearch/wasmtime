@@ -1,10 +1,13 @@
-//! Concurrent collectors over in-place homes (Undo, step 4 of
+//! Concurrent collectors over in-place homes (Undo, step 4; Redo, step 5 of
 //! `docs/shisoft/2026-11-19-inplace-mvcc-gc-design.md`).
 //!
 //! ParallelSnapshot and RetainedGraph mark while transactions commit, with no
 //! read or write barrier. The marker reads each object's E version through the
-//! home version store, which keeps the pre-image of the first post-E overwrite
-//! while the cycle's E pin is held.
+//! home version store. Under Undo the store keeps the pre-image of the first
+//! post-E overwrite while the cycle's E pin is held. Under Redo the home is not
+//! overwritten while the pin is held: post-E commits stay in the store as
+//! uninstalled images, and the E version is the home (or an image committed
+//! before E that is not installed yet).
 //!
 //! The key schedule is the lost-object race. `a -> b` and `c` are roots, `c`
 //! is scanned (null) before the mutator moves the only pointer to `b` from `a`
@@ -368,8 +371,7 @@ fn retained_graph_marker_keeps_the_object_moved_under_it() -> Result<()> {
         outcome.b_value,
         outcome.b_exists
     );
-    // a's E version came from the pre-image the move registered.
-    ensure!(counters.gc_e_overlay_hits > 0, "{counters:?}");
+    assert_moved_under_pin_counters(&counters);
     // The pin ended with the cycle and the store drained.
     assert_eq!(counters.chains_resident, 0);
     assert_eq!(counters.preimage_entries, 0);
@@ -378,6 +380,23 @@ fn retained_graph_marker_keeps_the_object_moved_under_it() -> Result<()> {
     Ok(())
 }
 
+/// How a's E version was produced while the move committed under the pin.
+pub(crate) fn assert_moved_under_pin_counters(counters: &HomeStoreCountersSnapshot) {
+    if cfg!(feature = "transaction-logging-undo") {
+        // a's E version came from the pre-image the move registered.
+        assert!(counters.gc_e_overlay_hits > 0, "{counters:?}");
+    } else {
+        // Redo: the move stayed out of the home while E was pinned, so a's E
+        // version is the home itself, and the images were installed after
+        // the pin ended.
+        assert!(counters.gc_e_home_reads > 0, "{counters:?}");
+        assert!(counters.installs_blocked_by_gc_pin > 0, "{counters:?}");
+        assert!(counters.installs > 0, "{counters:?}");
+        assert_eq!(counters.redo_groups_retained, 0, "{counters:?}");
+    }
+}
+
+#[cfg(feature = "transaction-logging-undo")]
 #[test]
 fn retained_graph_marker_reading_homes_loses_the_object() -> Result<()> {
     // The negative control: the lazy view of the earlier design.
@@ -401,10 +420,21 @@ fn assert_no_pin_and_drained(store: &Store<()>) {
     assert_eq!(c.chains_resident, 0, "{c:?}");
     assert_eq!(c.preimage_entries, 0, "{c:?}");
     assert_eq!(c.preimage_bytes_held, 0, "{c:?}");
+    #[cfg(all(
+        feature = "transaction-logging-redo",
+        not(feature = "transaction-mvcc")
+    ))]
+    {
+        assert_eq!(c.redo_groups_retained, 0, "{c:?}");
+        assert!(
+            store.transaction_state().deferred_redo_retirements.is_empty(),
+            "a redo commit's chunks are still waiting for an install"
+        );
+    }
 }
 
 #[test]
-fn undo_admits_the_concurrent_collectors_and_defaults_to_reference() {
+fn in_place_logging_admits_the_concurrent_collectors_and_defaults_to_reference() {
     assert_eq!(
         TransactionPersistentCollector::default(),
         TransactionPersistentCollector::Reference
@@ -626,4 +656,126 @@ fn in_place_compaction_runs_after_a_concurrent_cycle() -> Result<()> {
         (7, 7)
     );
     Ok(())
+}
+
+/// Redo (step 5): the delayed install and the schedules the model fixed.
+#[cfg(all(
+    feature = "transaction-logging-redo",
+    not(feature = "transaction-mvcc")
+))]
+pub(crate) mod redo {
+    use super::*;
+
+    /// An earlier pin (standing in for the MVCC snapshot pin of step 6) holds
+    /// the move's two images out of the homes; the move commits before E.
+    pub(crate) fn early_pin_and_move(race: &mut Race) -> Result<()> {
+        let rt = runtime(&race.store);
+        let e0 = rt.home_versions().unwrap().clock_now();
+        rt.home_gc_pins().unwrap().pin(777, e0);
+        call0(&mut race.store, &race.instance, "move")?;
+        let c = counters(&race.store);
+        ensure!(c.preimage_entries == 2, "both images wait in the store: {c:?}");
+        Ok(())
+    }
+
+    /// The early pin ends and only `id`'s image is installed (the install of
+    /// the other is still pending): the homes are now a mixture of old and new
+    /// versions, which only a marker reading through the store sees past.
+    pub(crate) fn release_early_pin_and_install_only(race: &mut Race, id: ObjectId) -> Result<()> {
+        let rt = runtime(&race.store);
+        ensure!(rt.home_gc_pins().unwrap().release(777));
+        let home_store = rt.home_versions().unwrap().clone();
+        race.store.transaction_state().attach_home_store_source();
+        let state = race.store.transaction_state_mut();
+        let installed = home_store
+            .advance_object_with(id, &mut |home, record| state.install_home_image(home, record))
+            .map_err(|e| format_err!("{e}"))?;
+        ensure!(installed.len() == 1, "one image installed: {installed:?}");
+        Ok(())
+    }
+
+    /// The model-correction schedule (`bad_redo_marker_reads_home`): the move
+    /// committed before E and is only half installed when the marker runs.
+    /// `a`'s home is new (null) and `c`'s is old (null), so a marker reading
+    /// homes finds no path to `b`; E reaches `b` through `c`'s committed image.
+    fn retained_graph_pre_e_race(bypass: bool) -> Result<(Outcome, HomeStoreCountersSnapshot)> {
+        let mut race = create_race(TransactionPersistentCollector::RetainedGraph)?;
+        early_pin_and_move(&mut race)?;
+        open_marking(&mut race.store)?;
+        if bypass {
+            bypass_switch(&race.store)
+                .context("bypass switch")?
+                .store(true, Ordering::Release);
+        }
+        let a = race.a;
+        release_early_pin_and_install_only(&mut race, a)?;
+        let outcome = finish_and_inspect(&mut race, stepping())?;
+        let counters = counters(&race.store);
+        assert_no_pin_and_drained(&race.store);
+        Ok((outcome, counters))
+    }
+
+    #[test]
+    fn retained_graph_marker_sees_the_image_committed_before_e() -> Result<()> {
+        let (outcome, counters) = retained_graph_pre_e_race(false)?;
+        ensure!(outcome.error.is_none(), "cycle failed: {:?}", outcome.error);
+        ensure!(outcome.survived(), "b lost: {:?} {counters:?}", outcome.b_value);
+        // c's E version is its committed, uninstalled image.
+        ensure!(counters.gc_e_overlay_hits > 0, "{counters:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn retained_graph_marker_reading_homes_loses_the_pre_e_image() -> Result<()> {
+        let (outcome, _) = retained_graph_pre_e_race(true)?;
+        ensure!(
+            !outcome.survived(),
+            "the bypassed marker should lose b under this schedule (or be caught)"
+        );
+        eprintln!(
+            "redo retained-graph bypass: completed={} b_value={:?} b_exists={} error={:?}",
+            outcome.completed, outcome.b_value, outcome.b_exists, outcome.error
+        );
+        Ok(())
+    }
+
+    /// A commit while marking stays out of the home until the cycle ends; every
+    /// current read sees it meanwhile, and the end of the cycle installs it
+    /// and retires its chunks.
+    #[test]
+    fn a_commit_while_marking_installs_when_the_cycle_ends() -> Result<()> {
+        let mut race = create_race(TransactionPersistentCollector::RetainedGraph)?;
+        open_marking(&mut race.store)?;
+        let a = race.a;
+        call_set_a(&mut race, 55)?;
+        let c = counters(&race.store);
+        ensure!(c.preimage_entries == 1, "{c:?}");
+        assert_eq!(home_value(&race.store, a)?, 2, "the home is still the E version");
+        assert_eq!(call_i(&mut race.store, &race.instance, "a")?, 55);
+        assert_eq!(race.store.transaction_state().deferred_redo_retirements.len(), 1);
+        let outcome = finish_and_inspect(&mut race, stepping())?;
+        ensure!(outcome.completed && outcome.b_exists && outcome.error.is_none());
+        assert_eq!(home_value(&race.store, a)?, 55, "installed at the end of the cycle");
+        assert_eq!(call_i(&mut race.store, &race.instance, "a")?, 55);
+        assert_no_pin_and_drained(&race.store);
+        Ok(())
+    }
+
+    fn call_set_a(race: &mut Race, value: i32) -> Result<()> {
+        race.instance
+            .get_typed_func::<i32, ()>(&mut race.store, "set_a")?
+            .call(&mut race.store, value)
+    }
+
+    /// With no pin the Redo commit installs immediately and the store is empty
+    /// between commits, as before.
+    #[test]
+    fn without_a_cycle_commits_install_immediately() -> Result<()> {
+        let mut race = create_race(TransactionPersistentCollector::RetainedGraph)?;
+        let a = race.a;
+        call_set_a(&mut race, 9)?;
+        assert_eq!(home_value(&race.store, a)?, 9);
+        assert_no_pin_and_drained(&race.store);
+        Ok(())
+    }
 }
