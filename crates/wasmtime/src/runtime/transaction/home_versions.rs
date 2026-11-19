@@ -21,9 +21,14 @@
 //!
 //! Locking: one `RwLock` per shard (`object_index % 64`). The pin source is
 //! consulted while a shard lock is held, so the order is
-//! `gc_state -> store shard -> pin source (coordinator / gc pin registry)`.
-//! No other lock is taken under a shard lock. The only blocking work under a
-//! shard lock is one [`HomeIo`] call (Redo install, abort restore).
+//! `gc_state -> MVCC coordinator -> MVCC domains -> store shard -> pin source`.
+//! The MVCC snapshot pin is the coordinator's published horizon, an atomic:
+//! a shard lock never waits for the coordinator mutex, and no path holding
+//! that mutex takes a shard lock. The GC pin registry's mutex is a leaf. MVCC
+//! registrations (`register_pre_image_at`, `freeze_head`) and MVCC snapshot
+//! reads (`visible_entry`) run under the domains lock. No other lock is taken
+//! under a shard lock. The only blocking work under a shard lock is one
+//! [`HomeIo`] call (Redo install, abort restore).
 //!
 //! Seqlock: every mutation of a chain bumps the shard generation (release). A
 //! reader that did not find a chain, or found `InHome`, reads the home outside
@@ -395,6 +400,9 @@ counters! {
     gc_progress_lost_on_crash,
     /// `reset()` calls (recovery replaced the storage under this store).
     store_resets,
+    /// MVCC: `InHome` heads copied into `Bytes` because the object's next
+    /// version went out of place (`freeze_head`).
+    heads_frozen,
     txn_aborts_due_to_cap,
 }
 
@@ -451,6 +459,20 @@ pub(crate) enum CheckedRead {
     Overlay(Arc<[u8]>),
     Home(Vec<u8>),
     NotVisible,
+}
+
+/// [`HomeVersionStore::visible_entry`]: the entry visible at a snapshot, with
+/// its stamp.
+#[derive(Clone, Debug)]
+pub(crate) enum StoreVisible {
+    /// The store has no chain for the object.
+    NoChain,
+    /// The chain has no committed entry at or below the snapshot.
+    NotVisible,
+    /// An older version, in RAM.
+    Bytes { stamp: Stamp, bytes: Arc<[u8]> },
+    /// The visible version is what the home holds.
+    Home { stamp: Stamp },
 }
 
 pub(crate) struct HomeVersionStore {
@@ -674,6 +696,10 @@ impl HomeVersionStore {
     /// home holds now. Fails with a retryable `CapExceeded` when the cap would
     /// be exceeded (nothing is changed). The caller must not write the home
     /// before this returns.
+    ///
+    /// A new chain's baseline entry is stamped with the baseline (0): without
+    /// MVCC no reader is older than an object. MVCC callers use
+    /// [`Self::register_pre_image_at`].
     pub(crate) fn register_pre_image(
         &self,
         commit: &Arc<CommitRecord>,
@@ -681,47 +707,80 @@ impl HomeVersionStore {
         home: HomeLoc,
         before: Arc<[u8]>,
     ) -> Result<(), HomeStoreError> {
+        self.register_pre_image_at(commit, id, home, before, BASELINE_TIMESTAMP)
+    }
+
+    /// `register_pre_image` with the stamp of the version `before` belongs
+    /// to: the object's newest committed stamp from every source (MVCC: its
+    /// domain chain, this store and the coordinator baseline). It stamps a new
+    /// chain's baseline entry, so a snapshot older than that version (for
+    /// example older than the object's creation) finds no version here
+    /// instead of `before`.
+    ///
+    /// The head of an existing chain is committed. `InHome` becomes
+    /// `Bytes(before)` as usual. A `Bytes` head was frozen by
+    /// [`Self::freeze_head`] (a newer version went out of place): if it is the
+    /// newest version (`stamp >= predecessor`) it already holds the home's
+    /// bytes; otherwise `(predecessor, Bytes(before))` is pushed first.
+    pub(crate) fn register_pre_image_at(
+        &self,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+        home: HomeLoc,
+        before: Arc<[u8]>,
+        predecessor: Stamp,
+    ) -> Result<(), HomeStoreError> {
+        enum Head {
+            InHome,
+            FrozenCurrent,
+            FrozenStale,
+        }
         if self.config.mode != HomeVersionMode::PreImage {
             return Err(HomeStoreError::WrongMode("register_pre_image needs PreImage"));
         }
         let len = before.len() as u64;
-        self.try_reserve(len)?;
         let index = shard_of(id);
         let mut shard = self.write_shard(index);
+        let mut bytes_entry = true;
         let created = match shard.chains.get_mut(&id) {
             Some(object) => {
-                let head_ok = object.chain.iter_mut().next().is_some_and(|head| {
-                    if is_committed(&head.commit).is_some()
-                        && matches!(head.value, HomeBody::InHome)
-                    {
-                        head.value = HomeBody::Bytes(before.clone());
-                        true
-                    } else {
-                        false
+                let head = match object.chain.iter().next() {
+                    Some(head) => match (is_committed(&head.commit), &head.value) {
+                        (Some(_), HomeBody::InHome) => Head::InHome,
+                        (Some(stamp), HomeBody::Bytes(_)) if stamp >= predecessor => {
+                            Head::FrozenCurrent
+                        }
+                        (Some(_), HomeBody::Bytes(_)) => Head::FrozenStale,
+                        (None, _) => {
+                            return Err(HomeStoreError::Invariant(
+                                "pre-image over a pending or aborted head",
+                            ));
+                        }
+                    },
+                    None => return Err(HomeStoreError::Invariant("pre-image over an empty chain")),
+                };
+                match head {
+                    Head::InHome => {
+                        self.try_reserve(len)?;
+                        if let Some(head) = object.chain.iter_mut().next() {
+                            head.value = HomeBody::Bytes(before.clone());
+                        }
                     }
-                });
-                if !head_ok {
-                    drop(shard);
-                    self.release(len);
-                    return Err(HomeStoreError::Invariant(
-                        "pre-image over a pending or non-home head",
-                    ));
+                    Head::FrozenCurrent => bytes_entry = false,
+                    Head::FrozenStale => {
+                        let base = self.baseline_at(predecessor)?;
+                        self.try_reserve(len)?;
+                        object.chain.push_newest(base, HomeBody::Bytes(before.clone()));
+                    }
                 }
                 object.chain.push_newest(commit.clone(), HomeBody::InHome);
                 object.home = home;
                 false
             }
             None => {
-                let mut chain =
-                    match VersionChain::new_baseline(self.baseline.clone(), HomeBody::Bytes(before))
-                    {
-                        Ok(chain) => chain,
-                        Err(error) => {
-                            drop(shard);
-                            self.release(len);
-                            return Err(error.into());
-                        }
-                    };
+                let base = self.baseline_at(predecessor)?;
+                let mut chain = VersionChain::new_baseline(base, HomeBody::Bytes(before))?;
+                self.try_reserve(len)?;
                 chain.push_newest(commit.clone(), HomeBody::InHome);
                 shard.chains.insert(
                     id,
@@ -740,11 +799,55 @@ impl HomeVersionStore {
         if created {
             self.chain_created();
         }
-        self.entries_added(1);
+        if bytes_entry {
+            self.entries_added(1);
+        }
         self.counters
             .preimage_registered
             .fetch_add(1, Ordering::Relaxed);
         Ok(())
+    }
+
+    /// The committed record that stamps a baseline entry at `stamp`.
+    fn baseline_at(&self, stamp: Stamp) -> Result<Arc<CommitRecord>, HomeStoreError> {
+        if stamp == BASELINE_TIMESTAMP {
+            return Ok(self.baseline.clone());
+        }
+        Ok(Arc::new(CommitRecord::committed_for_baseline(stamp)?))
+    }
+
+    /// MVCC: the object's next version is not written into this home (an
+    /// out-of-place publication, which the MVCC domains hold). Turn a
+    /// committed `InHome` head into `Bytes(current)`, the bytes the home holds
+    /// now, so that the head stays a faithful copy of its version once the
+    /// object's current record moves. Returns whether a head was frozen.
+    /// Nothing happens without a chain or when the head is already `Bytes`.
+    pub(crate) fn freeze_head(
+        &self,
+        id: ObjectId,
+        current: Arc<[u8]>,
+    ) -> Result<bool, HomeStoreError> {
+        let index = shard_of(id);
+        let mut shard = self.write_shard(index);
+        let Some(object) = shard.chains.get_mut(&id) else {
+            return Ok(false);
+        };
+        let Some(head) = object.chain.iter_mut().next() else {
+            return Ok(false);
+        };
+        if is_committed(&head.commit).is_none() {
+            return Err(HomeStoreError::Invariant("freeze over a pending or aborted head"));
+        }
+        if !matches!(head.value, HomeBody::InHome) {
+            return Ok(false);
+        }
+        self.try_reserve(current.len() as u64)?;
+        head.value = HomeBody::Bytes(current);
+        self.bump_generation(index);
+        drop(shard);
+        self.entries_added(1);
+        self.counters.heads_frozen.fetch_add(1, Ordering::Relaxed);
+        Ok(true)
     }
 
     /// Undo abort, after the caller restored the home: remove the pending head
@@ -1009,6 +1112,11 @@ impl HomeVersionStore {
         mut writer: Option<HomeWriteFn<'_>>,
     ) -> Result<AdvanceReport, HomeStoreError> {
         let mut report = AdvanceReport::default();
+        // Nothing to drop or install. A registration racing with this load is
+        // advanced by its own publish or by the next call.
+        if self.counters.preimage_entries.load(Ordering::Acquire) == 0 {
+            return Ok(report);
+        }
         let start = self.rotate.fetch_add(1, Ordering::Relaxed);
         for step in 0..SHARDS {
             let index = (start + step) % SHARDS;
@@ -1487,16 +1595,57 @@ impl HomeVersionStore {
         object: &'a ObjChain,
         snapshot: Stamp,
     ) -> Option<(&'a HomeBody, u64, bool)> {
+        self.locate_stamped(object, snapshot)
+            .map(|(body, _, walked, old)| (body, walked, old))
+    }
+
+    /// `locate` with the stamp of the visible entry.
+    fn locate_stamped<'a>(
+        &self,
+        object: &'a ObjChain,
+        snapshot: Stamp,
+    ) -> Option<(&'a HomeBody, Stamp, u64, bool)> {
         let mut seen_committed = false;
         for (position, version) in object.chain.iter().enumerate() {
             if let Some(stamp) = is_committed(&version.commit) {
                 if stamp <= snapshot {
-                    return Some((&version.value, position as u64 + 1, seen_committed));
+                    return Some((&version.value, stamp, position as u64 + 1, seen_committed));
                 }
                 seen_committed = true;
             }
         }
         None
+    }
+
+    /// MVCC readers: the entry visible at `snapshot` with its stamp, so the
+    /// caller can compare it with the object's other version source (the
+    /// MVCC domains). A pending or aborted entry is never visible. Holds the
+    /// shard read lock only for the lookup; an `InHome` answer is safe to
+    /// follow with a home read only while no writer can register for the
+    /// object (the MVCC caller holds the domains lock, which every MVCC
+    /// registration takes).
+    pub(crate) fn visible_entry(&self, id: ObjectId, snapshot: Stamp) -> StoreVisible {
+        self.counters
+            .current_read_store_probes
+            .fetch_add(1, Ordering::Relaxed);
+        let shard = self.read_shard(shard_of(id));
+        let Some(object) = shard.chains.get(&id) else {
+            self.counters.fast_path_hits.fetch_add(1, Ordering::Relaxed);
+            return StoreVisible::NoChain;
+        };
+        match self.locate_stamped(object, snapshot) {
+            Some((HomeBody::Bytes(bytes), stamp, walked, old)) => {
+                if old {
+                    self.note_old_read(walked);
+                }
+                StoreVisible::Bytes {
+                    stamp,
+                    bytes: bytes.clone(),
+                }
+            }
+            Some((HomeBody::InHome, stamp, _, _)) => StoreVisible::Home { stamp },
+            None => StoreVisible::NotVisible,
+        }
     }
 
     fn note_old_read(&self, walked: u64) {
@@ -1555,17 +1704,33 @@ impl HomeVersionStore {
     /// snapshots, no pending commits) the caller may release such chains.
     /// Returns the number released.
     pub(crate) fn release_collapsed_chains(&self) -> usize {
+        self.release_collapsed_chains_where(|_, _| true)
+    }
+
+    /// `release_collapsed_chains` limited to the chains for which
+    /// `releasable(id, stamp)` holds, `stamp` being the chain's only (committed
+    /// `InHome`) entry. MVCC passes a predicate that keeps a chain while a
+    /// snapshot might certify against its stamp or another version source
+    /// still describes the object.
+    pub(crate) fn release_collapsed_chains_where(
+        &self,
+        mut releasable: impl FnMut(ObjectId, Stamp) -> bool,
+    ) -> usize {
         let mut released = 0;
         for index in 0..SHARDS {
             let mut shard = self.write_shard(index);
             let before = shard.chains.len();
-            shard.chains.retain(|_, object| {
-                !(object.chain.len() == 1
-                    && object.groups.is_empty()
-                    && object.chain.iter().all(|version| {
+            shard.chains.retain(|id, object| {
+                let collapsed_stamp = if object.chain.len() == 1 && object.groups.is_empty() {
+                    object.chain.iter().next().and_then(|version| {
                         matches!(version.value, HomeBody::InHome)
-                            && is_committed(&version.commit).is_some()
-                    }))
+                            .then(|| is_committed(&version.commit))
+                            .flatten()
+                    })
+                } else {
+                    None
+                };
+                !collapsed_stamp.is_some_and(|stamp| releasable(*id, stamp))
             });
             let gone = before - shard.chains.len();
             if gone != 0 {
@@ -1769,6 +1934,104 @@ mod tests {
                 CheckedRead::NotVisible => None,
             }
         }
+    }
+
+    /// Undo + MVCC: a new chain's baseline entry carries the stamp of the
+    /// version `before` belongs to, so a snapshot older than it (older than
+    /// the object's creation) finds nothing instead of `before`.
+    #[test]
+    fn baseline_entry_is_stamped_with_the_predecessor_version() {
+        let env = undo_env();
+        env.snapshots.pin(3);
+        let commit = Arc::new(CommitRecord::pending());
+        let before: Arc<[u8]> = Arc::from(env.io.read_home(&HOME).unwrap());
+        env.store
+            .register_pre_image_at(&commit, ID, HOME, before, 5)
+            .unwrap();
+        env.io.set(9);
+        commit.commit(9).unwrap();
+        env.store.publish_object(ID).unwrap();
+        assert!(matches!(env.store.visible_entry(ID, 4), StoreVisible::NotVisible));
+        assert!(matches!(
+            env.store.visible_entry(ID, 5),
+            StoreVisible::Bytes { stamp: 5, .. }
+        ));
+        assert!(matches!(env.store.visible_entry(ID, 9), StoreVisible::Home { stamp: 9 }));
+        assert_eq!(env.store.latest_committed_stamp(ID), Some(9));
+        // The non-MVCC form keeps the baseline stamp.
+        let env = undo_env();
+        env.snapshots.pin(0);
+        env.undo_commit(1);
+        assert!(matches!(
+            env.store.visible_entry(ID, 0),
+            StoreVisible::Bytes { stamp: 0, .. }
+        ));
+    }
+
+    /// A head frozen because the object's next version went out of place is
+    /// a faithful copy: a later in-place register keeps it (no newer version
+    /// in between) or stacks the newer version under the new head.
+    #[test]
+    fn frozen_heads_keep_their_version_and_stack_newer_ones() {
+        let env = undo_env();
+        env.snapshots.pin(0);
+        env.undo_commit(1);
+        // The head (stamp 1, InHome) is frozen; nothing newer happened.
+        assert!(env.store.freeze_head(ID, arc(1)).unwrap());
+        assert!(!env.store.freeze_head(ID, arc(1)).unwrap(), "already frozen");
+        let entries = env.store.counters().preimage_entries.load(Ordering::Relaxed);
+        let commit = Arc::new(CommitRecord::pending());
+        env.store
+            .register_pre_image_at(&commit, ID, HOME, arc(1), 1)
+            .unwrap();
+        assert_eq!(
+            env.store.counters().preimage_entries.load(Ordering::Relaxed),
+            entries,
+            "a current frozen head is reused"
+        );
+        env.io.set(2);
+        commit.commit(2).unwrap();
+        assert!(matches!(env.store.visible_entry(ID, 1), StoreVisible::Bytes { stamp: 1, .. }));
+        assert!(matches!(env.store.visible_entry(ID, 2), StoreVisible::Home { stamp: 2 }));
+
+        // Freeze, then an out-of-place version 3 elsewhere; the next in-place
+        // register stacks (3, before) under the new head.
+        assert!(env.store.freeze_head(ID, arc(2)).unwrap());
+        env.io.set(3);
+        let commit = Arc::new(CommitRecord::pending());
+        env.store
+            .register_pre_image_at(&commit, ID, HOME, arc(3), 3)
+            .unwrap();
+        env.io.set(4);
+        commit.commit(4).unwrap();
+        let seq = |snapshot| match env.store.visible_entry(ID, snapshot) {
+            StoreVisible::Bytes { bytes, .. } => seq_of(&bytes),
+            StoreVisible::Home { .. } => Some(env.io.home_seq()),
+            _ => None,
+        };
+        assert_eq!(seq(2), Some(2));
+        assert_eq!(seq(3), Some(3));
+        assert_eq!(seq(4), Some(4));
+        // An abort flips the stacked entry back to InHome.
+        let commit = Arc::new(CommitRecord::pending());
+        env.store
+            .register_pre_image_at(&commit, ID, HOME, arc(4), 4)
+            .unwrap();
+        commit.abort().unwrap();
+        env.store.abort_pre_image(&commit, ID).unwrap();
+        assert!(matches!(env.store.visible_entry(ID, 9), StoreVisible::Home { stamp: 4 }));
+    }
+
+    #[test]
+    fn collapsed_chains_are_released_only_where_allowed() {
+        let env = undo_env();
+        env.undo_commit(1);
+        assert_eq!(env.store.chain_len(ID), 1);
+        assert_eq!(env.store.release_collapsed_chains_where(|_, stamp| stamp < 1), 0);
+        assert_eq!(env.store.chain_len(ID), 1);
+        assert_eq!(env.store.release_collapsed_chains_where(|id, stamp| id == ID && stamp == 1), 1);
+        assert_eq!(env.store.chain_len(ID), 0);
+        assert!(env.store.is_drained());
     }
 
     #[test]

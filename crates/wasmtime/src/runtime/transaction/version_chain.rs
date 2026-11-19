@@ -47,6 +47,25 @@ impl<T> VersionChain<T> {
             })
     }
 
+    /// `read_visible` with the timestamp of the visible version.
+    #[cfg_attr(
+        not(all(feature = "transaction-logging-undo", feature = "transaction-mvcc")),
+        allow(dead_code, reason = "Undo + MVCC compares it with the home version store")
+    )]
+    pub(crate) fn read_visible_stamped(
+        &self,
+        snapshot: CommitTimestamp,
+    ) -> Option<(CommitTimestamp, &T)> {
+        self.versions
+            .iter()
+            .find_map(|version| match version.commit.state() {
+                CommitState::Committed(timestamp) if timestamp <= snapshot => {
+                    Some((timestamp, &version.value))
+                }
+                CommitState::Pending | CommitState::Aborted | CommitState::Committed(_) => None,
+            })
+    }
+
     pub(crate) fn newest_committed_timestamp(&self) -> Option<CommitTimestamp> {
         self.versions
             .iter()

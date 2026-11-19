@@ -3,6 +3,7 @@ use super::{CommitRecord, CommitState};
 use crate::prelude::*;
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
+use core::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Condvar;
 use std::sync::{Mutex, MutexGuard};
 
@@ -35,9 +36,32 @@ struct CoordinatorState {
     pending_commits_aborted: usize,
     gc_active: bool,
     gc_barrier_generation: u64,
+    /// `pruning_horizon()` published for lock-free readers (the in-place home
+    /// version store reads it under its shard locks, so it must not take this
+    /// mutex). Republished under the mutex after every change of
+    /// `active_snapshots` or `visible_timestamp`.
+    horizon: Arc<AtomicU64>,
 }
 
 impl CoordinatorState {
+    /// Oldest active snapshot, else the visible timestamp.
+    fn horizon_value(&self) -> CommitTimestamp {
+        self.active_snapshots
+            .keys()
+            .next()
+            .copied()
+            .unwrap_or(self.visible_timestamp)
+    }
+
+    /// Republish the horizon. It never decreases between recoveries: a new
+    /// snapshot begins at `visible_timestamp`, which is at least the current
+    /// horizon, and publish and finish only raise it. A stale load is
+    /// therefore at most the true horizon, which keeps more versions, never
+    /// fewer.
+    fn publish_horizon(&self) {
+        self.horizon.store(self.horizon_value(), Ordering::Release);
+    }
+
     fn check_admission(&self) -> Result<()> {
         #[cfg(feature = "transaction-address-offset")]
         ensure!(
@@ -85,6 +109,7 @@ impl PreparedRecoveredCoordinatorInstall<'_> {
         self.state.visible_timestamp = self.floor;
         self.state.baseline_timestamp = self.floor;
         self.state.recovery_required = false;
+        self.state.publish_horizon();
     }
 }
 
@@ -152,6 +177,7 @@ impl MvccCoordinator {
         state.visible_timestamp = state.visible_timestamp.max(durable_max);
         state.baseline_timestamp = state.baseline_timestamp.max(durable_max);
         state.recovery_required = false;
+        state.publish_horizon();
         Ok(())
     }
 
@@ -163,6 +189,7 @@ impl MvccCoordinator {
 
         let timestamp = state.visible_timestamp;
         *state.active_snapshots.entry(timestamp).or_default() += 1;
+        state.publish_horizon();
         #[cfg(test)]
         {
             state.snapshots_begun += 1;
@@ -219,13 +246,19 @@ impl MvccCoordinator {
     /// Captures a horizon that remains safe if a new snapshot begins before
     /// the domain-side pruning lock is acquired.
     pub(crate) fn pruning_horizon(&self) -> Result<CommitTimestamp> {
-        let state = self.lock()?;
-        Ok(state
-            .active_snapshots
-            .keys()
-            .next()
-            .copied()
-            .unwrap_or(state.visible_timestamp))
+        Ok(self.lock()?.horizon_value())
+    }
+
+    /// The published `pruning_horizon()`, readable without this mutex. Lock
+    /// order: the in-place home version store loads it under a shard lock;
+    /// nothing that holds this mutex takes a shard lock.
+    #[cfg(feature = "transaction-logging-undo")]
+    pub(crate) fn published_horizon(&self) -> Arc<AtomicU64> {
+        self.state
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .horizon
+            .clone()
     }
 
     pub(crate) fn metadata(&self) -> Result<MvccGcMetadata> {
@@ -401,6 +434,7 @@ impl SnapshotRegistration {
         } else {
             *count -= 1;
         }
+        state.publish_horizon();
         #[cfg(test)]
         if _explicit {
             state.snapshots_finished += 1;
@@ -479,6 +513,7 @@ impl PendingCommitRegistration {
         }
         self.commit.commit(timestamp)?;
         state.visible_timestamp = timestamp;
+        state.publish_horizon();
         #[cfg(feature = "transaction-address-offset")]
         if self.reserved_timestamp.is_some() {
             debug_assert_eq!(state.reserved_timestamp, self.reserved_timestamp);
