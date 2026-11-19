@@ -229,4 +229,6 @@ impl TransactionComponentConfig {
 }
 
 #[cfg(test)]
+mod compatibility_golden;
+#[cfg(test)]
 mod tests;
