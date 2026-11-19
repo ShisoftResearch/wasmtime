@@ -59,7 +59,7 @@ use crate::ExternRef;
 use crate::bail_bug;
 #[cfg(not(feature = "transaction-mvcc"))]
 mod single_version_commit;
-#[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
+#[cfg(feature = "transaction-mvcc")]
 mod mvcc_in_place;
 use wasmtime_environ::TransactionRefBits;
 #[cfg(feature = "transaction-address-offset")]
@@ -94,7 +94,6 @@ use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
 use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::transaction::{Addressing, RefClass, SelectedAddressing, TransactionAddressingMode};
-#[cfg(not(feature = "transaction-mvcc"))]
 use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
 #[cfg(feature = "gc")]
 use crate::runtime::transaction::DurableExternRefHostData;
@@ -495,7 +494,7 @@ fn transaction_commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<(
 
 /// Commit the Store's active transaction (one a test began from the host with
 /// `begin_with_region_runtime`), as a `tfunc` return does.
-#[cfg(all(test, feature = "transaction-logging-undo", feature = "transaction-mvcc"))]
+#[cfg(all(test, feature = "transaction-mvcc"))]
 pub(crate) fn transaction_commit_for_test(
     store: &mut dyn VMStore,
     instance: InstanceId,
@@ -2133,12 +2132,11 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
             homes,
         )
     };
-    // Undo: an object overwritten in place keeps its versions in the home
-    // version store, not in the MVCC domains.
+    // An object overwritten in place keeps its versions in the home version
+    // store, not in the MVCC domains.
     physical_values
         .objects
         .retain(|object, _| !homes.updates_object(*object));
-    #[cfg(feature = "transaction-logging-undo")]
     let mut homes = homes;
     SelectedAddressing::stage_native_commit_history(
         store.store_opaque_mut().transaction_state_mut(),
@@ -2151,9 +2149,8 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
     )?;
     let mut prepare = visibility.begin_prepare(commit.clone())?;
     prepare.append_prepared_values(physical_values)?;
-    // Undo: pre-images in the same domains-lock window as the pending
+    // In-place entries in the same domains-lock window as the pending
     // versions (no snapshot reader can interleave with either).
-    #[cfg(feature = "transaction-logging-undo")]
     if let Some(homes) = homes.homes.as_mut() {
         homes.register(&mut prepare)?;
     }
@@ -2264,9 +2261,8 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
         visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterPreparation)?;
         install_mvcc_abortable_current_values(store, &visibility, &mut terminal)?;
         publish_mvcc_durable_values(store, &mut terminal)?;
-        // Undo: object undo images after the publications (the last image
-        // carries the commit point), then the in-place home writes.
-        #[cfg(feature = "transaction-logging-undo")]
+        // In-place object images after the publications (the last image
+        // carries the commit point), then (Undo) the in-place home writes.
         mvcc_in_place::install_mvcc_home_values(store, &visibility, &mut terminal)?;
         #[cfg(test)]
         visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterDurablePublication)?;
@@ -2464,12 +2460,20 @@ fn install_mvcc_abortable_current_values(
             continue;
         }
         let requires_growth = mvcc_memory_install_requires_growth(terminal, granule)?;
+        // Redo: a durable memory logs its after-image here; its home is
+        // installed after the commit point (`force_complete_mvcc_commit`),
+        // before the record is stamped.
+        let after_commit = <SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT
+            && mvcc_memory_backend(store, terminal.instance, granule)? != TMemoryBackend::VMemory;
         if requires_growth {
             if mvcc_memory_backend(store, terminal.instance, granule)? == TMemoryBackend::VMemory {
                 continue;
             }
             reserve_mvcc_memory_capacity(store, terminal, granule)?;
             publish_mvcc_memory_undo_if_needed(store, terminal, granule, &prepared.value, true)?;
+            if after_commit {
+                continue;
+            }
             install_mvcc_memory_value_within_capacity(
                 store,
                 terminal.instance,
@@ -2478,6 +2482,9 @@ fn install_mvcc_abortable_current_values(
             )?;
         } else {
             publish_mvcc_memory_undo_if_needed(store, terminal, granule, &prepared.value, false)?;
+            if after_commit {
+                continue;
+            }
             install_mvcc_memory_value(store, terminal.instance, granule, &prepared.value)?;
         }
         terminal.installed.memories.insert(granule);
@@ -2559,21 +2566,32 @@ fn publish_mvcc_memory_undo_if_needed(
             terminal.undo_published.insert(granule);
             return Ok(());
         }
+        // The scheme's image: an undo before-image (Zero, Undo) or a redo
+        // after-image (Redo).
         if within_capacity {
-            tmemory.prepare_tmemory_undo_record_within_capacity_for_mvcc(
+            <SelectedLoggingScheme as LoggingScheme>::prepare_tmemory_image_within_capacity(
+                tmemory,
                 instance,
                 memory_index,
                 granule_index,
                 value,
             )?
         } else {
-            tmemory.prepare_tmemory_undo_record(instance, memory_index, granule_index, value)?
+            <SelectedLoggingScheme as LoggingScheme>::prepare_tmemory_image(
+                tmemory,
+                instance,
+                memory_index,
+                granule_index,
+                value,
+            )?
         }
     };
-    let marker = store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .publish_tmemory_undo_before_in_place_write(terminal.stream_id, terminal.txid, &undo)?;
+    let marker = <SelectedLoggingScheme as LoggingScheme>::publish_tmemory_image(
+        store.store_opaque_mut().transaction_state_mut(),
+        terminal.stream_id,
+        terminal.txid,
+        &undo,
+    )?;
     terminal.final_marker = Some(marker);
     terminal.undo_published.insert(granule);
     Ok(())
@@ -2827,7 +2845,6 @@ fn force_complete_mvcc_commit(
             .prepare_mvcc_version_commit_completion()?;
         terminal.version_bumps_applied = true;
     }
-    #[cfg(feature = "transaction-logging-undo")]
     mvcc_in_place::note_mvcc_home_versions(store, terminal)?;
 
     publish_mvcc_record_and_cleanup(store, visibility, terminal)
@@ -2856,11 +2873,10 @@ fn publish_mvcc_record_and_cleanup(
         }
         terminal.pending = None;
     }
-    // Undo: the record is stamped (R10: the certification permit, released
-    // below, serialised this object's committers through their publish), so
-    // the store may now drop the pre-images no pin needs.
-    #[cfg(feature = "transaction-logging-undo")]
-    mvcc_in_place::publish_mvcc_homes(terminal)?;
+    // The record is stamped (R10: the certification permit, released below,
+    // serialised this object's committers through their publish), so the
+    // store may now drop the pre-images (install the images) no pin needs.
+    mvcc_in_place::publish_mvcc_homes(store, terminal)?;
     SelectedAddressing::finish_outcome(store.store_opaque_mut().transaction_state_mut())?;
     #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterRecordTransition)?;
@@ -2897,8 +2913,7 @@ fn rollback_mvcc_current_values(
     #[cfg(not(test))]
     let _ = visibility;
 
-    // Undo: the homes were written last, so they are restored first.
-    #[cfg(feature = "transaction-logging-undo")]
+    // The homes were written last (Undo), so they are restored first.
     mvcc_in_place::rollback_mvcc_home_values(store, visibility, terminal)?;
 
     let objects = terminal
