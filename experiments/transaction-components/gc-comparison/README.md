@@ -63,8 +63,12 @@ The parent should also smoke `--scheduling full` and `--mode quiescent`
 Required options: `--collector reference|retained|parallel`, `--shape
 alias|distinct`, `--nodes N`, `--data-dir PATH`. Optional defaults:
 `--scheduling natural`, `--mode quiescent`, `--commits 64`, `--trial 1`,
-`--log-blocks 256`. Scheduling accepts `natural|full`; mode accepts
-`quiescent|mutating`. Unknown/duplicate options and invalid sizes fail before
+`--log-blocks 256`, `--reclamation compacting`. Scheduling accepts
+`natural|full`; mode accepts `quiescent|mutating`; reclamation accepts
+`compacting|non-moving` (`TransactionPersistentGcConfig::reclamation`;
+`non-moving` is admitted by the compatibility matrix under Undo/Redo, built
+with the `logging-undo`/`logging-redo` features, and offsets; the counters
+`unreclaimed_mixed_*` report the fragmentation it leaves). Unknown/duplicate options and invalid sizes fail before
 storage setup. Success prints exactly one JSON row; errors go to stderr.
 
 ## Workload and exact checks

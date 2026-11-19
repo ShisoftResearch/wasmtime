@@ -11,12 +11,14 @@ use std::{
 };
 use wasmtime::{
     Config, Engine, Instance, Module, Store, TransactionComponentConfig,
-    TransactionPersistentCollector as Collector, TransactionPersistentGcConfig as GcConfig,
+    TransactionGcReclamation as Reclamation, TransactionPersistentCollector as Collector,
+    TransactionPersistentGcConfig as GcConfig,
     TransactionPersistentGcReport as GcReport, TransactionStorageConfig, TransactionStorageMode,
 };
 
 struct Args {
     collector: String,
+    reclamation: String,
     shape: String,
     nodes: i32,
     scheduling: String,
@@ -34,6 +36,7 @@ impl Args {
             ensure!(
                 [
                     "collector",
+                    "reclamation",
                     "shape",
                     "nodes",
                     "scheduling",
@@ -65,6 +68,7 @@ impl Args {
             |key: &str, fallback: &str| values.get(key).cloned().unwrap_or_else(|| fallback.into());
         let result = Self {
             collector: required("--collector")?,
+            reclamation: default("--reclamation", "compacting"),
             shape: required("--shape")?,
             nodes: required("--nodes")?.parse()?,
             scheduling: default("--scheduling", "natural"),
@@ -77,6 +81,10 @@ impl Args {
         ensure!(
             ["reference", "retained", "parallel"].contains(&result.collector.as_str()),
             "invalid collector"
+        );
+        ensure!(
+            ["compacting", "non-moving"].contains(&result.reclamation.as_str()),
+            "invalid reclamation"
         );
         ensure!(
             ["alias", "distinct"].contains(&result.shape.as_str()),
@@ -113,6 +121,13 @@ impl Args {
             "reference" => Collector::Reference,
             "retained" => Collector::RetainedGraph,
             "parallel" => Collector::ParallelSnapshot,
+            _ => unreachable!(),
+        }
+    }
+    fn reclamation(&self) -> Reclamation {
+        match self.reclamation.as_str() {
+            "compacting" => Reclamation::Compacting,
+            "non-moving" => Reclamation::NonMoving,
             _ => unreachable!(),
         }
     }
@@ -312,7 +327,7 @@ fn profile(
     config.persistent_collector = collector;
     config
 }
-fn counter_entries(r: &GcReport) -> [(&'static str, u64); 27] {
+fn counter_entries(r: &GcReport) -> [(&'static str, u64); 30] {
     [
         ("slices", r.slices),
         ("durable_batches", r.durable_batches),
@@ -350,6 +365,9 @@ fn counter_entries(r: &GcReport) -> [(&'static str, u64); 27] {
             r.control_capture_synchronous_nanos,
         ),
         ("reclaimed_chunk_entries", r.reclaimed_chunks.len() as u64),
+        ("unreclaimed_mixed_chunks", r.unreclaimed_mixed_chunks),
+        ("unreclaimed_mixed_live_bytes", r.unreclaimed_mixed_live_bytes),
+        ("unreclaimed_mixed_dead_bytes", r.unreclaimed_mixed_dead_bytes),
     ]
 }
 fn counters(totals: &mut BTreeMap<&'static str, u64>, r: &GcReport) {
@@ -533,7 +551,7 @@ struct CallSnapshot {
     transactions_allowed: bool,
     complete: bool,
     marked_objects: u64,
-    counters: [(&'static str, u64); 27],
+    counters: [(&'static str, u64); 30],
     timings: [u128; 29],
 }
 impl CallSnapshot {
@@ -595,6 +613,7 @@ fn main() -> Result<()> {
     let before = verify(&mut store, &instance, &expected(&args, 0))?;
     let increment = instance.get_typed_func::<(), ()>(&mut store, "increment")?;
     let mut config = GcConfig::default();
+    config.reclamation = args.reclamation();
     if args.scheduling == "natural" {
         config.slice_bytes = 4096;
         config.slice_work = 128;
@@ -759,7 +778,7 @@ fn main() -> Result<()> {
         "gc_interval_cpu": cpu_delta(&process_before, &process_after_gc),
         "matched_interval_cpu": cpu_delta(&process_before, &process_after_matched),
         "scope": "process-wide CPU includes driver and interleaved transactions; RSS/HWM include compilation/setup and are not a GC-exclusive peak"});
-    let parameters = json!({"collector": args.collector, "shape": args.shape, "nodes_argument": args.nodes,
+    let parameters = json!({"collector": args.collector, "reclamation": args.reclamation, "shape": args.shape, "nodes_argument": args.nodes,
         "scheduling": args.scheduling, "mode": args.mode, "trial": args.trial, "log_blocks": args.log_blocks,
         "offsets": cfg!(feature = "offsets"), "mvcc": cfg!(feature = "mvcc"), "data_dir": args.data_dir,
         "moving_offsets": cfg!(feature = "moving-offsets"),

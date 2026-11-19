@@ -46,6 +46,16 @@ fn setting<T: FromStr>(name: &str, default: &str) -> Result<T> {
         .with_context(|| format!("invalid {key}={text:?}"))
 }
 
+/// `RECLAMATION=compacting|non-moving` selects the cycle's reclamation mode.
+fn reclamation_setting() -> Result<crate::TransactionGcReclamation> {
+    let value: String = setting("RECLAMATION", "compacting")?;
+    match value.as_str() {
+        "compacting" => Ok(crate::TransactionGcReclamation::Compacting),
+        "non-moving" => Ok(crate::TransactionGcReclamation::NonMoving),
+        _ => bail!("invalid {PREFIX}RECLAMATION={value:?}: compacting or non-moving"),
+    }
+}
+
 struct Settings {
     sizes: Vec<usize>,
     cases: Vec<&'static str>,
@@ -112,6 +122,7 @@ impl Settings {
             max_calls: setting("MAX_CALLS", "100000")?,
             gc: TransactionPersistentGcConfig {
                 interleave_transactions: false,
+                reclamation: reclamation_setting()?,
                 slice_bytes: setting("SLICE_BYTES", &defaults.slice_bytes.to_string())?,
                 slice_work: setting("SLICE_WORK", &defaults.slice_work.to_string())?,
                 slices_per_batch: setting(
@@ -166,6 +177,7 @@ impl Settings {
                 "slices_per_batch": self.gc.slices_per_batch,
                 "metadata_cache_bytes": self.gc.metadata_cache_bytes,
                 "metadata_work": self.gc.metadata_work, "max_slices": self.gc.max_slices,
+                "reclamation": format!("{:?}", self.gc.reclamation),
             },
         })
     }
@@ -661,6 +673,10 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
             "reclaimed_chunks": report.reclaimed_chunks,
             "marked_objects": report.marked_objects,
             "retained_oversize_chunks": report.retained_oversize_chunks,
+            "reclamation": format!("{:?}", report.reclamation),
+            "unreclaimed_mixed_chunks": report.unreclaimed_mixed_chunks,
+            "unreclaimed_mixed_live_bytes": report.unreclaimed_mixed_live_bytes,
+            "unreclaimed_mixed_dead_bytes": report.unreclaimed_mixed_dead_bytes,
             "recovery_retraced": report.recovery_retraced, "elapsed_ns": ns,
             "control_capture_encoded_bytes": report.control_capture_encoded_bytes,
             "control_capture_encoded_records": report.control_capture_encoded_records,
