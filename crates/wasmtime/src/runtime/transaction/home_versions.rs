@@ -2646,6 +2646,154 @@ mod tests {
         assert_eq!(env.store.snapshot().preimage_bytes_held_peak, 2 * RECORD_LEN as u64);
     }
 
+    // ---- Step 6b (Redo + MVCC) store rules ------------------------------
+
+    /// Rule 2: a new delayed-install chain's base is stamped with the
+    /// object's newest committed stamp, so an older snapshot finds nothing
+    /// (`bad_redo_after_baseline_zero`).
+    #[test]
+    fn redo_after_image_at_stamps_the_base_with_the_predecessor() {
+        let env = redo_env();
+        env.snapshots.pin(1);
+        let commit = Arc::new(CommitRecord::pending());
+        env.store
+            .register_after_image_at(&commit, ID, HOME, arc(5), None, 3)
+            .unwrap();
+        commit.commit(5).unwrap();
+        env.store.publish_object(ID).unwrap();
+        assert!(matches!(env.store.visible_entry(ID, 2), StoreVisible::NotVisible));
+        assert!(matches!(
+            env.store.visible_entry(ID, 3),
+            StoreVisible::Home { stamp: 3 }
+        ));
+        assert!(matches!(
+            env.store.visible_entry(ID, 5),
+            StoreVisible::Bytes { stamp: 5, .. }
+        ));
+        env.snapshots.unpin(1);
+    }
+
+    /// The MVCC read of a delayed-install chain answers the home's version
+    /// from the home, under the shard lock, and counts it.
+    #[test]
+    fn redo_visible_entry_reading_home_returns_the_base_bytes() {
+        let env = redo_env();
+        env.snapshots.pin(0);
+        env.redo_commit(1);
+        match env.store.visible_entry_reading_home(ID, 0).unwrap() {
+            StoreVisible::Bytes { stamp: 0, bytes } => assert_eq!(seq_of(&bytes), Some(0)),
+            other => panic!("unexpected {other:?}"),
+        }
+        match env.store.visible_entry_reading_home(ID, 1).unwrap() {
+            StoreVisible::Bytes { stamp: 1, bytes } => assert_eq!(seq_of(&bytes), Some(1)),
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(env.store.snapshot().snapshot_home_reads, 1);
+        env.snapshots.unpin(0);
+    }
+
+    /// Rule 3: an out-of-place registration over an uninstalled image freezes
+    /// the `InHome` base (not the head), a pending `InHome` head blocks the
+    /// current-image overlay and every install; abort flips the frozen entry
+    /// back (`bad_redo_abort_flips_head`) and the image installs again.
+    #[test]
+    fn redo_out_of_place_freezes_the_base_and_abort_flips_it_back() {
+        let env = redo_env();
+        env.snapshots.pin(0);
+        let group = InstallGroup::new(1);
+        let image = env.redo_begin(1, Some(group.clone()));
+        image.commit(1).unwrap();
+        env.store.publish_object(ID).unwrap();
+        assert_eq!(
+            env.store
+                .current_uninstalled_image(ID, HOME.data_record_offset)
+                .as_deref()
+                .and_then(seq_of),
+            Some(1)
+        );
+        let oop = Arc::new(CommitRecord::pending());
+        env.store
+            .register_out_of_place_at(&oop, ID, HOME, arc(99), 1)
+            .unwrap();
+        // The pending head stands for the new record: no current image, no
+        // install candidate, the frozen base still reads at 0.
+        assert!(env
+            .store
+            .current_uninstalled_image(ID, HOME.data_record_offset)
+            .is_none());
+        env.snapshots.unpin(0);
+        assert!(env.store.advance_object(ID).unwrap().is_empty());
+        assert_eq!(env.io.home_seq(), 0);
+        assert_eq!(env.read_seq(0), Some(0), "the frozen base holds the home's bytes");
+        assert_eq!(env.read_seq(1), Some(1));
+
+        oop.abort().unwrap();
+        env.store.abort_out_of_place(&oop, ID).unwrap();
+        assert_eq!(env.store.chain_len(ID), 2);
+        let installed = env.store.advance_object(ID).unwrap();
+        assert_eq!(installed.len(), 1, "the image installs after the abort");
+        assert!(installed[0].group_complete);
+        assert_eq!(env.io.home_seq(), 1);
+        assert_eq!(env.store.snapshot().preimage_entries, 0);
+    }
+
+    /// Rules 6 and 9: once the out-of-place commit is committed, the images
+    /// left below its `InHome` head are dead: their groups retire as
+    /// superseded at its publication, nothing is installed over the new
+    /// record, and the retention rule prunes them once no snapshot needs them.
+    #[test]
+    fn redo_out_of_place_commit_retires_dead_images_and_prunes_them() {
+        let env = redo_env();
+        env.snapshots.pin(0);
+        let group = InstallGroup::new(1);
+        let image = env.redo_begin(1, Some(group.clone()));
+        image.commit(1).unwrap();
+        env.store.publish_object(ID).unwrap();
+        let oop = Arc::new(CommitRecord::pending());
+        env.store
+            .register_out_of_place_at(&oop, ID, HOME, arc(99), 1)
+            .unwrap();
+        oop.commit(2).unwrap();
+        let retired = env.store.publish_object(ID).unwrap();
+        assert_eq!(retired.len(), 1);
+        assert!(retired[0].superseded && retired[0].group_complete);
+        assert_eq!(group.remaining(), 0);
+        let c = env.store.snapshot();
+        assert_eq!(c.images_dead_after_out_of_place, 1);
+        assert_eq!(c.images_superseded_uninstalled, 1);
+        assert_eq!(c.installs, 0, "an image of the old record was installed");
+        // Snapshot 0 still reads the frozen base, 1 the dead image.
+        assert_eq!(env.read_seq(0), Some(0));
+        assert_eq!(env.read_seq(1), Some(1));
+        env.snapshots.unpin(0);
+        assert!(env.store.advance_object(ID).unwrap().is_empty());
+        assert_eq!(env.store.chain_len(ID), 1, "the pre-images below the home were pruned");
+        assert_eq!(env.store.snapshot().preimage_entries, 0);
+        assert_eq!(env.io.home_seq(), 0);
+    }
+
+    /// Rule 5 with a snapshot at an intermediate version: the install stops
+    /// at the newest image the horizon allows; the snapshot keeps reading it.
+    #[test]
+    fn redo_install_with_an_intermediate_snapshot() {
+        let env = redo_env();
+        env.snapshots.pin(0);
+        env.redo_commit(1);
+        env.redo_commit(2);
+        env.snapshots.pin(2);
+        env.redo_commit(3);
+        env.snapshots.unpin(0);
+        let installed = env.store.advance_object(ID).unwrap();
+        assert_eq!(installed.len(), 2, "1 superseded, 2 installed");
+        assert_eq!(env.io.home_seq(), 2);
+        assert_eq!(env.read_seq(2), Some(2));
+        assert_eq!(env.read_seq(3), Some(3));
+        assert_eq!(env.store.snapshot().installs_deferred_by_snapshot, 3);
+        env.snapshots.unpin(2);
+        env.store.advance_object(ID).unwrap();
+        assert_eq!(env.io.home_seq(), 3);
+    }
+
     #[test]
     fn redo_install_blocked_by_snapshot_then_installed() {
         let env = redo_env();

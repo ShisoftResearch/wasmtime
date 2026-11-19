@@ -648,7 +648,10 @@ mod in_place_gc_tests;
 mod optane_home_recovery_tests;
 #[cfg(all(
     test,
-    feature = "transaction-logging-undo",
+    any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo"
+    ),
     feature = "transaction-mvcc",
     feature = "cranelift",
     feature = "gc",
@@ -656,6 +659,16 @@ mod optane_home_recovery_tests;
     unix
 ))]
 mod in_place_mvcc_tests;
+#[cfg(all(
+    test,
+    feature = "transaction-logging-redo",
+    feature = "transaction-mvcc",
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat",
+    unix
+))]
+mod in_place_mvcc_redo_tests;
 
 #[cfg(all(
     test,

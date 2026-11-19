@@ -1,6 +1,12 @@
-//! Undo + MVCC (step 6a of `docs/shisoft/2026-11-19-inplace-mvcc-gc-design.md`):
-//! MVCC snapshots read old versions of in-place objects from the RAM
-//! pre-image store, the home holds the newest committed or pending version.
+//! In-place homes under MVCC (steps 6a and 6b of
+//! `docs/shisoft/2026-11-19-inplace-mvcc-gc-design.md`), run under both
+//! in-place schemes. Undo: MVCC snapshots read old versions of in-place
+//! objects from the RAM pre-image store, the home holds the newest committed
+//! or pending version. Redo: the home holds an installed base, committed
+//! images wait in the store until no snapshot (or GC pin) needs the base, and
+//! the store answers every version it holds. Where the schemes differ (what
+//! the home holds, which fault points exist), the tests say so through
+//! [`REDO`]; Redo-only rules are in `in_place_mvcc_redo_tests`.
 //!
 //! Most tests open a snapshot transaction from the host
 //! (`begin_with_region_runtime`), suspend it, commit in place from guest
@@ -16,14 +22,33 @@ use super::{MvccCommitFaultPoint, MvccCommitTestHook, ObjectId, ObjectPayload, O
 use super::{TransactionId, clear_current_thread_transaction_on_drop_for_test};
 use crate::prelude::*;
 use crate::{AsContextMut, Engine, Instance, Module, Store};
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 /// Header (32 bytes, padded) plus two 20-byte value slots of the test object.
-const RECORD_LEN: u32 = 32 + 2 * 20;
+pub(super) const RECORD_LEN: u32 = 32 + 2 * 20;
 
-fn runtime(store: &Store<()>) -> TransactionRegionRuntime {
+/// The build installs homes after the commit point (Redo): a home lags while
+/// a snapshot pins its base, and no home is written before the commit point.
+pub(super) const REDO: bool =
+    <super::SelectedLoggingScheme as super::LoggingScheme>::HOMES_AFTER_COMMIT;
+
+/// The fault point right after a commit's in-place images are logged and,
+/// under Undo, its homes written: the last pre-commit-point step either
+/// scheme reaches.
+pub(super) const LAST_IN_PLACE_FAULT: MvccCommitFaultPoint = if REDO {
+    MvccCommitFaultPoint::AfterHomeImageLogged
+} else {
+    MvccCommitFaultPoint::AfterHomeInstall
+};
+
+/// What the durable home holds: `undo` under Undo (newest committed), `redo`
+/// under Redo (the installed base).
+pub(super) fn scheme_home(undo: (i32, i32), redo: (i32, i32)) -> (i32, i32) {
+    if REDO { redo } else { undo }
+}
+
+pub(super) fn runtime(store: &Store<()>) -> TransactionRegionRuntime {
     store
         .transaction_state()
         .shared_region_runtime_for_publication()
@@ -31,13 +56,13 @@ fn runtime(store: &Store<()>) -> TransactionRegionRuntime {
         .clone()
 }
 
-fn counters(store: &Store<()>) -> HomeStoreCountersSnapshot {
+pub(super) fn counters(store: &Store<()>) -> HomeStoreCountersSnapshot {
     runtime(store)
         .home_store_counters()
-        .expect("the Undo build has a home version store")
+        .expect("an in-place build has a home version store")
 }
 
-fn root_id(store: &Store<()>) -> Result<ObjectId> {
+pub(super) fn root_id(store: &Store<()>) -> Result<ObjectId> {
     Ok(*store
         .transaction_state()
         .persistent_root_ids()?
@@ -46,7 +71,7 @@ fn root_id(store: &Store<()>) -> Result<ObjectId> {
         .context("no persistent root")?)
 }
 
-fn pair_of(payload: &ObjectPayload) -> Result<(i32, i32)> {
+pub(super) fn pair_of(payload: &ObjectPayload) -> Result<(i32, i32)> {
     let ObjectPayload::Struct(values) = payload else {
         bail!("the test object is a struct");
     };
@@ -56,7 +81,7 @@ fn pair_of(payload: &ObjectPayload) -> Result<(i32, i32)> {
     }
 }
 
-fn home_loc(store: &Store<()>, id: ObjectId) -> Result<HomeLoc> {
+pub(super) fn home_loc(store: &Store<()>, id: ObjectId) -> Result<HomeLoc> {
     Ok(HomeLoc {
         data_record_offset: store
             .transaction_object_table()
@@ -68,7 +93,7 @@ fn home_loc(store: &Store<()>, id: ObjectId) -> Result<HomeLoc> {
 }
 
 /// The durable home, read directly (not through the version store).
-fn home_pair(store: &Store<()>) -> Result<(i32, i32)> {
+pub(super) fn home_pair(store: &Store<()>) -> Result<(i32, i32)> {
     store.transaction_state().attach_home_store_source();
     let io = runtime(store).home_io().context("home io")?.clone();
     pair_of(&decode_record_bytes(&io.read_home(&home_loc(store, root_id(store)?)?)?)?)
@@ -77,7 +102,7 @@ fn home_pair(store: &Store<()>) -> Result<(i32, i32)> {
 /// A snapshot read of `id` through the MVCC runtime the way the Store's read
 /// path does it, with the home (`current`) read through the region's mapped
 /// source. `None` is "not visible at the snapshot".
-fn mvcc_read(
+pub(super) fn mvcc_read(
     runtime: &TransactionRegionRuntime,
     home: HomeLoc,
     snapshot: CommitTimestamp,
@@ -94,12 +119,12 @@ fn mvcc_read(
         .transpose()
 }
 
-fn visible(store: &Store<()>) -> Result<CommitTimestamp> {
+pub(super) fn visible(store: &Store<()>) -> Result<CommitTimestamp> {
     runtime(store).visibility().visible_timestamp()
 }
 
 /// Begin a snapshot transaction and suspend it.
-fn begin_suspended(store: &mut Store<()>) -> Result<TransactionId> {
+pub(super) fn begin_suspended(store: &mut Store<()>) -> Result<TransactionId> {
     let runtime = runtime(store);
     let id = store
         .transaction_state_mut()
@@ -109,7 +134,7 @@ fn begin_suspended(store: &mut Store<()>) -> Result<TransactionId> {
 }
 
 /// Run `f` inside the suspended transaction `id`, then suspend it again.
-fn within<R>(
+pub(super) fn within<R>(
     store: &mut Store<()>,
     id: TransactionId,
     f: impl FnOnce(&mut Store<()>) -> Result<R>,
@@ -122,7 +147,7 @@ fn within<R>(
     result
 }
 
-fn snapshot_of(store: &mut Store<()>, id: TransactionId) -> Result<CommitTimestamp> {
+pub(super) fn snapshot_of(store: &mut Store<()>, id: TransactionId) -> Result<CommitTimestamp> {
     within(store, id, |store| {
         Ok(store
             .transaction_state()
@@ -131,24 +156,24 @@ fn snapshot_of(store: &mut Store<()>, id: TransactionId) -> Result<CommitTimesta
     })
 }
 
-fn read_in(store: &mut Store<()>, instance: &Instance, id: TransactionId) -> Result<(i32, i32)> {
+pub(super) fn read_in(store: &mut Store<()>, instance: &Instance, id: TransactionId) -> Result<(i32, i32)> {
     within(store, id, |store| get(store, instance))
 }
 
 /// End a read-only snapshot transaction (its snapshot is finished).
-fn finish(store: &mut Store<()>, id: TransactionId) -> Result<()> {
+pub(super) fn finish(store: &mut Store<()>, id: TransactionId) -> Result<()> {
     store.transaction_state_mut().restore_transaction(Some(id))?;
     store.transaction_state_mut().abort()
 }
 
 /// Commit the suspended transaction `id`.
-fn commit(store: &mut Store<()>, instance: &Instance, id: TransactionId) -> Result<()> {
+pub(super) fn commit(store: &mut Store<()>, instance: &Instance, id: TransactionId) -> Result<()> {
     store.transaction_state_mut().restore_transaction(Some(id))?;
     let vm: &mut dyn crate::runtime::vm::VMStore = store.as_context_mut().0;
     crate::runtime::vm::libcalls::transaction_commit_for_test(vm, instance.id())
 }
 
-fn is_conflict(error: &str) -> bool {
+pub(super) fn is_conflict(error: &str) -> bool {
     error.contains("transaction MVCC certification conflict")
         || error.contains("transaction write conflict")
         || error.contains("transaction conflict would wait")
@@ -171,7 +196,11 @@ fn old_snapshots_read_their_version_after_one_two_and_five_overwrites() -> Resul
     let mut later = Vec::new();
     for (overwrites, value) in (1..=5).zip(3..) {
         call(&mut store, &instance, "set", value)?;
-        assert_eq!(home_pair(&store)?, (value, value), "the home is updated in place");
+        assert_eq!(
+            home_pair(&store)?,
+            scheme_home((value, value), (2, 2)),
+            "Undo updates the home in place; Redo holds it at the pinned base"
+        );
         assert_eq!(get(&mut store, &instance)?, (value, value));
         if [1, 2, 5].contains(&overwrites) {
             assert_eq!(
@@ -270,7 +299,11 @@ fn a_pending_writer_is_invisible_to_every_snapshot() -> Result<()> {
         .runtime()
         .set_commit_hooks_for_test(None, None, None)?;
 
-    assert_eq!(raw, (9, 9), "the home is written before the commit point");
+    assert_eq!(
+        raw,
+        scheme_home((9, 9), (8, 8)),
+        "Undo writes the home before the commit point, Redo after it"
+    );
     assert_eq!(pending_old?, Some((8, 8)), "an old snapshot saw the pending head");
     assert_eq!(pending_new?, Some((8, 8)), "a new snapshot saw the pending head");
     let after = visible(&store)?;
@@ -279,6 +312,13 @@ fn a_pending_writer_is_invisible_to_every_snapshot() -> Result<()> {
     assert_eq!(mvcc_read(&runtime, home, before, id)?, Some((8, 8)));
     assert_eq!(get(&mut store, &instance)?, (9, 9));
     runtime.visibility().finish_snapshot(pinned)?;
+    if REDO {
+        // The snapshot finish only requests the install (it has no sink);
+        // the next transaction of a Store installs.
+        assert_eq!(home_pair(&store)?, (8, 8));
+        assert_eq!(get(&mut store, &instance)?, (9, 9));
+        assert_eq!(home_pair(&store)?, (9, 9));
+    }
     assert_eq!(counters(&store).preimage_entries, 0);
     Ok(())
 }
@@ -302,13 +342,17 @@ fn abort_restores_the_home_and_an_old_reader_stays_correct() -> Result<()> {
     runtime
         .visibility()
         .runtime()
-        .fail_commit_once_for_test(MvccCommitFaultPoint::AfterHomeInstall)?;
+        .fail_commit_once_for_test(LAST_IN_PLACE_FAULT)?;
     let error = format!("{:#}", call(&mut store, &instance, "set", 4).unwrap_err());
     assert!(
-        error.contains("injected MVCC commit fault at AfterHomeInstall"),
+        error.contains(&format!("injected MVCC commit fault at {LAST_IN_PLACE_FAULT:?}")),
         "{error}"
     );
-    assert_eq!(home_pair(&store)?, (3, 3), "the home was not restored");
+    assert_eq!(
+        home_pair(&store)?,
+        scheme_home((3, 3), (2, 2)),
+        "the home was not restored"
+    );
     assert_eq!(read_in(&mut store, &instance, old)?, (2, 2));
     assert_eq!(get(&mut store, &instance)?, (3, 3));
     let after = counters(&store);
@@ -329,9 +373,10 @@ fn abort_restores_the_home_and_an_old_reader_stays_correct() -> Result<()> {
 
     call(&mut store, &instance, "set", 5)?;
     assert_eq!(get(&mut store, &instance)?, (5, 5));
-    assert_eq!(home_pair(&store)?, (5, 5));
+    assert_eq!(home_pair(&store)?, scheme_home((5, 5), (2, 2)));
     assert_eq!(read_in(&mut store, &instance, old)?, (2, 2));
     finish(&mut store, old)?;
+    assert_eq!(home_pair(&store)?, (5, 5));
     Ok(())
 }
 
@@ -360,6 +405,13 @@ fn faults_at_the_in_place_steps_abort_or_retry_cleanly() -> Result<()> {
     );
     assert_eq!(home_pair(&store)?, (2, 2));
     assert_eq!(get(&mut store, &instance)?, (2, 2));
+    if REDO {
+        // Redo writes no home before the commit point, so its rollback has
+        // nothing to restore and no `AfterHomeInstall`/`DuringRollback`
+        // point: the explicit-retry half below is Undo's.
+        let _ = (runtime, id, home);
+        return Ok(());
+    }
 
     let old = begin_suspended(&mut store)?;
     let old_snapshot = snapshot_of(&mut store, old)?;
@@ -446,9 +498,10 @@ fn a_transaction_reads_its_own_in_place_writes() -> Result<()> {
     assert_eq!(read_in(&mut store, &instance, old)?, (1, 1));
     commit(&mut store, &instance, writer)?;
     assert_eq!(get(&mut store, &instance)?, (7, 7));
-    assert_eq!(home_pair(&store)?, (7, 7));
+    assert_eq!(home_pair(&store)?, scheme_home((7, 7), (1, 1)));
     assert_eq!(read_in(&mut store, &instance, old)?, (1, 1));
     finish(&mut store, old)?;
+    assert_eq!(home_pair(&store)?, (7, 7));
     Ok(())
 }
 
@@ -496,7 +549,7 @@ const SKEW_PROGRAM: &str = r#"(module
     (tstruct.set $N $v (tref.cast_write (tglobal.get $x))
       (i32.add (tstruct.get $N $v (tref.cast_read (tglobal.get $y))) (i32.const 10)))))"#;
 
-fn call_i(store: &mut Store<()>, instance: &Instance, name: &str) -> Result<i32> {
+pub(super) fn call_i(store: &mut Store<()>, instance: &Instance, name: &str) -> Result<i32> {
     instance
         .get_typed_func::<(), i32>(&mut *store, name)?
         .call(&mut *store, ())
@@ -556,7 +609,11 @@ fn pre_images_drop_when_the_snapshot_ends_and_chains_at_the_rebase() -> Result<(
     // ended, right after its publication (which it pinned).
     let c = counters(&store);
     assert_eq!(c.preimage_entries, 0, "{c:?}");
-    assert_eq!(c.preimage_dropped, 1, "{c:?}");
+    if REDO {
+        assert_eq!(c.installs, 1, "the image installs when the snapshot ends: {c:?}");
+    } else {
+        assert_eq!(c.preimage_dropped, 1, "{c:?}");
+    }
     assert_eq!(c.chains_resident, 1, "the chain stays for certification: {c:?}");
 
     let old = begin_suspended(&mut store)?;
@@ -680,23 +737,32 @@ fn concurrent_snapshot_readers_against_an_in_place_writer() -> Result<()> {
     }
     assert!(checked >= READERS * 20);
     assert_eq!(get(&mut store, &instance)?, (WRITES, WRITES));
+    if REDO {
+        // A reader Store's snapshot may have been the last to end; this
+        // transaction end installs what it held back.
+        assert_eq!(get(&mut store, &instance)?, (WRITES, WRITES));
+        assert_eq!(home_pair(&store)?, (WRITES, WRITES));
+    }
     let c = counters(&store);
     assert_eq!(c.preimage_entries, 0, "every snapshot ended: {c:?}");
     eprintln!("concurrent in-place MVCC readers: {checked} reads, {c:?}");
     Ok(())
 }
 
+#[cfg(feature = "transaction-logging-undo")]
 const CRASH_CHILD: &str =
     "runtime::transaction::in_place_mvcc_tests::crash_with_active_snapshots_child";
+#[cfg(feature = "transaction-logging-undo")]
 const CRASH_DIRECTORY: &str = "WASMTIME_INPLACE_MVCC_CRASH_DIRECTORY";
 
 /// Runs inside a child process only: an open snapshot pins pre-images, then
 /// the process dies after an in-place home write and before its commit point.
+#[cfg(feature = "transaction-logging-undo")]
 #[test]
 #[ignore = "child process for the in-place MVCC crash test"]
 fn crash_with_active_snapshots_child() -> Result<()> {
     let _clear = clear_current_thread_transaction_on_drop_for_test();
-    let directory = PathBuf::from(std::env::var_os(CRASH_DIRECTORY).context("directory")?);
+    let directory = std::path::PathBuf::from(std::env::var_os(CRASH_DIRECTORY).context("directory")?);
     let (engine, module) = module()?;
     let (mut store, instance) = open(&engine, &module, &directory, true)?;
     call(&mut store, &instance, "seed", 1)?;
@@ -709,7 +775,8 @@ fn crash_with_active_snapshots_child() -> Result<()> {
     bail!("the child did not stop at its commit point")
 }
 
-fn run_crash_child(directory: &Path) -> Result<std::process::Output> {
+#[cfg(feature = "transaction-logging-undo")]
+fn run_crash_child(directory: &std::path::Path) -> Result<std::process::Output> {
     Ok(std::process::Command::new(std::env::current_exe()?)
         .args([
             "--exact",
@@ -727,6 +794,7 @@ fn run_crash_child(directory: &Path) -> Result<std::process::Output> {
 /// Recovery after a crash with active snapshots: the RAM store starts empty,
 /// the uncommitted in-place write is rolled back from the undo log, and the
 /// recovered Store serves snapshots and commits again.
+#[cfg(feature = "transaction-logging-undo")]
 #[test]
 fn recovery_after_a_crash_with_active_snapshots() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -766,12 +834,42 @@ struct InPlaceModelCoverage {
     committed: usize,
 }
 
+/// The model harness's homes as the region's mapped source: a home record is
+/// keyed by its `data_record_offset` (the object index), so the store reads
+/// homes (`HomeIo::read_home`) the way it does over a mapped region.
+#[derive(Debug)]
+struct ModelHomes(Arc<std::sync::Mutex<alloc::collections::BTreeMap<ObjectId, Vec<u8>>>>);
+
+impl crate::runtime::vm::block_region::MappedRegionSource for ModelHomes {
+    fn with_mapped_slice(
+        &self,
+        offset: usize,
+        len: usize,
+        f: &mut dyn FnMut(&[u8]) -> Result<()>,
+    ) -> Result<()> {
+        let index = offset
+            .checked_sub(core::mem::size_of::<crate::runtime::vm::block_region::GcDataRecordHeader>())
+            .context("model home read before its record")?;
+        let homes = self.0.lock().unwrap();
+        let bytes = homes
+            .get(&ObjectId {
+                object_index: u64::try_from(index)?,
+            })
+            .context("no model home")?;
+        f(bytes.get(..len).context("model home read past its record")?)
+    }
+}
+
 /// One generated `SerializableMvccModel` schedule over in-place homes: each
 /// model granule is an object whose home is overwritten in place, reads go
 /// through `MvccRuntime::read_object` (the store, else the home), and commits
-/// follow the Undo + MVCC sequence (certify, register pre-images under the
-/// prepare guard, write the home, publish the record, publish in the store).
-/// Every read and every commit outcome must match the model.
+/// follow the in-place MVCC sequence of the build's scheme. Undo: certify,
+/// register pre-images under the prepare guard, write the home, publish the
+/// record, publish in the store. Redo: certify, register after-images, publish
+/// the record, publish in the store (installing what the pins allow); every
+/// snapshot finish requests the installs, which the harness performs as a
+/// Store's service point would. Every read and every commit outcome must
+/// match the model.
 fn run_in_place_model_schedule(
     operations: &[super::mvcc::ModelOperation],
 ) -> Result<InPlaceModelCoverage> {
@@ -825,13 +923,36 @@ fn run_in_place_model_schedule(
     let mvcc = visibility.runtime().clone();
     let store = runtime
         .home_versions()
-        .context("the Undo build has a home version store")?
+        .context("an in-place build has a home version store")?
         .clone();
-    let homes = Mutex::new(BTreeMap::new());
+    let homes = Arc::new(Mutex::new(BTreeMap::new()));
     for (granule, value) in &baseline {
         let id = object(*granule)?;
         homes.lock().unwrap().insert(id, record(id, *value)?);
     }
+    runtime
+        .home_io()
+        .context("home io")?
+        .attach_reader(Arc::new(ModelHomes(homes.clone())));
+    // Redo installs, through this "sink"; and the service point every
+    // snapshot finish asks for.
+    let install = |home: &HomeLoc, bytes: &[u8]| -> Result<()> {
+        homes.lock().unwrap().insert(
+            ObjectId {
+                object_index: home.data_record_offset,
+            },
+            bytes.to_vec(),
+        );
+        Ok(())
+    };
+    let service = || -> Result<()> {
+        if store.take_install_service_request() {
+            store
+                .drain_installs_with(&mut |home, bytes| install(home, bytes))
+                .map_err(|error| format_err!("{error}"))?;
+        }
+        Ok(())
+    };
     let read_home = |id: ObjectId| -> Result<Option<ObjectPayload>> {
         let bytes = homes.lock().unwrap().get(&id).cloned().context("no home")?;
         Ok(Some(decode_record_bytes(&bytes)?))
@@ -926,6 +1047,7 @@ fn run_in_place_model_schedule(
                 let real = real_transactions[transaction].take().context("real")?;
                 let outcome = if real.writes.is_empty() {
                     visibility.finish_snapshot(real.registration)?;
+                    service()?;
                     coverage.read_only += 1;
                     ModelCommitOutcome::Committed(None)
                 } else {
@@ -946,37 +1068,58 @@ fn run_in_place_model_schedule(
                         Ok(permit) => {
                             let (commit, mut pending) = mvcc.begin_pending_commit()?;
                             let mut registrations = Vec::new();
-                            for granule in real.writes.keys() {
+                            for (granule, value) in &real.writes {
                                 let id = object(*granule)?;
-                                let before =
-                                    homes.lock().unwrap().get(&id).cloned().context("home")?;
+                                // Undo registers the record the home holds,
+                                // Redo the record it will hold.
+                                let image = if REDO {
+                                    record(id, *value)?
+                                } else {
+                                    homes.lock().unwrap().get(&id).cloned().context("home")?
+                                };
                                 registrations.push(super::mvcc::InPlaceRegistration {
                                     id,
                                     home: HomeLoc {
                                         data_record_offset: id.object_index,
-                                        record_len: u32::try_from(before.len())?,
+                                        record_len: u32::try_from(image.len())?,
                                         ..HomeLoc::default()
                                     },
-                                    image: Arc::<[u8]>::from(before.as_slice()),
+                                    image: Arc::<[u8]>::from(image.as_slice()),
                                     out_of_place: false,
                                 });
                             }
+                            let group = REDO.then(|| {
+                                super::home_versions::InstallGroup::new(
+                                    u32::try_from(registrations.len()).unwrap(),
+                                )
+                            });
                             let mut prepare = mvcc.begin_prepare(commit.clone())?;
-                            prepare.register_in_place_homes(&store, &registrations, None)?;
+                            prepare.register_in_place_homes(&store, &registrations, group.as_ref())?;
                             drop(prepare);
-                            // The in-place home writes, before the commit point.
-                            for (granule, value) in &real.writes {
-                                let id = object(*granule)?;
-                                homes.lock().unwrap().insert(id, record(id, *value)?);
+                            if !REDO {
+                                // The in-place home writes, before the commit point.
+                                for (granule, value) in &real.writes {
+                                    let id = object(*granule)?;
+                                    homes.lock().unwrap().insert(id, record(id, *value)?);
+                                }
                             }
                             let timestamp = pending.publish()?;
                             for registration in &registrations {
-                                store
-                                    .publish_object(registration.id)
-                                    .map_err(|error| format_err!("{error}"))?;
+                                if REDO {
+                                    store
+                                        .publish_object_with(registration.id, &mut |home, bytes| {
+                                            install(home, bytes)
+                                        })
+                                        .map_err(|error| format_err!("{error}"))?;
+                                } else {
+                                    store
+                                        .publish_object(registration.id)
+                                        .map_err(|error| format_err!("{error}"))?;
+                                }
                             }
                             drop(permit);
                             visibility.finish_snapshot(real.registration)?;
+                            service()?;
                             coverage.committed += 1;
                             ModelCommitOutcome::Committed(Some(timestamp))
                         }
@@ -986,6 +1129,7 @@ fn run_in_place_model_schedule(
                                 .contains("transaction MVCC certification conflict") =>
                         {
                             visibility.finish_snapshot(real.registration)?;
+                            service()?;
                             coverage.conflicts += 1;
                             ModelCommitOutcome::Conflict
                         }
@@ -1001,6 +1145,8 @@ fn run_in_place_model_schedule(
     }
     let visible = visibility.visible_timestamp()?;
     ensure!(visible == model.visible_timestamp());
+    // Every snapshot ended; Redo's last service point installed the rest.
+    service()?;
     for granule in &granules {
         let id = object(*granule)?;
         let payload = mvcc
@@ -1101,7 +1247,14 @@ fn concurrent_collectors_run_alongside_in_place_mvcc_commits() -> Result<()> {
         let done = counters(&race.store);
         assert_eq!(done.preimage_entries, 0, "{collector:?}: {done:?}");
         assert_eq!(done.preimage_bytes_held, 0, "{collector:?}: {done:?}");
-        assert!(done.gc_e_overlay_hits > 0, "{collector:?}: {done:?}");
+        if REDO {
+            // The E version of `a` was the installed home (its post-E images
+            // were held back by the E pin), so the marker read the home
+            // through the store.
+            assert!(done.gc_e_home_reads > 0, "{collector:?}: {done:?}");
+        } else {
+            assert!(done.gc_e_overlay_hits > 0, "{collector:?}: {done:?}");
+        }
         assert_eq!(call_i(&mut race.store, &race.instance, "a")?, 41);
     }
     Ok(())
@@ -1131,7 +1284,7 @@ const OOP_PROGRAM: &str = r#"(module
   (tfunc (export "get") (result i32)
     (tstruct.get $N $v (tref.cast_read (tglobal.get $root)))))"#;
 
-fn oop_module() -> Result<(Engine, Module)> {
+pub(super) fn oop_module() -> Result<(Engine, Module)> {
     let mut config = crate::Config::new();
     config.wasm_gc(true).retain_wasm_bytecode(true);
     let engine = Engine::new(&config)?;
@@ -1141,11 +1294,11 @@ fn oop_module() -> Result<(Engine, Module)> {
 
 /// The root of `OOP_PROGRAM` (the first persistent root is `$root` once
 /// `$promoted` is still null).
-fn oop_root(store: &Store<()>) -> Result<ObjectId> {
+pub(super) fn oop_root(store: &Store<()>) -> Result<ObjectId> {
     root_id(store)
 }
 
-fn root_offset(store: &Store<()>, id: ObjectId) -> Result<u64> {
+pub(super) fn root_offset(store: &Store<()>, id: ObjectId) -> Result<u64> {
     store
         .transaction_object_table()
         .mapped_record_offset_for_test(id)?
@@ -1164,7 +1317,7 @@ fn abort_in_place_then_publish_out_of_place(
     runtime
         .visibility()
         .runtime()
-        .fail_commit_once_for_test(MvccCommitFaultPoint::AfterHomeInstall)?;
+        .fail_commit_once_for_test(LAST_IN_PLACE_FAULT)?;
     assert!(call(store, instance, "set", 2).is_err());
     let home_store = runtime.home_versions().unwrap().clone();
     assert_eq!(home_store.chain_len(id), 1, "the aborted prepare leaves the chain");
@@ -1183,7 +1336,7 @@ fn abort_in_place_then_publish_out_of_place(
 /// (`gc_admission_mvcc.rs`): under the GC barrier, validate, clear the
 /// domains, move the baseline, then drain the home version store. Without
 /// the collection itself, whose in-place compaction needs an empty store.
-fn full_rebase(store: &mut Store<()>) -> Result<()> {
+pub(super) fn full_rebase(store: &mut Store<()>) -> Result<()> {
     let visibility = runtime(store).visibility();
     let permit = visibility.begin_gc_barrier_for_test()?;
     let rebase = visibility.runtime().prepare_full_rebase(&permit)?;
@@ -1194,7 +1347,7 @@ fn full_rebase(store: &mut Store<()>) -> Result<()> {
     Ok(())
 }
 
-fn call_get(store: &mut Store<()>, instance: &Instance) -> Result<i32> {
+pub(super) fn call_get(store: &mut Store<()>, instance: &Instance) -> Result<i32> {
     instance
         .get_typed_func::<(), i32>(&mut *store, "get")?
         .call(&mut *store, ())
