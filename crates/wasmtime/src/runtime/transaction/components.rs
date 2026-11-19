@@ -24,6 +24,16 @@ pub enum TransactionAddressingMode {
     PersistentOffset,
 }
 
+impl From<TransactionAddressingMode> for wasmtime_environ::TransactionAddressing {
+    /// The reference ABI that generated code targets for an addressing mode.
+    fn from(mode: TransactionAddressingMode) -> Self {
+        match mode {
+            TransactionAddressingMode::ObjectTable => Self::ObjectTable,
+            TransactionAddressingMode::PersistentOffset => Self::PersistentOffset,
+        }
+    }
+}
+
 /// Component choices already compiled into this library.
 ///
 /// These are requirements at initialization, not runtime policy switches.

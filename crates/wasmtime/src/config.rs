@@ -2752,15 +2752,10 @@ impl Config {
         // generated code may target; an explicit override must agree with it.
         #[cfg(feature = "transaction")]
         let build_addressing = {
-            use crate::runtime::transaction::{Addressing, SelectedAddressing, TransactionAddressingMode};
-            match <SelectedAddressing as Addressing>::KIND {
-                TransactionAddressingMode::ObjectTable => {
-                    wasmtime_environ::TransactionAddressing::ObjectTable
-                }
-                TransactionAddressingMode::PersistentOffset => {
-                    wasmtime_environ::TransactionAddressing::PersistentOffset
-                }
-            }
+            use crate::runtime::transaction::{Addressing, SelectedAddressing};
+            wasmtime_environ::TransactionAddressing::from(
+                <SelectedAddressing as Addressing>::KIND,
+            )
         };
         #[cfg(not(feature = "transaction"))]
         let build_addressing = wasmtime_environ::TransactionAddressing::ObjectTable;
