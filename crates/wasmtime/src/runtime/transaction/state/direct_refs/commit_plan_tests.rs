@@ -124,3 +124,18 @@ fn volatile_append_receipts_never_become_physical_relocation_targets() -> Result
     );
     Ok(())
 }
+
+#[test]
+fn relocation_keeps_a_volatile_word_whose_handle_mapping_is_gone() -> Result<()> {
+    // A host root can keep the handle of an aborted or freed object alive. The
+    // relocation pass must keep that word instead of failing the publication.
+    let state = TransactionState::default();
+    let objects = ObjectTable::default();
+    let targets = BTreeMap::new();
+    let stale = SelectedAddressing::encode_volatile(6)?;
+    assert_eq!(
+        state.relocate_direct_reference(&objects, stale, &targets)?,
+        stale
+    );
+    Ok(())
+}

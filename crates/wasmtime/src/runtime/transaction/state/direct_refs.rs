@@ -889,7 +889,15 @@ impl TransactionState {
             | DirectRef::Extern(_)
             | DirectRef::Persistent(_) => Ok(raw),
             DirectRef::Volatile(_) => {
-                let object = self.object_id_for_transaction_ref_handle(objects, raw)?;
+                // A volatile word whose mapping is gone names an object that
+                // was aborted or freed (a host root may keep such a handle
+                // alive). It cannot be a target of this publication, so keep
+                // the word: later use reports the stale handle, as in the
+                // object-table build, which has no relocation pass.
+                let Some(object) = self.known_object_id_for_transaction_ref_handle(objects, raw)
+                else {
+                    return Ok(raw);
+                };
                 Ok(targets.get(&object).copied().unwrap_or(raw))
             }
         }
