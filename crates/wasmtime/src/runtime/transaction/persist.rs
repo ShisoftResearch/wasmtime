@@ -1426,6 +1426,11 @@ pub(super) struct DurableRegionLog<R> {
     // storage recreation. Allocation additionally refreshes shared metadata.
     shared_allocator_lock: Option<Arc<Mutex<()>>>,
     last_gc_commit: Option<GcCommittedPosition>,
+    // Layouts an `ensure_type_layout` of this handle returned for, under the
+    // operation lock, in this storage incarnation. The type-layout block is
+    // append-only: a layout is never removed or rewritten, and nothing but
+    // a fresh image moves the block (see `ensure_type_layout`).
+    durable_type_layouts: BTreeMap<TypeLayoutId, PersistentTypeLayout>,
 }
 
 pub(crate) struct TxDurableLogSink<'a> {
@@ -3192,6 +3197,7 @@ where
             pending_log_blocks: BTreeSet::new(),
             shared_allocator_lock: Some(shared_allocator_lock),
             last_gc_commit: None,
+            durable_type_layouts: BTreeMap::new(),
         }
     }
 
@@ -3708,8 +3714,24 @@ where
         );
         Ok(position)
     }
+    /// Every object-publishing commit calls this. A layout this handle already
+    /// saw durable returns without the operation lock and image refresh: the
+    /// locked path would find it present and write nothing, and after another
+    /// Store's writes its refresh is a full rebuild over every block.
+    ///
+    /// The answer cannot go stale. `append_type_layout_to_block` only appends
+    /// and rejects a conflicting layout for a known id; the block sits in the
+    /// reserved metadata blocks that rebuilds, repair and GC never touch, and
+    /// growth refuses to relocate it. A new image is another storage
+    /// incarnation, which `ensure_storage_incarnation` refuses here as on the
+    /// locked path, and a reopened handle starts with an empty set.
     fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
-        self.with_shared_allocator_lock(|this| this.region.append_type_layout_metadata(layout))
+        if self.durable_type_layouts.get(&layout.id()) == Some(layout) {
+            return self.ensure_storage_incarnation();
+        }
+        self.with_shared_allocator_lock(|this| this.region.append_type_layout_metadata(layout))?;
+        self.durable_type_layouts.insert(layout.id(), layout.clone());
+        Ok(())
     }
 
     fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool> {
@@ -5821,6 +5843,77 @@ mod tests {
             .to_string();
 
         assert!(err.contains("conflicting persistent type layout for id 102"));
+    }
+
+    /// Every commit that publishes an object ensures its type layout. Once a
+    /// handle has made a layout durable, ensuring it again must not take the
+    /// exclusive allocator lock and refresh the image: after another handle
+    /// of the same file wrote, that refresh is a full rebuild over every
+    /// block, paid per commit by every Store sharing the file.
+    #[test]
+    fn durable_type_layout_is_not_refreshed_again_after_foreign_store() {
+        use crate::runtime::vm::block_region::image_refresh_counter;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tx-log.bin");
+        let allocator_lock = Arc::new(Mutex::new(()));
+        let layout = sample_struct_type_layout(111, 0x0111_0111_0111_0111);
+        let foreign = sample_struct_type_layout(112, 0x0112_0112_0112_0112);
+        let conflicting = sample_struct_type_layout(111, 0x0999_0999_0999_0999);
+        let mut first =
+            TxDurableLog::create_file_backed_with_allocator_lock(&path, 64, allocator_lock.clone())
+                .unwrap();
+        let mut second =
+            TxDurableLog::open_file_backed_with_allocator_lock(&path, allocator_lock).unwrap();
+
+        first.ensure_type_layout(&layout).unwrap();
+        // A store by another handle: `first`'s next refresh would rebuild.
+        second.ensure_type_layout(&foreign).unwrap();
+        let _ = image_refresh_counter::take();
+        for _ in 0..4 {
+            first.ensure_type_layout(&layout).unwrap();
+        }
+        let (skipped, rebuilt) = image_refresh_counter::take();
+        assert_eq!(
+            (skipped, rebuilt),
+            (0, 0),
+            "an already-durable layout refreshed the image ({skipped} skipped, {rebuilt} rebuilt)"
+        );
+
+        // A layout only another handle made durable takes the locked path,
+        // which finds it present and writes nothing.
+        first.ensure_type_layout(&foreign).unwrap();
+        let (skipped, rebuilt) = image_refresh_counter::take();
+        assert!(skipped + rebuilt > 0, "unknown layout skipped the locked path");
+        // A known id never vouches for a different layout under that id.
+        let err = first
+            .ensure_type_layout(&conflicting)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("conflicting persistent type layout for id 111"));
+        drop(first);
+        drop(second);
+
+        // A new handle knows nothing and takes the locked path again.
+        let mut reopened = TxDurableLog::open_file_backed(&path).unwrap();
+        let _ = image_refresh_counter::take();
+        reopened.ensure_type_layout(&layout).unwrap();
+        let (skipped, rebuilt) = image_refresh_counter::take();
+        assert!(
+            skipped + rebuilt > 0,
+            "a reopened handle trusted a layout it never ensured"
+        );
+        drop(reopened);
+
+        let region =
+            crate::runtime::vm::block_region::FileBackedMemoryBlockRegion::open_for_test(&path)
+                .unwrap();
+        let layouts = region
+            .load_type_layout_metadata()
+            .unwrap()
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>();
+        assert_eq!(layouts, vec![layout, foreign]);
     }
 
     #[test]
