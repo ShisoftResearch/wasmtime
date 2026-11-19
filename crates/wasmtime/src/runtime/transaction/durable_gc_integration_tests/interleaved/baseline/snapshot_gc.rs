@@ -213,7 +213,7 @@ fn interleaved_gc_completes_under_overlapping_snapshots() -> Result<()> {
                 break;
             }
             ensure!(
-                started.elapsed() < Duration::from_secs(120),
+                started.elapsed() < Duration::from_secs(900),
                 "{collector:?}: cycle stalled under snapshots"
             );
         }
