@@ -6,6 +6,10 @@ use alloc::sync::Arc;
 
 use super::{MvccGcBarrierPermit, MvccPruneBudget, MvccRuntime, SnapshotRegistration};
 
+/// Objects whose in-place pre-images one snapshot finish may drop.
+#[cfg(feature = "transaction-logging-undo")]
+const IN_PLACE_ADVANCE_BUDGET: usize = 64;
+
 /// Feature-selected multiversion visibility facade.
 #[derive(Clone, Debug)]
 pub(crate) struct MvccVisibility(Arc<MvccRuntime>);
@@ -35,6 +39,12 @@ impl MvccVisibility {
 
     pub(crate) fn runtime(&self) -> &Arc<MvccRuntime> {
         &self.0
+    }
+
+    /// The newest published commit timestamp (a GC E cut under exclusive
+    /// admission, when no commit is pending).
+    pub(crate) fn visible_timestamp(&self) -> Result<CommitTimestamp> {
+        self.0.coordinator.visible_timestamp()
     }
 
     pub(crate) fn extern_bridge_history_is_quiescent(&self) -> Result<bool> {
@@ -124,6 +134,10 @@ impl TransactionVisibility for MvccVisibility {
         }
         #[cfg(not(test))]
         let _ = self.0.prune_versions(MvccPruneBudget::chains(8));
+        // Undo: the ended snapshot may have been the last one an in-place
+        // pre-image was kept for. The coordinator mutex is released by now.
+        #[cfg(feature = "transaction-logging-undo")]
+        self.0.advance_in_place(IN_PLACE_ADVANCE_BUDGET);
         Ok(())
     }
 

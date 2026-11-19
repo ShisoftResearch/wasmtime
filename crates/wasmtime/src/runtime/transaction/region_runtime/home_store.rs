@@ -8,17 +8,23 @@
 //! rather than checking it: a commit whose commit point was attempted leaves
 //! pending entries on purpose, and recovery decides its outcome.
 //!
-//! Pin sources: `PinSet` without MVCC snapshot pins in non-MVCC builds, plus
-//! the [`GcPinRegistry`] it owns. The registry lives here, next to
-//! `GcCoordinationState` (the runtime inner), and the cycle pins E in it (`pin_gc_e_view`).
-//! Lock order: `gc_state -> store shard -> pin source`. Nothing in this module
-//! takes `gc_state`.
+//! Pin sources: the [`GcPinRegistry`] the `PinSet` owns, plus, under Undo +
+//! MVCC, the MVCC coordinator's published horizon (oldest active snapshot,
+//! else the visible timestamp) as the snapshot pin. The registry lives here,
+//! next to `GcCoordinationState` (the runtime inner), and the cycle pins E in
+//! it (`pin_gc_e_view`).
+//!
+//! Lock order: `gc_state -> MVCC coordinator -> MVCC domains -> store shard ->
+//! GC pin registry`; the mapped region's arena lock is a leaf. The snapshot pin
+//! is an atomic the coordinator republishes under its own mutex, so a shard
+//! lock never waits for the coordinator. Nothing in this module takes
+//! `gc_state` while holding a shard lock.
 
 use super::{GcCoordinationState, TransactionRegionRuntime};
 use crate::prelude::*;
 use crate::runtime::transaction::home_versions::{
     GcPinRegistry, HomeIo, HomeLoc, HomeStoreConfig, HomeStoreCountersSnapshot, HomeVersionMode,
-    HomeVersionStore, PinSet, Stamp,
+    HomeVersionStore, PinSet, SnapshotPinSource, Stamp,
 };
 use crate::runtime::transaction::logging::{LoggingScheme, SelectedLoggingScheme};
 use crate::runtime::vm::block_region::{GcDataRecordHeader, MappedRegionSource};
@@ -99,6 +105,18 @@ impl HomeIo for RegionHomeIo {
     }
 }
 
+/// Undo + MVCC: the coordinator's published horizon as the store's snapshot
+/// pin, loaded without the coordinator mutex (see the lock order above).
+#[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
+struct CoordinatorHorizon(Arc<core::sync::atomic::AtomicU64>);
+
+#[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
+impl SnapshotPinSource for CoordinatorHorizon {
+    fn oldest_snapshot(&self) -> Option<Stamp> {
+        Some(self.0.load(core::sync::atomic::Ordering::Acquire))
+    }
+}
+
 /// What the runtime owns for in-place homes.
 pub(crate) struct RegionHomeVersions {
     pub(crate) store: Arc<HomeVersionStore>,
@@ -121,17 +139,37 @@ impl core::fmt::Debug for RegionHomeVersions {
 
 impl RegionHomeVersions {
     /// `None` when the selected logging scheme keeps no version store (Zero).
-    pub(crate) fn for_selected_scheme() -> Option<Self> {
+    /// Under Undo + MVCC the store's snapshot pin is `visibility`'s published
+    /// horizon, and the store is attached to `visibility` so snapshot reads
+    /// and certification see in-place versions.
+    pub(crate) fn for_selected_scheme(
+        visibility: &crate::runtime::transaction::visibility::SelectedTransactionVisibility,
+    ) -> Option<Self> {
         let mode = HomeVersionMode::for_kind(SelectedLoggingScheme::VERSION_STORE)?;
         let io = Arc::new(RegionHomeIo::default());
-        // No MVCC snapshot pins: the coordinator source is added with MVCC
-        // (step 6). GC pins are registered in `pins.gc()` by step 4.
-        let pins = Arc::new(PinSet::new(None));
+        // GC pins are registered in `pins.gc()`. Redo + MVCC (step 6b) gets
+        // no snapshot pin yet: it is rejected when the components are
+        // validated.
+        #[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
+        let snapshots: Option<Arc<dyn SnapshotPinSource>> = Some(Arc::new(CoordinatorHorizon(
+            visibility.runtime().snapshot_horizon(),
+        )));
+        #[cfg(not(all(feature = "transaction-mvcc", feature = "transaction-logging-undo")))]
+        let snapshots: Option<Arc<dyn SnapshotPinSource>> = {
+            let _ = visibility;
+            None
+        };
+        let pins = Arc::new(PinSet::new(snapshots));
         let store = Arc::new(HomeVersionStore::new(
             HomeStoreConfig::new(mode),
             pins.clone(),
             io.clone(),
         ));
+        #[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
+        visibility
+            .runtime()
+            .attach_in_place_store(store.clone())
+            .expect("a fresh MVCC runtime has no home version store attached");
         Some(Self {
             store,
             pins,
@@ -181,7 +219,7 @@ impl TransactionRegionRuntime {
         if let Some(stale) = state.home_gc_pin.take() {
             self.end_gc_pin(home, stale);
         }
-        let stamp = home.store.clock_now();
+        let stamp = self.home_e_stamp(home)?;
         home.pins.gc().pin(epoch, stamp);
         state.home_gc_pin = Some(HomeGcPin {
             key: epoch,
@@ -189,6 +227,19 @@ impl TransactionRegionRuntime {
             since: Instant::now(),
         });
         Ok(Some((home.store.clone(), stamp)))
+    }
+
+    /// The stamp of the state E captures. Without MVCC, the store's own
+    /// clock; with MVCC, commits are stamped by the coordinator, so E is its
+    /// visible timestamp (stable: no commit is pending).
+    fn home_e_stamp(&self, home: &RegionHomeVersions) -> Result<Stamp> {
+        #[cfg(feature = "transaction-mvcc")]
+        {
+            let _ = home;
+            self.0.visibility.visible_timestamp()
+        }
+        #[cfg(not(feature = "transaction-mvcc"))]
+        Ok(home.store.clock_now())
     }
 
     /// `pin_gc_e_view`, then attach the store and E to the cycle's view.
@@ -247,6 +298,13 @@ impl TransactionRegionRuntime {
         if unpinned {
             if let Some(home) = self.0.home_versions.as_ref() {
                 match home.store.mode() {
+                    // MVCC: certification and old snapshots may still need a
+                    // collapsed chain, so only the ones nothing can need go.
+                    #[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
+                    HomeVersionMode::PreImage => {
+                        let _ = self.0.visibility.runtime().drain_in_place();
+                    }
+                    #[cfg(not(all(feature = "transaction-mvcc", feature = "transaction-logging-undo")))]
                     HomeVersionMode::PreImage => {
                         let _ = home.store.drain_after_unpin();
                     }

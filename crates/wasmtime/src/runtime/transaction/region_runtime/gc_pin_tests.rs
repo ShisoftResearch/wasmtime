@@ -10,16 +10,39 @@ fn id(index: u64) -> ObjectId {
 }
 
 /// One committed overwrite of `object` after `e`: a pending entry, then the
-/// commit and publish a successful Undo commit performs.
+/// commit and publish a successful Undo commit performs. Without MVCC the
+/// store's clock stamps it and the collapsed chain goes at once; with MVCC
+/// the coordinator stamps it and the chain stays for certification.
 fn overwrite(runtime: &TransactionRegionRuntime, object: ObjectId) {
     let store = runtime.home_versions().unwrap();
-    let commit = Arc::new(CommitRecord::pending());
-    store
-        .register_pre_image(&commit, object, HomeLoc::default(), Arc::from(vec![1u8; 16]))
-        .unwrap();
-    commit.commit(store.next_stamp()).unwrap();
-    store.publish_object(object).unwrap();
-    store.release_collapsed_object(object);
+    #[cfg(feature = "transaction-mvcc")]
+    {
+        let mvcc = runtime.visibility().runtime().clone();
+        let (commit, mut pending) = mvcc.begin_pending_commit().unwrap();
+        store
+            .register_pre_image(&commit, object, HomeLoc::default(), Arc::from(vec![1u8; 16]))
+            .unwrap();
+        pending.publish().unwrap();
+        store.publish_object(object).unwrap();
+    }
+    #[cfg(not(feature = "transaction-mvcc"))]
+    {
+        let commit = Arc::new(CommitRecord::pending());
+        store
+            .register_pre_image(&commit, object, HomeLoc::default(), Arc::from(vec![1u8; 16]))
+            .unwrap();
+        commit.commit(store.next_stamp()).unwrap();
+        store.publish_object(object).unwrap();
+        store.release_collapsed_object(object);
+    }
+}
+
+/// The stamp an E cut takes now.
+fn clock(runtime: &TransactionRegionRuntime) -> crate::runtime::transaction::home_versions::Stamp {
+    #[cfg(feature = "transaction-mvcc")]
+    return runtime.visibility().visible_timestamp().unwrap();
+    #[cfg(not(feature = "transaction-mvcc"))]
+    runtime.home_versions().unwrap().clock_now()
 }
 
 fn pins(runtime: &TransactionRegionRuntime) -> usize {
@@ -43,8 +66,8 @@ fn pin_holds_pre_images_and_the_cycle_end_releases_it() {
     let runtime = TransactionRegionRuntime::default();
     let _store = runtime.attach_store();
     let gc = runtime.begin_durable_gc_with_policy().unwrap();
-    let (store, e) = runtime.pin_gc_e_view(9).unwrap().unwrap();
-    assert_eq!(e, store.clock_now());
+    let (_store, e) = runtime.pin_gc_e_view(9).unwrap().unwrap();
+    assert_eq!(e, clock(&runtime));
     assert_eq!(runtime.gc_e_pin_stamp(), Some(e));
     runtime.set_durable_gc_pending(true).unwrap();
     // Still pinned while the cycle runs.

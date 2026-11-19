@@ -453,18 +453,29 @@ pub(crate) struct ObjectHeap {
     volatile_records: usize,
     mapped_records: usize,
     region: ObjectHeapRegion,
-    /// Redo: the region's home version store. A committed image the store
+    /// The region's home version store. Redo: a committed image the store
     /// still holds (a GC pin delayed its install) is the object's current
     /// value, not the mapped home, so every mapped read consults it first.
-    #[cfg(feature = "transaction-logging-redo")]
+    /// Undo + MVCC: homes are overwritten under readers that hold no lock, so
+    /// a borrowed home record is refused (see `mapped_home_is_current`).
+    #[cfg(any(
+        feature = "transaction-logging-redo",
+        all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
+    ))]
     home_overlay: HomeOverlay,
 }
 
-#[cfg(feature = "transaction-logging-redo")]
+#[cfg(any(
+    feature = "transaction-logging-redo",
+    all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
+))]
 #[derive(Default)]
 struct HomeOverlay(Option<Arc<super::home_versions::HomeVersionStore>>);
 
-#[cfg(feature = "transaction-logging-redo")]
+#[cfg(any(
+    feature = "transaction-logging-redo",
+    all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
+))]
 impl core::fmt::Debug for HomeOverlay {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(if self.0.is_some() { "HomeOverlay(attached)" } else { "HomeOverlay(none)" })
@@ -502,14 +513,19 @@ impl ObjectHeap {
             volatile_records: 0,
             mapped_records: 0,
             region: ObjectHeapRegion::new(limits.arena_policy())?,
-            #[cfg(feature = "transaction-logging-redo")]
+            #[cfg(any(
+                feature = "transaction-logging-redo",
+                all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
+            ))]
             home_overlay: HomeOverlay::default(),
         })
     }
 
-    /// Redo: read committed-but-uninstalled images through `store` (see
-    /// `home_overlay`). `None` detaches.
-    #[cfg(feature = "transaction-logging-redo")]
+    /// Read through `store` (see `home_overlay`). `None` detaches.
+    #[cfg(any(
+        feature = "transaction-logging-redo",
+        all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
+    ))]
     pub(crate) fn set_home_overlay(
         &mut self,
         store: Option<Arc<super::home_versions::HomeVersionStore>>,
@@ -521,7 +537,10 @@ impl ObjectHeap {
     pub(crate) fn replacement(&self) -> Self {
         #[allow(unused_mut)]
         let mut heap = Self::default();
-        #[cfg(feature = "transaction-logging-redo")]
+        #[cfg(any(
+            feature = "transaction-logging-redo",
+            all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
+        ))]
         {
             heap.home_overlay = HomeOverlay(self.home_overlay.0.clone());
         }
@@ -546,11 +565,27 @@ impl ObjectHeap {
         )
     }
 
-    /// Redo: whether a mapped record's bytes may be borrowed in place. False
-    /// while the store holds an uninstalled newer image of the object.
+    /// Whether a mapped record's bytes may be borrowed in place (the table
+    /// fast path keeps the borrow for the rest of the transaction).
+    ///
+    /// Redo: false while the store holds an uninstalled newer image of the
+    /// object. Undo + MVCC: false for every record while the store is
+    /// attached. Snapshot reads take no lock and certify no read, so a later
+    /// commit may overwrite the home under a cached borrow, and there is no
+    /// read witness to notice it. The owned read path selects the snapshot's
+    /// version through the store instead.
     pub(crate) fn mapped_home_is_current(&self, handle: TxRecordHandle) -> Result<bool> {
         #[cfg(feature = "transaction-logging-redo")]
         if self.uninstalled_image(self.record(handle)?).is_some() {
+            return Ok(false);
+        }
+        #[cfg(all(feature = "transaction-logging-undo", feature = "transaction-mvcc"))]
+        if self.home_overlay.0.is_some()
+            && matches!(
+                self.record(handle)?.storage,
+                ObjectRecordStorage::PersistentMapped { .. }
+            )
+        {
             return Ok(false);
         }
         let _ = handle;

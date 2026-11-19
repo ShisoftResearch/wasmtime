@@ -1208,7 +1208,10 @@ impl ObjectTable {
     }
 
     pub(crate) fn set_shared_region_runtime(&mut self, runtime: Option<TransactionRegionRuntime>) {
-        #[cfg(feature = "transaction-logging-redo")]
+        #[cfg(any(
+            feature = "transaction-logging-redo",
+            all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
+        ))]
         self.heap.set_home_overlay(
             runtime
                 .as_ref()
@@ -2397,6 +2400,17 @@ impl ObjectTable {
             before,
             after,
         }))
+    }
+
+    /// Undo + MVCC: the record bytes a persistent object's mapped home holds
+    /// now, or `None` if it has no mapped home.
+    #[cfg(all(feature = "transaction-logging-undo", feature = "transaction-mvcc"))]
+    pub(crate) fn current_home_record_bytes(&self, object_id: ObjectId) -> Result<Option<Vec<u8>>> {
+        let slot = self.live_slot(object_id)?;
+        if !slot.persistent || self.heap.mapped_record_source(slot.current_record)?.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(self.heap.record_bytes(slot.current_record)?))
     }
 
     pub(crate) fn persistent_gc_copy_publication(

@@ -873,13 +873,19 @@ impl Default for DurableLogSegmentRegistry {
 
 impl Default for TransactionRegionRuntimeInner {
     fn default() -> Self {
+        let visibility = SelectedTransactionVisibility::default();
+        #[cfg(any(
+            feature = "transaction-logging-undo",
+            feature = "transaction-logging-redo"
+        ))]
+        let home_versions = RegionHomeVersions::for_selected_scheme(&visibility);
         Self {
             storage_execution_owner: Arc::new(StorageExecutionOwner::new()),
             next_transaction_id: AtomicU64::new(10_001),
             object_image_version: AtomicU64::new(0),
             #[cfg(test)]
             fail_allocate_transaction_id_once_for_test: std::sync::atomic::AtomicBool::new(false),
-            visibility: SelectedTransactionVisibility::default(),
+            visibility,
             direct_chain: super::direct_chain::DirectChain::default(),
             log_segments: Mutex::new(DurableLogSegmentRegistry::default()),
             log_streams: Default::default(),
@@ -888,7 +894,7 @@ impl Default for TransactionRegionRuntimeInner {
                 feature = "transaction-logging-undo",
                 feature = "transaction-logging-redo"
             ))]
-            home_versions: RegionHomeVersions::for_selected_scheme(),
+            home_versions,
             lock_authority: LockAuthority::default(),
             user_admission_open: std::sync::atomic::AtomicBool::new(true),
             user_permits: UserPermitStripes::default(),

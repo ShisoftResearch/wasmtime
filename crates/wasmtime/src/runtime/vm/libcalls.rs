@@ -59,6 +59,8 @@ use crate::ExternRef;
 use crate::bail_bug;
 #[cfg(not(feature = "transaction-mvcc"))]
 mod single_version_commit;
+#[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
+mod mvcc_in_place;
 use wasmtime_environ::TransactionRefBits;
 #[cfg(feature = "transaction-address-offset")]
 type NonZeroTransactionRef = core::num::NonZeroU64;
@@ -489,6 +491,16 @@ fn transaction_commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<(
     let result = transaction_commit_impl(store, instance);
     let _ = abort_active_transaction_on_error(store, &result);
     result
+}
+
+/// Commit the Store's active transaction (one a test began from the host with
+/// `begin_with_region_runtime`), as a `tfunc` return does.
+#[cfg(all(test, feature = "transaction-logging-undo", feature = "transaction-mvcc"))]
+pub(crate) fn transaction_commit_for_test(
+    store: &mut dyn VMStore,
+    instance: InstanceId,
+) -> Result<()> {
+    transaction_commit(store, instance)
 }
 
 fn transaction_preserve_tref_result(
@@ -1163,11 +1175,27 @@ fn preserve_transaction_commit_references(store: &mut dyn VMStore) -> Result<()>
     Ok(())
 }
 
+/// Make the next commit point of this process exit as
+/// `WASMTIME_TX_CRASH_BEFORE_COMMIT_LP` does (for a child process that first
+/// builds state with commits of its own).
+#[cfg(all(test, feature = "transaction-logging-undo", feature = "transaction-mvcc"))]
+pub(crate) fn crash_at_next_commit_lp_for_test() {
+    CRASH_AT_NEXT_COMMIT_LP.store(true, core::sync::atomic::Ordering::SeqCst);
+}
+
+#[cfg(all(test, feature = "transaction-logging-undo", feature = "transaction-mvcc"))]
+static CRASH_AT_NEXT_COMMIT_LP: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
 /// Unit-test subprocess crash point after every pre-marker durable write and
 /// before the commit marker. `WASMTIME_TX_CRASH_BEFORE_COMMIT_LP=N` exits at the
 /// Nth commit marker of the process, without destructors or RAM rollback, so
 /// the files are a crash image. Not present outside unit-test builds.
 fn crash_before_commit_lp_for_test() {
+    #[cfg(all(test, feature = "transaction-logging-undo", feature = "transaction-mvcc"))]
+    if CRASH_AT_NEXT_COMMIT_LP.swap(false, core::sync::atomic::Ordering::SeqCst) {
+        std::process::exit(77);
+    }
     #[cfg(test)]
     {
         use core::sync::atomic::{AtomicU64, Ordering};
@@ -2076,10 +2104,10 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         state.begin_terminal_commit_with_object_cleanup(object_table)?;
     }
 
-    let (durable_publications, root_delta, persistent_gc_delta, volatile_objects) = {
+    let (durable_publications, root_delta, persistent_gc_delta, volatile_objects, homes) = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
-        let (mut object_publications, volatile_objects) =
+        let (mut object_publications, volatile_objects, homes) =
             state.prepare_mvcc_object_payload_publications(object_table)?;
         let root_delta = state.staged_persistent_root_delta(&*object_table)?;
         SelectedAddressing::validate_commit(
@@ -2090,8 +2118,11 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         )?;
         let root_publications = state.persistent_root_publications(&root_delta)?;
         let tmemory_size_publications = state.tmemory_size_publications()?;
-        let persistent_gc_delta =
+        let mut persistent_gc_delta =
             state.persistent_gc_commit_delta(&*object_table, &object_publications)?;
+        // In-place reference changes produce no publication, so they must
+        // invalidate the reachability cache explicitly.
+        persistent_gc_delta.invalidates_reachable_cache |= homes.has_updates();
         object_publications.extend(root_publications);
         object_publications.extend(tmemory_size_publications);
         (
@@ -2099,8 +2130,16 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
             root_delta,
             persistent_gc_delta,
             volatile_objects,
+            homes,
         )
     };
+    // Undo: an object overwritten in place keeps its versions in the home
+    // version store, not in the MVCC domains.
+    physical_values
+        .objects
+        .retain(|object, _| !homes.updates_object(*object));
+    #[cfg(feature = "transaction-logging-undo")]
+    let mut homes = homes;
     SelectedAddressing::stage_native_commit_history(
         store.store_opaque_mut().transaction_state_mut(),
         &mut pending,
@@ -2112,6 +2151,12 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
     )?;
     let mut prepare = visibility.begin_prepare(commit.clone())?;
     prepare.append_prepared_values(physical_values)?;
+    // Undo: pre-images in the same domains-lock window as the pending
+    // versions (no snapshot reader can interleave with either).
+    #[cfg(feature = "transaction-logging-undo")]
+    if let Some(homes) = homes.homes.as_mut() {
+        homes.register(&mut prepare)?;
+    }
     let prepared_values = prepare.into_values();
     store
         .store_opaque_mut()
@@ -2135,6 +2180,7 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
             root_delta,
             persistent_gc_delta,
             volatile_objects,
+            homes,
             final_marker: None,
             lp_published: false,
             decision: MvccTerminalDecision::Abortable,
@@ -2218,6 +2264,10 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
         visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterPreparation)?;
         install_mvcc_abortable_current_values(store, &visibility, &mut terminal)?;
         publish_mvcc_durable_values(store, &mut terminal)?;
+        // Undo: object undo images after the publications (the last image
+        // carries the commit point), then the in-place home writes.
+        #[cfg(feature = "transaction-logging-undo")]
+        mvcc_in_place::install_mvcc_home_values(store, &visibility, &mut terminal)?;
         #[cfg(test)]
         visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterDurablePublication)?;
 
@@ -2777,6 +2827,8 @@ fn force_complete_mvcc_commit(
             .prepare_mvcc_version_commit_completion()?;
         terminal.version_bumps_applied = true;
     }
+    #[cfg(feature = "transaction-logging-undo")]
+    mvcc_in_place::note_mvcc_home_versions(store, terminal)?;
 
     publish_mvcc_record_and_cleanup(store, visibility, terminal)
 }
@@ -2804,6 +2856,11 @@ fn publish_mvcc_record_and_cleanup(
         }
         terminal.pending = None;
     }
+    // Undo: the record is stamped (R10: the certification permit, released
+    // below, serialised this object's committers through their publish), so
+    // the store may now drop the pre-images no pin needs.
+    #[cfg(feature = "transaction-logging-undo")]
+    mvcc_in_place::publish_mvcc_homes(terminal)?;
     SelectedAddressing::finish_outcome(store.store_opaque_mut().transaction_state_mut())?;
     #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterRecordTransition)?;
@@ -2839,6 +2896,10 @@ fn rollback_mvcc_current_values(
 ) -> Result<()> {
     #[cfg(not(test))]
     let _ = visibility;
+
+    // Undo: the homes were written last, so they are restored first.
+    #[cfg(feature = "transaction-logging-undo")]
+    mvcc_in_place::rollback_mvcc_home_values(store, visibility, terminal)?;
 
     let objects = terminal
         .installed

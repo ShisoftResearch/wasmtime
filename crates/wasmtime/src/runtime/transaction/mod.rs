@@ -656,6 +656,16 @@ mod in_place_home_tests;
 mod in_place_gc_tests;
 #[cfg(all(test, target_os = "linux", feature = "transaction-storage-optane"))]
 mod optane_home_recovery_tests;
+#[cfg(all(
+    test,
+    feature = "transaction-logging-undo",
+    feature = "transaction-mvcc",
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat",
+    unix
+))]
+mod in_place_mvcc_tests;
 
 #[cfg(all(
     test,

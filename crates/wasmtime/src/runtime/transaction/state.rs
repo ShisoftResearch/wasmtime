@@ -64,6 +64,10 @@ pub(crate) use direct_moving_gc::{DirectMovingAdmission, moving_test_crash};
 mod frontier;
 #[cfg(feature = "transaction-mvcc")]
 mod gc_admission_mvcc;
+#[cfg(feature = "transaction-mvcc")]
+mod mvcc_in_place;
+#[cfg(feature = "transaction-mvcc")]
+pub(crate) use mvcc_in_place::MvccTerminalHomes;
 #[cfg(not(feature = "transaction-mvcc"))]
 mod gc_admission_single_version;
 mod recovered_install;
@@ -1174,6 +1178,8 @@ pub(crate) struct MvccTerminalCommitState<A: Addressing> {
     pub(crate) root_delta: PersistentRootDelta,
     pub(crate) persistent_gc_delta: PersistentGcCommitDelta,
     pub(crate) volatile_objects: Vec<(ObjectId, ObjectPayload)>,
+    /// Undo: the objects this commit overwrites in place.
+    pub(crate) homes: MvccTerminalHomes,
     pub(crate) final_marker: Option<PendingCommitLogEntry>,
     pub(crate) lp_published: bool,
     pub(crate) decision: MvccTerminalDecision,
@@ -6000,6 +6006,10 @@ impl TransactionState {
             .collect()
     }
 
+    /// The durable side of an MVCC commit's objects: out-of-place
+    /// publications (new objects, and every object under Zero), the volatile
+    /// objects, and, under Undo, the in-place home updates of committed
+    /// persistent objects (chosen exactly as the single-version commit does).
     #[cfg(feature = "transaction-mvcc")]
     pub(crate) fn prepare_mvcc_object_payload_publications(
         &mut self,
@@ -6007,6 +6017,7 @@ impl TransactionState {
     ) -> Result<(
         Vec<persist::PendingPublication>,
         Vec<(ObjectId, ObjectPayload)>,
+        MvccTerminalHomes,
     )> {
         self.ensure_active()?;
         let pending_in_place = self.pending_in_place_promotions();
@@ -6036,12 +6047,29 @@ impl TransactionState {
         } else {
             BTreeMap::new()
         };
+        #[cfg(feature = "transaction-logging-undo")]
+        let in_place = self.mvcc_in_place_home_store().is_some();
+        #[cfg(feature = "transaction-logging-undo")]
+        let mut home_updates = Vec::new();
+        #[cfg(feature = "transaction-logging-undo")]
+        let mut published_existing = Vec::new();
         let mut publications = Vec::new();
         let mut volatile = Vec::new();
         for (object_id, payload, persistent, pending) in updates {
             if !persistent && !pending {
                 volatile.push((object_id, payload));
                 continue;
+            }
+            #[cfg(feature = "transaction-logging-undo")]
+            if in_place && persistent && !pending && pending_in_place.is_empty() {
+                if let Some(update) = object_table.object_home_update(object_id, &payload)? {
+                    home_updates.push(update);
+                    continue;
+                }
+            }
+            #[cfg(feature = "transaction-logging-undo")]
+            if persistent && !pending {
+                published_existing.push(object_id);
             }
             let version = reserved_object_versions.get(&object_id).copied();
             let mut publication = if pending || !pending_in_place.is_empty() {
@@ -6073,7 +6101,11 @@ impl TransactionState {
             }
             publications.push(publication);
         }
-        Ok((publications, volatile))
+        #[cfg(feature = "transaction-logging-undo")]
+        let homes = self.mvcc_terminal_homes(object_table, home_updates, &published_existing)?;
+        #[cfg(not(feature = "transaction-logging-undo"))]
+        let homes = MvccTerminalHomes::default();
+        Ok((publications, volatile, homes))
     }
 
     #[cfg(feature = "transaction-mvcc")]

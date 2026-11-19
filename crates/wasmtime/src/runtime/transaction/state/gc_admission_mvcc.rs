@@ -60,11 +60,15 @@ impl TransactionState {
         } else {
             let rebase = visibility.runtime().prepare_full_rebase(&mvcc_permit)?;
             let validated = rebase.validate_current_objects(objects)?;
-            Some(
-                visibility
-                    .runtime()
-                    .complete_full_rebase(&mvcc_permit, validated)?,
-            )
+            let metadata = visibility
+                .runtime()
+                .complete_full_rebase(&mvcc_permit, validated)?;
+            // Undo: the domains are cleared and nothing is pending, so the
+            // home version store keeps only what a GC pin needs. The MVCC
+            // coordinator mutex is released; the barrier permit is held.
+            #[cfg(feature = "transaction-logging-undo")]
+            let _ = visibility.runtime().drain_in_place();
+            Some(metadata)
         };
         let mvcc: Option<&dyn TransactionMvccGcView> = match (policy.mvcc_mode(), metadata.as_ref())
         {

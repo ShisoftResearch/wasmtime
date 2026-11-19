@@ -49,11 +49,43 @@ fn in_place_schemes_reject_unsupported_components() {
         scheme.validate_components(supported, reference).unwrap();
         scheme.validate_components(supported, None).unwrap();
 
+        // MVCC needs a pre-image store (Undo, step 6a); Redo's delayed
+        // install is not gated by the snapshot horizon yet (step 6b).
         let mvcc = TransactionBuildComponents {
             visibility: TransactionVisibilityMode::Mvcc,
             ..supported
         };
-        assert!(scheme.validate_components(mvcc, reference).is_err());
+        match scheme {
+            TransactionLoggingScheme::Undo => {
+                scheme.validate_components(mvcc, reference).unwrap();
+                for collector in [
+                    TransactionPersistentCollector::RetainedGraph,
+                    TransactionPersistentCollector::ParallelSnapshot,
+                ] {
+                    scheme.validate_components(mvcc, Some(collector)).unwrap();
+                }
+                // The remaining rules still apply under MVCC.
+                for policy in [
+                    ConcurrencyControl::OptimisticValidation,
+                    ConcurrencyControl::TimestampOrdering,
+                ] {
+                    let build = TransactionBuildComponents {
+                        concurrency_control: policy,
+                        ..mvcc
+                    };
+                    assert!(scheme.validate_components(build, reference).is_err());
+                }
+                let offsets = TransactionBuildComponents {
+                    addressing: TransactionAddressingMode::PersistentOffset,
+                    ..mvcc
+                };
+                assert!(scheme.validate_components(offsets, reference).is_err());
+            }
+            _ => {
+                let error = scheme.validate_components(mvcc, reference).unwrap_err();
+                assert!(format!("{error}").contains("pre-image version store"), "{error}");
+            }
+        }
 
         let offsets = TransactionBuildComponents {
             addressing: TransactionAddressingMode::PersistentOffset,

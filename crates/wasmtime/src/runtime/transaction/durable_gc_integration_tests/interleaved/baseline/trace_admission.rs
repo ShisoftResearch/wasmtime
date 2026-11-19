@@ -4,6 +4,34 @@ use crate::AsContextMut;
 use crate::runtime::transaction::visibility::TransactionVisibility;
 use std::time::Duration;
 
+/// MVCC history held outside the domains: under Undo the versions of objects
+/// updated in place live in the region's home version store (its entries and
+/// resident chains). Zero for every other scheme.
+fn in_place_history(runtime: &crate::runtime::transaction::MvccRuntime) -> u64 {
+    #[cfg(feature = "transaction-logging-undo")]
+    if let Some(store) = runtime.in_place_store() {
+        let c = store.snapshot();
+        return c.preimage_entries + c.chains_resident;
+    }
+    let _ = runtime;
+    0
+}
+
+/// Whether the cycle's E pin still holds in-place pre-images (Undo).
+fn in_place_pinned(store: &Store<()>) -> bool {
+    #[cfg(feature = "transaction-logging-undo")]
+    return store
+        .transaction_state()
+        .shared_region_runtime_for_publication()
+        .and_then(|runtime| runtime.gc_e_pin_stamp())
+        .is_some();
+    #[cfg(not(feature = "transaction-logging-undo"))]
+    {
+        let _ = store;
+        false
+    }
+}
+
 #[test]
 fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> Result<()> {
     let (engine, module) = engine()?;
@@ -40,7 +68,8 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
 
     let before = runtime.coordinator_metadata_for_test()?;
     let history = runtime.total_version_count_for_test()?;
-    assert!(history > 0);
+    let in_place = in_place_history(&runtime);
+    assert!(history as u64 + in_place > 0);
     assert!(before.visible_timestamp > before.baseline_timestamp);
 
     // Even E-only admission must refuse live snapshots and pending commits.
@@ -55,6 +84,7 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
     pending.abort()?;
     assert_eq!(runtime.coordinator_metadata_for_test()?, before);
     assert_eq!(runtime.total_version_count_for_test()?, history);
+    assert_eq!(in_place_history(&runtime), in_place);
 
     let started = Instant::now();
     let mut preserved_polls = 0;
@@ -63,6 +93,7 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
         let metadata = runtime.coordinator_metadata_for_test()?;
         assert_eq!(metadata, before);
         assert_eq!(runtime.total_version_count_for_test()?, history);
+        assert_eq!(in_place_history(&runtime), in_place);
         preserved_polls += 1;
         assert!(!report.complete);
         assert_eq!(report.retained_close_nanos, 0);
@@ -96,6 +127,9 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
     assert_eq!(rebased.baseline_timestamp, before.visible_timestamp);
     assert_eq!(runtime.total_version_count_for_test()?, 0);
     assert_eq!(runtime.total_version_chain_count_for_test()?, 0);
+    // The rebase cleared the MVCC side of in-place history; what remains is
+    // only what the cycle's E pin still needs.
+    assert!(in_place_history(&runtime) == 0 || in_place_pinned(&store));
 
     // An unbounded full admission still completes the remainder in one call.
     if !first_f.complete {
@@ -105,15 +139,16 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
         })?;
         assert!(report.complete);
     }
+    assert_eq!(in_place_history(&runtime), 0);
     assert_eq!(result(&mut store, &instance, "value")?, 101);
     assert_eq!(result(&mut store, &instance, "alias")?, 1);
     drop(store);
 
+    // Reopen with the collector the storage was created for (Undo's default
+    // collector is Reference).
     let mut reopened = Store::new(&engine, ());
-    reopened.configure_transaction_components(
-        &module,
-        &file_profile(directory.path(), TransactionStorageMode::Open),
-    )?;
+    profile.storage = file_profile(directory.path(), TransactionStorageMode::Open).storage;
+    reopened.configure_transaction_components(&module, &profile)?;
     let instance = Instance::new(&mut reopened, &module, &[])?;
     assert_eq!(result(&mut reopened, &instance, "value")?, 101);
     assert_eq!(result(&mut reopened, &instance, "alias")?, 1);
@@ -164,7 +199,8 @@ fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Res
             write.call(&mut store, 301 + round * 10)?;
             let before = runtime.coordinator_metadata_for_test()?;
             let history = runtime.total_version_count_for_test()?;
-            assert!(history > 0);
+            let in_place = in_place_history(&runtime);
+            assert!(history as u64 + in_place > 0);
             assert!(before.visible_timestamp > before.baseline_timestamp);
             let visibility = store
                 .as_context_mut()
@@ -188,6 +224,7 @@ fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Res
                     let report = store.transaction_persistent_gc(increments())?;
                     assert_eq!(runtime.coordinator_metadata_for_test()?, before);
                     assert_eq!(runtime.total_version_count_for_test()?, history);
+                    assert_eq!(in_place_history(&runtime), in_place);
                     assert_eq!(report.root_inventories, 0);
                     assert_eq!(report.control_prepare_calls, 0);
                     assert!(!report.complete && report.transactions_allowed);
@@ -206,6 +243,7 @@ fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Res
             let rebased = runtime.coordinator_metadata_for_test()?;
             assert_eq!(rebased.baseline_timestamp, before.visible_timestamp);
             assert_eq!(runtime.total_version_count_for_test()?, 0);
+            assert!(in_place_history(&runtime) == 0 || in_place_pinned(&store));
             if !report.complete {
                 assert!(
                     store
@@ -216,6 +254,7 @@ fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Res
                         .complete
                 );
             }
+            assert_eq!(in_place_history(&runtime), 0);
             assert_eq!(result(&mut store, &instance, "value")?, 301 + round * 10);
             assert_eq!(result(&mut store, &instance, "alias")?, 1);
         }

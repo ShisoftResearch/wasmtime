@@ -20,6 +20,10 @@ use std::time::Duration;
 #[path = "recovered_install.rs"]
 mod recovered_install;
 
+#[cfg(feature = "transaction-logging-undo")]
+#[path = "in_place.rs"]
+mod in_place;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PreparedValue<T> {
     pub(crate) predecessor: T,
@@ -101,6 +105,11 @@ pub(super) struct MvccDomains {
 pub(crate) struct MvccRuntime {
     pub(super) coordinator: MvccCoordinator,
     pub(super) domains: MvccDomains,
+    /// Undo: the region's home version store, attached once by the region
+    /// runtime. It holds the versions of objects updated in place; see
+    /// `in_place` below.
+    #[cfg(feature = "transaction-logging-undo")]
+    pub(super) in_place: in_place::InPlaceStore,
     #[cfg(test)]
     commit_hooks: Mutex<MvccCommitHooks>,
     #[cfg(test)]
@@ -456,6 +465,17 @@ impl MvccRuntime {
         current: impl FnOnce() -> Result<Option<ObjectReadResult>>,
     ) -> Result<Option<ObjectReadResult>> {
         let state = self.domains.lock()?;
+        #[cfg(feature = "transaction-logging-undo")]
+        match self.in_place.select(&state, snapshot, object) {
+            in_place::Selection::Unowned | in_place::Selection::Domains => {}
+            in_place::Selection::Bytes(bytes) => {
+                return in_place::decode(&bytes)
+                    .and_then(|payload| request.project(&payload))
+                    .map(Some);
+            }
+            in_place::Selection::Home => return current(),
+            in_place::Selection::Missing => return Ok(None),
+        }
         match state.objects.chains.get(&object) {
             // A present chain with no visible version stays missing; do not use
             // a newer current heap body as a fallback for an old snapshot.
@@ -476,6 +496,17 @@ impl MvccRuntime {
         current: impl FnOnce() -> Result<T>,
     ) -> Result<TableObjectSelection<T>> {
         let state = self.domains.lock()?;
+        #[cfg(feature = "transaction-logging-undo")]
+        match self.in_place.select(&state, snapshot, object) {
+            in_place::Selection::Unowned | in_place::Selection::Domains => {}
+            in_place::Selection::Bytes(bytes) => {
+                return Ok(TableObjectSelection::Version(Arc::new(in_place::decode(
+                    &bytes,
+                )?)));
+            }
+            in_place::Selection::Home => return Ok(TableObjectSelection::Current(current()?)),
+            in_place::Selection::Missing => return Ok(TableObjectSelection::Missing),
+        }
         Ok(match state.objects.chains.get(&object) {
             Some(chain) => match chain.read_visible(snapshot) {
                 Some(payload) => TableObjectSelection::Version(payload.clone()),
@@ -487,7 +518,16 @@ impl MvccRuntime {
 
     pub(crate) fn latest_committed_timestamp(&self, granule: GranuleId) -> Result<CommitTimestamp> {
         let baseline = self.coordinator.baseline_timestamp()?;
-        self.domains.latest_committed_timestamp(granule, baseline)
+        let timestamp = self.domains.latest_committed_timestamp(granule, baseline)?;
+        // Undo: an object updated in place has its newer stamps in the home
+        // version store, which keeps the chain resident for this (R6).
+        #[cfg(feature = "transaction-logging-undo")]
+        if let GranuleId::Object { object_id } = granule {
+            if let Some(stamp) = self.in_place.latest_committed_stamp(object_id) {
+                return Ok(timestamp.max(stamp));
+            }
+        }
+        Ok(timestamp)
     }
 
     #[cfg(test)]
@@ -674,6 +714,12 @@ pub(crate) enum MvccCommitFaultPoint {
     AfterDurablePublication,
     AfterDurableLp,
     BeforeMappedObjectInstall,
+    /// Undo: every object undo image is logged, no home is written yet.
+    #[cfg(feature = "transaction-logging-undo")]
+    AfterHomeImageLogged,
+    /// Undo: after each in-place home write, before the commit point.
+    #[cfg(feature = "transaction-logging-undo")]
+    AfterHomeInstall,
     DuringRootApply,
     BeforeRecordPublication,
     AfterRecordTransition,
@@ -866,18 +912,99 @@ impl MvccPrepareGuard<'_> {
             Ok(())
         })();
         if result.is_err() {
-            remove_commit_from_typed_table(&mut self.state.memories, &self.commit);
-            remove_commit_from_typed_table(&mut self.state.memory_sizes, &self.commit);
-            remove_commit_from_typed_table(&mut self.state.globals, &self.commit);
-            remove_commit_from_typed_table(&mut self.state.tables, &self.commit);
-            remove_commit_from_typed_table(&mut self.state.table_sizes, &self.commit);
-            self.state.objects.chains.retain(|_, chain| {
-                chain.remove_newest_for_commit(&self.commit);
-                !chain.is_empty()
-            });
-            self.values = PreparedDomainValues::default();
+            self.discard_commit_versions();
         }
         result
+    }
+
+    /// Remove every version this commit appended under this guard.
+    fn discard_commit_versions(&mut self) {
+        remove_commit_from_typed_table(&mut self.state.memories, &self.commit);
+        remove_commit_from_typed_table(&mut self.state.memory_sizes, &self.commit);
+        remove_commit_from_typed_table(&mut self.state.globals, &self.commit);
+        remove_commit_from_typed_table(&mut self.state.tables, &self.commit);
+        remove_commit_from_typed_table(&mut self.state.table_sizes, &self.commit);
+        self.state.objects.chains.retain(|_, chain| {
+            chain.remove_newest_for_commit(&self.commit);
+            !chain.is_empty()
+        });
+        self.values = PreparedDomainValues::default();
+    }
+
+    /// Undo + MVCC, in the same domains-lock window that appended this
+    /// commit's pending versions: register the pre-image of every object the
+    /// commit overwrites in place, and freeze the home entry of every object
+    /// that already has one but gets an out-of-place version (see
+    /// `HomeVersionStore::freeze_head`). Each pre-image is stamped with the
+    /// object's newest committed stamp from every source, so a snapshot older
+    /// than that version finds no version in the store.
+    ///
+    /// Readers hold the domains lock across their store lookup and home read,
+    /// and every registration happens here under the same lock, so no home
+    /// write can start between a reader's lookup and its read of an `InHome`
+    /// version (the writer registers first and writes the home only after
+    /// this guard is dropped).
+    ///
+    /// On failure nothing this commit registered or appended stays behind
+    /// (frozen heads stay frozen: they are faithful copies).
+    #[cfg(feature = "transaction-logging-undo")]
+    pub(crate) fn register_in_place_homes(
+        &mut self,
+        store: &crate::runtime::transaction::home_versions::HomeVersionStore,
+        homes: &[(
+            ObjectId,
+            crate::runtime::transaction::home_versions::HomeLoc,
+            Arc<[u8]>,
+        )],
+        freezes: &[(ObjectId, Arc<[u8]>)],
+    ) -> Result<()> {
+        let baseline = match self.baseline_commit.state() {
+            CommitState::Committed(timestamp) => timestamp,
+            CommitState::Pending | CommitState::Aborted => {
+                bail!("MVCC baseline commit record is not committed")
+            }
+        };
+        let result = (|| -> Result<usize> {
+            for (object, current) in freezes {
+                store
+                    .freeze_head(*object, current.clone())
+                    .map_err(|error| crate::format_err!("in-place home freeze refused: {error}"))?;
+            }
+            let mut registered = 0;
+            for (object, home, before) in homes {
+                let predecessor = self
+                    .state
+                    .objects
+                    .chains
+                    .get(object)
+                    .and_then(VersionChain::newest_committed_timestamp)
+                    .into_iter()
+                    .chain(store.latest_committed_stamp(*object))
+                    .fold(baseline, CommitTimestamp::max);
+                if let Err(error) = store.register_pre_image_at(
+                    &self.commit,
+                    *object,
+                    *home,
+                    before.clone(),
+                    predecessor,
+                ) {
+                    for (object, _, _) in homes[..registered].iter().rev() {
+                        let aborted = store.abort_pre_image(&self.commit, *object).is_ok();
+                        debug_assert!(aborted, "a pre-image this commit registered did not abort");
+                    }
+                    bail!("in-place home pre-image refused: {error}");
+                }
+                registered += 1;
+            }
+            Ok(registered)
+        })();
+        match result {
+            Ok(_) => Ok(()),
+            Err(error) => {
+                self.discard_commit_versions();
+                Err(error)
+            }
+        }
     }
 
     pub(crate) fn prepare_memory(

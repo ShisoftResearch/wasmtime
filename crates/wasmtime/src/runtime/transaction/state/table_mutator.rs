@@ -391,7 +391,30 @@ impl TransactionState {
         #[cfg(feature = "transaction-mvcc")]
         let witness: Option<u64> = None;
 
-        #[cfg(feature = "transaction-mvcc")]
+        // Undo + MVCC (R3): a later commit may overwrite the home in place
+        // under a cached borrow, and MVCC reads keep no read witness. The
+        // version visible at this snapshot never changes, so the selection
+        // copies it instead (one decode per object and transaction).
+        #[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
+        let selected = match self
+            .selected_visibility
+            .as_ref()
+            .context("active visibility missing")?
+            .select_object_for_table(snapshot, object, || {
+                objects.refresh_persistent_object_from_shared_directory(object)?;
+                objects.current_payload_snapshot(object)
+            })? {
+            mvcc::TableObjectSelection::Version(payload) => TableSelection::Historical(payload),
+            mvcc::TableObjectSelection::Missing => {
+                bail!("object is not visible at transaction snapshot: {object:?}")
+            }
+            mvcc::TableObjectSelection::Current(Some(payload)) => {
+                let _ = witness;
+                TableSelection::Historical(Arc::new(payload))
+            }
+            mvcc::TableObjectSelection::Current(None) => return Ok(None),
+        };
+        #[cfg(all(feature = "transaction-mvcc", not(feature = "transaction-logging-undo")))]
         let selected = match self
             .selected_visibility
             .as_ref()

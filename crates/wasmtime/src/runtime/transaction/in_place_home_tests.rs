@@ -577,6 +577,23 @@ mod undo_home_store {
             .context("no persistent root")?)
     }
 
+    /// The newest commit stamp: the store's clock, or under MVCC the
+    /// coordinator's visible timestamp (MVCC commits are stamped there).
+    fn now(store: &Store<()>) -> Result<crate::runtime::transaction::home_versions::Stamp> {
+        let runtime = store
+            .transaction_state()
+            .shared_region_runtime_for_publication()
+            .context("shared runtime")?;
+        #[cfg(feature = "transaction-mvcc")]
+        return runtime.visibility().visible_timestamp();
+        #[cfg(not(feature = "transaction-mvcc"))]
+        Ok(runtime.home_versions().unwrap().clock_now())
+    }
+
+    /// Under MVCC a written object's chain stays resident for certification
+    /// (until a rebase); without MVCC it is released at the commit.
+    const RESIDENT_AFTER_COMMIT: u64 = if cfg!(feature = "transaction-mvcc") { 1 } else { 0 };
+
     fn pair(bytes: &[u8]) -> Result<(i32, i32)> {
         let ObjectPayload::Struct(values) = decode_record_bytes(bytes)? else {
             bail!("the test object is a struct");
@@ -615,8 +632,11 @@ mod undo_home_store {
         let c = counters(&store)?;
         assert_eq!(c.preimage_registered, 5);
         assert_eq!(c.preimage_dropped, 5);
-        assert_eq!(c.preimage_dropped_at_publish, 5);
-        assert_eq!(c.chains_resident, 0);
+        // Under MVCC the writer's own snapshot pins its predecessor through
+        // its publish, so the pre-image drops when that snapshot ends.
+        let at_publish = if cfg!(feature = "transaction-mvcc") { 0 } else { 5 };
+        assert_eq!(c.preimage_dropped_at_publish, at_publish);
+        assert_eq!(c.chains_resident, RESIDENT_AFTER_COMMIT);
         assert_eq!(c.preimage_entries, 0);
         assert_eq!(c.preimage_bytes_held, 0);
         assert!(c.preimage_bytes_held_peak > 0);
@@ -644,14 +664,17 @@ mod undo_home_store {
         let after = counters(&store)?;
         assert_eq!(after.preimage_registered, before.preimage_registered + 1);
         assert_eq!(after.preimage_dropped_at_publish, before.preimage_dropped_at_publish);
-        assert_eq!(after.chains_resident, 0);
+        assert_eq!(after.chains_resident, RESIDENT_AFTER_COMMIT);
         assert_eq!(after.preimage_entries, 0);
         assert_eq!(after.preimage_bytes_held, 0);
         let runtime = store
             .transaction_state()
             .shared_region_runtime_for_publication()
             .unwrap();
-        assert_eq!(runtime.home_versions().unwrap().chain_len(root_id(&store)?), 0);
+        assert_eq!(
+            runtime.home_versions().unwrap().chain_len(root_id(&store)?) as u64,
+            RESIDENT_AFTER_COMMIT
+        );
         Ok(())
     }
 
@@ -671,7 +694,7 @@ mod undo_home_store {
         let home_store = runtime.home_versions().unwrap().clone();
 
         // E is taken with no commit pending; the pin stays until released.
-        let e = home_store.clock_now();
+        let e = now(&store)?;
         runtime.home_gc_pins().unwrap().pin(1, e);
         let counters_before = counters(&store)?;
         call(&mut store, &instance, "set", 22)?;
@@ -688,7 +711,7 @@ mod undo_home_store {
             other => bail!("expected the pre-image at E, got {other:?}"),
         }
         // A newer snapshot sees the home.
-        match home_store.read_bytes(id, home_store.clock_now()).map_err(|e| format_err!("{e}"))? {
+        match home_store.read_bytes(id, now(&store)?).map_err(|e| format_err!("{e}"))? {
             BytesRead::Home(bytes) => assert_eq!(pair(&bytes)?, (22, 22)),
             other => bail!("expected the home, got {other:?}"),
         }
@@ -718,7 +741,7 @@ mod undo_home_store {
                 .context("shared runtime")?
                 .clone();
             // The pin is never released: the Store goes away holding a chain.
-            runtime.home_gc_pins().unwrap().pin(1, runtime.home_versions().unwrap().clock_now());
+            runtime.home_gc_pins().unwrap().pin(1, now(&store)?);
             call(&mut store, &instance, "set", 31)?;
             assert_eq!(counters(&store)?.chains_resident, 1);
         }
@@ -734,7 +757,7 @@ mod undo_home_store {
         assert_eq!(get(&mut store, &instance)?, (31, 31));
         call(&mut store, &instance, "set", 32)?;
         assert_eq!(get(&mut store, &instance)?, (32, 32));
-        assert_eq!(counters(&store)?.chains_resident, 0);
+        assert_eq!(counters(&store)?.chains_resident, RESIDENT_AFTER_COMMIT);
         Ok(())
     }
 }

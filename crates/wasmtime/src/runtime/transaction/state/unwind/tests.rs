@@ -320,6 +320,7 @@ fn terminal(
         root_delta: PersistentRootDelta::default(),
         persistent_gc_delta: PersistentGcCommitDelta::default(),
         volatile_objects: Vec::new(),
+        homes: Default::default(),
         final_marker: None,
         lp_published: false,
         decision: MvccTerminalDecision::Abortable,

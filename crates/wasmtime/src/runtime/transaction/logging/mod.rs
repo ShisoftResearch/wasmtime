@@ -94,8 +94,8 @@ pub(crate) trait LoggingScheme: 'static {
     /// capture, the mixed-chunk cleaner). A copy certificate checksums bytes
     /// that later in-place writes change, so in-place homes never allow it.
     const CERTIFIED_COPY_ALLOWED: bool = !Self::IN_PLACE_OBJECTS;
-    /// The store for versions an in-place home overwrites. Nothing reads it
-    /// yet, so the build behaves as if every scheme had `None`.
+    /// The store for versions an in-place home overwrites: the GC marker's E
+    /// view, and (pre-images only) MVCC snapshot reads.
     const VERSION_STORE: VersionStoreKind;
     /// The persistent collectors this scheme supports. A collector outside
     /// this list is rejected when the components are validated.
@@ -470,25 +470,32 @@ impl TransactionLoggingScheme {
     }
 }
 
-/// In-place homes (Undo, Redo) are restricted in this first version:
-/// - single-version visibility: MVCC readers need the old versions an
-///   in-place write destroys (the undo log as a version store is future
-///   work);
+/// In-place homes (Undo, Redo) are restricted as follows:
+/// - MVCC visibility only with a pre-image version store (Undo): an MVCC
+///   snapshot reads old versions of an in-place object from the RAM
+///   pre-images, InnoDB style, and the home holds the newest committed or
+///   pending version. Redo + MVCC needs its delayed install gated by the
+///   snapshot horizon (step 6b) and stays rejected;
 /// - object-table addressing: direct offsets keep version chains;
 /// - lock-based concurrency control: optimistic and timestamp policies read
 ///   object bytes without excluding a committer, so they could observe a
-///   home mid-commit;
-/// - the schemes' `ALLOWED_COLLECTORS`: Redo only the reference collector,
-///   which never overlaps a transaction; Undo also the concurrent collectors,
-///   whose marker reads the E version through the home version store.
+///   home mid-commit. Under MVCC persistent object reads do not enter the
+///   policy (they read their snapshot through the version store), but the
+///   per-object commit order must still equal the MVCC stamp order (R10),
+///   which this build shows only for policies that hold write ownership
+///   until the certification permit is released after publish;
+/// - the schemes' `ALLOWED_COLLECTORS`: the reference collector, and the
+///   concurrent collectors, whose marker reads the E version through the
+///   home version store.
 fn validate_in_place_components<S: LoggingScheme>(
     build: TransactionBuildComponents,
     collector: Option<TransactionPersistentCollector>,
 ) -> Result<()> {
     let scheme = S::KIND;
     ensure!(
-        build.visibility == TransactionVisibilityMode::SingleVersion,
-        "{scheme:?} logging requires single-version visibility; MVCC is not supported with in-place object homes"
+        build.visibility == TransactionVisibilityMode::SingleVersion
+            || S::VERSION_STORE == VersionStoreKind::PreImage,
+        "{scheme:?} logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)"
     );
     ensure!(
         build.addressing == TransactionAddressingMode::ObjectTable,

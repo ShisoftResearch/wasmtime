@@ -699,6 +699,10 @@ mod tests {
         feature = "transaction-gc-retained",
         feature = "transaction-gc-parallel"
     ))]
+    #[cfg_attr(
+        feature = "transaction-logging-undo",
+        ignore = "tells E from current by the record version, which an in-place home never changes; Undo's default collector (Reference) does not interleave. In-place E views: in_place_gc_tests, in_place_mvcc_tests"
+    )]
     #[test]
     fn native_file_distinguishes_current_and_retained_e_versions() -> Result<()> {
         let (_dir, mut store, instance) = fixture()?;
