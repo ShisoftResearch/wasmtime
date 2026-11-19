@@ -151,10 +151,6 @@ impl<T> VersionChain<T> {
 
 /// Accessors for the in-place home version store, which needs positions and
 /// in-place edits that the MVCC callers do not.
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
 impl<T> VersionChain<T> {
     /// Versions from newest to oldest.
     pub(crate) fn iter(&self) -> impl Iterator<Item = &Version<T>> {

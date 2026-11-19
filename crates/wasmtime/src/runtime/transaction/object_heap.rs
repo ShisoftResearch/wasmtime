@@ -2213,11 +2213,6 @@ fn decode_payload_bytes(
 
 /// Decode a complete object record (header and payload), as held by a
 /// `HomeBody::Bytes` entry of the home version store, into its payload.
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
-#[allow(dead_code, reason = "old-version reads of steps 4 and 6 use it")]
 pub(crate) fn decode_record_bytes(bytes: &[u8]) -> Result<ObjectPayload> {
     decode_record(bytes).map(|(_, _, payload)| payload)
 }

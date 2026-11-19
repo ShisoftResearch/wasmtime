@@ -64,10 +64,6 @@ mod durable_ref;
 #[cfg(test)]
 pub(crate) mod gc_test_support;
 mod granule;
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
 mod home_versions;
 #[cfg(all(
     any(
@@ -131,10 +127,6 @@ pub(crate) mod storage;
 #[cfg(test)]
 mod trace_measurement;
 pub(crate) mod type_layout;
-#[cfg_attr(
-    not(feature = "transaction-mvcc"),
-    allow(dead_code, reason = "only MVCC reads version chains; in-place stores come later")
-)]
 mod version_chain;
 pub(crate) mod version_store;
 mod visibility;

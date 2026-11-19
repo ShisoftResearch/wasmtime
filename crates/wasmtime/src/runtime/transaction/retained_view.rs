@@ -1,16 +1,9 @@
 //! Immutable committed graph reads for one retained application cut.
 
 use super::ObjectKind;
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
 use super::home_versions::{BytesRead, HomeVersionStore, Stamp};
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
 use super::ids::ObjectId;
+use super::version_store::{SelectedVersionStore, VersionStore};
 use super::durable_gc::{ReadBudget, ScanRead};
 use super::object_heap::RetainedRecordFrame;
 use super::persist::{GcObjectValidation, GcPageReader};
@@ -85,17 +78,9 @@ pub(crate) struct RetainedGraphView {
     preparing: Option<PreparingRecord>,
     /// In-place homes: read each object's E version through the home version
     /// store instead of the mapped home a later commit may have overwritten.
-    #[cfg(any(
-        feature = "transaction-logging-undo",
-        feature = "transaction-logging-redo"
-    ))]
     e_home: Option<EHomeReader>,
 }
 
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
 /// The pinned E stamp and the store that reproduces the E version of every
 /// in-place home while the pin is held.
 #[derive(Clone)]
@@ -110,10 +95,6 @@ struct EHomeReader {
     trace: Arc<EViewTrace>,
 }
 
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
 /// Test only: which objects the marker has started and finished scanning.
 #[cfg(test)]
 #[derive(Debug, Default)]
@@ -122,20 +103,12 @@ pub(crate) struct EViewTrace {
     pub(crate) scanned: std::sync::Mutex<BTreeSet<u64>>,
 }
 
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
 impl core::fmt::Debug for EHomeReader {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("EHomeReader").field("e", &self.e).finish_non_exhaustive()
     }
 }
 
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
 /// An object record held in memory, presented as the mapped region the frame
 /// and slot readers expect: `base` is the region offset of byte 0 of the
 /// record (the object header, after the data record header). An adapter over
@@ -146,10 +119,6 @@ struct RecordBytesSource {
     bytes: Arc<[u8]>,
 }
 
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
 impl MappedRegionSource for RecordBytesSource {
     fn with_mapped_slice(
         &self,
@@ -173,10 +142,6 @@ impl MappedRegionSource for RecordBytesSource {
 
 
 
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
 impl RetainedGraphView {
     /// Read this view's object bodies at E through the home version store.
     /// Call once at the E cut, with the stamp pinned for the cycle.
@@ -235,25 +200,15 @@ impl RetainedGraphView {
             .source
             .as_deref()
             .context("retained source mapping is absent")?;
-        #[cfg(any(
-            feature = "transaction-logging-undo",
-            feature = "transaction-logging-redo"
-        ))]
-        if let Some(home) = &self.e_home {
-            return self.read_e_through_store(home, object, base, read);
+        // Without a version store (Zero) no view ever has one attached.
+        if <SelectedVersionStore as VersionStore>::SERVES_GC_E_VIEW {
+            if let Some(home) = &self.e_home {
+                return self.read_e_through_store(home, object, base, read);
+            }
         }
-        #[cfg(not(any(
-            feature = "transaction-logging-undo",
-            feature = "transaction-logging-redo"
-        )))]
-        let _ = (object, base);
         read(mapped)
     }
 
-    #[cfg(any(
-        feature = "transaction-logging-undo",
-        feature = "transaction-logging-redo"
-    ))]
     fn read_e_through_store<T>(
         &self,
         home: &EHomeReader,
@@ -413,10 +368,6 @@ impl RetainedGraphView {
             source,
             prepared: BTreeMap::new(),
             preparing: None,
-            #[cfg(any(
-                feature = "transaction-logging-undo",
-                feature = "transaction-logging-redo"
-            ))]
             e_home: None,
         })
     }
@@ -429,10 +380,6 @@ impl RetainedGraphView {
             source: self.source.clone(),
             prepared: BTreeMap::new(),
             preparing: None,
-            #[cfg(any(
-                feature = "transaction-logging-undo",
-                feature = "transaction-logging-redo"
-            ))]
             e_home: self.e_home.clone(),
         }
     }
@@ -643,7 +590,7 @@ impl RetainedGraphView {
         budget: ReadBudget,
     ) -> Result<SourcePreparation> {
         self.validate_root(object)?;
-        #[cfg(all(test, any(feature = "transaction-logging-undo", feature = "transaction-logging-redo")))]
+        #[cfg(test)]
         if let Some(home) = &self.e_home {
             home.trace.touched.lock().unwrap().insert(object);
         }
@@ -816,7 +763,7 @@ impl RetainedGraphView {
                 child.object_index
             );
         }
-        #[cfg(all(test, any(feature = "transaction-logging-undo", feature = "transaction-logging-redo")))]
+        #[cfg(test)]
         if slot.done {
             if let Some(home) = &self.e_home {
                 home.trace.scanned.lock().unwrap().insert(object);
