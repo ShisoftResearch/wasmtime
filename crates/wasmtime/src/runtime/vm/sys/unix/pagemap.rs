@@ -715,37 +715,57 @@ mod tests {
         }
     }
 
-    fn ioctl_supported() -> bool {
-        let mmap = MmapAnonymous::new(1);
-        let mut results = Vec::with_capacity(1);
-        let fd = File::open("/proc/self/pagemap").unwrap();
+    fn span(region: *const [u8]) -> (usize, usize) {
+        (region.cast::<u8>() as usize, region.len())
+    }
+
+    /// The `(start, len)` of each region the scan reports as WRITTEN.
+    fn written_regions(fd: &File, mmap: &MmapAnonymous) -> Option<Vec<(usize, usize)>> {
+        let mut results = Vec::with_capacity(4);
         let result = unsafe {
             ioctl(
-                &fd,
+                fd,
                 PageMapScanBuilder::new(mmap.region())
                     .category_mask(Categories::WRITTEN)
                     .return_mask(Categories::all())
                     .build(results.spare_capacity_mut()),
             )
         };
-        match result {
-            Err(_) => false,
-            // These tests assert exact WRITTEN tracking. Some kernels (seen on
-            // Linux 6.8.0) report never-touched anonymous pages as WRITTEN
-            // outside userfaultfd write-protect ranges. Production use of the
-            // scan stays correct there (it only resets more pages), but the
-            // exact expectations below do not hold, so skip like an
-            // unsupported ioctl.
-            Ok(result) => {
-                let reliable = result.regions().is_empty();
-                if !reliable {
-                    eprintln!(
-                        "skipping: PAGEMAP_SCAN reports untouched pages as WRITTEN on this kernel"
-                    );
-                }
-                reliable
-            }
+        result
+            .ok()
+            .map(|result| result.regions().iter().map(|r| span(r.region())).collect())
+    }
+
+    fn ioctl_supported() -> bool {
+        // These tests assert exact WRITTEN tracking. Some kernels report
+        // never-touched anonymous pages as WRITTEN outside userfaultfd
+        // write-protect ranges (seen on Linux 6.8.0). On Linux 7.0.0 this
+        // happens only where a page table already covers the page: an
+        // untouched mapping in an otherwise unmapped 2 MiB range reads as
+        // unwritten, untouched pages next to a touched one read as written.
+        // Production use of the scan stays correct there (it only resets
+        // more pages), but the exact expectations below do not hold, so skip
+        // like an unsupported ioctl.
+        //
+        // Probe both cases, so the answer does not depend on where mmap
+        // happens to place the probe: an untouched mapping, then the
+        // untouched neighbours of a written page. Of pages 0 and 2 at least
+        // one shares page 1's page table, since at most one of the two page
+        // boundaries is a 2 MiB boundary.
+        let mmap = MmapAnonymous::new(3);
+        let fd = File::open("/proc/self/pagemap").unwrap();
+        let Some(untouched) = written_regions(&fd, &mmap) else {
+            return false;
+        };
+        mmap.write(1);
+        let Some(neighbours) = written_regions(&fd, &mmap) else {
+            return false;
+        };
+        let reliable = untouched.is_empty() && neighbours == [span(mmap.page_region(1..2))];
+        if !reliable {
+            eprintln!("skipping: PAGEMAP_SCAN reports untouched pages as WRITTEN on this kernel");
         }
+        reliable
     }
 
     #[test]
