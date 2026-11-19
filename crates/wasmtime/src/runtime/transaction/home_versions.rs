@@ -46,7 +46,7 @@ use crate::prelude::*;
 use super::ids::ObjectId;
 use super::version_chain::{CommitRecord, CommitState, Version, VersionChain};
 use super::visibility::{BASELINE_TIMESTAMP, CommitTimestamp};
-use super::logging::VersionStoreKind;
+use super::version_store::VersionStoreKind;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering, fence};

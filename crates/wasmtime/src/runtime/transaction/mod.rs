@@ -136,6 +136,7 @@ pub(crate) mod type_layout;
     allow(dead_code, reason = "only MVCC reads version chains; in-place stores come later")
 )]
 mod version_chain;
+pub(crate) mod version_store;
 mod visibility;
 mod wasmtime_layout;
 #[cfg(feature = "transaction")]

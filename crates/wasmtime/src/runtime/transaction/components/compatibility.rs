@@ -8,10 +8,10 @@
 //!
 //! | # | Rule | Facts combined | Error |
 //! |---|---|---|---|
-//! | 1 | in-place homes under MVCC need a version store that serves snapshots | logging `IN_PLACE_OBJECTS`, `VERSION_STORE`; visibility `MULTIVERSION` | "… requires single-version visibility …" |
+//! | 1 | in-place homes under MVCC need a version store that serves snapshots | logging `IN_PLACE_OBJECTS`; version store `SERVES_SNAPSHOTS`; visibility `MULTIVERSION` | "… requires single-version visibility …" |
 //! | 2 | in-place homes need an addressing whose records may be overwritten in place | logging `IN_PLACE_OBJECTS`; addressing `MUTABLE_HOMES` | "… requires object-table addressing" |
 //! | 3 | in-place homes need a policy that orders a home's readers and writers: single-version reads must exclude a committer; MVCC commits must hold write ownership through publish (R10) | logging `IN_PLACE_OBJECTS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH` | "… requires a lock-based concurrency control policy …" |
-//! | 4 | interleaved marking over in-place homes needs a version store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`, `VERSION_STORE` | "… has no home version store that reproduces E …" |
+//! | 4 | interleaved marking over in-place homes needs a version store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | "… has no home version store that reproduces E …" |
 //! | – | collector × logging: every collector is admitted with every scheme | (rule 4 covers the concurrent markers) | – |
 //! | – | the default collector of in-place homes is the reference collector | logging `IN_PLACE_OBJECTS` | – |
 //!
@@ -40,7 +40,6 @@
 use super::TransactionBuildComponents;
 use crate::runtime::transaction::state::TransactionPersistentGcConfig;
 use crate::prelude::*;
-use crate::runtime::transaction::logging::VersionStoreKind;
 use crate::runtime::transaction::{TransactionLoggingScheme, TransactionPersistentCollector};
 
 /// Rules 1–3: the components a checked persistent store binds when it is
@@ -64,7 +63,7 @@ pub(crate) fn validate(
     // Rule 1. An MVCC snapshot reads old versions of an in-place object from
     // the version store; the home holds the newest committed or pending one.
     ensure!(
-        !multiversion || scheme.version_store() == VersionStoreKind::PreImage,
+        !multiversion || scheme.version_store().serves_snapshots(),
         "{scheme:?} logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)"
     );
     // Rule 2. Offset records are immutable: direct offsets keep version chains.
@@ -97,7 +96,7 @@ pub(crate) fn validate_interleaving(
     interleave: bool,
 ) -> Result<()> {
     ensure!(
-        !interleave || !scheme.in_place_objects() || scheme.version_store() != VersionStoreKind::None,
+        !interleave || !scheme.in_place_objects() || scheme.version_store().serves_gc_e_view(),
         "{scheme:?} logging has no home version store that reproduces E: interleave_transactions is unsupported"
     );
     Ok(())

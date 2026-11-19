@@ -36,6 +36,9 @@ use super::persist::{
 };
 use super::state::TransactionState;
 use crate::prelude::*;
+use super::version_store::{
+    DelayedInstallStore, NoVersionStore, PreImageStore, VersionStore, VersionStoreKind,
+};
 use crate::runtime::vm::TMemory;
 
 #[cfg(all(
@@ -45,21 +48,6 @@ use crate::runtime::vm::TMemory;
 compile_error!(
     "select at most one primary logging scheme: transaction-logging-undo or transaction-logging-redo"
 );
-
-/// The store that keeps the versions an in-place home overwrites, so that a
-/// reader can still see an older version of an object.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum VersionStoreKind {
-    /// No store: the homes are not overwritten in place, or nothing reads
-    /// older versions of them.
-    None,
-    /// Before-images: an overwritten home keeps its old bytes until no
-    /// snapshot needs them (Undo).
-    PreImage,
-    /// Delayed install: committed after-images wait in the store until they
-    /// are installed into the home (Redo).
-    DelayedInstall,
-}
 
 /// A durability logging scheme. Its constants describe where object and
 /// linear-memory data lives and which commit sequence it owns; the hooks are
@@ -91,8 +79,10 @@ pub(crate) trait LoggingScheme: 'static {
     /// that later in-place writes change, so in-place homes never allow it.
     const CERTIFIED_COPY_ALLOWED: bool = !Self::IN_PLACE_OBJECTS;
     /// The store for versions an in-place home overwrites: the GC marker's E
-    /// view, and (pre-images only) MVCC snapshot reads.
-    const VERSION_STORE: VersionStoreKind;
+    /// view, delayed installs, and MVCC snapshot reads (`version_store.rs`).
+    type VersionStore: VersionStore;
+    /// [`VersionStore::KIND`] of [`Self::VersionStore`].
+    const VERSION_STORE: VersionStoreKind = <Self::VersionStore as VersionStore>::KIND;
 
     // ---- prepare: before the commit point --------------------------------
 
@@ -218,7 +208,7 @@ impl LoggingScheme for ZeroLogging {
     const IN_PLACE_OBJECTS: bool = false;
     const HOMES_AFTER_COMMIT: bool = false;
     const ACCEPTS_REDO_RECORDS: bool = false;
-    const VERSION_STORE: VersionStoreKind = VersionStoreKind::None;
+    type VersionStore = NoVersionStore;
 
     fn stage_object_payloads(
         state: &mut TransactionState,
@@ -242,7 +232,7 @@ impl LoggingScheme for UndoLogging {
     const IN_PLACE_OBJECTS: bool = true;
     const HOMES_AFTER_COMMIT: bool = false;
     const ACCEPTS_REDO_RECORDS: bool = false;
-    const VERSION_STORE: VersionStoreKind = VersionStoreKind::PreImage;
+    type VersionStore = PreImageStore;
 
     fn stage_object_payloads(
         state: &mut TransactionState,
@@ -266,7 +256,7 @@ impl LoggingScheme for RedoLogging {
     const ACCEPTS_REDO_RECORDS: bool = true;
     // The marker reads `read_bytes(id, E)`: an image committed before E that a
     // pin kept out of the home is part of the E version.
-    const VERSION_STORE: VersionStoreKind = VersionStoreKind::DelayedInstall;
+    type VersionStore = DelayedInstallStore;
 
     fn stage_object_payloads(
         state: &mut TransactionState,
