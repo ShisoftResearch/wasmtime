@@ -30,6 +30,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+mod nonmoving;
+
 pub(crate) const RACE_PROGRAM: &str = r#"(module
   (type $N (tstruct (field $v (mut i32)) (field $next (mut (tref null $N)))))
   (pglobal $c (mut (tref null $N)) (tref.null $N))

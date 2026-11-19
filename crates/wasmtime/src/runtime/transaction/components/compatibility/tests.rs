@@ -148,3 +148,97 @@ fn collector_defaults_are_unchanged_and_defaults_only() {
         }
     }
 }
+
+/// Rule 5 over component values: NonMoving is admitted where no survivor-
+/// moving step of a cycle is mandatory; Compacting everywhere.
+#[test]
+fn non_moving_reclamation_needs_every_moving_step_to_be_skippable() {
+    let build = |addressing, logging| TransactionBuildComponents {
+        concurrency_control: ConcurrencyControl::LockBased,
+        visibility: TransactionVisibilityMode::SingleVersion,
+        addressing,
+        logging,
+    };
+    let table = TransactionAddressingMode::ObjectTable;
+    let offsets = TransactionAddressingMode::PersistentOffset;
+    for collector in TransactionPersistentCollector::ALL {
+        for addressing in [table, offsets] {
+            for logging in [
+                TransactionLoggingScheme::Zero,
+                TransactionLoggingScheme::Undo,
+                TransactionLoggingScheme::Redo,
+            ] {
+                validate_reclamation(
+                    build(addressing, logging),
+                    collector,
+                    TransactionGcReclamation::Compacting,
+                )
+                .unwrap();
+            }
+        }
+        // In-place homes: compaction is a separate, skippable step.
+        for logging in [TransactionLoggingScheme::Undo, TransactionLoggingScheme::Redo] {
+            validate_reclamation(
+                build(table, logging),
+                collector,
+                TransactionGcReclamation::NonMoving,
+            )
+            .unwrap_or_else(|error| panic!("{logging:?} {collector:?}: {error}"));
+        }
+        // Zero over the object table copies every survivor in its control
+        // capture, which no cycle skips.
+        let error = validate_reclamation(
+            build(table, TransactionLoggingScheme::Zero),
+            collector,
+            TransactionGcReclamation::NonMoving,
+        )
+        .unwrap_err();
+        assert_eq!(
+            format!("{error}"),
+            "Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported"
+        );
+        // Zero over offsets certifies survivors in place: non-moving already,
+        // unless the moving epoch of offset relocation follows the cycle.
+        let zero_offsets = validate_reclamation(
+            build(offsets, TransactionLoggingScheme::Zero),
+            collector,
+            TransactionGcReclamation::NonMoving,
+        );
+        if cfg!(feature = "transaction-gc-offset-moving") && collector.supports_offset_relocation()
+        {
+            assert_eq!(
+                format!("{}", zero_offsets.unwrap_err()),
+                format!(
+                    "{collector:?} collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported"
+                )
+            );
+        } else {
+            zero_offsets.unwrap_or_else(|error| panic!("{collector:?}: {error}"));
+        }
+    }
+    // Only the retained-graph collector relocates offsets.
+    assert!(TransactionPersistentCollector::RetainedGraph.supports_offset_relocation());
+    assert!(!TransactionPersistentCollector::Reference.supports_offset_relocation());
+    assert!(!TransactionPersistentCollector::ParallelSnapshot.supports_offset_relocation());
+}
+
+/// `validate_gc` applies rule 5 for this build, after the collector's own
+/// contract.
+#[test]
+fn validate_gc_applies_the_reclamation_rule_of_this_build() {
+    let build = TransactionBuildComponents::compiled();
+    for collector in TransactionPersistentCollector::ALL {
+        let config = TransactionPersistentGcConfig {
+            reclamation: TransactionGcReclamation::NonMoving,
+            ..Default::default()
+        };
+        let expected = collector
+            .validate_gc(config)
+            .and_then(|()| validate_reclamation(build, collector, config.reclamation));
+        assert_eq!(
+            validate_gc(collector, config).map_err(|e| format!("{e}")),
+            expected.map_err(|e| format!("{e}")),
+            "{collector:?}"
+        );
+    }
+}
