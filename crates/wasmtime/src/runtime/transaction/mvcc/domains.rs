@@ -290,8 +290,32 @@ impl MvccRuntime {
         Ok(())
     }
 
+    /// Run `observer` at every commit fault point a commit reaches, before
+    /// any queued fault fires there (for example, to copy the durable files
+    /// as a crash image of that instant).
+    #[cfg(test)]
+    pub(crate) fn set_commit_fault_observer_for_test(
+        &self,
+        observer: Option<Arc<dyn Fn(MvccCommitFaultPoint) + Send + Sync>>,
+    ) -> Result<()> {
+        self.commit_hooks
+            .lock()
+            .map_err(|_| crate::format_err!("MVCC commit test hook lock is poisoned"))?
+            .fault_observer = observer.map(MvccCommitFaultObserver);
+        Ok(())
+    }
+
     #[cfg(test)]
     pub(crate) fn inject_commit_fault_for_test(&self, point: MvccCommitFaultPoint) -> Result<()> {
+        let observer = self
+            .commit_hooks
+            .lock()
+            .map_err(|_| crate::format_err!("MVCC commit test hook lock is poisoned"))?
+            .fault_observer
+            .clone();
+        if let Some(observer) = observer {
+            (observer.0)(point);
+        }
         let mut fault = self
             .commit_fault
             .lock()
@@ -717,6 +741,18 @@ struct MvccCommitHooks {
     inside_install: Option<Arc<MvccCommitTestHook>>,
     predecessor_collected: Option<Arc<MvccCommitTestHook>>,
     benchmark_rollback: Option<Arc<MvccCommitTestHook>>,
+    fault_observer: Option<MvccCommitFaultObserver>,
+}
+
+#[cfg(test)]
+#[derive(Clone)]
+struct MvccCommitFaultObserver(Arc<dyn Fn(MvccCommitFaultPoint) + Send + Sync>);
+
+#[cfg(test)]
+impl core::fmt::Debug for MvccCommitFaultObserver {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("MvccCommitFaultObserver")
+    }
 }
 
 #[cfg(test)]
@@ -732,6 +768,9 @@ pub(crate) enum MvccCommitFaultPoint {
     AfterObjectInstall,
     AfterDurablePublication,
     AfterDurableLp,
+    /// Homes written after the commit point (Redo): after each linear-memory
+    /// home install, before the commit record is stamped.
+    AfterCommittedMemoryInstall,
     BeforeMappedObjectInstall,
     /// Undo: every object undo image is logged, no home is written yet.
     AfterHomeImageLogged,
