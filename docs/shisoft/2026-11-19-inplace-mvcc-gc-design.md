@@ -636,10 +636,16 @@ code disagreed:
   not: the MVCC domains also hold an in-place object's out-of-place versions (its creation, and any
   version a commit publishes as a new record, which every commit that also promotes objects in
   place does). A snapshot read therefore takes the newest visible entry of the store chain and the
-  domains chain, the store winning a tie (`mvcc/in_place.rs`). `InHome` is valid only as the store
-  head while the domains hold nothing newer: a commit that publishes a store-chained object out of
-  place freezes the head into `Bytes` at prepare (`freeze_head`). Rebase validation skips the stale
-  domains value of such ids (`MvccExpectedObjectState::InPlace`).
+  domains chain, the store winning a tie (`mvcc/in_place.rs`). Once an object has a store chain,
+  an out-of-place publication of it is registered in the store exactly like an in-place write
+  (`before` = the current record; the pending `InHome` head is moved to the installed new record
+  before the commit is stamped, `relocate_home`), so the store head is always the newest version.
+  A new domains chain's baseline entry is stamped `max(coordinator baseline, store newest)`.
+  (Correction 2026-11-19: the first version froze the store head into `Bytes` instead; the
+  `InPlaceMvcc.tla` model found that a frozen head survives a full rebase, that the domains
+  baseline could hide an older store entry, and that the GC marker read the frozen head. The two
+  rules above are its model-checked fix, `safe_mvcc_register_oop`.) Rebase validation skips the
+  stale domains value of in-place ids (`MvccExpectedObjectState::InPlace`).
 - **Baseline stamp.** `register_pre_image_at` stamps a new chain's baseline entry with the
   object's newest committed stamp from the domains chain, the store and the coordinator baseline,
   so a snapshot older than the object's creation finds no version.
@@ -647,7 +653,7 @@ code disagreed:
   prepare guard), so a reader that finds `InHome` (or no chain) under the lock cannot overlap a home
   write; the seqlock retry of 2.4 is not needed for MVCC readers. The abort flip happens after the
   restore and without the lock, which is safe because the pending head keeps readers on the
-  pre-image until then.
+  pre-image until then. The full-rebase drain's error fails the GC admission.
 - **Snapshot pin and lock order.** The store reads the coordinator's *published* horizon (an
   atomic the coordinator republishes under its mutex), not `pruning_horizon()`. With
   `coordinator -> domains` (rebase, quiescent observation) and `domains -> shard` (prepare, reads),
@@ -657,7 +663,8 @@ code disagreed:
 - **Commit hooks.** Prepare: `MvccPrepareGuard::register_in_place_homes`. Before the commit point,
   after the publications: `install_mvcc_home_values` (undo images, then home writes; fault points
   `AfterHomeImageLogged`, `AfterHomeInstall`). After the record is stamped:
-  `publish_mvcc_homes`. After the commit point: `note_mvcc_home_versions`. Rollback (first in
+  `publish_mvcc_homes`. After the commit point and the publication installs:
+  `note_mvcc_home_versions` (first moves out-of-place entries to their new record). Rollback (first in
   `rollback_mvcc_current_values`): restore, flip, then the caller removes the domains versions. An
   attempted commit point with an unknown outcome is never rolled back (quarantine; recovery resets
   the store).
@@ -672,9 +679,9 @@ code disagreed:
 - **GC.** Under MVCC the E pin's stamp is the coordinator's visible timestamp (commits are stamped
   by the coordinator, not the store clock). The MVCC GC barrier still requires no snapshot and no
   pending commit for every slice (step 7).
-- **Model.** The TLA+ model has one version source per object; the domains/store composition and
-  the freeze rule are outside it. The Rust model test drives `SerializableMvccModel` schedules
-  through the in-place commit sequence.
+- **Model.** `InPlaceVersions.tla` has one version source per object; `InPlaceMvcc.tla` models
+  the two sources, the registration of out-of-place versions and the domains baseline rule. The
+  Rust model test drives `SerializableMvccModel` schedules through the in-place commit sequence.
 - **Two-source model.** `tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla` models
   both sources, the read composition, the freeze and baseline-stamp rules, certification, release,
   the full rebase and crash recovery. It finds three violations of these rules: a frozen head
@@ -683,3 +690,4 @@ code disagreed:
   rebase; and the GC marker's E read through the store alone returns a frozen head. The model
   passes with an out-of-place publication of a store-chained object registered in the store like
   an in-place write, plus a domains baseline stamped `max(baseline, store newest)`; see its README.
+  Both are implemented (`in_place_mvcc_tests` replays each finding's trace).

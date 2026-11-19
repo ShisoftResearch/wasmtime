@@ -25,7 +25,7 @@
 //! The MVCC snapshot pin is the coordinator's published horizon, an atomic:
 //! a shard lock never waits for the coordinator mutex, and no path holding
 //! that mutex takes a shard lock. The GC pin registry's mutex is a leaf. MVCC
-//! registrations (`register_pre_image_at`, `freeze_head`) and MVCC snapshot
+//! registrations (`register_pre_image_at`, `relocate_home`) and MVCC snapshot
 //! reads (`visible_entry`) run under the domains lock. No other lock is taken
 //! under a shard lock. The only blocking work under a shard lock is one
 //! [`HomeIo`] call (Redo install, abort restore).
@@ -400,9 +400,6 @@ counters! {
     gc_progress_lost_on_crash,
     /// `reset()` calls (recovery replaced the storage under this store).
     store_resets,
-    /// MVCC: `InHome` heads copied into `Bytes` because the object's next
-    /// version went out of place (`freeze_head`).
-    heads_frozen,
     txn_aborts_due_to_cap,
 }
 
@@ -718,10 +715,10 @@ impl HomeVersionStore {
     /// instead of `before`.
     ///
     /// The head of an existing chain is committed. `InHome` becomes
-    /// `Bytes(before)` as usual. A `Bytes` head was frozen by
-    /// [`Self::freeze_head`] (a newer version went out of place): if it is the
-    /// newest version (`stamp >= predecessor`) it already holds the home's
-    /// bytes; otherwise `(predecessor, Bytes(before))` is pushed first.
+    /// `Bytes(before)` as usual. A committed `Bytes` head (no current caller
+    /// leaves one; the branches mirror `RegisterPre` of `InPlaceMvcc.tla`) is
+    /// kept if it is the newest version (`stamp >= predecessor`); otherwise
+    /// `(predecessor, Bytes(before))` is pushed first.
     pub(crate) fn register_pre_image_at(
         &self,
         commit: &Arc<CommitRecord>,
@@ -816,37 +813,33 @@ impl HomeVersionStore {
         Ok(Arc::new(CommitRecord::committed_for_baseline(stamp)?))
     }
 
-    /// MVCC: the object's next version is not written into this home (an
-    /// out-of-place publication, which the MVCC domains hold). Turn a
-    /// committed `InHome` head into `Bytes(current)`, the bytes the home holds
-    /// now, so that the head stays a faithful copy of its version once the
-    /// object's current record moves. Returns whether a head was frozen.
-    /// Nothing happens without a chain or when the head is already `Bytes`.
-    pub(crate) fn freeze_head(
+    /// MVCC, an object registered for an out-of-place publication: once the
+    /// new record is installed, and before `commit` is stamped, point the
+    /// object's entries at it (the pending `InHome` head stands for it). The
+    /// GC marker's E read (`read_bytes`) follows this location. Returns
+    /// whether the head was `commit`'s.
+    pub(crate) fn relocate_home(
         &self,
+        commit: &Arc<CommitRecord>,
         id: ObjectId,
-        current: Arc<[u8]>,
+        home: HomeLoc,
     ) -> Result<bool, HomeStoreError> {
         let index = shard_of(id);
         let mut shard = self.write_shard(index);
-        let Some(object) = shard.chains.get_mut(&id) else {
-            return Ok(false);
-        };
-        let Some(head) = object.chain.iter_mut().next() else {
-            return Ok(false);
-        };
-        if is_committed(&head.commit).is_none() {
-            return Err(HomeStoreError::Invariant("freeze over a pending or aborted head"));
+        let object = shard
+            .chains
+            .get_mut(&id)
+            .ok_or(HomeStoreError::Invariant("relocation without a chain"))?;
+        let head_is_commit = object
+            .chain
+            .iter()
+            .next()
+            .is_some_and(|head| Arc::ptr_eq(&head.commit, commit));
+        if !head_is_commit {
+            return Err(HomeStoreError::Invariant("relocation: head is not this commit"));
         }
-        if !matches!(head.value, HomeBody::InHome) {
-            return Ok(false);
-        }
-        self.try_reserve(current.len() as u64)?;
-        head.value = HomeBody::Bytes(current);
+        object.home = home;
         self.bump_generation(index);
-        drop(shard);
-        self.entries_added(1);
-        self.counters.heads_frozen.fetch_add(1, Ordering::Relaxed);
         Ok(true)
     }
 
@@ -1968,58 +1961,34 @@ mod tests {
         ));
     }
 
-    /// A head frozen because the object's next version went out of place is
-    /// a faithful copy: a later in-place register keeps it (no newer version
-    /// in between) or stacks the newer version under the new head.
+    /// An out-of-place publication of a chained object registers like an
+    /// in-place write; the pending head is then moved to the new record, which
+    /// the E read follows once the commit is stamped.
     #[test]
-    fn frozen_heads_keep_their_version_and_stack_newer_ones() {
+    fn an_out_of_place_registration_is_relocated_before_its_stamp() {
+        const NEW: HomeLoc = HomeLoc {
+            data_record_offset: 8192,
+            ..HOME
+        };
         let env = undo_env();
-        env.snapshots.pin(0);
         env.undo_commit(1);
-        // The head (stamp 1, InHome) is frozen; nothing newer happened.
-        assert!(env.store.freeze_head(ID, arc(1)).unwrap());
-        assert!(!env.store.freeze_head(ID, arc(1)).unwrap(), "already frozen");
-        let entries = env.store.counters().preimage_entries.load(Ordering::Relaxed);
         let commit = Arc::new(CommitRecord::pending());
         env.store
             .register_pre_image_at(&commit, ID, HOME, arc(1), 1)
             .unwrap();
-        assert_eq!(
-            env.store.counters().preimage_entries.load(Ordering::Relaxed),
-            entries,
-            "a current frozen head is reused"
-        );
-        env.io.set(2);
+        let other = Arc::new(CommitRecord::pending());
+        assert!(env.store.relocate_home(&other, ID, NEW).is_err());
+        assert!(env.store.relocate_home(&commit, ID, NEW).unwrap());
+        env.io.homes.lock().unwrap().insert(NEW.data_record_offset, rec(2));
         commit.commit(2).unwrap();
-        assert!(matches!(env.store.visible_entry(ID, 1), StoreVisible::Bytes { stamp: 1, .. }));
-        assert!(matches!(env.store.visible_entry(ID, 2), StoreVisible::Home { stamp: 2 }));
-
-        // Freeze, then an out-of-place version 3 elsewhere; the next in-place
-        // register stacks (3, before) under the new head.
-        assert!(env.store.freeze_head(ID, arc(2)).unwrap());
-        env.io.set(3);
-        let commit = Arc::new(CommitRecord::pending());
-        env.store
-            .register_pre_image_at(&commit, ID, HOME, arc(3), 3)
-            .unwrap();
-        env.io.set(4);
-        commit.commit(4).unwrap();
-        let seq = |snapshot| match env.store.visible_entry(ID, snapshot) {
-            StoreVisible::Bytes { bytes, .. } => seq_of(&bytes),
-            StoreVisible::Home { .. } => Some(env.io.home_seq()),
-            _ => None,
-        };
-        assert_eq!(seq(2), Some(2));
-        assert_eq!(seq(3), Some(3));
-        assert_eq!(seq(4), Some(4));
-        // An abort flips the stacked entry back to InHome.
-        let commit = Arc::new(CommitRecord::pending());
-        env.store
-            .register_pre_image_at(&commit, ID, HOME, arc(4), 4)
-            .unwrap();
-        commit.abort().unwrap();
-        env.store.abort_pre_image(&commit, ID).unwrap();
-        assert!(matches!(env.store.visible_entry(ID, 9), StoreVisible::Home { stamp: 4 }));
+        match env.store.read_bytes(ID, 2).unwrap() {
+            BytesRead::Home(bytes) => assert_eq!(seq_of(&bytes), Some(2)),
+            other => panic!("expected the new record, got {other:?}"),
+        }
+        match env.store.read_bytes(ID, 1).unwrap() {
+            BytesRead::Overlay(bytes) => assert_eq!(seq_of(&bytes), Some(1)),
+            other => panic!("expected the pre-image, got {other:?}"),
+        }
     }
 
     #[test]

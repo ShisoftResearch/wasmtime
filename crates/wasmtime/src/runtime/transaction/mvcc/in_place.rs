@@ -13,9 +13,14 @@
 //!
 //! Both chains hold `(stamp, value)` pairs of the object's committed history,
 //! so a snapshot reads the newest visible entry of the two, the store winning
-//! a tie. `InHome` is only ever the store's head and only while the domains
-//! hold nothing newer: a commit that publishes an object out of place first
-//! freezes the store's `InHome` head into `Bytes` (`freeze_head`).
+//! a tie. Once an object has a store chain, every later version is registered
+//! in it, an out-of-place publication too (as a pre-image whose `InHome` head
+//! stands for the new record), so the store head is always the object's
+//! newest version: neither a full rebase (which clears the domains) nor the
+//! GC marker (which reads only the store) can see an older one. A new domains
+//! chain's baseline entry is stamped no lower than the store's newest stamp.
+//! Both rules come from `tests/transaction_gc_tla/inplace_version_store/
+//! InPlaceMvcc.tla` (`FixRegisterOop`, `FixDomainBaseline`).
 //!
 //! Lock order (acyclic): `gc_state -> coordinator -> domains -> store shard ->
 //! GC pin registry`. The store reads its snapshot pin from the coordinator's
