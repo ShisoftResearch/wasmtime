@@ -857,8 +857,73 @@ reads of the installed base under the shard lock). Existing ones keep their mean
   ends keeps its images uninstalled (and their redo chunks) until the next call or recovery,
   which replays them.
 - The benchmark-only MVCC commit path (`state.rs`, `install_benchmark_mvcc_current_values`) still
-  logs undo images for its linear memory under every scheme.
+  logs undo images for its linear memory under every scheme. (Fixed in step 8.)
 - `InstallPolicy::Lazy` is not exercised under MVCC (the committer's own snapshot pins its image
   at publish, so every MVCC install already happens at a later advance).
 - Redo + MVCC under persistent-offset addressing stays rejected (rule 2): in-place homes need
   object-table addressing.
+
+## Step 8 notes: benchmark MVCC commit path and cost counters (2026-11-19)
+
+**What was wrong.** The benchmark-only MVCC terminal commit (`state.rs`,
+`drive_benchmark_mvcc_terminal_commit`) hard-coded undo for its linear memory: it built
+`prepare_tmemory_undo_record` images, published them with
+`publish_tmemory_undo_before_in_place_write`, and wrote every home before the commit point,
+under every logging scheme. Under Redo that logged `TMemoryUndo` entries in a Redo log and wrote
+the homes of an uncommitted transaction, the reverse of Redo's sequence (after-images, commit
+point, install, retire). It was correct only because recovery still rolls back undo entries in
+a Redo build; the Redo benchmark numbers measured undo.
+
+**Fix.** The benchmark path now takes the scheme's steps from the `LoggingScheme` trait, as
+`commit_tmemory_owned_inner` and the libcall MVCC path do, with no new feature combinations:
+
+- before the commit point (`write_benchmark_mvcc_before_commit`): log every granule's
+  `prepare_tmemory_image` / `publish_tmemory_image`; then, unless the homes follow the commit
+  point, write the homes (every image is durable before any home write);
+- commit point, unchanged (`publish_commit_lp`, decision `Abortable` -> `ForceCommit`);
+- `HOMES_AFTER_COMMIT` on a logged memory (Redo; `homes_after_commit` in the terminal state):
+  `force_complete_benchmark_mvcc_commit` installs the homes before the MVCC record is stamped,
+  then retires the after-images once (`finish_tmemory_redo_install`, `images_retired`). A
+  volatile memory has no log and writes its homes before the commit point under every scheme.
+
+**Retry semantics.** Before the commit point a failure rolls back as before; under Redo
+`installed` is empty there, so the rollback restores nothing and the home was never touched.
+After the commit point completion is only retried forward: the install loop skips `installed`
+granules and retirement runs once, after the last install, so a retry after a fault in the
+install neither rewrites a granule's predecessor nor retires images still needed for replay. A
+crash at any instant after the commit point recovers by replay. `undo_published` became
+`image_logged` (it holds undo or redo images); `installed`, `final_marker` and `lp_published`
+were already scheme-neutral. `AfterMemoryInstall` keeps its place per granule before the commit
+point (after the image, and the home write when there is one), as in the libcall path; the new
+`AfterCommittedMemoryInstall` follows each home install after it. The inside-install test hook
+runs where the homes are written, so it stays under the shared file-backed commit read lock.
+
+**Tests** (`benchmark/storage.rs`, run under Zero, Undo and Redo + MVCC):
+`mvcc_terminal_commit_orders_homes_by_scheme_and_recovers_at_every_fault_point` copies the
+TMemory file and the log at every fault point of one commit (`set_commit_fault_observer_for_test`,
+a test-only observer on `MvccRuntime`), checks the home at that instant (untouched until the
+commit point under Redo, written before it otherwise) and reopens each copy: old value before
+the commit point, new value from it on. `mvcc_terminal_commit_logs_the_scheme_image` checks the
+logged roles (`RedoImage` or `TMemoryUndo`) and the commit bit on the last entry.
+`mvcc_post_lp_home_install_failure_resumes_forward` fails after the first of two Redo installs,
+checks a crash image there replays both values, and retries forward. The three fail before the
+fix under Redo + MVCC (undo roles; the home holds the new value before the commit point). The
+write-lock test's rollback half now expects no home rollback under Redo.
+
+**Counters in benchmark reports (8b).** Every cell's metrics carry `in_place`: the compiled
+scheme's `version_store` (`none`, `pre-image`, `delayed-install`) and the home version store's
+counters over the measurement window, through `home_store_counters`: `totals` (running totals'
+differences, including `installs_deferred_by_snapshot`, `images_superseded_uninstalled`,
+`images_dead_after_out_of_place`, `snapshot_reads_from_store`, `snapshot_home_reads`) and `levels`
+(gauges and peaks at the window's end, `HomeStoreCountersSnapshot::LEVELS`). tfunc controls
+report `null`. `scripts/transaction_cc_bench_report.py` validates the block, adds
+`logging_scheme` and `in_place_*` CSV columns and an "In-place version store" summary table
+(empty columns for older runs). `scripts/transaction-cc-bench.py` already selected the scheme
+(`--logging`); it gains `--pmem-log-blocks` (the existing
+`WASMTIME_TRANSACTION_BENCH_PMEM_LOG_BLOCKS`), the log capacity Redo's retained images use.
+
+**Limits.** The benchmark workloads touch linear memory only, so the home-store counters stay
+zero in every cell until a workload writes objects in place; the report shows the store is
+present and idle rather than its cost. The libcall MVCC state still names its set
+`undo_published` (it holds the scheme's image there too).
+
