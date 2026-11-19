@@ -1327,6 +1327,7 @@ fn recovered_object_ref_field(
     field_count: usize,
     field_index: usize,
 ) -> Result<Option<u64>> {
+    #[cfg(not(feature = "transaction-address-offset"))]
     const OBJECT_VALUE_ABI_TAG_REF: u32 = 5;
     const OBJECT_VALUE_RECORD_LEN: usize = 20;
 
@@ -1355,11 +1356,25 @@ fn recovered_object_ref_field(
             .try_into()
             .unwrap(),
     );
-    ensure!(
-        tag == OBJECT_VALUE_ABI_TAG_REF && high == 0,
-        "expected persistent object ref slot, got tag={tag} low={low} high={high}"
-    );
-    Ok(low.checked_sub(1))
+    // Direct-offset slots carry the physical address in `low` and the
+    // identity plus one in `high`; a null slot is all zero.
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        const OBJECT_VALUE_ABI_TAG_DIRECT_REF: u32 = 9;
+        ensure!(
+            tag == OBJECT_VALUE_ABI_TAG_DIRECT_REF && (low != 0 || high == 0),
+            "expected persistent direct ref slot, got tag={tag} low={low} high={high}"
+        );
+        Ok(high.checked_sub(1))
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        ensure!(
+            tag == OBJECT_VALUE_ABI_TAG_REF && high == 0,
+            "expected persistent object ref slot, got tag={tag} low={low} high={high}"
+        );
+        Ok(low.checked_sub(1))
+    }
 }
 
 fn recovered_object_i64_field(
