@@ -62,14 +62,14 @@ logging|LockBased|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=false => 
 logging|LockBased|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => ok
 logging|LockBased|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => ok
 logging|LockBased|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => ok
-logging|LockBased|Mvcc|ObjectTable|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|ObjectTable|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|LockBased|Mvcc|ObjectTable|Redo|None|interleave=false => ok
+logging|LockBased|Mvcc|ObjectTable|Redo|None|interleave=true => ok
+logging|LockBased|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => ok
+logging|LockBased|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => ok
+logging|LockBased|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|LockBased|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|LockBased|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|LockBased|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|LockBased|Mvcc|PersistentOffset|Zero|None|interleave=false => ok
 logging|LockBased|Mvcc|PersistentOffset|Zero|None|interleave=true => ok
 logging|LockBased|Mvcc|PersistentOffset|Zero|Some(Reference)|interleave=false => ok
@@ -86,14 +86,14 @@ logging|LockBased|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=fals
 logging|LockBased|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
 logging|LockBased|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
 logging|LockBased|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|LockBased|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
+logging|LockBased|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
 logging|NoWaitAbort|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|NoWaitAbort|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|NoWaitAbort|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -158,14 +158,14 @@ logging|NoWaitAbort|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=false =
 logging|NoWaitAbort|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => ok
 logging|NoWaitAbort|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => ok
 logging|NoWaitAbort|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => ok
-logging|NoWaitAbort|Mvcc|ObjectTable|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|ObjectTable|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|NoWaitAbort|Mvcc|ObjectTable|Redo|None|interleave=false => ok
+logging|NoWaitAbort|Mvcc|ObjectTable|Redo|None|interleave=true => ok
+logging|NoWaitAbort|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => ok
+logging|NoWaitAbort|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => ok
+logging|NoWaitAbort|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|NoWaitAbort|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|NoWaitAbort|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|NoWaitAbort|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|NoWaitAbort|Mvcc|PersistentOffset|Zero|None|interleave=false => ok
 logging|NoWaitAbort|Mvcc|PersistentOffset|Zero|None|interleave=true => ok
 logging|NoWaitAbort|Mvcc|PersistentOffset|Zero|Some(Reference)|interleave=false => ok
@@ -182,14 +182,14 @@ logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=fa
 logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
 logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
 logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
 logging|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -254,14 +254,14 @@ logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interlea
 logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => ok
 logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => ok
 logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => ok
-logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|None|interleave=false => ok
+logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|None|interleave=true => ok
+logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => ok
+logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => ok
+logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero|None|interleave=false => ok
 logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero|None|interleave=true => ok
 logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero|Some(Reference)|interleave=false => ok
@@ -278,14 +278,14 @@ logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|int
 logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
 logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
 logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
 logging|WoundWait|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|WoundWait|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|WoundWait|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -350,14 +350,14 @@ logging|WoundWait|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=false => 
 logging|WoundWait|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => ok
 logging|WoundWait|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => ok
 logging|WoundWait|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => ok
-logging|WoundWait|Mvcc|ObjectTable|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|ObjectTable|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|WoundWait|Mvcc|ObjectTable|Redo|None|interleave=false => ok
+logging|WoundWait|Mvcc|ObjectTable|Redo|None|interleave=true => ok
+logging|WoundWait|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => ok
+logging|WoundWait|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => ok
+logging|WoundWait|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|WoundWait|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|WoundWait|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|WoundWait|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|WoundWait|Mvcc|PersistentOffset|Zero|None|interleave=false => ok
 logging|WoundWait|Mvcc|PersistentOffset|Zero|None|interleave=true => ok
 logging|WoundWait|Mvcc|PersistentOffset|Zero|Some(Reference)|interleave=false => ok
@@ -374,14 +374,14 @@ logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=fals
 logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
 logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
 logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|WoundWait|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
+logging|WoundWait|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
 logging|WaitDie|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|WaitDie|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|WaitDie|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -446,14 +446,14 @@ logging|WaitDie|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=false => ok
 logging|WaitDie|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => ok
 logging|WaitDie|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => ok
 logging|WaitDie|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => ok
-logging|WaitDie|Mvcc|ObjectTable|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|ObjectTable|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|WaitDie|Mvcc|ObjectTable|Redo|None|interleave=false => ok
+logging|WaitDie|Mvcc|ObjectTable|Redo|None|interleave=true => ok
+logging|WaitDie|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => ok
+logging|WaitDie|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => ok
+logging|WaitDie|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|WaitDie|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|WaitDie|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|WaitDie|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|WaitDie|Mvcc|PersistentOffset|Zero|None|interleave=false => ok
 logging|WaitDie|Mvcc|PersistentOffset|Zero|None|interleave=true => ok
 logging|WaitDie|Mvcc|PersistentOffset|Zero|Some(Reference)|interleave=false => ok
@@ -470,14 +470,14 @@ logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false 
 logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
 logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
 logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|WaitDie|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
+logging|WaitDie|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
 logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -542,14 +542,14 @@ logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleav
 logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
 logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
 logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|None|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|None|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
 logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|None|interleave=false => ok
 logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|None|interleave=true => ok
 logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|Some(Reference)|interleave=false => ok
@@ -566,14 +566,14 @@ logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|inte
 logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
 logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
 logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
 logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -638,14 +638,14 @@ logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=f
 logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
 logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
 logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|None|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|None|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
 logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|None|interleave=false => ok
 logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|None|interleave=true => ok
 logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|Some(Reference)|interleave=false => ok
@@ -662,14 +662,14 @@ logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interle
 logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
 logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
 logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
 
 [build LockBased|SingleVersion|ObjectTable|Zero|gc-reference=false gc-retained=true gc-parallel=false gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => ok
@@ -1492,17 +1492,17 @@ validate|TimestampOrdering|Mvcc|PersistentOffset|Zero => err: transaction concur
 validate|TimestampOrdering|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
 validate|TimestampOrdering|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
 collector|Reference => ok
-config|Reference|auto=none => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-config|Reference|auto=interleave=false max_slices=None => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-config|Reference|auto=interleave=false max_slices=Some(8) => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-config|Reference|auto=interleave=true max_slices=None => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-config|Reference|auto=interleave=true max_slices=Some(8) => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+config|Reference|auto=none => ok
+config|Reference|auto=interleave=false max_slices=None => ok
+config|Reference|auto=interleave=false max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+config|Reference|auto=interleave=true max_slices=None => err: selected persistent collector does not support interleaved marking
+config|Reference|auto=interleave=true max_slices=Some(8) => err: selected persistent collector does not support interleaved marking
 collector|RetainedGraph => ok
-config|RetainedGraph|auto=none => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-config|RetainedGraph|auto=interleave=false max_slices=None => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-config|RetainedGraph|auto=interleave=false max_slices=Some(8) => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-config|RetainedGraph|auto=interleave=true max_slices=None => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
-config|RetainedGraph|auto=interleave=true max_slices=Some(8) => err: Redo logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)
+config|RetainedGraph|auto=none => ok
+config|RetainedGraph|auto=interleave=false max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=false max_slices=Some(8) => ok
+config|RetainedGraph|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=true max_slices=Some(8) => ok
 collector|ParallelSnapshot => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=none => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=interleave=false max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
