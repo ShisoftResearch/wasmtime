@@ -1,0 +1,349 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 18 and seed -8797994834260028727 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4161139] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvccRedo.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module InPlaceMvccRedo
+Starting... (2026-11-19 00:16:26)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-19 00:16:26.
+Error: Invariant GcMarkerReadsCorrect is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 0
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ wUninstRead = FALSE
+/\ gcBad = FALSE
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rec = (o1 :> 0 @@ o2 :> 0)
+/\ rb = 0
+/\ gpin = 99
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ rlog = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ehome = (o1 :> 0 @@ o2 :> 90)
+/\ wPartial = FALSE
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 0
+/\ wMarkerUninst = FALSE
+/\ base = 0
+/\ wConflictUninst = FALSE
+/\ nid = 0
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ wReplaySkip = FALSE
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ wOopOverUninst = FALSE
+/\ wReplay = FALSE
+/\ certBad = FALSE
+/\ instBad = FALSE
+
+State 2: <WBegin line 181, col 3 to line 185, col 32 of module InPlaceMvccRedo>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 1
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ wUninstRead = FALSE
+/\ gcBad = FALSE
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rec = (o1 :> 0 @@ o2 :> 0)
+/\ rb = 0
+/\ gpin = 99
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ rlog = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ehome = (o1 :> 0 @@ o2 :> 90)
+/\ wPartial = FALSE
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 0
+/\ wMarkerUninst = FALSE
+/\ base = 0
+/\ wConflictUninst = FALSE
+/\ nid = 0
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ wReplaySkip = FALSE
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ wOopOverUninst = FALSE
+/\ wReplay = FALSE
+/\ certBad = FALSE
+/\ instBad = FALSE
+
+State 3: <WEnd line 188, col 3 to line 191, col 37 of module InPlaceMvccRedo>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 1
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ wUninstRead = FALSE
+/\ gcBad = FALSE
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rec = (o1 :> 0 @@ o2 :> 0)
+/\ rb = 0
+/\ gpin = 99
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ rlog = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ehome = (o1 :> 0 @@ o2 :> 90)
+/\ wPartial = FALSE
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 0
+/\ wMarkerUninst = FALSE
+/\ base = 0
+/\ wConflictUninst = FALSE
+/\ nid = 0
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ wReplaySkip = FALSE
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ wOopOverUninst = FALSE
+/\ wReplay = FALSE
+/\ certBad = FALSE
+/\ instBad = FALSE
+
+State 4: <WBegin line 181, col 3 to line 185, col 32 of module InPlaceMvccRedo>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 2
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ wUninstRead = FALSE
+/\ gcBad = FALSE
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rec = (o1 :> 0 @@ o2 :> 0)
+/\ rb = 0
+/\ gpin = 99
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ rlog = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ehome = (o1 :> 0 @@ o2 :> 90)
+/\ wPartial = FALSE
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 0
+/\ wMarkerUninst = FALSE
+/\ base = 0
+/\ wConflictUninst = FALSE
+/\ nid = 0
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ wReplaySkip = FALSE
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ wOopOverUninst = FALSE
+/\ wReplay = FALSE
+/\ certBad = FALSE
+/\ instBad = FALSE
+
+State 5: <GcPin line 304, col 3 to line 308, col 29 of module InPlaceMvccRedo>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 2
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ wUninstRead = FALSE
+/\ gcBad = FALSE
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rec = (o1 :> 0 @@ o2 :> 0)
+/\ rb = 0
+/\ gpin = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ rlog = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ehome = (o1 :> 0 @@ o2 :> 90)
+/\ wPartial = FALSE
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 1
+/\ wMarkerUninst = FALSE
+/\ base = 0
+/\ wConflictUninst = FALSE
+/\ nid = 0
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ wReplaySkip = FALSE
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ wOopOverUninst = FALSE
+/\ wReplay = FALSE
+/\ certBad = FALSE
+/\ instBad = FALSE
+
+State 6: <Prepare line 203, col 3 to line 223, col 49 of module InPlaceMvccRedo>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 2
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ wUninstRead = FALSE
+/\ gcBad = FALSE
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "written", o |-> o1, k |-> "inplace", s |-> 0, v |-> 1] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rec = (o1 :> 0 @@ o2 :> 0)
+/\ rb = 0
+/\ gpin = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ rlog = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ehome = (o1 :> 0 @@ o2 :> 90)
+/\ wPartial = FALSE
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 1
+/\ wMarkerUninst = FALSE
+/\ base = 0
+/\ wConflictUninst = FALSE
+/\ nid = 1
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = ( o1 :>
+      << [b |-> 1, st |-> 100, fz |-> FALSE],
+         [b |-> 92, st |-> 0, fz |-> FALSE] >> @@
+  o2 :> <<>> )
+/\ wReplaySkip = FALSE
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ wOopOverUninst = FALSE
+/\ wReplay = FALSE
+/\ certBad = FALSE
+/\ instBad = FALSE
+
+State 7: <Commit line 239, col 3 to line 252, col 77 of module InPlaceMvccRedo>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 2
+/\ dch = (o1 :> << >> @@ o2 :> <<>>)
+/\ wUninstRead = FALSE
+/\ gcBad = FALSE
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 1
+/\ recBad = FALSE
+/\ rec = (o1 :> 0 @@ o2 :> 0)
+/\ rb = 0
+/\ gpin = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0], [v |-> 1, st |-> 1]>> @@ o2 :> <<>>)
+/\ rlog = (o1 :> <<[v |-> 1, st |-> 1, r |-> 0]>> @@ o2 :> <<>>)
+/\ ehome = (o1 :> 0 @@ o2 :> 90)
+/\ wPartial = FALSE
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 1
+/\ wMarkerUninst = FALSE
+/\ base = 0
+/\ wConflictUninst = FALSE
+/\ nid = 1
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = ( o1 :>
+      << [b |-> 1, st |-> 1, fz |-> FALSE],
+         [b |-> 92, st |-> 0, fz |-> FALSE] >> @@
+  o2 :> <<>> )
+/\ wReplaySkip = FALSE
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ wOopOverUninst = FALSE
+/\ wReplay = FALSE
+/\ certBad = FALSE
+/\ instBad = FALSE
+
+State 8: <Install line 339, col 3 to line 352, col 62 of module InPlaceMvccRedo>
+/\ phase = "up"
+/\ home = (o1 :> 1 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 2
+/\ dch = (o1 :> << >> @@ o2 :> <<>>)
+/\ wUninstRead = FALSE
+/\ gcBad = FALSE
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 1
+/\ recBad = FALSE
+/\ rec = (o1 :> 0 @@ o2 :> 0)
+/\ rb = 0
+/\ gpin = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0], [v |-> 1, st |-> 1]>> @@ o2 :> <<>>)
+/\ rlog = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ehome = (o1 :> 1 @@ o2 :> 90)
+/\ wPartial = FALSE
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 1
+/\ wMarkerUninst = FALSE
+/\ base = 0
+/\ wConflictUninst = FALSE
+/\ nid = 1
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<[b |-> 92, st |-> 1, fz |-> FALSE]>> @@ o2 :> <<>>)
+/\ wReplaySkip = FALSE
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ wOopOverUninst = FALSE
+/\ wReplay = FALSE
+/\ certBad = FALSE
+/\ instBad = TRUE
+
+State 9: <GcRead line 317, col 3 to line 323, col 82 of module InPlaceMvccRedo>
+/\ phase = "up"
+/\ home = (o1 :> 1 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 2
+/\ dch = (o1 :> << >> @@ o2 :> <<>>)
+/\ wUninstRead = FALSE
+/\ gcBad = TRUE
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 1
+/\ recBad = FALSE
+/\ rec = (o1 :> 0 @@ o2 :> 0)
+/\ rb = 0
+/\ gpin = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0], [v |-> 1, st |-> 1]>> @@ o2 :> <<>>)
+/\ rlog = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ehome = (o1 :> 1 @@ o2 :> 90)
+/\ wPartial = FALSE
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 1
+/\ wMarkerUninst = FALSE
+/\ base = 0
+/\ wConflictUninst = FALSE
+/\ nid = 1
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<[b |-> 92, st |-> 1, fz |-> FALSE]>> @@ o2 :> <<>>)
+/\ wReplaySkip = FALSE
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ wOopOverUninst = FALSE
+/\ wReplay = FALSE
+/\ certBad = FALSE
+/\ instBad = TRUE
+
+14892 states generated, 4647 distinct states found, 2895 states left on queue.
+The depth of the complete state graph search is 11.
+The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 10 and the 95th percentile is 6).
+Finished in 00s at (2026-11-19 00:16:26)

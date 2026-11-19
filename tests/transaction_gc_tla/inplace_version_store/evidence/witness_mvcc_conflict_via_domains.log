@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 47 and seed 8673385878779586800 with 8 workers on 32 cores with 7282MB heap and 64MB offheap memory [pid: 4112993] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-s01-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
+Running breadth-first search Model-Checking with fp 75 and seed 2683974441815573606 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4151366] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceMvcc
-Starting... (2026-11-18 23:45:29)
+Starting... (2026-11-19 00:10:17)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-18 23:45:29.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 00:10:17.
 Error: Invariant NoDomainsOnlyConflict is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -188,7 +188,7 @@ State 7: <CertFail line 170, col 3 to line 175, col 77 of module InPlaceMvcc>
 /\ ulog = (o1 :> 91 @@ o2 :> 91)
 /\ certBad = FALSE
 
-2853 states generated, 916 distinct states found, 532 states left on queue.
-The depth of the complete state graph search is 10.
+2968 states generated, 895 distinct states found, 505 states left on queue.
+The depth of the complete state graph search is 9.
 The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 9 and the 95th percentile is 6).
-Finished in 00s at (2026-11-18 23:45:29)
+Finished in 00s at (2026-11-19 00:10:17)

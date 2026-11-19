@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 JAR = Path(os.environ.get('TLA_JAR', str(Path.home() / '.local/lib/tla2tools.jar')))
 V1 = 'InPlaceVersions'
 V2 = 'InPlaceMvcc'
+V3 = 'InPlaceMvccRedo'
 # case -> (spec, invariant TLC must report violated; None: must pass)
 CASES = {
     'safe_undo': (V1, None),
@@ -54,6 +55,31 @@ CASES = {
     'witness_mvcc_frozen_old_read': (V2, 'NoFrozenOldRead'),
     'witness_mvcc_conflict_via_domains': (V2, 'NoDomainsOnlyConflict'),
     'witness_mvcc_rollback': (V2, 'NoRollback'),
+    # Redo + MVCC (step 6b), modelled before implementation. The safe cases use
+    # the 6b rules (README, "Redo + MVCC"); `redo_mvcc_code_*` records a rule of
+    # the existing code that 6b must change.
+    'safe_redo_mvcc': (V3, None),
+    'safe_redo_mvcc_deep': (V3, None),
+    'redo_mvcc_code_marker_not_visible': (V3, 'GcMarkerReadsCorrect'),
+    'bad_redo_install_ignores_snapshots': (V3, 'NothingNeededReleased'),
+    'bad_redo_install_ignores_e_pin': (V3, 'GcMarkerReadsCorrect'),
+    'bad_redo_install_after_oop': (V3, 'InHomeEntryMatchesHome'),
+    'bad_redo_cert_ignores_uninstalled': (V3, 'CertificationSound'),
+    'bad_redo_replay_oldest': (V3, 'RecoveryCommitted'),
+    'bad_redo_replay_ignores_record': (V3, 'RecoveryCommitted'),
+    'bad_redo_marker_reads_home': (V3, 'GcMarkerReadsCorrect'),
+    'bad_redo_no_freeze': (V3, 'InHomeEntryMatchesHome'),
+    'bad_redo_after_baseline_zero': (V3, 'SnapshotReadsCorrect'),
+    'bad_redo_unlimited_release': (V3, 'NothingNeededReleased'),
+    'bad_redo_abort_flips_head': (V3, 'InHomeEntryMatchesHome'),
+    'bad_redo_no_domain_baseline': (V3, 'SnapshotReadsCorrect'),
+    'witness_redo_mvcc_uninstalled_read': (V3, 'NoUninstalledRead'),
+    'witness_redo_mvcc_partial_install': (V3, 'NoPartialInstall'),
+    'witness_redo_mvcc_oop_over_uninstalled': (V3, 'NoOopOverUninst'),
+    'witness_redo_mvcc_replay': (V3, 'NoReplay'),
+    'witness_redo_mvcc_replay_skipped': (V3, 'NoReplaySkip'),
+    'witness_redo_mvcc_marker_uninstalled': (V3, 'NoMarkerUninst'),
+    'witness_redo_mvcc_conflict_uninstalled': (V3, 'NoConflictUninst'),
 }
 
 def sha(path):
@@ -65,7 +91,7 @@ def main():
     results = []
     for case, (spec, invariant) in CASES.items():
         with tempfile.TemporaryDirectory(prefix='inplace-versions-tlc-') as tmp:
-            cmd = ['java', '-XX:+UseParallelGC', '-Xmx8g', '-cp', str(JAR), 'tlc2.TLC',
+            cmd = ['java', '-XX:+UseParallelGC', '-Xmx16g', '-cp', str(JAR), 'tlc2.TLC',
                    '-workers', '8', '-metadir', tmp, '-config', case + '.cfg',
                    spec + '.tla']
             run = subprocess.run(cmd, cwd=HERE, text=True, stdout=subprocess.PIPE,
@@ -80,7 +106,7 @@ def main():
         print(json.dumps(results[-1]), flush=True)
         if not expected:
             print(run.stdout[-5000:], flush=True)
-    sources = [HERE/(V1+'.tla'), HERE/(V2+'.tla'), HERE/'check.py', HERE/'README.md', *sorted(HERE.glob('*.cfg'))]
+    sources = [HERE/(V1+'.tla'), HERE/(V2+'.tla'), HERE/(V3+'.tla'), HERE/'check.py', HERE/'README.md', *sorted(HERE.glob('*.cfg'))]
     report = {'java': subprocess.run(['java','-version'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
               text=True).stdout, 'jar': str(JAR), 'jar_sha256': sha(JAR),
               'source_sha256': {p.name: sha(p) for p in sources}, 'results': results}

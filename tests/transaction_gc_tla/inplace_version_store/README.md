@@ -41,7 +41,7 @@ the body is either the marker `InHome` or the bytes of that version.
 | `RecoveryCommitted` | right after `Recover`, every home equals the last committed value |
 | `InHomeEntryMatchesHome`, `QuiescentHome`, `TypeOK` | the `InHome` entry describes the home bytes; with no chain and no writer the home is the last committed value |
 
-## Cases (`./check.py` runs both specs, results in `evidence/checks.json`)
+## Cases (`./check.py` runs all three specs, results in `evidence/checks.json`)
 
 Constants: one object `o1`, readers `s1` (snapshot), `g1` (GC pin), `c1` (current),
 `MaxCommits = 3`, `MaxAborts = 1`, `MaxCrashes = 1`, `MaxBegins = 2`
@@ -262,13 +262,13 @@ is defensive; the no-domains-chain test is the one that matters.
   commit pending, not as a cycle.
 - Certification is checked at prepare; with lock-based policies the object
   lock is held from there to the end of the commit.
-- Not modelled: Redo + MVCC (6b), multi-object transactions, rebase validation
+- Not modelled here: Redo + MVCC (6b, see `InPlaceMvccRedo.tla`), multi-object transactions, rebase validation
   (`MvccExpectedObjectState::InPlace`), the fault-injection points, residency
   caps.
 
 ## Rules a Redo + MVCC model (6b) must check
 
-Not modelled here. With the store head holding uninstalled images, the domains
+Modelled in `InPlaceMvccRedo.tla` (next section). With the store head holding uninstalled images, the domains
 holding out-of-place versions, and installs gated by `min(snapshot horizon, E)`:
 
 - R6b-1 read composition: newest visible of the two sources, store wins a tie;
@@ -288,3 +288,117 @@ holding out-of-place versions, and installs gated by `min(snapshot horizon, E)`:
   place or uninstalled (finding 3).
 - R6b-7 recovery replays exactly the newest committed image per object, and an
   out-of-place version is never overwritten by a replayed older image.
+
+# Redo + MVCC (step 6b): `InPlaceMvccRedo.tla`
+
+Modelled before 6b is implemented, so that the implementation follows checked
+rules. It is the Redo variant of `InPlaceMvcc.tla`, with 6a's
+`FixRegisterOop` and `FixDomainBaseline` as the baseline rules.
+
+- **Store chain.** An in-place commit registers a pending `Bytes(after)` entry
+  (`register_after_image`); the commit point stamps it and logs the image
+  durably, tagged with the record it belongs to (`rec[o]`). A committed `Bytes`
+  entry above the newest `InHome` entry is an uninstalled image; a frozen
+  `Bytes` entry is a copy of a version an out-of-place publication moved away.
+- **Install** (`install_images`, unchanged from step 5): candidates are the
+  committed uninstalled images above the newest `InHome` entry; the target is
+  the newest with stamp <= min(oldest snapshot pin, E pin); home write and flip
+  are one step; every older entry goes (older images are superseded) and the
+  redo log retires the target and older images.
+- **Out of place** (store-chained object): freeze the newest committed `InHome`
+  entry into `Bytes(current record)`, push a pending `InHome` for the new record.
+  Images left below it are readable pre-images, no longer install candidates.
+  Abort removes the pending entry and flips the frozen entry back.
+- **Retention.** `PruneBelow` applies the pre-image retention rule below the
+  newest committed `InHome` entry; `Release`, `DPrune`, `Rebase` as in the Undo
+  spec (drains may be skipped).
+- **GC E pin.** `GcPin` (no commit pending) pins E = clock and records the E
+  record (`ehome`); the pin gates installs and pruning; `GcRead` is the marker's
+  `read_bytes(id, E)`, with `NoChain` reading the record E saw.
+- **Crash/recovery.** RAM is lost; recovery undoes an unpublished out-of-place
+  record, then replays the newest committed image of the object's current record.
+- Writers, readers, certification and creation are as in the Undo spec.
+
+## Invariants (R6b-1..7)
+
+| Invariant | Rule |
+| --- | --- |
+| `SnapshotReadsCorrect`, `NothingNeededReleased` | R6b-1, R6b-5: every live or future snapshot reads its version from the two sources; certification still sees every conflict |
+| `InHomeEntryMatchesHome` | R6b-2: an `InHome` entry a snapshot is sent to describes the current record |
+| `InstallsRespectPins` | R6b-3: no install of a stamp above any snapshot or the E pin |
+| `CertificationSound` | R6b-4: certification over both sources, counting uninstalled images |
+| `GcMarkerReadsCorrect` | R6b-6: every marker read at E returns the E version |
+| `RecoveryCommitted` | R6b-7: after recovery every record holds the last committed value |
+
+## Cases
+
+Constants: `Objs = {o1, o2}` (`o1` exists), `Writers = {w1, w2}`, `Readers = {r1, r2}`,
+`MaxCommits = 3`, `MaxAborts = 1`, `MaxCrashes = 1`, `MaxRebases = 1`, `MaxGcPins = 1`,
+`MaxBegins = 5`; `safe_redo_mvcc_deep` uses `MaxCommits = 4`.
+
+| Case | Expected | Distinct states |
+| --- | --- | --- |
+| `safe_redo_mvcc` (the 6b rules) | all invariants hold | 18,152,997 |
+| `safe_redo_mvcc_deep` (4 commits) | all invariants hold | 50,733,138 |
+| `redo_mvcc_code_marker_not_visible` (the marker bails on `NotVisible`, as `retained_view.rs:285` does) | violates `GcMarkerReadsCorrect` | - |
+| `bad_redo_install_ignores_snapshots` | violates `NothingNeededReleased` | - |
+| `bad_redo_install_ignores_e_pin` | violates `GcMarkerReadsCorrect` | - |
+| `bad_redo_install_after_oop` (images below an out-of-place `InHome` stay install candidates) | violates `InHomeEntryMatchesHome` | - |
+| `bad_redo_no_freeze` (out-of-place publication leaves the base `InHome`) | violates `InHomeEntryMatchesHome` | - |
+| `bad_redo_abort_flips_head` (out-of-place abort flips the head, as `abort_pre_image_locked` does) | violates `InHomeEntryMatchesHome` | - |
+| `bad_redo_cert_ignores_uninstalled` | violates `CertificationSound` | - |
+| `bad_redo_replay_oldest` | violates `RecoveryCommitted` | - |
+| `bad_redo_replay_ignores_record` (an image older than an out-of-place version is replayed) | violates `RecoveryCommitted` | - |
+| `bad_redo_marker_reads_home` (an uninstalled pre-E image is read from the home) | violates `GcMarkerReadsCorrect` | - |
+| `bad_redo_after_baseline_zero` (`register_after_image` stamps a new chain's base 0) | violates `SnapshotReadsCorrect` | - |
+| `bad_redo_unlimited_release` (`drain_after_unpin_with` releases every collapsed chain) | violates `NothingNeededReleased` | - |
+| `bad_redo_no_domain_baseline` | violates `SnapshotReadsCorrect` | - |
+| `witness_redo_mvcc_uninstalled_read` | an old snapshot reads an uninstalled image | - |
+| `witness_redo_mvcc_partial_install` | an install with an intermediate pin: an older image superseded, a newer one left uninstalled | - |
+| `witness_redo_mvcc_oop_over_uninstalled` | an out-of-place publication over uninstalled images | - |
+| `witness_redo_mvcc_replay` / `_replay_skipped` | recovery replays an image / skips images made dead by an out-of-place version | - |
+| `witness_redo_mvcc_marker_uninstalled` | the marker reads an uninstalled pre-E image from the store | - |
+| `witness_redo_mvcc_conflict_uninstalled` | certification fails only because of an uninstalled image | - |
+
+## Step-5 Redo rules under MVCC
+
+- **Install the newest eligible image, report older ones superseded: sound.**
+  Eligibility is against the minimum pin, so a snapshot pinned at an
+  intermediate version keeps every image newer than the oldest pin above the
+  target, and the superseded images are older than every pin
+  (`witness_redo_mvcc_partial_install` reaches it; the safe cases hold). The
+  committer's own snapshot pins its image until it ends, so under MVCC installs
+  happen at a later advance, not at publish.
+- **`drain_after_unpin_with` is not sound under MVCC.** It releases every
+  collapsed chain (`home_versions.rs:1436`); a chain whose object still has a
+  domains chain must stay (`bad_redo_unlimited_release`). Redo + MVCC must use the
+  limited release, as Undo + MVCC does (`drain_in_place`).
+- **`register_after_image` stamps a new chain's base with the store baseline**
+  (`home_versions.rs:938`), which is 0: a snapshot older than the object's
+  newest version would read the home (`bad_redo_after_baseline_zero`).
+- **The marker bails on `NotVisible`** (`retained_view.rs:285`). Under MVCC a
+  chain's oldest stamp can be above E for an object E contains: the record moved
+  out of place after E and a later in-place write started a chain stamped with
+  the domains' newest stamp, or a rebase while E was pinned raised the
+  baseline. The E record is then intact and is the E version
+  (`redo_mvcc_code_marker_not_visible`). The same holds for Undo + MVCC (from the
+  code, not checked in `InPlaceMvcc.tla`, whose marker is not a held pin).
+- **`abort_pre_image_locked` flips the head** (`home_versions.rs:903`); under
+  Redo an aborted out-of-place publication must flip the frozen entry, which can
+  lie below uninstalled images (`bad_redo_abort_flips_head`).
+- Not modelled, from reading: `MvccRuntime::advance_in_place`
+  (`mvcc/in_place.rs:133`) calls `advance_all` with no writer, so under Redo an
+  install at snapshot finish has no sink (the region store has no writer); it
+  must request `install_service` instead. Images made dead by an out-of-place
+  publication are never installed, so their `InstallGroup`s must be retired as
+  superseded (at that publication or when pruned), or `redo_groups_retained`
+  holds their log blocks forever.
+
+## Abstractions and non-claims (Redo + MVCC)
+
+- As for the Undo spec, plus: a record's identity (`rec[o]`) changes only with an
+  out-of-place publication; the redo log is the per-object list of retained
+  committed images; `InstallGroup`s, multi-object transactions, the install
+  policy batch and the redo log chunk retirement are not modelled.
+- The marker reads at a held E pin (taken with no commit pending) while
+  commits, installs and rebases continue; its `NoChain` read is the record E saw.
