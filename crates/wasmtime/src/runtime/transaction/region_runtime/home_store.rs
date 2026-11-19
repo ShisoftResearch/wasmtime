@@ -323,6 +323,12 @@ impl TransactionRegionRuntime {
         assert!(self.release_gc_pin_locked(&mut state));
     }
 
+    /// Whether a GC E pin holds home versions. While one is held no full
+    /// MVCC rebase may run (step 7): the baseline must not move above E.
+    pub(crate) fn home_gc_pin_held(&self) -> bool {
+        self.home_gc_pins().is_some_and(|pins| pins.len() != 0)
+    }
+
     /// The stamp of the held GC pin, if any.
     pub(crate) fn gc_e_pin_stamp(&self) -> Option<Stamp> {
         self.home_gc_pins().and_then(|pins| pins.min_stamp())

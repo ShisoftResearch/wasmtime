@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 23 and seed 3352230124431565084 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4141668] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
+Running breadth-first search Model-Checking with fp 61 and seed -3917407176577959119 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 104115] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceVersions
-Starting... (2026-11-19 00:00:52)
+Starting... (2026-11-19 02:03:21)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-19 00:00:53.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:03:21.
 Error: Invariant NoInstallWhileNeeded is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -163,7 +163,7 @@ State 5: <Install line 198, col 3 to line 208, col 78 of module InPlaceVersions>
 /\ wv = (o1 :> 1)
 /\ rolledBack = FALSE
 
-424 states generated, 220 distinct states found, 139 states left on queue.
+497 states generated, 253 distinct states found, 157 states left on queue.
 The depth of the complete state graph search is 7.
 The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 6 and the 95th percentile is 5).
-Finished in 00s at (2026-11-19 00:00:53)
+Finished in 00s at (2026-11-19 02:03:21)

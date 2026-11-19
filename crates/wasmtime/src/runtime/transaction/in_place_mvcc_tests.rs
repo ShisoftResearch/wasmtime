@@ -1527,3 +1527,220 @@ fn the_marker_reads_the_e_record_when_the_store_chain_starts_after_e() -> Result
     assert_eq!(call_get(&mut store, &instance)?, 4);
     Ok(())
 }
+
+// ---------------------------------------------------------------------------
+// No full MVCC rebase while a GC E pin is held (`InPlaceMvccGuard.tla`, README
+// "Relocation and the marker fallback guard"; design doc "Step 7 rules").
+
+/// The lost-object race of `in_place_gc_tests`, plus a volatile object to
+/// promote (which publishes `a` out of place) and a commit that only moves
+/// the clock.
+const GUARD_PROGRAM: &str = r#"(module
+  (type $N (tstruct (field $v (mut i32)) (field $next (mut (tref null $N)))))
+  (pglobal $c (mut (tref null $N)) (tref.null $N))
+  (pglobal $a (mut (tref null $N)) (tref.null $N))
+  (pglobal $promoted (mut (tref null $N)) (tref.null $N))
+  (tglobal $volatile (mut (tref null $N)) (tref.null $N))
+  (tfunc (export "seed")
+    (local $b (tref null $N))
+    (local.set $b (tstruct.new $N (i32.const 7) (tref.null $N)))
+    (tglobal.set $c (tstruct.new $N (i32.const 1) (tref.null $N)))
+    (tglobal.set $a (tstruct.new $N (i32.const 2) (local.get $b))))
+  (tfunc (export "make_volatile")
+    (tglobal.set $volatile (tstruct.new $N (i32.const 9) (tref.null $N))))
+  (tfunc (export "link_c")
+    (tstruct.set $N $next (tref.cast_write (tglobal.get $c))
+      (tstruct.get $N $next (tref.cast_read (tglobal.get $a)))))
+  (tfunc (export "cut_a")
+    (tstruct.set $N $next (tref.cast_write (tglobal.get $a)) (tref.null $N)))
+  (tfunc (export "touch_a_and_promote")
+    (tstruct.set $N $v (tref.cast_write (tglobal.get $a)) (i32.const 3))
+    (tglobal.set $promoted (tglobal.get $volatile)))
+  (tfunc (export "b") (result i32)
+    (tstruct.get $N $v (tref.cast_read
+      (tstruct.get $N $next (tref.cast_read (tglobal.get $c)))))))"#;
+
+/// The value field of `id`'s current mapped record.
+fn first_value(store: &Store<()>, id: ObjectId) -> Result<i32> {
+    store.transaction_state().attach_home_store_source();
+    let io = runtime(store).home_io().context("home io")?.clone();
+    let ObjectPayload::Struct(values) = decode_record_bytes(&io.read_home(&home_loc(store, id)?)?)?
+    else {
+        bail!("a struct");
+    };
+    match values.first() {
+        Some(ObjectValue::I32(v)) => Ok(*v),
+        other => bail!("unexpected first field {other:?}"),
+    }
+}
+
+struct GuardRace {
+    store: Store<()>,
+    instance: Instance,
+    a: ObjectId,
+    b: ObjectId,
+    c: ObjectId,
+    _directory: tempfile::TempDir,
+}
+
+fn guard_race() -> Result<GuardRace> {
+    use super::TransactionPersistentCollector;
+    use super::in_place_gc_tests::{live_ids, profile};
+    let mut config = crate::Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, GUARD_PROGRAM)?;
+    let directory = tempfile::tempdir()?;
+    let mut store = Store::new(&engine, ());
+    store.configure_transaction_components(
+        &module,
+        &profile(
+            directory.path(),
+            crate::TransactionStorageMode::Create { log_blocks: 256 },
+            TransactionPersistentCollector::RetainedGraph,
+        ),
+    )?;
+    let instance = Instance::new(&mut store, &module, &[])?;
+    instance
+        .get_typed_func::<(), ()>(&mut store, "seed")?
+        .call(&mut store, ())?;
+    let roots = store.transaction_state().persistent_root_ids()?;
+    let (mut a, mut c) = (None, None);
+    for &id in &roots {
+        match first_value(&store, id)? {
+            2 => a = Some(id),
+            1 => c = Some(id),
+            other => bail!("unexpected root value {other}"),
+        }
+    }
+    let (a, c) = (a.context("a")?, c.context("c")?);
+    let b = live_ids(&store)?
+        .into_iter()
+        .find(|id| *id != a.object_index && *id != c.object_index)
+        .map(|object_index| ObjectId { object_index })
+        .context("b")?;
+    Ok(GuardRace {
+        store,
+        instance,
+        a,
+        b,
+        c,
+        _directory: directory,
+    })
+}
+
+fn call0(store: &mut Store<()>, instance: &Instance, name: &str) -> Result<()> {
+    instance
+        .get_typed_func::<(), ()>(&mut *store, name)?
+        .call(&mut *store, ())
+}
+
+/// One full-admission call (the rebase decision of a `Durable` call with
+/// `max_slices = None`, or a multi-slice preparation call) that returns
+/// before the cycle completes.
+fn full_admission(store: &mut Store<()>, exclusive: bool) -> Result<()> {
+    let (state, objects) = store.transaction_state_and_object_table_mut();
+    state.persistent_gc_admission_for_test(objects, exclusive)
+}
+
+/// `guard_code_rebase_while_pinned_reads`: E is pinned and `c` is scanned;
+/// `link_c` moves the edge to `b` into `c` in place (its chain starts at or
+/// below E); the clock moves; a full admission rebases (baseline above E);
+/// `cut_a` commits in place (the chain of `a` starts above E, over E's record
+/// of `a`); `a` is published out of place and relocated; the marker's E read
+/// of `a` passes the `home_location` guard and reads E's record of `a`, which
+/// now holds the cut (null) edge. `b`, reachable through `c` (scanned before
+/// the link), must survive the cycle.
+#[test]
+fn a_full_admission_under_a_gc_e_pin_does_not_lose_a_live_object() -> Result<()> {
+    use super::in_place_gc_tests::{e_trace, live_ids, open_marking, stepping};
+    let _clear = clear_current_thread_transaction_on_drop_for_test();
+    let mut race = guard_race()?;
+    open_marking(&mut race.store)?;
+    let runtime = runtime(&race.store);
+    let e = runtime.gc_e_pin_stamp().context("the cycle pins E")?;
+    let trace = e_trace(&race.store).context("the cycle's view reads E through the store")?;
+    for _ in 0..100_000 {
+        if trace.scanned.lock().unwrap().contains(&race.c.object_index) {
+            break;
+        }
+        ensure!(
+            !trace.touched.lock().unwrap().contains(&race.a.object_index),
+            "the marker reached a before finishing c"
+        );
+        let report = race.store.transaction_persistent_gc(stepping())?;
+        ensure!(!report.complete && report.transactions_allowed);
+    }
+    ensure!(trace.scanned.lock().unwrap().contains(&race.c.object_index));
+    ensure!(!trace.touched.lock().unwrap().contains(&race.a.object_index));
+
+    let instance = race.instance;
+    call0(&mut race.store, &instance, "link_c")?;
+    call0(&mut race.store, &instance, "make_volatile")?;
+    assert!(visible(&race.store)? > e, "the clock moved past E");
+    full_admission(&mut race.store, false)?;
+    call0(&mut race.store, &instance, "cut_a")?;
+    let before = root_offset(&race.store, race.a)?;
+    call0(&mut race.store, &instance, "touch_a_and_promote")?;
+    assert_ne!(root_offset(&race.store, race.a)?, before, "a went out of place");
+    assert_eq!(call_i(&mut race.store, &instance, "b")?, 7);
+
+    let mut completed = false;
+    let mut error = None;
+    for _ in 0..100_000 {
+        match race.store.transaction_persistent_gc(stepping()) {
+            Ok(report) if report.complete => {
+                completed = true;
+                break;
+            }
+            Ok(_) => {}
+            Err(failure) => {
+                error = Some(format!("{failure:#}"));
+                break;
+            }
+        }
+    }
+    let b_value = call_i(&mut race.store, &instance, "b").ok();
+    let b_exists = live_ids(&race.store)?.contains(&race.b.object_index);
+    ensure!(
+        error.is_none() && completed && b_value == Some(7) && b_exists,
+        "a live object was lost or the cycle failed: completed={completed} b={b_value:?} \
+         exists={b_exists} error={error:?}"
+    );
+    Ok(())
+}
+
+/// The step-7 rule at the MVCC admission: a full (`Durable` or `Exclusive`)
+/// admission while a GC E pin is held keeps the MVCC history and baseline;
+/// once the pin is gone, the next full admission rebases.
+#[test]
+fn a_full_admission_skips_the_rebase_while_a_gc_e_pin_is_held() -> Result<()> {
+    let _clear = clear_current_thread_transaction_on_drop_for_test();
+    for exclusive in [false, true] {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 1)?;
+        let runtime = runtime(&store);
+        let mvcc = runtime.visibility().runtime().clone();
+        let e = visible(&store)?;
+        runtime.home_gc_pins().unwrap().pin(11, e);
+        call(&mut store, &instance, "set", 2)?;
+        let before = mvcc.coordinator_metadata_for_test()?;
+        let history = mvcc.total_version_count_for_test()?;
+        assert!(before.visible_timestamp > before.baseline_timestamp);
+        full_admission(&mut store, exclusive)?;
+        assert_eq!(
+            mvcc.coordinator_metadata_for_test()?.baseline_timestamp,
+            before.baseline_timestamp,
+            "exclusive={exclusive}: rebased while a GC E pin was held"
+        );
+        assert_eq!(mvcc.total_version_count_for_test()?, history);
+        assert!(runtime.home_gc_pins().unwrap().release(11));
+        full_admission(&mut store, exclusive)?;
+        let after = mvcc.coordinator_metadata_for_test()?;
+        assert_eq!(after.baseline_timestamp, after.visible_timestamp, "exclusive={exclusive}");
+        assert_eq!(get(&mut store, &instance)?, (2, 2));
+    }
+    Ok(())
+}

@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 129 and seed 1830818730967449363 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4151277] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
+Running breadth-first search Model-Checking with fp 16 and seed -4458945797050767879 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 109209] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceMvcc
-Starting... (2026-11-19 00:10:16)
+Starting... (2026-11-19 02:12:49)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-19 00:10:16.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:12:49.
 Error: Invariant NoFrozenOldRead is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -48,8 +48,8 @@ State 2: <WBegin line 158, col 3 to line 161, col 94 of module InPlaceMvcc>
 /\ nb = 1
 /\ dch = (o1 :> <<>> @@ o2 :> <<>>)
 /\ cr = 0
-/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
-  w2 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ w = ( w1 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
 /\ clock = 0
 /\ recBad = FALSE
 /\ rb = 0
@@ -266,7 +266,7 @@ State 10: <Read line 257, col 3 to line 263, col 59 of module InPlaceMvcc>
 /\ ulog = (o1 :> 91 @@ o2 :> 91)
 /\ certBad = FALSE
 
-25259 states generated, 6961 distinct states found, 3715 states left on queue.
-The depth of the complete state graph search is 12.
-The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 11 and the 95th percentile is 5).
-Finished in 00s at (2026-11-19 00:10:17)
+26383 states generated, 7305 distinct states found, 3880 states left on queue.
+The depth of the complete state graph search is 13.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 10 and the 95th percentile is 5).
+Finished in 00s at (2026-11-19 02:12:49)
