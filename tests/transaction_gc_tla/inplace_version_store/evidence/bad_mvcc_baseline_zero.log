@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 76 and seed -7817648379314766200 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4148058] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
+Running breadth-first search Model-Checking with fp 33 and seed -9116414469450558125 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 108182] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceMvcc
-Starting... (2026-11-19 00:08:21)
+Starting... (2026-11-19 02:10:44)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-19 00:08:21.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:10:44.
 Error: Invariant SnapshotReadsCorrect is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -173,8 +173,8 @@ State 7: <WBegin line 158, col 3 to line 161, col 94 of module InPlaceMvcc>
 /\ nb = 3
 /\ dch = (o1 :> <<[v |-> 1, st |-> 1], [v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
 /\ cr = 0
-/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
-  w2 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 1, v |-> 0] )
+/\ w = ( w1 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 1, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
 /\ clock = 1
 /\ recBad = FALSE
 /\ rb = 0
@@ -198,8 +198,8 @@ State 8: <Prepare line 180, col 3 to line 199, col 82 of module InPlaceMvcc>
 /\ nb = 3
 /\ dch = (o1 :> <<[v |-> 1, st |-> 1], [v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
 /\ cr = 0
-/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
-  w2 :> [ph |-> "prepared", o |-> o1, k |-> "inplace", s |-> 1, v |-> 2] )
+/\ w = ( w1 :> [ph |-> "prepared", o |-> o1, k |-> "inplace", s |-> 1, v |-> 2] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
 /\ clock = 1
 /\ recBad = FALSE
 /\ rb = 0
@@ -226,8 +226,8 @@ State 9: <Read line 257, col 3 to line 263, col 59 of module InPlaceMvcc>
 /\ nb = 3
 /\ dch = (o1 :> <<[v |-> 1, st |-> 1], [v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
 /\ cr = 0
-/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
-  w2 :> [ph |-> "prepared", o |-> o1, k |-> "inplace", s |-> 1, v |-> 2] )
+/\ w = ( w1 :> [ph |-> "prepared", o |-> o1, k |-> "inplace", s |-> 1, v |-> 2] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
 /\ clock = 1
 /\ recBad = FALSE
 /\ rb = 0
@@ -244,7 +244,7 @@ State 9: <Read line 257, col 3 to line 263, col 59 of module InPlaceMvcc>
 /\ ulog = (o1 :> 91 @@ o2 :> 91)
 /\ certBad = FALSE
 
-18764 states generated, 5263 distinct states found, 2835 states left on queue.
-The depth of the complete state graph search is 12.
-The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 10 and the 95th percentile is 5).
-Finished in 00s at (2026-11-19 00:08:21)
+15919 states generated, 4530 distinct states found, 2463 states left on queue.
+The depth of the complete state graph search is 11.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 9 and the 95th percentile is 5).
+Finished in 00s at (2026-11-19 02:10:44)

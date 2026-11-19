@@ -1,0 +1,24 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 8 and seed 7690558417875259867 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 112716] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvccGuard.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module InPlaceMvccGuard
+Starting... (2026-11-19 02:19:50)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:19:50.
+Progress(19) at 2026-11-19 02:19:53: 3,413,277 states generated (3,413,277 s/min), 804,180 distinct states found (804,180 ds/min), 306,720 states left on queue.
+Progress(29) at 2026-11-19 02:20:53: 84,624,472 states generated (81,211,195 s/min), 17,097,741 distinct states found (16,293,561 ds/min), 2,436,611 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 1.3E-4
+  based on the actual fingerprints:  val = 1.4E-5
+124076846 states generated, 23085876 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 35.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 12 and the 95th percentile is 3).
+Finished in 01min 33s at (2026-11-19 02:21:23)

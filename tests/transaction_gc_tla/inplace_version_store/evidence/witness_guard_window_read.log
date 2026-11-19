@@ -1,0 +1,263 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 124 and seed 7076368598343064872 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 113764] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvccGuard.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module InPlaceMvccGuard
+Starting... (2026-11-19 02:21:48)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:21:48.
+Error: Invariant NoWindowRead is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ nxt = (o1 :> 1 @@ o2 :> 1)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 0
+/\ cur = (o1 :> 0 @@ o2 :> 0)
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ loc = (o1 :> 0 @@ o2 :> 0)
+/\ wWindow = FALSE
+/\ gcBad = FALSE
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0, nr |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0, nr |-> 0] )
+/\ clock = 0
+/\ wRelocated = FALSE
+/\ gcFail = FALSE
+/\ wFallback = FALSE
+/\ rb = 0
+/\ gpin = 99
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 0
+/\ base = 0
+/\ nid = 0
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+/\ mem = ( o1 :> (0 :> 0 @@ 1 :> 90 @@ 2 :> 90 @@ 3 :> 90) @@
+  o2 :> (0 :> 90 @@ 1 :> 90 @@ 2 :> 90 @@ 3 :> 90) )
+
+State 2: <RBegin line 260, col 3 to line 263, col 103 of module InPlaceMvccGuard>
+/\ nxt = (o1 :> 1 @@ o2 :> 1)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 1
+/\ cur = (o1 :> 0 @@ o2 :> 0)
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ loc = (o1 :> 0 @@ o2 :> 0)
+/\ wWindow = FALSE
+/\ gcBad = FALSE
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0, nr |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0, nr |-> 0] )
+/\ clock = 0
+/\ wRelocated = FALSE
+/\ gcFail = FALSE
+/\ wFallback = FALSE
+/\ rb = 0
+/\ gpin = 99
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 0
+/\ base = 0
+/\ nid = 0
+/\ pin = (r1 :> 0 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+/\ mem = ( o1 :> (0 :> 0 @@ 1 :> 90 @@ 2 :> 90 @@ 3 :> 90) @@
+  o2 :> (0 :> 90 @@ 1 :> 90 @@ 2 :> 90 @@ 3 :> 90) )
+
+State 3: <WBegin line 145, col 3 to line 148, col 105 of module InPlaceMvccGuard>
+/\ nxt = (o1 :> 1 @@ o2 :> 1)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 2
+/\ cur = (o1 :> 0 @@ o2 :> 0)
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ loc = (o1 :> 0 @@ o2 :> 0)
+/\ wWindow = FALSE
+/\ gcBad = FALSE
+/\ w = ( w1 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0, nr |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0, nr |-> 0] )
+/\ clock = 0
+/\ wRelocated = FALSE
+/\ gcFail = FALSE
+/\ wFallback = FALSE
+/\ rb = 0
+/\ gpin = 99
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 0
+/\ base = 0
+/\ nid = 0
+/\ pin = (r1 :> 0 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+/\ mem = ( o1 :> (0 :> 0 @@ 1 :> 90 @@ 2 :> 90 @@ 3 :> 90) @@
+  o2 :> (0 :> 90 @@ 1 :> 90 @@ 2 :> 90 @@ 3 :> 90) )
+
+State 4: <Prepare line 161, col 3 to line 184, col 73 of module InPlaceMvccGuard>
+/\ nxt = (o1 :> 2 @@ o2 :> 1)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 2
+/\ cur = (o1 :> 0 @@ o2 :> 0)
+/\ dch = (o1 :> <<[v |-> 1, st |-> 100], [v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ loc = (o1 :> 0 @@ o2 :> 0)
+/\ wWindow = FALSE
+/\ gcBad = FALSE
+/\ w = ( w1 :>
+      [ph |-> "prepared", o |-> o1, k |-> "oop", s |-> 0, v |-> 1, nr |-> 1] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0, nr |-> 0] )
+/\ clock = 0
+/\ wRelocated = FALSE
+/\ gcFail = FALSE
+/\ wFallback = FALSE
+/\ rb = 0
+/\ gpin = 99
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 0
+/\ base = 0
+/\ nid = 1
+/\ pin = (r1 :> 0 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+/\ mem = ( o1 :> (0 :> 0 @@ 1 :> 90 @@ 2 :> 90 @@ 3 :> 90) @@
+  o2 :> (0 :> 90 @@ 1 :> 90 @@ 2 :> 90 @@ 3 :> 90) )
+
+State 5: <Write line 188, col 3 to line 198, col 93 of module InPlaceMvccGuard>
+/\ nxt = (o1 :> 2 @@ o2 :> 1)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 2
+/\ cur = (o1 :> 0 @@ o2 :> 0)
+/\ dch = (o1 :> <<[v |-> 1, st |-> 100], [v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ loc = (o1 :> 0 @@ o2 :> 0)
+/\ wWindow = FALSE
+/\ gcBad = FALSE
+/\ w = ( w1 :> [ph |-> "written", o |-> o1, k |-> "oop", s |-> 0, v |-> 1, nr |-> 1] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0, nr |-> 0] )
+/\ clock = 0
+/\ wRelocated = FALSE
+/\ gcFail = FALSE
+/\ wFallback = FALSE
+/\ rb = 0
+/\ gpin = 99
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 0
+/\ base = 0
+/\ nid = 1
+/\ pin = (r1 :> 0 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+/\ mem = ( o1 :> (0 :> 0 @@ 1 :> 1 @@ 2 :> 90 @@ 3 :> 90) @@
+  o2 :> (0 :> 90 @@ 1 :> 90 @@ 2 :> 90 @@ 3 :> 90) )
+
+State 6: <CommitPoint line 218, col 3 to line 220, col 109 of module InPlaceMvccGuard>
+/\ nxt = (o1 :> 2 @@ o2 :> 1)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 2
+/\ cur = (o1 :> 0 @@ o2 :> 0)
+/\ dch = (o1 :> <<[v |-> 1, st |-> 100], [v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ loc = (o1 :> 0 @@ o2 :> 0)
+/\ wWindow = FALSE
+/\ gcBad = FALSE
+/\ w = ( w1 :>
+      [ph |-> "committed", o |-> o1, k |-> "oop", s |-> 0, v |-> 1, nr |-> 1] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0, nr |-> 0] )
+/\ clock = 0
+/\ wRelocated = FALSE
+/\ gcFail = FALSE
+/\ wFallback = FALSE
+/\ rb = 0
+/\ gpin = 99
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 0
+/\ base = 0
+/\ nid = 1
+/\ pin = (r1 :> 0 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+/\ mem = ( o1 :> (0 :> 0 @@ 1 :> 1 @@ 2 :> 90 @@ 3 :> 90) @@
+  o2 :> (0 :> 90 @@ 1 :> 90 @@ 2 :> 90 @@ 3 :> 90) )
+
+State 7: <InstallPub line 224, col 3 to line 227, col 104 of module InPlaceMvccGuard>
+/\ nxt = (o1 :> 2 @@ o2 :> 1)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 2
+/\ cur = (o1 :> 1 @@ o2 :> 0)
+/\ dch = (o1 :> <<[v |-> 1, st |-> 100], [v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ loc = (o1 :> 0 @@ o2 :> 0)
+/\ wWindow = FALSE
+/\ gcBad = FALSE
+/\ w = ( w1 :>
+      [ph |-> "installed", o |-> o1, k |-> "oop", s |-> 0, v |-> 1, nr |-> 1] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0, nr |-> 0] )
+/\ clock = 0
+/\ wRelocated = FALSE
+/\ gcFail = FALSE
+/\ wFallback = FALSE
+/\ rb = 0
+/\ gpin = 99
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 0
+/\ base = 0
+/\ nid = 1
+/\ pin = (r1 :> 0 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+/\ mem = ( o1 :> (0 :> 0 @@ 1 :> 1 @@ 2 :> 90 @@ 3 :> 90) @@
+  o2 :> (0 :> 90 @@ 1 :> 90 @@ 2 :> 90 @@ 3 :> 90) )
+
+State 8: <Read line 271, col 3 to line 275, col 64 of module InPlaceMvccGuard>
+/\ nxt = (o1 :> 2 @@ o2 :> 1)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 2
+/\ cur = (o1 :> 1 @@ o2 :> 0)
+/\ dch = (o1 :> <<[v |-> 1, st |-> 100], [v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ loc = (o1 :> 0 @@ o2 :> 0)
+/\ wWindow = TRUE
+/\ gcBad = FALSE
+/\ w = ( w1 :>
+      [ph |-> "installed", o |-> o1, k |-> "oop", s |-> 0, v |-> 1, nr |-> 1] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0, nr |-> 0] )
+/\ clock = 0
+/\ wRelocated = FALSE
+/\ gcFail = FALSE
+/\ wFallback = FALSE
+/\ rb = 0
+/\ gpin = 99
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ erec = (o1 :> 0 @@ o2 :> 0)
+/\ gn = 0
+/\ base = 0
+/\ nid = 1
+/\ pin = (r1 :> 0 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+/\ mem = ( o1 :> (0 :> 0 @@ 1 :> 1 @@ 2 :> 90 @@ 3 :> 90) @@
+  o2 :> (0 :> 90 @@ 1 :> 90 @@ 2 :> 90 @@ 3 :> 90) )
+
+8142 states generated, 2666 distinct states found, 1587 states left on queue.
+The depth of the complete state graph search is 10.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 9 and the 95th percentile is 6).
+Finished in 00s at (2026-11-19 02:21:48)

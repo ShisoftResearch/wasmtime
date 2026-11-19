@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 46 and seed 7197178842488139469 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4151418] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
+Running breadth-first search Model-Checking with fp 70 and seed 8885708551790635033 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 109309] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceMvcc
-Starting... (2026-11-19 00:10:18)
+Starting... (2026-11-19 02:12:51)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-19 00:10:18.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:12:51.
 Error: Invariant NoRollback is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -63,7 +63,7 @@ State 2: <WBegin line 158, col 3 to line 161, col 94 of module InPlaceMvcc>
 /\ ulog = (o1 :> 91 @@ o2 :> 91)
 /\ certBad = FALSE
 
-State 3: <Prepare line 180, col 3 to line 199, col 82 of module InPlaceMvcc>
+State 3: <WEnd line 164, col 3 to line 166, col 98 of module InPlaceMvcc>
 /\ phase = "up"
 /\ home = (o1 :> 0 @@ o2 :> 90)
 /\ snapBad = FALSE
@@ -71,6 +71,56 @@ State 3: <Prepare line 180, col 3 to line 199, col 82 of module InPlaceMvcc>
 /\ wRollback = FALSE
 /\ wDomConflict = FALSE
 /\ nb = 1
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rb = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ wDomRead = FALSE
+/\ base = 0
+/\ nid = 0
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 4: <WBegin line 158, col 3 to line 161, col 94 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 2
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rb = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ wDomRead = FALSE
+/\ base = 0
+/\ nid = 0
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 5: <Prepare line 180, col 3 to line 199, col 82 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 2
 /\ dch = (o1 :> <<>> @@ o2 :> <<>>)
 /\ cr = 0
 /\ w = ( w1 :> [ph |-> "prepared", o |-> o1, k |-> "inplace", s |-> 0, v |-> 1] @@
@@ -91,14 +141,14 @@ State 3: <Prepare line 180, col 3 to line 199, col 82 of module InPlaceMvcc>
 /\ ulog = (o1 :> 91 @@ o2 :> 91)
 /\ certBad = FALSE
 
-State 4: <Write line 205, col 3 to line 209, col 86 of module InPlaceMvcc>
+State 6: <Write line 205, col 3 to line 209, col 86 of module InPlaceMvcc>
 /\ phase = "up"
 /\ home = (o1 :> 1 @@ o2 :> 90)
 /\ snapBad = FALSE
 /\ ab = 0
 /\ wRollback = FALSE
 /\ wDomConflict = FALSE
-/\ nb = 1
+/\ nb = 2
 /\ dch = (o1 :> <<>> @@ o2 :> <<>>)
 /\ cr = 0
 /\ w = ( w1 :> [ph |-> "written", o |-> o1, k |-> "inplace", s |-> 0, v |-> 1] @@
@@ -119,14 +169,14 @@ State 4: <Write line 205, col 3 to line 209, col 86 of module InPlaceMvcc>
 /\ ulog = (o1 :> 0 @@ o2 :> 91)
 /\ certBad = FALSE
 
-State 5: <Crash line 307, col 3 to line 313, col 72 of module InPlaceMvcc>
+State 7: <Crash line 307, col 3 to line 313, col 72 of module InPlaceMvcc>
 /\ phase = "down"
 /\ home = (o1 :> 1 @@ o2 :> 90)
 /\ snapBad = FALSE
 /\ ab = 0
 /\ wRollback = FALSE
 /\ wDomConflict = FALSE
-/\ nb = 1
+/\ nb = 2
 /\ dch = (o1 :> <<>> @@ o2 :> <<>>)
 /\ cr = 1
 /\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
@@ -144,14 +194,14 @@ State 5: <Crash line 307, col 3 to line 313, col 72 of module InPlaceMvcc>
 /\ ulog = (o1 :> 0 @@ o2 :> 91)
 /\ certBad = FALSE
 
-State 6: <Recover line 318, col 3 to line 327, col 72 of module InPlaceMvcc>
+State 8: <Recover line 318, col 3 to line 327, col 72 of module InPlaceMvcc>
 /\ phase = "up"
 /\ home = (o1 :> 0 @@ o2 :> 90)
 /\ snapBad = FALSE
 /\ ab = 0
 /\ wRollback = TRUE
 /\ wDomConflict = FALSE
-/\ nb = 1
+/\ nb = 2
 /\ dch = (o1 :> <<>> @@ o2 :> <<>>)
 /\ cr = 1
 /\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
@@ -169,7 +219,7 @@ State 6: <Recover line 318, col 3 to line 327, col 72 of module InPlaceMvcc>
 /\ ulog = (o1 :> 91 @@ o2 :> 91)
 /\ certBad = FALSE
 
-2234 states generated, 706 distinct states found, 408 states left on queue.
+2119 states generated, 677 distinct states found, 395 states left on queue.
 The depth of the complete state graph search is 9.
-The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 8 and the 95th percentile is 6).
-Finished in 00s at (2026-11-19 00:10:18)
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 9 and the 95th percentile is 6).
+Finished in 00s at (2026-11-19 02:12:51)

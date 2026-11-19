@@ -145,15 +145,19 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
     let first_f = store.transaction_persistent_gc(increments())?;
     let rebased = runtime.coordinator_metadata_for_test()?;
     assert_eq!(rebased.visible_timestamp, before.visible_timestamp);
-    assert_eq!(rebased.baseline_timestamp, before.visible_timestamp);
-    // MVCC payload chains are pruned by the rebase. Offset builds keep their
-    // physical versions in the direct-chain registry, which the rebase leaves
-    // alone (nonmoving GC reclaims the storage, not the registry).
-    assert_eq!(runtime.total_version_count_for_test()?, 0);
-    assert_eq!(runtime.total_version_chain_count_for_test()?, 0);
-    // The rebase cleared the MVCC side of in-place history; what remains is
-    // only what the cycle's E pin still needs.
-    assert!(in_place_history(&runtime) == 0 || in_place_pinned(&store));
+    if in_place_pinned(&store) {
+        // In-place homes: no full rebase while the cycle's E pin is held
+        // (step 7, `InPlaceMvccGuard.tla`); it runs once the pin ends.
+        assert_eq!(rebased.baseline_timestamp, before.baseline_timestamp);
+    } else {
+        assert_eq!(rebased.baseline_timestamp, before.visible_timestamp);
+        // MVCC payload chains are pruned by the rebase. Offset builds keep their
+        // physical versions in the direct-chain registry, which the rebase leaves
+        // alone (nonmoving GC reclaims the storage, not the registry).
+        assert_eq!(runtime.total_version_count_for_test()?, 0);
+        assert_eq!(runtime.total_version_chain_count_for_test()?, 0);
+        assert_eq!(in_place_history(&runtime), 0);
+    }
 
     // An unbounded full admission still completes the remainder in one call.
     if !first_f.complete {
@@ -163,6 +167,10 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
         })?;
         assert!(report.complete);
     }
+    let finished = runtime.coordinator_metadata_for_test()?;
+    assert_eq!(finished.baseline_timestamp, before.visible_timestamp);
+    assert_eq!(runtime.total_version_count_for_test()?, 0);
+    assert_eq!(runtime.total_version_chain_count_for_test()?, 0);
     assert_eq!(in_place_history(&runtime), 0);
     assert_eq!(result(&mut store, &instance, "value")?, 101);
     assert_eq!(result(&mut store, &instance, "alias")?, 1);
@@ -265,12 +273,18 @@ fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Res
             })?;
             assert_eq!(report.root_inventories, 1);
             let rebased = runtime.coordinator_metadata_for_test()?;
-            assert_eq!(rebased.baseline_timestamp, before.visible_timestamp);
-            // MVCC payload chains are pruned by the rebase. Offset builds keep their
-            // physical versions in the direct-chain registry, which the rebase leaves
-            // alone (nonmoving GC reclaims the storage, not the registry).
-            assert_eq!(runtime.total_version_count_for_test()?, 0);
-            assert!(in_place_history(&runtime) == 0 || in_place_pinned(&store));
+            if in_place_pinned(&store) {
+                // In-place homes: the rebase waits for the E pin to end
+                // (step 7, `InPlaceMvccGuard.tla`).
+                assert_eq!(rebased.baseline_timestamp, before.baseline_timestamp);
+            } else {
+                assert_eq!(rebased.baseline_timestamp, before.visible_timestamp);
+                // MVCC payload chains are pruned by the rebase. Offset builds keep their
+                // physical versions in the direct-chain registry, which the rebase leaves
+                // alone (nonmoving GC reclaims the storage, not the registry).
+                assert_eq!(runtime.total_version_count_for_test()?, 0);
+                assert_eq!(in_place_history(&runtime), 0);
+            }
             if !report.complete {
                 assert!(
                     store
@@ -281,6 +295,9 @@ fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Res
                         .complete
                 );
             }
+            let finished = runtime.coordinator_metadata_for_test()?;
+            assert_eq!(finished.baseline_timestamp, before.visible_timestamp);
+            assert_eq!(runtime.total_version_count_for_test()?, 0);
             assert_eq!(in_place_history(&runtime), 0);
             assert_eq!(result(&mut store, &instance, "value")?, 301 + round * 10);
             assert_eq!(result(&mut store, &instance, "alias")?, 1);

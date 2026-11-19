@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 53 and seed 5118491765431884228 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4142057] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
+Running breadth-first search Model-Checking with fp 75 and seed 8356621369989314357 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 104550] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,10 +8,10 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceMvcc
-Starting... (2026-11-19 00:00:57)
+Starting... (2026-11-19 02:03:26)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-19 00:00:57.
-Progress(18) at 2026-11-19 00:01:00: 4,246,329 states generated (4,246,329 s/min), 1,016,858 distinct states found (1,016,858 ds/min), 470,437 states left on queue.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:03:26.
+Progress(19) at 2026-11-19 02:03:29: 4,011,466 states generated (4,011,466 s/min), 961,362 distinct states found (961,362 ds/min), 438,426 states left on queue.
 Error: Invariant SnapshotReadsCorrect is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -49,8 +49,8 @@ State 2: <WBegin line 158, col 3 to line 161, col 94 of module InPlaceMvcc>
 /\ nb = 1
 /\ dch = (o1 :> <<>> @@ o2 :> <<>>)
 /\ cr = 0
-/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
-  w2 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ w = ( w1 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
 /\ clock = 0
 /\ recBad = FALSE
 /\ rb = 0
@@ -465,7 +465,7 @@ State 17: <Read line 257, col 3 to line 263, col 59 of module InPlaceMvcc>
 /\ ulog = (o1 :> 91 @@ o2 :> 91)
 /\ certBad = FALSE
 
-4718741 states generated, 1116740 distinct states found, 511275 states left on queue.
-The depth of the complete state graph search is 18.
+5680107 states generated, 1343424 distinct states found, 598706 states left on queue.
+The depth of the complete state graph search is 19.
 The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 12 and the 95th percentile is 5).
-Finished in 03s at (2026-11-19 00:01:01)
+Finished in 04s at (2026-11-19 02:03:30)

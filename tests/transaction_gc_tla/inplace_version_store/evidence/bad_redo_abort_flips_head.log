@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 20 and seed -5117913323654922275 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4161864] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvccRedo.tla
+Running breadth-first search Model-Checking with fp 48 and seed -5673228218338238430 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 111887] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvccRedo.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceMvccRedo
-Starting... (2026-11-19 00:16:33)
+Starting... (2026-11-19 02:19:05)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-19 00:16:34.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:19:05.
 Error: Invariant InHomeEntryMatchesHome is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -281,7 +281,7 @@ State 7: <Abort line 267, col 3 to line 277, col 91 of module InPlaceMvccRedo>
 /\ certBad = FALSE
 /\ instBad = FALSE
 
-6846 states generated, 2082 distinct states found, 1291 states left on queue.
+6428 states generated, 2071 distinct states found, 1314 states left on queue.
 The depth of the complete state graph search is 9.
 The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 10 and the 95th percentile is 7).
-Finished in 00s at (2026-11-19 00:16:34)
+Finished in 00s at (2026-11-19 02:19:06)

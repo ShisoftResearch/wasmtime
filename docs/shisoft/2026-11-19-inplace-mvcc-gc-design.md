@@ -731,3 +731,19 @@ Each rule names where it hooks in; each has a negative control in that model.
    object's record (identity: `HomeLoc`, logical id, home version); an image older than an
    out-of-place version is dead. Its `InstallGroup` is retired as superseded at that publication or
    when the entry is pruned, so `redo_groups_retained` does not hold its log blocks forever.
+
+## Step 7 rules (GC trace barrier under MVCC)
+
+From `tests/transaction_gc_tla/inplace_version_store/InPlaceMvccGuard.tla` (README, "Relocation
+and the marker fallback guard"):
+
+- **No full rebase while a GC E pin is held.** A rebase moves the coordinator baseline above E;
+  a chain started afterwards over E's own record is stamped above E, so the marker's E read is
+  `NotVisible` for an object E contains, and the record has been overwritten in place. The
+  `home_location` guard then fails the cycle, and once an out-of-place publication relocates
+  the chain it passes and reads post-E bytes (a 21-state trace). Clamping the baseline to E is
+  not a substitute. `with_persistent_gc_admission` (`Durable`/`Exclusive` admission) and the
+  direct-moving admission rebase without looking at the pin: either skip the rebase (no rebased
+  MVCC view) while `home_gc_pin` is held, or refuse the admission until `Finalized`.
+- With that rule the fallback guard never fails and the fallback read is correct; relocation
+  as ordered (after the commit point, before the stamp) is sound.

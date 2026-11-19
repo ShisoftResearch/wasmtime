@@ -13,6 +13,7 @@ JAR = Path(os.environ.get('TLA_JAR', str(Path.home() / '.local/lib/tla2tools.jar
 V1 = 'InPlaceVersions'
 V2 = 'InPlaceMvcc'
 V3 = 'InPlaceMvccRedo'
+V4 = 'InPlaceMvccGuard'
 # case -> (spec, invariant TLC must report violated; None: must pass)
 CASES = {
     'safe_undo': (V1, None),
@@ -80,6 +81,20 @@ CASES = {
     'witness_redo_mvcc_replay_skipped': (V3, 'NoReplaySkip'),
     'witness_redo_mvcc_marker_uninstalled': (V3, 'NoMarkerUninst'),
     'witness_redo_mvcc_conflict_uninstalled': (V3, 'NoConflictUninst'),
+    # Undo + MVCC as implemented (7d1b50d61e, ba81073f58): relocation and the
+    # marker's NotVisible fallback guard. `guard_*` record the code's behaviour
+    # under a full rebase while an E pin is held, and the rejected clamp rule.
+    'safe_guard_no_rebase': (V4, None),
+    'safe_guard_step7': (V4, None),
+    'guard_code_rebase_while_pinned_fails': (V4, 'GcMarkerNeverFails'),
+    'guard_code_rebase_while_pinned_reads': (V4, 'GcMarkerReadsCorrect'),
+    'guard_clamp_rebase_reads': (V4, 'GcMarkerReadsCorrect'),
+    'bad_guard_fallback_unguarded': (V4, 'GcMarkerReadsCorrect'),
+    'bad_guard_relocate_early': (V4, 'GcMarkerReadsCorrect'),
+    'bad_guard_stamp_before_relocate': (V4, 'GcMarkerReadsCorrect'),
+    'witness_guard_fallback_read': (V4, 'NoFallbackRead'),
+    'witness_guard_window_read': (V4, 'NoWindowRead'),
+    'witness_guard_relocated_read': (V4, 'NoRelocatedRead'),
 }
 
 def sha(path):
@@ -106,7 +121,7 @@ def main():
         print(json.dumps(results[-1]), flush=True)
         if not expected:
             print(run.stdout[-5000:], flush=True)
-    sources = [HERE/(V1+'.tla'), HERE/(V2+'.tla'), HERE/(V3+'.tla'), HERE/'check.py', HERE/'README.md', *sorted(HERE.glob('*.cfg'))]
+    sources = [HERE/(V1+'.tla'), HERE/(V2+'.tla'), HERE/(V3+'.tla'), HERE/(V4+'.tla'), HERE/'check.py', HERE/'README.md', *sorted(HERE.glob('*.cfg'))]
     report = {'java': subprocess.run(['java','-version'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
               text=True).stdout, 'jar': str(JAR), 'jar_sha256': sha(JAR),
               'source_sha256': {p.name: sha(p) for p in sources}, 'results': results}

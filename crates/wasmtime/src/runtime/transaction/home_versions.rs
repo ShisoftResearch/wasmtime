@@ -1825,6 +1825,10 @@ mod tests {
     #[derive(Default)]
     struct TestSnapshots {
         pins: Mutex<BTreeMap<Stamp, usize>>,
+        /// When set, the visible timestamp the oldest snapshot defaults to
+        /// with no pin, as the MVCC coordinator's horizon does (a snapshot
+        /// that begins later begins there, so nothing above it may go).
+        visible: Mutex<Option<Arc<AtomicU64>>>,
     }
 
     impl TestSnapshots {
@@ -1851,7 +1855,14 @@ mod tests {
 
     impl SnapshotPinSource for TestSnapshots {
         fn oldest_snapshot(&self) -> Option<Stamp> {
-            self.pins.lock().unwrap().keys().next().copied()
+            let pins = self.pins.lock().unwrap();
+            pins.keys().next().copied().or_else(|| {
+                self.visible
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .map(|visible| visible.load(Ordering::SeqCst))
+            })
         }
     }
 
@@ -2491,6 +2502,13 @@ mod tests {
         const VERSIONS: u64 = 5000;
         let env = Arc::new(env);
         let published = Arc::new(AtomicU64::new(0));
+        // The pins follow the coordinator's horizon: no pin means the
+        // visible timestamp (`published`, which a reader pins), never
+        // "anything". Without this floor an installer that saw no pin could
+        // install an image committed after a reader read `published` but
+        // before it pinned, dropping the version that reader then asks for
+        // ("version N invisible", a flake of the test, not of the store).
+        *env.snapshots.visible.lock().unwrap() = Some(published.clone());
         let done = Arc::new(AtomicBool::new(false));
         let reads = Arc::new(AtomicU64::new(0));
         let deadline = Instant::now() + Duration::from_secs(20);

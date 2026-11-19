@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 11 and seed -973916676650502614 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4161293] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvccRedo.tla
+Running breadth-first search Model-Checking with fp 36 and seed 6803969370181577693 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 111443] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvccRedo.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceMvccRedo
-Starting... (2026-11-19 00:16:28)
+Starting... (2026-11-19 02:19:00)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-19 00:16:28.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:19:00.
 Error: Invariant CertificationSound is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -239,7 +239,7 @@ State 6: <Prepare line 203, col 3 to line 223, col 49 of module InPlaceMvccRedo>
 /\ certBad = TRUE
 /\ instBad = FALSE
 
-1386 states generated, 530 distinct states found, 358 states left on queue.
+1418 states generated, 546 distinct states found, 373 states left on queue.
 The depth of the complete state graph search is 8.
-The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 10 and the 95th percentile is 7).
-Finished in 00s at (2026-11-19 00:16:28)
+The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 10 and the 95th percentile is 8).
+Finished in 00s at (2026-11-19 02:19:00)

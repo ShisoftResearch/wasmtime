@@ -41,7 +41,7 @@ the body is either the marker `InHome` or the bytes of that version.
 | `RecoveryCommitted` | right after `Recover`, every home equals the last committed value |
 | `InHomeEntryMatchesHome`, `QuiescentHome`, `TypeOK` | the `InHome` entry describes the home bytes; with no chain and no writer the home is the last committed value |
 
-## Cases (`./check.py` runs all three specs, results in `evidence/checks.json`)
+## Cases (`./check.py` runs all four specs, results in `evidence/checks.json`)
 
 Constants: one object `o1`, readers `s1` (snapshot), `g1` (GC pin), `c1` (current),
 `MaxCommits = 3`, `MaxAborts = 1`, `MaxCrashes = 1`, `MaxBegins = 2`
@@ -402,3 +402,92 @@ Constants: `Objs = {o1, o2}` (`o1` exists), `Writers = {w1, w2}`, `Readers = {r1
   policy batch and the redo log chunk retirement are not modelled.
 - The marker reads at a held E pin (taken with no commit pending) while
   commits, installs and rebases continue; its `NoChain` read is the record E saw.
+
+# Relocation and the marker fallback guard: `InPlaceMvccGuard.tla`
+
+Undo + MVCC as implemented by `7d1b50d61e` and `ba81073f58`: `InPlaceMvcc.tla`
+with `FixRegisterOop` and `FixDomainBaseline` built in, plus the two details
+that spec abstracts.
+
+- **Records.** Each object has records `0..MaxRecs` (`mem[o][r]`); `cur[o]` is the
+  record the object table maps, `loc[o]` the record the store chain stands for
+  (`ObjChain::home`, set by registration). An out-of-place publication writes a
+  fresh record before the commit point; then, in order: commit point (no abort
+  after it), install (`cur` moves), `relocate_home` (`loc` moves, head still
+  pending), stamp. Readers' `InHome` reads go through the object table
+  (`cur`), the marker's through `loc`.
+- **E pin and marker.** `GcPin` (no commit pending) pins E = clock and records
+  E's records (`erec`); commits, installs, pruning and rebases continue; `GcRead`
+  is `read_e_through_store` for an E inventory member: `NoChain` reads the E
+  record; `NotVisible` reads the E record only if it is not `loc`
+  (`home_location`), else fails the cycle (`retained_view.rs:286`).
+- **Rebase** (`RebaseMode`): `"code"` ignores the E pin; `"forbid"` (the step-7
+  rule) requires none; `"clamp"` keeps the baseline at or below a held E pin.
+- Crash and recovery are left out (checked in `InPlaceMvcc.tla`).
+
+Invariants: `SnapshotReadsCorrect`, `CertificationSound`, `NothingNeededReleased`
+as before; `GcMarkerReadsCorrect` (a marker read that returns, returns the E
+version); `GcMarkerNeverFails` (the guard never fails the cycle);
+`InHomeLocationLive` (a committed `InHome` entry, the only kind a reader or the
+marker follows, stands for the live record); `LocationSound` (the chain's record
+is the live record except between the install and the relocation of a pending
+publication, whose record is durable).
+
+## Results
+
+Constants: `Objs = {o1, o2}` (`o1` exists), 2 writers, 2 readers, 1 E pin,
+`MaxCommits = 3`, `MaxAborts = 1`, `MaxBegins = 5`, `MaxRecs = 3`, `MaxRebases = 1`
+(0 for `safe_guard_no_rebase`).
+
+| Case | Expected | Distinct states |
+| --- | --- | --- |
+| `safe_guard_no_rebase` (the code, no rebase) | all invariants hold | 8,443,024 |
+| `safe_guard_step7` (no full rebase while an E pin is held) | all invariants hold | 23,085,876 |
+| `guard_code_rebase_while_pinned_fails` (the code) | violates `GcMarkerNeverFails` | - |
+| `guard_code_rebase_while_pinned_reads` (the code) | violates `GcMarkerReadsCorrect` | - |
+| `guard_clamp_rebase_reads` (baseline clamped to E) | violates `GcMarkerReadsCorrect` | - |
+| `bad_guard_fallback_unguarded` (fallback without the guard, code rebase) | violates `GcMarkerReadsCorrect` | - |
+| `bad_guard_relocate_early` (relocation before the commit point) | violates `GcMarkerReadsCorrect` | - |
+| `bad_guard_stamp_before_relocate` (stamped, relocation lost) | violates `GcMarkerReadsCorrect` | - |
+| `witness_guard_fallback_read` | `NoFallbackRead`: the guard allows a fallback read | - |
+| `witness_guard_window_read` | `NoWindowRead`: a read between install and stamp | - |
+| `witness_guard_relocated_read` | `NoRelocatedRead`: a marker read of a chain relocated away from E's record | - |
+
+**Relocation is sound as ordered.** No reader or marker follows a pending entry,
+and every committed `InHome` entry stands for the live record in all safe runs.
+The chain's record lags the live one only between the install and the
+relocation, while the head is still pending, and it moves only after the commit
+point. Both orderings matter: relocating before the commit point then aborting
+leaves the flipped-back `InHome` on a discarded record, and stamping before the
+relocation, if the relocation is then lost, leaves a committed `InHome` on the old record.
+
+**The guard is sound only without a rebase above a held E pin.** Without a
+rebase it always allows the read, and the read is correct
+(`safe_guard_no_rebase`). With the code's rebase (21-state trace,
+`guard_code_rebase_while_pinned_reads`):
+1. E is pinned at 0; `o2` is created at 1; a full rebase raises the baseline to 1.
+2. An in-place write of `o1` commits at 2. Its chain `[(2, InHome), (1, Bytes v0)]`
+   stands for E's record 0 and starts above E; record 0 now holds `v2`.
+3. An out-of-place publication of `o1` is prepared, committed and installed, and the
+   chain is relocated to record 1.
+4. The marker at E: `NotVisible`; the guard sees record 1, not 0, and reads record
+   0, `v2`; the E version is `v0`.
+
+Before step 3 the guard fails the cycle (`guard_code_rebase_while_pinned_fails`,
+13 states); relocation turns that failure into a silent wrong read. Clamping the
+baseline to E does not help (`guard_clamp_rebase_reads`): after the rebase clears
+the domains, a chain started over an object published out of place after E is
+stamped E and holds the post-E version.
+
+**Step-7 rule.** No full rebase while an E pin is held
+(`safe_guard_step7`). In the code, `with_persistent_gc_admission`
+(`state/gc_admission_mvcc.rs:61`) rebases in every mode but `RetainedTrace` and
+`RetainedPreparation`, and the mode depends only on `max_slices` and the cycle
+phase (`state.rs:7199`): a call with `max_slices = None` while the trace is
+unfinished, or a preparation call with `max_slices != Some(1)`, gets `Durable`
+admission and rebases with the pin (taken at `state.rs:7617`, released at
+`Finalized`, `region_runtime.rs:2003`) still held. The direct-moving rebase
+(`state/direct_moving_gc.rs:78`) also does not look at the pin. The
+model lets the marker read at any time while the pin is held; whether a code
+path reads E after user commits that followed such a rebase depends on the
+call sequence and was not traced in Rust.

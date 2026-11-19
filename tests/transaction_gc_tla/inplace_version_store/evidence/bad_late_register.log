@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 43 and seed 5204945058601951187 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4141396] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
+Running breadth-first search Model-Checking with fp 71 and seed 1324601768831081515 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 103844] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceVersions
-Starting... (2026-11-19 00:00:50)
+Starting... (2026-11-19 02:03:18)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-19 00:00:50.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:03:18.
 Error: Invariant CurrentReadsCorrect is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -103,9 +103,39 @@ State 3: <HomeBegin line 111, col 3 to line 116, col 52 of module InPlaceVersion
 /\ wv = (o1 :> 1)
 /\ rolledBack = FALSE
 
-State 4: <ReadStart line 259, col 3 to line 272, col 85 of module InPlaceVersions>
+State 4: <HomeEnd line 119, col 3 to line 124, col 52 of module InPlaceVersions>
 /\ phase = "up"
-/\ home = (o1 :> 101)
+/\ home = (o1 :> 1)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ nb = 0
+/\ oldFromStore = FALSE
+/\ cr = 0
+/\ clock = 0
+/\ recBad = FALSE
+/\ rd = ( s1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  g1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
+  c1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] )
+/\ curBad = FALSE
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>>)
+/\ rlog = (o1 :> <<>>)
+/\ chain = (o1 :> <<>>)
+/\ replayed = FALSE
+/\ delayed = (o1 :> FALSE)
+/\ act = (s1 :> FALSE @@ g1 :> FALSE @@ c1 :> TRUE)
+/\ nid = 1
+/\ pin = (s1 :> 104 @@ g1 :> 104 @@ c1 :> 104)
+/\ lateInstall = FALSE
+/\ inst = (o1 :> 102)
+/\ ulog = (o1 :> 0)
+/\ gen = (o1 :> 0)
+/\ wr = (o1 :> "written")
+/\ wv = (o1 :> 1)
+/\ rolledBack = FALSE
+
+State 5: <ReadStart line 259, col 3 to line 272, col 85 of module InPlaceVersions>
+/\ phase = "up"
+/\ home = (o1 :> 1)
 /\ snapBad = FALSE
 /\ ab = 0
 /\ nb = 0
@@ -129,13 +159,13 @@ State 4: <ReadStart line 259, col 3 to line 272, col 85 of module InPlaceVersion
 /\ inst = (o1 :> 102)
 /\ ulog = (o1 :> 0)
 /\ gen = (o1 :> 0)
-/\ wr = (o1 :> "torn")
+/\ wr = (o1 :> "written")
 /\ wv = (o1 :> 1)
 /\ rolledBack = FALSE
 
-State 5: <ReadHome line 275, col 3 to line 279, col 52 of module InPlaceVersions>
+State 6: <ReadHome line 275, col 3 to line 279, col 52 of module InPlaceVersions>
 /\ phase = "up"
-/\ home = (o1 :> 101)
+/\ home = (o1 :> 1)
 /\ snapBad = FALSE
 /\ ab = 0
 /\ nb = 0
@@ -145,7 +175,7 @@ State 5: <ReadHome line 275, col 3 to line 279, col 52 of module InPlaceVersions
 /\ recBad = FALSE
 /\ rd = ( s1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
   g1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
-  c1 :> [ph |-> "read", o |-> o1, g |-> 0, lo |-> 0, v |-> 101] )
+  c1 :> [ph |-> "read", o |-> o1, g |-> 0, lo |-> 0, v |-> 1] )
 /\ curBad = FALSE
 /\ hist = (o1 :> <<[v |-> 0, st |-> 0]>>)
 /\ rlog = (o1 :> <<>>)
@@ -159,13 +189,13 @@ State 5: <ReadHome line 275, col 3 to line 279, col 52 of module InPlaceVersions
 /\ inst = (o1 :> 102)
 /\ ulog = (o1 :> 0)
 /\ gen = (o1 :> 0)
-/\ wr = (o1 :> "torn")
+/\ wr = (o1 :> "written")
 /\ wv = (o1 :> 1)
 /\ rolledBack = FALSE
 
-State 6: <ReadCheck line 282, col 3 to line 288, col 85 of module InPlaceVersions>
+State 7: <ReadCheck line 282, col 3 to line 288, col 85 of module InPlaceVersions>
 /\ phase = "up"
-/\ home = (o1 :> 101)
+/\ home = (o1 :> 1)
 /\ snapBad = FALSE
 /\ ab = 0
 /\ nb = 0
@@ -189,11 +219,11 @@ State 6: <ReadCheck line 282, col 3 to line 288, col 85 of module InPlaceVersion
 /\ inst = (o1 :> 102)
 /\ ulog = (o1 :> 0)
 /\ gen = (o1 :> 0)
-/\ wr = (o1 :> "torn")
+/\ wr = (o1 :> "written")
 /\ wv = (o1 :> 1)
 /\ rolledBack = FALSE
 
-921 states generated, 397 distinct states found, 220 states left on queue.
+926 states generated, 406 distinct states found, 227 states left on queue.
 The depth of the complete state graph search is 8.
 The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 6 and the 95th percentile is 5).
-Finished in 00s at (2026-11-19 00:00:50)
+Finished in 00s at (2026-11-19 02:03:18)

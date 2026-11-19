@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 37 and seed -3847162399646408812 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4141619] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
+Running breadth-first search Model-Checking with fp 43 and seed -2110482882775931128 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 104064] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceVersions
-Starting... (2026-11-19 00:00:52)
+Starting... (2026-11-19 02:03:21)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-19 00:00:52.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:03:21.
 Error: Invariant NoDropWhileNeeded is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -223,7 +223,7 @@ State 7: <Drop line 176, col 3 to line 183, col 52 of module InPlaceVersions>
 /\ wv = (o1 :> 1)
 /\ rolledBack = FALSE
 
-689 states generated, 303 distinct states found, 169 states left on queue.
+662 states generated, 284 distinct states found, 154 states left on queue.
 The depth of the complete state graph search is 9.
 The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 6 and the 95th percentile is 5).
-Finished in 00s at (2026-11-19 00:00:52)
+Finished in 00s at (2026-11-19 02:03:21)
