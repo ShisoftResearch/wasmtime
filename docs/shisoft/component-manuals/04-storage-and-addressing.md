@@ -540,24 +540,26 @@ reference ABI (`Cargo.toml:196`).
 `transaction/addressing.rs` models the mode as a type:
 
 ```rust
-pub(crate) trait Addressing: 'static {
-    const MODE: TransactionAddressingMode;
+pub(crate) trait Addressing: 'static + Sized + Send + Sync {
+    const KIND: TransactionAddressingMode;  // MODE remains as a former name
     const RELOCATION: bool;            // GC may move objects (offset: only with gc-offset-moving)
-    const IN_PLACE_LOGGING: bool;      // Undo/Redo allowed (object table only)
-    const GC_SELECTION_MAGIC: &'static [u8; 8];   // durable format bytes, per mode
+    const MUTABLE_HOMES: bool;         // records may be overwritten in place (object table only);
+                                       // read by the compatibility matrix for Undo/Redo
+    const GC_SELECTION_MAGIC: &'static [u8; 8]; // durable format bytes, per mode
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
     const GC_CLOSURE_TAG: &'static [u8];
     const CONTROL_CLASS_COUNT: usize;  // 7 table, 12 offset
     const GC_IN_PLACE_SURVIVORS: bool; // nonmoving survivors (offset)
     const ROOT_SLOT_BYTES: usize;      // 8 table, 16 offset
 
-    type PersistentRef; type RefBits; type RecordPointer;
-    type Mutator;          // per-transaction write-side state (offset: direct mutator)
-    type StateExt;         // extra fields of TransactionStateG<A>
+    type RefBits;
+    type Mutator;                      // per-Store mutator state (offset: direct mutator)
+    type StateExt;                     // extra fields of TransactionStateG<A>
     type PreparedCommit; type CommitAdmission; type Targets;
     type PublicationPlan; type RecoveredInstall;
 
-    // Hooks, statically dispatched, grouped by phase:
+    // Hooks, statically dispatched. Some of them, grouped by phase (the trait
+    // has more; 7 exist only under `transaction-mvcc`):
     // commit:      prepare_commit, acquire_commit_admission, validate_commit,
     //              after_commit_lp, finish_outcome, abort_outcome
     // publication: prepare_publication_plan, publish_object_publications,
@@ -573,14 +575,18 @@ pub(crate) trait Addressing: 'static {
 pub(crate) struct ObjectTableAddressing;  // stable ObjectId names
 pub(crate) struct PersistentOffset;       // DirectRef words
 pub(crate) type SelectedAddressing = /* by Cargo feature */;
-pub(crate) type TransactionState = TransactionStateG<SelectedAddressing>; // state.rs:800
+pub(crate) type TransactionState = TransactionStateG<SelectedAddressing>; // state.rs
 ```
 
-Everything mode-specific in the shared code goes through `A::...`:
+These go through `A::...`:
 - the commit path, publication, recovery install, reference classification and
   the GC format bytes;
-- the collector contract (`collector.rs` reads `A::RELOCATION` and the format
-  constants).
+- the collector contract (`collector.rs` reads `A::KIND` and `A::RELOCATION`,
+  and derives `MOVING` and the manifest code from them, `manifest_code`).
+
+Not everything mode-specific does yet: shared state code still has
+`cfg(feature = "transaction-address-offset")` gates and `SELECTED_IS_OFFSET`
+branches (below).
 
 The durable format bytes are pinned by golden tests in both builds.
 
@@ -621,7 +627,7 @@ and a P14 attempt was reverted after 30–45 remaining errors.
 Compiling both modes into one binary, so that each Store picks its own mode, is
 therefore future work. It needs three things:
 - that impl block made generic;
-- the table layout (`vm/table.rs`) chosen by `A::MODE`;
+- the table layout (`vm/table.rs`) chosen by `A::KIND`;
 - the shared test fixtures parameterised over `A`.
 
 None of it changes behaviour or generated code. The libcall ABI unification
@@ -629,7 +635,9 @@ None of it changes behaviour or generated code. The libcall ABI unification
 deliberately not done.
 
 About 595 `transaction-address-offset` cfg sites remain in `crates/wasmtime`,
-most of them in that alias-typed state code and in tests.
+most of them in that alias-typed state code and in tests (attributes and
+`cfg!` sites, one multi-line attribute counted once; the interface audit's
+Appendix A script counted 603 at `1cac460b8e`, 206 of them outside tests).
 
 ### Object table (default)
 
@@ -644,9 +652,8 @@ most of them in that alias-typed state code and in tests.
 - GC may move objects. Relocation updates the table, so references need no
   rewrite. All three collectors support moving in this mode
   (`collector.rs:105`).
-- Undo and Redo logging **require** this mode
-  (`TransactionLoggingScheme::validate_components`,
-  `transaction/logging/mod.rs:132`).
+- Undo and Redo logging **require** this mode (`Addressing::MUTABLE_HOMES`,
+  rule 2 of `transaction/components/compatibility.rs`).
 
 ### Persistent offsets (`transaction-address-offset`)
 

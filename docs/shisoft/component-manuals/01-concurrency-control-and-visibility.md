@@ -410,14 +410,14 @@ While the MVCC barrier is held, `begin_snapshot` and `register_pending_commit` f
 | Two CC features | Compile error. | `config.rs:7-102` |
 | `transaction` without CC | Compile error. | `config.rs:104-124` |
 | Requested CC/visibility ≠ compiled | Runtime error at setup. | `components.rs:62-83`, `config.rs:305` |
-| Undo or Redo logging + MVCC | Rejected: in-place writes destroy old versions that MVCC readers need. | `logging/mod.rs:128-131` |
-| Undo or Redo + `OptimisticValidation` or `TimestampOrdering` | Rejected: these policies read object bytes without excluding a committer, so a read could see a home mid-commit. | `logging/mod.rs:136-143` |
-| Undo or Redo + `LockBased`, `NoWaitAbort`, `StrictTwoPhaseLocking`, `WoundWait`, `WaitDie` | Accepted. | `logging/tests.rs` (`in_place_schemes_reject_unsupported_components`) |
-| Undo or Redo + persistent offsets, or a collector other than Reference | Rejected (not CC/visibility, listed for completeness). | `logging/mod.rs:132-149` |
-| Zero logging | Accepts every combination. | `logging/mod.rs:125-127` |
+| Undo or Redo logging + MVCC | **Undo accepted (6a)**: snapshots read old versions of in-place objects from the pre-image store. **Redo pending 6b**: rejected until its delayed installs wait for the snapshot horizon. | `components/compatibility.rs`, rule 1 |
+| Undo or Redo + `OptimisticValidation` or `TimestampOrdering` | Rejected. Single-version: these policies read object bytes without excluding a committer (`READS_EXCLUDE_COMMITTER`), so a read could see a home mid-commit. MVCC: they do not hold write ownership through publish (`HOLDS_WRITES_THROUGH_PUBLISH`), which the stamp order (R10) relies on. | `components/compatibility.rs`, rule 3 |
+| Undo or Redo + `LockBased`, `NoWaitAbort`, `StrictTwoPhaseLocking`, `WoundWait`, `WaitDie` | Accepted. | `components/compatibility/tests.rs` (`in_place_schemes_reject_unsupported_components`) |
+| Undo or Redo + persistent offsets | Rejected (not CC/visibility, listed for completeness). Every collector is accepted; Reference is only the default. | `components/compatibility.rs`, rule 2 |
+| Zero logging | Accepts every combination. | `components/compatibility.rs` |
 | Strict 2PL, single-version | No certification authority is compiled. | `cfg` gates in `concurrency/mod.rs:3-7`, `state.rs:1811-1814`, `libcalls.rs:1352-1356` |
 
-`validate_components` runs when persistent storage is created or reopened (`reopen.rs:82-83`).
+`compatibility::validate` runs when persistent storage is configured, created or reopened (`components.rs`, `reopen.rs`).
 
 ---
 

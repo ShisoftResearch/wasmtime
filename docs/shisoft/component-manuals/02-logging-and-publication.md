@@ -49,14 +49,16 @@ reports and errors; its methods delegate to the scheme types.
 | `trait LoggingScheme` | `transaction/logging/mod.rs` |
 | `ZeroLogging`, `UndoLogging`, `RedoLogging` | `transaction/logging/mod.rs` |
 | `type SelectedLoggingScheme` (one per feature) | `transaction/logging/mod.rs` |
-| `trait CommitSequence: LoggingScheme` (install and finish hooks; needs VM types) | `vm/libcalls.rs`, beside `transaction_commit_single_version_certified` |
+| `trait CommitSequence: LoggingScheme` (install and finish hooks; needs VM types; single-version builds only, `not(transaction-mvcc)`) | `vm/libcalls.rs`, beside `transaction_commit_single_version_certified` |
+| Version store facts (`type VersionStore`) | `transaction/version_store.rs` |
+| Cross-component rules | `transaction/components/compatibility.rs` |
 | `enum TransactionLoggingScheme { Zero, Undo, Redo }` (public identity) | `transaction/logging/mod.rs` |
 | Mutual-exclusion `compile_error!` | `transaction/logging/mod.rs` |
 | Cargo features | `crates/wasmtime/Cargo.toml:187-188` |
 | Re-exports | `transaction/mod.rs` (`TransactionLoggingScheme` public; `LoggingScheme`, `SelectedLoggingScheme` crate-private) |
 | `TransactionBuildComponents::logging` | `transaction/components.rs`, filled from `SelectedLoggingScheme::KIND` |
 | Manifest encode / check | `transaction/reopen.rs` |
-| Unit tests | `transaction/logging/tests.rs` |
+| Unit tests | `transaction/logging/tests.rs` (manifest codes), `transaction/components/compatibility/tests.rs` (rules) |
 
 ### Cargo features
 
@@ -66,7 +68,9 @@ transaction-logging-redo = ["transaction", "transaction-gc-reference"]
 ```
 
 Neither feature selects Zero. Both together fail to compile. Both features
-enable the reference collector, because in-place homes require it.
+enable the reference collector, the default collector of in-place homes
+(`compatibility::default_collector`). The concurrent collectors are admitted
+too and are selected explicitly.
 
 ### The trait
 
@@ -80,10 +84,8 @@ pub(crate) trait LoggingScheme: 'static {
     const ACCEPTS_REDO_RECORDS: bool;          // Redo
     const IMAGE_RETIREMENT_NEEDS_FLOORS: bool = !Self::HOMES_AFTER_COMMIT;
     const CERTIFIED_COPY_ALLOWED: bool = !Self::IN_PLACE_OBJECTS;
-    const REQUIRED_COLLECTOR: Option<TransactionPersistentCollector> = None; // Reference for Undo, Redo
-
-    fn validate_components(build: TransactionBuildComponents,
-                           collector: Option<TransactionPersistentCollector>) -> Result<()>;
+    type VersionStore: VersionStore;           // NoVersionStore | PreImageStore | DelayedInstallStore
+    const VERSION_STORE: VersionStoreKind = <Self::VersionStore as VersionStore>::KIND;
 
     // prepare (before the commit point)
     fn stage_object_payloads(state: &mut TransactionState, object_table: &mut ObjectTable,
@@ -99,25 +101,33 @@ pub(crate) trait LoggingScheme: 'static {
 }
 
 // vm/libcalls.rs: steps that need the VM store and the commit's undo guard
+#[cfg(not(feature = "transaction-mvcc"))]
 trait CommitSequence: LoggingScheme {
     fn install_homes_before_commit(store: &mut dyn VMStore, stream_id: u32, txid: u32,
                                    home_updates: &[ObjectHomeUpdate],
                                    undo: &mut CommitUndo) -> Result<()>;   // Undo; default no-op
     fn finish_after_commit(store: &mut dyn VMStore, stream_id: u32, txid: u32,
                            redo_installs: RedoTMemoryInstalls,
-                           home_updates: &[ObjectHomeUpdate]) -> Result<()>; // Redo installs homes too
+                           home_updates: &[ObjectHomeUpdate],
+                           undo: &mut CommitUndo) -> Result<()>;   // default: tmemory installs; Redo: homes too
 }
 ```
 
 Contracts:
 
-- The constants are the only place a scheme's properties are stated. Every
-  production decision reads them through `SelectedLoggingScheme`: home updates
-  in the commit driver, the paged-GC control-capture gate and the mixed
-  cleaner's start phase (`CERTIFIED_COPY_ALLOWED`), image-log retirement floors
+- The constants state a scheme's properties, and these production decisions
+  read them through `SelectedLoggingScheme`: home updates in the commit
+  driver, the paged-GC control-capture gate and the mixed cleaner's start
+  phase (`CERTIFIED_COPY_ALLOWED`), image-log retirement floors
   (`IMAGE_RETIREMENT_NEEDS_FLOORS`), the Redo record-format switch
   (`ACCEPTS_REDO_RECORDS`, as `REDO_FORMAT` in `vm/memory/tmemory/durable_log.rs`),
   the manifest bits, the build report (`KIND`) and the benchmark label (`NAME`).
+  They are not yet the only place: shared code still selects scheme-specific
+  steps with `cfg(feature = "transaction-logging-undo" / "-redo")`, about 110
+  non-test sites at the consolidation (interface audit, Appendix A), mostly the
+  commit sequence in `vm/libcalls.rs` and the version-store wiring in the
+  region runtime and object heap. New shared code should branch on the
+  version-store constants (`version_store.rs`) instead.
 - `stage_object_payloads` produces new-version publications (Zero) or home
   updates (Undo, Redo). For in-place schemes it calls
   `commit_object_payloads_into_with_homes`, which still falls back to
@@ -145,7 +155,7 @@ pub(crate) const fn memory_homes_after_commit(self) -> bool  // the variant's HO
 pub(crate) const fn manifest_bits(self) -> u8                // the variant's MANIFEST_BITS
 pub(crate) const MANIFEST_MASK: u8 = 0b0011_0000;
 pub(crate) fn from_manifest_bits(byte: u8) -> Result<Self>   // fails on code 3 (0x30)
-pub(crate) fn validate_components(self, build, collector) -> Result<()> // the variant's impl
+pub(crate) const fn version_store(self) -> VersionStoreKind  // the variant's VERSION_STORE
 ```
 
 `MANIFEST_BITS` are bits 4-5 of the checked manifest's recovery-format byte;
@@ -165,27 +175,32 @@ Redo formats also fail closed at the record level. `REDO_FORMAT` is
 (`vm/memory/tmemory/durable_log.rs`). Other builds reject
 block kind 5 (`:67`), log role 3 (`:479`) and data role 4 (`:775`).
 
-### `validate_components` restrictions
+### Restrictions (the compatibility matrix)
 
-`LoggingScheme::validate_components` holds each scheme's rules. Zero accepts
-every combination. Undo and Redo share `validate_in_place_components`, which
-enforces four rules (`transaction/logging/mod.rs`):
+The rules that combine the logging scheme with another component live in
+`transaction/components/compatibility.rs`, not in the scheme. Zero accepts
+every combination. For in-place homes (Undo, Redo) the matrix reads each
+component's own facts:
 
-| Rule | Rejected | Reason (from the code comment) |
+| Rule | Rejected | Facts read |
 |---|---|---|
-| Single-version visibility | `TransactionVisibilityMode::Mvcc` | MVCC readers need old versions that an in-place write destroys. Using the undo log as a version store is future work. |
-| Object-table addressing | `TransactionAddressingMode::PersistentOffset` | Direct offsets keep version chains. |
-| Lock-based concurrency control | `OptimisticValidation`, `TimestampOrdering` | Those policies read object bytes without excluding a committer, so they could see a home mid-commit. |
-| Reference collector | `RetainedGraph`, `ParallelSnapshot` | The reference collector never overlaps a transaction. |
+| MVCC needs a version store that serves snapshots: **Undo accepted (6a); Redo pending 6b** | `Redo` + `TransactionVisibilityMode::Mvcc` | visibility `MULTIVERSION`; version store `SERVES_SNAPSHOTS` |
+| Object-table addressing | `TransactionAddressingMode::PersistentOffset` | addressing `MUTABLE_HOMES` (direct offsets keep version chains) |
+| Lock-based concurrency control | `OptimisticValidation`, `TimestampOrdering` | CC `READS_EXCLUDE_COMMITTER` (single-version), `HOLDS_WRITES_THROUGH_PUBLISH` (MVCC, R10) |
+| Interleaved marking needs a store that reproduces E (per GC call) | none today | version store `SERVES_GC_E_VIEW` |
 
-`collector = None` passes the collector rule. Accepted lock-based policies in
-the tests: `LockBased`, `NoWaitAbort`, `StrictTwoPhaseLocking`, `WoundWait`,
-`WaitDie` (`transaction/logging/tests.rs:74-85`).
+Every collector is accepted with every scheme: the concurrent markers read E
+through the version store. Reference is only the default
+(`compatibility::default_collector`). Accepted lock-based policies in the
+tests: `LockBased`, `NoWaitAbort`, `StrictTwoPhaseLocking`, `WoundWait`,
+`WaitDie` (`transaction/components/compatibility/tests.rs`). The recorded
+accept/reject table, with exact error text, is
+`transaction/components/compatibility_golden.txt`.
 
 Call sites: `TransactionComponentConfig::validate` (`transaction/components.rs`,
-through the enum, for the requested build) and
-`CheckedModule::with_storage_backend` (`transaction/reopen.rs`, through
-`SelectedLoggingScheme`). Error messages name the scheme with `{:?}` of `KIND`.
+for the requested build), `CheckedModule::with_storage_backend`
+(`transaction/reopen.rs`, for the compiled build) and, per GC call,
+`compatibility::validate_gc`. Error messages name the scheme with `{:?}`.
 
 ### Fallback for logs without in-place homes
 
@@ -203,8 +218,13 @@ This is a silent fallback, not a setup error.
 ### Where it is defined
 
 The scheme-specific steps are the hooks of `LoggingScheme` and
-`CommitSequence` (2.2). The drivers call them through `SelectedLoggingScheme`
-and contain no scheme branches:
+`CommitSequence` (2.2). The drivers call them through `SelectedLoggingScheme`.
+They are not yet free of scheme branches: the commit-point steps
+(`mark_lp_attempted` for Undo and Redo, `publish_homes` for Undo,
+`commit_redo_homes` for Redo), the per-scheme fields of `CommitUndo` and the
+Redo tmemory install (`install_redo_tmemory_after_commit_point`) are still
+selected with `cfg` in `vm/libcalls.rs` and `vm/libcalls/single_version_commit.rs`
+(planned: commit-point hooks on `CommitSequence`, audit B2).
 
 - `transaction_commit_single_version_certified` (`vm/libcalls.rs`): the
   single-version commit. Order: tmemory images
@@ -216,8 +236,11 @@ and contain no scheme branches:
 - `commit_tmemory_owned_inner` (`transaction/state.rs`, used by tests and
   benchmark kernels): a linear-memory-only commit. It uses the tmemory hooks
   and orders the home writes by `HOMES_AFTER_COMMIT`.
-- The MVCC terminal commit (`vm/libcalls.rs:2190-2230`) runs only under Zero
-  (Undo and Redo reject MVCC) and is not part of the trait.
+- The MVCC terminal commit (`vm/libcalls.rs`) is not part of the trait. It runs
+  under Zero and, since step 6a, under Undo + MVCC, where it calls the in-place
+  steps of `vm/libcalls/mvcc_in_place.rs` under
+  `cfg(feature = "transaction-logging-undo")` (planned: an MVCC commit
+  sequence, audit B3). Redo + MVCC is rejected until step 6b.
 
 What stays shared, outside the trait: the commit point itself (the commit bit
 on the transaction's last log entry), offset `direct_commit` validation,
@@ -693,11 +716,11 @@ not model log or chunk retirement inside a held stream.
 | Log blocks retired at commit | image-only blocks | image-only blocks | image-only blocks |
 | Retirement guards | newest, block, seal, outstanding | newest, block, outstanding | newest, outstanding |
 | Lease kept after object commit | yes | only without home updates | yes unless image-only |
-| Visibility | single-version, MVCC | single-version | single-version |
+| Visibility | single-version, MVCC | single-version, MVCC (6a) | single-version (MVCC pending 6b) |
 | Addressing | object table, offset | object table | object table |
 | Concurrency control | all | lock-based | lock-based |
-| Collector | all | reference | reference |
-| GC on objects | full (copy, control capture) | whole dead chunks only | whole dead chunks only |
+| Collector | all | all (default reference) | all (default reference) |
+| GC on objects | full (copy, control capture) | whole dead chunks, then one quiescent mixed-chunk compaction | same as Undo |
 | Formats | roles 0-2, kinds 0-4 | same | adds log role 3, data role 4, block kind 5, stream tag `0xC000_0000` |
 
 ## 2.7 Adding a new scheme
@@ -708,16 +731,16 @@ not model log or chunk retirement inside a held stream.
    reference collector.
 2. **Identity.** Add a `TransactionLoggingScheme` variant; map it in the enum
    methods (`in_place_objects`, `memory_homes_after_commit`, `manifest_bits`,
-   `validate_components`). Set `KIND` and `NAME`.
+   `version_store`). Set `KIND` and `NAME`.
 3. **Manifest code.** Code 3 (`0x30`) is the only free value in bits 4-5. Set
    `MANIFEST_BITS`, extend `from_manifest_bits` and the round-trip test.
 4. **Constants.** Choose `IN_PLACE_OBJECTS`, `HOMES_AFTER_COMMIT`,
-   `ACCEPTS_REDO_RECORDS`, and override the derived ones
-   (`IMAGE_RETIREMENT_NEEDS_FLOORS`, `CERTIFIED_COPY_ALLOWED`,
-   `REQUIRED_COLLECTOR`) if needed. Every consumer reads them, so no call site
-   changes.
-5. **Restrictions.** Implement `validate_components` with reasons; extend the
-   tests in `logging/tests.rs` and `components/tests.rs`.
+   `ACCEPTS_REDO_RECORDS` and the `VersionStore` type, and override the derived
+   ones (`IMAGE_RETIREMENT_NEEDS_FLOORS`, `CERTIFIED_COPY_ALLOWED`) if needed.
+   The consumers listed in 2.2 read them; the `cfg` sites listed there do not.
+5. **Restrictions.** State the scheme's facts; if a new rule combines them
+   with another component, add it to `components/compatibility.rs` with its
+   reason and extend `components/compatibility/tests.rs` and the golden table.
 6. **Formats.** Log roles (2 bits) and data-stream tags (2 bits) are full. A
    new image kind needs a new encoding or must reuse an existing one; gate new
    codes so other builds fail closed, as `ACCEPTS_REDO_RECORDS` does.
@@ -741,7 +764,8 @@ not model log or chunk retirement inside a held stream.
 
 | Test or model | Location | Covers |
 |---|---|---|
-| Manifest round trip; component rules | `transaction/logging/tests.rs:4`, `:25`, `:40` | bits, Zero accepts all, in-place rejections |
+| Manifest round trip | `transaction/logging/tests.rs` | bits |
+| Component rules | `transaction/components/compatibility/tests.rs`, `compatibility_golden.rs` | Zero accepts all, in-place rejections, the recorded table |
 | Component matrix | `transaction/components/tests.rs:25-56` | scheme × collector |
 | Manifest tag swap | `transaction/durable_gc_integration_tests/reference.rs:371-421` | stored scheme bits |
 | In-place vs versioned update | `transaction/in_place_home_tests.rs:75` | home use per scheme |
@@ -768,15 +792,16 @@ results: `docs/shisoft/2026-11-15-logging-schemes-results.md`.
 
 - **One scheme per build.** A store written under one scheme cannot be opened
   by another build.
-- **In-place restrictions.** Undo and Redo need single-version visibility,
-  object-table addressing, lock-based concurrency control and the reference
-  collector.
+- **In-place restrictions.** Undo and Redo need object-table addressing and
+  lock-based concurrency control. Undo accepts MVCC (6a); Redo + MVCC is
+  pending 6b. Every collector is accepted.
 - **Silent fallback.** Under Undo or Redo, volatile and multi-region logs
   publish object versions as Zero does; tmemory still follows the scheme.
 - **Fixed record size.** An in-place update must keep the record length.
-- **GC.** In-place stores reclaim whole dead chunks only. No mixed-chunk
-  cleaning, no control capture, so fragmentation grows and GC history is not
-  trimmed by the control path.
+- **GC.** In-place stores reclaim whole dead chunks, then run one quiescent
+  mixed-chunk compaction (`PagedPostmark::InPlaceCompact`) under a single
+  attached Store. No control capture, so GC history is not trimmed by the
+  control path.
 - **Image-only commits take a fresh stream each, by design.** Their blocks
   retire once a later stream commits.
 - **Undo object updates take a fresh stream each.** Pending undo-chunk cleanup

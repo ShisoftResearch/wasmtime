@@ -159,16 +159,19 @@ rewritten module has no `twasm_intrinsics` imports left.
 | `__twasm_mark_transaction_func` | `() -> ()` | `marker::mark_transaction_func()` (`marker.rs:38`) | deleted. The enclosing function becomes a tfunc. | stable |
 | `__twasm_mark_persistent_arg` | `(i32) -> ()` | `marker::mark_persistent_arg(index)` (`marker.rs:46`) | deleted. Parameter `index` is treated as a persistent pointer. The argument must be an `i32.const` directly before the call, or a local last set from an `i32.const`. | stable |
 | `__twasm_abort` | `(i32) -> ()` | `marker::abort(code) -> !` (`marker.rs:60`), `Tx::abort` | `tfail` | stable |
-| `__twasm_chunk_hint_get` | `() -> i32` | `marker::chunk_hint()` | `tglobal.get $hint` in transactional code; `i32.const 0` elsewhere | **changing** |
-| `__twasm_chunk_hint_set` | `(i32) -> ()` | `marker::set_chunk_hint(base)` | `tglobal.set $hint` in transactional code; `drop` elsewhere | **changing** |
+| `__twasm_chunk_hint_get` | `() -> i32` | `marker::chunk_hint()` | `tglobal.get $hint` in transactional code; `i32.const 0` elsewhere | stable (landed after `51100ce5e6`) |
+| `__twasm_chunk_hint_set` | `(i32) -> ()` | `marker::set_chunk_hint(base)` | `tglobal.set $hint` in transactional code; `drop` elsewhere | stable (landed after `51100ce5e6`) |
+| `__twasm_tx_depth_get` | `() -> i32` | `marker::transaction_depth()` | `tglobal.get $depth` in transactional code; `i32.const 0` elsewhere | stable (landed after `51100ce5e6`) |
+| `__twasm_tx_depth_set` | `(i32) -> ()` | `marker::set_transaction_depth(depth)` | `tglobal.set $depth` in transactional code; `drop` elsewhere | stable (landed after `51100ce5e6`) |
 
-The two chunk-hint intrinsics are in progress in the worktree
-`.worktrees/rust-alloc-hint-2026-11-18` and are not in `51100ce5e6`. That
-change appends one mutable, non-persistent `i32` `tglobal` to the module's
-global section. An aborted chunk claim then also rolls back the hint. It fails
-with `"the allocator chunk-hint intrinsics require a module with a global
-section"` when the input has no global section. At `51100ce5e6` the hint is an
-ordinary static, `CHUNK_HINT` (`alloc.rs:76-78`), and is not rolled back.
+The chunk-hint and transaction-depth intrinsics are guest slots
+(`GuestSlot` in `crates/transaction-tools/src/rust/rewrite.rs`): the rewriter
+appends one mutable, non-persistent `i32` `tglobal` per slot to the module's
+global section, so an aborted transaction also rolls back the allocator's
+chunk hint and the `transaction!` nesting depth. It fails with `"the guest slot
+intrinsics require a module with a global section"` when the input has no
+global section. On wasm32 the SDK keeps no ordinary-memory copy of either
+(`crates/transaction-sdk/src/alloc.rs`); host builds keep a static depth.
 
 Any other function import from `twasm_intrinsics` is rejected:
 `"unsupported twasm_intrinsics function import {name}"` (`rewrite.rs:468`).
@@ -745,7 +748,7 @@ Both toolchains follow the same pattern. A new language should too.
 | Area | Limit |
 | --- | --- |
 | Wasm | `0xFA` and the type bytes are provisional, branch-local allocations. Exceptions inside transactions are not designed (`MVP.md:378-410`). |
-| Rust SDK | The allocator is append-only: dealloc is a no-op. It does not grow `tmemory`, and allocation past the end traps. Chunk claims serialise on one cursor. An aborted claim can leave two workers sharing a chunk, which under MVCC can cause long retry streaks (fix in progress via the chunk-hint intrinsics). |
+| Rust SDK | The allocator is append-only: dealloc is a no-op. It does not grow `tmemory`, and allocation past the end traps. Chunk claims serialise on one cursor. The chunk hint is a rolled-back `tglobal`, so an aborted claim no longer leaves two workers sharing a chunk. |
 | Rust SDK | Static-root layout is part of the persistence ABI and there is no migration. Images written before pointer tagging are incompatible. |
 | Rust rewriter | One unshared 32-bit memory, at most 2 GiB. Indirect calls and `call_ref` from tfuncs reach ordinary originals, so a persistent pointer argument traps or is rejected. Volatile accesses in tfuncs still pay a dispatch check. No persistent pointer may be passed to a host import. |
 | Kotlin | No Binaryen-optimised input, no exception handling in blocks, no early return or branch out of blocks, no scalar roots, partly manual metadata, single-subproject Gradle layout. |
@@ -753,12 +756,10 @@ Both toolchains follow the same pattern. A new language should too.
 
 ## Open questions
 
-1. **Transaction depth after an abort.** `TRANSACTION_DEPTH` (`alloc.rs:80`)
-   is ordinary memory, decremented by the guard's `Drop`. A `tfail` or trap
-   leaves the tfunc without running `Drop`. I found no code that resets the
-   counter, and no test that allocates outside a transaction after an abort.
-   Whether later non-transactional allocations then take the persistent path
-   is unverified.
+1. **Transaction depth after an abort.** Resolved: on wasm32 the depth is the
+   rewriter-provided `tglobal` behind `__twasm_tx_depth_get/set`, which rolls
+   back with the aborted transaction; `TRANSACTION_DEPTH` is a host-only static
+   (`crates/transaction-sdk/src/alloc.rs`).
 2. **Who reads `twasm.persist`?** `#[derive(Persist)]` emits the section and
    `twasm-rust inspect` decodes it. I found no consumer in the rewriter or in
    the runtime.
@@ -775,5 +776,5 @@ Both toolchains follow the same pattern. A new language should too.
    rewriter emits plain loads and stores in tfuncs (the dispatch branch), and
    these validate and run. Which validator rule applies in this fork is not
    documented.
-6. **Final ABI of the chunk-hint intrinsics.** The names and signatures above
-   come from an uncommitted worktree and may change before merge.
+6. **Final ABI of the chunk-hint intrinsics.** Resolved: the intrinsics landed
+   with the names and signatures above.

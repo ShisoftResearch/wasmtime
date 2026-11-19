@@ -68,6 +68,11 @@ pub(crate) const fn context_marker(self) -> u8;             // C::CONTEXT_MARKER
 3. `interleave_transactions` is false unless the collector supports interleaved marking.
 4. `max_slices` is `None` for `Reference`. Message: "reference collection is synchronous and requires max_slices = None".
 
+These are the collector's own rules. The GC entry points call
+`compatibility::validate_gc` (`T/components/compatibility.rs`), which runs
+`validate_gc` and then the cross-component rule for interleaving over in-place
+homes.
+
 ### 3.2.2 Cargo features
 
 Declared in `crates/wasmtime/Cargo.toml:184-209`. The CLI crate forwards them (`Cargo.toml:641-645`).
@@ -79,7 +84,7 @@ Declared in `crates/wasmtime/Cargo.toml:184-209`. The CLI crate forwards them (`
 | `transaction-gc-batching-experiment` | Implies `-parallel`. Adds A/B mark batching via `WASMTIME_GC_MARK_BATCHING=baseline|batched` and four extra report fields. Research only. |
 | `transaction-gc-reference` | Compiles `Reference`. |
 | `transaction-gc-offset-moving` | Implies `transaction-address-offset` and `-retained`. Adds an exclusive moving compaction after `RetainedGraph` marking, and `Store::transaction_persistent_gc_relocate`. |
-| `transaction-logging-undo`, `transaction-logging-redo` | Each implies `transaction-gc-reference`. Undo/Redo require the reference collector. |
+| `transaction-logging-undo`, `transaction-logging-redo` | Each implies `transaction-gc-reference`, the default collector of in-place homes. All three collectors are accepted with Undo/Redo. |
 
 Several collector features may be compiled at once. Each Store binds exactly one collector to its storage.
 
@@ -89,7 +94,7 @@ Several collector features may be compiled at once. Each Store binds exactly one
 
 | Condition | Default |
 |---|---|
-| Compiled logging scheme keeps objects in place (Undo or Redo) | `Reference` |
+| Compiled logging scheme keeps objects in place (Undo or Redo): `compatibility::default_collector` | `Reference` |
 | `transaction-gc-retained` | `RetainedGraph` |
 | `transaction-gc-parallel` | `ParallelSnapshot` |
 | `transaction-gc-reference` | `Reference` |
@@ -99,8 +104,8 @@ Several collector features may be compiled at once. Each Store binds exactly one
 
 - `Store::create_transaction_storage` (`crates/wasmtime/src/runtime/store.rs:1052`) and `open_transaction_storage` (`store.rs:1158`) use `TransactionPersistentCollector::default()`.
 - `Store::configure_transaction_components(module, &TransactionComponentConfig)` (`store.rs:974`) uses `config.persistent_collector` (`T/components.rs:185`). `TransactionComponentConfig::new` fills in the default (`T/components.rs:198`).
-- `TransactionComponentConfig::validate` (`T/components.rs:205`) calls `persistent_collector.validate()` and `build.logging.validate_components(build, Some(collector))`. It also validates `automatic_gc` against the collector.
-- `CheckedModule::with_storage_backend` (`T/reopen.rs:74`) repeats `collector.validate()` and `validate_components`.
+- `TransactionComponentConfig::validate` (`T/components.rs`) calls `persistent_collector.validate()` and `compatibility::validate(build, Some(collector))`. It also validates `automatic_gc` against the collector.
+- `CheckedModule::with_storage_backend` (`T/reopen.rs`) repeats `collector.validate()` and `compatibility::validate`.
 - The checked manifest stores one recovery-format byte (`T/reopen.rs:57`): collector format in bits 0–3, logging scheme in bits 4–5. Reopen compares both (`T/reopen.rs:243-258`). A mismatch fails before backend recovery: "persistent GC recovery format mismatch".
 - At run time the Store reads the bound collector with `selected_persistent_collector()` (`store.rs:2249`). Without checked storage it falls back to the default.
 
@@ -116,19 +121,14 @@ The durable mark context also carries a collector byte (`T/state.rs:394`, decode
 
 ### 3.2.5 Restrictions from the logging scheme
 
-`TransactionLoggingScheme::validate_components` (`T/logging/mod.rs:120`) is a no-op for `Zero`. For `Undo` and `Redo` (in-place object homes) it requires:
+The compatibility matrix (`T/components/compatibility.rs`) accepts every collector with every logging scheme. For `Undo` and `Redo` (in-place object homes) it requires object-table addressing and a lock-based concurrency-control policy, and accepts MVCC only with a version store that serves snapshots (**Undo accepted (6a); Redo pending 6b**). It names no collector rule: the concurrent collectors' markers read each in-place object's E version through the home version store (`T/retained_view.rs`), and interleaved marking over in-place homes requires such a store (rule 4, checked per GC call by `compatibility::validate_gc`). `Reference` is only the default (3.2.3).
 
-- single-version visibility (no MVCC);
-- object-table addressing (no direct offsets);
-- a lock-based concurrency-control policy (not optimistic validation or timestamp ordering);
-- the `Reference` collector, when a collector is given.
-
-The reason given in the code: the reference collector never overlaps a transaction. Copying is also unsafe for in-place homes, because a copy certificate checksums bytes that later in-place writes change (`T/state.rs:7581-7585`).
+Copying under certificates stays unsafe for in-place homes, because a copy certificate checksums bytes that later in-place writes change (`CERTIFIED_COPY_ALLOWED`); in-place stores compact mixed chunks in one quiescent step instead (3.4).
 
 ### 3.2.6 The `PersistentCollector` trait
 
-**changing** (lands with the collector-trait refactor). Each collector is a
-unit type implementing a statically dispatched trait (`T/collector.rs`):
+Each collector is a unit type implementing a statically dispatched trait
+(`T/collector.rs`):
 
 ```rust
 pub(crate) trait PersistentCollector: 'static {
@@ -143,7 +143,7 @@ pub(crate) trait PersistentCollector: 'static {
     const OFFSET_RELOCATION: bool;         // transaction_persistent_gc_relocate
     const CONTEXT_MARKER: u8;              // durable context byte: 0 RG, 1 PS, 2 Ref
     const RECOVERY_FORMAT: u8;             // manifest code 1-7, addressing-dependent
-    fn validate_gc(config) -> Result<()>;  // provided
+    fn validate_gc(config) -> Result<()>;  // provided: this collector's own contract only
 }
 pub(crate) struct Reference; pub(crate) struct RetainedGraph; pub(crate) struct ParallelSnapshot;
 ```
@@ -422,7 +422,7 @@ Order by configuration:
 | Configuration | Sequence |
 |---|---|
 | Table addressing, Zero logging | Control init → WholeDead → Mixed → Control (prepare, finalize, install) → ControlRetire → ForgetControl → Complete |
-| Table addressing, Undo/Redo (in-place homes) | WholeDead → Complete |
+| Table addressing, Undo/Redo (in-place homes) | WholeDead → InPlaceCompact (one quiescent mixed-chunk compaction) → Complete |
 | `transaction-address-offset` | Control init → Control (GCIP1 in-place witnesses) → ControlRetire → ForgetControl → Complete. WholeDead is skipped; dead bodies are retired under ControlRetire. Mixed cleaner starts `Done`. |
 | `+ transaction-gc-offset-moving` | As above, then `compact_direct_persistent_graph` (`S/transaction_direct_gc.rs:9`) |
 
@@ -478,7 +478,7 @@ Phases (`:104`): `Select → Preflight → Scan → ValidateSource → Allocate 
 | `max_slices` | Must be `None` | Any | Any |
 | Interleaving | Rejected | Supported | Supported |
 | Recovery of unfinished mark | Restart; manifest must be at `Roots`, cursor 0 | Resume from durable frontier | Restart; same check as Reference |
-| Undo/Redo logging | Required | Rejected | Rejected |
+| Undo/Redo logging | Supported (default) | Supported (E read through the version store) | Supported (E read through the version store) |
 | Moving in table mode (Zero) | Yes (mixed cleaner, control copies) | Yes | Yes |
 | Direct offset | Nonmoving | Nonmoving, or moving with `-offset-moving` | Nonmoving; unavailable with `-offset-moving` |
 | `transaction_persistent_gc_relocate` | No | Yes (offset-moving) | No |
@@ -519,7 +519,7 @@ Tests that inject these failures include `T/durable_gc/cleaner.rs` (`fail_after_
 2. Add a unit type implementing `PersistentCollector`: `AVAILABLE` from the feature, its structural constants (`SYNCHRONOUS`, `RECOVERS_RETAINED_CURSOR`, `RETAINED_GRAPH_ENTRY`, `OFFSET_RELOCATION`), `MOVING`, an unused `CONTEXT_MARKER`, and unused `RECOVERY_FORMAT` codes per addressing profile (bits 0–3; bits 4–5 are the logging scheme; 1–7 are taken). Override `validate_gc` only for extra rules.
 3. Implement `CollectorTrace` for it in `T/state.rs`: a marking step returning `TraceStep`, in its own `state/<name>.rs` module. Reuse `GcGraph` (`T/durable_gc.rs:81`) over `RetainedGraphView`. Publish marks only through `PagedDurableGc`: `slice` (`T/durable_gc/paged/retained.rs:48`) or `import_completed_mark` + `finish_completed_import` (`T/durable_gc/paged/completed_import.rs:7,39`). If compiled out, return "… collector is unavailable".
 4. If it needs per-cycle state (as ParallelSnapshot's worker threads do), add it to `RuntimePagedGc` behind its feature.
-5. Update `TransactionLoggingScheme::validate_components` if the collector has restrictions, and check `TransactionPersistentGcSchedule::default` still validates.
+5. If the collector has a restriction that involves another component, add it to `T/components/compatibility.rs` (and its tests and golden table), and check `TransactionPersistentGcSchedule::default` still validates.
 6. Add tests modelled on `T/durable_gc_integration_tests/reference.rs`: format-tag rejection, swapped sidecars, crash and reopen, and comparison runs. Add a TLA+ model if the marking protocol is new.
 
 ## 3.7 Tests
@@ -535,7 +535,7 @@ Unit and integration tests (all under `crates/wasmtime/src/runtime/`):
 | `transaction/durable_gc/cleaner/multi_region_tests.rs`, `transaction/persist/gc_copy/{tests,multi_region_tests}.rs` | Cleaner, copy groups |
 | `transaction/state/control_capture/retention_tests.rs` | Control capture retention |
 | `transaction/durable_gc_integration_tests/{reference,interleaved,pending_publication,native_extern_root_tests,moving_epoch_report_regression}.rs` | End-to-end cycles, interleaving, collector tag checks |
-| `transaction/in_place_home_tests.rs` (`persistent_gc_preserves_in_place_homes`) | Undo/Redo: no copies, home not moved, whole-dead chunks reclaimed |
+| `transaction/in_place_home_tests.rs` (`persistent_gc_compacts_mixed_chunks_with_in_place_homes`, `mixed_chunk_compaction_recovers_under_every_cut`), `transaction/in_place_gc_tests.rs` | Undo/Redo: whole-dead reclamation, in-place compaction, concurrent markers reading E through the store |
 | `store/transaction_gc_schedule/{tests,pressure_tests}.rs`, `tests/{crash,reference_crash}.rs` | Scheduler, pressure, crash |
 | `store/transaction_direct_gc/tests.rs`, `tests/overlap.rs` | Offset moving |
 | `transaction/durable_gc_*measurement_tests*.rs` | Measurements (not correctness gates) |
@@ -572,8 +572,8 @@ Not GC-specific (listed for completeness): `certification_shards`, `user_permit_
 
 ## 3.9 Known limits
 
-- **In-place homes reclaim only wholly dead chunks.** Under Undo/Redo, control capture never starts, the mixed cleaner starts `Done`, and the postmark goes `WholeDead → Complete` (`T/state.rs:7581-7690`, `T/durable_gc/cleaner.rs:176-189`). A chunk with one live record is never reclaimed. There is no compaction and no control retirement. Covered by `persistent_gc_preserves_in_place_homes`.
-- Undo/Redo also force `Reference`, single-version visibility, object-table addressing and lock-based CC.
+- **In-place homes are not copied under certificates.** Under Undo/Redo, control capture never starts and the sliced mixed cleaner starts `Done`; after `WholeDead` the postmark runs one quiescent compaction (`PagedPostmark::InPlaceCompact`, `T/state.rs`) under exclusive GC with a single attached Store, then `Complete`. There is no control retirement. Covered by `persistent_gc_compacts_mixed_chunks_with_in_place_homes`.
+- Undo/Redo also require object-table addressing and lock-based CC; Undo accepts MVCC (6a), Redo + MVCC is pending 6b. All three collectors are accepted.
 - **Direct-offset addressing is nonmoving** unless `transaction-gc-offset-moving` is compiled. Mixed chunks are not cleaned; dead bodies retire only under ControlRetire.
 - **Reference** keeps the whole live set in RAM and runs unbounded. It cannot interleave or be sliced.
 - **ParallelSnapshot** also keeps the whole live set in RAM. It is unavailable with offset-moving.
