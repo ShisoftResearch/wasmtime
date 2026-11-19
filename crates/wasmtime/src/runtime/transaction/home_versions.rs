@@ -432,9 +432,13 @@ struct ObjChain {
     home: HomeLoc,
     groups: Vec<(Arc<CommitRecord>, Arc<InstallGroup>)>,
     /// Redo: when each uninstalled image was first seen committed by an
-    /// `advance`/`publish` call (for `install_delay_ns`), and whether a
-    /// snapshot has deferred its install (`installs_deferred_by_snapshot`).
-    published: Vec<(Arc<CommitRecord>, Option<Instant>, bool)>,
+    /// `advance`/`publish` call (for `install_delay_ns`).
+    published: Vec<(Arc<CommitRecord>, Option<Instant>)>,
+    /// Redo: the newest stamp already counted in
+    /// `installs_deferred_by_snapshot`. Images are registered in stamp order
+    /// (R10), so an image is counted once: when a snapshot first defers it
+    /// and its stamp is above this.
+    deferred_through: Stamp,
     /// Out-of-place registrations that froze an `InHome` entry into
     /// `Bytes`: `(registering commit, frozen entry's commit)`. An abort flips
     /// that entry back (under delayed install it can lie below uninstalled
@@ -449,6 +453,7 @@ impl ObjChain {
             home,
             groups: Vec::new(),
             published: Vec::new(),
+            deferred_through: BASELINE_TIMESTAMP,
             frozen: Vec::new(),
         }
     }
@@ -1042,7 +1047,7 @@ impl HomeVersionStore {
                 if let Some(group) = group {
                     object.groups.push((commit.clone(), group));
                 }
-                object.published.push((commit.clone(), None, false));
+                object.published.push((commit.clone(), None));
                 false
             }
             None => {
@@ -1060,7 +1065,7 @@ impl HomeVersionStore {
                 chain.push_newest(commit.clone(), HomeBody::Bytes(after));
                 let mut object = ObjChain::new(chain, home);
                 object.groups = group.map(|g| (commit.clone(), g)).into_iter().collect();
-                object.published = vec![(commit.clone(), None, false)];
+                object.published = vec![(commit.clone(), None)];
                 shard.chains.insert(id, object);
                 true
             }
@@ -1255,7 +1260,7 @@ impl HomeVersionStore {
         };
         object.chain.remove_newest_for_commit(commit);
         object.groups.retain(|(c, _)| !Arc::ptr_eq(c, commit));
-        object.published.retain(|(c, _, _)| !Arc::ptr_eq(c, commit));
+        object.published.retain(|(c, _)| !Arc::ptr_eq(c, commit));
         self.bump_generation(index);
         drop(shard);
         self.release(released);
@@ -1514,7 +1519,7 @@ impl HomeVersionStore {
         }
         if !dead.is_empty() {
             let chain = &object.chain;
-            object.published.retain(|(c, _, _)| {
+            object.published.retain(|(c, _)| {
                 chain
                     .iter()
                     .position(|v| Arc::ptr_eq(&v.commit, c))
@@ -1631,17 +1636,13 @@ impl HomeVersionStore {
         if uninstalled.is_empty() {
             return Ok(Vec::new());
         }
+        // Every image in `published` is still in the chain above its base
+        // (installed, superseded and aborted ones were removed), so a
+        // committed one without a time is first seen committed now.
         let seen = Instant::now();
-        for version in object.chain.iter().take(in_home) {
-            if is_committed(&version.commit).is_none() {
-                continue;
-            }
-            if let Some(entry) = object
-                .published
-                .iter_mut()
-                .find(|(c, _, _)| Arc::ptr_eq(c, &version.commit))
-            {
-                entry.1.get_or_insert(seen);
+        for (commit, first_seen) in object.published.iter_mut() {
+            if first_seen.is_none() && is_committed(commit).is_some() {
+                *first_seen = Some(seen);
             }
         }
         if uninstalled.len() < min_batch {
@@ -1661,29 +1662,20 @@ impl HomeVersionStore {
                     .installs_blocked_by_snapshot
                     .fetch_add(1, Ordering::Relaxed);
                 // Each image a snapshot holds back, once: the committed
-                // entries above the target (or above the base if none is
-                // eligible) with a stamp above the snapshot pin. One pass.
-                let limit = eligible.map_or(in_home, |at| uninstalled[at].0);
-                for version in object.chain.iter().take(limit) {
-                    let Some(stamp) = is_committed(&version.commit) else {
-                        continue;
-                    };
-                    if !snapshot_pin.is_some_and(|pin| pin < stamp) {
-                        continue;
-                    }
-                    if let Some(entry) = object
-                        .published
-                        .iter_mut()
-                        .find(|(c, _, _)| Arc::ptr_eq(c, &version.commit))
-                    {
-                        if !entry.2 {
-                            entry.2 = true;
-                            self.counters
-                                .installs_deferred_by_snapshot
-                                .fetch_add(1, Ordering::Relaxed);
-                        }
-                    }
+                // images left uninstalled (above the target, or every one if
+                // none is eligible) with a stamp above the snapshot pin and
+                // above the newest one already counted.
+                let floor = snapshot_pin
+                    .unwrap_or(NO_PIN)
+                    .max(object.deferred_through);
+                let left = &uninstalled[..eligible.unwrap_or(uninstalled.len())];
+                let newly = left.iter().filter(|(_, stamp)| *stamp > floor).count();
+                if let Some((_, newest)) = left.first() {
+                    object.deferred_through = object.deferred_through.max(*newest);
                 }
+                self.counters
+                    .installs_deferred_by_snapshot
+                    .fetch_add(newly as u64, Ordering::Relaxed);
             }
             if self.pins.min_gc_pin().is_some_and(|pin| pin < blocked) {
                 self.counters
@@ -1764,7 +1756,7 @@ impl HomeVersionStore {
             let delay = object
                 .published
                 .iter()
-                .position(|(c, _, _)| Arc::ptr_eq(c, &commit))
+                .position(|(c, _)| Arc::ptr_eq(c, &commit))
                 .map(|at| object.published.swap_remove(at).1)
                 .flatten()
                 .map_or(0, |seen| {
@@ -1790,7 +1782,7 @@ impl HomeVersionStore {
         let chain = &object.chain;
         object
             .published
-            .retain(|(c, _, _)| chain.iter().any(|v| Arc::ptr_eq(&v.commit, c)));
+            .retain(|(c, _)| chain.iter().any(|v| Arc::ptr_eq(&v.commit, c)));
         Ok(installed)
     }
 
