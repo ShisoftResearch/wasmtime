@@ -105,6 +105,43 @@ pub(crate) struct MvccGcSnapshotCounters {
     pub(crate) collected_histories_dropped: u64,
 }
 
+#[cfg(test)]
+impl MvccGcSnapshotCounters {
+    /// The counters that are levels (maxima), not running totals: a
+    /// measurement window reports their value at its end.
+    pub(crate) const LEVELS: &[&str] = &[
+        "max_snapshot_age",
+        "cycle_max_snapshot_age",
+        "max_versions_kept_for_snapshots",
+    ];
+
+    /// Every counter by name, in declaration order (benchmark reports).
+    pub(crate) fn fields(&self) -> Vec<(&'static str, u64)> {
+        let Self {
+            full_admissions,
+            trace_admissions,
+            trace_admissions_with_snapshots,
+            trace_slices,
+            steps_deferred,
+            max_snapshot_age,
+            cycle_max_snapshot_age,
+            max_versions_kept_for_snapshots,
+            collected_histories_dropped,
+        } = *self;
+        vec![
+            ("full_admissions", full_admissions),
+            ("trace_admissions", trace_admissions),
+            ("trace_admissions_with_snapshots", trace_admissions_with_snapshots),
+            ("trace_slices", trace_slices),
+            ("steps_deferred", steps_deferred),
+            ("max_snapshot_age", max_snapshot_age),
+            ("cycle_max_snapshot_age", cycle_max_snapshot_age),
+            ("max_versions_kept_for_snapshots", max_versions_kept_for_snapshots),
+            ("collected_histories_dropped", collected_histories_dropped),
+        ]
+    }
+}
+
 /// How an MVCC GC call was admitted.
 #[derive(Debug)]
 pub(crate) enum MvccGcAdmission {

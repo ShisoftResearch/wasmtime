@@ -83,6 +83,19 @@ IN_PLACE_COUNTERS = (
     "redo_log_blocks_retained_peak",
 )
 IN_PLACE_VERSION_STORES = ("none", "pre-image", "delayed-install")
+# MVCC GC-beside-snapshot counters (`metrics.mvcc_gc`, MVCC builds): totals
+# over the measurement window, the `max_` counters at its end.
+MVCC_GC_COUNTERS = (
+    "full_admissions",
+    "trace_admissions",
+    "trace_admissions_with_snapshots",
+    "trace_slices",
+    "steps_deferred",
+    "collected_histories_dropped",
+    "max_snapshot_age",
+    "cycle_max_snapshot_age",
+    "max_versions_kept_for_snapshots",
+)
 
 CSV_COLUMNS = (
     "record_kind",
@@ -124,6 +137,7 @@ CSV_COLUMNS = (
     "versions_resident_after_final_barrier",
     "in_place_version_store",
     *(f"in_place_{name}" for name in IN_PLACE_COUNTERS),
+    *(f"mvcc_gc_{name}" for name in MVCC_GC_COUNTERS),
     "schedules_per_second",
     "restore_attempts",
     "restore_successful_attempts",
@@ -290,6 +304,15 @@ def _optional_nonnegative_integer(value: Any, context: str) -> None:
         _nonnegative_integer(value, context)
 
 
+def _validate_counter_window(window: Mapping[str, Any], context: str) -> None:
+    for section in ("totals", "levels"):
+        counters = window.get(section)
+        if not isinstance(counters, dict):
+            raise ValueError(f"{context}.{section} must be an object")
+        for name, value in counters.items():
+            _nonnegative_integer(value, f"{context}.{section}.{name}")
+
+
 def _validate_metrics(metrics: Any, context: str, *, control: bool = False) -> None:
     if not isinstance(metrics, dict):
         raise ValueError(f"{context} must be an object")
@@ -350,12 +373,12 @@ def _validate_metrics(metrics: Any, context: str, *, control: bool = False) -> N
                 f"{context}.in_place.version_store is not a Rust version store: "
                 f"{in_place.get('version_store')!r}"
             )
-        for section in ("totals", "levels"):
-            counters = in_place.get(section)
-            if not isinstance(counters, dict):
-                raise ValueError(f"{context}.in_place.{section} must be an object")
-            for name, value in counters.items():
-                _nonnegative_integer(value, f"{context}.in_place.{section}.{name}")
+        _validate_counter_window(in_place, f"{context}.in_place")
+    mvcc_gc = metrics.get("mvcc_gc")
+    if mvcc_gc is not None:
+        if not isinstance(mvcc_gc, dict):
+            raise ValueError(f"{context}.mvcc_gc must be an object or null")
+        _validate_counter_window(mvcc_gc, f"{context}.mvcc_gc")
 
     schedules = metrics.get("schedules_per_second")
     if schedules is not None:
@@ -807,6 +830,11 @@ def _metrics_row(metrics: Mapping[str, Any]) -> dict[str, Any]:
         counters = {**in_place["totals"], **in_place["levels"]}
         for name in IN_PLACE_COUNTERS:
             row[f"in_place_{name}"] = counters.get(name)
+    mvcc_gc = metrics.get("mvcc_gc")
+    if mvcc_gc is not None:
+        counters = {**mvcc_gc["totals"], **mvcc_gc["levels"]}
+        for name in MVCC_GC_COUNTERS:
+            row[f"mvcc_gc_{name}"] = counters.get(name)
     restore = metrics["restore"]
     if restore is not None:
         for name, value in restore["counts"].items():
@@ -1226,6 +1254,54 @@ def write_markdown(data: RunData, path: Path) -> None:
                     "entries peak",
                 ),
                 in_place_rows,
+            )
+        )
+
+    mvcc_gc_rows = []
+    for record in data.cells:
+        mvcc_gc = record["metrics"].get("mvcc_gc")
+        if mvcc_gc is None:
+            continue
+        spec = record["spec"]
+        totals = mvcc_gc["totals"]
+        levels = mvcc_gc["levels"]
+        mvcc_gc_rows.append(
+            (
+                spec["policy"],
+                spec["backend"],
+                spec["workload"],
+                spec["workers"],
+                spec["repetition"],
+                spec["seed"],
+                totals.get("full_admissions", 0),
+                totals.get("trace_admissions", 0),
+                totals.get("trace_admissions_with_snapshots", 0),
+                totals.get("trace_slices", 0),
+                totals.get("steps_deferred", 0),
+                levels.get("max_snapshot_age", 0),
+                levels.get("max_versions_kept_for_snapshots", 0),
+            )
+        )
+    if mvcc_gc_rows:
+        lines.extend(
+            _comparison_table(
+                "MVCC GC beside snapshots",
+                (
+                    "policy",
+                    "backend",
+                    "workload",
+                    "workers",
+                    "repetition",
+                    "seed",
+                    "full admissions",
+                    "trace admissions",
+                    "with snapshots",
+                    "trace slices",
+                    "steps deferred",
+                    "max snapshot age",
+                    "max versions kept",
+                ),
+                mvcc_gc_rows,
             )
         )
 

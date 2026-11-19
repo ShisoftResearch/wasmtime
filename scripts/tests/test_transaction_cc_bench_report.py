@@ -451,6 +451,10 @@ class TransactionCcBenchReportTests(unittest.TestCase):
                         },
                         "levels": {"preimage_entries_peak": 5},
                     }
+                    record["metrics"]["mvcc_gc"] = {
+                        "totals": {"full_admissions": 4, "trace_admissions": 2},
+                        "levels": {"max_snapshot_age": 6},
+                    }
             write_jsonl(raw_path, records)
 
             report.generate_reports(run_dir)
@@ -467,11 +471,15 @@ class TransactionCcBenchReportTests(unittest.TestCase):
                 self.assertEqual("3", row["in_place_installs_deferred_by_snapshot"])
                 self.assertEqual("5", row["in_place_preimage_entries_peak"])
                 self.assertEqual("", row["in_place_images_dead_after_out_of_place"])
+                self.assertEqual("2", row["mvcc_gc_trace_admissions"])
+                self.assertEqual("6", row["mvcc_gc_max_snapshot_age"])
             single = [row for row in rows if row["policy"] == "optimistic"]
             self.assertTrue(all(row["in_place_version_store"] == "" for row in single))
             summary = (run_dir / "summary.md").read_text(encoding="utf-8")
             self.assertIn("## In-place version store", summary)
             self.assertIn("| delayed-install | 7 | 3 | 0 | 0 | 0 | 2 | 5 |", summary)
+            self.assertIn("## MVCC GC beside snapshots", summary)
+            self.assertIn("| 4 | 2 | 0 | 0 | 0 | 6 | 0 |", summary)
 
     def test_unknown_in_place_version_store_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:

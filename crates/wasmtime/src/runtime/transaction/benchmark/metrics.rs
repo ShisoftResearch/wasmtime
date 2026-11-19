@@ -212,6 +212,42 @@ pub(super) struct InPlaceMetrics {
     pub levels: BTreeMap<String, u64>,
 }
 
+/// Runtime counters over the measurement window: running totals'
+/// differences and levels (maxima, gauges) at the window's end.
+#[derive(Clone, Debug, Default, Serialize)]
+pub(super) struct CounterWindow {
+    pub totals: BTreeMap<String, u64>,
+    pub levels: BTreeMap<String, u64>,
+}
+
+impl CounterWindow {
+    /// Split `end` against `start` (the same counters, by name): a counter in
+    /// `levels` reports its end value, every other counter its increase.
+    pub(super) fn between(
+        start: &[(&'static str, u64)],
+        end: &[(&'static str, u64)],
+        levels: &[&str],
+    ) -> Result<Self> {
+        ensure!(
+            start.len() == end.len(),
+            "benchmark counter sets differ between window ends"
+        );
+        let mut window = Self::default();
+        for (&(name, before), &(end_name, after)) in start.iter().zip(end) {
+            ensure!(name == end_name, "benchmark counter {name} changed position");
+            if levels.contains(&name) {
+                window.levels.insert(name.into(), after);
+            } else {
+                let total = after
+                    .checked_sub(before)
+                    .with_context(|| format!("benchmark counter {name} regressed"))?;
+                window.totals.insert(name.into(), total);
+            }
+        }
+        Ok(window)
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 pub(super) struct FairnessMetrics {
     pub min_max_ratio: Option<f64>,
@@ -241,6 +277,10 @@ pub(super) struct CellMetrics {
     pub versions: VersionMetrics,
     /// `None` for the tfunc controls, which do not measure the store.
     pub in_place: Option<InPlaceMetrics>,
+    /// MVCC builds: how persistent GC calls met open snapshots
+    /// (`MvccGcSnapshotCounters`, step 7). `None` without MVCC and for the
+    /// tfunc controls.
+    pub mvcc_gc: Option<CounterWindow>,
     pub schedules_per_second: Option<f64>,
     pub restore: Option<RestoreMetrics>,
     pub anomalous_conflict: bool,
@@ -253,6 +293,7 @@ pub(super) struct CellAggregateInput {
     pub gc: GcMetrics,
     pub versions: VersionMetrics,
     pub in_place: Option<InPlaceMetrics>,
+    pub mvcc_gc: Option<CounterWindow>,
     pub schedules: Option<u64>,
     pub restore: Option<RestoreMetrics>,
     pub anomalous_conflict: bool,
@@ -300,6 +341,7 @@ impl CellMetrics {
             gc: input.gc,
             versions: input.versions,
             in_place: input.in_place,
+            mvcc_gc: input.mvcc_gc,
             schedules_per_second: input
                 .schedules
                 .map(|schedules| schedules as f64 / elapsed_secs),
@@ -432,6 +474,7 @@ fn aggregate_reports_fairness_and_effective_elapsed_throughput() {
             gc: GcMetrics::default(),
             versions: VersionMetrics::default(),
             in_place: None,
+            mvcc_gc: None,
             schedules: Some(6),
             restore: None,
             anomalous_conflict: false,

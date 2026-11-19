@@ -1019,9 +1019,14 @@ counters over the measurement window, through `home_store_counters`: `totals` (r
 differences, including `installs_deferred_by_snapshot`, `images_superseded_uninstalled`,
 `images_dead_after_out_of_place`, `snapshot_reads_from_store`, `snapshot_home_reads`) and `levels`
 (gauges and peaks at the window's end, `HomeStoreCountersSnapshot::LEVELS`). tfunc controls
-report `null`. `scripts/transaction_cc_bench_report.py` validates the block, adds
-`logging_scheme` and `in_place_*` CSV columns and an "In-place version store" summary table
-(empty columns for older runs). `scripts/transaction-cc-bench.py` already selected the scheme
+report `null`. MVCC cells also carry `mvcc_gc`, step 7's `MvccGcSnapshotCounters`
+(`gc_snapshot_counters`) over the same window: totals (`full_admissions`, `trace_admissions`,
+`trace_admissions_with_snapshots`, `trace_slices`, `steps_deferred`,
+`collected_histories_dropped`) and the maxima at its end (`max_snapshot_age`,
+`cycle_max_snapshot_age`, `max_versions_kept_for_snapshots`); `null` without MVCC.
+`scripts/transaction_cc_bench_report.py` validates both blocks, adds `logging_scheme`,
+`in_place_*` and `mvcc_gc_*` CSV columns and "In-place version store" and "MVCC GC beside
+snapshots" summary tables (empty columns for older runs). `scripts/transaction-cc-bench.py` already selected the scheme
 (`--logging`); it gains `--pmem-log-blocks` (the existing
 `WASMTIME_TRANSACTION_BENCH_PMEM_LOG_BLOCKS`), the log capacity Redo's retained images use.
 

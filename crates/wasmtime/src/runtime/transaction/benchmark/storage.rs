@@ -65,6 +65,9 @@ pub(super) struct VersionCounterSnapshot {
     /// The in-place home version store's counters, when the compiled logging
     /// scheme keeps one (`LoggingScheme::VersionStore`: Undo, Redo).
     pub home_store: Option<HomeStoreCountersSnapshot>,
+    /// How persistent GC calls met open snapshots (step 7).
+    #[cfg(feature = "transaction-mvcc")]
+    pub mvcc_gc: crate::runtime::transaction::mvcc::MvccGcSnapshotCounters,
 }
 
 /// Log blocks (512 KiB each) of a `file-backed` cell's transaction log.
@@ -386,6 +389,8 @@ impl BenchmarkStorage {
             resident,
             opportunistically_pruned,
             home_store: self.runtime.home_store_counters(),
+            #[cfg(feature = "transaction-mvcc")]
+            mvcc_gc: self.runtime.visibility_for_test().gc_snapshot_counters()?,
         })
     }
 

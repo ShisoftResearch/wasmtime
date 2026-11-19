@@ -242,6 +242,16 @@ mod tests {
             other => panic!("unknown version store {other}"),
         }
         assert!(records[2]["metrics"]["in_place"].is_null(), "tfunc controls do not measure it");
+        let mvcc_gc = &records[1]["metrics"]["mvcc_gc"];
+        if cfg!(feature = "transaction-mvcc") {
+            for counter in ["full_admissions", "trace_admissions", "steps_deferred"] {
+                assert!(mvcc_gc["totals"][counter].is_u64(), "{counter}: {mvcc_gc}");
+            }
+            assert!(mvcc_gc["levels"]["max_snapshot_age"].is_u64(), "{mvcc_gc}");
+        } else {
+            assert!(mvcc_gc.is_null(), "{mvcc_gc}");
+        }
+        assert!(records[2]["metrics"]["mvcc_gc"].is_null());
         assert_eq!(records.last().unwrap()["record_type"], "complete");
         Ok(())
     }
