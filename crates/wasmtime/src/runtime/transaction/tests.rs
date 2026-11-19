@@ -37568,6 +37568,7 @@ fn linear_memory_image_role() -> crate::runtime::vm::TxLogEntryRole {
 ))]
 mod textbook_waiting_tests {
     use super::*;
+    use core::sync::atomic::Ordering;
     use std::sync::{Arc, Barrier, mpsc};
     use std::time::{Duration, Instant};
 
@@ -37778,5 +37779,178 @@ mod textbook_waiting_tests {
         assert_eq!(runtime.transaction_timestamp(fourth), fourth);
         state.abort().unwrap();
         assert_eq!(runtime.registered_timestamps_for_test(), 0);
+    }
+
+    enum HolderCommand {
+        Acquire,
+        Release,
+    }
+
+    /// A guest transaction that loses a conflict inside `tref.cast_read` or
+    /// `tref.cast_write` exits through the structured conflict path in
+    /// `vm/libcalls.rs`, not through `abort_active_transaction_on_error`. That
+    /// path must also keep the transaction's original timestamp for the
+    /// restart.
+    ///
+    /// The conflicting owner is a second transaction on the same region
+    /// runtime, on its own thread. Wait-die: the owner is older and holds the
+    /// record, so the younger guest dies at the cast. Wound-wait: the guest
+    /// first reads the record, an older transaction then wounds it by writing
+    /// the record, and the guest's cast observes the wound.
+    #[test]
+    fn guest_tref_cast_conflict_restart_keeps_the_original_timestamp() {
+        let wait_die = cfg!(feature = "transaction-cc-wait-die");
+        for op in ["read", "write"] {
+            let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+            let mut config = crate::Config::new();
+            config.wasm_gc(true);
+            let engine = crate::Engine::new(&config).unwrap();
+            let (prelude, cast) = if op == "read" {
+                (
+                    "(drop (tstruct.get $s 0 (tref.cast_read (tglobal.get $g))))",
+                    "(drop (tstruct.get $s 0 (tref.cast_read (tglobal.get $g))))",
+                )
+            } else {
+                (
+                    "(drop (tstruct.get $s 0 (tref.cast_read (tglobal.get $g))))",
+                    "(tstruct.set $s 0 (tref.cast_write (tglobal.get $g)) (i32.const 1))",
+                )
+            };
+            // Wait-die needs no prelude: the owner already holds the record.
+            let prelude = if wait_die { "" } else { prelude };
+            let module = transaction_test_module(
+                &engine,
+                &format!(
+                    r#"
+                    (module
+                      (type $s (tstruct (field (mut i32))))
+                      (import "host" "observe" (func $observe))
+                      (import "host" "wound" (func $wound))
+                      (pglobal $g (mut (tref null $s)) (tref.null $s))
+                      (tfunc (export "init")
+                        (tglobal.set $g (tstruct.new $s (i32.const 7))))
+                      (func (export "attempt") (result i32)
+                        (tblock (result i32)
+                          ((call $observe)
+                           {prelude}
+                           (call $wound)
+                           {cast}
+                           (i32.const 0))
+                          (else (drop) (i32.const -1)))))
+                "#
+                ),
+            );
+            let runtime = TransactionRegionRuntime::new_for_test();
+            let observed =
+                Arc::new(std::sync::Mutex::new(Vec::<(TransactionId, TransactionId)>::new()));
+            let (command_tx, command_rx) = mpsc::channel::<HolderCommand>();
+            let (ack_tx, ack_rx) = mpsc::channel::<()>();
+            let command_tx = Arc::new(std::sync::Mutex::new(command_tx));
+            let ack_rx = Arc::new(std::sync::Mutex::new(ack_rx));
+            let wound_armed = Arc::new(core::sync::atomic::AtomicBool::new(!wait_die));
+
+            let mut store = crate::Store::new(&engine, ());
+            store.set_transaction_region_runtime_for_test(runtime.clone());
+            let mut linker = crate::Linker::new(&engine);
+            {
+                let runtime = runtime.clone();
+                let observed = observed.clone();
+                linker
+                    .func_wrap(
+                        "host",
+                        "observe",
+                        move |caller: crate::Caller<'_, ()>| -> Result<()> {
+                            let id = caller
+                                .store
+                                .0
+                                .transaction_state()
+                                .active_transaction()
+                                .context("guest attempt runs in a transaction")?;
+                            observed
+                                .lock()
+                                .unwrap()
+                                .push((id, runtime.transaction_timestamp(id)));
+                            Ok(())
+                        },
+                    )
+                    .unwrap();
+            }
+            {
+                let command_tx = command_tx.clone();
+                let ack_rx = ack_rx.clone();
+                let wound_armed = wound_armed.clone();
+                linker
+                    .func_wrap("host", "wound", move || -> Result<()> {
+                        if wound_armed.swap(false, Ordering::SeqCst) {
+                            command_tx.lock().unwrap().send(HolderCommand::Acquire)?;
+                            ack_rx.lock().unwrap().recv()?;
+                        }
+                        Ok(())
+                    })
+                    .unwrap();
+            }
+            let instance = linker.instantiate(&mut store, &module).unwrap();
+            instance
+                .get_typed_func::<(), ()>(&mut store, "init")
+                .unwrap()
+                .call(&mut store, ())
+                .unwrap();
+            let attempt = instance
+                .get_typed_func::<(), i32>(&mut store, "attempt")
+                .unwrap();
+            let object_table = store.transaction_object_table_mut();
+            let objects = object_table.persistent_object_ids().unwrap();
+            assert_eq!(objects.len(), 1, "{op}");
+            let record = object_table
+                .granule_id(objects.into_iter().next().unwrap())
+                .unwrap();
+
+            // The owner begins before the guest, so it is the older one.
+            let (begun_tx, begun_rx) = mpsc::channel();
+            let owner = {
+                let runtime = runtime.clone();
+                std::thread::spawn(move || -> Result<()> {
+                    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+                    let mut state = TransactionState::default();
+                    state.begin_with_region_runtime(&runtime)?;
+                    begun_tx.send(()).unwrap();
+                    loop {
+                        match command_rx.recv()? {
+                            HolderCommand::Acquire => {
+                                state.acquire_granule_write(record, 0)?;
+                                ack_tx.send(()).unwrap();
+                            }
+                            HolderCommand::Release => return state.abort(),
+                        }
+                    }
+                })
+            };
+            begun_rx.recv().unwrap();
+            if wait_die {
+                command_tx.lock().unwrap().send(HolderCommand::Acquire).unwrap();
+                ack_rx.lock().unwrap().recv().unwrap();
+            }
+
+            assert_eq!(attempt.call(&mut store, ()).unwrap(), -1, "{op}: conflict exit");
+            let first = *observed.lock().unwrap().last().unwrap();
+            assert_eq!(first.1, first.0, "{op}: a fresh transaction is its own timestamp");
+
+            command_tx.lock().unwrap().send(HolderCommand::Release).unwrap();
+            owner.join().unwrap().unwrap();
+            assert_eq!(attempt.call(&mut store, ()).unwrap(), 0, "{op}: retry commits");
+            let second = *observed.lock().unwrap().last().unwrap();
+            assert_ne!(second.0, first.0, "{op}: the retry is a new transaction");
+            assert_eq!(
+                second.1, first.0,
+                "{op}: the restart after a tref.cast_{op} conflict must keep the original timestamp"
+            );
+
+            // The kept timestamp is spent by the retry's begin; the next fresh
+            // transaction is its own timestamp again.
+            assert_eq!(attempt.call(&mut store, ()).unwrap(), 0, "{op}");
+            let third = *observed.lock().unwrap().last().unwrap();
+            assert_eq!(third.1, third.0, "{op}");
+            assert_eq!(runtime.registered_timestamps_for_test(), 0, "{op}");
+        }
     }
 }
