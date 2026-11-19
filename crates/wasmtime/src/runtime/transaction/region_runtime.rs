@@ -45,6 +45,9 @@ impl TransactionRegionRuntime {
     pub(crate) fn redo_installs_outstanding(&self) -> bool {
         false
     }
+    pub(crate) fn home_gc_pin_held(&self) -> bool {
+        false
+    }
 }
 mod lock_authority;
 use lock_authority::{GranuleGuard, LockAuthority, StatusGuard};

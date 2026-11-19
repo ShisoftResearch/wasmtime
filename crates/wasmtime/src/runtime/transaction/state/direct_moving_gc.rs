@@ -75,6 +75,15 @@ impl TransactionState {
         let shared = runtime.begin_durable_gc_with_policy()?;
         #[cfg(feature = "transaction-mvcc")]
         {
+            // Step 7: no full rebase while a GC E pin is held (see
+            // `with_persistent_gc_admission`). The move needs the rebase, so
+            // it is refused until the cycle's pin ends. Unreachable today:
+            // schemes with a home version store require object-table
+            // addressing, and Zero holds no home pin.
+            ensure!(
+                !runtime.home_gc_pin_held(),
+                "moving GC cannot rebase MVCC history while a GC E pin is held"
+            );
             let rebase = visibility.runtime().prepare_full_rebase(&mvcc)?;
             let validated = rebase.validate_current_objects(objects)?;
             visibility
