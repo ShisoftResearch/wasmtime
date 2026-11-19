@@ -63,8 +63,16 @@ pub(super) struct VersionCounterSnapshot {
     pub opportunistically_pruned: u64,
 }
 
+/// Log blocks (512 KiB each) of a `file-backed` cell's transaction log.
+const FILE_BACKED_LOG_BLOCKS: u32 = 4096;
+
 impl BenchmarkStorage {
     pub(super) fn new(backend: BackendKind) -> Result<Arc<Self>> {
+        Self::with_file_log_blocks(backend, FILE_BACKED_LOG_BLOCKS)
+    }
+
+    /// [`Self::new`] with a `file-backed` log of `file_log_blocks` blocks.
+    fn with_file_log_blocks(backend: BackendKind, file_log_blocks: u32) -> Result<Arc<Self>> {
         let (runtime, tmemory, file_paths) = match backend {
             BackendKind::Vmemory => (
                 TransactionRegionRuntime::new_for_test(),
@@ -80,7 +88,7 @@ impl BenchmarkStorage {
                 let runtime = TransactionRegionRuntime::create_file_backed_for_test(
                     &tmemory_path,
                     &transaction_log,
-                    4096,
+                    file_log_blocks,
                 )?;
                 let shared = runtime
                     .shared_file_backed_storage()?
@@ -1234,6 +1242,31 @@ mod tests {
             .set_commit_hooks_for_test(None, None, None)
             .unwrap();
 
+        // Homes written after the commit point (Redo) are never rolled back:
+        // a failure before it leaves the home untouched.
+        if <crate::runtime::transaction::SelectedLoggingScheme as crate::runtime::transaction::LoggingScheme>::HOMES_AFTER_COMMIT {
+            let storage = BenchmarkStorage::new(BackendKind::FileBacked).unwrap();
+            let rollback_hook = Arc::new(MvccCommitTestHook::new(1));
+            let runtime = storage.runtime.visibility_for_test();
+            let runtime = runtime.runtime();
+            runtime
+                .set_benchmark_rollback_hook_for_test(Some(rollback_hook.clone()))
+                .unwrap();
+            runtime
+                .fail_commit_once_for_test(MvccCommitFaultPoint::AfterMemoryInstall)
+                .unwrap();
+            let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+            let mut state = storage.new_transaction_state().unwrap();
+            storage.begin(&mut state).unwrap();
+            storage.stage_u64(&mut state, 0, 1).unwrap();
+            let error = storage.commit(&mut state).unwrap_err();
+            assert!(format!("{error:#}").contains("AfterMemoryInstall"));
+            assert!(!rollback_hook.wait_until_reached(Duration::ZERO));
+            runtime.set_benchmark_rollback_hook_for_test(None).unwrap();
+            assert_eq!(committed_u64(&storage, 0), 0);
+            return;
+        }
+
         let rollback_storage = BenchmarkStorage::new(BackendKind::FileBacked).unwrap();
         let rollback_hook = Arc::new(MvccCommitTestHook::new(1));
         rollback_storage
@@ -1376,5 +1409,214 @@ mod tests {
         assert_eq!(storage.mvcc_versions_created.load(Ordering::Relaxed), 1);
         assert_eq!(committed_u64(&storage, 0), 1);
         assert_eq!(storage.mvcc_versions_created.load(Ordering::Relaxed), 1);
+    }
+    /// The home's first word in the file-backed TMemory file: what a crash at
+    /// this instant leaves in the home.
+    #[cfg(feature = "transaction-mvcc")]
+    fn file_home_u64(path: &std::path::Path, addr: usize) -> u64 {
+        let bytes = std::fs::read(path).unwrap();
+        u64::from_le_bytes(bytes[addr..addr + 8].try_into().unwrap())
+    }
+
+    /// Reopen a crash image (a copy of the TMemory file and the log) and read
+    /// the recovered committed word at `addr`.
+    #[cfg(feature = "transaction-mvcc")]
+    fn recovered_u64(directory: &std::path::Path, addr: usize) -> u64 {
+        let runtime = TransactionRegionRuntime::open_file_backed_for_test(
+            &directory.join("tmemory.bin"),
+            &directory.join("transaction-log.bin"),
+        )
+        .unwrap();
+        let engine = crate::Engine::default();
+        let mut store = crate::Store::new(&engine, ());
+        store.set_transaction_region_runtime_for_test(runtime);
+        let tmemory = store
+            .transaction_recover_file_backed_tmemory_for_test(1, Some(1))
+            .unwrap();
+        u64::from_le_bytes(tmemory.read_committed(addr..addr + 8).unwrap().try_into().unwrap())
+    }
+
+    /// The MVCC terminal commit follows the build's logging scheme
+    /// (`LoggingScheme::HOMES_AFTER_COMMIT`), observed at every fault point
+    /// it passes. With homes before the commit point (Zero, Undo) the home
+    /// holds the new value from the first home write on; with homes after it
+    /// (Redo) the home is untouched until the commit point and installed
+    /// after it, before the record is stamped. A crash image taken at each
+    /// point recovers the old value before the commit point and the new one
+    /// from it on.
+    #[cfg(feature = "transaction-mvcc")]
+    #[test]
+    fn mvcc_terminal_commit_orders_homes_by_scheme_and_recovers_at_every_fault_point() {
+        use crate::runtime::transaction::MvccCommitFaultPoint as Point;
+        use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
+        let homes_after_commit = <SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT;
+
+        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        let storage = BenchmarkStorage::with_file_log_blocks(BackendKind::FileBacked, 64).unwrap();
+        let paths = storage.file_paths.as_ref().unwrap();
+        let (tmemory_path, log_path) = (paths.tmemory.clone(), paths.transaction_log.clone());
+        let crashes = tempfile::tempdir().unwrap();
+        let observed = Arc::new(Mutex::new(Vec::<(Point, u64, PathBuf)>::new()));
+        let observer = {
+            let observed = observed.clone();
+            let root = crashes.path().to_path_buf();
+            Arc::new(move |point: Point| {
+                let mut observed = observed.lock().unwrap();
+                let directory = root.join(observed.len().to_string());
+                std::fs::create_dir(&directory).unwrap();
+                std::fs::copy(&tmemory_path, directory.join("tmemory.bin")).unwrap();
+                std::fs::copy(&log_path, directory.join("transaction-log.bin")).unwrap();
+                let home = file_home_u64(&tmemory_path, 0);
+                observed.push((point, home, directory));
+            })
+        };
+        let visibility = storage.runtime.visibility_for_test();
+        visibility
+            .runtime()
+            .set_commit_fault_observer_for_test(Some(observer))
+            .unwrap();
+        let mut state = storage.new_transaction_state().unwrap();
+        storage.begin(&mut state).unwrap();
+        storage.stage_u64(&mut state, 0, 1).unwrap();
+        assert!(storage.commit(&mut state).unwrap().wrote);
+        visibility
+            .runtime()
+            .set_commit_fault_observer_for_test(None)
+            .unwrap();
+
+        // (point, home at that instant, recovered value of a crash there)
+        let home_before_lp = if homes_after_commit { 0 } else { 1 };
+        let mut expected = vec![
+            (Point::AfterPreparation, 0, 0),
+            (Point::AfterMemoryInstall, home_before_lp, 0),
+            (Point::AfterDurableLp, home_before_lp, 1),
+        ];
+        if homes_after_commit {
+            expected.push((Point::AfterCommittedMemoryInstall, 1, 1));
+        }
+        expected.extend([
+            (Point::BeforeRecordPublication, 1, 1),
+            (Point::AfterRecordTransition, 1, 1),
+            (Point::DuringCleanup, 1, 1),
+        ]);
+        let observed = observed.lock().unwrap();
+        let actual = observed
+            .iter()
+            .map(|(point, home, directory)| (*point, *home, recovered_u64(directory, 0)))
+            .collect::<Vec<_>>();
+        assert_eq!(actual, expected);
+        assert_eq!(committed_u64(&storage, 0), 1);
+    }
+
+    /// The commit logs the scheme's linear-memory image (`LoggingScheme::
+    /// prepare_tmemory_image`): an undo before-image (Zero, Undo) or a redo
+    /// after-image (Redo), and the commit point sits on the last of them.
+    /// A failure after the commit point keeps the terminal commit for a
+    /// forward retry.
+    #[cfg(feature = "transaction-mvcc")]
+    #[test]
+    fn mvcc_terminal_commit_logs_the_scheme_image() {
+        use crate::runtime::transaction::MvccCommitFaultPoint;
+        use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
+        use crate::runtime::vm::TxLogEntryRole;
+        let expected_role = if <SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT {
+            TxLogEntryRole::RedoImage
+        } else {
+            TxLogEntryRole::TMemoryUndo
+        };
+
+        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        let storage = BenchmarkStorage::with_file_log_blocks(BackendKind::FileBacked, 64).unwrap();
+        let visibility = storage.runtime.visibility_for_test();
+        visibility
+            .runtime()
+            .fail_commit_once_for_test(MvccCommitFaultPoint::AfterDurableLp)
+            .unwrap();
+        visibility
+            .runtime()
+            .fail_commit_once_for_test(MvccCommitFaultPoint::BeforeRecordPublication)
+            .unwrap();
+        let mut state = storage.new_transaction_state().unwrap();
+        storage.begin(&mut state).unwrap();
+        storage.stage_u64(&mut state, 0, 1).unwrap();
+        storage
+            .stage_u64(&mut state, crate::runtime::transaction::TMEMORY_GRANULE_SIZE as u64, 2)
+            .unwrap();
+
+        let error = storage.commit(&mut state).unwrap_err();
+        assert!(format!("{error:#}").contains("committed durably"), "{error:#}");
+        let (stream_id, _) = state.benchmark_mvcc_terminal_publication_for_test().unwrap();
+        let entries = state.durable_log_entries_for_test(stream_id);
+        let roles = entries
+            .iter()
+            .map(|entry| entry.role().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(roles, [expected_role, expected_role]);
+        assert_eq!(entries.last().unwrap().tx_meta & 1, 1, "{entries:?}");
+
+        assert!(storage.commit(&mut state).unwrap().wrote);
+        assert!(!state.has_benchmark_mvcc_terminal_for_test());
+        assert_eq!(committed_u64(&storage, 0), 1);
+        assert_eq!(
+            committed_u64(&storage, crate::runtime::transaction::TMEMORY_GRANULE_SIZE as u64),
+            2
+        );
+    }
+
+    /// Homes after the commit point (Redo): a failure after the first of two
+    /// home installs is retried forward, installing only the second; a crash
+    /// at that instant recovers both values (replay). Homes before the commit
+    /// point never reach this point and complete synchronously.
+    #[cfg(feature = "transaction-mvcc")]
+    #[test]
+    fn mvcc_post_lp_home_install_failure_resumes_forward() {
+        use crate::runtime::transaction::MvccCommitFaultPoint;
+        use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
+        use crate::runtime::transaction::TMEMORY_GRANULE_SIZE;
+        let homes_after_commit = <SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT;
+
+        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        let storage = BenchmarkStorage::with_file_log_blocks(BackendKind::FileBacked, 64).unwrap();
+        let paths = storage.file_paths.as_ref().unwrap();
+        let (tmemory_path, log_path) = (paths.tmemory.clone(), paths.transaction_log.clone());
+        let visibility = storage.runtime.visibility_for_test();
+        visibility
+            .runtime()
+            .fail_commit_once_for_test(MvccCommitFaultPoint::AfterDurableLp)
+            .unwrap();
+        visibility
+            .runtime()
+            .fail_commit_once_for_test(MvccCommitFaultPoint::AfterCommittedMemoryInstall)
+            .unwrap();
+        let mut state = storage.new_transaction_state().unwrap();
+        storage.begin(&mut state).unwrap();
+        storage.stage_u64(&mut state, 0, 1).unwrap();
+        storage
+            .stage_u64(&mut state, TMEMORY_GRANULE_SIZE as u64, 2)
+            .unwrap();
+
+        let error = storage.commit(&mut state).unwrap_err();
+        assert!(format!("{error:#}").contains("committed durably"), "{error:#}");
+        assert_eq!(state.has_benchmark_mvcc_terminal_for_test(), homes_after_commit);
+        if homes_after_commit {
+            assert_eq!(state.active_transaction().is_some(), true);
+            assert_eq!(file_home_u64(&tmemory_path, 0), 1);
+            assert_eq!(file_home_u64(&tmemory_path, TMEMORY_GRANULE_SIZE), 0);
+            let crash = tempfile::tempdir().unwrap();
+            std::fs::copy(&tmemory_path, crash.path().join("tmemory.bin")).unwrap();
+            std::fs::copy(&log_path, crash.path().join("transaction-log.bin")).unwrap();
+            assert_eq!(recovered_u64(crash.path(), 0), 1);
+            assert_eq!(recovered_u64(crash.path(), TMEMORY_GRANULE_SIZE), 2);
+
+            let observation = storage.commit(&mut state).unwrap();
+            assert!(observation.wrote);
+            assert_eq!(observation.mvcc_versions_created, 2);
+            assert!(!state.has_benchmark_mvcc_terminal_for_test());
+        }
+        assert_eq!(state.active_transaction(), None);
+        assert_eq!(storage.mvcc_versions_created.load(Ordering::Relaxed), 2);
+        assert_eq!(file_home_u64(&tmemory_path, TMEMORY_GRANULE_SIZE), 2);
+        assert_eq!(committed_u64(&storage, 0), 1);
+        assert_eq!(committed_u64(&storage, TMEMORY_GRANULE_SIZE as u64), 2);
     }
 }
