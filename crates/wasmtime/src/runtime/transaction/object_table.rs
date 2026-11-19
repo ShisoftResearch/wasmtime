@@ -2404,7 +2404,6 @@ impl ObjectTable {
 
     /// Undo + MVCC: where a persistent object's current mapped record is and
     /// the bytes it holds, or `None` if it has no mapped record.
-    #[cfg(all(feature = "transaction-logging-undo", feature = "transaction-mvcc"))]
     pub(crate) fn current_home_record(
         &self,
         object_id: ObjectId,

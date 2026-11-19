@@ -2656,7 +2656,6 @@ impl TransactionState {
     /// Undo: put an object's pre-commit record back into its home before the
     /// commit point. This is the same durable overwrite recovery performs from
     /// the undo image, so the two restores are interchangeable.
-    #[cfg(feature = "transaction-logging-undo")]
     pub(crate) fn restore_object_home(
         &mut self,
         stream_id: u32,

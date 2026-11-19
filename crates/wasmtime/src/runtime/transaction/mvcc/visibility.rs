@@ -7,7 +7,6 @@ use alloc::sync::Arc;
 use super::{MvccGcBarrierPermit, MvccPruneBudget, MvccRuntime, SnapshotRegistration};
 
 /// Objects whose in-place pre-images one snapshot finish may drop.
-#[cfg(feature = "transaction-logging-undo")]
 const IN_PLACE_ADVANCE_BUDGET: usize = 64;
 
 /// Feature-selected multiversion visibility facade.

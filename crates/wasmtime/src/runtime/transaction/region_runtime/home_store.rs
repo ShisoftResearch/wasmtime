@@ -107,10 +107,8 @@ impl HomeIo for RegionHomeIo {
 
 /// Undo + MVCC: the coordinator's published horizon as the store's snapshot
 /// pin, loaded without the coordinator mutex (see the lock order above).
-#[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
 struct CoordinatorHorizon(Arc<core::sync::atomic::AtomicU64>);
 
-#[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
 impl SnapshotPinSource for CoordinatorHorizon {
     fn oldest_snapshot(&self) -> Option<Stamp> {
         Some(self.0.load(core::sync::atomic::Ordering::Acquire))
@@ -318,7 +316,6 @@ impl TransactionRegionRuntime {
     }
 
     /// Redo: take the request to install what an ended pin released.
-    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
     pub(crate) fn take_install_service_request(&self) -> bool {
         self.0.home_versions.as_ref().is_some_and(|home| {
             home.install_service
@@ -326,7 +323,6 @@ impl TransactionRegionRuntime {
         })
     }
 
-    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
     pub(crate) fn request_install_service(&self) {
         if let Some(home) = self.0.home_versions.as_ref() {
             home.install_service

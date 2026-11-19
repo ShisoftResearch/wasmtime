@@ -252,7 +252,6 @@ impl MvccCoordinator {
     /// The published `pruning_horizon()`, readable without this mutex. Lock
     /// order: the in-place home version store loads it under a shard lock;
     /// nothing that holds this mutex takes a shard lock.
-    #[cfg(feature = "transaction-logging-undo")]
     pub(crate) fn published_horizon(&self) -> Arc<AtomicU64> {
         self.state
             .lock()

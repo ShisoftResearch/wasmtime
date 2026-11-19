@@ -41,7 +41,6 @@ enum MvccExpectedObjectState {
     /// Undo: the home version store holds a version at least as new as the
     /// domain chain's, so the chain's value may be older than the current
     /// record (it was updated in place). The current value is the home's.
-    #[cfg(feature = "transaction-logging-undo")]
     InPlace { object: ObjectId },
 }
 
@@ -302,8 +301,6 @@ fn validate_rebase_state(
     state: &super::domains::MvccDomainState,
     in_place: impl Fn(ObjectId, Option<CommitTimestamp>) -> bool,
 ) -> Result<Vec<MvccExpectedObjectState>> {
-    #[cfg(not(feature = "transaction-logging-undo"))]
-    let _ = &in_place;
     validate_committed_chains(&state.memories.chains, "tmemory")?;
     validate_committed_chains(&state.memory_sizes.chains, "tmemory size")?;
     validate_committed_chains(&state.globals.chains, "global")?;
@@ -316,7 +313,6 @@ fn validate_rebase_state(
             !chain.has_pending_version(),
             "MVCC object chain has a pending version during GC rebase"
         );
-        #[cfg(feature = "transaction-logging-undo")]
         if in_place(object, chain.newest_committed_timestamp()) {
             expected_objects.push(MvccExpectedObjectState::InPlace { object });
             continue;
@@ -363,7 +359,6 @@ fn validate_current_objects(
                     "MVCC GC rebase expected the current object slot to be absent: {object:?}"
                 );
             }
-            #[cfg(feature = "transaction-logging-undo")]
             MvccExpectedObjectState::InPlace { object } => {
                 ensure!(
                     objects.current_payload_snapshot(*object)?.is_some()
@@ -408,7 +403,6 @@ fn validate_rebase_state_matches(
                     object: expected_object,
                 },
             ) => object == *expected_object,
-            #[cfg(feature = "transaction-logging-undo")]
             (
                 _,
                 MvccExpectedObjectState::InPlace {

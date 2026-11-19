@@ -727,10 +727,8 @@ pub(crate) enum MvccCommitFaultPoint {
     AfterDurableLp,
     BeforeMappedObjectInstall,
     /// Undo: every object undo image is logged, no home is written yet.
-    #[cfg(feature = "transaction-logging-undo")]
     AfterHomeImageLogged,
     /// Undo: after each in-place home write, before the commit point.
-    #[cfg(feature = "transaction-logging-undo")]
     AfterHomeInstall,
     DuringRootApply,
     BeforeRecordPublication,
