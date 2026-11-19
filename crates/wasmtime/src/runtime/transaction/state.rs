@@ -7191,7 +7191,7 @@ impl TransactionState {
         algorithm: TransactionPersistentCollector,
     ) -> Result<TransactionPersistentGcReport> {
         let state_started = std::time::Instant::now();
-        algorithm.validate_gc(config)?;
+        super::compatibility::validate_gc(algorithm, config)?;
         ensure!(
             self.can_collect_volatile_objects(),
             "persistent collection requires quiescent transaction state"

@@ -244,6 +244,21 @@ impl TransactionTimestamps {
 pub(crate) const SELECTED_POLICY_WAITS: bool =
     <SelectedConcurrencyControl as TransactionConcurrencyControl>::WAITS;
 
+// The public enum mirrors the facts the compatibility matrix reads, for
+// policies that are not compiled in; the selected policy's type agrees.
+const _: () = {
+    type Selected = SelectedConcurrencyControl;
+    let kind = <Selected as TransactionConcurrencyControl>::KIND;
+    assert!(
+        <Selected as TransactionConcurrencyControl>::READS_EXCLUDE_COMMITTER
+            == kind.reads_exclude_committer()
+    );
+    assert!(
+        <Selected as TransactionConcurrencyControl>::HOLDS_WRITES_THROUGH_PUBLISH
+            == kind.holds_writes_through_publish()
+    );
+};
+
 fn is_younger(requester: TransactionId, owner: TransactionId) -> bool {
     timestamp_for_transaction(requester) > timestamp_for_transaction(owner)
 }
@@ -306,6 +321,17 @@ pub(crate) trait TransactionConcurrencyControl {
         Self::KIND,
         ConcurrencyControl::WaitDie | ConcurrencyControl::WoundWait
     );
+    /// A read of a granule is excluded by a committer's write ownership, so it
+    /// never observes the granule between a commit's first and last write
+    /// (the lock-based policies). Optimistic validation and timestamp ordering
+    /// read without excluding a committer and validate afterwards.
+    const READS_EXCLUDE_COMMITTER: bool;
+    /// Write ownership is held until the commit's certification permit is
+    /// released after publish, so the commit order of a granule equals its
+    /// publish order (under MVCC, its stamp order: R10). Shown for the
+    /// lock-based policies; the optimistic and timestamp policies hold no
+    /// write ownership across publish.
+    const HOLDS_WRITES_THROUGH_PUBLISH: bool;
 
     fn acquire_granule_read(
         &mut self,
@@ -624,6 +650,10 @@ impl ConcurrencyControlState {
 
 impl TransactionConcurrencyControl for ConcurrencyControlState {
     const KIND: ConcurrencyControl = <SelectedConcurrencyControl as TransactionConcurrencyControl>::KIND;
+    const READS_EXCLUDE_COMMITTER: bool =
+        <SelectedConcurrencyControl as TransactionConcurrencyControl>::READS_EXCLUDE_COMMITTER;
+    const HOLDS_WRITES_THROUGH_PUBLISH: bool =
+        <SelectedConcurrencyControl as TransactionConcurrencyControl>::HOLDS_WRITES_THROUGH_PUBLISH;
 
     fn acquire_granule_read(
         &mut self,

@@ -47,7 +47,7 @@ impl Default for TransactionPersistentGcSchedule {
 
 impl TransactionPersistentGcSchedule {
     pub(crate) fn validate(self, collector: crate::TransactionPersistentCollector) -> Result<()> {
-        collector.validate_gc(self.gc)?;
+        crate::runtime::transaction::compatibility::validate_gc(collector, self.gc)?;
         ensure!(
             !collector.supports_incremental_collection()
                 || self.gc.max_slices.is_some_and(|n| n > 0),

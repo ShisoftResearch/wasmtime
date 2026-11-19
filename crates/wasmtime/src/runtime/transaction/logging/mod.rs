@@ -30,10 +30,6 @@
 //!
 //! See `docs/shisoft/2026-11-14-logging-scheme-interface-design.md`.
 
-use super::{
-    ConcurrencyControl, TransactionAddressingMode, TransactionBuildComponents,
-    TransactionPersistentCollector, TransactionVisibilityMode,
-};
 use super::object_table::{ObjectHomeUpdate, ObjectTable};
 use super::persist::{
     PendingCommitLogEntry, PendingGranuleRedo, PendingGranuleUndo, PendingPublication,
@@ -97,26 +93,6 @@ pub(crate) trait LoggingScheme: 'static {
     /// The store for versions an in-place home overwrites: the GC marker's E
     /// view, and (pre-images only) MVCC snapshot reads.
     const VERSION_STORE: VersionStoreKind;
-    /// The persistent collectors this scheme supports. A collector outside
-    /// this list is rejected when the components are validated.
-    const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector];
-    /// The collector this scheme selects when none is configured. `None` takes
-    /// the build's feature-derived default. Only a default: any collector in
-    /// `ALLOWED_COLLECTORS` may be configured explicitly.
-    const DEFAULT_COLLECTOR: Option<TransactionPersistentCollector> = None;
-    /// The home version store reproduces the E version of every in-place home
-    /// for a marker that runs while transactions commit (Undo: pre-images
-    /// registered before each overwrite). Interleaved marking over in-place
-    /// homes needs it; without it the marker would read homes that later
-    /// commits overwrite. Redo sets it with its delayed install (step 5).
-    const GC_E_VIEW_FROM_STORE: bool = false;
-
-    /// Reject build and collector choices this scheme does not support, with
-    /// the reason.
-    fn validate_components(
-        build: TransactionBuildComponents,
-        collector: Option<TransactionPersistentCollector>,
-    ) -> Result<()>;
 
     // ---- prepare: before the commit point --------------------------------
 
@@ -243,19 +219,6 @@ impl LoggingScheme for ZeroLogging {
     const HOMES_AFTER_COMMIT: bool = false;
     const ACCEPTS_REDO_RECORDS: bool = false;
     const VERSION_STORE: VersionStoreKind = VersionStoreKind::None;
-    const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector] = &[
-        TransactionPersistentCollector::Reference,
-        TransactionPersistentCollector::RetainedGraph,
-        TransactionPersistentCollector::ParallelSnapshot,
-    ];
-
-    /// Zero supports everything it supported before the schemes existed.
-    fn validate_components(
-        _build: TransactionBuildComponents,
-        _collector: Option<TransactionPersistentCollector>,
-    ) -> Result<()> {
-        Ok(())
-    }
 
     fn stage_object_payloads(
         state: &mut TransactionState,
@@ -280,21 +243,6 @@ impl LoggingScheme for UndoLogging {
     const HOMES_AFTER_COMMIT: bool = false;
     const ACCEPTS_REDO_RECORDS: bool = false;
     const VERSION_STORE: VersionStoreKind = VersionStoreKind::PreImage;
-    const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector] = &[
-        TransactionPersistentCollector::Reference,
-        TransactionPersistentCollector::RetainedGraph,
-        TransactionPersistentCollector::ParallelSnapshot,
-    ];
-    const DEFAULT_COLLECTOR: Option<TransactionPersistentCollector> =
-        Some(TransactionPersistentCollector::Reference);
-    const GC_E_VIEW_FROM_STORE: bool = true;
-
-    fn validate_components(
-        build: TransactionBuildComponents,
-        collector: Option<TransactionPersistentCollector>,
-    ) -> Result<()> {
-        validate_in_place_components::<Self>(build, collector)
-    }
 
     fn stage_object_payloads(
         state: &mut TransactionState,
@@ -316,24 +264,9 @@ impl LoggingScheme for RedoLogging {
     const IN_PLACE_OBJECTS: bool = true;
     const HOMES_AFTER_COMMIT: bool = true;
     const ACCEPTS_REDO_RECORDS: bool = true;
-    const VERSION_STORE: VersionStoreKind = VersionStoreKind::DelayedInstall;
-    const ALLOWED_COLLECTORS: &'static [TransactionPersistentCollector] = &[
-        TransactionPersistentCollector::Reference,
-        TransactionPersistentCollector::RetainedGraph,
-        TransactionPersistentCollector::ParallelSnapshot,
-    ];
-    const DEFAULT_COLLECTOR: Option<TransactionPersistentCollector> =
-        Some(TransactionPersistentCollector::Reference);
     // The marker reads `read_bytes(id, E)`: an image committed before E that a
     // pin kept out of the home is part of the E version.
-    const GC_E_VIEW_FROM_STORE: bool = true;
-
-    fn validate_components(
-        build: TransactionBuildComponents,
-        collector: Option<TransactionPersistentCollector>,
-    ) -> Result<()> {
-        validate_in_place_components::<Self>(build, collector)
-    }
+    const VERSION_STORE: VersionStoreKind = VersionStoreKind::DelayedInstall;
 
     fn stage_object_payloads(
         state: &mut TransactionState,
@@ -456,79 +389,14 @@ impl TransactionLoggingScheme {
         }
     }
 
-    /// [`LoggingScheme::validate_components`] of this scheme.
-    pub(crate) fn validate_components(
-        self,
-        build: TransactionBuildComponents,
-        collector: Option<TransactionPersistentCollector>,
-    ) -> Result<()> {
+    /// [`LoggingScheme::VERSION_STORE`] of this scheme.
+    pub(crate) const fn version_store(self) -> VersionStoreKind {
         match self {
-            Self::Zero => ZeroLogging::validate_components(build, collector),
-            Self::Undo => UndoLogging::validate_components(build, collector),
-            Self::Redo => RedoLogging::validate_components(build, collector),
+            Self::Zero => ZeroLogging::VERSION_STORE,
+            Self::Undo => UndoLogging::VERSION_STORE,
+            Self::Redo => RedoLogging::VERSION_STORE,
         }
     }
-}
-
-/// In-place homes (Undo, Redo) are restricted as follows:
-/// - MVCC visibility only with a pre-image version store (Undo): an MVCC
-///   snapshot reads old versions of an in-place object from the RAM
-///   pre-images, InnoDB style, and the home holds the newest committed or
-///   pending version. Redo + MVCC needs its delayed install gated by the
-///   snapshot horizon (step 6b) and stays rejected;
-/// - object-table addressing: direct offsets keep version chains;
-/// - lock-based concurrency control: optimistic and timestamp policies read
-///   object bytes without excluding a committer, so they could observe a
-///   home mid-commit. Under MVCC persistent object reads do not enter the
-///   policy (they read their snapshot through the version store), but the
-///   per-object commit order must still equal the MVCC stamp order (R10),
-///   which this build shows only for policies that hold write ownership
-///   until the certification permit is released after publish;
-/// - the schemes' `ALLOWED_COLLECTORS`: the reference collector, and the
-///   concurrent collectors, whose marker reads the E version through the
-///   home version store.
-fn validate_in_place_components<S: LoggingScheme>(
-    build: TransactionBuildComponents,
-    collector: Option<TransactionPersistentCollector>,
-) -> Result<()> {
-    let scheme = S::KIND;
-    ensure!(
-        build.visibility == TransactionVisibilityMode::SingleVersion
-            || S::VERSION_STORE == VersionStoreKind::PreImage,
-        "{scheme:?} logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)"
-    );
-    ensure!(
-        build.addressing == TransactionAddressingMode::ObjectTable,
-        "{scheme:?} logging requires object-table addressing"
-    );
-    ensure!(
-        !matches!(
-            build.concurrency_control,
-            ConcurrencyControl::OptimisticValidation | ConcurrencyControl::TimestampOrdering
-        ),
-        "{scheme:?} logging requires a lock-based concurrency control policy, not {:?}",
-        build.concurrency_control
-    );
-    if let Some(collector) = collector {
-        ensure!(
-            S::ALLOWED_COLLECTORS.contains(&collector),
-            "{scheme:?} logging does not support the {collector:?} persistent collector (allowed: {:?})",
-            S::ALLOWED_COLLECTORS
-        );
-    }
-    Ok(())
-}
-
-/// Interleaved marking admits transactions between marking increments. Over
-/// in-place homes (which a later commit overwrites) it is sound only when the
-/// scheme's version store reproduces the E version for the marker.
-pub(crate) fn validate_interleaving<S: LoggingScheme>(interleave: bool) -> Result<()> {
-    ensure!(
-        !interleave || !S::IN_PLACE_OBJECTS || S::GC_E_VIEW_FROM_STORE,
-        "{:?} logging has no home version store that reproduces E: interleave_transactions is unsupported",
-        S::KIND
-    );
-    Ok(())
 }
 
 #[cfg(test)]

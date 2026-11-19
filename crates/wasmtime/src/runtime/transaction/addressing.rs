@@ -47,8 +47,11 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// `PersistentCollector::MOVING`. Interleaved marking is a collector
     /// property and deliberately not part of this trait.
     const RELOCATION: bool;
-    /// Undo/Redo in-place logging is allowed.
-    const IN_PLACE_LOGGING: bool;
+    /// A persistent object's record may be overwritten in place (a mutable
+    /// home): a reference names an identity that the object table resolves,
+    /// so no reference records which version it saw. Offsets name records
+    /// physically and keep version chains, so their records are immutable.
+    const MUTABLE_HOMES: bool;
     /// Durable seal-record magic (gc_control).
     const GC_SELECTION_MAGIC: &'static [u8; 8];
     /// Durable carrier-record magic (gc_control).
@@ -341,7 +344,7 @@ pub(crate) struct ObjectTableAddressing;
 impl Addressing for ObjectTableAddressing {
     const KIND: TransactionAddressingMode = TransactionAddressingMode::ObjectTable;
     const RELOCATION: bool = true;
-    const IN_PLACE_LOGGING: bool = true;
+    const MUTABLE_HOMES: bool = true;
     const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0004";
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0004";
     const GC_CLOSURE_TAG: &'static [u8] = b"wasmtime-transaction-control-closure-v4\0";
@@ -694,7 +697,7 @@ pub(crate) struct PersistentOffset;
 impl Addressing for PersistentOffset {
     const KIND: TransactionAddressingMode = TransactionAddressingMode::PersistentOffset;
     const RELOCATION: bool = cfg!(feature = "transaction-gc-offset-moving");
-    const IN_PLACE_LOGGING: bool = false;
+    const MUTABLE_HOMES: bool = false;
     const GC_SELECTION_MAGIC: &'static [u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
         b"GCSL0009"
     } else {
@@ -1166,6 +1169,13 @@ const _: () = assert!(matches!(
         TransactionAddressingMode::PersistentOffset,
     )
 ));
+
+// The public enum mirrors `MUTABLE_HOMES` for the mode that is not compiled in;
+// the selected mode's type agrees.
+const _: () = assert!(
+    <SelectedAddressing as Addressing>::MUTABLE_HOMES
+        == <SelectedAddressing as Addressing>::KIND.mutable_homes()
+);
 
 /// The selected build addresses persistent records by physical offset. Runtime
 /// branches on this constant replace feature gates in shared code; both arms

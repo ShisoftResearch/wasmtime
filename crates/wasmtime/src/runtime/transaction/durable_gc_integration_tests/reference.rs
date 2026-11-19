@@ -377,12 +377,11 @@ fn reference_gc_rejects_other_collector_tags_and_swapped_sidecars() -> Result<()
         .into_iter()
         .filter(|c| c.is_available())
         .filter(|c| {
-            logging
-                .validate_components(
-                    crate::runtime::transaction::TransactionBuildComponents::compiled(),
-                    Some(*c),
-                )
-                .is_ok()
+            crate::runtime::transaction::compatibility::validate(
+                crate::runtime::transaction::TransactionBuildComponents::compiled(),
+                Some(*c),
+            )
+            .is_ok()
         })
     {
         // The reverse selection must fail as well, before reading storage.

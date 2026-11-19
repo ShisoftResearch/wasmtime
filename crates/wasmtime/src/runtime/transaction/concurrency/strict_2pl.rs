@@ -304,6 +304,8 @@ impl StrictTwoPhaseLocking {
 
 impl TransactionConcurrencyControl for StrictTwoPhaseLocking {
     const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::StrictTwoPhaseLocking;
+    const READS_EXCLUDE_COMMITTER: bool = true;
+    const HOLDS_WRITES_THROUGH_PUBLISH: bool = true;
 
     fn acquire_granule_read(
         &mut self,

@@ -146,6 +146,7 @@ pub use components::{
 #[cfg(feature = "transaction")]
 pub use logging::TransactionLoggingScheme;
 pub(crate) use logging::{LoggingScheme, SelectedLoggingScheme};
+pub(crate) use components::compatibility;
 use concurrency::ConcurrencyControlState;
 #[cfg(all(
     test,

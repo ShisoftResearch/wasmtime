@@ -10,6 +10,12 @@ mod single_version;
 #[cfg(feature = "transaction-mvcc")]
 use super::mvcc::visibility as mvcc;
 
+// The public enum mirrors `MULTIVERSION`; the selected type agrees.
+const _: () = assert!(
+    <SelectedTransactionVisibility as TransactionVisibility>::MULTIVERSION
+        == <SelectedTransactionVisibility as TransactionVisibility>::KIND.multiversion()
+);
+
 /// Compile-selected transaction visibility policy.
 pub(crate) trait TransactionVisibility: Clone + core::fmt::Debug + Default {
     /// The visibility mode this type stands for.

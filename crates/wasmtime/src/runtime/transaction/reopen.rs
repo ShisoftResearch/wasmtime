@@ -80,7 +80,7 @@ impl CheckedModule {
     ) -> Result<Self> {
         storage_backend.validate_available()?;
         collector.validate()?;
-        <super::SelectedLoggingScheme as super::LoggingScheme>::validate_components(
+        super::compatibility::validate(
             super::TransactionBuildComponents::compiled(),
             Some(collector),
         )?;

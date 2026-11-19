@@ -48,12 +48,11 @@ pub enum TransactionPersistentCollector {
 
 impl Default for TransactionPersistentCollector {
     fn default() -> Self {
-        // A logging scheme may name its own default (in-place homes: the
-        // reference collector, so existing configurations keep it; the
-        // concurrent collectors are selected explicitly). See
-        // `LoggingScheme::DEFAULT_COLLECTOR`.
-        use super::logging::{LoggingScheme, SelectedLoggingScheme};
-        if let Some(default) = <SelectedLoggingScheme as LoggingScheme>::DEFAULT_COLLECTOR {
+        // The compatibility matrix may name the build's default (in-place
+        // homes: the reference collector); otherwise the collector features
+        // choose.
+        let build = super::TransactionBuildComponents::compiled();
+        if let Some(default) = super::compatibility::default_collector(build) {
             default
         } else if cfg!(feature = "transaction-gc-retained") {
             Self::RetainedGraph
@@ -90,6 +89,9 @@ impl TransactionPersistentCollector {
         dispatch_collector!(self, C => C::RECOVERY_FORMAT)
     }
 
+    /// The collector's own contract for one GC call. A GC entry point checks
+    /// `compatibility::validate_gc`, which adds the cross-component
+    /// rule for interleaving.
     pub(crate) fn validate_gc(
         self,
         config: super::state::TransactionPersistentGcConfig,
@@ -225,9 +227,6 @@ pub(crate) trait PersistentCollector: 'static {
             !config.interleave_transactions || Self::INTERLEAVED_MARKING,
             "selected persistent collector does not support interleaved marking"
         );
-        super::logging::validate_interleaving::<super::logging::SelectedLoggingScheme>(
-            config.interleave_transactions,
-        )?;
         ensure!(
             Self::INCREMENTAL || config.max_slices.is_none(),
             "reference collection is synchronous and requires max_slices = None"

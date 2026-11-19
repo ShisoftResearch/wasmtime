@@ -24,6 +24,25 @@ pub enum TransactionAddressingMode {
     PersistentOffset,
 }
 
+impl TransactionVisibilityMode {
+    /// `TransactionVisibility::MULTIVERSION` of this mode.
+    pub(crate) const fn multiversion(self) -> bool {
+        matches!(self, Self::Mvcc)
+    }
+}
+
+impl TransactionAddressingMode {
+    /// `Addressing::MUTABLE_HOMES` of this mode. The offset type is compiled
+    /// only into offset builds, so its value is stated here and checked
+    /// against the selected type in `addressing.rs`.
+    pub(crate) const fn mutable_homes(self) -> bool {
+        match self {
+            Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::MUTABLE_HOMES,
+            Self::PersistentOffset => false,
+        }
+    }
+}
+
 impl From<TransactionAddressingMode> for wasmtime_environ::TransactionAddressing {
     /// The reference ABI that generated code targets for an addressing mode.
     fn from(mode: TransactionAddressingMode) -> Self {
@@ -212,9 +231,7 @@ impl TransactionComponentConfig {
                 ensure!(log_blocks > 0, "transaction log capacity must be nonzero");
             }
             self.persistent_collector.validate()?;
-            self.build
-                .logging
-                .validate_components(self.build, Some(self.persistent_collector))?;
+            compatibility::validate(self.build, Some(self.persistent_collector))?;
         } else {
             ensure!(
                 self.automatic_gc.is_none(),
@@ -228,6 +245,7 @@ impl TransactionComponentConfig {
     }
 }
 
+pub(crate) mod compatibility;
 #[cfg(test)]
 mod compatibility_golden;
 #[cfg(test)]

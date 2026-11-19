@@ -2,19 +2,22 @@
 //!
 //! `compatibility_golden.txt` records, as data, what the validation functions
 //! answered before the rules were moved into one matrix: the accept/reject
-//! result and the exact error text. The matrix commit must reproduce it
-//! unchanged.
+//! result and the exact error text. It was generated at `0b7bd3d905` through
+//! `TransactionLoggingScheme::validate_components` and
+//! `logging::validate_interleaving`; since the matrix commit the same tuples
+//! run through `compatibility::validate` and
+//! `compatibility::validate_interleaving`, which reproduce it unchanged.
 //!
 //! Two kinds of lines:
 //!
 //! * `logging|...` lines are enumerated at run time in every build. They cover
 //!   7 concurrency-control policies x 2 visibilities x 2 addressings x 3
 //!   logging schemes x (no collector + 3 collectors) x 2 interleave settings
-//!   = 672 tuples through `TransactionLoggingScheme::validate_components`
-//!   and `logging::validate_interleaving`. These functions take the
+//!   = 672 tuples through `compatibility::validate` and
+//!   `compatibility::validate_interleaving`. These functions take the
 //!   components as values, so no feature selection is involved.
 //! * `[build ...]` sections are per build. `TransactionBuildComponents::validate`,
-//!   `PersistentCollector::validate_gc` (through the automatic-GC schedule),
+//!   `compatibility::validate_gc` (through the automatic-GC schedule),
 //!   `TransactionPersistentCollector::validate` and the cross-checks of
 //!   `TransactionComponentConfig::validate` compare against, or depend on, the
 //!   Cargo features this library was compiled with. A build asserts only its
@@ -27,9 +30,6 @@
 //! `cargo test -p wasmtime --lib --features <row> -- --ignored --nocapture print_compatibility_golden`.
 
 use super::*;
-use crate::runtime::transaction::logging::{
-    RedoLogging, UndoLogging, ZeroLogging, validate_interleaving,
-};
 use crate::runtime::transaction::{TransactionAddressingMode, TransactionVisibilityMode};
 use crate::{TransactionPersistentGcConfig, TransactionPersistentGcSchedule};
 
@@ -70,14 +70,6 @@ fn outcome(result: Result<()>) -> String {
     }
 }
 
-fn interleaving(scheme: TransactionLoggingScheme, interleave: bool) -> Result<()> {
-    match scheme {
-        TransactionLoggingScheme::Zero => validate_interleaving::<ZeroLogging>(interleave),
-        TransactionLoggingScheme::Undo => validate_interleaving::<UndoLogging>(interleave),
-        TransactionLoggingScheme::Redo => validate_interleaving::<RedoLogging>(interleave),
-    }
-}
-
 /// The 672 run-time enumerated tuples.
 fn logging_lines() -> Vec<String> {
     let mut lines = Vec::new();
@@ -95,9 +87,9 @@ fn logging_lines() -> Vec<String> {
                         core::iter::once(None).chain(COLLECTORS.into_iter().map(Some))
                     {
                         for interleave in [false, true] {
-                            let result = scheme
-                                .validate_components(build, collector)
-                                .and_then(|()| interleaving(scheme, interleave));
+                            let result = compatibility::validate(build, collector).and_then(
+                                |()| compatibility::validate_interleaving(scheme, interleave),
+                            );
                             lines.push(format!(
                                 "logging|{cc:?}|{visibility:?}|{addressing:?}|{scheme:?}|{collector:?}|interleave={interleave} => {}",
                                 outcome(result)

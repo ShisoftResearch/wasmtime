@@ -256,6 +256,33 @@ impl ConcurrencyControl {
         <super::concurrency::SelectedConcurrencyControl as super::concurrency::TransactionConcurrencyControl>::KIND
     }
 
+    /// `TransactionConcurrencyControl::READS_EXCLUDE_COMMITTER` of this
+    /// policy. Only the selected policy's type is compiled, so the value is
+    /// stated here and checked against that type in `concurrency/mod.rs`.
+    pub(crate) const fn reads_exclude_committer(self) -> bool {
+        match self {
+            Self::LockBased
+            | Self::NoWaitAbort
+            | Self::StrictTwoPhaseLocking
+            | Self::WoundWait
+            | Self::WaitDie => true,
+            Self::OptimisticValidation | Self::TimestampOrdering => false,
+        }
+    }
+
+    /// `TransactionConcurrencyControl::HOLDS_WRITES_THROUGH_PUBLISH` of this
+    /// policy, stated and checked like [`Self::reads_exclude_committer`].
+    pub(crate) const fn holds_writes_through_publish(self) -> bool {
+        match self {
+            Self::LockBased
+            | Self::NoWaitAbort
+            | Self::StrictTwoPhaseLocking
+            | Self::WoundWait
+            | Self::WaitDie => true,
+            Self::OptimisticValidation | Self::TimestampOrdering => false,
+        }
+    }
+
     pub(crate) fn ensure_compiled_for_build(self) -> Result<()> {
         let selected = Self::default_for_build();
         ensure!(

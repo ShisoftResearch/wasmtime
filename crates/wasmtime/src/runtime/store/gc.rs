@@ -1201,7 +1201,7 @@ impl StoreOpaque {
         config: crate::TransactionPersistentGcConfig,
     ) -> Result<crate::TransactionPersistentGcReport> {
         let collector = self.selected_persistent_collector();
-        collector.validate_gc(config)?;
+        crate::runtime::transaction::compatibility::validate_gc(collector, config)?;
         let result = if crate::runtime::transaction::collector::dispatch_collector!(
             collector, C => C::RETAINED_GRAPH_ENTRY
         ) {
