@@ -3508,6 +3508,9 @@ fn transaction_tref_cast_read(
     if result.as_ref().is_err_and(crate::runtime::transaction::transaction_error_is_conflict) {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
+        // A conflict restart keeps its age under wait-die / wound-wait, as on
+        // every other conflict exit (`abort_active_transaction_on_error`).
+        state.note_conflict_restart();
         state
             .fail_allocated_objects(object_table)
             .context("failed to abort structured transaction after tref.cast_read conflict")?;
@@ -3540,6 +3543,9 @@ fn transaction_tref_cast_write(
     if result.as_ref().is_err_and(crate::runtime::transaction::transaction_error_is_conflict) {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
+        // A conflict restart keeps its age under wait-die / wound-wait, as on
+        // every other conflict exit (`abort_active_transaction_on_error`).
+        state.note_conflict_restart();
         state
             .fail_allocated_objects(object_table)
             .context("failed to abort structured transaction after tref.cast_write conflict")?;

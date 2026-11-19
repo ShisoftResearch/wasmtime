@@ -32,6 +32,27 @@ fn in_place_pinned(store: &Store<()>) -> bool {
     }
 }
 
+/// Committed object versions retained for MVCC readers. Object-table builds
+/// keep them in MVCC payload chains; offset builds keep the physical versions
+/// in the direct-chain registry and have no object payload chains.
+fn history_for_test<T>(
+    store: &mut Store<T>,
+    runtime: &crate::runtime::transaction::MvccRuntime,
+) -> Result<usize> {
+    let history = runtime.total_version_count_for_test()?;
+    #[cfg(feature = "transaction-address-offset")]
+    let history = history
+        + store
+            .as_context_mut()
+            .0
+            .transaction_region_runtime()
+            .direct_chain()
+            .member_count_for_test()?;
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let _ = store;
+    Ok(history)
+}
+
 #[test]
 fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> Result<()> {
     let (engine, module) = engine()?;
@@ -67,7 +88,7 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
     assert_eq!(store.transaction_state().durable_gc_phase(), "mark");
 
     let before = runtime.coordinator_metadata_for_test()?;
-    let history = runtime.total_version_count_for_test()?;
+    let history = history_for_test(&mut store, &runtime)?;
     let in_place = in_place_history(&runtime);
     assert!(history as u64 + in_place > 0);
     assert!(before.visible_timestamp > before.baseline_timestamp);
@@ -83,7 +104,7 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
     assert!(error.to_string().contains("MVCC commits are pending"));
     pending.abort()?;
     assert_eq!(runtime.coordinator_metadata_for_test()?, before);
-    assert_eq!(runtime.total_version_count_for_test()?, history);
+    assert_eq!(history_for_test(&mut store, &runtime)?, history);
     assert_eq!(in_place_history(&runtime), in_place);
 
     let started = Instant::now();
@@ -92,7 +113,7 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
         let report = store.transaction_persistent_gc(increments())?;
         let metadata = runtime.coordinator_metadata_for_test()?;
         assert_eq!(metadata, before);
-        assert_eq!(runtime.total_version_count_for_test()?, history);
+        assert_eq!(history_for_test(&mut store, &runtime)?, history);
         assert_eq!(in_place_history(&runtime), in_place);
         preserved_polls += 1;
         assert!(!report.complete);
@@ -125,6 +146,9 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
     let rebased = runtime.coordinator_metadata_for_test()?;
     assert_eq!(rebased.visible_timestamp, before.visible_timestamp);
     assert_eq!(rebased.baseline_timestamp, before.visible_timestamp);
+    // MVCC payload chains are pruned by the rebase. Offset builds keep their
+    // physical versions in the direct-chain registry, which the rebase leaves
+    // alone (nonmoving GC reclaims the storage, not the registry).
     assert_eq!(runtime.total_version_count_for_test()?, 0);
     assert_eq!(runtime.total_version_chain_count_for_test()?, 0);
     // The rebase cleared the MVCC side of in-place history; what remains is
@@ -198,7 +222,7 @@ fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Res
             write.call(&mut store, 300 + round * 10)?;
             write.call(&mut store, 301 + round * 10)?;
             let before = runtime.coordinator_metadata_for_test()?;
-            let history = runtime.total_version_count_for_test()?;
+            let history = history_for_test(&mut store, &runtime)?;
             let in_place = in_place_history(&runtime);
             assert!(history as u64 + in_place > 0);
             assert!(before.visible_timestamp > before.baseline_timestamp);
@@ -223,7 +247,7 @@ fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Res
                 {
                     let report = store.transaction_persistent_gc(increments())?;
                     assert_eq!(runtime.coordinator_metadata_for_test()?, before);
-                    assert_eq!(runtime.total_version_count_for_test()?, history);
+                    assert_eq!(history_for_test(&mut store, &runtime)?, history);
                     assert_eq!(in_place_history(&runtime), in_place);
                     assert_eq!(report.root_inventories, 0);
                     assert_eq!(report.control_prepare_calls, 0);
@@ -242,6 +266,9 @@ fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Res
             assert_eq!(report.root_inventories, 1);
             let rebased = runtime.coordinator_metadata_for_test()?;
             assert_eq!(rebased.baseline_timestamp, before.visible_timestamp);
+            // MVCC payload chains are pruned by the rebase. Offset builds keep their
+            // physical versions in the direct-chain registry, which the rebase leaves
+            // alone (nonmoving GC reclaims the storage, not the registry).
             assert_eq!(runtime.total_version_count_for_test()?, 0);
             assert!(in_place_history(&runtime) == 0 || in_place_pinned(&store));
             if !report.complete {

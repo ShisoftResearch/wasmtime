@@ -268,6 +268,15 @@ impl DirectChain {
         })
     }
 
+    /// Physical object versions the registry still tracks. Under offset
+    /// addressing this is the object history that MVCC payload chains hold
+    /// under the object table.
+    #[cfg(test)]
+    pub(crate) fn member_count_for_test(&self) -> Result<usize> {
+        let guard = self.lock_recovered_install()?;
+        Ok(guard.0.publications.values().map(|p| p.members.len()).sum())
+    }
+
     pub(crate) fn lock_recovered_install(&self) -> Result<DirectChainInstallGuard<'_>> {
         Ok(DirectChainInstallGuard(self.state.lock().map_err(
             |_| crate::format_err!("direct-chain outcome lock is poisoned"),
