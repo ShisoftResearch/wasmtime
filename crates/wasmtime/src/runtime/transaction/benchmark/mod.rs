@@ -223,6 +223,25 @@ mod tests {
             records[0]["gc_policy_mode"], records[2]["metrics"]["gc"]["policy_mode"],
             "tfunc GC identity must match the selected pluggable collector"
         );
+        let in_place = &records[1]["metrics"]["in_place"];
+        let version_store = in_place["version_store"].as_str().unwrap();
+        match version_store {
+            "none" => assert!(in_place["totals"].as_object().unwrap().is_empty()),
+            "pre-image" | "delayed-install" => {
+                for counter in [
+                    "installs_deferred_by_snapshot",
+                    "images_superseded_uninstalled",
+                    "images_dead_after_out_of_place",
+                    "snapshot_reads_from_store",
+                    "snapshot_home_reads",
+                ] {
+                    assert!(in_place["totals"][counter].is_u64(), "{counter}: {in_place}");
+                }
+                assert!(in_place["levels"]["preimage_entries_peak"].is_u64(), "{in_place}");
+            }
+            other => panic!("unknown version store {other}"),
+        }
+        assert!(records[2]["metrics"]["in_place"].is_null(), "tfunc controls do not measure it");
         assert_eq!(records.last().unwrap()["record_type"], "complete");
         Ok(())
     }

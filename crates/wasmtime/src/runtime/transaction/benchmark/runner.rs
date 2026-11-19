@@ -1,5 +1,7 @@
 use super::config::{BenchmarkRequest, CellSpec, MAX_BENCHMARK_PHASE_MS, WorkloadKind};
-use super::metrics::{CellAggregateInput, CellMetrics, GcMetrics, VersionMetrics, WorkerMetrics};
+use super::metrics::{
+    CellAggregateInput, CellMetrics, GcMetrics, InPlaceMetrics, VersionMetrics, WorkerMetrics,
+};
 use super::record::{CellRecord, FailureRecord, SCHEMA_VERSION};
 use super::storage::{
     AttemptOutcome, BenchmarkStorage, GcBarrierObservation, VersionCounterSnapshot,
@@ -1415,6 +1417,7 @@ fn finish_cell(
         gc.policy_mode
     );
     let versions = version_metrics_between(version_start, version_end, barrier_pruned)?;
+    let in_place = in_place_metrics_between(version_start, version_end)?;
     let anomalous_conflict = workload.anomalous_conflict(merged.counts());
     let metrics = CellMetrics::from_workers(
         &worker_metrics,
@@ -1423,6 +1426,7 @@ fn finish_cell(
             effective_elapsed,
             gc,
             versions,
+            in_place: Some(in_place),
             schedules: (spec.workload == WorkloadKind::WriteSkew).then_some(combined.schedules),
             restore,
             anomalous_conflict,
@@ -1458,6 +1462,43 @@ fn version_metrics_between(
         barrier_pruned,
         resident_after_final_barrier: end.resident,
     })
+}
+
+fn in_place_metrics_between(
+    start: VersionCounterSnapshot,
+    end: VersionCounterSnapshot,
+) -> Result<InPlaceMetrics> {
+    use crate::runtime::transaction::home_versions::HomeStoreCountersSnapshot;
+    use crate::runtime::transaction::version_store::VersionStoreKind;
+    use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
+    let version_store = match <SelectedLoggingScheme as LoggingScheme>::VERSION_STORE {
+        VersionStoreKind::None => "none",
+        VersionStoreKind::PreImage => "pre-image",
+        VersionStoreKind::DelayedInstall => "delayed-install",
+    };
+    let mut metrics = InPlaceMetrics {
+        version_store: version_store.into(),
+        ..InPlaceMetrics::default()
+    };
+    let (Some(start), Some(end)) = (start.home_store, end.home_store) else {
+        ensure!(
+            start.home_store.is_none() && end.home_store.is_none(),
+            "benchmark home version store appeared or vanished during measurement"
+        );
+        return Ok(metrics);
+    };
+    for ((name, before), (end_name, after)) in start.fields().into_iter().zip(end.fields()) {
+        debug_assert_eq!(name, end_name);
+        if HomeStoreCountersSnapshot::LEVELS.contains(&name) {
+            metrics.levels.insert(name.into(), after);
+        } else {
+            let total = after
+                .checked_sub(before)
+                .with_context(|| format!("benchmark home-store counter {name} regressed"))?;
+            metrics.totals.insert(name.into(), total);
+        }
+    }
+    Ok(metrics)
 }
 
 #[cfg(test)]
@@ -1683,16 +1724,58 @@ mod tests {
     }
 
     #[test]
+    fn in_place_counters_report_totals_as_differences_and_levels_at_the_end() {
+        use crate::runtime::transaction::home_versions::HomeStoreCountersSnapshot;
+        let before = HomeStoreCountersSnapshot {
+            installs: 4,
+            snapshot_home_reads: 1,
+            installs_deferred_by_snapshot: 2,
+            preimage_entries_peak: 9,
+            ..HomeStoreCountersSnapshot::default()
+        };
+        let after = HomeStoreCountersSnapshot {
+            installs: 10,
+            snapshot_home_reads: 3,
+            installs_deferred_by_snapshot: 5,
+            preimage_entries_peak: 12,
+            ..before
+        };
+        let snapshot = |home_store| VersionCounterSnapshot {
+            home_store,
+            ..VersionCounterSnapshot::default()
+        };
+
+        let metrics = in_place_metrics_between(snapshot(Some(before)), snapshot(Some(after))).unwrap();
+        assert_eq!(metrics.totals["installs"], 6);
+        assert_eq!(metrics.totals["snapshot_home_reads"], 2);
+        assert_eq!(metrics.totals["installs_deferred_by_snapshot"], 3);
+        assert_eq!(metrics.totals["images_superseded_uninstalled"], 0);
+        assert_eq!(metrics.levels["preimage_entries_peak"], 12);
+        assert!(!metrics.totals.contains_key("preimage_entries_peak"));
+        let fields = before.fields();
+        assert_eq!(metrics.totals.len() + metrics.levels.len(), fields.len());
+        for level in HomeStoreCountersSnapshot::LEVELS {
+            assert!(fields.iter().any(|(name, _)| name == level), "{level}");
+        }
+        assert!(in_place_metrics_between(snapshot(Some(after)), snapshot(Some(before))).is_err());
+        assert!(in_place_metrics_between(snapshot(None), snapshot(Some(after))).is_err());
+        let none = in_place_metrics_between(snapshot(None), snapshot(None)).unwrap();
+        assert!(none.totals.is_empty() && none.levels.is_empty());
+    }
+
+    #[test]
     fn version_counter_deltas_are_checked_and_keep_final_residency() {
         let start = VersionCounterSnapshot {
             created: 10,
             opportunistically_pruned: 3,
             resident: 0,
+            home_store: None,
         };
         let end = VersionCounterSnapshot {
             created: 17,
             opportunistically_pruned: 5,
             resident: 1,
+            home_store: None,
         };
         let metrics = version_metrics_between(start, end, 4).unwrap();
         assert_eq!(metrics.created, 7);

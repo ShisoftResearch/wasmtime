@@ -1,5 +1,6 @@
 use crate::prelude::*;
 use serde_derive::Serialize;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 #[derive(Clone, Debug)]
@@ -197,6 +198,20 @@ pub(super) struct VersionMetrics {
     pub resident_after_final_barrier: u64,
 }
 
+/// The in-place home version store's counters over the measurement window
+/// (`home_versions::HomeStoreCounters`), for the logging scheme compiled in.
+/// `version_store` names the scheme's store: `none` (Zero: no store, so no
+/// counters), `pre-image` (Undo) or `delayed-install` (Redo). `totals` are
+/// the running totals' differences; `levels` are the gauges and peaks at the
+/// window's end. The store versions objects written in place, so a workload
+/// over linear memory only leaves every counter at zero.
+#[derive(Clone, Debug, Default, Serialize)]
+pub(super) struct InPlaceMetrics {
+    pub version_store: String,
+    pub totals: BTreeMap<String, u64>,
+    pub levels: BTreeMap<String, u64>,
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 pub(super) struct FairnessMetrics {
     pub min_max_ratio: Option<f64>,
@@ -224,6 +239,8 @@ pub(super) struct CellMetrics {
     pub fairness: FairnessMetrics,
     pub gc: GcMetrics,
     pub versions: VersionMetrics,
+    /// `None` for the tfunc controls, which do not measure the store.
+    pub in_place: Option<InPlaceMetrics>,
     pub schedules_per_second: Option<f64>,
     pub restore: Option<RestoreMetrics>,
     pub anomalous_conflict: bool,
@@ -235,6 +252,7 @@ pub(super) struct CellAggregateInput {
     pub effective_elapsed: Duration,
     pub gc: GcMetrics,
     pub versions: VersionMetrics,
+    pub in_place: Option<InPlaceMetrics>,
     pub schedules: Option<u64>,
     pub restore: Option<RestoreMetrics>,
     pub anomalous_conflict: bool,
@@ -281,6 +299,7 @@ impl CellMetrics {
             fairness,
             gc: input.gc,
             versions: input.versions,
+            in_place: input.in_place,
             schedules_per_second: input
                 .schedules
                 .map(|schedules| schedules as f64 / elapsed_secs),
@@ -412,6 +431,7 @@ fn aggregate_reports_fairness_and_effective_elapsed_throughput() {
             effective_elapsed: Duration::from_secs(2),
             gc: GcMetrics::default(),
             versions: VersionMetrics::default(),
+            in_place: None,
             schedules: Some(6),
             restore: None,
             anomalous_conflict: false,

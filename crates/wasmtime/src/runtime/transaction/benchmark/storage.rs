@@ -1,5 +1,6 @@
 use super::config::BackendKind;
 use crate::prelude::*;
+use crate::runtime::transaction::home_versions::HomeStoreCountersSnapshot;
 use crate::runtime::transaction::{
     GcMvccMode, ObjectTable, PersistentGcBudget, TransactionRegionRuntime, TransactionState,
     combine_operation_and_cleanup_results,
@@ -61,6 +62,9 @@ pub(super) struct VersionCounterSnapshot {
     pub created: u64,
     pub resident: u64,
     pub opportunistically_pruned: u64,
+    /// The in-place home version store's counters, when the compiled logging
+    /// scheme keeps one (`LoggingScheme::VersionStore`: Undo, Redo).
+    pub home_store: Option<HomeStoreCountersSnapshot>,
 }
 
 /// Log blocks (512 KiB each) of a `file-backed` cell's transaction log.
@@ -381,6 +385,7 @@ impl BenchmarkStorage {
             created: self.mvcc_versions_created.load(Ordering::Relaxed),
             resident,
             opportunistically_pruned,
+            home_store: self.runtime.home_store_counters(),
         })
     }
 
