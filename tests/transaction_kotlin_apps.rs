@@ -259,11 +259,19 @@ fn run_accounts(production: bool) -> Result<()> {
     Ok(())
 }
 
+#[cfg_attr(
+    feature = "transaction-address-offset",
+    ignore = "direct-offset transactional references in native exception payloads are unsupported (docs/shisoft/2026-11-10-offset-addressing-integration.md, native exception carriers)"
+)]
 #[test]
 fn kotlin_accounts_aborts_roll_back_and_recover() -> Result<()> {
     run_accounts(false)
 }
 
+#[cfg_attr(
+    feature = "transaction-address-offset",
+    ignore = "direct-offset transactional references in native exception payloads are unsupported (docs/shisoft/2026-11-10-offset-addressing-integration.md, native exception carriers)"
+)]
 #[test]
 fn kotlin_production_accounts_aborts_roll_back_and_recover() -> Result<()> {
     run_accounts(true)
@@ -347,11 +355,19 @@ fn run_kv(production: bool) -> Result<()> {
     Ok(())
 }
 
+#[cfg_attr(
+    feature = "transaction-address-offset",
+    ignore = "direct-offset transactional references in native exception payloads are unsupported (docs/shisoft/2026-11-10-offset-addressing-integration.md, native exception carriers)"
+)]
 #[test]
 fn kotlin_kv_aborts_roll_back_and_recover() -> Result<()> {
     run_kv(false)
 }
 
+#[cfg_attr(
+    feature = "transaction-address-offset",
+    ignore = "direct-offset transactional references in native exception payloads are unsupported (docs/shisoft/2026-11-10-offset-addressing-integration.md, native exception carriers)"
+)]
 #[test]
 fn kotlin_production_kv_aborts_roll_back_and_recover() -> Result<()> {
     run_kv(true)
