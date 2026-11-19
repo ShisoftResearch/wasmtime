@@ -1,5 +1,6 @@
 //! Persistent collector selection and capability contract.
 
+use super::{Addressing, SelectedAddressing, TransactionAddressingMode};
 use crate::prelude::*;
 
 /// Map a stored [`TransactionPersistentCollector`] to its [`PersistentCollector`]
@@ -137,6 +138,56 @@ impl TransactionPersistentCollector {
 /// maps that enum to one of the unit types below, so every use is statically
 /// dispatched. The marking step itself is `state::CollectorTrace`, which
 /// extends this trait inside the state module that owns the cycle machinery.
+/// The selected addressing's identity and relocation capability: the only
+/// addressing facts a collector reads.
+const SELECTED_KIND: TransactionAddressingMode = <SelectedAddressing as Addressing>::KIND;
+const SELECTED_RELOCATION: bool = <SelectedAddressing as Addressing>::RELOCATION;
+
+const fn is_object_table(kind: TransactionAddressingMode) -> bool {
+    matches!(kind, TransactionAddressingMode::ObjectTable)
+}
+
+/// Manifest recovery-format code of a collector under an addressing, the one
+/// table (codes 1-7 are durable and never change):
+///
+/// | collector | object table | offsets | offsets + relocation |
+/// |---|---|---|---|
+/// | retained graph | 1 | 2 | 3 |
+/// | parallel snapshot | 4 | 5 | 5 |
+/// | reference | 6 | 7 | 7 |
+pub(crate) const fn manifest_code(
+    collector: TransactionPersistentCollector,
+    kind: TransactionAddressingMode,
+    relocation: bool,
+) -> u8 {
+    let offsets = !is_object_table(kind);
+    match collector {
+        TransactionPersistentCollector::RetainedGraph => {
+            if offsets && relocation {
+                3
+            } else if offsets {
+                2
+            } else {
+                1
+            }
+        }
+        TransactionPersistentCollector::ParallelSnapshot => {
+            if offsets {
+                5
+            } else {
+                4
+            }
+        }
+        TransactionPersistentCollector::Reference => {
+            if offsets {
+                7
+            } else {
+                6
+            }
+        }
+    }
+}
+
 pub(crate) trait PersistentCollector: 'static {
     const KIND: TransactionPersistentCollector;
     /// Compiled into this build and addressing profile.
@@ -196,36 +247,24 @@ impl PersistentCollector for Reference {
     const KIND: TransactionPersistentCollector = TransactionPersistentCollector::Reference;
     const AVAILABLE: bool = cfg!(feature = "transaction-gc-reference");
     const SYNCHRONOUS: bool = true;
-    const MOVING: bool = Self::AVAILABLE && !cfg!(feature = "transaction-address-offset");
+    const MOVING: bool = Self::AVAILABLE && is_object_table(SELECTED_KIND);
     const RECOVERS_RETAINED_CURSOR: bool = false;
     const RETAINED_GRAPH_ENTRY: bool = false;
     const OFFSET_RELOCATION: bool = false;
     const CONTEXT_MARKER: u8 = 2;
-    const RECOVERY_FORMAT: u8 = if cfg!(feature = "transaction-address-offset") {
-        7
-    } else {
-        6
-    };
+    const RECOVERY_FORMAT: u8 = manifest_code(Self::KIND, SELECTED_KIND, SELECTED_RELOCATION);
 }
 
 impl PersistentCollector for RetainedGraph {
     const KIND: TransactionPersistentCollector = TransactionPersistentCollector::RetainedGraph;
     const AVAILABLE: bool = cfg!(feature = "transaction-gc-retained");
     const SYNCHRONOUS: bool = false;
-    const MOVING: bool = Self::AVAILABLE
-        && (!cfg!(feature = "transaction-address-offset")
-            || cfg!(feature = "transaction-gc-offset-moving"));
+    const MOVING: bool = Self::AVAILABLE && SELECTED_RELOCATION;
     const RECOVERS_RETAINED_CURSOR: bool = true;
     const RETAINED_GRAPH_ENTRY: bool = true;
     const OFFSET_RELOCATION: bool = true;
     const CONTEXT_MARKER: u8 = 0;
-    const RECOVERY_FORMAT: u8 = if cfg!(feature = "transaction-gc-offset-moving") {
-        3
-    } else if cfg!(feature = "transaction-address-offset") {
-        2
-    } else {
-        1
-    };
+    const RECOVERY_FORMAT: u8 = manifest_code(Self::KIND, SELECTED_KIND, SELECTED_RELOCATION);
 }
 
 impl PersistentCollector for ParallelSnapshot {
@@ -235,14 +274,95 @@ impl PersistentCollector for ParallelSnapshot {
         not(feature = "transaction-gc-offset-moving")
     ));
     const SYNCHRONOUS: bool = false;
-    const MOVING: bool = Self::AVAILABLE && !cfg!(feature = "transaction-address-offset");
+    const MOVING: bool = Self::AVAILABLE && is_object_table(SELECTED_KIND);
     const RECOVERS_RETAINED_CURSOR: bool = false;
     const RETAINED_GRAPH_ENTRY: bool = false;
     const OFFSET_RELOCATION: bool = false;
     const CONTEXT_MARKER: u8 = 1;
-    const RECOVERY_FORMAT: u8 = if cfg!(feature = "transaction-address-offset") {
-        5
-    } else {
-        4
-    };
+    const RECOVERY_FORMAT: u8 = manifest_code(Self::KIND, SELECTED_KIND, SELECTED_RELOCATION);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use TransactionAddressingMode::{ObjectTable, PersistentOffset};
+    use TransactionPersistentCollector as K;
+
+    /// The durable recovery-format codes, enumerated over every collector,
+    /// addressing and relocation capability (literal values).
+    #[test]
+    fn manifest_codes_are_the_durable_table() {
+        for (collector, kind, relocation, code) in [
+            (K::RetainedGraph, ObjectTable, true, 1),
+            (K::RetainedGraph, ObjectTable, false, 1),
+            (K::RetainedGraph, PersistentOffset, false, 2),
+            (K::RetainedGraph, PersistentOffset, true, 3),
+            (K::ParallelSnapshot, ObjectTable, true, 4),
+            (K::ParallelSnapshot, ObjectTable, false, 4),
+            (K::ParallelSnapshot, PersistentOffset, false, 5),
+            (K::ParallelSnapshot, PersistentOffset, true, 5),
+            (K::Reference, ObjectTable, true, 6),
+            (K::Reference, ObjectTable, false, 6),
+            (K::Reference, PersistentOffset, false, 7),
+            (K::Reference, PersistentOffset, true, 7),
+        ] {
+            assert_eq!(
+                manifest_code(collector, kind, relocation),
+                code,
+                "{collector:?} {kind:?} relocation={relocation}"
+            );
+        }
+    }
+
+    /// Each collector's `(MOVING, RECOVERY_FORMAT, CONTEXT_MARKER)` in this
+    /// build, against the literal values the cfg expressions gave before the
+    /// collector read addressing through `Addressing`.
+    #[test]
+    fn collector_constants_match_the_build_golden_values() {
+        let offset = cfg!(feature = "transaction-address-offset");
+        let moving = cfg!(feature = "transaction-gc-offset-moving");
+        let expected = |available: bool, moves: bool, format: u8, marker: u8| {
+            (available && moves, format, marker)
+        };
+        assert_eq!(
+            (
+                Reference::MOVING,
+                Reference::RECOVERY_FORMAT,
+                Reference::CONTEXT_MARKER
+            ),
+            expected(Reference::AVAILABLE, !offset, if offset { 7 } else { 6 }, 2)
+        );
+        assert_eq!(
+            (
+                RetainedGraph::MOVING,
+                RetainedGraph::RECOVERY_FORMAT,
+                RetainedGraph::CONTEXT_MARKER
+            ),
+            expected(
+                RetainedGraph::AVAILABLE,
+                !offset || moving,
+                if moving {
+                    3
+                } else if offset {
+                    2
+                } else {
+                    1
+                },
+                0
+            )
+        );
+        assert_eq!(
+            (
+                ParallelSnapshot::MOVING,
+                ParallelSnapshot::RECOVERY_FORMAT,
+                ParallelSnapshot::CONTEXT_MARKER
+            ),
+            expected(
+                ParallelSnapshot::AVAILABLE,
+                !offset,
+                if offset { 5 } else { 4 },
+                1
+            )
+        );
+    }
 }
