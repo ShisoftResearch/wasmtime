@@ -196,6 +196,15 @@ fn old_snapshots_read_their_version_after_one_two_and_five_overwrites() -> Resul
     // The same answers through the MVCC runtime directly.
     let runtime = runtime(&store);
     let id = root_id(&store)?;
+    // R3: the mapped home is never lent out; a later in-place commit would
+    // change the bytes under the borrow.
+    assert!(
+        store
+            .transaction_object_table()
+            .borrow_current_table_record(id)?
+            .is_none(),
+        "a mapped in-place home was borrowed under MVCC"
+    );
     let home = home_loc(&store, id)?;
     let snapshot = snapshot_of(&mut store, s2)?;
     assert_eq!(mvcc_read(&runtime, home, snapshot, id)?, Some((2, 2)));
