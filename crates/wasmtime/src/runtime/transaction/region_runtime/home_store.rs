@@ -8,9 +8,13 @@
 //! rather than checking it: a commit whose commit point was attempted leaves
 //! pending entries on purpose, and recovery decides its outcome.
 //!
-//! Pin sources: the [`GcPinRegistry`] the `PinSet` owns, plus, under Undo +
-//! MVCC, the MVCC coordinator's published horizon (oldest active snapshot,
-//! else the visible timestamp) as the snapshot pin. The registry lives here,
+//! Compiled in every build; a scheme without a version store (Zero) has
+//! none (`for_selected_scheme` returns `None`).
+//!
+//! Pin sources: the [`GcPinRegistry`] the `PinSet` owns, plus, where MVCC
+//! snapshots read the store (`SNAPSHOT_PINS_VERSION_STORE`), the snapshot pin
+//! the visibility supplies (the MVCC coordinator's published horizon: oldest
+//! active snapshot, else the visible timestamp). The registry lives here,
 //! next to `GcCoordinationState` (the runtime inner), and the cycle pins E in
 //! it (`pin_gc_e_view`).
 //!
@@ -27,6 +31,8 @@ use crate::runtime::transaction::home_versions::{
     HomeVersionStore, PinSet, SnapshotPinSource, Stamp,
 };
 use crate::runtime::transaction::logging::{LoggingScheme, SelectedLoggingScheme};
+use crate::runtime::transaction::version_store::SNAPSHOT_PINS_VERSION_STORE;
+use crate::runtime::transaction::visibility::TransactionVisibility;
 use crate::runtime::vm::block_region::{GcDataRecordHeader, MappedRegionSource};
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
@@ -105,26 +111,11 @@ impl HomeIo for RegionHomeIo {
     }
 }
 
-/// Undo + MVCC: the coordinator's published horizon as the store's snapshot
-/// pin, loaded without the coordinator mutex (see the lock order above).
-struct CoordinatorHorizon(Arc<core::sync::atomic::AtomicU64>);
-
-impl SnapshotPinSource for CoordinatorHorizon {
-    fn oldest_snapshot(&self) -> Option<Stamp> {
-        Some(self.0.load(core::sync::atomic::Ordering::Acquire))
-    }
-}
-
 /// What the runtime owns for in-place homes.
 pub(crate) struct RegionHomeVersions {
     pub(crate) store: Arc<HomeVersionStore>,
     pub(crate) pins: Arc<PinSet>,
     pub(crate) io: Arc<RegionHomeIo>,
-    /// Redo: a GC pin ended, so images it held back may now be installed.
-    /// The install needs a Store's sink, which the pin release site (the
-    /// region runtime) does not have: the flag asks the next Store call that
-    /// owns one (`TransactionState::service_home_installs`) to do it.
-    pub(crate) install_service: core::sync::atomic::AtomicBool,
 }
 
 impl core::fmt::Debug for RegionHomeVersions {
@@ -137,24 +128,19 @@ impl core::fmt::Debug for RegionHomeVersions {
 
 impl RegionHomeVersions {
     /// `None` when the selected logging scheme keeps no version store (Zero).
-    /// Under Undo + MVCC the store's snapshot pin is `visibility`'s published
-    /// horizon, and the store is attached to `visibility` so snapshot reads
-    /// and certification see in-place versions.
+    /// Where snapshots read the store (`SNAPSHOT_PINS_VERSION_STORE`), its
+    /// snapshot pin is `visibility`'s, and the store is attached to
+    /// `visibility` so snapshot reads, certification and the rebase see the
+    /// in-place versions.
     pub(crate) fn for_selected_scheme(
         visibility: &crate::runtime::transaction::visibility::SelectedTransactionVisibility,
     ) -> Option<Self> {
         let mode = HomeVersionMode::for_kind(SelectedLoggingScheme::VERSION_STORE)?;
         let io = Arc::new(RegionHomeIo::default());
-        // GC pins are registered in `pins.gc()`. Redo + MVCC (step 6b) gets
-        // no snapshot pin yet: it is rejected when the components are
-        // validated.
-        #[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
-        let snapshots: Option<Arc<dyn SnapshotPinSource>> = Some(Arc::new(CoordinatorHorizon(
-            visibility.runtime().snapshot_horizon(),
-        )));
-        #[cfg(not(all(feature = "transaction-mvcc", feature = "transaction-logging-undo")))]
-        let snapshots: Option<Arc<dyn SnapshotPinSource>> = {
-            let _ = visibility;
+        // GC pins are registered in `pins.gc()`.
+        let snapshots: Option<Arc<dyn SnapshotPinSource>> = if SNAPSHOT_PINS_VERSION_STORE {
+            visibility.home_version_snapshot_pin()
+        } else {
             None
         };
         let pins = Arc::new(PinSet::new(snapshots));
@@ -163,17 +149,12 @@ impl RegionHomeVersions {
             pins.clone(),
             io.clone(),
         ));
-        #[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
-        visibility
-            .runtime()
-            .attach_in_place_store(store.clone())
-            .expect("a fresh MVCC runtime has no home version store attached");
-        Some(Self {
-            store,
-            pins,
-            io,
-            install_service: core::sync::atomic::AtomicBool::new(false),
-        })
+        if SNAPSHOT_PINS_VERSION_STORE {
+            visibility
+                .attach_home_version_store(store.clone())
+                .expect("a fresh MVCC runtime has no home version store attached");
+        }
+        Some(Self { store, pins, io })
     }
 }
 
@@ -285,7 +266,9 @@ impl TransactionRegionRuntime {
             .fetch_add(held, core::sync::atomic::Ordering::Relaxed);
     }
 
-    /// After a pin ended: advance the store so the pre-images it held drop.
+    /// After a pin ended: advance the store so the pre-images it held drop,
+    /// then release the collapsed chains the visibility says no reader can
+    /// need (under MVCC certification and old snapshots may still need one).
     /// An error leaves entries in place (they are only memory) and is dropped
     /// here; the next advance or the reset at recovery retries it.
     ///
@@ -296,20 +279,12 @@ impl TransactionRegionRuntime {
         if unpinned {
             if let Some(home) = self.0.home_versions.as_ref() {
                 match home.store.mode() {
-                    // MVCC: certification and old snapshots may still need a
-                    // collapsed chain, so only the ones nothing can need go.
-                    #[cfg(all(feature = "transaction-mvcc", feature = "transaction-logging-undo"))]
                     HomeVersionMode::PreImage => {
-                        let _ = self.0.visibility.runtime().drain_in_place();
+                        if home.store.drain_pre_images().is_ok() {
+                            self.0.visibility.release_collapsed_home_chains(&home.store);
+                        }
                     }
-                    #[cfg(not(all(feature = "transaction-mvcc", feature = "transaction-logging-undo")))]
-                    HomeVersionMode::PreImage => {
-                        let _ = home.store.drain_after_unpin();
-                    }
-                    HomeVersionMode::DelayedInstall => {
-                        home.install_service
-                            .store(true, core::sync::atomic::Ordering::Release);
-                    }
+                    HomeVersionMode::DelayedInstall => home.store.request_install_service(),
                 }
             }
         }
@@ -317,16 +292,15 @@ impl TransactionRegionRuntime {
 
     /// Redo: take the request to install what an ended pin released.
     pub(crate) fn take_install_service_request(&self) -> bool {
-        self.0.home_versions.as_ref().is_some_and(|home| {
-            home.install_service
-                .swap(false, core::sync::atomic::Ordering::AcqRel)
-        })
+        self.0
+            .home_versions
+            .as_ref()
+            .is_some_and(|home| home.store.take_install_service_request())
     }
 
     pub(crate) fn request_install_service(&self) {
         if let Some(home) = self.0.home_versions.as_ref() {
-            home.install_service
-                .store(true, core::sync::atomic::Ordering::Release);
+            home.store.request_install_service();
         }
     }
 
@@ -371,9 +345,7 @@ impl TransactionRegionRuntime {
             ensure!(
                 home.pins.gc().len() == 0
                     && home.store.is_drained()
-                    && !home
-                        .install_service
-                        .load(core::sync::atomic::Ordering::Acquire),
+                    && !home.store.install_service_requested(),
                 "in-place compaction requires an empty home version store with no GC pin"
             );
         }
@@ -389,8 +361,6 @@ impl TransactionRegionRuntime {
             let mut state = self.lock_gc_state()?;
             state.home_gc_pin = None;
             home.store.reset();
-            home.install_service
-                .store(false, core::sync::atomic::Ordering::Release);
             drop(state);
             home.io.clear_reader();
         }

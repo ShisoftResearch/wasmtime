@@ -8,44 +8,8 @@ use crate::runtime::vm::block_region::{
 mod allocator_capture;
 mod atomic_read_witness;
 mod control_authority;
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
 mod home_store;
-#[cfg(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
 pub(crate) use home_store::RegionHomeVersions;
-#[cfg(not(any(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-)))]
-impl TransactionRegionRuntime {
-    /// Zero keeps no home version store: nothing to pin, drain or reset.
-    pub(crate) fn pin_gc_e_view_into(
-        &self,
-        _epoch: u64,
-        _view: &mut super::retained_view::RetainedGraphView,
-    ) -> Result<bool> {
-        Ok(false)
-    }
-    pub(crate) fn release_gc_e_pin(&self) -> Result<bool> {
-        Ok(false)
-    }
-    pub(crate) fn note_gc_progress_lost_on_crash(&self, _lost: u64) {}
-    pub(crate) fn ensure_home_versions_drained(&self) -> Result<()> {
-        Ok(())
-    }
-    fn release_gc_pin_locked(&self, _state: &mut GcCoordinationState) -> bool {
-        false
-    }
-    fn drain_home_versions_after_unpin(&self, _unpinned: bool) {}
-    pub(crate) fn redo_installs_outstanding(&self) -> bool {
-        false
-    }
-}
 mod lock_authority;
 use lock_authority::{GranuleGuard, LockAuthority, StatusGuard};
 mod log_streams;
@@ -586,10 +550,6 @@ struct TransactionRegionRuntimeInner {
     deferred_linear_undo_cleanup: undo_cleanup::DeferredCleanupShards,
     /// RAM-only version store for in-place homes (`None` under Zero). Never
     /// persisted; see `home_store`.
-    #[cfg(any(
-        feature = "transaction-logging-undo",
-        feature = "transaction-logging-redo"
-    ))]
     home_versions: Option<RegionHomeVersions>,
     lock_authority: LockAuthority,
     user_admission_open: std::sync::atomic::AtomicBool,
@@ -811,10 +771,6 @@ struct GcCoordinationState {
     /// The GC E pin of the open interleaved cycle over in-place homes (see
     /// `home_store`). Set at the E cut, released at `Finalized`, when the
     /// cycle ends (`set_durable_gc_pending(false)`) and by recovery.
-    #[cfg(any(
-        feature = "transaction-logging-undo",
-        feature = "transaction-logging-redo"
-    ))]
     home_gc_pin: Option<home_store::HomeGcPin>,
 }
 
@@ -874,10 +830,6 @@ impl Default for DurableLogSegmentRegistry {
 impl Default for TransactionRegionRuntimeInner {
     fn default() -> Self {
         let visibility = SelectedTransactionVisibility::default();
-        #[cfg(any(
-            feature = "transaction-logging-undo",
-            feature = "transaction-logging-redo"
-        ))]
         let home_versions = RegionHomeVersions::for_selected_scheme(&visibility);
         Self {
             storage_execution_owner: Arc::new(StorageExecutionOwner::new()),
@@ -890,10 +842,6 @@ impl Default for TransactionRegionRuntimeInner {
             log_segments: Mutex::new(DurableLogSegmentRegistry::default()),
             log_streams: Default::default(),
             deferred_linear_undo_cleanup: Default::default(),
-            #[cfg(any(
-                feature = "transaction-logging-undo",
-                feature = "transaction-logging-redo"
-            ))]
             home_versions,
             lock_authority: LockAuthority::default(),
             user_admission_open: std::sync::atomic::AtomicBool::new(true),
@@ -2569,10 +2517,6 @@ impl TransactionRegionRuntime {
             cleanup.iter().all(|shard| shard.is_empty()),
             "cannot replace storage while deferred cleanup is pending"
         );
-        #[cfg(any(
-            feature = "transaction-logging-undo",
-            feature = "transaction-logging-redo"
-        ))]
         self.reset_home_versions_for_recovery()?;
         {
             let mut current = self.lock_file_backed_storage()?;

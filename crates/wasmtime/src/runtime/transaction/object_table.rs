@@ -1208,10 +1208,6 @@ impl ObjectTable {
     }
 
     pub(crate) fn set_shared_region_runtime(&mut self, runtime: Option<TransactionRegionRuntime>) {
-        #[cfg(any(
-            feature = "transaction-logging-redo",
-            all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
-        ))]
         self.heap.set_home_overlay(
             runtime
                 .as_ref()

@@ -1,6 +1,8 @@
 use super::object_value::{ObjectRead, ObjectReadResult};
 use super::{GlobalSnapshot, GranuleId, ObjectId, ObjectPayload, TableGranuleSnapshot};
+use super::home_versions::{HomeVersionStore, SnapshotPinSource};
 use crate::prelude::*;
+use alloc::sync::Arc;
 
 // Unit tests also compile the single-version policy to exercise its typed reads
 // when MVCC is selected; normal MVCC libraries compile only the MVCC policy.
@@ -91,6 +93,34 @@ pub(crate) trait TransactionVisibility: Clone + core::fmt::Debug + Default {
     ) -> Result<Option<ObjectReadResult>>
     where
         F: FnOnce() -> Result<Option<ObjectReadResult>>;
+
+    // ---- The region's in-place home version store (`version_store.rs`) ----
+    //
+    // The region runtime calls these only where the build's derived facts
+    // say the store and this visibility meet (`SNAPSHOT_PINS_VERSION_STORE`),
+    // so the defaults are the single-version answers.
+
+    /// The store's snapshot pin: no snapshot reads below it. `None`: no
+    /// snapshot ever reads the store.
+    fn home_version_snapshot_pin(&self) -> Option<Arc<dyn SnapshotPinSource>> {
+        None
+    }
+
+    /// Let snapshot reads, certification and the full rebase see the store's
+    /// versions. Once per runtime.
+    fn attach_home_version_store(&self, store: Arc<HomeVersionStore>) -> Result<()> {
+        let _ = store;
+        Ok(())
+    }
+
+    /// After a drain: drop the store's chains that collapsed to their
+    /// committed `InHome` entry and that no reader can need again. Without
+    /// snapshots nothing reads a collapsed chain, so every one goes; MVCC
+    /// keeps those certification or the domains still need. Returns how many
+    /// were released.
+    fn release_collapsed_home_chains(&self, store: &HomeVersionStore) -> usize {
+        store.release_collapsed_chains()
+    }
 }
 
 /// A timestamp assigned to an MVCC commit.

@@ -163,14 +163,14 @@ impl MvccRuntime {
             #[cfg(test)]
             self.run_gc_rebase_before_domains_hook_for_test()?;
             let state = self.domains.lock()?;
-            #[cfg(feature = "transaction-logging-undo")]
+            // An object the home version store holds a newer (or equal)
+            // version of: its current record is that version, not the
+            // domains' value. Without an attached store no object is.
             let in_place = |object: ObjectId, newest: Option<CommitTimestamp>| {
                 self.in_place.latest_committed_stamp(object).is_some_and(|stamp| {
                     newest.is_none_or(|newest| stamp >= newest)
                 })
             };
-            #[cfg(not(feature = "transaction-logging-undo"))]
-            let in_place = |_: ObjectId, _: Option<CommitTimestamp>| false;
             Ok(MvccRebasePlan {
                 epoch,
                 metadata,

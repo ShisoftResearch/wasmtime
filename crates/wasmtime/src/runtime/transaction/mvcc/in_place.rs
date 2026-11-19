@@ -30,7 +30,10 @@
 
 use super::{MvccDomainState, MvccRuntime};
 use crate::prelude::*;
-use crate::runtime::transaction::home_versions::{HomeVersionStore, Stamp, StoreVisible};
+use crate::runtime::transaction::home_versions::{
+    HomeVersionStore, SnapshotPinSource, Stamp, StoreVisible,
+};
+use crate::runtime::transaction::version_store::{SelectedVersionStore, VersionStore};
 use crate::runtime::transaction::visibility::CommitTimestamp;
 use crate::runtime::transaction::{ObjectId, ObjectPayload};
 use alloc::sync::Arc;
@@ -107,6 +110,15 @@ impl InPlaceStore {
     }
 }
 
+/// The coordinator's published horizon as the store's snapshot pin.
+struct CoordinatorHorizon(Arc<core::sync::atomic::AtomicU64>);
+
+impl SnapshotPinSource for CoordinatorHorizon {
+    fn oldest_snapshot(&self) -> Option<Stamp> {
+        Some(self.0.load(core::sync::atomic::Ordering::Acquire))
+    }
+}
+
 /// Decode a store entry (a complete object record) into its payload.
 pub(crate) fn decode(bytes: &[u8]) -> Result<ObjectPayload> {
     crate::runtime::transaction::object_heap::decode_record_bytes(bytes)
@@ -127,6 +139,12 @@ impl MvccRuntime {
         self.coordinator.published_horizon()
     }
 
+    /// [`Self::snapshot_horizon`] as the store's snapshot pin source, loaded
+    /// without the coordinator mutex (see the lock order above).
+    pub(crate) fn in_place_snapshot_pin(&self) -> Arc<dyn SnapshotPinSource> {
+        Arc::new(CoordinatorHorizon(self.snapshot_horizon()))
+    }
+
     pub(crate) fn in_place_store(&self) -> Option<&Arc<HomeVersionStore>> {
         self.in_place.get()
     }
@@ -135,9 +153,20 @@ impl MvccRuntime {
     /// GC pin needs any more. Called after a snapshot ends, with no MVCC lock
     /// held. Best effort: an error leaves entries (only memory) for the next
     /// advance.
+    ///
+    /// Delayed install (`CURRENT_IN_STORE`): advancing installs, and this
+    /// site has no sink, so it only requests the install service when the
+    /// store holds an image; the next Store call that owns a sink installs
+    /// what the pins now allow.
     pub(crate) fn advance_in_place(&self, budget: usize) {
         if let Some(store) = self.in_place.get() {
-            let _ = store.advance_all(budget);
+            if <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE {
+                if store.uninstalled_entries() != 0 {
+                    store.request_install_service();
+                }
+            } else {
+                let _ = store.advance_all(budget);
+            }
         }
     }
 
@@ -148,9 +177,17 @@ impl MvccRuntime {
     /// domains hold no chain for the object (whose stale value would
     /// otherwise answer reads). Returns how many were released.
     pub(crate) fn release_collapsed_in_place_chains(&self) -> Result<usize> {
-        let Some(store) = self.in_place.get() else {
-            return Ok(0);
-        };
+        match self.in_place.get() {
+            Some(store) => self.release_collapsed_in_place_chains_of(store),
+            None => Ok(0),
+        }
+    }
+
+    /// `release_collapsed_in_place_chains` over `store` (the attached one).
+    pub(crate) fn release_collapsed_in_place_chains_of(
+        &self,
+        store: &HomeVersionStore,
+    ) -> Result<usize> {
         // Coordinator first and released, then domains, then shards.
         let horizon = self.coordinator.pruning_horizon()?;
         let state = self.domains.lock()?;
@@ -163,17 +200,22 @@ impl MvccRuntime {
     /// nothing can need (`release_collapsed_in_place_chains`). Called after a
     /// full rebase (no snapshot, no pending commit, domains cleared: every
     /// collapsed chain goes) and after a GC pin ends.
+    ///
+    /// Delayed install: the installs need a Store's sink, so the drain only
+    /// requests the install service (the next Store call with a sink installs
+    /// and then releases); chains holding an image are not collapsed and stay.
     pub(crate) fn drain_in_place(&self) -> Result<usize> {
         let Some(store) = self.in_place.get() else {
             return Ok(0);
         };
-        loop {
-            let report = store
-                .advance_all(4096)
-                .map_err(|error| crate::format_err!("home version store drain failed: {error}"))?;
-            if !report.more {
-                break;
+        if <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE {
+            if store.uninstalled_entries() != 0 {
+                store.request_install_service();
             }
+        } else {
+            store
+                .drain_pre_images()
+                .map_err(|error| crate::format_err!("home version store drain failed: {error}"))?;
         }
         self.release_collapsed_in_place_chains()
     }

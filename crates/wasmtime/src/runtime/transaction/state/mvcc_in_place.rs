@@ -28,42 +28,30 @@ use super::*;
 /// Undo and the commit overwrites at least one home.
 #[derive(Debug, Default)]
 pub(crate) struct MvccTerminalHomes {
-    #[cfg(feature = "transaction-logging-undo")]
     pub(crate) homes: Option<MvccInPlaceHomes>,
 }
 
 impl MvccTerminalHomes {
     /// Whether the commit overwrites any home in place.
     pub(crate) fn has_updates(&self) -> bool {
-        #[cfg(feature = "transaction-logging-undo")]
-        return self
-            .homes
+        self.homes
             .as_ref()
-            .is_some_and(|homes| homes.entries.iter().any(|entry| entry.update.is_some()));
-        #[cfg(not(feature = "transaction-logging-undo"))]
-        false
+            .is_some_and(|homes| homes.entries.iter().any(|entry| entry.update.is_some()))
     }
 
     /// Whether `object` is overwritten in place by this commit (its versions
     /// live in the home version store, not in the MVCC domains). An object
     /// published out of place keeps its domains version as well.
     pub(crate) fn updates_object(&self, object: ObjectId) -> bool {
-        #[cfg(feature = "transaction-logging-undo")]
-        return self.homes.as_ref().is_some_and(|homes| {
+        self.homes.as_ref().is_some_and(|homes| {
             homes
                 .entries
                 .iter()
                 .any(|entry| entry.id == object && entry.update.is_some())
-        });
-        #[cfg(not(feature = "transaction-logging-undo"))]
-        {
-            let _ = object;
-            false
-        }
+        })
     }
 }
 
-#[cfg(feature = "transaction-logging-undo")]
 pub(crate) struct MvccInPlaceHomes {
     pub(crate) store: Arc<super::super::home_versions::HomeVersionStore>,
     pub(crate) entries: Vec<MvccHomeEntry>,
@@ -75,7 +63,6 @@ pub(crate) struct MvccInPlaceHomes {
     pub(crate) versions_noted: bool,
 }
 
-#[cfg(feature = "transaction-logging-undo")]
 impl core::fmt::Debug for MvccInPlaceHomes {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("MvccInPlaceHomes")
@@ -96,7 +83,6 @@ impl core::fmt::Debug for MvccInPlaceHomes {
 /// `InPlaceMvcc.tla`, `FixRegisterOop`), so the store head is always the
 /// object's newest version, and its `InHome` entry is moved to the new
 /// record once the publication is installed (`relocated`).
-#[cfg(feature = "transaction-logging-undo")]
 #[derive(Debug)]
 pub(crate) struct MvccHomeEntry {
     pub(crate) id: ObjectId,
@@ -116,7 +102,6 @@ pub(crate) struct MvccHomeEntry {
     pub(crate) flipped: bool,
 }
 
-#[cfg(feature = "transaction-logging-undo")]
 impl MvccHomeEntry {
     fn new(
         id: ObjectId,
@@ -139,7 +124,6 @@ impl MvccHomeEntry {
     }
 }
 
-#[cfg(feature = "transaction-logging-undo")]
 impl MvccInPlaceHomes {
     /// Step 1 (see the module docs), under `prepare`'s domains lock.
     pub(crate) fn register(&mut self, prepare: &mut mvcc::MvccPrepareGuard<'_>) -> Result<()> {
@@ -157,14 +141,15 @@ impl MvccInPlaceHomes {
     }
 }
 
-#[cfg(feature = "transaction-logging-undo")]
 impl TransactionState {
     /// Undo + MVCC: the home version store, when this Store's log overwrites
     /// object homes in place (a shared, single-region durable log).
     pub(crate) fn mvcc_in_place_home_store(
         &self,
     ) -> Option<Arc<super::super::home_versions::HomeVersionStore>> {
-        if !self.durable_log.supports_in_place_object_homes() {
+        if !super::super::version_store::SNAPSHOT_PINS_VERSION_STORE
+            || !self.durable_log.supports_in_place_object_homes()
+        {
             return None;
         }
         self.shared_region_runtime

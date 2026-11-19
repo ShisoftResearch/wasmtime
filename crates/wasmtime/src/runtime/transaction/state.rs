@@ -688,7 +688,6 @@ pub(super) enum PendingTfuncTailEntry {
 
 /// A Redo commit whose redo chunks wait for the delayed install of its object
 /// images (see `defer_redo_retirement`).
-#[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
 #[derive(Debug)]
 pub(super) struct DeferredRedoRetirement {
     stream_id: u32,
@@ -810,7 +809,6 @@ pub(crate) struct TransactionStateG<A: Addressing> {
     /// Redo: commits whose redo chunks wait for their delayed installs (a GC
     /// pin held an image back). Store level, not part of the active workspace.
     /// See `defer_redo_retirement`.
-    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
     pub(super) deferred_redo_retirements: Vec<DeferredRedoRetirement>,
     /// Committed streams whose log block may be retired once a later stream
     /// of this state has committed (the newest stays durable, so reopen never
@@ -1126,7 +1124,6 @@ impl<A: Addressing> Default for TransactionStateG<A> {
             pending_redo_chunks: BTreeMap::new(),
             post_commit_linear_undo_chunks: BTreeMap::new(),
             committed_image_log_blocks: BTreeMap::new(),
-            #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
             deferred_redo_retirements: Vec::new(),
             retirable_image_logs: BTreeMap::new(),
             scratch: Vec::new(),
@@ -2697,10 +2694,6 @@ impl TransactionState {
 
     /// Give the region's home store a reader over this Store's mapped region,
     /// once per storage configuration.
-    #[cfg(any(
-        feature = "transaction-logging-undo",
-        feature = "transaction-logging-redo"
-    ))]
     pub(crate) fn attach_home_store_source(&self) {
         let Some(io) = self
             .shared_region_runtime
@@ -2745,7 +2738,6 @@ impl TransactionState {
     /// `service_home_installs`). A Store that never polls again leaves the
     /// chunks to recovery, which replays only the newest committed image per
     /// object and so stays correct.
-    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
     pub(crate) fn defer_redo_retirement(
         &mut self,
         stream_id: u32,
@@ -2782,7 +2774,6 @@ impl TransactionState {
 
     /// Retire the chunks of every deferred commit whose images are all
     /// installed or superseded. Returns how many commits retired.
-    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
     pub(crate) fn poll_redo_retirements(&mut self) -> usize {
         if self.deferred_redo_retirements.is_empty() {
             return 0;
@@ -2814,7 +2805,6 @@ impl TransactionState {
     /// Redo: overwrite one object home with a committed image through this
     /// Store's own sink and make it durable. The install writer handed to the
     /// home version store.
-    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
     pub(crate) fn install_home_image(
         &mut self,
         home: &super::home_versions::HomeLoc,
@@ -2833,8 +2823,10 @@ impl TransactionState {
     /// a sink: the end of each GC call, the compaction step, and a Store's
     /// own redo commits. Without a pin and without a request it does nothing
     /// but poll this Store's deferred retirements.
-    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
     pub(crate) fn service_home_installs(&mut self) -> Result<()> {
+        if !super::version_store::DEFERRED_INSTALLS {
+            return Ok(());
+        }
         let Some(runtime) = self.shared_region_runtime.clone() else {
             return Ok(());
         };
@@ -2844,9 +2836,14 @@ impl TransactionState {
         let mut result = Ok(());
         if runtime.take_install_service_request() {
             self.attach_home_store_source();
-            let drained = store.drain_after_unpin_with(&mut |home, record| {
+            let drained = store.drain_installs_with(&mut |home, record| {
                 self.install_home_image(home, record)
             });
+            if drained.is_ok() {
+                // The visibility's release rule: under MVCC a collapsed
+                // chain stays while certification or the domains need it.
+                runtime.visibility().release_collapsed_home_chains(&store);
+            }
             if let Err(error) = drained {
                 // Entries stay (they are only memory plus the durable log):
                 // try again at the next service point.
@@ -6046,11 +6043,8 @@ impl TransactionState {
         } else {
             BTreeMap::new()
         };
-        #[cfg(feature = "transaction-logging-undo")]
         let in_place = self.mvcc_in_place_home_store().is_some();
-        #[cfg(feature = "transaction-logging-undo")]
         let mut home_updates = Vec::new();
-        #[cfg(feature = "transaction-logging-undo")]
         let mut published_existing = Vec::new();
         let mut publications = Vec::new();
         let mut volatile = Vec::new();
@@ -6059,14 +6053,12 @@ impl TransactionState {
                 volatile.push((object_id, payload));
                 continue;
             }
-            #[cfg(feature = "transaction-logging-undo")]
             if in_place && persistent && !pending && pending_in_place.is_empty() {
                 if let Some(update) = object_table.object_home_update(object_id, &payload)? {
                     home_updates.push(update);
                     continue;
                 }
             }
-            #[cfg(feature = "transaction-logging-undo")]
             if persistent && !pending {
                 published_existing.push(object_id);
             }
@@ -6100,10 +6092,7 @@ impl TransactionState {
             }
             publications.push(publication);
         }
-        #[cfg(feature = "transaction-logging-undo")]
         let homes = self.mvcc_terminal_homes(object_table, home_updates, &published_existing)?;
-        #[cfg(not(feature = "transaction-logging-undo"))]
-        let homes = MvccTerminalHomes::default();
         Ok((publications, volatile, homes))
     }
 
@@ -7607,10 +7596,6 @@ impl TransactionState {
         // store, so E is cut here, under the exclusive admission the inventory
         // was captured in, with no commit pending. The pin is released at
         // `Finalized`, when the cycle ends, and by recovery.
-        #[cfg(any(
-            feature = "transaction-logging-undo",
-            feature = "transaction-logging-redo"
-        ))]
         self.attach_home_store_source();
         let pinned = if interleave {
             runtime.pin_gc_e_view_into(epoch, &mut capture.retained_view)?
@@ -8107,10 +8092,6 @@ impl TransactionState {
                 // the cycle's pin and drained the store.
                 // Redo: the pin's release asked for the delayed images to be
                 // installed; this Store owns a sink, so do it before the check.
-                #[cfg(all(
-                    feature = "transaction-logging-redo",
-                    not(feature = "transaction-mvcc")
-                ))]
                 self.service_home_installs()?;
                 self.shared_region_runtime
                     .as_ref()

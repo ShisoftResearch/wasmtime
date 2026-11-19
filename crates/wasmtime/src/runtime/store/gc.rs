@@ -1211,11 +1211,7 @@ impl StoreOpaque {
         };
         // Redo: a cycle that ended released its E pin, which delayed installs
         // behind it. GC runs in a Store call, which owns the sink they need.
-        #[cfg(all(
-            feature = "transaction-logging-redo",
-            not(feature = "transaction-mvcc")
-        ))]
-        {
+        if crate::runtime::transaction::version_store::DEFERRED_INSTALLS {
             let serviced = self.transaction_state_mut().service_home_installs();
             if result.is_ok() {
                 serviced?;

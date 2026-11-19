@@ -134,9 +134,9 @@ impl TransactionVisibility for MvccVisibility {
         }
         #[cfg(not(test))]
         let _ = self.0.prune_versions(MvccPruneBudget::chains(8));
-        // Undo: the ended snapshot may have been the last one an in-place
-        // pre-image was kept for. The coordinator mutex is released by now.
-        #[cfg(feature = "transaction-logging-undo")]
+        // The ended snapshot may have been the last one an in-place version
+        // was kept (or an install held back) for. The coordinator mutex is
+        // released by now. Without an attached store this does nothing.
         self.0.advance_in_place(IN_PLACE_ADVANCE_BUDGET);
         Ok(())
     }
@@ -225,5 +225,27 @@ impl TransactionVisibility for MvccVisibility {
     {
         self.0
             .read_object_request(snapshot, object, request, current)
+    }
+
+    fn home_version_snapshot_pin(
+        &self,
+    ) -> Option<Arc<dyn crate::runtime::transaction::home_versions::SnapshotPinSource>> {
+        Some(self.0.in_place_snapshot_pin())
+    }
+
+    fn attach_home_version_store(
+        &self,
+        store: Arc<crate::runtime::transaction::home_versions::HomeVersionStore>,
+    ) -> Result<()> {
+        self.0.attach_in_place_store(store)
+    }
+
+    fn release_collapsed_home_chains(
+        &self,
+        store: &crate::runtime::transaction::home_versions::HomeVersionStore,
+    ) -> usize {
+        // A poisoned lock releases nothing: the chains are only memory and
+        // the next drain or the recovery reset retries.
+        self.0.release_collapsed_in_place_chains_of(store).unwrap_or(0)
     }
 }

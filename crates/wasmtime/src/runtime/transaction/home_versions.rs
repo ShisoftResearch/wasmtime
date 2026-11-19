@@ -49,7 +49,7 @@ use super::visibility::{BASELINE_TIMESTAMP, CommitTimestamp};
 use super::version_store::VersionStoreKind;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
-use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering, fence};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering, fence};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Instant;
 
@@ -483,6 +483,11 @@ pub(crate) struct HomeVersionStore {
     /// Stamp source for builds without MVCC (stamped at the commit LP).
     home_clock: AtomicU64,
     rotate: AtomicUsize,
+    /// Delayed install: a pin ended (a GC pin, an MVCC snapshot), so images
+    /// it held back may now be installed. An install needs a Store's sink,
+    /// which the site that ends a pin may not have: the flag asks the next
+    /// Store call that owns one (`TransactionState::service_home_installs`).
+    install_service: AtomicBool,
 }
 
 fn shard_of(id: ObjectId) -> usize {
@@ -536,7 +541,23 @@ impl HomeVersionStore {
             ),
             home_clock: AtomicU64::new(0),
             rotate: AtomicUsize::new(0),
+            install_service: AtomicBool::new(false),
         }
+    }
+
+    /// Ask the next Store call with a sink to install what the pins now
+    /// allow (see `install_service`).
+    pub(crate) fn request_install_service(&self) {
+        self.install_service.store(true, Ordering::Release);
+    }
+
+    /// Take the request made by `request_install_service`.
+    pub(crate) fn take_install_service_request(&self) -> bool {
+        self.install_service.swap(false, Ordering::AcqRel)
+    }
+
+    pub(crate) fn install_service_requested(&self) -> bool {
+        self.install_service.load(Ordering::Acquire)
     }
 
     pub(crate) fn mode(&self) -> HomeVersionMode {
@@ -1414,30 +1435,49 @@ impl HomeVersionStore {
     /// After a GC pin was released under exclusive admission (no commit
     /// pending): prune what no pin needs, then drop the chains that collapsed
     /// to their committed home entry. Returns the number of chains released.
+    /// For builds whose readers never need a collapsed chain (no MVCC); the
+    /// region runtime pairs [`Self::drain_pre_images`] with the visibility's
+    /// release rule instead.
     pub(crate) fn drain_after_unpin(&self) -> Result<usize, HomeStoreError> {
-        loop {
-            if !self.advance_all(4096)?.more {
-                break;
-            }
-        }
+        self.drain_pre_images()?;
         Ok(self.release_collapsed_chains())
     }
 
-    /// `drain_after_unpin` for Redo, whose advance installs and so needs the
-    /// caller's sink. Also returns every installed image so the caller can
-    /// reach the retirement of the groups that completed.
-    pub(crate) fn drain_after_unpin_with(
+    /// Undo: prune every chain down to what the pins need, without releasing
+    /// any chain.
+    pub(crate) fn drain_pre_images(&self) -> Result<(), HomeStoreError> {
+        loop {
+            if !self.advance_all(4096)?.more {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Delayed install: install every image the pins allow through the
+    /// caller's sink, without releasing any chain. Returns every installed or
+    /// superseded image so the caller can reach the retirement of the groups
+    /// that completed.
+    pub(crate) fn drain_installs_with(
         &self,
         writer: HomeWriteFn<'_>,
-    ) -> Result<(usize, Vec<InstalledVersion>), HomeStoreError> {
+    ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
         let mut installed = Vec::new();
         loop {
             let report = self.advance_all_with(4096, &mut *writer)?;
             installed.extend(report.installed);
             if !report.more {
-                break;
+                return Ok(installed);
             }
         }
+    }
+
+    /// `drain_installs_with`, then release every collapsed chain (the
+    /// single-version release rule). Returns the number of chains released.
+    pub(crate) fn drain_after_unpin_with(
+        &self,
+        writer: HomeWriteFn<'_>,
+    ) -> Result<(usize, Vec<InstalledVersion>), HomeStoreError> {
+        let installed = self.drain_installs_with(writer)?;
         Ok((self.release_collapsed_chains(), installed))
     }
 
@@ -1484,6 +1524,7 @@ impl HomeVersionStore {
             .chains_resident
             .fetch_sub(chains, Ordering::Relaxed);
         self.pins.clear_gc_pins();
+        self.install_service.store(false, Ordering::Release);
         // Deferred retirements of the old storage never complete; recovery
         // replays or discards their chunks.
         self.counters.redo_groups_retained.store(0, Ordering::Release);

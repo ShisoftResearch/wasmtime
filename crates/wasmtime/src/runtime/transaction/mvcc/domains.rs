@@ -20,7 +20,6 @@ use std::time::Duration;
 #[path = "recovered_install.rs"]
 mod recovered_install;
 
-#[cfg(feature = "transaction-logging-undo")]
 #[path = "in_place.rs"]
 mod in_place;
 
@@ -105,10 +104,10 @@ pub(super) struct MvccDomains {
 pub(crate) struct MvccRuntime {
     pub(super) coordinator: MvccCoordinator,
     pub(super) domains: MvccDomains,
-    /// Undo: the region's home version store, attached once by the region
-    /// runtime. It holds the versions of objects updated in place; see
-    /// `in_place` below.
-    #[cfg(feature = "transaction-logging-undo")]
+    /// The region's home version store, attached once by the region runtime
+    /// when it serves snapshots (`SNAPSHOT_PINS_VERSION_STORE`). It holds the
+    /// versions of objects updated in place; see `in_place` below. Empty in
+    /// every other build, where it answers `Unowned`.
     pub(super) in_place: in_place::InPlaceStore,
     #[cfg(test)]
     commit_hooks: Mutex<MvccCommitHooks>,
@@ -466,7 +465,6 @@ impl MvccRuntime {
         current: impl FnOnce() -> Result<Option<ObjectReadResult>>,
     ) -> Result<Option<ObjectReadResult>> {
         let state = self.domains.lock()?;
-        #[cfg(feature = "transaction-logging-undo")]
         match self.in_place.select(&state, snapshot, object) {
             in_place::Selection::Unowned | in_place::Selection::Domains => {}
             in_place::Selection::Bytes(bytes) => {
@@ -497,7 +495,6 @@ impl MvccRuntime {
         current: impl FnOnce() -> Result<T>,
     ) -> Result<TableObjectSelection<T>> {
         let state = self.domains.lock()?;
-        #[cfg(feature = "transaction-logging-undo")]
         match self.in_place.select(&state, snapshot, object) {
             in_place::Selection::Unowned | in_place::Selection::Domains => {}
             in_place::Selection::Bytes(bytes) => {
@@ -531,15 +528,10 @@ impl MvccRuntime {
     }
 
     /// The newest committed stamp the in-place home version store holds for
-    /// `object` (Undo), `None` when it has no chain or there is no store.
+    /// `object`, `None` when it has no chain or no store is attached. It
+    /// counts committed images that are not installed yet (delayed install).
     fn in_place_latest(&self, object: ObjectId) -> Option<CommitTimestamp> {
-        #[cfg(feature = "transaction-logging-undo")]
-        return self.in_place.latest_committed_stamp(object);
-        #[cfg(not(feature = "transaction-logging-undo"))]
-        {
-            let _ = object;
-            None
-        }
+        self.in_place.latest_committed_stamp(object)
     }
 
     #[cfg(test)]
@@ -982,7 +974,6 @@ impl MvccPrepareGuard<'_> {
     /// this guard is dropped).
     ///
     /// On failure nothing this commit registered or appended stays behind.
-    #[cfg(feature = "transaction-logging-undo")]
     pub(crate) fn register_in_place_homes(
         &mut self,
         store: &crate::runtime::transaction::home_versions::HomeVersionStore,

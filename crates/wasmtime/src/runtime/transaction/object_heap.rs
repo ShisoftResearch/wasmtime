@@ -458,24 +458,12 @@ pub(crate) struct ObjectHeap {
     /// value, not the mapped home, so every mapped read consults it first.
     /// Undo + MVCC: homes are overwritten under readers that hold no lock, so
     /// a borrowed home record is refused (see `mapped_home_is_current`).
-    #[cfg(any(
-        feature = "transaction-logging-redo",
-        all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
-    ))]
     home_overlay: HomeOverlay,
 }
 
-#[cfg(any(
-    feature = "transaction-logging-redo",
-    all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
-))]
 #[derive(Default)]
 struct HomeOverlay(Option<Arc<super::home_versions::HomeVersionStore>>);
 
-#[cfg(any(
-    feature = "transaction-logging-redo",
-    all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
-))]
 impl core::fmt::Debug for HomeOverlay {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(if self.0.is_some() { "HomeOverlay(attached)" } else { "HomeOverlay(none)" })
@@ -513,44 +501,32 @@ impl ObjectHeap {
             volatile_records: 0,
             mapped_records: 0,
             region: ObjectHeapRegion::new(limits.arena_policy())?,
-            #[cfg(any(
-                feature = "transaction-logging-redo",
-                all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
-            ))]
             home_overlay: HomeOverlay::default(),
         })
     }
 
-    /// Read through `store` (see `home_overlay`). `None` detaches.
-    #[cfg(any(
-        feature = "transaction-logging-redo",
-        all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
-    ))]
+    /// Read through `store` (see `home_overlay`). `None` detaches. Builds
+    /// whose reads never consult the store (`HOME_OVERLAY` false) keep none.
     pub(crate) fn set_home_overlay(
         &mut self,
         store: Option<Arc<super::home_versions::HomeVersionStore>>,
     ) {
-        self.home_overlay = HomeOverlay(store);
+        self.home_overlay = HomeOverlay(store.filter(|_| super::version_store::HOME_OVERLAY));
     }
 
     /// An empty heap for a rebuild from recovery, keeping the overlay.
     pub(crate) fn replacement(&self) -> Self {
-        #[allow(unused_mut)]
         let mut heap = Self::default();
-        #[cfg(any(
-            feature = "transaction-logging-redo",
-            all(feature = "transaction-logging-undo", feature = "transaction-mvcc")
-        ))]
-        {
-            heap.home_overlay = HomeOverlay(self.home_overlay.0.clone());
-        }
+        heap.home_overlay = HomeOverlay(self.home_overlay.0.clone());
         heap
     }
 
     /// The newest committed image of the record's object when it is not yet
     /// in the home (Redo, delayed install), else `None`: read the mapped home.
-    #[cfg(feature = "transaction-logging-redo")]
     fn uninstalled_image(&self, record: &ObjectRecord) -> Option<Arc<[u8]>> {
+        if !<super::version_store::SelectedVersionStore as super::version_store::VersionStore>::CURRENT_IN_STORE {
+            return None;
+        }
         let ObjectRecordStorage::PersistentMapped {
             data_record_offset, ..
         } = &record.storage
@@ -575,12 +551,11 @@ impl ObjectHeap {
     /// read witness to notice it. The owned read path selects the snapshot's
     /// version through the store instead.
     pub(crate) fn mapped_home_is_current(&self, handle: TxRecordHandle) -> Result<bool> {
-        #[cfg(feature = "transaction-logging-redo")]
         if self.uninstalled_image(self.record(handle)?).is_some() {
             return Ok(false);
         }
-        #[cfg(all(feature = "transaction-logging-undo", feature = "transaction-mvcc"))]
-        if self.home_overlay.0.is_some()
+        if super::version_store::SNAPSHOT_PINS_VERSION_STORE
+            && self.home_overlay.0.is_some()
             && matches!(
                 self.record(handle)?.storage,
                 ObjectRecordStorage::PersistentMapped { .. }
@@ -588,7 +563,6 @@ impl ObjectHeap {
         {
             return Ok(false);
         }
-        let _ = handle;
         Ok(true)
     }
 
@@ -1588,7 +1562,6 @@ impl ObjectHeap {
                     end <= usize::try_from(*record_len)?,
                     "mapped persistent object read range is out of bounds"
                 );
-                #[cfg(feature = "transaction-logging-redo")]
                 if let Some(image) = self.uninstalled_image(record) {
                     ensure!(
                         u64::try_from(image.len())? == *record_len,
