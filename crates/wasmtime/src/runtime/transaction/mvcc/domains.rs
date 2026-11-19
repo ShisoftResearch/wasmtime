@@ -762,8 +762,15 @@ struct MvccCommitTestHookState {
 
 #[cfg(test)]
 impl MvccCommitTestHook {
+    /// A participant waits for the test's release while the other
+    /// participants, each running its own commit, reach the hook; under heavy
+    /// load that can take seconds. The shared test-gate bound only turns a
+    /// hang into an error. Tests that exercise the timeout pass their own.
     pub(crate) fn new(participants: usize) -> Self {
-        Self::new_with_timeout_for_test(participants, Duration::from_secs(5))
+        Self::new_with_timeout_for_test(
+            participants,
+            super::super::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT,
+        )
     }
 
     pub(crate) fn new_with_timeout_for_test(

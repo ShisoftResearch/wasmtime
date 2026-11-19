@@ -5452,15 +5452,20 @@ fn mvcc_serializable_assert_runtime_quiescent(runtime: &TransactionRegionRuntime
     drop(runtime.begin_persistent_gc_for_test().unwrap());
 }
 
+/// Bound for the serializable tests' cross-thread rendezvous: a writer
+/// reaching a commit gate, or reporting its outcome. Like other test gates it
+/// only turns a hang into a failure; each writer first runs a file-backed
+/// Wasm commit, which under heavy machine load can take seconds.
+#[cfg(feature = "transaction-mvcc")]
+const MVCC_GATE_TIMEOUT: std::time::Duration = super::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT;
+
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_serializable_release_gate_after_reached(
     gate: &MvccCommitTestHook,
     participants: usize,
     description: &str,
 ) {
-    use std::time::Duration;
-
-    let reached = gate.wait_until_reached(Duration::from_secs(5));
+    let reached = gate.wait_until_reached(MVCC_GATE_TIMEOUT);
     gate.release();
     assert!(
         reached,
@@ -5473,7 +5478,6 @@ fn mvcc_serializable_release_gate_after_reached(
 fn mvcc_serializable_write_skew_aborts_one_writer() {
     use std::sync::Arc;
     use std::sync::mpsc;
-    use std::time::Duration;
 
     clear_current_thread_transaction_for_test();
     let dir = tempfile::tempdir().unwrap();
@@ -5544,8 +5548,8 @@ fn mvcc_serializable_write_skew_aborts_one_writer() {
 
     mvcc_serializable_release_gate_after_reached(&commit_gate, 2, "write-skew staging gate");
     let outcomes = [
-        outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
-        outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+        outcome_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap(),
+        outcome_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap(),
     ];
     a_writer.join().unwrap();
     b_writer.join().unwrap();
@@ -5568,7 +5572,6 @@ fn mvcc_serializable_write_skew_aborts_one_writer() {
 fn mvcc_serializable_blind_write_write_aborts_one_writer() {
     use std::sync::Arc;
     use std::sync::mpsc;
-    use std::time::Duration;
 
     clear_current_thread_transaction_for_test();
     let dir = tempfile::tempdir().unwrap();
@@ -5625,8 +5628,8 @@ fn mvcc_serializable_blind_write_write_aborts_one_writer() {
     drop(outcome_tx);
     mvcc_serializable_release_gate_after_reached(&ready, 2, "blind-write staging gate");
     let outcomes = [
-        outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
-        outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+        outcome_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap(),
+        outcome_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap(),
     ];
     for writer in writers {
         writer.join().unwrap();
@@ -5650,7 +5653,6 @@ fn mvcc_serializable_blind_write_write_aborts_one_writer() {
 fn mvcc_serializable_lost_update_aborts_one_increment() {
     use std::sync::Arc;
     use std::sync::mpsc;
-    use std::time::Duration;
 
     clear_current_thread_transaction_for_test();
     let dir = tempfile::tempdir().unwrap();
@@ -5707,8 +5709,8 @@ fn mvcc_serializable_lost_update_aborts_one_increment() {
     drop(outcome_tx);
     mvcc_serializable_release_gate_after_reached(&ready, 2, "lost-update staging gate");
     let outcomes = [
-        outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
-        outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+        outcome_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap(),
+        outcome_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap(),
     ];
     for writer in writers {
         writer.join().unwrap();
@@ -5731,7 +5733,6 @@ fn mvcc_serializable_lost_update_aborts_one_increment() {
 #[cfg(all(unix, has_virtual_memory, feature = "transaction-mvcc"))]
 fn mvcc_serializable_changed_dependency_aborts_transaction_with_disjoint_write() {
     use std::sync::mpsc;
-    use std::time::Duration;
 
     clear_current_thread_transaction_for_test();
     let dir = tempfile::tempdir().unwrap();
@@ -5774,7 +5775,7 @@ fn mvcc_serializable_changed_dependency_aborts_transaction_with_disjoint_write()
             )
             .unwrap();
     });
-    if !dependency_ready.wait_until_reached(Duration::from_secs(5)) {
+    if !dependency_ready.wait_until_reached(MVCC_GATE_TIMEOUT) {
         dependency_ready.release();
         panic!("dependent writer did not reach its deterministic commit gate");
     }
@@ -5798,7 +5799,7 @@ fn mvcc_serializable_changed_dependency_aborts_transaction_with_disjoint_write()
         .unwrap();
     dependency_ready.release();
     let error = outcome_rx
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(MVCC_GATE_TIMEOUT)
         .unwrap()
         .unwrap_err();
     dependent_writer.join().unwrap();
@@ -5823,7 +5824,6 @@ fn mvcc_serializable_changed_dependency_aborts_transaction_with_disjoint_write()
 #[cfg(all(unix, has_virtual_memory, feature = "transaction-mvcc"))]
 fn mvcc_serializable_read_only_snapshot_stays_stable_during_writer() {
     use std::sync::mpsc;
-    use std::time::Duration;
 
     clear_current_thread_transaction_for_test();
     let dir = tempfile::tempdir().unwrap();
@@ -5866,7 +5866,7 @@ fn mvcc_serializable_read_only_snapshot_stays_stable_during_writer() {
             )
             .unwrap();
     });
-    if !reader_paused.wait_until_reached(Duration::from_secs(5)) {
+    if !reader_paused.wait_until_reached(MVCC_GATE_TIMEOUT) {
         reader_paused.release();
         panic!("read-only transaction did not reach its deterministic read gate");
     }
@@ -5886,10 +5886,7 @@ fn mvcc_serializable_read_only_snapshot_stays_stable_during_writer() {
         .call(&mut writer_store, 2)
         .unwrap();
     reader_paused.release();
-    let reads = outcome_rx
-        .recv_timeout(Duration::from_secs(5))
-        .unwrap()
-        .unwrap();
+    let reads = outcome_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap().unwrap();
     reader.join().unwrap();
 
     assert_eq!(reads, (1, 1));
@@ -5914,7 +5911,6 @@ fn mvcc_serializable_read_only_snapshot_stays_stable_during_writer() {
 #[cfg(all(unix, has_virtual_memory, feature = "transaction-mvcc"))]
 fn mvcc_serializable_disjoint_writers_overlap_terminal_publication() {
     use std::sync::mpsc;
-    use std::time::Duration;
 
     clear_current_thread_transaction_for_test();
     let dir = tempfile::tempdir().unwrap();
@@ -5982,7 +5978,7 @@ fn mvcc_serializable_disjoint_writers_overlap_terminal_publication() {
             .unwrap();
     });
 
-    if !inside_install.wait_until_reached(Duration::from_secs(5)) {
+    if !inside_install.wait_until_reached(MVCC_GATE_TIMEOUT) {
         inside_install.release();
         panic!("disjoint writers did not overlap inside terminal installation");
     }
@@ -5992,8 +5988,8 @@ fn mvcc_serializable_disjoint_writers_overlap_terminal_publication() {
     );
     inside_install.release();
     let outcomes = [
-        outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
-        outcome_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+        outcome_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap(),
+        outcome_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap(),
     ];
     left.join().unwrap();
     right.join().unwrap();
@@ -6022,7 +6018,6 @@ fn mvcc_serializable_disjoint_writers_overlap_terminal_publication() {
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_serializable_reader_never_mixes_pending_commit_domains() {
     use std::sync::mpsc;
-    use std::time::Duration;
 
     clear_current_thread_transaction_for_test();
     let engine = crate::Engine::default();
@@ -6088,7 +6083,7 @@ fn mvcc_serializable_reader_never_mixes_pending_commit_domains() {
             .unwrap();
     });
 
-    if !before_publish.wait_until_reached(Duration::from_secs(5)) {
+    if !before_publish.wait_until_reached(MVCC_GATE_TIMEOUT) {
         before_publish.release();
         after_publish.release();
         panic!("writer did not reach the pre-publication gate");
@@ -6111,7 +6106,7 @@ fn mvcc_serializable_reader_never_mixes_pending_commit_domains() {
     assert_eq!(old_memory[..4], 0_i32.to_le_bytes());
 
     before_publish.release();
-    if !after_publish.wait_until_reached(Duration::from_secs(5)) {
+    if !after_publish.wait_until_reached(MVCC_GATE_TIMEOUT) {
         after_publish.release();
         panic!("writer did not reach the post-publication gate");
     }
@@ -6146,10 +6141,7 @@ fn mvcc_serializable_reader_never_mixes_pending_commit_domains() {
     old_reader.abort().unwrap();
 
     after_publish.release();
-    outcome_rx
-        .recv_timeout(Duration::from_secs(5))
-        .unwrap()
-        .unwrap();
+    outcome_rx.recv_timeout(MVCC_GATE_TIMEOUT).unwrap().unwrap();
     writer.join().unwrap();
     visibility
         .runtime()
