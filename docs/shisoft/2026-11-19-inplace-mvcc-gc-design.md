@@ -621,3 +621,57 @@ code disagreed:
   committed image can only be uninstalled at E if an earlier pin (or a failed drain) held it. The
   tests build that state with an earlier pin and a partial install; a marker that reads the homes
   then loses the object, one that reads through the store does not.
+
+## Step 6a notes: Undo + MVCC (2026-11-19)
+
+Implemented as 2.4/2.5 describe, with these decisions where the design left a choice or the
+code disagreed:
+
+- **Admission.** Rule 1 of `validate_in_place_components` admits MVCC iff
+  `VERSION_STORE == PreImage`. Redo + MVCC stays rejected (6b). Object-table addressing and the
+  rejection of `OptimisticValidation`/`TimestampOrdering` stay (R10 is shown only for the
+  lock-based policies, which hold write ownership until the certification permit is released
+  after publish).
+- **Two version sources per object.** The design assumed the store owns every in-place id. It does
+  not: the MVCC domains also hold an in-place object's out-of-place versions (its creation, and any
+  version a commit publishes as a new record, which every commit that also promotes objects in
+  place does). A snapshot read therefore takes the newest visible entry of the store chain and the
+  domains chain, the store winning a tie (`mvcc/in_place.rs`). `InHome` is valid only as the store
+  head while the domains hold nothing newer: a commit that publishes a store-chained object out of
+  place freezes the head into `Bytes` at prepare (`freeze_head`). Rebase validation skips the stale
+  domains value of such ids (`MvccExpectedObjectState::InPlace`).
+- **Baseline stamp.** `register_pre_image_at` stamps a new chain's baseline entry with the
+  object's newest committed stamp from the domains chain, the store and the coordinator baseline,
+  so a snapshot older than the object's creation finds no version.
+- **Reads take the domains lock** (R11 unchanged). Every MVCC registration happens under it (in the
+  prepare guard), so a reader that finds `InHome` (or no chain) under the lock cannot overlap a home
+  write; the seqlock retry of 2.4 is not needed for MVCC readers. The abort flip happens after the
+  restore and without the lock, which is safe because the pending head keeps readers on the
+  pre-image until then.
+- **Snapshot pin and lock order.** The store reads the coordinator's *published* horizon (an
+  atomic the coordinator republishes under its mutex), not `pruning_horizon()`. With
+  `coordinator -> domains` (rebase, quiescent observation) and `domains -> shard` (prepare, reads),
+  a shard-to-coordinator edge would close a cycle. Order:
+  `gc_state -> coordinator -> domains -> store shard -> GC pin registry`. The horizon only grows
+  between recoveries, so a stale load keeps more versions, never fewer.
+- **Commit hooks.** Prepare: `MvccPrepareGuard::register_in_place_homes`. Before the commit point,
+  after the publications: `install_mvcc_home_values` (undo images, then home writes; fault points
+  `AfterHomeImageLogged`, `AfterHomeInstall`). After the record is stamped:
+  `publish_mvcc_homes`. After the commit point: `note_mvcc_home_versions`. Rollback (first in
+  `rollback_mvcc_current_values`): restore, flip, then the caller removes the domains versions. An
+  attempted commit point with an unknown outcome is never rolled back (quarantine; recovery resets
+  the store).
+- **Borrowed records (R3).** Under Undo + MVCC `mapped_home_is_current` refuses every mapped
+  borrow while the store is attached: MVCC reads take no lock and keep no read witness, so a cached
+  borrow could see a later in-place overwrite. The table path falls back to the owned read.
+- **Retention.** `finish_snapshot` advances up to 64 objects (one atomic load when nothing is held).
+  The committer's own snapshot is still registered when it publishes, so with no other reader its
+  pre-image drops when that snapshot ends, not at publish (`preimage_dropped_at_publish` stays 0
+  under MVCC). Collapsed chains stay resident for certification (R6) until a full rebase, or a GC
+  unpin drain releases those whose stamp is at or below the horizon and that have no domains chain.
+- **GC.** Under MVCC the E pin's stamp is the coordinator's visible timestamp (commits are stamped
+  by the coordinator, not the store clock). The MVCC GC barrier still requires no snapshot and no
+  pending commit for every slice (step 7).
+- **Model.** The TLA+ model has one version source per object; the domains/store composition and
+  the freeze rule are outside it. The Rust model test drives `SerializableMvccModel` schedules
+  through the in-place commit sequence.
