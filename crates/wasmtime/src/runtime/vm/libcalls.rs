@@ -2472,23 +2472,23 @@ fn install_mvcc_abortable_current_values(
             }
             reserve_mvcc_memory_capacity(store, terminal, granule)?;
             publish_mvcc_memory_undo_if_needed(store, terminal, granule, &prepared.value, true)?;
-            if after_commit {
-                continue;
+            if !after_commit {
+                install_mvcc_memory_value_within_capacity(
+                    store,
+                    terminal.instance,
+                    granule,
+                    &prepared.value,
+                )?;
             }
-            install_mvcc_memory_value_within_capacity(
-                store,
-                terminal.instance,
-                granule,
-                &prepared.value,
-            )?;
         } else {
             publish_mvcc_memory_undo_if_needed(store, terminal, granule, &prepared.value, false)?;
-            if after_commit {
-                continue;
+            if !after_commit {
+                install_mvcc_memory_value(store, terminal.instance, granule, &prepared.value)?;
             }
-            install_mvcc_memory_value(store, terminal.instance, granule, &prepared.value)?;
         }
-        terminal.installed.memories.insert(granule);
+        if !after_commit {
+            terminal.installed.memories.insert(granule);
+        }
         #[cfg(test)]
         visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterMemoryInstall)?;
         #[cfg(test)]
