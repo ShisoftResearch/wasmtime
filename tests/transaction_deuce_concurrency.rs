@@ -847,7 +847,7 @@ fn native_shared_root_cold_children_survive_commit_and_gc() -> wasmtime::Result<
 #[test]
 #[cfg_attr(
     feature = "transaction-address-offset",
-    ignore = "offset commit publication is single-region and sole-Store (docs/shisoft/2026-11-10-offset-addressing-integration.md, commit publication); four Stores on one hot record starve two workers with 0 commits in 10000 attempts"
+    ignore = "LockBased (the default CC) is not starvation-free and offset commits hold record ownership ~6x longer: a younger requester fails at once (concurrency/lock_based.rs:228) and every retry begins with a fresh, newer TransactionId because only wait-die/wound-wait keep the original timestamp (concurrency/mod.rs:244, state.rs:1606), so a retry never out-ranks the committing owner, which cannot be wounded (region_runtime.rs:3990); 4 Stores on one hot record starve (99.5% younger-dies conflicts, 0..540 commits in 10k-20k attempts, ~33 ms terminal commit vs ~5 ms object-table). Passes under transaction-cc-wound-wait. Not a sole-Store limit: other Stores do commit."
 )]
 fn native_shared_record_install_precedes_commit_release() -> wasmtime::Result<()> {
     let bytes = wat::parse_str(
