@@ -36,7 +36,10 @@ pub(crate) enum RefClass {
 /// Persistent addressing: what a persistent reference word names.
 pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// The addressing mode this type stands for.
-    const MODE: TransactionAddressingMode;
+    const KIND: TransactionAddressingMode;
+    /// Former name of [`Self::KIND`], kept while `vm/libcalls.rs` still reads
+    /// it; remove with the B7 renames.
+    const MODE: TransactionAddressingMode = Self::KIND;
     /// The mode lets persistent GC relocate a live object while references to
     /// it stay valid (object table: identities are indirect; offsets: only
     /// with the forwarding machinery of `transaction-gc-offset-moving`).
@@ -336,7 +339,7 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
 pub(crate) struct ObjectTableAddressing;
 
 impl Addressing for ObjectTableAddressing {
-    const MODE: TransactionAddressingMode = TransactionAddressingMode::ObjectTable;
+    const KIND: TransactionAddressingMode = TransactionAddressingMode::ObjectTable;
     const RELOCATION: bool = true;
     const IN_PLACE_LOGGING: bool = true;
     const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0004";
@@ -689,7 +692,7 @@ pub(crate) struct PersistentOffset;
 
 #[cfg(feature = "transaction-address-offset")]
 impl Addressing for PersistentOffset {
-    const MODE: TransactionAddressingMode = TransactionAddressingMode::PersistentOffset;
+    const KIND: TransactionAddressingMode = TransactionAddressingMode::PersistentOffset;
     const RELOCATION: bool = cfg!(feature = "transaction-gc-offset-moving");
     const IN_PLACE_LOGGING: bool = false;
     const GC_SELECTION_MAGIC: &'static [u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
@@ -1152,7 +1155,7 @@ pub(crate) type SelectedAddressing = ObjectTableAddressing;
 // The selected addressing mode must be the one the build components report.
 const _: () = assert!(matches!(
     (
-        <SelectedAddressing as Addressing>::MODE,
+        <SelectedAddressing as Addressing>::KIND,
         TransactionBuildComponents::compiled().addressing,
     ),
     (
@@ -1168,6 +1171,6 @@ const _: () = assert!(matches!(
 /// branches on this constant replace feature gates in shared code; both arms
 /// type-check in every build.
 pub(crate) const SELECTED_IS_OFFSET: bool = matches!(
-    <SelectedAddressing as Addressing>::MODE,
+    <SelectedAddressing as Addressing>::KIND,
     TransactionAddressingMode::PersistentOffset
 );

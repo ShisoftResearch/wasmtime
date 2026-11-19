@@ -253,53 +253,7 @@ pub enum ConcurrencyControl {
 
 impl ConcurrencyControl {
     pub(crate) const fn default_for_build() -> Self {
-        #[cfg(feature = "transaction-cc-timestamp-ordering")]
-        {
-            return Self::TimestampOrdering;
-        }
-
-        #[cfg(feature = "transaction-cc-optimistic-validation")]
-        {
-            return Self::OptimisticValidation;
-        }
-
-        #[cfg(feature = "transaction-cc-wait-die")]
-        {
-            return Self::WaitDie;
-        }
-
-        #[cfg(feature = "transaction-cc-wound-wait")]
-        {
-            return Self::WoundWait;
-        }
-
-        #[cfg(feature = "transaction-cc-strict-2pl")]
-        {
-            return Self::StrictTwoPhaseLocking;
-        }
-
-        #[cfg(feature = "transaction-cc-nowait-abort")]
-        {
-            return Self::NoWaitAbort;
-        }
-
-        #[cfg(feature = "transaction-cc-lockbased")]
-        {
-            return Self::LockBased;
-        }
-
-        #[cfg(not(any(
-            feature = "transaction-cc-wait-die",
-            feature = "transaction-cc-wound-wait",
-            feature = "transaction-cc-strict-2pl",
-            feature = "transaction-cc-nowait-abort",
-            feature = "transaction-cc-lockbased",
-            feature = "transaction-cc-optimistic-validation",
-            feature = "transaction-cc-timestamp-ordering"
-        )))]
-        {
-            return Self::LockBased;
-        }
+        <super::concurrency::SelectedConcurrencyControl as super::concurrency::TransactionConcurrencyControl>::KIND
     }
 
     pub(crate) fn ensure_compiled_for_build(self) -> Result<()> {

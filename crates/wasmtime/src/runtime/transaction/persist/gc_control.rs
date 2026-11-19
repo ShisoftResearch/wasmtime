@@ -143,7 +143,7 @@ impl ControlClass {
             9 => Self::MovingEpoch,
             #[cfg(feature = "transaction-gc-offset-moving")]
             10 => Self::TraceRebind,
-            11 if SelectedAddressing::MODE == TransactionAddressingMode::PersistentOffset => {
+            11 if SelectedAddressing::KIND == TransactionAddressingMode::PersistentOffset => {
                 Self::ChainMember
             }
             _ => bail!("unknown control carrier class"),

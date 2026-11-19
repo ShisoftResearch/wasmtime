@@ -87,7 +87,7 @@ impl TransactionRef {
                 {
                     TransactionRefInner::Object(store.gc_roots_mut().push_transaction_root(raw))
                 } else {
-                    if <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::MODE
+                    if <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::KIND
                         == crate::runtime::transaction::TransactionAddressingMode::PersistentOffset
                     {
                         panic!("invalid or unregistered transactional-any reference: {raw:#x}");

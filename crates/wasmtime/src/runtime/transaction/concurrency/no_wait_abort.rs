@@ -272,6 +272,8 @@ impl NoWaitAbort {
 }
 
 impl TransactionConcurrencyControl for NoWaitAbort {
+    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::NoWaitAbort;
+
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,

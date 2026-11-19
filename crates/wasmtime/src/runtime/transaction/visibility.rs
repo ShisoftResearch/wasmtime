@@ -12,6 +12,10 @@ use super::mvcc::visibility as mvcc;
 
 /// Compile-selected transaction visibility policy.
 pub(crate) trait TransactionVisibility: Clone + core::fmt::Debug + Default {
+    /// The visibility mode this type stands for.
+    const KIND: super::TransactionVisibilityMode;
+    /// Reads resolve through a per-transaction snapshot of retained versions.
+    const MULTIVERSION: bool = matches!(Self::KIND, super::TransactionVisibilityMode::Mvcc);
     type Snapshot: core::fmt::Debug;
 
     fn begin_snapshot(&self) -> Result<Self::Snapshot>;

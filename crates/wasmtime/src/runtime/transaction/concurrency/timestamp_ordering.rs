@@ -301,6 +301,8 @@ impl TimestampOrdering {
 }
 
 impl TransactionConcurrencyControl for TimestampOrdering {
+    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::TimestampOrdering;
+
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,

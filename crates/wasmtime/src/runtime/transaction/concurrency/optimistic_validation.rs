@@ -225,6 +225,8 @@ impl OptimisticValidation {
 }
 
 impl TransactionConcurrencyControl for OptimisticValidation {
+    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::OptimisticValidation;
+
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,

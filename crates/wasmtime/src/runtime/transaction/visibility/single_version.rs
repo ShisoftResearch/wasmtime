@@ -15,6 +15,9 @@ impl SingleVersionVisibility {
 }
 
 impl TransactionVisibility for SingleVersionVisibility {
+    const KIND: super::super::TransactionVisibilityMode =
+        super::super::TransactionVisibilityMode::SingleVersion;
+
     type Snapshot = ();
 
     fn begin_snapshot(&self) -> Result<Self::Snapshot> {

@@ -113,6 +113,7 @@ mod quarantine_tests {
 }
 
 impl TransactionVisibility for MvccVisibility {
+    const KIND: super::super::TransactionVisibilityMode = super::super::TransactionVisibilityMode::Mvcc;
     type Snapshot = SnapshotRegistration;
 
     fn begin_snapshot(&self) -> Result<Self::Snapshot> {

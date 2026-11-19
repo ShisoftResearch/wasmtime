@@ -44,12 +44,8 @@ impl TransactionBuildComponents {
     pub const fn compiled() -> Self {
         Self {
             concurrency_control: ConcurrencyControl::default_for_build(),
-            visibility: if cfg!(feature = "transaction-mvcc") {
-                TransactionVisibilityMode::Mvcc
-            } else {
-                TransactionVisibilityMode::SingleVersion
-            },
-            addressing: <super::SelectedAddressing as super::Addressing>::MODE,
+            visibility: <super::visibility::SelectedTransactionVisibility as super::visibility::TransactionVisibility>::KIND,
+            addressing: <super::SelectedAddressing as super::Addressing>::KIND,
             logging: <super::SelectedLoggingScheme as super::LoggingScheme>::KIND,
         }
     }

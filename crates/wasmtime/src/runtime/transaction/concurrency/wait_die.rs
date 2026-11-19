@@ -292,6 +292,8 @@ impl WaitDie {
 }
 
 impl TransactionConcurrencyControl for WaitDie {
+    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::WaitDie;
+
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,

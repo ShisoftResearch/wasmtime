@@ -303,6 +303,8 @@ impl StrictTwoPhaseLocking {
 }
 
 impl TransactionConcurrencyControl for StrictTwoPhaseLocking {
+    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::StrictTwoPhaseLocking;
+
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,

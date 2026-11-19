@@ -2753,7 +2753,7 @@ impl Config {
         #[cfg(feature = "transaction")]
         let build_addressing = {
             use crate::runtime::transaction::{Addressing, SelectedAddressing, TransactionAddressingMode};
-            match <SelectedAddressing as Addressing>::MODE {
+            match <SelectedAddressing as Addressing>::KIND {
                 TransactionAddressingMode::ObjectTable => {
                     wasmtime_environ::TransactionAddressing::ObjectTable
                 }

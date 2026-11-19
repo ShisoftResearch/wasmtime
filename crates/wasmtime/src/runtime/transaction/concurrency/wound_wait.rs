@@ -315,6 +315,8 @@ impl WoundWait {
 }
 
 impl TransactionConcurrencyControl for WoundWait {
+    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::WoundWait;
+
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,

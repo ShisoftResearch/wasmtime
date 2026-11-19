@@ -898,7 +898,7 @@ fn durable_gc_public_mixed_group_replay_or_direct_compaction_rejection() -> Resu
 }
 
 const OFFSET_ADDRESSING: bool = matches!(
-    <SelectedAddressing as Addressing>::MODE,
+    <SelectedAddressing as Addressing>::KIND,
     TransactionAddressingMode::PersistentOffset
 );
 

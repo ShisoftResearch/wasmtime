@@ -1,5 +1,65 @@
 use super::*;
 
+// Identity constants (audit A3): each trait constant equals the cfg expression
+// it replaced, in every build.
+mod identity_pins {
+    use crate::runtime::transaction::{
+        Addressing, ConcurrencyControl as Cc, SelectedAddressing, TransactionAddressingMode,
+        TransactionVisibilityMode, concurrency::SELECTED_POLICY_WAITS,
+        visibility::{SelectedTransactionVisibility, TransactionVisibility},
+    };
+
+    const CC: Cc = Cc::default_for_build();
+    const _: () = assert!(
+        matches!(CC, Cc::TimestampOrdering) == cfg!(feature = "transaction-cc-timestamp-ordering")
+    );
+    const _: () = assert!(
+        matches!(CC, Cc::OptimisticValidation)
+            == cfg!(feature = "transaction-cc-optimistic-validation")
+    );
+    const _: () = assert!(matches!(CC, Cc::WaitDie) == cfg!(feature = "transaction-cc-wait-die"));
+    const _: () =
+        assert!(matches!(CC, Cc::WoundWait) == cfg!(feature = "transaction-cc-wound-wait"));
+    const _: () =
+        assert!(matches!(CC, Cc::StrictTwoPhaseLocking) == cfg!(feature = "transaction-cc-strict-2pl"));
+    const _: () =
+        assert!(matches!(CC, Cc::NoWaitAbort) == cfg!(feature = "transaction-cc-nowait-abort"));
+    const _: () = assert!(
+        matches!(CC, Cc::LockBased)
+            == cfg!(not(any(
+                feature = "transaction-cc-wait-die",
+                feature = "transaction-cc-wound-wait",
+                feature = "transaction-cc-strict-2pl",
+                feature = "transaction-cc-nowait-abort",
+                feature = "transaction-cc-optimistic-validation",
+                feature = "transaction-cc-timestamp-ordering"
+            )))
+    );
+    const _: () = assert!(
+        SELECTED_POLICY_WAITS
+            == cfg!(any(
+                feature = "transaction-cc-wait-die",
+                feature = "transaction-cc-wound-wait"
+            ))
+    );
+    const _: () = assert!(
+        matches!(
+            <SelectedTransactionVisibility as TransactionVisibility>::KIND,
+            TransactionVisibilityMode::Mvcc
+        ) == cfg!(feature = "transaction-mvcc")
+    );
+    const _: () = assert!(
+        <SelectedTransactionVisibility as TransactionVisibility>::MULTIVERSION
+            == cfg!(feature = "transaction-mvcc")
+    );
+    const _: () = assert!(
+        matches!(
+            <SelectedAddressing as Addressing>::KIND,
+            TransactionAddressingMode::PersistentOffset
+        ) == cfg!(feature = "transaction-address-offset")
+    );
+}
+
 #[test]
 fn requirements_reject_other_builds_without_silent_substitution() {
     let compiled = TransactionBuildComponents::compiled();

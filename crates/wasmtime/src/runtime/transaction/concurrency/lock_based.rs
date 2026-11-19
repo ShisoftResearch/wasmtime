@@ -370,6 +370,8 @@ impl LockBased {
 }
 
 impl TransactionConcurrencyControl for LockBased {
+    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::LockBased;
+
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,

@@ -117,19 +117,19 @@ pub(crate) use self::wound_wait::WoundWait;
 pub(crate) use self::wound_wait::WoundWaitConflictKindForTest;
 
 #[cfg(any(feature = "transaction-cc-lockbased", not(feature = "transaction")))]
-type SelectedConcurrencyControl = lock_based::LockBased;
+pub(crate) type SelectedConcurrencyControl = lock_based::LockBased;
 #[cfg(feature = "transaction-cc-nowait-abort")]
-type SelectedConcurrencyControl = no_wait_abort::NoWaitAbort;
+pub(crate) type SelectedConcurrencyControl = no_wait_abort::NoWaitAbort;
 #[cfg(feature = "transaction-cc-optimistic-validation")]
-type SelectedConcurrencyControl = optimistic_validation::OptimisticValidation;
+pub(crate) type SelectedConcurrencyControl = optimistic_validation::OptimisticValidation;
 #[cfg(feature = "transaction-cc-strict-2pl")]
-type SelectedConcurrencyControl = strict_2pl::StrictTwoPhaseLocking;
+pub(crate) type SelectedConcurrencyControl = strict_2pl::StrictTwoPhaseLocking;
 #[cfg(feature = "transaction-cc-timestamp-ordering")]
-type SelectedConcurrencyControl = timestamp_ordering::TimestampOrdering;
+pub(crate) type SelectedConcurrencyControl = timestamp_ordering::TimestampOrdering;
 #[cfg(feature = "transaction-cc-wait-die")]
-type SelectedConcurrencyControl = wait_die::WaitDie;
+pub(crate) type SelectedConcurrencyControl = wait_die::WaitDie;
 #[cfg(feature = "transaction-cc-wound-wait")]
-type SelectedConcurrencyControl = wound_wait::WoundWait;
+pub(crate) type SelectedConcurrencyControl = wound_wait::WoundWait;
 
 type TransactionTimestamp = TransactionId;
 
@@ -241,10 +241,8 @@ impl TransactionTimestamps {
 /// Whether the selected policy resolves conflicts by waiting (wait-die,
 /// wound-wait). Only these block on `TransactionConflictAction::WouldWait`
 /// and keep timestamps across restarts.
-pub(crate) const SELECTED_POLICY_WAITS: bool = cfg!(any(
-    feature = "transaction-cc-wait-die",
-    feature = "transaction-cc-wound-wait"
-));
+pub(crate) const SELECTED_POLICY_WAITS: bool =
+    <SelectedConcurrencyControl as TransactionConcurrencyControl>::WAITS;
 
 fn is_younger(requester: TransactionId, owner: TransactionId) -> bool {
     timestamp_for_transaction(requester) > timestamp_for_transaction(owner)
@@ -299,6 +297,16 @@ fn action_from_aborted_transaction(aborted: Option<TransactionId>) -> Transactio
 }
 
 pub(crate) trait TransactionConcurrencyControl {
+    /// The policy this implementation stands for.
+    const KIND: ConcurrencyControl;
+    /// The policy resolves conflicts by waiting (wait-die, wound-wait): only
+    /// these block on `TransactionConflictAction::WouldWait` and keep
+    /// timestamps across restarts.
+    const WAITS: bool = matches!(
+        Self::KIND,
+        ConcurrencyControl::WaitDie | ConcurrencyControl::WoundWait
+    );
+
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,
@@ -615,6 +623,8 @@ impl ConcurrencyControlState {
 }
 
 impl TransactionConcurrencyControl for ConcurrencyControlState {
+    const KIND: ConcurrencyControl = <SelectedConcurrencyControl as TransactionConcurrencyControl>::KIND;
+
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,
