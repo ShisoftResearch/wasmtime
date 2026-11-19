@@ -64,6 +64,14 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// witness (offsets); otherwise it copies them, batching small ones
     /// (object table).
     const GC_IN_PLACE_SURVIVORS: bool;
+    /// A completed cycle of a collector with offset relocation
+    /// (`PersistentCollector::OFFSET_RELOCATION`) ends with an exclusive
+    /// epoch that copies the whole live graph and rewrites its physical
+    /// references (offsets with `transaction-gc-offset-moving`). Its control
+    /// authority is bootstrapped for that epoch before marking, so a cycle
+    /// cannot skip it (compatibility rule 5). The object table relocates
+    /// through its identities instead and has no such epoch.
+    const GC_MOVING_EPOCH: bool;
     /// Width of one root slot in a durable root publication payload.
     const ROOT_SLOT_BYTES: usize;
 
@@ -350,6 +358,7 @@ impl Addressing for ObjectTableAddressing {
     const GC_CLOSURE_TAG: &'static [u8] = b"wasmtime-transaction-control-closure-v4\0";
     const CONTROL_CLASS_COUNT: usize = 7;
     const GC_IN_PLACE_SURVIVORS: bool = false;
+    const GC_MOVING_EPOCH: bool = false;
     const ROOT_SLOT_BYTES: usize = 8;
 
     type RefBits = wasmtime_environ::TransactionRefBits;
@@ -716,6 +725,7 @@ impl Addressing for PersistentOffset {
     };
     const CONTROL_CLASS_COUNT: usize = 12;
     const GC_IN_PLACE_SURVIVORS: bool = true;
+    const GC_MOVING_EPOCH: bool = Self::RELOCATION;
     const ROOT_SLOT_BYTES: usize = 16;
 
     type RefBits = wasmtime_environ::TransactionRefBits;
@@ -1175,6 +1185,15 @@ const _: () = assert!(matches!(
 const _: () = assert!(
     <SelectedAddressing as Addressing>::MUTABLE_HOMES
         == <SelectedAddressing as Addressing>::KIND.mutable_homes()
+);
+// Likewise for the GC facts of compatibility rule 5.
+const _: () = assert!(
+    <SelectedAddressing as Addressing>::GC_IN_PLACE_SURVIVORS
+        == <SelectedAddressing as Addressing>::KIND.gc_in_place_survivors()
+);
+const _: () = assert!(
+    <SelectedAddressing as Addressing>::GC_MOVING_EPOCH
+        == <SelectedAddressing as Addressing>::KIND.gc_moving_epoch()
 );
 
 /// The selected build addresses persistent records by physical offset. Runtime

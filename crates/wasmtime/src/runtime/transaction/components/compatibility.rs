@@ -12,12 +12,14 @@
 //! | 2 | in-place homes need an addressing whose records may be overwritten in place | logging `IN_PLACE_OBJECTS`; addressing `MUTABLE_HOMES` | "… requires object-table addressing" |
 //! | 3 | in-place homes need a policy that orders a home's readers and writers: single-version reads must exclude a committer; MVCC commits must hold write ownership through publish (R10) | logging `IN_PLACE_OBJECTS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH` | "… requires a lock-based concurrency control policy …" |
 //! | 4 | interleaved marking over in-place homes needs a version store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | "… has no home version store that reproduces E …" |
+//! | 5 | a non-moving reclamation needs every survivor-moving step of a cycle to be skippable: no control capture that copies survivors, no offset moving epoch | logging `GC_CONTROL_CAPTURE`; addressing `GC_IN_PLACE_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | "… copies every survivor in its control capture …", "… relocates the live … graph when a cycle completes …" |
 //! | – | collector × logging: every collector is admitted with every scheme | (rule 4 covers the concurrent markers) | – |
 //! | – | the default collector of in-place homes is the reference collector | logging `IN_PLACE_OBJECTS` | – |
 //!
 //! Rules 1–3 run when checked persistent storage is configured or opened
-//! ([`validate`]); rule 4 runs for each persistent GC call ([`validate_gc`]),
-//! since interleaving is a per-call setting. Volatile storage skips the matrix:
+//! ([`validate`]); rules 4 and 5 run for each persistent GC call
+//! ([`validate_gc`], also through an automatic GC schedule), since
+//! interleaving and reclamation are per-call settings. Volatile storage skips the matrix:
 //! volatile logs fall back to publications, so no home is overwritten in place.
 //!
 //! Rules that stay elsewhere, because they need more than the components:
@@ -40,7 +42,9 @@
 use super::TransactionBuildComponents;
 use crate::runtime::transaction::state::TransactionPersistentGcConfig;
 use crate::prelude::*;
-use crate::runtime::transaction::{TransactionLoggingScheme, TransactionPersistentCollector};
+use crate::runtime::transaction::{
+    TransactionGcReclamation, TransactionLoggingScheme, TransactionPersistentCollector,
+};
 
 /// Rules 1–3: the components a checked persistent store binds when it is
 /// created or opened.
@@ -103,17 +107,50 @@ pub(crate) fn validate_interleaving(
     Ok(())
 }
 
+/// Rule 5: a [`TransactionGcReclamation::NonMoving`] cycle must not move an
+/// object, so every step of the cycle that moves survivors must be one the
+/// cycle can skip. The moving steps and the facts that own them:
+///
+/// - in-place compaction (in-place logging): a separate step after the
+///   whole-dead pass; skipped, so in-place schemes admit both modes;
+/// - the control capture (`LoggingScheme::GC_CONTROL_CAPTURE`, Zero): the
+///   recovery baseline, never skipped; it copies every survivor unless the
+///   addressing certifies survivors in place (`GC_IN_PLACE_SURVIVORS`,
+///   offsets). Zero's mixed cleaner runs only beside a copying capture;
+/// - the moving epoch of offset relocation (`Addressing::GC_MOVING_EPOCH`
+///   with `PersistentCollector::OFFSET_RELOCATION`): its control authority is
+///   bootstrapped before marking, never skipped.
+pub(crate) fn validate_reclamation(
+    build: TransactionBuildComponents,
+    collector: TransactionPersistentCollector,
+    reclamation: TransactionGcReclamation,
+) -> Result<()> {
+    if reclamation.moves_survivors() {
+        return Ok(());
+    }
+    let scheme = build.logging;
+    let addressing = build.addressing;
+    ensure!(
+        !scheme.gc_control_capture() || addressing.gc_in_place_survivors(),
+        "{scheme:?} logging with {addressing:?} addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported"
+    );
+    ensure!(
+        !collector.supports_offset_relocation() || !addressing.gc_moving_epoch(),
+        "{collector:?} collection relocates the live {addressing:?} graph when a cycle completes: NonMoving reclamation is unsupported"
+    );
+    Ok(())
+}
+
 /// One persistent GC call: the collector's own contract
-/// (`PersistentCollector::validate_gc`), then rule 4 for this build's scheme.
+/// (`PersistentCollector::validate_gc`), then rules 4 and 5 for this build.
 pub(crate) fn validate_gc(
     collector: TransactionPersistentCollector,
     config: TransactionPersistentGcConfig,
 ) -> Result<()> {
     collector.validate_gc(config)?;
-    validate_interleaving(
-        TransactionLoggingScheme::compiled(),
-        config.interleave_transactions,
-    )
+    let build = TransactionBuildComponents::compiled();
+    validate_interleaving(build.logging, config.interleave_transactions)?;
+    validate_reclamation(build, collector, config.reclamation)
 }
 
 /// The collector a build selects when none is configured, if the matrix names

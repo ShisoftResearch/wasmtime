@@ -118,7 +118,8 @@ pub use transaction::TransactionGcReport;
 #[cfg(feature = "transaction")]
 pub use transaction::{
     TransactionAddressingMode, TransactionBuildComponents, TransactionComponentConfig,
-    TransactionConcurrencyPolicy, TransactionLoggingScheme, TransactionPersistentCollector,
+    TransactionConcurrencyPolicy, TransactionGcReclamation, TransactionLoggingScheme,
+    TransactionPersistentCollector,
     TransactionStorageConfig, TransactionStorageMode, TransactionVisibilityMode,
 };
 #[cfg(feature = "transaction")]

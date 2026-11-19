@@ -71,7 +71,16 @@ fn snapshot(
             birth_frontier: 1000,
         },
         0,
-        &paged_runtime_context_for_mode(roots, 3, frontier, view, interleave, algorithm, None),
+        &paged_runtime_context_for_mode(
+            roots,
+            3,
+            frontier,
+            view,
+            interleave,
+            crate::runtime::transaction::TransactionGcReclamation::Compacting,
+            algorithm,
+            None,
+        ),
         PagedGcConfig::default(),
     )?;
     match progress {
@@ -206,7 +215,13 @@ impl TransactionState {
                     !captured.is_empty(),
                     "partial Reference checkpoint requires a durable root"
                 );
-                state.start_paged_gc_capture(objects, Vec::new(), false, None)?;
+                state.start_paged_gc_capture(
+                    objects,
+                    Vec::new(),
+                    false,
+                    crate::runtime::transaction::TransactionGcReclamation::Compacting,
+                    None,
+                )?;
                 let mut report = TransactionPersistentGcReport::default();
                 state.advance_gc_capture(
                     objects,
