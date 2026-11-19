@@ -683,3 +683,43 @@ code disagreed:
   rebase; and the GC marker's E read through the store alone returns a frozen head. The model
   passes with an out-of-place publication of a store-chained object registered in the store like
   an in-place write, plus a domains baseline stamped `max(baseline, store newest)`; see its README.
+
+## Step 6b rules (Redo + MVCC, model-checked before implementation)
+
+Checked by `tests/transaction_gc_tla/inplace_version_store/InPlaceMvccRedo.tla` (README, "Redo + MVCC").
+Each rule names where it hooks in; each has a negative control in that model.
+
+1. **Reads.** `InPlaceStore::select` (`mvcc/in_place.rs`) unchanged, enabled for Redo (the
+   `transaction-logging-undo` gates in `mvcc/domains.rs` `read_object_request`,
+   `select_object_for_table`, `latest_committed_timestamp`, `MvccPrepareGuard`). A committed
+   `Bytes` entry above the newest `InHome` is an uninstalled image and is answered as `Bytes`.
+2. **In-place registration.** `register_after_image_at(commit, id, home, after, group,
+   predecessor)` in `MvccPrepareGuard` under the domains lock; a new chain's base entry is
+   `(max(domains newest, store newest, coordinator baseline), InHome)`, not the store baseline.
+3. **Out-of-place registration** of a store-chained object (6a's `FixRegisterOop`), same lock: the
+   newest committed `InHome` entry becomes `Bytes(current record)`, and `(commit, InHome)` is pushed
+   with the new `HomeLoc`. Images left below it stay readable but are never installed. Abort removes
+   the pending entry and flips the frozen entry back to `InHome`, not the head
+   (`abort_pre_image_locked` flips the head, which can be an uninstalled image).
+4. **Domains baseline** (6a's `FixDomainBaseline`): a new domains chain's baseline entry is stamped
+   `max(coordinator baseline, store newest)` and holds the newest committed version (the store's
+   uninstalled image if there is one), in `prepare_object`.
+5. **Install** (`install_images`, unchanged): target the newest committed image above the newest
+   `InHome` with stamp `<= min(published snapshot horizon, min GC pin)`; write and flip in one step;
+   older images are superseded. Sound with a snapshot pinned at an intermediate version.
+   `advance_in_place` (snapshot finish) has no sink under Redo: it must set `install_service`, and
+   the next Store call with a sink installs (`advance_all_with`).
+6. **Retention.** In `DelayedInstall` mode `advance_inner` also applies the `prune_pre_images` rule
+   below the newest committed `InHome`. Releases use the MVCC-limited predicate
+   (`release_collapsed_in_place_chains`: stamp `<=` coordinator horizon, no domains chain), also
+   after a GC unpin: `drain_after_unpin_with`'s unconditional `release_collapsed_chains` is wrong
+   under MVCC.
+7. **Certification.** `latest_committed_timestamp` takes the store's `latest_committed_stamp`, which
+   counts uninstalled images.
+8. **GC marker.** `read_e_through_store` reads uninstalled pre-E images through `read_bytes(id, E)`;
+   on `NotVisible` it reads the mapped E record instead of failing (the chain started after E for a
+   record E's version is not in, or over an unchanged record). This also applies to Undo + MVCC.
+9. **Recovery and retirement.** Replay only the newest committed image whose record is still the
+   object's record (identity: `HomeLoc`, logical id, home version); an image older than an
+   out-of-place version is dead. Its `InstallGroup` is retired as superseded at that publication or
+   when the entry is pruned, so `redo_groups_retained` does not hold its log blocks forever.

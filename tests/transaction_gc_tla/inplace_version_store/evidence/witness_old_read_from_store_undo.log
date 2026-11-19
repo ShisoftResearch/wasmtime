@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 79 and seed -6883801606479105099 with 8 workers on 32 cores with 7282MB heap and 64MB offheap memory [pid: 4094915] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-s01-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
+Running breadth-first search Model-Checking with fp 46 and seed -7190505729034869351 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4141722] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceVersions
-Starting... (2026-11-18 23:36:01)
+Starting... (2026-11-19 00:00:53)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-18 23:36:01.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 00:00:53.
 Error: Invariant NoOldStoreRead is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -103,12 +103,12 @@ State 3: <HomeBegin line 111, col 3 to line 116, col 52 of module InPlaceVersion
 /\ wv = (o1 :> 1)
 /\ rolledBack = FALSE
 
-State 4: <Begin line 232, col 3 to line 238, col 39 of module InPlaceVersions>
+State 4: <HomeEnd line 119, col 3 to line 124, col 52 of module InPlaceVersions>
 /\ phase = "up"
-/\ home = (o1 :> 101)
+/\ home = (o1 :> 1)
 /\ snapBad = FALSE
 /\ ab = 0
-/\ nb = 1
+/\ nb = 0
 /\ oldFromStore = FALSE
 /\ cr = 0
 /\ clock = 0
@@ -122,18 +122,18 @@ State 4: <Begin line 232, col 3 to line 238, col 39 of module InPlaceVersions>
 /\ chain = (o1 :> <<[st |-> 100, body |-> 103], [st |-> 0, body |-> 0]>>)
 /\ replayed = FALSE
 /\ delayed = (o1 :> FALSE)
-/\ act = (s1 :> TRUE @@ g1 :> FALSE @@ c1 :> TRUE)
+/\ act = (s1 :> FALSE @@ g1 :> FALSE @@ c1 :> TRUE)
 /\ nid = 1
-/\ pin = (s1 :> 0 @@ g1 :> 104 @@ c1 :> 104)
+/\ pin = (s1 :> 104 @@ g1 :> 104 @@ c1 :> 104)
 /\ lateInstall = FALSE
 /\ inst = (o1 :> 102)
 /\ ulog = (o1 :> 0)
 /\ gen = (o1 :> 1)
-/\ wr = (o1 :> "torn")
+/\ wr = (o1 :> "ready")
 /\ wv = (o1 :> 1)
 /\ rolledBack = FALSE
 
-State 5: <HomeEnd line 119, col 3 to line 124, col 52 of module InPlaceVersions>
+State 5: <Begin line 232, col 3 to line 238, col 39 of module InPlaceVersions>
 /\ phase = "up"
 /\ home = (o1 :> 1)
 /\ snapBad = FALSE
@@ -223,7 +223,7 @@ State 7: <ReadStart line 259, col 3 to line 272, col 85 of module InPlaceVersion
 /\ wv = (o1 :> 1)
 /\ rolledBack = FALSE
 
-912 states generated, 388 distinct states found, 206 states left on queue.
+697 states generated, 305 distinct states found, 166 states left on queue.
 The depth of the complete state graph search is 8.
-The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 5 and the 95th percentile is 4).
-Finished in 00s at (2026-11-18 23:36:01)
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 6 and the 95th percentile is 5).
+Finished in 00s at (2026-11-19 00:00:53)

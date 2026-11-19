@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 127 and seed -6689315557296799315 with 8 workers on 32 cores with 7282MB heap and 64MB offheap memory [pid: 4099566] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-s01-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
+Running breadth-first search Model-Checking with fp 86 and seed -6591057827758132058 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4143525] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,21 +8,21 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceMvcc
-Starting... (2026-11-18 23:38:19)
+Starting... (2026-11-19 00:03:09)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-18 23:38:19.
-Progress(18) at 2026-11-18 23:38:22: 2,726,158 states generated (2,726,158 s/min), 650,358 distinct states found (650,358 ds/min), 317,857 states left on queue.
-Progress(23) at 2026-11-18 23:39:22: 66,439,550 states generated (63,713,392 s/min), 14,377,788 distinct states found (13,727,430 ds/min), 5,020,697 states left on queue.
-Progress(25) at 2026-11-18 23:40:22: 127,034,081 states generated (60,594,531 s/min), 27,031,318 distinct states found (12,653,530 ds/min), 7,483,404 states left on queue.
-Progress(26) at 2026-11-18 23:41:22: 186,106,196 states generated (59,072,115 s/min), 39,437,726 distinct states found (12,406,408 ds/min), 8,591,025 states left on queue.
-Progress(28) at 2026-11-18 23:42:22: 244,861,954 states generated (58,755,758 s/min), 51,118,423 distinct states found (11,680,697 ds/min), 6,843,092 states left on queue.
-Progress(30) at 2026-11-18 23:43:22: 300,709,854 states generated (55,847,900 s/min), 61,554,581 distinct states found (10,436,158 ds/min), 1,602,638 states left on queue.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 00:03:09.
+Progress(17) at 2026-11-19 00:03:12: 2,733,864 states generated (2,733,864 s/min), 651,350 distinct states found (651,350 ds/min), 321,472 states left on queue.
+Progress(23) at 2026-11-19 00:04:12: 67,075,742 states generated (64,341,878 s/min), 14,474,881 distinct states found (13,823,531 ds/min), 5,094,398 states left on queue.
+Progress(24) at 2026-11-19 00:05:12: 128,338,364 states generated (61,262,622 s/min), 27,293,144 distinct states found (12,818,263 ds/min), 7,585,020 states left on queue.
+Progress(26) at 2026-11-19 00:06:12: 187,857,505 states generated (59,519,141 s/min), 39,755,384 distinct states found (12,462,240 ds/min), 8,594,930 states left on queue.
+Progress(27) at 2026-11-19 00:07:12: 246,567,355 states generated (58,709,850 s/min), 51,474,404 distinct states found (11,719,020 ds/min), 6,807,977 states left on queue.
+Progress(29) at 2026-11-19 00:08:12: 302,633,757 states generated (56,066,402 s/min), 61,859,396 distinct states found (10,384,992 ds/min), 1,217,092 states left on queue.
 Model checking completed. No error has been found.
   Estimates of the probability that TLC did not check all reachable states
   because two distinct states had the same fingerprint:
   calculated (optimistic):  val = 8.2E-4
-  based on the actual fingerprints:  val = 2.0E-4
+  based on the actual fingerprints:  val = 1.5E-4
 306378336 states generated, 62293735 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 31.
 The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 12 and the 95th percentile is 3).
-Finished in 05min 11s at (2026-11-18 23:43:29)
+Finished in 05min 09s at (2026-11-19 00:08:18)
