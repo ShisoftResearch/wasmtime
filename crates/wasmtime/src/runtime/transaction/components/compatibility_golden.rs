@@ -224,7 +224,8 @@ fn this_builds_validation_matches_its_recorded_section() {
     let header = build_header();
     let Some(recorded) = golden_section(&header) else {
         // Only the feature sets of the eight check builds (and their gc
-        // defaults) are recorded; other compositions assert nothing here.
+        // defaults) and the two `transaction-gc-parallel` suite builds
+        // (Zero, Undo) are recorded; other compositions assert nothing here.
         assert!(
             !(TransactionBuildComponents::compiled().concurrency_control
                 == ConcurrencyControl::LockBased

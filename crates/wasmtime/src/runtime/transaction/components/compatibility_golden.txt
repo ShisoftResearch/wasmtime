@@ -1510,3 +1510,213 @@ config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persist
 config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+
+[build LockBased|SingleVersion|ObjectTable|Zero|gc-reference=false gc-retained=true gc-parallel=true gc-offset-moving=false]
+validate|LockBased|SingleVersion|ObjectTable|Zero => ok
+validate|LockBased|SingleVersion|ObjectTable|Undo => err: transaction logging scheme Undo is not compiled into this build; selected scheme is Zero
+validate|LockBased|SingleVersion|ObjectTable|Redo => err: transaction logging scheme Redo is not compiled into this build; selected scheme is Zero
+validate|LockBased|SingleVersion|PersistentOffset|Zero => err: transaction addressing PersistentOffset is not compiled into this build; selected addressing is ObjectTable
+validate|LockBased|SingleVersion|PersistentOffset|Undo => err: transaction addressing PersistentOffset is not compiled into this build; selected addressing is ObjectTable
+validate|LockBased|SingleVersion|PersistentOffset|Redo => err: transaction addressing PersistentOffset is not compiled into this build; selected addressing is ObjectTable
+validate|LockBased|Mvcc|ObjectTable|Zero => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|ObjectTable|Undo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|ObjectTable|Redo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Zero => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Undo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Redo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|NoWaitAbort|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+collector|Reference => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=none => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=interleave=false max_slices=None => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=interleave=false max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=interleave=true max_slices=None => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=interleave=true max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
+collector|RetainedGraph => ok
+config|RetainedGraph|auto=none => ok
+config|RetainedGraph|auto=interleave=false max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=false max_slices=Some(8) => ok
+config|RetainedGraph|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=true max_slices=Some(8) => ok
+collector|ParallelSnapshot => ok
+config|ParallelSnapshot|auto=none => ok
+config|ParallelSnapshot|auto=interleave=false max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => ok
+config|ParallelSnapshot|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => ok
+config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+
+[build LockBased|SingleVersion|ObjectTable|Undo|gc-reference=true gc-retained=true gc-parallel=true gc-offset-moving=false]
+validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction logging scheme Zero is not compiled into this build; selected scheme is Undo
+validate|LockBased|SingleVersion|ObjectTable|Undo => ok
+validate|LockBased|SingleVersion|ObjectTable|Redo => err: transaction logging scheme Redo is not compiled into this build; selected scheme is Undo
+validate|LockBased|SingleVersion|PersistentOffset|Zero => err: transaction addressing PersistentOffset is not compiled into this build; selected addressing is ObjectTable
+validate|LockBased|SingleVersion|PersistentOffset|Undo => err: transaction addressing PersistentOffset is not compiled into this build; selected addressing is ObjectTable
+validate|LockBased|SingleVersion|PersistentOffset|Redo => err: transaction addressing PersistentOffset is not compiled into this build; selected addressing is ObjectTable
+validate|LockBased|Mvcc|ObjectTable|Zero => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|ObjectTable|Undo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|ObjectTable|Redo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Zero => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Undo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Redo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|NoWaitAbort|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+collector|Reference => ok
+config|Reference|auto=none => ok
+config|Reference|auto=interleave=false max_slices=None => ok
+config|Reference|auto=interleave=false max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+config|Reference|auto=interleave=true max_slices=None => err: selected persistent collector does not support interleaved marking
+config|Reference|auto=interleave=true max_slices=Some(8) => err: selected persistent collector does not support interleaved marking
+collector|RetainedGraph => ok
+config|RetainedGraph|auto=none => ok
+config|RetainedGraph|auto=interleave=false max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=false max_slices=Some(8) => ok
+config|RetainedGraph|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=true max_slices=Some(8) => ok
+collector|ParallelSnapshot => ok
+config|ParallelSnapshot|auto=none => ok
+config|ParallelSnapshot|auto=interleave=false max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => ok
+config|ParallelSnapshot|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => ok
+config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
