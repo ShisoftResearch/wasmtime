@@ -471,8 +471,13 @@ fn reject_swapped_collector_sidecar(
     let path = directory.join("log.module");
     let original = std::fs::read(&path)?;
     let mut swapped = original.clone();
-    let tag = swapped.len() - module.wasm_bytecode().unwrap().len() - 1;
-    swapped[tag] = other.recovery_format();
+    // The manifest format byte also carries the logging-scheme bits; swap only
+    // the collector's recovery format so the forged sidecar passes the format
+    // check and reaches the durable mark-format check.
+    let tag = crate::runtime::transaction::reopen::MANIFEST_FORMAT_OFFSET;
+    let logging = crate::runtime::transaction::TransactionLoggingScheme::compiled().manifest_bits();
+    assert_eq!(original[tag], open.persistent_collector.recovery_format() | logging);
+    swapped[tag] = other.recovery_format() | logging;
     std::fs::write(&path, swapped)?;
     let mut wrong = open.clone();
     wrong.persistent_collector = other;
