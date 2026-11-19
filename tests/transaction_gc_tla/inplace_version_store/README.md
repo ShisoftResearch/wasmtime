@@ -41,7 +41,7 @@ the body is either the marker `InHome` or the bytes of that version.
 | `RecoveryCommitted` | right after `Recover`, every home equals the last committed value |
 | `InHomeEntryMatchesHome`, `QuiescentHome`, `TypeOK` | the `InHome` entry describes the home bytes; with no chain and no writer the home is the last committed value |
 
-## Cases (`./check.py`, results in `evidence/checks.json`)
+## Cases (`./check.py` runs both specs, results in `evidence/checks.json`)
 
 Constants: one object `o1`, readers `s1` (snapshot), `g1` (GC pin), `c1` (current),
 `MaxCommits = 3`, `MaxAborts = 1`, `MaxCrashes = 1`, `MaxBegins = 2`
@@ -78,7 +78,8 @@ exercises with 3 commits).
 - Logging is reduced to the undo image (Undo) and committed redo images retired
   when installed or superseded. Chunk-group accounting (`InstallGroup`), the
   64-way sharding, back-pressure and the install-policy knob are not modelled.
-- Certification, multi-object transactions and linear-memory granules are out of scope.
+- Certification, multi-object transactions and linear-memory granules are out of scope
+  here; certification and the MVCC domains are in `InPlaceMvcc.tla` below.
 
 ## Mapping to the design
 
@@ -86,3 +87,204 @@ exercises with 3 commits).
 `Publish` -> commit LP; `Drop`/`Install` -> `advance_object` / `try_install`;
 `ReadStart`/`ReadHome`/`ReadCheck` -> `HomeVersionStore::read` (2.4);
 `Needed`, `InstallOk` -> `state_before_needed`; `Recover` -> `undo_recovery.rs`.
+
+# Two sources (Undo + MVCC): `InPlaceMvcc.tla`
+
+Step 6a found that an in-place object has two version sources: the store chain
+(`home_versions.rs`: pre-images and the `InHome` head) and the MVCC domains chain
+(`mvcc/domains.rs`: creation and every out-of-place version). `InPlaceMvcc.tla` is
+a sibling spec for that case, Undo only.
+
+- **State.** Per object: the current record `home[o]` (the in-place home, or the
+  new record an out-of-place publication made current), the durable undo image,
+  the store chain `sch[o]` (`(stamp, InHome | Bytes(v))`, newest first), the
+  domains chain `dch[o]` (`(stamp, v)`), and the ground-truth history. Globals:
+  the coordinator clock (visible timestamp) and baseline. Writers `w1, w2`,
+  snapshot readers `r1, r2`.
+- **Writers.** `WBegin` (snapshot = clock), then `Prepare(kind)` with
+  first-committer-wins certification `Latest(o) = max(baseline, domains newest,
+  store newest)` (`latest_committed_timestamp`), or `CertFail`. Kinds: `create`
+  (new domains chain with no baseline entry), `oop` (out-of-place: `freeze_head`,
+  then the domains version; a new domains chain gets a baseline entry
+  `(coordinator baseline, current record)`), `inplace` (`register_pre_image_at`
+  with predecessor `max(domains, store, baseline)`, including its `InHome`,
+  `FrozenCurrent` and `FrozenStale` branches). `Write` logs the undo image and
+  changes the current record; `Commit` stamps the one commit record shared by
+  both chains; `Abort` restores the record, flips the store entry back
+  (`abort_pre_image_locked`), removes the domains version.
+- **Reads.** `Read` is `InPlaceStore::select` + `read_object_request` in one
+  step (both run under the domains lock): the newest visible entry of the two
+  sources, store wins a tie; no store chain means the domains chain, else the
+  current record.
+- **Retention.** `Advance` (`prune_pre_images`), `DPrune` (`prune_for_horizon`)
+  at the coordinator horizon (oldest live snapshot, else the visible timestamp),
+  `Release` (`release_collapsed_in_place_chains`: a collapsed `InHome` chain with
+  stamp <= horizon and no domains chain). `Rebase` is the full rebase (no
+  snapshot, no pending commit): domains cleared, baseline := clock; the drain
+  after it is `Advance`/`Release` with no pin, which the model may also skip
+  (the direct-moving rebase does not drain; a held GC pin keeps entries).
+- **Crash/recovery.** RAM chains, writers and readers are lost; Undo recovery
+  restores every logged image; the baseline restarts at the clock.
+
+## Invariants
+
+| Invariant | Meaning |
+| --- | --- |
+| `SnapshotReadsCorrect` | every read returns the newest committed version with stamp <= snapshot, or NONE before creation |
+| `InHomeEntryMatchesHome` | whenever the read rule sends a live or future snapshot to the home, the home holds that snapshot's version |
+| `CertificationSound` | a writer passes certification only if no version of its object committed after its snapshot |
+| `NothingNeededReleased` | for every live snapshot (and the clock) the two sources still answer correctly, and certification of every active writer still sees every conflict |
+| `RecoveryCommitted` | right after recovery every home holds its last committed value |
+| `GcMarkerReadsCorrect` | the GC marker's E read through the store alone (`read_bytes(id, E)`, E = clock, no commit pending) returns the E version |
+| `QuiescentHome`, `TypeOK` | an unlocked object's record holds its last committed value; types |
+
+## Findings: the code's rules are not safe
+
+Three rules of the code fail; each is a case that must report its violation.
+
+1. **Frozen head survives a full rebase** (`mvcc_code_rebase_stale_read`).
+   `freeze_head` (`home_versions.rs:825`) leaves the store head `Bytes(v1)` once
+   `v2` is published out of place; only the domains' newer stamp hides it
+   (`mvcc/in_place.rs:89`). `complete_full_rebase` clears the domains
+   (`mvcc/gc.rs:210`) but `release_collapsed_chains_where` (`home_versions.rs:1715`)
+   only releases `InHome` chains, so the frozen chain stays and every later
+   snapshot reads `v1`. Minimal trace (11 states): in-place prepare on `o1`, abort
+   (chain `[(0, InHome)]`); out-of-place prepare (freeze: `[(0, Bytes v0)]`,
+   domains `[(pend, v2), (0, v0)]`), write, commit at 1; rebase (domains cleared,
+   baseline 1); a snapshot at 1 reads `o1` -> store `Bytes v0`, expected `v2`.
+2. **Domains baseline stamp below a newer in-place version**
+   (`mvcc_code_domain_baseline_stale_read`, with finding 1 fixed by adoption).
+   `prepare_object` gives a new domains chain the baseline entry
+   `(coordinator baseline B, current record)` (`mvcc/domains.rs:1159`). If the
+   current record holds a version committed in place after B while a store
+   chain with an entry stamped below B survived the rebase (the `InHome` branch
+   of `register_pre_image_at` keeps the old head stamp, `home_versions.rs:763`),
+   a snapshot in `[B, t)` sees the domains' `(B, v_t)` as newer than the store's
+   older entry. Trace (17 states): an aborted in-place write leaves
+   `[(0, InHome)]` on `o1`; `o2` is created at 1; rebase (B = 1) without the drain;
+   an in-place write of `o1` starts, a snapshot at 1 begins, the write commits at 2
+   (`[(2, InHome), (0, Bytes v0)]`); an out-of-place prepare of `o1` freezes the head
+   and creates the domains chain `[(pend, v4), (1, v3)]`; the snapshot at 1 now
+   reads `v3` instead of `v0` (before the out-of-place commit even happens).
+3. **The GC marker reads the frozen head** (`mvcc_code_gc_marker_stale`).
+   `read_e_through_store` (`retained_view.rs:256`) reads only the store; after
+   an out-of-place commit of a store-chained object the newest store entry is
+   the frozen older version. Trace (8 states): aborted in-place, out-of-place
+   commit at 1; the E read at 1 returns `v0`, the E version is `v2`. A marker that
+   traces `v0` instead of `v2` misses references only `v2` holds.
+
+The shortest traces start the store chain with an aborted in-place write; a
+committed one gives the same violations a few steps later. Reachability in the
+code (from reading it, not reproduced by a Rust test): finding 1 needs only a
+full rebase after an out-of-place commit of a store-chained object, since the
+drain after `complete_full_rebase` (`state/gc_admission_mvcc.rs:70`) does not
+release a `Bytes` head. Finding 2 also needs a store entry stamped below the new
+baseline to survive the rebase: the direct-moving rebase
+(`state/direct_moving_gc.rs:82`) does not drain, a GC E pin held across the
+rebase keeps pre-images, and the drain's error is ignored. Finding 3 needs an
+E pin after such an out-of-place commit (`region_runtime/home_store.rs:210`).
+
+**Suggested fixes** (model flags; no Rust was changed):
+
+- `FixRegisterOop` (fixes 1 and 3): an out-of-place publication of a
+  store-chained object registers in the store exactly like an in-place write,
+  `register_pre_image_at(commit, id, new record, current, predecessor)` in place
+  of `freeze_head`. The store head is then always the object's newest version,
+  `InHome` keeps meaning "the current record holds this", and neither a
+  rebase nor the marker needs the domains.
+- `FixRebaseAdopt` (fixes 1 only, alternative): before `complete_full_rebase`
+  clears the domains, a store chain whose newest stamp is below the domains'
+  newest committed stamp pushes `(that stamp, InHome)`. The marker still reads
+  stale bytes before a rebase (`mvcc_adopt_gc_marker_stale`).
+- `FixDomainBaseline` (fixes 2): stamp a new domains chain's baseline entry
+  `max(coordinator baseline, store newest committed stamp)`, the domains' mirror
+  of the store's baseline stamp rule.
+
+## Cases
+
+Constants: `Objs = {o1, o2}` (`o1` exists at stamp 0, `o2` must be created),
+`Writers = {w1, w2}`, `Readers = {r1, r2}`, `MaxCommits = 3`, `MaxAborts = 1`,
+`MaxCrashes = 1`, `MaxRebases = 1`, `MaxBegins = 6` (begins of writers and readers
+together). `safe_mvcc_register_oop_deep` uses `MaxCommits = 4`, `MaxAborts = 2`.
+Every finding needs a full rebase; without one the code's rules hold
+(`safe_mvcc_code_no_rebase`). The controls and witnesses therefore flip one
+rule of the code with `MaxRebases = 0`, so that each violation is attributable to
+its rule alone.
+
+| Case | Expected | Distinct states |
+| --- | --- | --- |
+| `mvcc_code_rebase_stale_read` (code rules) | finding 1: violates `SnapshotReadsCorrect` | - |
+| `mvcc_code_domain_baseline_stale_read` (code + adopt) | finding 2: violates `SnapshotReadsCorrect` | - |
+| `mvcc_code_gc_marker_stale` (code rules) | finding 3: violates `GcMarkerReadsCorrect` | - |
+| `mvcc_adopt_gc_marker_stale` (code + adopt + domain baseline) | adoption does not fix 3: violates `GcMarkerReadsCorrect` | - |
+| `safe_mvcc_code_no_rebase` (code rules, no rebase) | all invariants but `GcMarkerReadsCorrect` hold | 4,027,011 |
+| `safe_mvcc_adopt` (code + adopt + domain baseline) | all invariants but `GcMarkerReadsCorrect` hold | 9,876,572 |
+| `safe_mvcc_register_oop` (code + register oop + domain baseline) | all invariants hold | 8,869,885 |
+| `safe_mvcc_register_oop_deep` (same, 4 commits, 2 aborts) | all invariants hold | 62,293,735 |
+| `bad_mvcc_no_freeze` (out-of-place publication leaves `InHome`) | violates `InHomeEntryMatchesHome` | - |
+| `bad_mvcc_domains_win_tie` | violates `SnapshotReadsCorrect` | - |
+| `bad_mvcc_baseline_zero` (`register_pre_image`, stamp 0) | violates `SnapshotReadsCorrect` | - |
+| `bad_mvcc_cert_store_only` | violates `CertificationSound` | - |
+| `bad_mvcc_release_with_domains` | violates `NothingNeededReleased` | - |
+| `redundant_mvcc_release_above_horizon` (release ignores the horizon; adopt + domain baseline, with rebase) | all invariants but `GcMarkerReadsCorrect` hold | 9,876,572 |
+| `redundant_mvcc_domains_win_tie` (domains win ties; adopt + domain baseline, with rebase) | all invariants but `GcMarkerReadsCorrect` hold | 11,010,399 |
+| `witness_mvcc_domains_read_with_store` | `NoDomainsReadWithStore`: a read is served from the domains while the object has a store chain | - |
+| `witness_mvcc_frozen_old_read` | `NoFrozenOldRead`: a snapshot older than an out-of-place version reads the frozen bytes | - |
+| `witness_mvcc_conflict_via_domains` | `NoDomainsOnlyConflict`: certification fails only because of the domains stamp | - |
+| `witness_mvcc_rollback` | `NoRollback`: recovery rolls a home back | - |
+
+**The tie rule matters only because of the baseline stamp.** In the code a new
+domains chain's baseline entry `(B, current record)` can tie with the store's
+`(B, older version)`; the store must win (`bad_mvcc_domains_win_tie`). With
+`FixDomainBaseline` a tie always pairs the same version, and letting the domains
+win is harmless (`redundant_mvcc_domains_win_tie`).
+
+**Release above the horizon is not a reachable bug.** Pruning keeps every entry
+above the horizon and the newest at or below it, an abort flip leaves the
+predecessor stamped by the registration, and the horizon never decreases, so
+every chain that collapses to one `InHome` entry already has its stamp at or below
+the horizon. The `stamp <= horizon` test in `release_collapsed_in_place_chains`
+is defensive; the no-domains-chain test is the one that matters.
+
+## Abstractions and non-claims (two sources)
+
+- One object per transaction, so "a commit that also promotes objects in place
+  publishes every object out of place" is the per-transaction choice `oop`.
+  Values are unique writer ids. The out-of-place undo image abstracts the object
+  table mapping, which only the commit point makes durable.
+- A read, a registration (prepare) and a commit are each one atomic step: reads
+  and registrations hold the domains lock, and the store entry and the domains
+  version share one commit record. The record write is one step (no `TORN`;
+  the base spec covers tearing and the seqlock, which MVCC readers do not use).
+- Pruning and release use the exact horizon; the published horizon can only lag
+  it, which keeps more. GC pins are not modelled here (the base spec covers
+  them); the GC marker is checked as a state invariant at E = clock with no
+  commit pending, not as a cycle.
+- Certification is checked at prepare; with lock-based policies the object
+  lock is held from there to the end of the commit.
+- Not modelled: Redo + MVCC (6b), multi-object transactions, rebase validation
+  (`MvccExpectedObjectState::InPlace`), the fault-injection points, residency
+  caps.
+
+## Rules a Redo + MVCC model (6b) must check
+
+Not modelled here. With the store head holding uninstalled images, the domains
+holding out-of-place versions, and installs gated by `min(snapshot horizon, E)`:
+
+- R6b-1 read composition: newest visible of the two sources, store wins a tie;
+  an uninstalled `Bytes` image is a committed version, an `InHome` entry means the
+  current record holds it.
+- R6b-2 an out-of-place publication of an object with uninstalled images must
+  keep every image a snapshot or E needs, and must not let a later install write
+  an older image over the new current record (install only the newest image,
+  and only into the record it was registered for).
+- R6b-3 installs never run ahead of any live snapshot or the E pin
+  (`NoInstallWhileNeeded` over both sources).
+- R6b-4 certification is the max over both sources, counting uninstalled images.
+- R6b-5 after any rebase, no store entry may be stale with respect to the
+  cleared domains (finding 1), and new domains baselines are stamped at least at
+  the store's newest stamp (finding 2).
+- R6b-6 the GC marker's E read returns the E version even when it is out of
+  place or uninstalled (finding 3).
+- R6b-7 recovery replays exactly the newest committed image per object, and an
+  out-of-place version is never overwritten by a replayed older image.

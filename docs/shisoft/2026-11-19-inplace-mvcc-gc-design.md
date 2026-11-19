@@ -675,3 +675,11 @@ code disagreed:
 - **Model.** The TLA+ model has one version source per object; the domains/store composition and
   the freeze rule are outside it. The Rust model test drives `SerializableMvccModel` schedules
   through the in-place commit sequence.
+- **Two-source model.** `tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla` models
+  both sources, the read composition, the freeze and baseline-stamp rules, certification, release,
+  the full rebase and crash recovery. It finds three violations of these rules: a frozen head
+  survives a full rebase and is read once the domains are cleared; a new domains chain's baseline
+  entry (stamped with the coordinator baseline) can beat an older store entry that survived a
+  rebase; and the GC marker's E read through the store alone returns a frozen head. The model
+  passes with an out-of-place publication of a store-chained object registered in the store like
+  an in-place write, plus a domains baseline stamped `max(baseline, store newest)`; see its README.
