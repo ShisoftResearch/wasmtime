@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 35 and seed -311861906468572782 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4161085] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvccRedo.tla
+Running breadth-first search Model-Checking with fp 1 and seed 8072110018780020341 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 111291] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvccRedo.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceMvccRedo
-Starting... (2026-11-19 00:16:25)
+Starting... (2026-11-19 02:18:57)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-19 00:16:26.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:18:58.
 Error: Invariant NothingNeededReleased is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -59,8 +59,8 @@ State 2: <WBegin line 181, col 3 to line 185, col 32 of module InPlaceMvccRedo>
 /\ wUninstRead = FALSE
 /\ gcBad = FALSE
 /\ cr = 0
-/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
-  w2 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ w = ( w1 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
 /\ clock = 0
 /\ recBad = FALSE
 /\ rec = (o1 :> 0 @@ o2 :> 0)
@@ -235,7 +235,7 @@ State 6: <Install line 339, col 3 to line 352, col 62 of module InPlaceMvccRedo>
 /\ certBad = FALSE
 /\ instBad = TRUE
 
-1131 states generated, 466 distinct states found, 324 states left on queue.
-The depth of the complete state graph search is 7.
+1083 states generated, 447 distinct states found, 311 states left on queue.
+The depth of the complete state graph search is 8.
 The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 10 and the 95th percentile is 8).
-Finished in 00s at (2026-11-19 00:16:26)
+Finished in 00s at (2026-11-19 02:18:58)

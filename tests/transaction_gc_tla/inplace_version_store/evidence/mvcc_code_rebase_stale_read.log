@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 108 and seed 3793285956195147758 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 4141981] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-6b-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
+Running breadth-first search Model-Checking with fp 39 and seed 3662358105120321845 with 8 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 104468] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-model-guard-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceMvcc
-Starting... (2026-11-19 00:00:56)
+Starting... (2026-11-19 02:03:25)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-19 00:00:56.
+Finished computing initial states: 1 distinct state generated at 2026-11-19 02:03:25.
 Error: Invariant SnapshotReadsCorrect is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -261,7 +261,7 @@ State 10: <RBegin line 246, col 3 to line 249, col 92 of module InPlaceMvcc>
 /\ base = 1
 /\ nid = 2
 /\ wFrozenRead = FALSE
-/\ pin = (r1 :> 99 @@ r2 :> 1)
+/\ pin = (r1 :> 1 @@ r2 :> 99)
 /\ sch = (o1 :> <<[b |-> 0, st |-> 0, fz |-> TRUE]>> @@ o2 :> <<>>)
 /\ ulog = (o1 :> 91 @@ o2 :> 91)
 /\ certBad = FALSE
@@ -286,12 +286,12 @@ State 11: <Read line 257, col 3 to line 263, col 59 of module InPlaceMvcc>
 /\ base = 1
 /\ nid = 2
 /\ wFrozenRead = FALSE
-/\ pin = (r1 :> 99 @@ r2 :> 1)
+/\ pin = (r1 :> 1 @@ r2 :> 99)
 /\ sch = (o1 :> <<[b |-> 0, st |-> 0, fz |-> TRUE]>> @@ o2 :> <<>>)
 /\ ulog = (o1 :> 91 @@ o2 :> 91)
 /\ certBad = FALSE
 
-79107 states generated, 21649 distinct states found, 11581 states left on queue.
+87094 states generated, 23593 distinct states found, 12572 states left on queue.
 The depth of the complete state graph search is 13.
 The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 10 and the 95th percentile is 5).
-Finished in 00s at (2026-11-19 00:00:57)
+Finished in 00s at (2026-11-19 02:03:25)
