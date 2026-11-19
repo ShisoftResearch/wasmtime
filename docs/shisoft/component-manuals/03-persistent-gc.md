@@ -125,6 +125,26 @@ The compatibility matrix (`T/components/compatibility.rs`) accepts every collect
 
 Copying under certificates stays unsafe for in-place homes, because a copy certificate checksums bytes that later in-place writes change (`CERTIFIED_COPY_ALLOWED`); in-place stores compact mixed chunks in one quiescent step instead (3.4).
 
+**Reclamation mode (rule 5).** `TransactionPersistentGcConfig::reclamation` selects `Compacting` (default, the behaviour above) or `NonMoving` (3.3.2, 3.4.7). `compatibility::validate_reclamation` admits `NonMoving` only where every step of a cycle that moves survivors is one the cycle can skip. It reads facts the components state about themselves:
+
+| Fact | Owner | Values |
+|---|---|---|
+| `GC_CONTROL_CAPTURE` | `LoggingScheme` (mirror `TransactionLoggingScheme::gc_control_capture`) | Zero true (every cycle ends with the control capture, the recovery baseline); Undo/Redo false (no capture; survivors move only in the skippable `InPlaceCompact` step) |
+| `GC_IN_PLACE_SURVIVORS` | `Addressing` (mirror `TransactionAddressingMode::gc_in_place_survivors`) | object table false (the capture copies each survivor, GCRL2); offsets true (GCIP1 witnesses, no copy) |
+| `GC_MOVING_EPOCH` | `Addressing` (mirror `gc_moving_epoch`) | object table false; offsets `RELOCATION` (true only with `transaction-gc-offset-moving`) |
+| `OFFSET_RELOCATION` | `PersistentCollector` (mirror `supports_offset_relocation`) | `RetainedGraph` true; `Reference`, `ParallelSnapshot` false |
+
+Rule: `NonMoving` is rejected if `GC_CONTROL_CAPTURE && !GC_IN_PLACE_SURVIVORS` ("Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported"), or if `OFFSET_RELOCATION && GC_MOVING_EPOCH` ("RetainedGraph collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported"). Outcome:
+
+| Build | `NonMoving` |
+|---|---|
+| Undo/Redo (object table), every collector, with or without MVCC | accepted; ends after `WholeDead` |
+| Zero + `transaction-address-offset` | accepted; the existing behaviour (offset GC already moves nothing) |
+| Zero + `transaction-gc-offset-moving` | `RetainedGraph` rejected (its moving epoch's control is bootstrapped before marking, `bootstrap_direct_moving_control`); `Reference` accepted (it never runs the epoch) |
+| Zero + object table | rejected: Zero's control capture copies every survivor and is its recovery baseline; skipping only `Mixed` would still move objects. Zero's capture is not redesigned. |
+
+`Compacting` is accepted everywhere. The rule runs per GC call in `validate_gc`, after the collector contract and rule 4, so an automatic schedule (`TransactionPersistentGcSchedule::validate`) checks it too. `PersistentCollector::MOVING` keeps its meaning (this collector may move objects in this build); a `NonMoving` cycle never moves even when it is true.
+
 ### 3.2.6 The `PersistentCollector` trait
 
 Each collector is a unit type implementing a statically dispatched trait
@@ -226,6 +246,7 @@ Dispatch (`S/gc.rs:1198`):
 | `metadata_cache_bytes` | `Option<usize>` | `None` | Experimental RAM budget for collector mark metadata. `None` lets the dirty buffer grow. If set, it must cover 16 KiB of root buffers plus `PagedGcConfig::minimum_cache_bytes()` (`T/durable_gc/paged.rs:62`). |
 | `metadata_work` | `u64` | 16 Ki | Max graph or completed-mark import work buffered before a metadata flush. Must be > 0. |
 | `max_slices` | `Option<u64>` | `None` | Limit on preparation, scan, checkpoint and cleanup slices per call. Must be `None` for `Reference`. Root enumeration, recovery, retained inventory construction and MVCC rebasing are outside it. The offset-moving final epoch is outside it. |
+| `reclamation` | `TransactionGcReclamation` | `Compacting` | How a new cycle reclaims storage after marking. `NonMoving` retires whole dead chunks only and never moves an object (rule 5, 3.2.5). Durable (byte 255 of the runtime context; 0 in contexts written before the option) and fixed for the cycle: a later call that passes another value continues with the cycle's own mode, as for `interleave_transactions`. |
 
 `validate()` (`T/state.rs:133`) checks the bounds above and converts to `PagedGcConfig` (`T/state.rs:362`). The budgets do not bound wall-clock time, total RAM or disk use.
 
@@ -246,6 +267,8 @@ Core fields:
 | `copied_objects`, `copied_bytes` | Objects (and encoded bytes) whose relocation committed *and* whose resident source was refreshed. |
 | `reused_copy_certificates` | Existing committed certificates carried forward after full validation. Not new copies. |
 | `retained_oversize_chunks` | Cleaner candidates kept because an object exceeds the copy size limit. |
+| `reclamation` | The mode of the cycle this call advanced (the cycle's, not the call's). |
+| `unreclaimed_mixed_chunks`, `unreclaimed_mixed_live_bytes`, `unreclaimed_mixed_dead_bytes` | `NonMoving` cycles only, counted once after `WholeDead`: object-data chunks that hold both a live and a dead selected record, and the encoded bytes of each kind in them. The dead bytes are what a compacting cycle would have reclaimed. Selected records only (in-place homes overwrite their record). Zero otherwise. |
 | `recovery_retraced: bool` | Opening this Store needed a fresh reachability trace (no usable manifest). |
 | `root_inventories`, `root_handles`, `root_enumeration_nanos` | Store root enumeration done by this call. |
 | `durable_batches`, `durable_metadata_bytes` | PGC manifest publications and their payload bytes (excluding 44-byte framing). |
@@ -423,6 +446,7 @@ Order by configuration:
 |---|---|
 | Table addressing, Zero logging | Control init → WholeDead → Mixed → Control (prepare, finalize, install) → ControlRetire → ForgetControl → Complete |
 | Table addressing, Undo/Redo (in-place homes) | WholeDead → InPlaceCompact (one quiescent mixed-chunk compaction) → Complete |
+| Table addressing, Undo/Redo, `reclamation: NonMoving` | WholeDead → Complete. At the end of WholeDead the cycle services delayed installs (`service_installs_after_finalized`, shared with InPlaceCompact) and counts the mixed chunks it leaves (`count_unreclaimed_mixed_chunks`). No home moves; mixed chunks stay until a compacting cycle. |
 | `transaction-address-offset` | Control init → Control (GCIP1 in-place witnesses) → ControlRetire → ForgetControl → Complete. WholeDead is skipped; dead bodies are retired under ControlRetire. Mixed cleaner starts `Done`. |
 | `+ transaction-gc-offset-moving` | As above, then `compact_direct_persistent_graph` (`S/transaction_direct_gc.rs:9`) |
 
@@ -574,6 +598,7 @@ Not GC-specific (listed for completeness): `certification_shards`, `user_permit_
 
 - **In-place homes are not copied under certificates.** Under Undo/Redo, control capture never starts and the sliced mixed cleaner starts `Done`; after `WholeDead` the postmark runs one quiescent compaction (`PagedPostmark::InPlaceCompact`, `T/state.rs`) under exclusive GC with a single attached Store, then `Complete`. There is no control retirement. Covered by `persistent_gc_compacts_mixed_chunks_with_in_place_homes`.
 - Undo/Redo also require object-table addressing and lock-based CC; both accept MVCC (Undo 6a, Redo 6b). All three collectors are accepted.
+- **NonMoving reclamation fragments.** A `NonMoving` cycle never reclaims a chunk that holds any live object, so one live object can pin a chunk of garbage indefinitely. The GC report counts it per cycle (`unreclaimed_mixed_*`); a later `Compacting` cycle copies the survivors out and retires the chunk, unless retained metadata (for example type-layout records) still holds it, as for any compaction. Covered by `in_place_gc_tests::nonmoving` (all collectors, Undo and Redo, a reopen, a crash after the whole-dead pass, a mode change mid-cycle) and `compatibility::tests::non_moving_reclamation_needs_every_moving_step_to_be_skippable`.
 - **Direct-offset addressing is nonmoving** unless `transaction-gc-offset-moving` is compiled. Mixed chunks are not cleaned; dead bodies retire only under ControlRetire.
 - **Reference** keeps the whole live set in RAM and runs unbounded. It cannot interleave or be sliced.
 - **ParallelSnapshot** also keeps the whole live set in RAM. It is unavailable with offset-moving.

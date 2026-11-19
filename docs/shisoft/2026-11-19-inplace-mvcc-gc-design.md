@@ -862,3 +862,59 @@ reads of the installed base under the shard lock). Existing ones keep their mean
   at publish, so every MVCC install already happens at a later advance).
 - Redo + MVCC under persistent-offset addressing stays rejected (rule 2): in-place homes need
   object-table addressing.
+
+## Non-moving reclamation (2026-11-19)
+
+Undo/Redo cycles ran marking (non-moving), `WholeDead` (non-moving) and
+`InPlaceCompact` (moving, one exclusive quiescent step). There was no way to
+collect without moving homes. `TransactionPersistentGcConfig::reclamation`
+(`TransactionGcReclamation::{Compacting, NonMoving}`, default `Compacting`)
+adds one.
+
+- **State change.** `WholeDead` ends in `Complete` for an in-place `NonMoving`
+  cycle; `InPlaceCompact` never runs. Before that the cycle runs the same
+  post-`Finalized` install service that `InPlaceCompact` runs
+  (`service_installs_after_finalized`: request the delayed-install service,
+  then `service_home_installs`), so Redo images delayed behind the E pin and
+  MVCC chains left by the full rebase are drained exactly as before. The
+  drained-store check (`ensure_home_versions_drained`) stays in
+  `InPlaceCompact` only: it is a precondition for moving a home, and nothing
+  else reads it. The Store wrapper's per-call install service is unchanged.
+- **Fixed per cycle and durable.** The mode is captured at
+  `start_paged_gc_capture`, kept in `RuntimePagedGc`, and written into the
+  runtime context (byte 255, previously reserved zero; 0 = `Compacting`, so old
+  contexts read unchanged). Recovery and the F-seal re-encoding keep it. A later
+  call that passes another value continues the cycle with its own mode, the
+  rule `interleave_transactions` follows. The report's `reclamation` field says
+  which mode ran.
+- **Matrix rule 5** (`compatibility::validate_reclamation`, per GC call): a
+  `NonMoving` cycle needs every survivor-moving step to be skippable. Facts:
+  logging `GC_CONTROL_CAPTURE` (Zero: the control capture is the recovery
+  baseline and always runs), addressing `GC_IN_PLACE_SURVIVORS` (offsets certify
+  survivors in place) and `GC_MOVING_EPOCH` (offset relocation), collector
+  `OFFSET_RELOCATION`. In-place schemes accept both modes; Zero + object table
+  rejects `NonMoving` (its capture copies every survivor); Zero + offsets accepts
+  it (already non-moving) except `RetainedGraph` under
+  `transaction-gc-offset-moving`, whose moving epoch is bootstrapped before
+  marking.
+- **Fragmentation is the trade-off.** Mixed chunks (a live and a dead selected
+  record) are never reclaimed by a `NonMoving` cycle. Each cycle reports
+  `unreclaimed_mixed_chunks` and the live/dead encoded bytes in them, from the
+  same chunk inventory the compactor uses (`persistent_object_chunk_inventory`,
+  factored out of `compact_persistent_object_chunks_with_liveness`). A later
+  `Compacting` cycle compacts them: the dead records there are not selected as
+  live by any later mark, so it copies the survivors out (the chunk then
+  retires unless retained metadata such as type layouts holds it, as in any
+  compaction).
+- **Benchmarks.** `experiments/transaction-components/gc-comparison` takes
+  `--reclamation compacting|non-moving` (and `logging-undo`/`logging-redo`
+  features); the in-crate measurement runner reads
+  `WASMTIME_GC_MEASURE_RECLAMATION`.
+- **Tests.** `in_place_gc_tests::nonmoving` (Undo and Redo builds, every
+  available collector: Reference synchronous, RetainedGraph interleaved,
+  ParallelSnapshot under `transaction-gc-parallel`): whole-dead chunks retired,
+  `copied_objects == 0`, the root's home unchanged before and after a reopen,
+  only the root marked, one mixed chunk counted, then a `Compacting` cycle
+  copies the root out; a cycle keeps the mode it started with; a crash after
+  the whole-dead pass recovers and the next cycle compacts.
+
