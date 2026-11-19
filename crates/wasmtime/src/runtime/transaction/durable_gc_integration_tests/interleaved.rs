@@ -648,10 +648,26 @@ fn crash_recovery_for(
         assert_eq!(store.transaction_object_table().live_count(), 3);
         assert_eq!(all_versions(&store)?.len(), 4);
     }
+    // Under in-place logging (Undo/Redo) recovery abandons an unfinished
+    // interleaved mark and recaptures E (`recover_paged_gc_from`): the crashed
+    // process's E versions lived in its RAM home version store. The fresh E no
+    // longer holds X. A complete mark ("completed", "closing") resumes and
+    // keeps X as a floating survivor, as under Zero.
+    let in_place =
+        crate::runtime::transaction::TransactionLoggingScheme::compiled().in_place_objects();
+    let e_holds_x = phase != "sealed" && !(in_place && phase == "mark");
     let mut config = increments();
     config.max_slices = None;
-    assert!(store.transaction_persistent_gc(config)?.complete);
+    let final_cycle = store.transaction_persistent_gc(config)?;
+    assert!(final_cycle.complete);
     if phase != "sealed" {
+        assert_eq!(
+            final_cycle.marked_objects,
+            if e_holds_x { 4 } else { 3 },
+            "F marks differ from the recovered E"
+        );
+    }
+    if e_holds_x {
         assert_eq!(
             all_versions(&store)?.len(),
             4,
@@ -667,16 +683,28 @@ fn crash_recovery_for(
     let instance = Instance::new(&mut store, &module, &[])?;
     assert_eq!(result(&mut store, &instance, "value")?, 499 + rounds as i32);
     assert_eq!(result(&mut store, &instance, "alias")?, 1);
-    assert!(
-        store
-            .transaction_persistent_gc(TransactionPersistentGcConfig::default())?
-            .complete
-    );
+    let next_cycle = store.transaction_persistent_gc(TransactionPersistentGcConfig::default())?;
+    assert!(next_cycle.complete);
     assert_eq!(
-        all_versions(&store)?.len(),
-        3,
-        "floating survivor not collected by next cycle"
+        next_cycle.marked_objects, 3,
+        "floating survivor retained by next cycle"
     );
+    // Zero: the next cycle copies the survivors and its control capture takes
+    // the nonobject (root) records into a new control baseline, so X's chunk
+    // retires and X leaves the inventory. In-place logging has no control
+    // capture (copy certificates cannot cover homes written in place), and X
+    // shares its data chunk with the seed transaction's committed pglobal
+    // records ($left, $right, $array). Chunk retirement refuses a chunk that
+    // holds a committed root record, so X's dead record stays physically
+    // present until those globals are rewritten. Its logical collection is
+    // the mark check above.
+    if !in_place {
+        assert_eq!(
+            all_versions(&store)?.len(),
+            3,
+            "floating survivor not collected by next cycle"
+        );
+    }
     Ok(())
 }
 
