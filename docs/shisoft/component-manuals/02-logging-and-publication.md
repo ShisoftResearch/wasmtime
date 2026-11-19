@@ -184,7 +184,7 @@ component's own facts:
 
 | Rule | Rejected | Facts read |
 |---|---|---|
-| MVCC needs a version store that serves snapshots: **Undo accepted (6a); Redo pending 6b** | `Redo` + `TransactionVisibilityMode::Mvcc` | visibility `MULTIVERSION`; version store `SERVES_SNAPSHOTS` |
+| MVCC needs a version store that serves snapshots: **Undo (6a) and Redo (6b) accepted** | none of the compiled schemes (Zero needs no store) | visibility `MULTIVERSION`; version store `SERVES_SNAPSHOTS` |
 | Object-table addressing | `TransactionAddressingMode::PersistentOffset` | addressing `MUTABLE_HOMES` (direct offsets keep version chains) |
 | Lock-based concurrency control | `OptimisticValidation`, `TimestampOrdering` | CC `READS_EXCLUDE_COMMITTER` (single-version), `HOLDS_WRITES_THROUGH_PUBLISH` (MVCC, R10) |
 | Interleaved marking needs a store that reproduces E (per GC call) | none today | version store `SERVES_GC_E_VIEW` |
@@ -237,10 +237,15 @@ selected with `cfg` in `vm/libcalls.rs` and `vm/libcalls/single_version_commit.r
   benchmark kernels): a linear-memory-only commit. It uses the tmemory hooks
   and orders the home writes by `HOMES_AFTER_COMMIT`.
 - The MVCC terminal commit (`vm/libcalls.rs`) is not part of the trait. It runs
-  under Zero and, since step 6a, under Undo + MVCC, where it calls the in-place
-  steps of `vm/libcalls/mvcc_in_place.rs` under
-  `cfg(feature = "transaction-logging-undo")` (planned: an MVCC commit
-  sequence, audit B3). Redo + MVCC is rejected until step 6b.
+  under every scheme and calls the in-place steps of
+  `vm/libcalls/mvcc_in_place.rs` in every MVCC build; they are no-ops unless
+  the commit registered an object in the home version store, which happens
+  only where `SNAPSHOT_PINS_VERSION_STORE` holds (Undo + MVCC since 6a, Redo +
+  MVCC since 6b). The scheme-specific steps read `HOMES_AFTER_COMMIT`: Undo
+  writes homes before the commit point; Redo logs after-images, installs
+  through the store after it, and logs linear-memory after-images through
+  `LoggingScheme::prepare_tmemory_image` (planned: an MVCC commit sequence,
+  audit B3).
 
 What stays shared, outside the trait: the commit point itself (the commit bit
 on the transaction's last log entry), offset `direct_commit` validation,
@@ -716,7 +721,7 @@ not model log or chunk retirement inside a held stream.
 | Log blocks retired at commit | image-only blocks | image-only blocks | image-only blocks |
 | Retirement guards | newest, block, seal, outstanding | newest, block, outstanding | newest, outstanding |
 | Lease kept after object commit | yes | only without home updates | yes unless image-only |
-| Visibility | single-version, MVCC | single-version, MVCC (6a) | single-version (MVCC pending 6b) |
+| Visibility | single-version, MVCC | single-version, MVCC (6a) | single-version, MVCC (6b) |
 | Addressing | object table, offset | object table | object table |
 | Concurrency control | all | lock-based | lock-based |
 | Collector | all | all (default reference) | all (default reference) |
@@ -793,8 +798,9 @@ results: `docs/shisoft/2026-11-15-logging-schemes-results.md`.
 - **One scheme per build.** A store written under one scheme cannot be opened
   by another build.
 - **In-place restrictions.** Undo and Redo need object-table addressing and
-  lock-based concurrency control. Undo accepts MVCC (6a); Redo + MVCC is
-  pending 6b. Every collector is accepted.
+  lock-based concurrency control. Both accept MVCC (Undo 6a, Redo 6b; under
+  Redo a long snapshot keeps committed images out of their homes and their
+  redo chunks in the log). Every collector is accepted.
 - **Silent fallback.** Under Undo or Redo, volatile and multi-region logs
   publish object versions as Zero does; tmemory still follows the scheme.
 - **Fixed record size.** An in-place update must keep the record length.

@@ -410,7 +410,7 @@ While the MVCC barrier is held, `begin_snapshot` and `register_pending_commit` f
 | Two CC features | Compile error. | `config.rs:7-102` |
 | `transaction` without CC | Compile error. | `config.rs:104-124` |
 | Requested CC/visibility ≠ compiled | Runtime error at setup. | `components.rs:62-83`, `config.rs:305` |
-| Undo or Redo logging + MVCC | **Undo accepted (6a)**: snapshots read old versions of in-place objects from the pre-image store. **Redo pending 6b**: rejected until its delayed installs wait for the snapshot horizon. | `components/compatibility.rs`, rule 1 |
+| Undo or Redo logging + MVCC | **Accepted.** Undo (6a): snapshots read old versions of in-place objects from the pre-image store. Redo (6b): committed images wait in the store until no snapshot needs the installed base; the store answers every version it holds, the base too (read from the home under its shard lock). | `components/compatibility.rs`, rule 1; `in_place_mvcc_tests`, `in_place_mvcc_redo_tests` |
 | Undo or Redo + `OptimisticValidation` or `TimestampOrdering` | Rejected. Single-version: these policies read object bytes without excluding a committer (`READS_EXCLUDE_COMMITTER`), so a read could see a home mid-commit. MVCC: they do not hold write ownership through publish (`HOLDS_WRITES_THROUGH_PUBLISH`), which the stamp order (R10) relies on. | `components/compatibility.rs`, rule 3 |
 | Undo or Redo + `LockBased`, `NoWaitAbort`, `StrictTwoPhaseLocking`, `WoundWait`, `WaitDie` | Accepted. | `components/compatibility/tests.rs` (`in_place_schemes_reject_unsupported_components`) |
 | Undo or Redo + persistent offsets | Rejected (not CC/visibility, listed for completeness). Every collector is accepted; Reference is only the default. | `components/compatibility.rs`, rule 2 |

@@ -121,7 +121,7 @@ The durable mark context also carries a collector byte (`T/state.rs:394`, decode
 
 ### 3.2.5 Restrictions from the logging scheme
 
-The compatibility matrix (`T/components/compatibility.rs`) accepts every collector with every logging scheme. For `Undo` and `Redo` (in-place object homes) it requires object-table addressing and a lock-based concurrency-control policy, and accepts MVCC only with a version store that serves snapshots (**Undo accepted (6a); Redo pending 6b**). It names no collector rule: the concurrent collectors' markers read each in-place object's E version through the home version store (`T/retained_view.rs`), and interleaved marking over in-place homes requires such a store (rule 4, checked per GC call by `compatibility::validate_gc`). `Reference` is only the default (3.2.3).
+The compatibility matrix (`T/components/compatibility.rs`) accepts every collector with every logging scheme. For `Undo` and `Redo` (in-place object homes) it requires object-table addressing and a lock-based concurrency-control policy, and accepts MVCC only with a version store that serves snapshots (**Undo accepted (6a), Redo accepted (6b)**). It names no collector rule: the concurrent collectors' markers read each in-place object's E version through the home version store (`T/retained_view.rs`), and interleaved marking over in-place homes requires such a store (rule 4, checked per GC call by `compatibility::validate_gc`). `Reference` is only the default (3.2.3).
 
 Copying under certificates stays unsafe for in-place homes, because a copy certificate checksums bytes that later in-place writes change (`CERTIFIED_COPY_ALLOWED`); in-place stores compact mixed chunks in one quiescent step instead (3.4).
 
@@ -573,7 +573,7 @@ Not GC-specific (listed for completeness): `certification_shards`, `user_permit_
 ## 3.9 Known limits
 
 - **In-place homes are not copied under certificates.** Under Undo/Redo, control capture never starts and the sliced mixed cleaner starts `Done`; after `WholeDead` the postmark runs one quiescent compaction (`PagedPostmark::InPlaceCompact`, `T/state.rs`) under exclusive GC with a single attached Store, then `Complete`. There is no control retirement. Covered by `persistent_gc_compacts_mixed_chunks_with_in_place_homes`.
-- Undo/Redo also require object-table addressing and lock-based CC; Undo accepts MVCC (6a), Redo + MVCC is pending 6b. All three collectors are accepted.
+- Undo/Redo also require object-table addressing and lock-based CC; both accept MVCC (Undo 6a, Redo 6b). All three collectors are accepted.
 - **Direct-offset addressing is nonmoving** unless `transaction-gc-offset-moving` is compiled. Mixed chunks are not cleaned; dead bodies retire only under ControlRetire.
 - **Reference** keeps the whole live set in RAM and runs unbounded. It cannot interleave or be sliced.
 - **ParallelSnapshot** also keeps the whole live set in RAM. It is unavailable with offset-moving.

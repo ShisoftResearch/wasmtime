@@ -731,3 +731,118 @@ Each rule names where it hooks in; each has a negative control in that model.
    object's record (identity: `HomeLoc`, logical id, home version); an image older than an
    out-of-place version is dead. Its `InstallGroup` is retired as superseded at that publication or
    when the entry is pruned, so `redo_groups_retained` does not hold its log blocks forever.
+
+## Step 6b notes: Redo + MVCC (2026-11-19)
+
+Implemented as the nine rules above say; the model's rules are unchanged. Behaviour is routed
+through the derived facts of `T/version_store.rs`, not feature combinations: setting
+`DelayedInstallStore::SERVES_SNAPSHOTS = true` widened `SNAPSHOT_PINS_VERSION_STORE` (snapshot
+selection, certification, rebase validation, borrow refusal, MVCC-limited releases) and
+`DEFERRED_INSTALLS` (install service, `DeferredRedoRetirement`) to Redo + MVCC, and admitted it in
+matrix rule 1 with no matrix edit. To make that possible the region home store, the heap overlay,
+the deferred retirement and the MVCC in-place wiring now compile in every build (refactor commit
+before the rules); `TransactionVisibility` gained three hooks with single-version defaults (the
+store's snapshot pin, attaching the store, the release rule for collapsed chains), which replace
+the `cfg(all(mvcc, undo))` branches of `home_store.rs`.
+
+Per rule:
+
+1. **Reads.** `InPlaceStore::select` serves both schemes. Under delayed install
+   (`CURRENT_IN_STORE`) it answers every version the store holds from the store, the home's
+   version too: `visible_entry_reading_home` reads the home under the shard read lock and returns
+   it as `Bytes`. The current-record path a caller would otherwise take goes through the object
+   heap's overlay, which returns the *newest* committed image; a commit stamped between the
+   selection and that read would make its image visible to an older snapshot. Installs are the
+   only home writes and need the shard write lock, so the locked read is the visible version.
+   `current_uninstalled_image` (current readers only) now stops at any entry the home stands for,
+   a pending out-of-place `InHome` head included, so it never returns an image of the old record
+   for the new one.
+2. **In-place registration.** `HomeVersionStore::register_after_image_at` (base `InHome` entry
+   stamped with the predecessor); `register_in_place_at` / `abort_in_place` dispatch on the mode,
+   so `MvccPrepareGuard::register_in_place_homes` (now `&[InPlaceRegistration]` plus the
+   transaction's `InstallGroup`) is scheme-agnostic. The predecessor is
+   `max(domains newest, store newest, coordinator baseline)`, as in 6a.
+3. **Out-of-place registration.** `register_out_of_place_at` freezes the newest committed
+   `InHome` entry; under delayed install its bytes are read from the home under the shard lock
+   (the caller's `current_home_record` goes through the overlay and would be the newest image).
+   The chain records `(registering commit, frozen entry's commit)`; `abort_out_of_place` flips that
+   entry, not the head. Undo keeps 6a's `register_pre_image_at`/`abort_pre_image` (the frozen
+   entry is the head).
+4. **Domains baseline.** Unchanged code (`object_baseline`); the predecessor value the MVCC commit
+   captures (`current_payload_snapshot`) goes through the overlay, so it is the uninstalled image
+   when there is one.
+5. **Install.** `install_images` unchanged. `MvccRuntime::advance_in_place` reads
+   `CURRENT_IN_STORE` and only requests the install service (the store now owns the request flag,
+   `request_install_service`), since a snapshot finish has no sink. Service points: the end of
+   every transaction (`clear_active`, only when a request is pending), the MVCC commit's own
+   publish step (`publish_in_home_store_installing`), every GC call, and in-place compaction.
+6. **Retention.** `advance_inner` in `DelayedInstall` mode runs `prune_below_home` after the
+   install (the pre-image rule at and below the newest committed `InHome` entry; entries above it
+   are untouched). Every drain releases through the visibility's rule
+   (`release_collapsed_home_chains`: MVCC uses `release_collapsed_in_place_chains_of`), including
+   `service_home_installs`, which used the unconditional `drain_after_unpin_with` before.
+7. **Certification.** `latest_committed_timestamp` was already the max over both sources; the
+   store's newest committed stamp counts uninstalled images. Enabled by attaching the store.
+8. **GC marker.** Already implemented in `read_e_through_store` (ba81073f58); no change. Under
+   Redo + MVCC the marker reads uninstalled pre-E images as `Overlay` and the installed base as
+   `Home` through the store.
+9. **Recovery and retirement.** Recovery needed no change: `repair_object_homes` already skips
+   an image whose object-header version is older than the selected home (an out-of-place
+   publication writes a new record with a newer version), and only the newest committed image
+   per object is chosen. In the store, `retire_dead_images` retires, as superseded, the install
+   group of every image below a committed `InHome` entry (made dead by an out-of-place
+   publication) or pruned, at the next advance of the object, which is the publication's own
+   publish step. The MVCC commit retires or parks its redo chunks after that step
+   (`finish_mvcc_redo_images`; memory-only commits retire at once).
+
+**R8, linear memory.** The MVCC commit logs the logging scheme's image for linear memory
+(`LoggingScheme::prepare_tmemory_image`, new `prepare_tmemory_image_within_capacity` for a granule
+beyond the old size, `publish_tmemory_image`): Zero and Undo log the same undo image as before.
+Under Redo a durable memory logs its after-image before the commit point and is not installed
+there; `force_complete_mvcc_commit` installs it after the commit point and before the record is
+stamped (MVCC readers read memory from the domains chain, which exists from prepare). A volatile
+memory is installed before the commit point as before. Memory redo chunks share the commit's
+retirement with its object images.
+
+**Deviations from the model and choices it left open.**
+
+- *Full-rebase drain.* The model lets drains be skipped. The 6a drain at the full rebase
+  (`gc_admission_mvcc.rs`, owned by another agent) stays Undo-only: under delayed install it
+  needs a sink. `MvccRuntime::drain_in_place` under Redo only requests the install service, and
+  the drain plus the MVCC-limited release run at the end of the same GC call (`store/gc.rs`) and
+  before in-place compaction (`state.rs`), where the request is made unconditionally.
+- *Install timing.* The model's `Install` is enabled as soon as the pins allow; the code installs
+  at the next service point. A Store that ends a transaction is one, so installs lag only after a
+  snapshot that is not a Store transaction (a bare `begin_snapshot` registration, as tests use)
+  or a failed install, until the next Store call with a sink.
+- *Step 7 interaction.* Merged with "no full rebase while a GC E pin is held" (9e9c2f48e6): under
+  a pin the full admission skips the rebase, so the domains keep their chains and the
+  MVCC-limited release keeps every chain with a domains chain; nothing in 6b depends on the
+  rebase having run.
+- *Dead groups* are not modelled (`InstallGroup`s are a non-claim of the model); retiring them
+  at the out-of-place publication follows the README's note.
+- *Counters vs. model actions.* None.
+
+**Counters** (`HomeStoreCounters`, so they reach benchmark reports through
+`home_store_counters`): `installs_deferred_by_snapshot` (images an install pass left
+uninstalled because a snapshot older than their stamp was active, once per image),
+`images_superseded_uninstalled` (left the store without an install: superseded, pruned, or dead
+after an out-of-place publication), `images_dead_after_out_of_place`, `snapshot_reads_from_store`
+(MVCC snapshot reads answered from the store's bytes), `snapshot_home_reads` (of those, Redo
+reads of the installed base under the shard lock). Existing ones keep their meaning
+(`installs_blocked_by_snapshot` counts blocked install passes, not images).
+
+**Limits.**
+
+- The MVCC GC barrier still requires no snapshot and no pending commit for every slice (step 7),
+  so a long snapshot blocks marking, and under Redo it also keeps the commit images it pins out
+  of their homes and their redo chunks (and image-log blocks, R7) in the log.
+- Installs go through a Store's sink, so a region with no Store call after the last snapshot
+  ends keeps its images uninstalled (and their redo chunks) until the next call or recovery,
+  which replays them.
+- The benchmark-only MVCC commit path (`state.rs`, `install_benchmark_mvcc_current_values`) still
+  logs undo images for its linear memory under every scheme.
+- `InstallPolicy::Lazy` is not exercised under MVCC (the committer's own snapshot pins its image
+  at publish, so every MVCC install already happens at a later advance).
+- Redo + MVCC under persistent-offset addressing stays rejected (rule 2): in-place homes need
+  object-table addressing.

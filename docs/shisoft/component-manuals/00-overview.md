@@ -90,7 +90,7 @@ any result:
 
 | Rule | Reason |
 | --- | --- |
-| Undo/Redo with MVCC need a version store that serves snapshots: **Undo accepted (6a); Redo pending 6b** | An MVCC snapshot reads old versions of an in-place object from the version store. Undo's pre-image store serves them; Redo's delayed installs do not wait for the snapshot horizon yet. |
+| Undo/Redo with MVCC need a version store that serves snapshots: **both accepted (Undo 6a, Redo 6b)** | An MVCC snapshot reads the versions an in-place home does not hold from the version store: Undo's pre-images (older versions), Redo's committed images that are not installed yet, whose installs wait for the snapshot horizon. |
 | Undo/Redo require object-table addressing | Direct offsets name physical versions; an in-place home has one location. |
 | Undo/Redo require a lock-based policy (not optimistic validation or timestamp ordering) | Single-version: those policies read object bytes without excluding a committer and could observe a home mid-commit. MVCC: the per-object commit order must equal the stamp order (R10), shown only for policies that hold write ownership through publish. Supporting them needs a per-home sequence word or latched reads. |
 | Interleaved marking over in-place homes needs a version store that reproduces E | Both Undo and Redo have one, so every collector is admitted with every scheme; the concurrent markers read E through the store. The Reference collector is only the default for Undo/Redo. |
