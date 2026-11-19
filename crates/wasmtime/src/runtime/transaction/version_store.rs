@@ -16,7 +16,7 @@
 //! |---|---|---|---|---|
 //! | Zero | [`NoVersionStore`] | no | no | no |
 //! | Undo | [`PreImageStore`] | no | yes | yes |
-//! | Redo | [`DelayedInstallStore`] | yes | no (step 6b) | yes |
+//! | Redo | [`DelayedInstallStore`] | yes | yes | yes |
 //!
 //! The derived constants at the end combine these facts with the selected
 //! visibility. Each is pinned, in every build, to the feature expression it
@@ -48,10 +48,11 @@ pub(crate) trait VersionStore: 'static {
     /// store, not yet installed into its home: a current read must ask the
     /// store before it reads the home (delayed install).
     const CURRENT_IN_STORE: bool;
-    /// Versions older than the one in the home answer MVCC snapshot reads, so
+    /// Versions other than the one in the home answer MVCC snapshot reads, so
     /// MVCC may be combined with these in-place homes. Pre-images do (step
-    /// 6a). Delayed install does once its installs wait for the snapshot
-    /// horizon (step 6b).
+    /// 6a). Delayed install does because its installs wait for the snapshot
+    /// horizon and the store answers every version it holds, the home's too
+    /// (step 6b).
     const SERVES_SNAPSHOTS: bool;
     /// The store reproduces the E version of every in-place home for a GC
     /// marker that runs while transactions commit (`read_bytes(id, E)`).
@@ -81,7 +82,7 @@ impl VersionStore for PreImageStore {
 impl VersionStore for DelayedInstallStore {
     const KIND: VersionStoreKind = VersionStoreKind::DelayedInstall;
     const CURRENT_IN_STORE: bool = true;
-    const SERVES_SNAPSHOTS: bool = false;
+    const SERVES_SNAPSHOTS: bool = true;
 }
 
 impl VersionStoreKind {
@@ -142,15 +143,14 @@ pub(crate) const HOME_OVERLAY: bool =
 /// the install service and the next Store call that owns a sink performs it
 /// (`service_home_installs`); the image log chunks stay retained until then
 /// (`DeferredRedoRetirement`). The second term is compatibility rule 1: a
-/// delayed-install store under MVCC is admitted only once it serves
-/// snapshots, so a Redo + MVCC build has no install service until step 6b.
+/// delayed-install store under MVCC is admitted only when it serves
+/// snapshots (it does since step 6b).
 pub(crate) const DEFERRED_INSTALLS: bool = <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE
     && (!MULTIVERSION || <SelectedVersionStore as VersionStore>::SERVES_SNAPSHOTS);
 
 // Each constant equals the feature expression it replaces, in every build.
-// Step 6b sets `DelayedInstallStore::SERVES_SNAPSHOTS`, which turns the Redo +
-// MVCC row of `SNAPSHOT_PINS_VERSION_STORE` and `DEFERRED_INSTALLS` on; their
-// pins then name the widened expressions.
+// Step 6b set `DelayedInstallStore::SERVES_SNAPSHOTS`, which turned the Redo +
+// MVCC row of `SNAPSHOT_PINS_VERSION_STORE` and `DEFERRED_INSTALLS` on.
 const _: () = assert!(
     <SelectedVersionStore as VersionStore>::SERVES_GC_E_VIEW
         == cfg!(any(
@@ -166,7 +166,10 @@ const _: () = assert!(
     SNAPSHOT_PINS_VERSION_STORE
         == cfg!(all(
             feature = "transaction-mvcc",
-            feature = "transaction-logging-undo"
+            any(
+                feature = "transaction-logging-undo",
+                feature = "transaction-logging-redo"
+            )
         ))
 );
 const _: () = assert!(
@@ -179,13 +182,7 @@ const _: () = assert!(
             )
         ))
 );
-const _: () = assert!(
-    DEFERRED_INSTALLS
-        == cfg!(all(
-            feature = "transaction-logging-redo",
-            not(feature = "transaction-mvcc")
-        ))
-);
+const _: () = assert!(DEFERRED_INSTALLS == cfg!(feature = "transaction-logging-redo"));
 // The selection agrees with the logging scheme's identity.
 const _: () = assert!(matches!(
     (

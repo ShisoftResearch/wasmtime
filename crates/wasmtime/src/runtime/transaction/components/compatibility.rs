@@ -60,11 +60,12 @@ pub(crate) fn validate(
         return Ok(());
     }
     let multiversion = build.visibility.multiversion();
-    // Rule 1. An MVCC snapshot reads old versions of an in-place object from
-    // the version store; the home holds the newest committed or pending one.
+    // Rule 1. An MVCC snapshot reads the versions of an in-place object that
+    // the home does not hold from the version store: older ones (Undo
+    // pre-images) or committed images not installed yet (Redo).
     ensure!(
         !multiversion || scheme.version_store().serves_snapshots(),
-        "{scheme:?} logging requires single-version visibility; MVCC with in-place object homes needs a pre-image version store (Undo)"
+        "{scheme:?} logging requires single-version visibility; MVCC with in-place object homes needs a version store that serves snapshots"
     );
     // Rule 2. Offset records are immutable: direct offsets keep version chains.
     ensure!(
