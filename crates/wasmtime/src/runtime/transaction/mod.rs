@@ -74,10 +74,18 @@ mod granule;
 )]
 mod home_versions;
 #[cfg(all(
-    feature = "transaction-logging-undo",
+    any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo"
+    ),
     not(feature = "transaction-mvcc")
 ))]
 pub(crate) use home_versions::{HomeLoc, HomeVersionStore};
+#[cfg(all(
+    feature = "transaction-logging-redo",
+    not(feature = "transaction-mvcc")
+))]
+pub(crate) use home_versions::InstallGroup;
 mod ids;
 pub(crate) mod logging;
 #[cfg(feature = "transaction-mvcc")]

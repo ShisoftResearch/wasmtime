@@ -682,6 +682,16 @@ pub(super) enum PendingTfuncTailEntry {
     Owner,
 }
 
+/// A Redo commit whose redo chunks wait for the delayed install of its object
+/// images (see `defer_redo_retirement`).
+#[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
+#[derive(Debug)]
+pub(super) struct DeferredRedoRetirement {
+    stream_id: u32,
+    group: Arc<super::home_versions::InstallGroup>,
+    chunks: BTreeSet<persist::LinearUndoChunkId>,
+}
+
 /// Transaction state for one persistent addressing mode.
 #[derive(Debug)]
 pub(crate) struct TransactionStateG<A: Addressing> {
@@ -793,6 +803,11 @@ pub(crate) struct TransactionStateG<A: Addressing> {
     /// Log block holding each committed stream's commit point, until its
     /// post-commit cleanup ran (see `retire_committed_image_logs`).
     pub(super) committed_image_log_blocks: BTreeMap<u32, u32>,
+    /// Redo: commits whose redo chunks wait for their delayed installs (a GC
+    /// pin held an image back). Store level, not part of the active workspace.
+    /// See `defer_redo_retirement`.
+    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
+    pub(super) deferred_redo_retirements: Vec<DeferredRedoRetirement>,
     /// Committed streams whose log block may be retired once a later stream
     /// of this state has committed (the newest stays durable, so reopen never
     /// issues an older stream name again). See `retire_committed_image_logs`.
@@ -1107,6 +1122,8 @@ impl<A: Addressing> Default for TransactionStateG<A> {
             pending_redo_chunks: BTreeMap::new(),
             post_commit_linear_undo_chunks: BTreeMap::new(),
             committed_image_log_blocks: BTreeMap::new(),
+            #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
+            deferred_redo_retirements: Vec::new(),
             retirable_image_logs: BTreeMap::new(),
             scratch: Vec::new(),
             pending_memory_store: None,
@@ -2675,7 +2692,10 @@ impl TransactionState {
 
     /// Give the region's home store a reader over this Store's mapped region,
     /// once per storage configuration.
-    #[cfg(feature = "transaction-logging-undo")]
+    #[cfg(any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo"
+    ))]
     pub(crate) fn attach_home_store_source(&self) {
         let Some(io) = self
             .shared_region_runtime
@@ -2696,12 +2716,141 @@ impl TransactionState {
     /// them; retirement is the same deferred path undo chunks take.
     pub(crate) fn finish_tmemory_redo_install(&mut self, stream_id: u32) {
         if let Some(chunks) = self.pending_redo_chunks.remove(&stream_id) {
-            self.pending_linear_undo_chunks
-                .entry(stream_id)
-                .or_default()
-                .extend(chunks);
-            self.finish_commit_lp_cleanup(stream_id);
+            self.retire_redo_chunks(stream_id, chunks);
         }
+    }
+
+    fn retire_redo_chunks(&mut self, stream_id: u32, chunks: BTreeSet<persist::LinearUndoChunkId>) {
+        self.pending_linear_undo_chunks
+            .entry(stream_id)
+            .or_default()
+            .extend(chunks);
+        self.finish_commit_lp_cleanup(stream_id);
+    }
+
+    /// Redo, after the commit point: park the commit's redo chunks until the
+    /// last of its object images has been installed or superseded.
+    ///
+    /// The images are installed by whichever Store call finds the pins
+    /// released (this commit, or a later GC drain, possibly another Store's),
+    /// so the last installer may not own this state. Retirement needs the
+    /// owner's stream, lease and sink, so the last installer only completes
+    /// the shared [`InstallGroup`] and the owner retires on its next
+    /// `poll_redo_retirements` (every redo commit, every GC call, every
+    /// `service_home_installs`). A Store that never polls again leaves the
+    /// chunks to recovery, which replays only the newest committed image per
+    /// object and so stays correct.
+    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
+    pub(crate) fn defer_redo_retirement(
+        &mut self,
+        stream_id: u32,
+        group: Arc<super::home_versions::InstallGroup>,
+    ) {
+        let chunks = self.pending_redo_chunks.remove(&stream_id).unwrap_or_default();
+        self.deferred_redo_retirements.push(DeferredRedoRetirement {
+            stream_id,
+            group,
+            chunks,
+        });
+        if let Some(store) = self
+            .shared_region_runtime
+            .as_ref()
+            .and_then(|runtime| runtime.home_versions())
+        {
+            let counters = store.counters();
+            let now = counters
+                .redo_groups_retained
+                .fetch_add(1, core::sync::atomic::Ordering::AcqRel)
+                + 1;
+            counters
+                .redo_groups_retained_peak
+                .fetch_max(now, core::sync::atomic::Ordering::Relaxed);
+            // The committed image-log blocks this Store keeps (this commit's
+            // block always, older ones while a retirement is outstanding, see
+            // `retire_committed_image_logs`) are what the wait holds back.
+            counters.redo_log_blocks_retained_peak.fetch_max(
+                self.retirable_image_logs.len() as u64,
+                core::sync::atomic::Ordering::Relaxed,
+            );
+        }
+    }
+
+    /// Retire the chunks of every deferred commit whose images are all
+    /// installed or superseded. Returns how many commits retired.
+    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
+    pub(crate) fn poll_redo_retirements(&mut self) -> usize {
+        if self.deferred_redo_retirements.is_empty() {
+            return 0;
+        }
+        let mut retired = 0;
+        let mut at = 0;
+        while at < self.deferred_redo_retirements.len() {
+            if self.deferred_redo_retirements[at].group.remaining() != 0 {
+                at += 1;
+                continue;
+            }
+            let done = self.deferred_redo_retirements.remove(at);
+            self.retire_redo_chunks(done.stream_id, done.chunks);
+            if let Some(store) = self
+                .shared_region_runtime
+                .as_ref()
+                .and_then(|runtime| runtime.home_versions())
+            {
+                store
+                    .counters()
+                    .redo_groups_retained
+                    .fetch_sub(1, core::sync::atomic::Ordering::AcqRel);
+            }
+            retired += 1;
+        }
+        retired
+    }
+
+    /// Redo: overwrite one object home with a committed image through this
+    /// Store's own sink and make it durable. The install writer handed to the
+    /// home version store.
+    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
+    pub(crate) fn install_home_image(
+        &mut self,
+        home: &super::home_versions::HomeLoc,
+        record: &[u8],
+    ) -> Result<()> {
+        self.durable_log.overwrite_object_home(&persist::ObjectHomeWrite {
+            data_record_offset: home.data_record_offset,
+            logical_id: home.logical_id,
+            home_version: home.home_version,
+            record,
+        })
+    }
+
+    /// Redo: install what an ended GC pin released, then retire the chunks of
+    /// the commits that became fully installed. Runs in Store calls that own
+    /// a sink: the end of each GC call, the compaction step, and a Store's
+    /// own redo commits. Without a pin and without a request it does nothing
+    /// but poll this Store's deferred retirements.
+    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
+    pub(crate) fn service_home_installs(&mut self) -> Result<()> {
+        let Some(runtime) = self.shared_region_runtime.clone() else {
+            return Ok(());
+        };
+        let Some(store) = runtime.home_versions().cloned() else {
+            return Ok(());
+        };
+        let mut result = Ok(());
+        if runtime.take_install_service_request() {
+            self.attach_home_store_source();
+            let drained = store.drain_after_unpin_with(&mut |home, record| {
+                self.install_home_image(home, record)
+            });
+            if let Err(error) = drained {
+                // Entries stay (they are only memory plus the durable log):
+                // try again at the next service point.
+                runtime.request_install_service();
+                result = Err(crate::format_err!("redo install drain failed: {error}"));
+            }
+        }
+        self.poll_redo_retirements();
+        result
     }
 
     pub(crate) fn publish_object_publications_before_commit(
@@ -7427,7 +7576,10 @@ impl TransactionState {
         // store, so E is cut here, under the exclusive admission the inventory
         // was captured in, with no commit pending. The pin is released at
         // `Finalized`, when the cycle ends, and by recovery.
-        #[cfg(feature = "transaction-logging-undo")]
+        #[cfg(any(
+            feature = "transaction-logging-undo",
+            feature = "transaction-logging-redo"
+        ))]
         self.attach_home_store_source();
         let pinned = if interleave {
             runtime.pin_gc_e_view_into(epoch, &mut capture.retained_view)?
@@ -7922,7 +8074,17 @@ impl TransactionState {
                 // Compaction moves homes: the version store must be empty and
                 // hold no GC pin. This step follows `Finalized`, which ended
                 // the cycle's pin and drained the store.
-                runtime.ensure_home_versions_drained()?;
+                // Redo: the pin's release asked for the delayed images to be
+                // installed; this Store owns a sink, so do it before the check.
+                #[cfg(all(
+                    feature = "transaction-logging-redo",
+                    not(feature = "transaction-mvcc")
+                ))]
+                self.service_home_installs()?;
+                self.shared_region_runtime
+                    .as_ref()
+                    .context("GC maintenance requires shared runtime")?
+                    .ensure_home_versions_drained()?;
                 let identities = self.selected_persistent_object_identities()?;
                 let (reachable, unreachable) = {
                     let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;

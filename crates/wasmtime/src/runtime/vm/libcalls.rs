@@ -1352,8 +1352,9 @@ trait CommitSequence: LoggingScheme {
         txid: u32,
         redo_installs: RedoTMemoryInstalls,
         _home_updates: &[crate::runtime::transaction::ObjectHomeUpdate],
+        _undo: &mut single_version_commit::CommitUndo,
     ) -> Result<()> {
-        install_redo_tmemory_after_commit_point(store, stream_id, txid, redo_installs, &[])
+        install_redo_tmemory_after_commit_point(store, stream_id, txid, redo_installs, &[], None)
     }
 }
 
@@ -1392,14 +1393,41 @@ impl CommitSequence for crate::runtime::transaction::logging::UndoLogging {
 
 #[cfg(not(feature = "transaction-mvcc"))]
 impl CommitSequence for crate::runtime::transaction::logging::RedoLogging {
+    fn install_homes_before_commit(
+        store: &mut dyn VMStore,
+        _stream_id: u32,
+        _txid: u32,
+        home_updates: &[crate::runtime::transaction::ObjectHomeUpdate],
+        undo: &mut single_version_commit::CommitUndo,
+    ) -> Result<()> {
+        if home_updates.is_empty() {
+            return Ok(());
+        }
+        // After-images are durable. Register them (pending, invisible) before
+        // the commit point; no home is touched until after it.
+        #[cfg(feature = "transaction-logging-redo")]
+        undo.register_home_after_images(store, home_updates)?;
+        #[cfg(not(feature = "transaction-logging-redo"))]
+        let _ = (store, undo);
+        Ok(())
+    }
+
     fn finish_after_commit(
         store: &mut dyn VMStore,
         stream_id: u32,
         txid: u32,
         redo_installs: RedoTMemoryInstalls,
         home_updates: &[crate::runtime::transaction::ObjectHomeUpdate],
+        undo: &mut single_version_commit::CommitUndo,
     ) -> Result<()> {
-        install_redo_tmemory_after_commit_point(store, stream_id, txid, redo_installs, home_updates)
+        install_redo_tmemory_after_commit_point(
+            store,
+            stream_id,
+            txid,
+            redo_installs,
+            home_updates,
+            Some(undo),
+        )
     }
 }
 
@@ -1548,7 +1576,10 @@ fn transaction_commit_single_version_certified(
             bail!("transaction test failure before commit LP");
         }
         crash_before_commit_lp_for_test();
-        #[cfg(feature = "transaction-logging-undo")]
+        #[cfg(any(
+            feature = "transaction-logging-undo",
+            feature = "transaction-logging-redo"
+        ))]
         undo.mark_lp_attempted();
         publish_transaction_commit_authority(
             store,
@@ -1563,6 +1594,9 @@ fn transaction_commit_single_version_certified(
         // Undo: stamp the commit and drop the pre-images no pin needs.
         #[cfg(feature = "transaction-logging-undo")]
         undo.publish_homes()?;
+        // Redo: stamp the commit so the registered images become visible.
+        #[cfg(feature = "transaction-logging-redo")]
+        undo.commit_redo_homes()?;
         crash_after_commit_lp_for_test();
     }
 
@@ -1575,6 +1609,7 @@ fn transaction_commit_single_version_certified(
             txid,
             redo_installs,
             &home_updates,
+            undo,
         ) {
             let quarantine = store
                 .store_opaque_mut()
@@ -7807,9 +7842,18 @@ fn commit_staged_tmemory_records(
     Ok((final_marker, installs))
 }
 
-/// Redo: install the committed after-images in their homes (each granule is
-/// flushed and fenced by `commit_range`), then let their chunks retire. A
-/// crash before this completes is repaired by recovery replay.
+/// Redo: install the committed after-images in their homes, then let their
+/// chunks retire. A crash before this completes is repaired by recovery
+/// replay.
+///
+/// Linear-memory granules install immediately (each is flushed and fenced by
+/// `commit_range`). Object homes install through the region's home version
+/// store, as soon as no pin needs the home's current version: with no pin that
+/// is right here, as the commit point's immediate install always was; under a
+/// GC pin the committed image stays in the store (readers see it there) and a
+/// later drain installs it. The transaction's redo chunks retire when its last
+/// object image is installed or superseded, here or at a later poll of this
+/// Store (`TransactionState::defer_redo_retirement`).
 #[cfg(not(feature = "transaction-mvcc"))]
 fn install_redo_tmemory_after_commit_point(
     store: &mut dyn VMStore,
@@ -7817,17 +7861,31 @@ fn install_redo_tmemory_after_commit_point(
     txid: u32,
     installs: RedoTMemoryInstalls,
     object_homes: &[crate::runtime::transaction::ObjectHomeUpdate],
+    undo: Option<&mut single_version_commit::CommitUndo>,
 ) -> Result<()> {
     if installs.0.is_empty() && object_homes.is_empty() {
         return Ok(());
     }
     // Objects and memory share one set of redo chunks: retire it only after
     // every home of the transaction is installed.
-    for update in object_homes {
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .write_object_home(stream_id, txid, update)?;
+    #[cfg(feature = "transaction-logging-redo")]
+    let group = match undo {
+        Some(undo) => undo.install_redo_homes(store)?,
+        None => None,
+    };
+    #[cfg(not(feature = "transaction-logging-redo"))]
+    let _ = undo;
+    #[cfg(feature = "transaction-logging-redo")]
+    let store_installed = group.is_some();
+    #[cfg(not(feature = "transaction-logging-redo"))]
+    let store_installed = false;
+    if !store_installed {
+        for update in object_homes {
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .write_object_home(stream_id, txid, update)?;
+        }
     }
     for (owner, memory_index, staged) in installs.0 {
         let mut instance_ref = store.instance_mut(owner);
@@ -7836,10 +7894,23 @@ fn install_redo_tmemory_after_commit_point(
         };
         tmemory.commit_staged_tmemory_granules_direct(&staged)?;
     }
-    store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .finish_tmemory_redo_install(stream_id);
+    let state = store.store_opaque_mut().transaction_state_mut();
+    #[cfg(feature = "transaction-logging-redo")]
+    if let Some(group) = group {
+        if group.remaining() == 0 {
+            // Every image installed right here (no pin): retire as always.
+            state.finish_tmemory_redo_install(stream_id);
+        } else {
+            state.defer_redo_retirement(stream_id, group);
+        }
+        // Retires the chunks of any earlier commit whose images a drain
+        // installed meanwhile, and installs what an ended GC pin released. A
+        // drain failure here is not this commit's: the request stays for the
+        // next service point.
+        let _ = state.service_home_installs();
+        return Ok(());
+    }
+    state.finish_tmemory_redo_install(stream_id);
     Ok(())
 }
 

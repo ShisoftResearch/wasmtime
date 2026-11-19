@@ -52,6 +52,11 @@ pub(super) fn borrow_current_record(
     if len == 0 {
         return Ok(None);
     }
+    // Redo: an image a GC pin kept out of the home is the current value; the
+    // owned read path copies it from the store.
+    if !heap.mapped_home_is_current(handle)? {
+        return Ok(None);
+    }
     project_object_record(record.header, record.array_length, ObjectRead::Payload)?;
     let absolute = data_record_offset
         .checked_add(size_of::<TxDataRecordHeader>())

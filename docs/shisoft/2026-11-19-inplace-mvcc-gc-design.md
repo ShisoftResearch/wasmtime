@@ -588,3 +588,36 @@ Checked by `tests/transaction_gc_tla/inplace_gc_view` control `bad_redo_marker_r
 Further rules the models fixed: the newest committed entry is always retained; Undo must
 register the entry before the home write; the Redo home write and chain-head flip are one
 atomic step.
+
+## Step 5 notes: Redo delayed install (2026-11-19)
+
+Implemented as described in 2.5 and 3, with these decisions where the design left a choice or the
+code disagreed:
+
+- **Install writer.** A closure-taking store API (`publish_object_with`, `advance_object_with`,
+  `advance_all_with`, `drain_after_unpin_with`), not an installed `HomeWriter`. The durable overwrite
+  (identity check, write, flush, fence) exists only on a Store's own `TxDurableLog`, and a Store is
+  the only thing that owns a sink. The shard write lock is held across one record write plus flush.
+  The region runtime cannot install: a GC pin is released from `TransactionRegionRuntime` methods,
+  which have no sink. For Redo the release only sets `install_service`; the next Store call that
+  owns a sink (`TransactionState::service_home_installs`: the end of every `transaction_persistent_gc`
+  call, the compaction step, every Redo commit) drains. The write goes through
+  `TxDurableLog::overwrite_object_home`, outside a publication binding (the commit point is already
+  durable; the write validates the record identity itself).
+- **Reads.** Every mapped read of an object record funnels through `ObjectHeap::with_record_range`.
+  Under Redo the heap holds the region's store and first asks for a committed-but-uninstalled image
+  of the record's object (`current_uninstalled_image`, one relaxed load when the store has no chain).
+  `borrow_current_record` (the table fast path, R3) refuses while such an image exists, so the owned
+  read copies it from the store. The lock-free table path stays correct because the commit bumps the
+  object read witness after publishing, and a borrow is only granted when the home is current.
+- **Retirement.** `InstallGroup` retirement may complete in another Store's call (a GC drain), but
+  chunk retirement needs the owner's stream, lease and sink. The last installer only completes the
+  group; the owner retires at its next `poll_redo_retirements` (every Redo commit, every GC call).
+  A Store that never polls again leaves the chunks to recovery, which replays only the newest
+  committed image per object. `redo_groups_retained` gates `image_chunks_outstanding`, so no log block
+  is retired while a delayed install is outstanding (R7). Counters: `redo_groups_retained(_peak)`,
+  `redo_log_blocks_retained_peak`, `install_delay_ns`, `install_delay_samples`.
+- **Correction to the model's schedule (non-MVCC).** With a single E pin and no MVCC snapshots, a
+  committed image can only be uninstalled at E if an earlier pin (or a failed drain) held it. The
+  tests build that state with an earlier pin and a partial install; a marker that reads the homes
+  then loses the object, one that reads through the store does not.

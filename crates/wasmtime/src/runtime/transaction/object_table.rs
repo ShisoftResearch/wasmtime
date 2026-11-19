@@ -1208,6 +1208,13 @@ impl ObjectTable {
     }
 
     pub(crate) fn set_shared_region_runtime(&mut self, runtime: Option<TransactionRegionRuntime>) {
+        #[cfg(feature = "transaction-logging-redo")]
+        self.heap.set_home_overlay(
+            runtime
+                .as_ref()
+                .and_then(|runtime| runtime.home_versions())
+                .cloned(),
+        );
         self.shared_region_runtime = runtime;
     }
 
@@ -3193,7 +3200,7 @@ impl ObjectTable {
         source: &dyn MappedRegionSource,
     ) -> Result<()> {
         self.clear_volatile_index();
-        self.heap = object_heap::ObjectHeap::default();
+        self.heap = self.heap.replacement();
         self.install_recovered_type_layouts(recovered_type_layouts)?;
         self.rebuild_slots_for_recovered_winners(winners)?;
 
@@ -3231,7 +3238,7 @@ impl ObjectTable {
         mut selected: impl FnMut(ObjectId) -> Result<bool>,
     ) -> Result<()> {
         self.clear_volatile_index();
-        self.heap = object_heap::ObjectHeap::default();
+        self.heap = self.heap.replacement();
         self.install_recovered_type_layouts(recovered_type_layouts)?;
         self.rebuild_slots_for_recovered_winners(winners)?;
 

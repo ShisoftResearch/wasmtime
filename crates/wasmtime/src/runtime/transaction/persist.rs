@@ -1489,6 +1489,13 @@ impl TxDurableLog {
         self.storage.has_live_image_chunks()
     }
 
+    /// Redo: overwrite a committed object's home with its committed image and
+    /// make it durable, outside any publication binding (the commit point is
+    /// already durable; the write validates the record identity itself).
+    pub(crate) fn overwrite_object_home(&mut self, write: &ObjectHomeWrite<'_>) -> Result<()> {
+        self.storage.overwrite_object_home(write)
+    }
+
     /// Retire a committed image-only transaction's log
     /// block. False when the block does not qualify or the backend cannot.
     pub(crate) fn retire_committed_image_log_block(

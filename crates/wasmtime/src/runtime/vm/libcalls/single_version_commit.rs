@@ -2,7 +2,10 @@
 //! Durable object bodies are append-only and are not installed before the LP.
 use super::*;
 use crate::runtime::transaction::{ObjectId, ObjectPayload};
-#[cfg(feature = "transaction-logging-undo")]
+#[cfg(any(
+    feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo"
+))]
 use alloc::sync::Arc;
 
 pub(super) struct CommitUndo {
@@ -27,10 +30,30 @@ pub(super) struct CommitUndo {
     /// Undo logging: the in-place home entries of this commit.
     #[cfg(feature = "transaction-logging-undo")]
     homes: Option<HomeCommit>,
+    /// Redo logging: the in-place home entries of this commit (pending until
+    /// the commit point, installed after it as the pins allow).
+    #[cfg(feature = "transaction-logging-redo")]
+    redo_homes: Option<RedoHomeCommit>,
     /// The commit point publication was attempted: whether it is durable is
     /// unknown, so recovery (not this process) must decide the homes.
-    #[cfg(feature = "transaction-logging-undo")]
+    #[cfg(any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo"
+    ))]
     lp_attempted: bool,
+}
+
+/// The after-image entries one Redo commit registered in the region's home
+/// version store: pending (invisible) until the commit point, then committed
+/// and installed into the homes once no pin needs the current versions.
+#[cfg(feature = "transaction-logging-redo")]
+struct RedoHomeCommit {
+    store: Arc<crate::runtime::transaction::HomeVersionStore>,
+    commit: Arc<crate::runtime::transaction::commit_record::CommitRecord>,
+    /// One group for all the transaction's images: its redo chunks retire
+    /// when the last one is installed or superseded.
+    group: Arc<crate::runtime::transaction::InstallGroup>,
+    entries: Vec<ObjectId>,
 }
 
 /// The pre-image entries one Undo commit registered in the region's home
@@ -192,7 +215,12 @@ impl CommitUndo {
             install_started: false,
             #[cfg(feature = "transaction-logging-undo")]
             homes: None,
-            #[cfg(feature = "transaction-logging-undo")]
+            #[cfg(feature = "transaction-logging-redo")]
+            redo_homes: None,
+            #[cfg(any(
+                feature = "transaction-logging-undo",
+                feature = "transaction-logging-redo"
+            ))]
             lp_attempted: false,
         })
     }
@@ -265,9 +293,136 @@ impl CommitUndo {
         }
     }
 
-    #[cfg(feature = "transaction-logging-undo")]
+    #[cfg(any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo"
+    ))]
     pub(super) fn mark_lp_attempted(&mut self) {
         self.lp_attempted = true;
+    }
+
+    /// Redo, after every image is durable and before the commit point:
+    /// register each object's after-image (pending, invisible) in the region's
+    /// version store. A refusal (the held-bytes cap) is a plain abort: nothing
+    /// was written to any home, so the entries registered so far just go.
+    #[cfg(feature = "transaction-logging-redo")]
+    pub(super) fn register_home_after_images(
+        &mut self,
+        store: &mut dyn VMStore,
+        updates: &[crate::runtime::transaction::ObjectHomeUpdate],
+    ) -> Result<()> {
+        use crate::runtime::transaction::{
+            HomeLoc, InstallGroup, commit_record::CommitRecord,
+        };
+        let state = store.store_opaque_mut().transaction_state_mut();
+        let Some(home_store) = state
+            .shared_region_runtime_for_publication()
+            .and_then(|runtime| runtime.home_versions())
+            .cloned()
+        else {
+            return Ok(());
+        };
+        state.attach_home_store_source();
+        let commit = Arc::new(CommitRecord::pending());
+        let group = InstallGroup::new(u32::try_from(updates.len())?);
+        let mut entries: Vec<ObjectId> = Vec::with_capacity(updates.len());
+        for update in updates {
+            let home = HomeLoc {
+                data_record_offset: update.data_record_offset,
+                logical_id: update.logical_id,
+                home_version: update.home_version,
+                record_len: u32::try_from(update.after.len())?,
+            };
+            let after: Arc<[u8]> = Arc::from(update.after.as_slice());
+            if let Err(error) = home_store.register_after_image(
+                &commit,
+                update.object_id,
+                home,
+                after,
+                Some(group.clone()),
+            ) {
+                for id in entries.drain(..).rev() {
+                    let dropped = home_store.abort_after_image(&commit, id).is_ok();
+                    debug_assert!(dropped, "after-image registered by this commit did not abort");
+                    home_store.release_collapsed_object(id);
+                }
+                let _ = commit.abort();
+                return Err(crate::format_err!("in-place home after-image refused: {error}"));
+            }
+            entries.push(update.object_id);
+        }
+        self.redo_homes = Some(RedoHomeCommit {
+            store: home_store,
+            commit,
+            group,
+            entries,
+        });
+        Ok(())
+    }
+
+    /// Redo, right after the commit point: stamp the commit, which makes the
+    /// registered images visible to the store's readers (current readers see
+    /// them through the store whether or not they are installed yet).
+    #[cfg(feature = "transaction-logging-redo")]
+    pub(super) fn commit_redo_homes(&mut self) -> Result<()> {
+        let Some(homes) = self.redo_homes.as_ref() else {
+            return Ok(());
+        };
+        let stamp = homes.store.next_stamp();
+        homes.commit.commit(stamp)?;
+        Ok(())
+    }
+
+    /// Redo, after the commit point: install every image the pins allow, each
+    /// as one durable write plus flip under the store's shard lock, through
+    /// this Store's own sink. With no pin every image installs right here and
+    /// the chains are released; under a pin the images stay in the store,
+    /// readers see them there, and a later drain installs them. Returns the
+    /// commit's install group, or `None` when no object image was registered.
+    #[cfg(feature = "transaction-logging-redo")]
+    pub(super) fn install_redo_homes(
+        &mut self,
+        store: &mut dyn VMStore,
+    ) -> Result<Option<Arc<crate::runtime::transaction::InstallGroup>>> {
+        let Some(homes) = self.redo_homes.take() else {
+            return Ok(None);
+        };
+        let state = store.store_opaque_mut().transaction_state_mut();
+        let mut writer = |home: &crate::runtime::transaction::HomeLoc, record: &[u8]| {
+            state.install_home_image(home, record)
+        };
+        for id in &homes.entries {
+            homes
+                .store
+                .publish_object_with(*id, &mut writer)
+                .map_err(|error| crate::format_err!("redo home install failed: {error}"))?;
+            homes.store.release_collapsed_object(*id);
+        }
+        Ok(Some(homes.group))
+    }
+
+    /// Error before the commit point was attempted: the commit is certainly
+    /// not durable and nothing was written to any home, so dropping the
+    /// pending entries is the whole abort.
+    #[cfg(feature = "transaction-logging-redo")]
+    fn abort_redo_homes(&mut self) {
+        if self.lp_attempted {
+            return;
+        }
+        let Some(homes) = self.redo_homes.take() else {
+            return;
+        };
+        let mut unresolved = false;
+        for id in homes.entries.iter().rev() {
+            if homes.store.abort_after_image(&homes.commit, *id).is_err() {
+                unresolved = true;
+                continue;
+            }
+            homes.store.release_collapsed_object(*id);
+        }
+        if !unresolved {
+            let _ = homes.commit.abort();
+        }
     }
 
     /// After the commit point: stamp the commit, then publish and advance the
@@ -347,6 +502,8 @@ impl CommitUndo {
         };
         #[cfg(feature = "transaction-logging-undo")]
         self.abort_homes(store);
+        #[cfg(feature = "transaction-logging-redo")]
+        self.abort_redo_homes();
         let state = store.store_opaque_mut().transaction_state_mut();
         if state.active_transaction().is_none() {
             return Err(error);

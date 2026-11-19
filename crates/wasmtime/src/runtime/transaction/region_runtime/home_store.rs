@@ -104,6 +104,11 @@ pub(crate) struct RegionHomeVersions {
     pub(crate) store: Arc<HomeVersionStore>,
     pub(crate) pins: Arc<PinSet>,
     pub(crate) io: Arc<RegionHomeIo>,
+    /// Redo: a GC pin ended, so images it held back may now be installed.
+    /// The install needs a Store's sink, which the pin release site (the
+    /// region runtime) does not have: the flag asks the next Store call that
+    /// owns one (`TransactionState::service_home_installs`) to do it.
+    pub(crate) install_service: core::sync::atomic::AtomicBool,
 }
 
 impl core::fmt::Debug for RegionHomeVersions {
@@ -127,7 +132,12 @@ impl RegionHomeVersions {
             pins.clone(),
             io.clone(),
         ));
-        Some(Self { store, pins, io })
+        Some(Self {
+            store,
+            pins,
+            io,
+            install_service: core::sync::atomic::AtomicBool::new(false),
+        })
     }
 }
 
@@ -229,12 +239,53 @@ impl TransactionRegionRuntime {
     /// After a pin ended: advance the store so the pre-images it held drop.
     /// An error leaves entries in place (they are only memory) and is dropped
     /// here; the next advance or the reset at recovery retries it.
+    ///
+    /// Redo advancing installs images, which needs a Store's sink: only the
+    /// request is recorded here (`install_service`), and the Store call that
+    /// ends or follows the GC step performs it.
     pub(super) fn drain_home_versions_after_unpin(&self, unpinned: bool) {
         if unpinned {
             if let Some(home) = self.0.home_versions.as_ref() {
-                let _ = home.store.drain_after_unpin();
+                match home.store.mode() {
+                    HomeVersionMode::PreImage => {
+                        let _ = home.store.drain_after_unpin();
+                    }
+                    HomeVersionMode::DelayedInstall => {
+                        home.install_service
+                            .store(true, core::sync::atomic::Ordering::Release);
+                    }
+                }
             }
         }
+    }
+
+    /// Redo: take the request to install what an ended pin released.
+    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
+    pub(crate) fn take_install_service_request(&self) -> bool {
+        self.0.home_versions.as_ref().is_some_and(|home| {
+            home.install_service
+                .swap(false, core::sync::atomic::Ordering::AcqRel)
+        })
+    }
+
+    #[cfg(all(feature = "transaction-logging-redo", not(feature = "transaction-mvcc")))]
+    pub(crate) fn request_install_service(&self) {
+        if let Some(home) = self.0.home_versions.as_ref() {
+            home.install_service
+                .store(true, core::sync::atomic::Ordering::Release);
+        }
+    }
+
+    /// Redo: a commit's redo chunks still wait for a delayed install, so the
+    /// image log blocks that hold them must stay.
+    pub(crate) fn redo_installs_outstanding(&self) -> bool {
+        self.0.home_versions.as_ref().is_some_and(|home| {
+            home.store
+                .counters()
+                .redo_groups_retained
+                .load(core::sync::atomic::Ordering::Acquire)
+                != 0
+        })
     }
 
     /// Test only: end the pin without draining, to observe the store between.
@@ -264,7 +315,11 @@ impl TransactionRegionRuntime {
     pub(crate) fn ensure_home_versions_drained(&self) -> Result<()> {
         if let Some(home) = self.0.home_versions.as_ref() {
             ensure!(
-                home.pins.gc().len() == 0 && home.store.is_drained(),
+                home.pins.gc().len() == 0
+                    && home.store.is_drained()
+                    && !home
+                        .install_service
+                        .load(core::sync::atomic::Ordering::Acquire),
                 "in-place compaction requires an empty home version store with no GC pin"
             );
         }
@@ -280,6 +335,8 @@ impl TransactionRegionRuntime {
             let mut state = self.lock_gc_state()?;
             state.home_gc_pin = None;
             home.store.reset();
+            home.install_service
+                .store(false, core::sync::atomic::Ordering::Release);
             drop(state);
             home.io.clear_reader();
         }

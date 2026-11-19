@@ -46,6 +46,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering, fence};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::time::Instant;
 
 pub(crate) type Stamp = CommitTimestamp;
 
@@ -80,6 +81,11 @@ pub(crate) trait HomeIo: Send + Sync {
     /// Overwrite the home and make it durable (one flush per call).
     fn write_home(&self, home: &HomeLoc, bytes: &[u8]) -> crate::Result<()>;
 }
+
+/// A durable, flushed overwrite of one home record, supplied by the caller for
+/// the duration of one store call (a Store's own sink). The shard write lock
+/// is held across it, so it must be bounded: one record write and flush.
+pub(crate) type HomeWriteFn<'a> = &'a mut dyn FnMut(&HomeLoc, &[u8]) -> crate::Result<()>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum HomeVersionMode {
@@ -367,6 +373,17 @@ counters! {
     installs_blocked_by_snapshot,
     installs_blocked_by_gc_pin,
     install_flushes,
+    /// Redo: time from an image being seen committed to the start of its
+    /// install write, summed over installed and superseded images, and the
+    /// number of those images.
+    install_delay_ns,
+    install_delay_samples,
+    /// Redo: transactions whose redo chunks wait for a delayed install
+    /// (gauge, current and peak), and the most committed image-log blocks the
+    /// stores held back because of such waits (peak).
+    redo_groups_retained,
+    redo_groups_retained_peak,
+    redo_log_blocks_retained_peak,
     gc_e_overlay_hits,
     gc_e_home_reads,
     /// Retries of a marker home read because a writer touched the shard.
@@ -392,6 +409,9 @@ struct ObjChain {
     chain: VersionChain<HomeBody>,
     home: HomeLoc,
     groups: Vec<(Arc<CommitRecord>, Arc<InstallGroup>)>,
+    /// Redo: when each uninstalled image was first seen committed by an
+    /// `advance`/`publish` call (for `install_delay_ns`).
+    published: Vec<(Arc<CommitRecord>, Option<Instant>)>,
 }
 
 #[derive(Default)]
@@ -709,6 +729,7 @@ impl HomeVersionStore {
                         chain,
                         home,
                         groups: Vec::new(),
+                        published: Vec::new(),
                     },
                 );
                 true
@@ -845,6 +866,7 @@ impl HomeVersionStore {
                 if let Some(group) = group {
                     object.groups.push((commit.clone(), group));
                 }
+                object.published.push((commit.clone(), None));
                 false
             }
             None => {
@@ -859,7 +881,16 @@ impl HomeVersionStore {
                     };
                 chain.push_newest(commit.clone(), HomeBody::Bytes(after));
                 let groups = group.map(|g| (commit.clone(), g)).into_iter().collect();
-                shard.chains.insert(id, ObjChain { chain, home, groups });
+                let published = vec![(commit.clone(), None)];
+                shard.chains.insert(
+                    id,
+                    ObjChain {
+                        chain,
+                        home,
+                        groups,
+                        published,
+                    },
+                );
                 true
             }
         };
@@ -894,6 +925,7 @@ impl HomeVersionStore {
         };
         object.chain.remove_newest_for_commit(commit);
         object.groups.retain(|(c, _)| !Arc::ptr_eq(c, commit));
+        object.published.retain(|(c, _)| !Arc::ptr_eq(c, commit));
         self.bump_generation(index);
         drop(shard);
         self.release(released);
@@ -904,16 +936,38 @@ impl HomeVersionStore {
     // -- retirement and install
 
     /// Call right after the commit record was committed. Undo: drop the
-    /// entries no pin needs. Redo: install according to the policy.
+    /// entries no pin needs. Redo: install according to the policy, through
+    /// the injected [`HomeIo`] (tests); production Redo callers use
+    /// [`Self::publish_object_with`].
     pub(crate) fn publish_object(
         &self,
         id: ObjectId,
     ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
+        self.publish_inner(id, None)
+    }
+
+    /// `publish_object` writing the home through `writer`, the committing
+    /// Store's own sink (the region store has no writer of its own).
+    pub(crate) fn publish_object_with(
+        &self,
+        id: ObjectId,
+        writer: HomeWriteFn<'_>,
+    ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
+        self.publish_inner(id, Some(writer))
+    }
+
+    fn publish_inner(
+        &self,
+        id: ObjectId,
+        writer: Option<HomeWriteFn<'_>>,
+    ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
         match self.config.mode {
-            HomeVersionMode::PreImage => self.advance_inner(id, true, 1),
+            HomeVersionMode::PreImage => self.advance_inner(id, true, 1, writer),
             HomeVersionMode::DelayedInstall => match self.config.install_policy {
-                InstallPolicy::AtPublish => self.advance_inner(id, true, 1),
-                InstallPolicy::Lazy { batch } => self.advance_inner(id, true, batch.max(1)),
+                InstallPolicy::AtPublish => self.advance_inner(id, true, 1, writer),
+                InstallPolicy::Lazy { batch } => {
+                    self.advance_inner(id, true, batch.max(1), writer)
+                }
             },
         }
     }
@@ -924,12 +978,36 @@ impl HomeVersionStore {
         &self,
         id: ObjectId,
     ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
-        self.advance_inner(id, false, 1)
+        self.advance_inner(id, false, 1, None)
+    }
+
+    pub(crate) fn advance_object_with(
+        &self,
+        id: ObjectId,
+        writer: HomeWriteFn<'_>,
+    ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
+        self.advance_inner(id, false, 1, Some(writer))
     }
 
     /// `advance_object` for up to `budget` objects that have more than one
     /// entry. Shards are visited round-robin across calls.
     pub(crate) fn advance_all(&self, budget: usize) -> Result<AdvanceReport, HomeStoreError> {
+        self.advance_all_inner(budget, None)
+    }
+
+    pub(crate) fn advance_all_with(
+        &self,
+        budget: usize,
+        writer: HomeWriteFn<'_>,
+    ) -> Result<AdvanceReport, HomeStoreError> {
+        self.advance_all_inner(budget, Some(writer))
+    }
+
+    fn advance_all_inner(
+        &self,
+        budget: usize,
+        mut writer: Option<HomeWriteFn<'_>>,
+    ) -> Result<AdvanceReport, HomeStoreError> {
         let mut report = AdvanceReport::default();
         let start = self.rotate.fetch_add(1, Ordering::Relaxed);
         for step in 0..SHARDS {
@@ -949,7 +1027,13 @@ impl HomeVersionStore {
                     return Ok(report);
                 }
                 report.objects_visited += 1;
-                report.installed.extend(self.advance_inner(id, false, 1)?);
+                let reborrowed: Option<HomeWriteFn<'_>> = match writer.as_mut() {
+                    Some(w) => Some(&mut **w),
+                    None => None,
+                };
+                report
+                    .installed
+                    .extend(self.advance_inner(id, false, 1, reborrowed)?);
             }
         }
         Ok(report)
@@ -960,6 +1044,7 @@ impl HomeVersionStore {
         id: ObjectId,
         at_publish: bool,
         min_batch: usize,
+        writer: Option<HomeWriteFn<'_>>,
     ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
         let index = shard_of(id);
         let mut shard = self.write_shard(index);
@@ -979,7 +1064,7 @@ impl HomeVersionStore {
                 Ok(Vec::new())
             }
             HomeVersionMode::DelayedInstall => {
-                self.install_images(index, id, object, min_pin, min_batch)
+                self.install_images(index, id, object, min_pin, min_batch, writer)
             }
         }
     }
@@ -1048,6 +1133,7 @@ impl HomeVersionStore {
         object: &mut ObjChain,
         min_pin: Option<Stamp>,
         min_batch: usize,
+        writer: Option<HomeWriteFn<'_>>,
     ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
         // Aborted images are garbage.
         let mut aborted = 0u64;
@@ -1087,7 +1173,22 @@ impl HomeVersionStore {
                 is_committed(&version.commit).map(|stamp| (position, stamp))
             })
             .collect();
-        if uninstalled.is_empty() || uninstalled.len() < min_batch {
+        if uninstalled.is_empty() {
+            return Ok(Vec::new());
+        }
+        let seen = Instant::now();
+        for (position, _) in &uninstalled {
+            if let Some(version) = object.chain.iter().nth(*position) {
+                if let Some(entry) = object
+                    .published
+                    .iter_mut()
+                    .find(|(c, _)| Arc::ptr_eq(c, &version.commit))
+                {
+                    entry.1.get_or_insert(seen);
+                }
+            }
+        }
+        if uninstalled.len() < min_batch {
             return Ok(Vec::new());
         }
         let horizon = min_pin.unwrap_or(NO_PIN);
@@ -1122,7 +1223,11 @@ impl HomeVersionStore {
         // the shard read lock or validates the generation, which is bumped
         // before the write starts and again after the flip.
         self.bump_generation(index);
-        self.io.write_home(&object.home, &image)?;
+        let write_started = Instant::now();
+        match writer {
+            Some(write) => write(&object.home, &image)?,
+            None => self.io.write_home(&object.home, &image)?,
+        }
         self.counters.install_flushes.fetch_add(1, Ordering::Relaxed);
 
         let retired: Vec<(Arc<CommitRecord>, Stamp)> = uninstalled[eligible..]
@@ -1172,6 +1277,22 @@ impl HomeVersionStore {
                 .position(|(c, _)| Arc::ptr_eq(c, &commit))
                 .map(|at| object.groups.swap_remove(at).1);
             let group_complete = group.as_ref().is_some_and(|g| g.retire_one());
+            let delay = object
+                .published
+                .iter()
+                .position(|(c, _)| Arc::ptr_eq(c, &commit))
+                .map(|at| object.published.swap_remove(at).1)
+                .flatten()
+                .map_or(0, |seen| {
+                    u64::try_from(write_started.saturating_duration_since(seen).as_nanos())
+                        .unwrap_or(u64::MAX)
+                });
+            self.counters
+                .install_delay_ns
+                .fetch_add(delay, Ordering::Relaxed);
+            self.counters
+                .install_delay_samples
+                .fetch_add(1, Ordering::Relaxed);
             installed.push(InstalledVersion {
                 id,
                 commit,
@@ -1181,6 +1302,11 @@ impl HomeVersionStore {
                 group_complete,
             });
         }
+        // Entries of aborted images that were dropped above are gone too.
+        let chain = &object.chain;
+        object
+            .published
+            .retain(|(c, _)| chain.iter().any(|v| Arc::ptr_eq(&v.commit, c)));
         Ok(installed)
     }
 
@@ -1194,6 +1320,30 @@ impl HomeVersionStore {
             }
         }
         Ok(self.release_collapsed_chains())
+    }
+
+    /// `drain_after_unpin` for Redo, whose advance installs and so needs the
+    /// caller's sink. Also returns every installed image so the caller can
+    /// reach the retirement of the groups that completed.
+    pub(crate) fn drain_after_unpin_with(
+        &self,
+        writer: HomeWriteFn<'_>,
+    ) -> Result<(usize, Vec<InstalledVersion>), HomeStoreError> {
+        let mut installed = Vec::new();
+        loop {
+            let report = self.advance_all_with(4096, &mut *writer)?;
+            installed.extend(report.installed);
+            if !report.more {
+                break;
+            }
+        }
+        Ok((self.release_collapsed_chains(), installed))
+    }
+
+    /// Redo: the number of committed-but-uninstalled images plus pending ones
+    /// the store holds (`Bytes` entries).
+    pub(crate) fn uninstalled_entries(&self) -> u64 {
+        self.counters.preimage_entries.load(Ordering::Relaxed)
     }
 
     /// No chain, no held bytes: what compaction and recovery require.
@@ -1233,6 +1383,9 @@ impl HomeVersionStore {
             .chains_resident
             .fetch_sub(chains, Ordering::Relaxed);
         self.pins.clear_gc_pins();
+        // Deferred retirements of the old storage never complete; recovery
+        // replays or discards their chunks.
+        self.counters.redo_groups_retained.store(0, Ordering::Release);
         self.counters.store_resets.fetch_add(1, Ordering::Relaxed);
     }
 
@@ -1296,6 +1449,34 @@ impl HomeVersionStore {
                 Ok(BytesRead::Home(bytes))
             }
             None => Ok(BytesRead::NotVisible),
+        }
+    }
+
+    /// Redo, current readers: the newest committed image of `id` when it is
+    /// not in the home yet (committed, uninstalled), else `None` and the
+    /// caller reads the home. Cheap when the store holds no chain at all.
+    ///
+    /// A lock-based current reader excludes the object's writers, so no
+    /// image of `id` can be registered or committed while it reads; installs
+    /// of older images happen only while a newer uninstalled image exists, in
+    /// which case this returns that newest image.
+    pub(crate) fn current_uninstalled_image(
+        &self,
+        id: ObjectId,
+        data_record_offset: u64,
+    ) -> Option<Arc<[u8]>> {
+        if self.counters.chains_resident.load(Ordering::Acquire) == 0 {
+            return None;
+        }
+        let shard = self.read_shard(shard_of(id));
+        let object = shard.chains.get(&id)?;
+        if object.home.data_record_offset != data_record_offset {
+            // A record handle for another copy of the object (GC moved it).
+            return None;
+        }
+        match self.locate(object, Stamp::MAX) {
+            Some((HomeBody::Bytes(bytes), _, _)) => Some(bytes.clone()),
+            _ => None,
         }
     }
 

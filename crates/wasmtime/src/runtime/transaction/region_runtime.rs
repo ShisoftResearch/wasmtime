@@ -42,6 +42,9 @@ impl TransactionRegionRuntime {
         false
     }
     fn drain_home_versions_after_unpin(&self, _unpinned: bool) {}
+    pub(crate) fn redo_installs_outstanding(&self) -> bool {
+        false
+    }
 }
 mod lock_authority;
 use lock_authority::{GranuleGuard, LockAuthority, StatusGuard};
@@ -2615,7 +2618,8 @@ impl TransactionRegionRuntime {
     /// left by an earlier process: log retirement waits until none is.
     pub(crate) fn image_chunks_outstanding(&self) -> Result<bool> {
         Ok(self.0.leftover_image_chunks.load(Ordering::Acquire)
-            || self.0.deferred_linear_undo_cleanup.may_have_entries())
+            || self.0.deferred_linear_undo_cleanup.may_have_entries()
+            || self.redo_installs_outstanding())
     }
 
     /// The stream floor below which log retirement must leave streams to

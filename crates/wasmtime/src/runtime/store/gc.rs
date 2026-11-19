@@ -1202,13 +1202,26 @@ impl StoreOpaque {
     ) -> Result<crate::TransactionPersistentGcReport> {
         let collector = self.selected_persistent_collector();
         collector.validate_gc(config)?;
-        if crate::runtime::transaction::collector::dispatch_collector!(
+        let result = if crate::runtime::transaction::collector::dispatch_collector!(
             collector, C => C::RETAINED_GRAPH_ENTRY
         ) {
             self.collect_retained_graph(config)
         } else {
             self.collect_persistent_transaction_objects_in_place(config)
+        };
+        // Redo: a cycle that ended released its E pin, which delayed installs
+        // behind it. GC runs in a Store call, which owns the sink they need.
+        #[cfg(all(
+            feature = "transaction-logging-redo",
+            not(feature = "transaction-mvcc")
+        ))]
+        {
+            let serviced = self.transaction_state_mut().service_home_installs();
+            if result.is_ok() {
+                serviced?;
+            }
         }
+        result
     }
 
     #[cfg(feature = "transaction")]

@@ -453,6 +453,22 @@ pub(crate) struct ObjectHeap {
     volatile_records: usize,
     mapped_records: usize,
     region: ObjectHeapRegion,
+    /// Redo: the region's home version store. A committed image the store
+    /// still holds (a GC pin delayed its install) is the object's current
+    /// value, not the mapped home, so every mapped read consults it first.
+    #[cfg(feature = "transaction-logging-redo")]
+    home_overlay: HomeOverlay,
+}
+
+#[cfg(feature = "transaction-logging-redo")]
+#[derive(Default)]
+struct HomeOverlay(Option<Arc<super::home_versions::HomeVersionStore>>);
+
+#[cfg(feature = "transaction-logging-redo")]
+impl core::fmt::Debug for HomeOverlay {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(if self.0.is_some() { "HomeOverlay(attached)" } else { "HomeOverlay(none)" })
+    }
 }
 
 impl Default for ObjectHeap {
@@ -486,7 +502,59 @@ impl ObjectHeap {
             volatile_records: 0,
             mapped_records: 0,
             region: ObjectHeapRegion::new(limits.arena_policy())?,
+            #[cfg(feature = "transaction-logging-redo")]
+            home_overlay: HomeOverlay::default(),
         })
+    }
+
+    /// Redo: read committed-but-uninstalled images through `store` (see
+    /// `home_overlay`). `None` detaches.
+    #[cfg(feature = "transaction-logging-redo")]
+    pub(crate) fn set_home_overlay(
+        &mut self,
+        store: Option<Arc<super::home_versions::HomeVersionStore>>,
+    ) {
+        self.home_overlay = HomeOverlay(store);
+    }
+
+    /// An empty heap for a rebuild from recovery, keeping the overlay.
+    pub(crate) fn replacement(&self) -> Self {
+        #[allow(unused_mut)]
+        let mut heap = Self::default();
+        #[cfg(feature = "transaction-logging-redo")]
+        {
+            heap.home_overlay = HomeOverlay(self.home_overlay.0.clone());
+        }
+        heap
+    }
+
+    /// The newest committed image of the record's object when it is not yet
+    /// in the home (Redo, delayed install), else `None`: read the mapped home.
+    #[cfg(feature = "transaction-logging-redo")]
+    fn uninstalled_image(&self, record: &ObjectRecord) -> Option<Arc<[u8]>> {
+        let ObjectRecordStorage::PersistentMapped {
+            data_record_offset, ..
+        } = &record.storage
+        else {
+            return None;
+        };
+        self.home_overlay.0.as_ref()?.current_uninstalled_image(
+            ObjectId {
+                object_index: record.header.object_id,
+            },
+            u64::try_from(*data_record_offset).ok()?,
+        )
+    }
+
+    /// Redo: whether a mapped record's bytes may be borrowed in place. False
+    /// while the store holds an uninstalled newer image of the object.
+    pub(crate) fn mapped_home_is_current(&self, handle: TxRecordHandle) -> Result<bool> {
+        #[cfg(feature = "transaction-logging-redo")]
+        if self.uninstalled_image(self.record(handle)?).is_some() {
+            return Ok(false);
+        }
+        let _ = handle;
+        Ok(true)
     }
 
     pub(crate) fn limits(&self) -> ObjectHeapLimits {
@@ -1485,6 +1553,14 @@ impl ObjectHeap {
                     end <= usize::try_from(*record_len)?,
                     "mapped persistent object read range is out of bounds"
                 );
+                #[cfg(feature = "transaction-logging-redo")]
+                if let Some(image) = self.uninstalled_image(record) {
+                    ensure!(
+                        u64::try_from(image.len())? == *record_len,
+                        "uninstalled object image length differs from its home"
+                    );
+                    return f(&image[offset..end]);
+                }
                 let mut result = None;
                 let mut f = Some(f);
                 source.with_mapped_slice(payload_offset, len, &mut |bytes| {

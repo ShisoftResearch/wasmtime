@@ -738,3 +738,421 @@ mod undo_home_store {
         Ok(())
     }
 }
+
+/// Redo: committed images install into their homes only once no pin needs the
+/// home's current version (step 5 of the in-place MVCC/GC design). With no
+/// pin this is the commit's own install, as before; under a GC pin the image
+/// stays in the home version store, every current reader sees it there, and a
+/// later drain installs it and retires the commit's redo chunks.
+#[cfg(all(
+    feature = "transaction-logging-redo",
+    not(feature = "transaction-mvcc")
+))]
+mod redo_home_store {
+    use super::*;
+    use crate::runtime::transaction::home_versions::{
+        BytesRead, HomeIo, HomeLoc, HomeStoreCountersSnapshot, HomeVersionStore, Stamp,
+    };
+    use crate::runtime::transaction::object_heap::decode_record_bytes;
+    use crate::runtime::transaction::object_value::ObjectRead;
+    use crate::runtime::transaction::region_runtime::TransactionRegionRuntime;
+    use crate::runtime::transaction::{ObjectId, ObjectPayload, ObjectValue};
+    use std::sync::Arc;
+
+    /// Header (32 bytes, padded) plus two 20-byte value slots of the test object.
+    const RECORD_LEN: u32 = 32 + 2 * 20;
+
+    fn runtime(store: &Store<()>) -> TransactionRegionRuntime {
+        store
+            .transaction_state()
+            .shared_region_runtime_for_publication()
+            .expect("a persistent Store has a shared runtime")
+            .clone()
+    }
+
+    fn counters(store: &Store<()>) -> HomeStoreCountersSnapshot {
+        runtime(store)
+            .home_store_counters()
+            .expect("the Redo build has a home version store")
+    }
+
+    fn root_id(store: &Store<()>) -> Result<ObjectId> {
+        Ok(*store
+            .transaction_state()
+            .persistent_root_ids()?
+            .iter()
+            .next()
+            .context("no persistent root")?)
+    }
+
+    fn pair(bytes: &[u8]) -> Result<(i32, i32)> {
+        let ObjectPayload::Struct(values) = decode_record_bytes(bytes)? else {
+            bail!("the test object is a struct");
+        };
+        pair_of(&values)
+    }
+
+    fn pair_of(values: &[ObjectValue]) -> Result<(i32, i32)> {
+        match values {
+            [ObjectValue::I32(a), ObjectValue::I32(b)] => Ok((*a, *b)),
+            other => bail!("unexpected test object fields {other:?}"),
+        }
+    }
+
+    /// The durable home, read directly (not through the version store).
+    fn read_home_pair(store: &Store<()>) -> Result<(i32, i32)> {
+        store.transaction_state().attach_home_store_source();
+        let io = runtime(store).home_io().context("home io")?.clone();
+        let home = HomeLoc {
+            data_record_offset: root_record_offset(store)?,
+            record_len: RECORD_LEN,
+            ..HomeLoc::default()
+        };
+        pair(&io.read_home(&home)?)
+    }
+
+    /// A GC pin at the current clock, as the cycle's E cut takes it.
+    fn pin(store: &Store<()>, epoch: u64) -> (Arc<HomeVersionStore>, Stamp) {
+        let runtime = runtime(store);
+        let home_store = runtime.home_versions().unwrap().clone();
+        let e = home_store.clock_now();
+        runtime.home_gc_pins().unwrap().pin(epoch, e);
+        (home_store, e)
+    }
+
+    /// What the cycle's end does: release the pin, ask for the installs it
+    /// held back, and let a Store call that owns a sink perform them.
+    fn release_and_service(store: &mut Store<()>, epoch: u64) -> Result<()> {
+        let runtime = runtime(store);
+        assert!(runtime.home_gc_pins().unwrap().release(epoch));
+        runtime.request_install_service();
+        store.transaction_state_mut().service_home_installs()
+    }
+
+    fn deferred(store: &Store<()>) -> usize {
+        store.transaction_state().deferred_redo_retirements.len()
+    }
+
+    #[test]
+    fn without_pins_the_install_happens_at_the_commit() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        assert_eq!(counters(&store), HomeStoreCountersSnapshot::default());
+        call(&mut store, &instance, "seed", 1)?;
+        for value in 2..=6 {
+            call(&mut store, &instance, "set", value)?;
+            assert_eq!(get(&mut store, &instance)?, (value, value));
+            // Installed before the commit returned.
+            assert_eq!(read_home_pair(&store)?, (value, value));
+        }
+        let c = counters(&store);
+        assert_eq!(c.preimage_registered, 5);
+        assert_eq!(c.installs, 5);
+        assert_eq!(c.install_flushes, 5);
+        assert_eq!(c.installs_superseded, 0);
+        assert_eq!(c.installs_blocked_by_gc_pin, 0);
+        assert_eq!(c.installs_blocked_by_snapshot, 0);
+        assert_eq!(c.chains_resident, 0);
+        assert_eq!(c.preimage_entries, 0);
+        assert_eq!(c.preimage_bytes_held, 0);
+        // Publish-to-install is the write's own latency, not a wait.
+        assert_eq!(c.install_delay_samples, 5);
+        assert!(
+            c.install_delay_ns / c.install_delay_samples < 50_000_000,
+            "{c:?}"
+        );
+        // Every commit retired its chunks at once.
+        assert_eq!(deferred(&store), 0);
+        assert_eq!(c.redo_groups_retained, 0);
+        assert_eq!(c.redo_groups_retained_peak, 0);
+        assert_eq!(c.redo_log_blocks_retained_peak, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn aborted_commit_registers_nothing_durable_and_leaves_no_entry() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 10)?;
+        call(&mut store, &instance, "set", 11)?;
+        let before = counters(&store);
+        store
+            .transaction_state_mut()
+            .fail_next_commit_before_lp_for_test();
+        assert!(call(&mut store, &instance, "set", 12).is_err());
+        assert_eq!(read_home_pair(&store)?, (11, 11), "nothing reaches the home");
+        let after = counters(&store);
+        assert_eq!(after.preimage_registered, before.preimage_registered + 1);
+        assert_eq!(after.installs, before.installs);
+        assert_eq!(after.chains_resident, 0);
+        assert_eq!(after.preimage_entries, 0);
+        assert_eq!(after.preimage_bytes_held, 0);
+        assert_eq!(get(&mut store, &instance)?, (11, 11));
+        call(&mut store, &instance, "set", 13)?;
+        assert_eq!(get(&mut store, &instance)?, (13, 13));
+        assert_eq!(read_home_pair(&store)?, (13, 13));
+        Ok(())
+    }
+
+    /// Under a pin the committed update stays out of the home, and every way of
+    /// reading the object sees it anyway; E still reads the old version.
+    #[test]
+    fn a_committed_update_under_a_gc_pin_is_visible_to_every_current_read() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 20)?;
+        call(&mut store, &instance, "set", 21)?;
+        let id = root_id(&store)?;
+        let (home_store, e) = pin(&store, 1);
+        let base = counters(&store);
+        call(&mut store, &instance, "set", 22)?;
+
+        let held = counters(&store);
+        assert_eq!(held.chains_resident, 1);
+        assert_eq!(held.preimage_entries, 1, "the image waits in the store");
+        assert_eq!(held.installs, base.installs);
+        assert!(held.installs_blocked_by_gc_pin > base.installs_blocked_by_gc_pin);
+        assert_eq!(deferred(&store), 1, "the commit's chunks wait for the install");
+        assert_eq!(held.redo_groups_retained, 1);
+        assert!(held.redo_log_blocks_retained_peak >= 1);
+        // The durable home is still the old version.
+        assert_eq!(read_home_pair(&store)?, (21, 21));
+
+        // 1. Guest reads, same Store.
+        assert_eq!(get(&mut store, &instance)?, (22, 22));
+        // 2. Object table: full payload and projections, same Store.
+        let table = store.transaction_object_table();
+        let ObjectPayload::Struct(fields) = table.payload(id)? else {
+            bail!("struct");
+        };
+        assert_eq!(pair_of(&fields)?, (22, 22));
+        assert_eq!(
+            table.read(id, ObjectRead::StructField(1))?.into_value()?,
+            ObjectValue::I32(22)
+        );
+        // 3. A borrowed table record would alias the stale home: refused, so
+        //    the caller falls back to the owned read above.
+        assert!(table.borrow_current_table_record(id)?.is_none());
+        // 4. The marker's E version is the home (the update is post-E), and a
+        //    newer snapshot sees the committed image.
+        match home_store.read_bytes(id, e).map_err(|e| format_err!("{e}"))? {
+            BytesRead::Home(bytes) => assert_eq!(pair(&bytes)?, (21, 21)),
+            other => bail!("expected the home at E, got {other:?}"),
+        }
+        match home_store
+            .read_bytes(id, home_store.clock_now())
+            .map_err(|e| format_err!("{e}"))?
+        {
+            BytesRead::Overlay(bytes) => assert_eq!(pair(&bytes)?, (22, 22)),
+            other => bail!("expected the uninstalled image, got {other:?}"),
+        }
+        // 5. Another Store attached to the same runtime.
+        let mut other = Store::new(&engine, ());
+        other.adopt_shared_runtime_for_test(runtime(&store))?;
+        other
+            .transaction_object_table_mut()
+            .install_recovered_type_layouts(store.transaction_object_table().type_layouts())?;
+        let ObjectPayload::Struct(fields) =
+            other.transaction_object_table_mut().refreshed_payload(id)?
+        else {
+            bail!("struct");
+        };
+        assert_eq!(pair_of(&fields)?, (22, 22), "another Store reads the image");
+
+        // Release and drain: the home gets the image, the chunks retire.
+        release_and_service(&mut store, 1)?;
+        assert_eq!(read_home_pair(&store)?, (22, 22));
+        let done = counters(&store);
+        assert_eq!(done.installs, base.installs + 1);
+        assert_eq!(done.chains_resident, 0);
+        assert_eq!(done.preimage_entries, 0);
+        assert_eq!(done.preimage_bytes_held, 0);
+        assert_eq!(done.redo_groups_retained, 0);
+        assert_eq!(deferred(&store), 0);
+        assert!(
+            done.install_delay_ns >= base.install_delay_ns,
+            "the delayed install's wait is counted"
+        );
+        assert!(store.transaction_object_table().borrow_current_table_record(id)?.is_some());
+        assert_eq!(get(&mut store, &instance)?, (22, 22));
+        Ok(())
+    }
+
+    /// Two commits under one pin: one home write for both, and both commits'
+    /// chunks retire.
+    #[test]
+    fn superseded_images_cost_one_home_write_and_both_chunks_retire() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 40)?;
+        pin(&store, 1);
+        let base = counters(&store);
+        call(&mut store, &instance, "set", 41)?;
+        call(&mut store, &instance, "set", 42)?;
+        let held = counters(&store);
+        assert_eq!(held.preimage_entries, 2);
+        assert_eq!(deferred(&store), 2);
+        assert_eq!(held.redo_groups_retained_peak, 2);
+        assert_eq!(get(&mut store, &instance)?, (42, 42));
+        assert_eq!(read_home_pair(&store)?, (40, 40));
+
+        release_and_service(&mut store, 1)?;
+        let done = counters(&store);
+        assert_eq!(done.install_flushes, base.install_flushes + 1, "one write");
+        assert_eq!(done.installs, base.installs + 1);
+        assert_eq!(done.installs_superseded, base.installs_superseded + 1);
+        assert_eq!(read_home_pair(&store)?, (42, 42));
+        assert_eq!(deferred(&store), 0, "both chunks retired");
+        assert_eq!(done.redo_groups_retained, 0);
+        assert_eq!(done.chains_resident, 0);
+        Ok(())
+    }
+
+    /// The model-correction case: an image committed before E but not yet
+    /// installed when E is cut is part of the E version, so the marker reads
+    /// it, not the stale home.
+    #[test]
+    fn an_image_committed_before_e_but_not_installed_is_in_the_e_version() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 50)?;
+        let id = root_id(&store)?;
+        // An earlier pin (a snapshot standing in for the MVCC pin of step 6)
+        // holds the first update out of the home.
+        let (home_store, early) = pin(&store, 1);
+        call(&mut store, &instance, "set", 51)?;
+        assert_eq!(read_home_pair(&store)?, (50, 50));
+        // E is cut now: the update committed before it, uninstalled.
+        let (_, e) = pin(&store, 2);
+        assert!(e > early);
+        call(&mut store, &instance, "set", 52)?;
+        match home_store.read_bytes(id, e).map_err(|e| format_err!("{e}"))? {
+            BytesRead::Overlay(bytes) => assert_eq!(pair(&bytes)?, (51, 51)),
+            other => bail!("E must see the pre-E image, got {other:?}"),
+        }
+        // The stale home would have been wrong.
+        assert_eq!(read_home_pair(&store)?, (50, 50));
+        // The earlier pin ending installs what stamp <= E allows (the pre-E
+        // image), never the post-E one while E is pinned.
+        let runtime = runtime(&store);
+        assert!(runtime.home_gc_pins().unwrap().release(1));
+        runtime.request_install_service();
+        store.transaction_state_mut().service_home_installs()?;
+        assert_eq!(read_home_pair(&store)?, (51, 51));
+        match home_store.read_bytes(id, e).map_err(|e| format_err!("{e}"))? {
+            BytesRead::Home(bytes) => assert_eq!(pair(&bytes)?, (51, 51)),
+            other => bail!("E reads the installed pre-E image, got {other:?}"),
+        }
+        assert_eq!(get(&mut store, &instance)?, (52, 52));
+        release_and_service(&mut store, 2)?;
+        assert_eq!(read_home_pair(&store)?, (52, 52));
+        assert_eq!(counters(&store).chains_resident, 0);
+        Ok(())
+    }
+
+    /// Crash before install (the pin held the image out of the home): recovery
+    /// replays the newest committed image from the redo log.
+    #[test]
+    fn crash_before_install_recovers_the_committed_value() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        {
+            let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+            call(&mut store, &instance, "seed", 60)?;
+            pin(&store, 1);
+            call(&mut store, &instance, "set", 61)?;
+            call(&mut store, &instance, "set", 62)?;
+            assert_eq!(read_home_pair(&store)?, (60, 60));
+            assert_eq!(deferred(&store), 2);
+            // The chunks are not retired: nothing installed them.
+            assert!(store.transaction_state().durable_log.has_live_image_chunks());
+            // The Store goes away without installing anything.
+        }
+        let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
+        assert_eq!(get(&mut store, &instance)?, (62, 62));
+        assert_eq!(read_home_pair(&store)?, (62, 62));
+        call(&mut store, &instance, "set", 63)?;
+        assert_eq!(get(&mut store, &instance)?, (63, 63));
+        Ok(())
+    }
+
+    /// Crash after install: the home holds the value, replay is idempotent.
+    #[test]
+    fn crash_after_install_recovers_the_committed_value() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        {
+            let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+            call(&mut store, &instance, "seed", 70)?;
+            pin(&store, 1);
+            call(&mut store, &instance, "set", 71)?;
+            release_and_service(&mut store, 1)?;
+            assert_eq!(read_home_pair(&store)?, (71, 71));
+            call(&mut store, &instance, "set", 72)?;
+            assert_eq!(read_home_pair(&store)?, (72, 72));
+        }
+        let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
+        assert_eq!(get(&mut store, &instance)?, (72, 72));
+        Ok(())
+    }
+
+    /// An install write that fails after the commit point: the outcome is
+    /// committed, the entry stays uninstalled (readers still see it), and
+    /// recovery replays it.
+    #[test]
+    fn a_failed_install_keeps_the_entry_and_recovery_replays_it() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        {
+            let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+            call(&mut store, &instance, "seed", 80)?;
+            pin(&store, 1);
+            call(&mut store, &instance, "set", 81)?;
+            let id = root_id(&store)?;
+            let home_store = runtime(&store).home_versions().unwrap().clone();
+            // Drain with a writer that fails: the image stays.
+            assert!(runtime(&store).home_gc_pins().unwrap().release(1));
+            let failed = home_store.advance_object_with(id, &mut |_, _| bail!("injected write failure"));
+            assert!(failed.is_err());
+            let c = counters(&store);
+            assert_eq!(c.preimage_entries, 1, "the entry stays uninstalled");
+            assert_eq!(c.installs, 0);
+            assert_eq!(read_home_pair(&store)?, (80, 80));
+            assert_eq!(get(&mut store, &instance)?, (81, 81), "readers still see it");
+        }
+        let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
+        assert_eq!(get(&mut store, &instance)?, (81, 81));
+        Ok(())
+    }
+
+    #[test]
+    fn reopen_starts_with_an_empty_store_even_after_a_pinned_run() -> Result<()> {
+        let (engine, module) = module()?;
+        let directory = tempfile::tempdir()?;
+        {
+            let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+            call(&mut store, &instance, "seed", 30)?;
+            pin(&store, 1);
+            call(&mut store, &instance, "set", 31)?;
+            assert_eq!(counters(&store).chains_resident, 1);
+        }
+        let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
+        assert_eq!(
+            counters(&store),
+            HomeStoreCountersSnapshot {
+                store_resets: 1,
+                ..HomeStoreCountersSnapshot::default()
+            }
+        );
+        assert_eq!(get(&mut store, &instance)?, (31, 31));
+        call(&mut store, &instance, "set", 32)?;
+        assert_eq!(get(&mut store, &instance)?, (32, 32));
+        assert_eq!(counters(&store).chains_resident, 0);
+        Ok(())
+    }
+}
