@@ -85,17 +85,23 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
     assert!(history as u64 + in_place > 0);
     assert!(before.visible_timestamp > before.baseline_timestamp);
 
-    // Even E-only admission must refuse live snapshots and pending commits.
-    // Finish registrations directly so these checks do not prune any history.
+    // Step 7: E-only marking admits with a live snapshot and with a pending
+    // commit (a trace admission), and like any E-only call it rebases
+    // nothing. Finish registrations directly so these checks do not prune
+    // any history. (Before step 7 both calls were refused.)
     let snapshot = visibility.begin_snapshot()?;
-    let error = store.transaction_persistent_gc(increments()).unwrap_err();
-    assert!(error.to_string().contains("MVCC snapshots are active"));
+    let report = store.transaction_persistent_gc(increments())?;
+    assert!(!report.complete);
+    assert_eq!(history_for_test(&mut store, &runtime)?, history);
+    assert_eq!(in_place_history(&runtime), in_place);
     snapshot.finish()?;
     let (_commit, mut pending) = runtime.begin_pending_commit()?;
-    let error = store.transaction_persistent_gc(increments()).unwrap_err();
-    assert!(error.to_string().contains("MVCC commits are pending"));
+    let report = store.transaction_persistent_gc(increments())?;
+    assert!(!report.complete);
     pending.abort()?;
     assert_eq!(runtime.coordinator_metadata_for_test()?, before);
+    let counters = visibility.gc_snapshot_counters()?;
+    assert!(counters.trace_admissions >= 2 && counters.trace_admissions_with_snapshots >= 1);
     assert_eq!(history_for_test(&mut store, &runtime)?, history);
     assert_eq!(in_place_history(&runtime), in_place);
 
@@ -231,16 +237,33 @@ fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Res
                 .0
                 .transaction_region_runtime()
                 .visibility();
+            // Step 7: a one-slice private preparation call admits with a live
+            // snapshot or a pending commit (it was refused before) and keeps
+            // the history, as every preparation poll does.
+            let mut polls = 0;
             let snapshot = visibility.begin_snapshot()?;
-            assert!(store.transaction_persistent_gc(increments()).is_err());
+            if store
+                .transaction_state()
+                .owns_retained_preparation(increments())
+            {
+                store.transaction_persistent_gc(increments())?;
+                polls += 1;
+            }
             snapshot.finish()?;
             let (_, mut pending) = runtime.begin_pending_commit()?;
-            assert!(store.transaction_persistent_gc(increments()).is_err());
+            if store
+                .transaction_state()
+                .owns_retained_preparation(increments())
+            {
+                store.transaction_persistent_gc(increments())?;
+                polls += 1;
+            }
             pending.abort()?;
             assert_eq!(runtime.coordinator_metadata_for_test()?, before);
+            assert_eq!(history_for_test(&mut store, &runtime)?, history);
+            assert_eq!(in_place_history(&runtime), in_place);
 
             if limit == 1 {
-                let mut polls = 0;
                 while store
                     .transaction_state()
                     .owns_retained_preparation(increments())

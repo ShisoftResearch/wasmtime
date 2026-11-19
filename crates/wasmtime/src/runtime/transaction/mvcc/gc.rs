@@ -77,6 +77,67 @@ impl MvccRebasePlan {
 }
 
 impl MvccRuntime {
+    /// Admit a persistent-GC call (`MvccCoordinator::begin_gc_admission`).
+    /// A trace admission skips the rebase, so the history a rebase would
+    /// collapse is kept for the open snapshots; its size is counted.
+    pub(crate) fn begin_gc_admission(&self, allow_trace: bool) -> Result<super::MvccGcAdmission> {
+        let admission = self.coordinator.begin_gc_admission(allow_trace)?;
+        if matches!(admission, super::MvccGcAdmission::Trace(_)) {
+            let in_place = self
+                .in_place
+                .get_store()
+                .map_or(0, |store| store.snapshot().preimage_entries);
+            let versions = u64::try_from(self.history_versions()?).unwrap_or(u64::MAX);
+            self.coordinator
+                .record_gc_versions_kept(versions.saturating_add(in_place))?;
+        }
+        Ok(admission)
+    }
+
+    /// Versions held by the domain chains beyond the newest of each chain:
+    /// what a full rebase would drop.
+    pub(crate) fn history_versions(&self) -> Result<usize> {
+        let state = self.domains.lock()?;
+        fn beyond_newest<K, T>(chains: &BTreeMap<K, VersionChain<T>>) -> usize {
+            chains
+                .values()
+                .map(|chain| chain.len().saturating_sub(1))
+                .sum()
+        }
+        Ok(beyond_newest(&state.memories.chains)
+            + beyond_newest(&state.memory_sizes.chains)
+            + beyond_newest(&state.globals.chains)
+            + beyond_newest(&state.tables.chains)
+            + beyond_newest(&state.table_sizes.chains)
+            + beyond_newest(&state.objects.chains))
+    }
+
+    /// A reclaiming GC step collected `object` (step 7). No snapshot can
+    /// read it (none is older than the cycle's E, and the object is garbage
+    /// at E), so its domains chain goes: a later full rebase would otherwise
+    /// expect a live slot for it. Its in-place store chain is pruned and
+    /// released when collapsed; under delayed install its images were
+    /// installed before reclamation (`TransactionState::prepare_gc_reclaim`).
+    pub(crate) fn forget_collected_object(&self, object: ObjectId) -> Result<()> {
+        let removed = {
+            // The prune cursor names a key it continues after; a removed key
+            // is fine (`next_chain_key` ranges past it).
+            let mut state = self.domains.lock()?;
+            state.objects.chains.remove(&object).is_some()
+        };
+        if let Some(store) = self.in_place.get_store() {
+            if !<crate::runtime::transaction::version_store::SelectedVersionStore as crate::runtime::transaction::version_store::VersionStore>::CURRENT_IN_STORE {
+                // Pre-images only: no sink is needed. An error leaves memory.
+                let _ = store.advance_object(object);
+            }
+            store.release_collapsed_object(object);
+        }
+        if removed {
+            self.coordinator.record_collected_history_dropped()?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn prune_versions(&self, budget: MvccPruneBudget) -> Result<MvccPruneReport> {
         let horizon = self.coordinator.pruning_horizon()?;
         self.prune_versions_at_horizon(horizon, budget)

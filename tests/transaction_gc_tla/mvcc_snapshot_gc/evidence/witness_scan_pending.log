@@ -1,0 +1,189 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 127 and seed -4192576504934123335 with 32 workers on 32 cores with 5461MB heap and 64MB offheap memory [pid: 347671] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/step7-gc-barrier-2026-11-19/tests/transaction_gc_tla/mvcc_snapshot_gc/MvccSnapshotGc.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module MvccSnapshotGc
+Starting... (2026-11-19 12:12:39)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-19 12:12:39.
+Error: Invariant NoScanWithPending is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ frontier = 0
+/\ ram = [o1 |-> {0}, o2 |-> {0}, o3 |-> {0}, o4 |-> {}]
+/\ E = 0
+/\ snap = [r1 |-> 99, r2 |-> 99]
+/\ rebaseBroken = FALSE
+/\ toReclaim = {}
+/\ exists = {"o1", "o2", "o3"}
+/\ cr = 0
+/\ scanPending = FALSE
+/\ pend = [on |-> FALSE, r |-> "none", o |-> "none", fresh |-> "none", t |-> 0]
+/\ clock = 0
+/\ badCut = FALSE
+/\ pinned = FALSE
+/\ reclaimed = {}
+/\ chains = {}
+/\ marked = {}
+/\ hist = [ o1 |-> <<[st |-> 0, v |-> {"o2"}]>>,
+  o2 |-> <<[st |-> 0, v |-> {"o3"}]>>,
+  o3 |-> <<[st |-> 0, v |-> {}]>>,
+  o4 |-> <<>> ]
+/\ reclaimWithSnap = FALSE
+/\ installReclaimed = FALSE
+/\ cycles = 0
+/\ allocAt = [o1 |-> 1, o2 |-> 2, o3 |-> 3, o4 |-> 0]
+/\ uninst = [o1 |-> {}, o2 |-> {}, o3 |-> {}, o4 |-> {}]
+/\ Edur = 0
+/\ gcPhase = "idle"
+/\ up = TRUE
+/\ scanOld = FALSE
+/\ allocN = 3
+/\ gray = {}
+/\ everUsed = {"o1", "o2", "o3"}
+
+State 2: <Capture line 162, col 3 to line 168, col 51 of module MvccSnapshotGc>
+/\ frontier = 3
+/\ ram = [o1 |-> {0}, o2 |-> {0}, o3 |-> {0}, o4 |-> {}]
+/\ E = 0
+/\ snap = [r1 |-> 99, r2 |-> 99]
+/\ rebaseBroken = FALSE
+/\ toReclaim = {}
+/\ exists = {"o1", "o2", "o3"}
+/\ cr = 0
+/\ scanPending = FALSE
+/\ pend = [on |-> FALSE, r |-> "none", o |-> "none", fresh |-> "none", t |-> 0]
+/\ clock = 0
+/\ badCut = FALSE
+/\ pinned = TRUE
+/\ reclaimed = {}
+/\ chains = {}
+/\ marked = {"o1"}
+/\ hist = [ o1 |-> <<[st |-> 0, v |-> {"o2"}]>>,
+  o2 |-> <<[st |-> 0, v |-> {"o3"}]>>,
+  o3 |-> <<[st |-> 0, v |-> {}]>>,
+  o4 |-> <<>> ]
+/\ reclaimWithSnap = FALSE
+/\ installReclaimed = FALSE
+/\ cycles = 1
+/\ allocAt = [o1 |-> 1, o2 |-> 2, o3 |-> 3, o4 |-> 0]
+/\ uninst = [o1 |-> {}, o2 |-> {}, o3 |-> {}, o4 |-> {}]
+/\ Edur = 0
+/\ gcPhase = "marking"
+/\ up = TRUE
+/\ scanOld = FALSE
+/\ allocN = 3
+/\ gray = {"o1"}
+/\ everUsed = {"o1", "o2", "o3"}
+
+State 3: <Begin line 93, col 3 to line 96, col 53 of module MvccSnapshotGc>
+/\ frontier = 3
+/\ ram = [o1 |-> {0}, o2 |-> {0}, o3 |-> {0}, o4 |-> {}]
+/\ E = 0
+/\ snap = [r1 |-> 0, r2 |-> 99]
+/\ rebaseBroken = FALSE
+/\ toReclaim = {}
+/\ exists = {"o1", "o2", "o3"}
+/\ cr = 0
+/\ scanPending = FALSE
+/\ pend = [on |-> FALSE, r |-> "none", o |-> "none", fresh |-> "none", t |-> 0]
+/\ clock = 0
+/\ badCut = FALSE
+/\ pinned = TRUE
+/\ reclaimed = {}
+/\ chains = {}
+/\ marked = {"o1"}
+/\ hist = [ o1 |-> <<[st |-> 0, v |-> {"o2"}]>>,
+  o2 |-> <<[st |-> 0, v |-> {"o3"}]>>,
+  o3 |-> <<[st |-> 0, v |-> {}]>>,
+  o4 |-> <<>> ]
+/\ reclaimWithSnap = FALSE
+/\ installReclaimed = FALSE
+/\ cycles = 1
+/\ allocAt = [o1 |-> 1, o2 |-> 2, o3 |-> 3, o4 |-> 0]
+/\ uninst = [o1 |-> {}, o2 |-> {}, o3 |-> {}, o4 |-> {}]
+/\ Edur = 0
+/\ gcPhase = "marking"
+/\ up = TRUE
+/\ scanOld = FALSE
+/\ allocN = 3
+/\ gray = {"o1"}
+/\ everUsed = {"o1", "o2", "o3"}
+
+State 4: <Durable line 113, col 3 to line 131, col 77 of module MvccSnapshotGc>
+/\ frontier = 3
+/\ ram = [o1 |-> {0}, o2 |-> {0}, o3 |-> {0}, o4 |-> {}]
+/\ E = 0
+/\ snap = [r1 |-> 0, r2 |-> 99]
+/\ rebaseBroken = FALSE
+/\ toReclaim = {}
+/\ exists = {"o1", "o2", "o3", "o4"}
+/\ cr = 0
+/\ scanPending = FALSE
+/\ pend = [on |-> TRUE, r |-> "r1", o |-> "o1", fresh |-> "o4", t |-> 1]
+/\ clock = 0
+/\ badCut = FALSE
+/\ pinned = TRUE
+/\ reclaimed = {}
+/\ chains = {"o1", "o4"}
+/\ marked = {"o1"}
+/\ hist = [ o1 |-> <<[st |-> 0, v |-> {"o2"}], [st |-> 1, v |-> {}]>>,
+  o2 |-> <<[st |-> 0, v |-> {"o3"}]>>,
+  o3 |-> <<[st |-> 0, v |-> {}]>>,
+  o4 |-> <<[st |-> 1, v |-> {}]>> ]
+/\ reclaimWithSnap = FALSE
+/\ installReclaimed = FALSE
+/\ cycles = 1
+/\ allocAt = [o1 |-> 1, o2 |-> 2, o3 |-> 3, o4 |-> 4]
+/\ uninst = [o1 |-> {}, o2 |-> {}, o3 |-> {}, o4 |-> {}]
+/\ Edur = 0
+/\ gcPhase = "marking"
+/\ up = TRUE
+/\ scanOld = FALSE
+/\ allocN = 4
+/\ gray = {"o1"}
+/\ everUsed = {"o1", "o2", "o3", "o4"}
+
+State 5: <Scan line 173, col 3 to line 182, col 77 of module MvccSnapshotGc>
+/\ frontier = 3
+/\ ram = [o1 |-> {0}, o2 |-> {0}, o3 |-> {0}, o4 |-> {}]
+/\ E = 0
+/\ snap = [r1 |-> 0, r2 |-> 99]
+/\ rebaseBroken = FALSE
+/\ toReclaim = {}
+/\ exists = {"o1", "o2", "o3", "o4"}
+/\ cr = 0
+/\ scanPending = TRUE
+/\ pend = [on |-> TRUE, r |-> "r1", o |-> "o1", fresh |-> "o4", t |-> 1]
+/\ clock = 0
+/\ badCut = FALSE
+/\ pinned = TRUE
+/\ reclaimed = {}
+/\ chains = {"o1", "o4"}
+/\ marked = {"o1", "o2"}
+/\ hist = [ o1 |-> <<[st |-> 0, v |-> {"o2"}], [st |-> 1, v |-> {}]>>,
+  o2 |-> <<[st |-> 0, v |-> {"o3"}]>>,
+  o3 |-> <<[st |-> 0, v |-> {}]>>,
+  o4 |-> <<[st |-> 1, v |-> {}]>> ]
+/\ reclaimWithSnap = FALSE
+/\ installReclaimed = FALSE
+/\ cycles = 1
+/\ allocAt = [o1 |-> 1, o2 |-> 2, o3 |-> 3, o4 |-> 4]
+/\ uninst = [o1 |-> {}, o2 |-> {}, o3 |-> {}, o4 |-> {}]
+/\ Edur = 0
+/\ gcPhase = "marking"
+/\ up = TRUE
+/\ scanOld = FALSE
+/\ allocN = 4
+/\ gray = {"o2"}
+/\ everUsed = {"o1", "o2", "o3", "o4"}
+
+1148 states generated, 1031 distinct states found, 957 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 9 (minimum is 0, the maximum 31 and the 95th percentile is 31).
+Finished in 00s at (2026-11-19 12:12:39)

@@ -1,5 +1,6 @@
 use super::object_value::{ObjectRead, ObjectReadResult};
 use super::{GlobalSnapshot, GranuleId, ObjectId, ObjectPayload, TableGranuleSnapshot};
+use super::gc_step::GcVisibilityNeed;
 use super::home_versions::{HomeVersionStore, SnapshotPinSource};
 use crate::prelude::*;
 use alloc::sync::Arc;
@@ -120,6 +121,37 @@ pub(crate) trait TransactionVisibility: Clone + core::fmt::Debug + Default {
     /// were released.
     fn release_collapsed_home_chains(&self, store: &HomeVersionStore) -> usize {
         store.release_collapsed_chains()
+    }
+
+    // ---- Persistent GC admission (`gc_step.rs`, step 7) ----
+    //
+    // Single-version visibility admits every GC call with its full barrier
+    // (there are no snapshots), so a call never asks these; the defaults
+    // are the answers of that barrier.
+
+    /// The stamp of the state a GC cycle's E cut captures: no snapshot at or
+    /// after it can reach an object that is garbage at E.
+    fn gc_cut_timestamp(&self) -> Result<CommitTimestamp> {
+        Ok(BASELINE_TIMESTAMP)
+    }
+
+    /// Whether `need` holds now, for a step of a call under a trace
+    /// admission.
+    fn gc_need_met(&self, need: GcVisibilityNeed) -> Result<bool> {
+        let _ = need;
+        Ok(true)
+    }
+
+    /// A reclaiming GC step collected `object`: drop whatever history the
+    /// visibility still keeps for it.
+    fn forget_collected_object(&self, object: ObjectId) -> Result<()> {
+        let _ = object;
+        Ok(())
+    }
+
+    /// Count the slices a GC call ran under a trace admission.
+    fn note_gc_trace_slices(&self, slices: u64) {
+        let _ = slices;
     }
 }
 

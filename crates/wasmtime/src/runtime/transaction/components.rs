@@ -41,6 +41,15 @@ impl TransactionAddressingMode {
             Self::PersistentOffset => false,
         }
     }
+
+    /// `Addressing::SNAPSHOT_HISTORY_IN_RECORDS` of this mode (stated here
+    /// for the offset type, as `mutable_homes`).
+    pub(crate) const fn snapshot_history_in_records(self) -> bool {
+        match self {
+            Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::SNAPSHOT_HISTORY_IN_RECORDS,
+            Self::PersistentOffset => true,
+        }
+    }
 }
 
 impl From<TransactionAddressingMode> for wasmtime_environ::TransactionAddressing {

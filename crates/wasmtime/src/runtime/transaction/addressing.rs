@@ -52,6 +52,12 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// so no reference records which version it saw. Offsets name records
     /// physically and keep version chains, so their records are immutable.
     const MUTABLE_HOMES: bool;
+    /// An MVCC snapshot older than an object's newest version reads that
+    /// version from a superseded durable record (offsets: the direct chain
+    /// names physical records). Object-table builds keep MVCC history in RAM
+    /// (payload chains, the in-place version store), so reclaiming or moving
+    /// a record never takes a version from a snapshot.
+    const SNAPSHOT_HISTORY_IN_RECORDS: bool;
     /// Durable seal-record magic (gc_control).
     const GC_SELECTION_MAGIC: &'static [u8; 8];
     /// Durable carrier-record magic (gc_control).
@@ -345,6 +351,7 @@ impl Addressing for ObjectTableAddressing {
     const KIND: TransactionAddressingMode = TransactionAddressingMode::ObjectTable;
     const RELOCATION: bool = true;
     const MUTABLE_HOMES: bool = true;
+    const SNAPSHOT_HISTORY_IN_RECORDS: bool = false;
     const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0004";
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0004";
     const GC_CLOSURE_TAG: &'static [u8] = b"wasmtime-transaction-control-closure-v4\0";
@@ -698,6 +705,7 @@ impl Addressing for PersistentOffset {
     const KIND: TransactionAddressingMode = TransactionAddressingMode::PersistentOffset;
     const RELOCATION: bool = cfg!(feature = "transaction-gc-offset-moving");
     const MUTABLE_HOMES: bool = false;
+    const SNAPSHOT_HISTORY_IN_RECORDS: bool = true;
     const GC_SELECTION_MAGIC: &'static [u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
         b"GCSL0009"
     } else {
@@ -1175,6 +1183,10 @@ const _: () = assert!(matches!(
 const _: () = assert!(
     <SelectedAddressing as Addressing>::MUTABLE_HOMES
         == <SelectedAddressing as Addressing>::KIND.mutable_homes()
+);
+const _: () = assert!(
+    <SelectedAddressing as Addressing>::SNAPSHOT_HISTORY_IN_RECORDS
+        == <SelectedAddressing as Addressing>::KIND.snapshot_history_in_records()
 );
 
 /// The selected build addresses persistent records by physical offset. Runtime

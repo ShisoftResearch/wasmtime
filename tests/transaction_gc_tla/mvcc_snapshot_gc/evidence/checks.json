@@ -1,0 +1,300 @@
+{
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17\nOpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "MvccSnapshotGc.tla": "2a7a4278cd2695e1c14e900e80aea599f4b179fcd635a3cfc20dffb674090ef3",
+    "check.py": "9188d01dd523610ab3d0a7fb545be4b9898cb5933f2bd4e819e80f4007d84e7f",
+    "bad_capture_pending_redo.cfg": "2847e83007c5f5c87878634895f5ea453023ce93201711e0a45329476a79492a",
+    "bad_capture_pending_undo.cfg": "9d4bef17b21232ac4e4d0d1fca7e727d16e2db5d7f33484391ef4758d644aac7",
+    "bad_capture_pending_zero.cfg": "36cffe4356a0f068d770b62c18283378831a43346be2bd7c67e5ae4b217095ee",
+    "bad_keep_collected_history.cfg": "8f791561b75fffb16ec0481f840243dd41cc0a9db59a1204914b2d30b8f5e77b",
+    "bad_no_read_validation.cfg": "8ebd29bbba39215ac724ba6e87e842b4c71e24d7444953a394e4f259b1ef628a",
+    "bad_no_read_validation_undo.cfg": "8e11aa57ab5203fbc41b61e2d0f1f0bbc843d4c239175e1437c457f143f2bcc9",
+    "bad_old_barrier_live.cfg": "3e133cd961b430707b0bdec00cf208e4291691fbf828dee26fd504da4f442282",
+    "bad_rebase_with_snapshots.cfg": "b2ed91263541242e7833fb82cd70057054473696811957706e09f9d3d88b0fcd",
+    "bad_reclaim_ignores_snapshots.cfg": "3d6e12a7c093acaafc2577ee7fe794f4c75f3c80ab7b112c7fef66a36f686b70",
+    "bad_reclaim_ignores_snapshots_undo.cfg": "a6ffe0ee8c3513b5833574c1e60989d7c0a6455f6de82ccd365c2fafaee4ac9b",
+    "bad_reclaim_uninstalled_redo.cfg": "a4a1196c0d945d069187375d088c8b0109a36e08155f7a5f0d9f7df4caeee02b",
+    "live_redo.cfg": "7d359b062a21c57ff87f99b60d9b3d2f060b2eff14a460df77f45332a6322ad8",
+    "live_zero.cfg": "ac4547a8ca9ba7cccdd4744ee38194128831001dcfeabed1241ee43b18541296",
+    "safe_redo.cfg": "a0e65ce43cfe5973bcaea94af28e7d4a954fb47bdf79398f26d2c73709017539",
+    "safe_undo.cfg": "02b1be5d3c73435e02ca41ba3c7d2ba2546ae74ad56b18dd63e1fea94a2509a8",
+    "safe_zero.cfg": "a13c6d0ce4d2388bb328389d454967a539022a652cf9781892f4486e97bc616c",
+    "witness_reclaim_with_snapshot.cfg": "37bdb9f756d7a88f35ae2643241213c77d84a233b18701b163f2405f94287b58",
+    "witness_scan_old_snapshot.cfg": "0fb52bc37382fcc28e3ddd76e3254e55f812d848620da6aa10aa557f9e289b4b",
+    "witness_scan_pending.cfg": "10077ae67cd7e4b07902bd8d5d0a17aab9884c7c49420d52060d500ba8d72bb4"
+  },
+  "results": [
+    {
+      "case": "safe_zero",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 51098590,
+        "distinct": 11013405,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_undo",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 45430286,
+        "distinct": 10088173,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_redo",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 111425614,
+        "distinct": 21885513,
+        "queued": 0
+      }
+    },
+    {
+      "case": "live_zero",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 124601,
+        "distinct": 30108,
+        "queued": 0
+      }
+    },
+    {
+      "case": "live_redo",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 176988,
+        "distinct": 41180,
+        "queued": 0
+      }
+    },
+    {
+      "case": "bad_capture_pending_zero",
+      "expected": [
+        "invariant",
+        "NoLiveReclaimed"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 8,
+      "counts": {
+        "generated": 8318,
+        "distinct": 5598,
+        "queued": 3990
+      }
+    },
+    {
+      "case": "bad_capture_pending_undo",
+      "expected": [
+        "invariant",
+        "NoLiveReclaimed"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 10,
+      "counts": {
+        "generated": 1505970,
+        "distinct": 689072,
+        "queued": 355601
+      }
+    },
+    {
+      "case": "bad_capture_pending_redo",
+      "expected": [
+        "invariant",
+        "MarkerReadsCut"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 5,
+      "counts": {
+        "generated": 1019,
+        "distinct": 869,
+        "queued": 803
+      }
+    },
+    {
+      "case": "bad_reclaim_ignores_snapshots",
+      "expected": [
+        "invariant",
+        "SnapshotSafe"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 9,
+      "counts": {
+        "generated": 80270,
+        "distinct": 53734,
+        "queued": 40802
+      }
+    },
+    {
+      "case": "bad_reclaim_ignores_snapshots_undo",
+      "expected": [
+        "invariant",
+        "SnapshotSafe"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 9,
+      "counts": {
+        "generated": 70229,
+        "distinct": 46757,
+        "queued": 35662
+      }
+    },
+    {
+      "case": "bad_keep_collected_history",
+      "expected": [
+        "invariant",
+        "RebaseValid"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 11,
+      "counts": {
+        "generated": 108949,
+        "distinct": 69907,
+        "queued": 51133
+      }
+    },
+    {
+      "case": "bad_rebase_with_snapshots",
+      "expected": [
+        "invariant",
+        "SnapshotReadable"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 5,
+      "counts": {
+        "generated": 1533,
+        "distinct": 1300,
+        "queued": 1166
+      }
+    },
+    {
+      "case": "bad_reclaim_uninstalled_redo",
+      "expected": [
+        "invariant",
+        "NoInstallIntoReclaimed"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 13,
+      "counts": {
+        "generated": 2228738,
+        "distinct": 878040,
+        "queued": 387412
+      }
+    },
+    {
+      "case": "bad_no_read_validation",
+      "expected": [
+        "invariant",
+        "NoLiveReclaimed"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 13,
+      "counts": {
+        "generated": 4805982,
+        "distinct": 1708310,
+        "queued": 608694
+      }
+    },
+    {
+      "case": "bad_no_read_validation_undo",
+      "expected": [
+        "invariant",
+        "NoLiveReclaimed"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 13,
+      "counts": {
+        "generated": 4568263,
+        "distinct": 1593056,
+        "queued": 533441
+      }
+    },
+    {
+      "case": "bad_old_barrier_live",
+      "expected": [
+        "property",
+        "Progress"
+      ],
+      "exit_code": 13,
+      "passed": true,
+      "trace_states": 13,
+      "counts": {
+        "generated": 47840,
+        "distinct": 13984,
+        "queued": 0
+      }
+    },
+    {
+      "case": "witness_scan_old_snapshot",
+      "expected": [
+        "invariant",
+        "NoScanWithOldSnapshot"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 6,
+      "counts": {
+        "generated": 2996,
+        "distinct": 2156,
+        "queued": 1579
+      }
+    },
+    {
+      "case": "witness_scan_pending",
+      "expected": [
+        "invariant",
+        "NoScanWithPending"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 5,
+      "counts": {
+        "generated": 1148,
+        "distinct": 1031,
+        "queued": 957
+      }
+    },
+    {
+      "case": "witness_reclaim_with_snapshot",
+      "expected": [
+        "invariant",
+        "NoReclaimWithSnapshot"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 11,
+      "counts": {
+        "generated": 101791,
+        "distinct": 65534,
+        "queued": 48250
+      }
+    }
+  ]
+}

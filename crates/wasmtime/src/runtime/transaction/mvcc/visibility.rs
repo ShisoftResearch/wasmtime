@@ -58,6 +58,20 @@ impl MvccVisibility {
         self.0.coordinator.begin_gc_barrier()
     }
 
+    /// Admit a persistent-GC call: the full barrier when quiescent, else a
+    /// trace admission if `allow_trace` (step 7).
+    pub(in crate::runtime::transaction) fn begin_gc_admission(
+        &self,
+        allow_trace: bool,
+    ) -> Result<super::MvccGcAdmission> {
+        self.0.begin_gc_admission(allow_trace)
+    }
+
+    /// Step 7 counters of the persistent GC calls this runtime admitted.
+    pub(crate) fn gc_snapshot_counters(&self) -> Result<super::MvccGcSnapshotCounters> {
+        self.0.coordinator.gc_snapshot_counters()
+    }
+
     #[cfg(test)]
     pub(crate) fn begin_gc_barrier_for_test(&self) -> Result<MvccGcBarrierPermit> {
         self.begin_gc_barrier()
@@ -238,6 +252,25 @@ impl TransactionVisibility for MvccVisibility {
         store: Arc<crate::runtime::transaction::home_versions::HomeVersionStore>,
     ) -> Result<()> {
         self.0.attach_in_place_store(store)
+    }
+
+    fn gc_cut_timestamp(&self) -> Result<CommitTimestamp> {
+        self.0.coordinator.gc_cut()
+    }
+
+    fn gc_need_met(
+        &self,
+        need: crate::runtime::transaction::gc_step::GcVisibilityNeed,
+    ) -> Result<bool> {
+        self.0.coordinator.gc_need_met(need)
+    }
+
+    fn forget_collected_object(&self, object: ObjectId) -> Result<()> {
+        self.0.forget_collected_object(object)
+    }
+
+    fn note_gc_trace_slices(&self, slices: u64) {
+        let _ = self.0.coordinator.record_gc_trace_slices(slices);
     }
 
     fn release_collapsed_home_chains(

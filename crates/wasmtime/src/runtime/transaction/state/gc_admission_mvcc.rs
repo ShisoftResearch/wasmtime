@@ -23,9 +23,24 @@ impl TransactionState {
         };
 
         // Shared admission and policy selection happen together only after the
-        // MVCC barrier. Declaration order ensures the shared admission leaves
+        // MVCC admission. Declaration order ensures the shared admission leaves
         // before the MVCC permit on every path.
-        let mvcc_permit = visibility.begin_gc_barrier()?;
+        //
+        // Step 7 (`gc_step.rs`, `tests/transaction_gc_tla/mvcc_snapshot_gc`):
+        // with no snapshot open and no commit pending the call holds the full
+        // barrier, as before. Otherwise a durable-GC call (the paged cycle,
+        // whose marker reads the retained E view) takes a trace admission:
+        // snapshots keep beginning and ending, commits registered before the
+        // call may publish, and each step of the cycle checks its own need.
+        // It never rebases (the rebase drops versions open snapshots read)
+        // and hands no MVCC view to the policy. Exclusive calls (synchronous
+        // collectors over the current state, compaction, volatile collection)
+        // still need the full barrier.
+        let mvcc_admission = visibility.begin_gc_admission(mode != GcAdmissionMode::Exclusive)?;
+        let mvcc_permit = match &mvcc_admission {
+            mvcc::MvccGcAdmission::Full(permit) => Some(permit),
+            mvcc::MvccGcAdmission::Trace(_) => None,
+        };
         let shared_admission = shared_runtime
             .as_ref()
             .map(|runtime| {
@@ -50,7 +65,7 @@ impl TransactionState {
         };
         // RetainedTrace yields before F. RetainedPreparation executes only one
         // private Gather/Prepare step and cannot execute Handoff in that call.
-        // Both retain the barriers and supply no rebased MVCC view. Handoff,
+        // Both skip the rebase and supply no rebased MVCC view. Handoff,
         // recovery, fallback and larger preparation calls use full admission.
         //
         // No full rebase while a GC E pin is held (step 7,
@@ -75,16 +90,19 @@ impl TransactionState {
                 .is_some_and(region_runtime::TransactionRegionRuntime::home_gc_pin_held)
         };
         let pinned_at_admission = full && pinned();
-        let metadata = if full && !pinned_at_admission {
-            Some(Self::rebase_mvcc_history(&visibility, &mvcc_permit, objects)?)
-        } else {
-            None
+        let metadata = match mvcc_permit {
+            Some(permit) if full && !pinned_at_admission => {
+                Some(Self::rebase_mvcc_history(&visibility, permit, objects)?)
+            }
+            _ => None,
         };
         let mvcc: Option<&dyn TransactionMvccGcView> = match (policy.mvcc_mode(), metadata.as_ref())
         {
             (GcMvccMode::MvccCompliant, Some(metadata)) => Some(metadata),
             _ => None,
         };
+        let traced = mvcc_permit.is_none();
+        self.gc_call_traced = traced;
         let result = operation(
             policy,
             mvcc,
@@ -92,10 +110,13 @@ impl TransactionState {
             self,
             objects,
         );
-        if pinned_at_admission && result.is_ok() && !pinned() {
-            // Best effort: the collector's outcome is already durable, and a
-            // later full admission rebases if this one fails.
-            let _ = Self::rebase_mvcc_history(&visibility, &mvcc_permit, objects);
+        self.gc_call_traced = false;
+        if let Some(permit) = mvcc_permit {
+            if pinned_at_admission && result.is_ok() && !pinned() {
+                // Best effort: the collector's outcome is already durable, and a
+                // later full admission rebases if this one fails.
+                let _ = Self::rebase_mvcc_history(&visibility, permit, objects);
+            }
         }
         result
     }
