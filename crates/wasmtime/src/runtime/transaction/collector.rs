@@ -46,6 +46,53 @@ pub enum TransactionPersistentCollector {
     ParallelSnapshot,
 }
 
+/// How a persistent GC cycle reclaims storage once marking is complete.
+///
+/// A runtime option of [`TransactionPersistentGcConfig`](crate::TransactionPersistentGcConfig),
+/// fixed for a cycle when the cycle starts (like `interleave_transactions`,
+/// it is part of the cycle's durable context; a later call that passes
+/// another value continues the cycle with the value it started with).
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum TransactionGcReclamation {
+    /// Today's reclamation: retire whole dead chunks, then move the survivors
+    /// of mixed chunks out (in-place compaction under Undo/Redo; the mixed
+    /// cleaner and the control capture under Zero) and retire those chunks.
+    #[default]
+    Compacting,
+    /// Never move an object. The cycle retires whole dead chunks only; a
+    /// chunk that holds a live object stays, with its dead records, until a
+    /// later compacting cycle. The trade-off is fragmentation, which the GC
+    /// report counts (`unreclaimed_mixed_*`). Admitted by the compatibility
+    /// matrix (rule 5) only where no step that a cycle cannot skip moves
+    /// survivors.
+    NonMoving,
+}
+
+impl TransactionGcReclamation {
+    /// The cycle may move survivors to reclaim mixed chunks.
+    pub const fn moves_survivors(self) -> bool {
+        matches!(self, Self::Compacting)
+    }
+
+    /// The code of this mode in a durable paged-GC runtime context. Contexts
+    /// written before the option existed hold 0 there (Compacting).
+    pub(crate) const fn context_code(self) -> u8 {
+        match self {
+            Self::Compacting => 0,
+            Self::NonMoving => 1,
+        }
+    }
+
+    /// The mode a durable context code names, if any.
+    pub(crate) const fn from_context_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Compacting),
+            1 => Some(Self::NonMoving),
+            _ => None,
+        }
+    }
+}
+
 impl Default for TransactionPersistentCollector {
     fn default() -> Self {
         // The compatibility matrix may name the build's default (in-place
@@ -115,8 +162,18 @@ impl TransactionPersistentCollector {
 
     /// Whether the selected build includes moving persistent compaction.
     /// Offset movement is a separately selected exclusive strategy.
+    /// A capability, not what a cycle does: a
+    /// [`TransactionGcReclamation::NonMoving`] cycle never moves an object,
+    /// even when this is true (its report shows `copied_objects == 0`).
     pub const fn supports_moving_objects(self) -> bool {
         dispatch_collector!(self, C => C::MOVING)
+    }
+
+    /// [`PersistentCollector::OFFSET_RELOCATION`] of this collector: a cycle
+    /// over offsets whose addressing relocates (`Addressing::GC_MOVING_EPOCH`)
+    /// ends with the exclusive moving epoch.
+    pub(crate) const fn supports_offset_relocation(self) -> bool {
+        dispatch_collector!(self, C => C::OFFSET_RELOCATION)
     }
 
     /// The collector byte of a durable paged-GC runtime context.
@@ -201,7 +258,10 @@ pub(crate) trait PersistentCollector: 'static {
     const INCREMENTAL: bool = Self::AVAILABLE && !Self::SYNCHRONOUS;
     /// Can admit application calls between marking increments.
     const INTERLEAVED_MARKING: bool = Self::INCREMENTAL;
-    /// Includes moving persistent compaction in this build.
+    /// Includes moving persistent compaction in this build: a capability.
+    /// A `TransactionGcReclamation::NonMoving` cycle never moves an object,
+    /// even when this is true; the compatibility matrix (rule 5) admits that
+    /// mode only where every survivor-moving step of a cycle is skippable.
     const MOVING: bool;
     /// Recovery may resume a retained root-scan cursor; the others import a
     /// completed mark and must find an unstarted cursor (structural).
@@ -210,6 +270,8 @@ pub(crate) trait PersistentCollector: 'static {
     /// in-place path shared by the others.
     const RETAINED_GRAPH_ENTRY: bool;
     /// Supports exclusive offset relocation (`transaction_persistent_gc_relocate`).
+    /// Structural; under offsets with `Addressing::GC_MOVING_EPOCH` the
+    /// collector's completed cycles also run the moving epoch.
     const OFFSET_RELOCATION: bool;
     /// Collector byte in a durable paged-GC runtime context.
     const CONTEXT_MARKER: u8;

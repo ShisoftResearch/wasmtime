@@ -78,6 +78,13 @@ pub(crate) trait LoggingScheme: 'static {
     /// capture, the mixed-chunk cleaner). A copy certificate checksums bytes
     /// that later in-place writes change, so in-place homes never allow it.
     const CERTIFIED_COPY_ALLOWED: bool = !Self::IN_PLACE_OBJECTS;
+    /// Every persistent GC cycle ends with a control capture, the recovery
+    /// baseline: it certifies each survivor, by a copy or in place as the
+    /// addressing's `GC_IN_PLACE_SURVIVORS` says, and a cycle cannot skip it
+    /// (Zero). In-place schemes have none: their survivors move only in the
+    /// separate in-place compaction step, which a
+    /// `TransactionGcReclamation::NonMoving` cycle skips (compatibility rule 5).
+    const GC_CONTROL_CAPTURE: bool = Self::CERTIFIED_COPY_ALLOWED;
     /// The store for versions an in-place home overwrites: the GC marker's E
     /// view, delayed installs, and MVCC snapshot reads (`version_store.rs`).
     type VersionStore: VersionStore;
@@ -389,6 +396,15 @@ impl TransactionLoggingScheme {
             Self::Zero => ZeroLogging::IN_PLACE_OBJECTS,
             Self::Undo => UndoLogging::IN_PLACE_OBJECTS,
             Self::Redo => RedoLogging::IN_PLACE_OBJECTS,
+        }
+    }
+
+    /// [`LoggingScheme::GC_CONTROL_CAPTURE`] of this scheme.
+    pub(crate) const fn gc_control_capture(self) -> bool {
+        match self {
+            Self::Zero => ZeroLogging::GC_CONTROL_CAPTURE,
+            Self::Undo => UndoLogging::GC_CONTROL_CAPTURE,
+            Self::Redo => RedoLogging::GC_CONTROL_CAPTURE,
         }
     }
 

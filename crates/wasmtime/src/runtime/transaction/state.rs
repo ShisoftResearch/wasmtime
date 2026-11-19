@@ -97,6 +97,12 @@ pub struct TransactionPersistentGcConfig {
     /// Copying and reclamation still require exclusive host-boundary calls.
     /// Direct-offset closing conservatively keeps all republished records.
     pub interleave_transactions: bool,
+    /// How a new cycle reclaims storage after marking: `Compacting` (the
+    /// default) moves the survivors of mixed chunks out; `NonMoving` retires
+    /// whole dead chunks only and never moves an object. Durable and fixed
+    /// for a cycle like `interleave_transactions`: a cycle continues with the
+    /// mode it started with. Validated by the compatibility matrix (rule 5).
+    pub reclamation: super::TransactionGcReclamation,
     /// Maximum object payload bytes inspected by one incremental scan slice.
     /// Reference tracing is a synchronous full pass; this still limits the
     /// common capture/publication/maintenance operations where applicable.
@@ -134,6 +140,7 @@ impl Default for TransactionPersistentGcConfig {
     fn default() -> Self {
         Self {
             interleave_transactions: false,
+            reclamation: super::TransactionGcReclamation::Compacting,
             slice_bytes: 64 * 1024,
             slice_work: 1024,
             slices_per_batch: 8,
@@ -251,6 +258,7 @@ pub struct TransactionPersistentGcReport {
     /// Whole object-data chunks safely retired by this invocation.
     pub reclaimed_chunks: Vec<u32>,
     /// Objects whose complete relocation and resident source refresh committed.
+    /// Always zero for a `NonMoving` cycle.
     pub copied_objects: u64,
     /// Complete encoded object-record bytes relocated by this invocation.
     pub copied_bytes: u64,
@@ -259,6 +267,18 @@ pub struct TransactionPersistentGcReport {
     pub reused_copy_certificates: u64,
     /// Cleaner candidates retained because an object exceeds the copy size limit.
     pub retained_oversize_chunks: u64,
+    /// The reclamation mode of the cycle this call advanced (the cycle's own,
+    /// fixed when it started; it can differ from the call's config).
+    pub reclamation: super::TransactionGcReclamation,
+    /// `NonMoving` cycles: object-data chunks left unreclaimed because they
+    /// hold both a live and a dead selected object record (mixed chunks).
+    /// Counted once per cycle, after the whole-dead pass; zero otherwise.
+    pub unreclaimed_mixed_chunks: u64,
+    /// Encoded bytes of the live selected records in those chunks.
+    pub unreclaimed_mixed_live_bytes: u64,
+    /// Encoded bytes of the dead selected records in those chunks: storage a
+    /// compacting cycle would have reclaimed (the fragmentation cost).
+    pub unreclaimed_mixed_dead_bytes: u64,
     /// Whether opening this Store performed a fresh reachability trace.
     pub recovery_retraced: bool,
     /// Complete encoded control carrier/seal data bytes, excluding LPs and
@@ -304,6 +324,19 @@ pub struct TransactionPersistentGcReport {
     pub control_finalize_calls: u64,
 }
 
+/// One object-data chunk in a liveness inventory (in-place compaction and
+/// NonMoving fragmentation accounting).
+#[derive(Default)]
+struct PersistentObjectChunkCandidate {
+    reachable_objects: BTreeSet<ObjectId>,
+    old_locations: Vec<PersistentRecoveredRecordLocation>,
+    has_unreachable: bool,
+    /// Encoded bytes of the reachable selected records.
+    live_bytes: u64,
+    /// Encoded bytes of the unreachable selected records still present.
+    dead_bytes: u64,
+}
+
 #[derive(Debug)]
 pub(super) struct RuntimePagedGc {
     collector: PagedDurableGc,
@@ -311,6 +344,7 @@ pub(super) struct RuntimePagedGc {
     parallel_trace: Option<parallel_snapshot::ParallelTrace>,
     retained_view: Option<RetainedGraphView>,
     interleave: bool,
+    reclamation: super::TransactionGcReclamation,
     finalized: bool,
     closing: Option<RetainedClosing>,
     next_sequence: u64,
@@ -489,6 +523,7 @@ fn paged_runtime_context(
         frontier,
         view,
         false,
+        super::TransactionGcReclamation::Compacting,
         TransactionPersistentCollector::RetainedGraph,
         None,
     )
@@ -500,6 +535,7 @@ fn paged_runtime_context_for_mode(
     frontier: GcPageRef,
     view: GcPageRef,
     interleave: bool,
+    reclamation: super::TransactionGcReclamation,
     algorithm: TransactionPersistentCollector,
     final_view: Option<GcPageRef>,
 ) -> Vec<u8> {
@@ -511,7 +547,8 @@ fn paged_runtime_context_for_mode(
     bytes.push(u8::from(interleave));
     bytes.push(u8::from(final_view.is_some()));
     bytes.push(algorithm.context_marker());
-    bytes.extend_from_slice(&[0; 5]);
+    bytes.push(reclamation.context_code());
+    bytes.extend_from_slice(&[0; 4]);
     bytes.extend_from_slice(&final_view.map_or([0; 80], |reference| reference.encode()));
     bytes
 }
@@ -523,7 +560,8 @@ fn decode_paged_runtime_context(bytes: &[u8]) -> Result<(GcPageRef, u64, GcPageR
             && bytes[252] <= 1
             && bytes[253] <= 1
             && TransactionPersistentCollector::from_context_marker(bytes[254]).is_some()
-            && bytes[255..260] == [0; 5]
+            && super::TransactionGcReclamation::from_context_code(bytes[255]).is_some()
+            && bytes[256..260] == [0; 4]
             && (bytes[253] == 1 || bytes[260..340] == [0; 80])
             && (bytes[253] == 0 || bytes[252] == 1),
         "invalid paged runtime context"
@@ -550,6 +588,12 @@ fn decode_final_view_ref(bytes: &[u8]) -> Result<Option<GcPageRef>> {
 fn interleaved_runtime_context(bytes: &[u8]) -> Result<bool> {
     decode_paged_runtime_context(bytes)?;
     Ok(bytes[252] == 1)
+}
+
+fn runtime_context_reclamation(bytes: &[u8]) -> Result<super::TransactionGcReclamation> {
+    decode_paged_runtime_context(bytes)?;
+    Ok(super::TransactionGcReclamation::from_context_code(bytes[255])
+        .expect("validated reclamation code"))
 }
 
 fn runtime_context_collector(bytes: &[u8]) -> Result<TransactionPersistentCollector> {
@@ -659,6 +703,7 @@ pub(super) struct RuntimeGcCapture {
     view_pages: GcRootBuilder,
     view_ref: Option<GcPageRef>,
     interleave: bool,
+    reclamation: super::TransactionGcReclamation,
 }
 
 impl core::fmt::Debug for RuntimeGcCapture {
@@ -6809,6 +6854,7 @@ impl TransactionState {
         );
         let complete = collector.complete();
         let interleave = interleaved_runtime_context(collector.context())?;
+        let reclamation = runtime_context_reclamation(collector.context())?;
         let final_view = decode_final_view_ref(collector.context())?;
         ensure!(
             final_view.is_none() || complete,
@@ -6901,6 +6947,7 @@ impl TransactionState {
             parallel_trace: None,
             retained_view,
             interleave,
+            reclamation,
             finalized,
             closing: None,
             next_sequence: reference.sequence + 1,
@@ -7384,6 +7431,7 @@ impl TransactionState {
                             objects,
                             handles.clone(),
                             config.interleave_transactions,
+                            config.reclamation,
                             prepared_capture.transpose()?,
                         )?;
                         measurements[5] = gc_measurement_nanos(capture_started);
@@ -7411,6 +7459,7 @@ impl TransactionState {
                             })?;
                     }
                     report.epoch = cycle.collector.epoch();
+                    report.reclamation = cycle.reclamation;
                     while let Err(error) = cycle.collector.set_config(paged_gc_config(config)?) {
                         let progress = cycle.collector.report();
                         if !progress.checkpoint_active
@@ -7589,6 +7638,7 @@ impl TransactionState {
         objects: &mut ObjectTable,
         handles: Vec<u32>,
         interleave: bool,
+        reclamation: super::TransactionGcReclamation,
         prepared_capture: Option<PreparedCaptureCut>,
     ) -> Result<()> {
         let mut previous_epoch = self
@@ -7690,6 +7740,7 @@ impl TransactionState {
             view_pages: GcRootBuilder::new(ContextTag::View),
             view_ref: None,
             interleave,
+            reclamation,
         });
         self.paged_gc = None;
         Ok(())
@@ -7704,6 +7755,7 @@ impl TransactionState {
     ) -> Result<()> {
         let mut capture = self.gc_capture.take().context("GC capture missing")?;
         report.epoch = capture.epoch;
+        report.reclamation = capture.reclamation;
         while config
             .max_slices
             .is_none_or(|maximum| report.slices < maximum)
@@ -7715,6 +7767,7 @@ impl TransactionState {
                     capture.frontier_ref.context("GC frontier not sealed")?,
                     capture.view_ref.context("GC retained view not sealed")?,
                     capture.interleave,
+                    capture.reclamation,
                     algorithm,
                     None,
                 );
@@ -7735,6 +7788,7 @@ impl TransactionState {
                     parallel_trace: None,
                     retained_view: capture.retained_view.take(),
                     interleave: capture.interleave,
+                    reclamation: capture.reclamation,
                     finalized: !capture.interleave,
                     closing: None,
                     next_sequence: capture.next_sequence,
@@ -8118,10 +8172,29 @@ impl TransactionState {
                     blocked = retired.blocked;
                     report.reclaimed_chunks.extend(retired.retired_data_chunks);
                     if retired.done {
-                        cycle.postmark = if in_place {
+                        drop((marks, authority));
+                        cycle.postmark = if !in_place {
+                            PagedPostmark::Mixed
+                        } else if cycle.reclamation.moves_survivors() {
                             PagedPostmark::InPlaceCompact
                         } else {
-                            PagedPostmark::Mixed
+                            // NonMoving: no object moves, so the cycle ends
+                            // here. Mixed chunks stay; count what they hold.
+                            // Under a trace admission (step 7) the installs
+                            // the pins allow already ran in
+                            // `prepare_gc_reclaim`; open snapshots may still
+                            // pin the rest.
+                            if !self.gc_call_traced {
+                                self.service_installs_after_finalized()?;
+                            }
+                            let (reachable, unreachable) =
+                                self.in_place_liveness(cycle, &mut reader)?;
+                            self.count_unreclaimed_mixed_chunks(
+                                &reachable,
+                                &unreachable,
+                                report,
+                            )?;
+                            PagedPostmark::Complete
                         };
                     }
                 }
@@ -8134,22 +8207,7 @@ impl TransactionState {
                 // one attached Store and no user commit, and this Store has no
                 // active transaction, so no write lock predates the move.
                 ensure!(in_place, "in-place compaction outside an in-place build");
-                let identities = self.selected_persistent_object_identities()?;
-                let (reachable, unreachable) = {
-                    let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
-                    let frontier = cycle.collector.view().birth_frontier;
-                    let mut reachable = BTreeSet::new();
-                    let mut unreachable = BTreeSet::new();
-                    for id in identities {
-                        let object_id = ObjectId { object_index: id };
-                        if id >= frontier || marks.contains_live(id)? {
-                            reachable.insert(object_id);
-                        } else {
-                            unreachable.insert(object_id);
-                        }
-                    }
-                    (reachable, unreachable)
-                };
+                let (reachable, unreachable) = self.in_place_liveness(cycle, &mut reader)?;
                 // Step 7: moving homes needs the full barrier of the visibility
                 // (below); with nothing to move the step needs nothing.
                 if !unreachable.is_empty()
@@ -8159,21 +8217,12 @@ impl TransactionState {
                 }
                 // Compaction moves homes: the version store must be empty and
                 // hold no GC pin. This step follows `Finalized`, which ended
-                // the cycle's pin and drained the store.
-                // Delayed install: the pin's release asked for the delayed
-                // images to be installed; this Store owns a sink, so do it
-                // before the check. Asked here as well: under MVCC the full
-                // rebase of this admission leaves the store's chains (its
-                // drain needs a sink too), and nothing pins them any more.
-                // A trace admission that moves nothing skips both: open
-                // snapshots may still hold versions in the store.
+                // the cycle's pin and drained the store. A trace admission
+                // that moves nothing skips both: open snapshots may still hold
+                // versions in the store (its installs ran in
+                // `prepare_gc_reclaim`).
                 if !unreachable.is_empty() || !self.gc_call_traced {
-                    if super::version_store::DEFERRED_INSTALLS {
-                        if let Some(runtime) = self.shared_region_runtime.as_ref() {
-                            runtime.request_install_service();
-                        }
-                    }
-                    self.service_home_installs()?;
+                    self.service_installs_after_finalized()?;
                     self.shared_region_runtime
                         .as_ref()
                         .context("GC maintenance requires shared runtime")?
@@ -8420,6 +8469,74 @@ impl TransactionState {
         Ok(blocked)
     }
 
+    /// After `Finalized` (in-place homes): the pin's release asked for the
+    /// delayed images to be installed; this Store owns a sink, so install them
+    /// before the cycle's last step. Asked here as well: under MVCC the full
+    /// rebase of this admission leaves the store's chains (its drain needs a
+    /// sink too), and nothing pins them any more. Both in-place endings run
+    /// it: compaction (which then requires the store drained) and NonMoving.
+    fn service_installs_after_finalized(&mut self) -> Result<()> {
+        if super::version_store::DEFERRED_INSTALLS {
+            if let Some(runtime) = self.shared_region_runtime.as_ref() {
+                runtime.request_install_service();
+            }
+        }
+        self.service_home_installs()
+    }
+
+    /// The completed cycle's liveness over every identity with a selected
+    /// committed record: marked or born after the cut is reachable, the rest
+    /// is unreachable.
+    fn in_place_liveness(
+        &mut self,
+        cycle: &RuntimePagedGc,
+        reader: &mut persist::GcPageReader,
+    ) -> Result<(BTreeSet<ObjectId>, BTreeSet<ObjectId>)> {
+        let identities = self.selected_persistent_object_identities()?;
+        let mut marks = cycle.collector.completed_mark_reads(reader)?;
+        let frontier = cycle.collector.view().birth_frontier;
+        let mut reachable = BTreeSet::new();
+        let mut unreachable = BTreeSet::new();
+        for id in identities {
+            let object_id = ObjectId { object_index: id };
+            if id >= frontier || marks.contains_live(id)? {
+                reachable.insert(object_id);
+            } else {
+                unreachable.insert(object_id);
+            }
+        }
+        Ok((reachable, unreachable))
+    }
+
+    /// NonMoving fragmentation: the object-data chunks that hold both a live
+    /// and a dead selected record after the whole-dead pass, and the encoded
+    /// bytes of each kind in them. Selected records only: a superseded record
+    /// version is not counted (in-place homes overwrite their record).
+    // Offsets end the whole-dead step in the control capture, never here.
+    #[cfg_attr(feature = "transaction-address-offset", allow(dead_code))]
+    fn count_unreclaimed_mixed_chunks(
+        &mut self,
+        reachable: &BTreeSet<ObjectId>,
+        unreachable: &BTreeSet<ObjectId>,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<()> {
+        if unreachable.is_empty() {
+            return Ok(());
+        }
+        for chunk in self
+            .persistent_object_chunk_inventory(reachable, unreachable)?
+            .into_values()
+        {
+            if chunk.reachable_objects.is_empty() || !chunk.has_unreachable {
+                continue;
+            }
+            report.unreclaimed_mixed_chunks += 1;
+            report.unreclaimed_mixed_live_bytes += chunk.live_bytes;
+            report.unreclaimed_mixed_dead_bytes += chunk.dead_bytes;
+        }
+        Ok(())
+    }
+
     #[cfg(feature = "transaction")]
     fn advance_paged_gc_cycle(
         &mut self,
@@ -8434,6 +8551,7 @@ impl TransactionState {
         trace_only: bool,
     ) -> Result<()> {
         report.epoch = cycle.collector.epoch();
+        report.reclamation = cycle.reclamation;
         let mut batch_slices = 0;
         let mut reclaim_prepared = false;
         loop {
@@ -8936,27 +9054,14 @@ impl TransactionState {
         )
     }
 
-    /// Copy the live objects out of chunks that also hold dead records, then
-    /// retire those chunks. `reachable` must name EVERY live identity with a
-    /// committed record: retirement refuses a chunk only for a listed live
-    /// record or retained metadata, so an unlisted live record would be lost.
-    /// `unreachable` only nominates chunks. Runs to completion under exclusive
-    /// GC admission; no transaction may interleave (in-place homes would
-    /// otherwise be written after their bytes were copied).
-    fn compact_persistent_object_chunks_with_liveness(
+    /// The object-data chunks that hold the selected records of `reachable`
+    /// and `unreachable`, by chunk start. Every reachable record must be
+    /// present; an unreachable one whose chunk is already retired is skipped.
+    fn persistent_object_chunk_inventory(
         &mut self,
-        objects: &mut ObjectTable,
         reachable: &BTreeSet<ObjectId>,
         unreachable: &BTreeSet<ObjectId>,
-        permit: Option<&region_runtime::PersistentGcRegionPermit>,
-    ) -> Result<PersistentObjectCompactionReport> {
-        #[derive(Default)]
-        struct ChunkCandidate {
-            reachable_objects: BTreeSet<ObjectId>,
-            old_locations: Vec<PersistentRecoveredRecordLocation>,
-            has_unreachable: bool,
-        }
-
+    ) -> Result<BTreeMap<u32, PersistentObjectChunkCandidate>> {
         // This opt-in compactor needs exact extents for the report's explicit
         // live/dead candidates, including unrooted dead records. Root-only
         // recovery would hide those records and stall mixed-chunk reclamation.
@@ -8969,7 +9074,7 @@ impl TransactionState {
             .iter()
             .map(|id| id.object_index)
             .collect::<Vec<_>>();
-        let mut chunks = BTreeMap::<u32, ChunkCandidate>::new();
+        let mut chunks = BTreeMap::<u32, PersistentObjectChunkCandidate>::new();
         let consumed =
             self.durable_log
                 .with_recovered_region_snapshot(&mut |recovered, mapped_source| {
@@ -8995,9 +9100,11 @@ impl TransactionState {
                         let chunk = chunks.entry(chunk_start).or_default();
                         if reachable.contains(&object_id) {
                             chunk.reachable_objects.insert(object_id);
+                            chunk.live_bytes += location.record_len;
                             chunk.old_locations.push(location);
                         } else if unreachable.contains(&object_id) {
                             chunk.has_unreachable = true;
+                            chunk.dead_bytes += location.record_len;
                             chunk.old_locations.push(location);
                         }
                     }
@@ -9007,6 +9114,28 @@ impl TransactionState {
             consumed,
             "persistent object compaction requires a durable block region backend"
         );
+        Ok(chunks)
+    }
+
+    /// Copy the live objects out of chunks that also hold dead records, then
+    /// retire those chunks. `reachable` must name EVERY live identity with a
+    /// committed record: retirement refuses a chunk only for a listed live
+    /// record or retained metadata, so an unlisted live record would be lost.
+    /// `unreachable` only nominates chunks. Runs to completion under exclusive
+    /// GC admission; no transaction may interleave (in-place homes would
+    /// otherwise be written after their bytes were copied).
+    fn compact_persistent_object_chunks_with_liveness(
+        &mut self,
+        objects: &mut ObjectTable,
+        reachable: &BTreeSet<ObjectId>,
+        unreachable: &BTreeSet<ObjectId>,
+        permit: Option<&region_runtime::PersistentGcRegionPermit>,
+    ) -> Result<PersistentObjectCompactionReport> {
+        let reachable_ids = reachable
+            .iter()
+            .map(|id| id.object_index)
+            .collect::<Vec<_>>();
+        let chunks = self.persistent_object_chunk_inventory(reachable, unreachable)?;
 
         let mut selected_chunks = Vec::new();
         let mut copied_objects = BTreeSet::new();
@@ -10212,6 +10341,14 @@ impl TransactionState {
         self.paged_gc
             .as_ref()
             .map(|cycle| (cycle.collector.complete(), cycle.finalized))
+    }
+
+    /// The open cycle has finished its reclamation steps and only its last
+    /// (`Complete`) bookkeeping step remains.
+    pub(super) fn gc_postmark_complete_for_test(&self) -> bool {
+        self.paged_gc
+            .as_ref()
+            .is_some_and(|cycle| cycle.postmark == PagedPostmark::Complete)
     }
 
     /// Drop the open cycle without any exit hook, as an error return does.

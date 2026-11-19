@@ -24,14 +24,18 @@
 //!   own section, keyed by the compiled components and collector features. The
 //!   request side of each of those is still fully enumerated at run time
 //!   (all 84 requested builds, all collectors, interleave and `max_slices`
-//!   settings).
+//!   settings). The `gc|` and `config|…|auto=reclamation=` lines at the end of
+//!   a section (added with rule 5) answer, per collector, both reclamation
+//!   modes through `compatibility::validate_gc` and through the schedule.
 //!
 //! Regenerate a section with
 //! `cargo test -p wasmtime --lib --features <row> -- --ignored --nocapture print_compatibility_golden`.
 
 use super::*;
 use crate::runtime::transaction::{TransactionAddressingMode, TransactionVisibilityMode};
-use crate::{TransactionPersistentGcConfig, TransactionPersistentGcSchedule};
+use crate::{
+    TransactionGcReclamation, TransactionPersistentGcConfig, TransactionPersistentGcSchedule,
+};
 
 const GOLDEN: &str = include_str!("compatibility_golden.txt");
 
@@ -179,6 +183,38 @@ fn build_lines() -> Vec<String> {
     let mut volatile = TransactionComponentConfig::new(TransactionStorageConfig::Volatile);
     volatile.automatic_gc = Some(TransactionPersistentGcSchedule::default());
     lines.push(format!("config|volatile|auto=default => {}", outcome(volatile.validate())));
+    for collector in COLLECTORS {
+        for reclamation in [
+            TransactionGcReclamation::Compacting,
+            TransactionGcReclamation::NonMoving,
+        ] {
+            let gc = TransactionPersistentGcConfig {
+                reclamation,
+                ..Default::default()
+            };
+            lines.push(format!(
+                "gc|{collector:?}|reclamation={reclamation:?} => {}",
+                outcome(compatibility::validate_gc(collector, gc))
+            ));
+            let mut config = TransactionComponentConfig::new(TransactionStorageConfig::FileBacked {
+                memory_path: "memory".into(),
+                log_path: "log".into(),
+                mode: TransactionStorageMode::Create { log_blocks: 1 },
+            });
+            config.persistent_collector = collector;
+            config.automatic_gc = Some(TransactionPersistentGcSchedule {
+                gc: TransactionPersistentGcConfig {
+                    max_slices: Some(8),
+                    ..gc
+                },
+                ..Default::default()
+            });
+            lines.push(format!(
+                "config|{collector:?}|auto=reclamation={reclamation:?} max_slices=Some(8) => {}",
+                outcome(config.validate())
+            ));
+        }
+    }
     lines
 }
 

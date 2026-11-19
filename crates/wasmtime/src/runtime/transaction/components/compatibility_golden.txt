@@ -775,6 +775,18 @@ config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persist
 config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
+gc|Reference|reclamation=NonMoving => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 
 [build LockBased|Mvcc|ObjectTable|Zero|gc-reference=false gc-retained=true gc-parallel=false gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
@@ -880,6 +892,18 @@ config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persist
 config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
+gc|Reference|reclamation=NonMoving => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 
 [build LockBased|SingleVersion|PersistentOffset|Zero|gc-reference=false gc-retained=true gc-parallel=false gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
@@ -985,6 +1009,18 @@ config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persist
 config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
+gc|Reference|reclamation=NonMoving => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 
 [build LockBased|Mvcc|PersistentOffset|Zero|gc-reference=false gc-retained=true gc-parallel=false gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
@@ -1090,6 +1126,18 @@ config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persist
 config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
+gc|Reference|reclamation=NonMoving => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 
 [build LockBased|SingleVersion|ObjectTable|Undo|gc-reference=true gc-retained=true gc-parallel=false gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction logging scheme Zero is not compiled into this build; selected scheme is Undo
@@ -1195,6 +1243,18 @@ config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persist
 config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => ok
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|Reference|reclamation=NonMoving => ok
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 
 [build LockBased|SingleVersion|ObjectTable|Redo|gc-reference=true gc-retained=true gc-parallel=false gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction logging scheme Zero is not compiled into this build; selected scheme is Redo
@@ -1300,6 +1360,18 @@ config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persist
 config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => ok
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|Reference|reclamation=NonMoving => ok
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 
 [build LockBased|Mvcc|ObjectTable|Undo|gc-reference=true gc-retained=true gc-parallel=false gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
@@ -1405,6 +1477,18 @@ config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persist
 config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => ok
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|Reference|reclamation=NonMoving => ok
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 
 [build LockBased|Mvcc|ObjectTable|Redo|gc-reference=true gc-retained=true gc-parallel=false gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
@@ -1510,6 +1594,18 @@ config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persist
 config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => ok
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|Reference|reclamation=NonMoving => ok
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 
 [build LockBased|SingleVersion|ObjectTable|Zero|gc-reference=false gc-retained=true gc-parallel=true gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => ok
@@ -1615,6 +1711,18 @@ config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => ok
 config|ParallelSnapshot|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => ok
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
+gc|Reference|reclamation=NonMoving => err: persistent collector Reference is unavailable in this build
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+gc|ParallelSnapshot|reclamation=Compacting => ok
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=NonMoving => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
 
 [build LockBased|SingleVersion|ObjectTable|Undo|gc-reference=true gc-retained=true gc-parallel=true gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction logging scheme Zero is not compiled into this build; selected scheme is Undo
@@ -1720,6 +1828,18 @@ config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => ok
 config|ParallelSnapshot|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => ok
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => ok
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|Reference|reclamation=NonMoving => ok
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=Compacting => ok
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=NonMoving => ok
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => ok
 [build LockBased|SingleVersion|ObjectTable|Redo|gc-reference=true gc-retained=true gc-parallel=true gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction logging scheme Zero is not compiled into this build; selected scheme is Redo
 validate|LockBased|SingleVersion|ObjectTable|Undo => err: transaction logging scheme Undo is not compiled into this build; selected scheme is Redo
@@ -1824,3 +1944,15 @@ config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => ok
 config|ParallelSnapshot|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => ok
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => ok
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|Reference|reclamation=NonMoving => ok
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=Compacting => ok
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=NonMoving => ok
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => ok

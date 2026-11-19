@@ -50,6 +50,25 @@ impl TransactionAddressingMode {
             Self::PersistentOffset => true,
         }
     }
+
+    /// `Addressing::GC_IN_PLACE_SURVIVORS` of this mode (stated for the offset
+    /// type as above).
+    pub(crate) const fn gc_in_place_survivors(self) -> bool {
+        match self {
+            Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::GC_IN_PLACE_SURVIVORS,
+            Self::PersistentOffset => true,
+        }
+    }
+
+    /// `Addressing::GC_MOVING_EPOCH` of this mode. The offset type relocates
+    /// only with `transaction-gc-offset-moving`, which implies offset
+    /// addressing; a build without offsets therefore states false.
+    pub(crate) const fn gc_moving_epoch(self) -> bool {
+        match self {
+            Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::GC_MOVING_EPOCH,
+            Self::PersistentOffset => cfg!(feature = "transaction-gc-offset-moving"),
+        }
+    }
 }
 
 impl From<TransactionAddressingMode> for wasmtime_environ::TransactionAddressing {

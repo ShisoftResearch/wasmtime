@@ -50,7 +50,7 @@ pub(crate) mod commit_record;
 #[cfg(feature = "transaction")]
 mod components;
 mod concurrency;
-pub use collector::TransactionPersistentCollector;
+pub use collector::{TransactionGcReclamation, TransactionPersistentCollector};
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) mod chain_test_api;
 mod config;
