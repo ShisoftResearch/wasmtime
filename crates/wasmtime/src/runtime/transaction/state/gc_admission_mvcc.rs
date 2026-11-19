@@ -65,9 +65,11 @@ impl TransactionState {
                 .complete_full_rebase(&mvcc_permit, validated)?;
             // Undo: the domains are cleared and nothing is pending, so the
             // home version store keeps only what a GC pin needs. The MVCC
-            // coordinator mutex is released; the barrier permit is held.
+            // coordinator mutex is released; the barrier permit is held. A
+            // failure (a poisoned lock) fails the admission rather than leave
+            // chains a collection might expect to be gone.
             #[cfg(feature = "transaction-logging-undo")]
-            let _ = visibility.runtime().drain_in_place();
+            visibility.runtime().drain_in_place()?;
             Some(metadata)
         };
         let mvcc: Option<&dyn TransactionMvccGcView> = match (policy.mvcc_mode(), metadata.as_ref())

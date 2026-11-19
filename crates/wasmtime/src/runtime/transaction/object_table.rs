@@ -2402,15 +2402,34 @@ impl ObjectTable {
         }))
     }
 
-    /// Undo + MVCC: the record bytes a persistent object's mapped home holds
-    /// now, or `None` if it has no mapped home.
+    /// Undo + MVCC: where a persistent object's current mapped record is and
+    /// the bytes it holds, or `None` if it has no mapped record.
     #[cfg(all(feature = "transaction-logging-undo", feature = "transaction-mvcc"))]
-    pub(crate) fn current_home_record_bytes(&self, object_id: ObjectId) -> Result<Option<Vec<u8>>> {
+    pub(crate) fn current_home_record(
+        &self,
+        object_id: ObjectId,
+    ) -> Result<Option<(super::home_versions::HomeLoc, Vec<u8>)>> {
         let slot = self.live_slot(object_id)?;
-        if !slot.persistent || self.heap.mapped_record_source(slot.current_record)?.is_none() {
+        if !slot.persistent {
             return Ok(None);
         }
-        Ok(Some(self.heap.record_bytes(slot.current_record)?))
+        let Some(source) = self.heap.mapped_record_source(slot.current_record)? else {
+            return Ok(None);
+        };
+        let header = self.heap.header(slot.current_record)?;
+        let bytes = self.heap.record_bytes(slot.current_record)?;
+        let domain = match slot.kind {
+            ObjectKind::Struct => crate::runtime::vm::PackedGranuleDomain::TStruct,
+            ObjectKind::Array => crate::runtime::vm::PackedGranuleDomain::TArray,
+            other => bail!("object kind {other:?} is not a persistent object granule"),
+        };
+        let home = super::home_versions::HomeLoc {
+            data_record_offset: source.location.data_record_offset,
+            logical_id: crate::runtime::vm::pack_object_granule_id(domain, object_id.object_index)?,
+            home_version: header.version,
+            record_len: u32::try_from(bytes.len())?,
+        };
+        Ok(Some((home, bytes)))
     }
 
     pub(crate) fn persistent_gc_copy_publication(

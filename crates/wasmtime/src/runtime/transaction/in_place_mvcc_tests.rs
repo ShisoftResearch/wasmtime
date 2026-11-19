@@ -196,6 +196,15 @@ fn old_snapshots_read_their_version_after_one_two_and_five_overwrites() -> Resul
     // The same answers through the MVCC runtime directly.
     let runtime = runtime(&store);
     let id = root_id(&store)?;
+    // R3: the mapped home is never lent out; a later in-place commit would
+    // change the bytes under the borrow.
+    assert!(
+        store
+            .transaction_object_table()
+            .borrow_current_table_record(id)?
+            .is_none(),
+        "a mapped in-place home was borrowed under MVCC"
+    );
     let home = home_loc(&store, id)?;
     let snapshot = snapshot_of(&mut store, s2)?;
     assert_eq!(mvcc_read(&runtime, home, snapshot, id)?, Some((2, 2)));
@@ -952,7 +961,7 @@ fn run_in_place_model_schedule(
                                 ));
                             }
                             let mut prepare = mvcc.begin_prepare(commit.clone())?;
-                            prepare.register_in_place_homes(&store, &registrations, &[])?;
+                            prepare.register_in_place_homes(&store, &registrations)?;
                             drop(prepare);
                             // The in-place home writes, before the commit point.
                             for (granule, value) in &real.writes {
@@ -1094,5 +1103,273 @@ fn concurrent_collectors_run_alongside_in_place_mvcc_commits() -> Result<()> {
         assert!(done.gc_e_overlay_hits > 0, "{collector:?}: {done:?}");
         assert_eq!(call_i(&mut race.store, &race.instance, "a")?, 41);
     }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Two-source findings of `tests/transaction_gc_tla/inplace_version_store/
+// InPlaceMvcc.tla` (README "Two sources (Undo + MVCC)"). Each test replays
+// the model's minimal trace on the real commit path.
+
+/// `set_and_promote` updates the root while it promotes a volatile object in
+/// place, which publishes every object of the transaction out of place.
+const OOP_PROGRAM: &str = r#"(module
+  (type $N (tstruct (field $v (mut i32)) (field $next (mut (tref null $N)))))
+  (pglobal $root (mut (tref null $N)) (tref.null $N))
+  (pglobal $promoted (mut (tref null $N)) (tref.null $N))
+  (tglobal $volatile (mut (tref null $N)) (tref.null $N))
+  (tfunc (export "seed") (param i32)
+    (tglobal.set $root (tstruct.new $N (local.get 0) (tref.null $N))))
+  (tfunc (export "make_volatile") (param i32)
+    (tglobal.set $volatile (tstruct.new $N (local.get 0) (tref.null $N))))
+  (tfunc (export "set") (param i32)
+    (tstruct.set $N $v (tref.cast_write (tglobal.get $root)) (local.get 0)))
+  (tfunc (export "set_and_promote") (param i32)
+    (tstruct.set $N $v (tref.cast_write (tglobal.get $root)) (local.get 0))
+    (tglobal.set $promoted (tglobal.get $volatile)))
+  (tfunc (export "get") (result i32)
+    (tstruct.get $N $v (tref.cast_read (tglobal.get $root)))))"#;
+
+fn oop_module() -> Result<(Engine, Module)> {
+    let mut config = crate::Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, OOP_PROGRAM)?;
+    Ok((engine, module))
+}
+
+/// The root of `OOP_PROGRAM` (the first persistent root is `$root` once
+/// `$promoted` is still null).
+fn oop_root(store: &Store<()>) -> Result<ObjectId> {
+    root_id(store)
+}
+
+fn root_offset(store: &Store<()>, id: ObjectId) -> Result<u64> {
+    store
+        .transaction_object_table()
+        .mapped_record_offset_for_test(id)?
+        .context("the root has no mapped record")
+}
+
+/// An aborted in-place prepare leaves a store chain `[(c, InHome)]`; then the
+/// root is published out of place at stamp `t`. Returns the root and `t`.
+fn abort_in_place_then_publish_out_of_place(
+    store: &mut Store<()>,
+    instance: &Instance,
+) -> Result<(ObjectId, CommitTimestamp)> {
+    call(store, instance, "seed", 1)?;
+    let id = oop_root(store)?;
+    let runtime = runtime(store);
+    runtime
+        .visibility()
+        .runtime()
+        .fail_commit_once_for_test(MvccCommitFaultPoint::AfterHomeInstall)?;
+    assert!(call(store, instance, "set", 2).is_err());
+    let home_store = runtime.home_versions().unwrap().clone();
+    assert_eq!(home_store.chain_len(id), 1, "the aborted prepare leaves the chain");
+    call(store, instance, "make_volatile", 9)?;
+    let before = root_offset(store, id)?;
+    call(store, instance, "set_and_promote", 3)?;
+    assert_ne!(
+        root_offset(store, id)?,
+        before,
+        "the fixture must publish the root out of place"
+    );
+    Ok((id, visible(store)?))
+}
+
+/// The full MVCC rebase a full GC admission performs
+/// (`gc_admission_mvcc.rs`): under the GC barrier, validate, clear the
+/// domains, move the baseline, then drain the home version store. Without
+/// the collection itself, whose in-place compaction needs an empty store.
+fn full_rebase(store: &mut Store<()>) -> Result<()> {
+    let visibility = runtime(store).visibility();
+    let permit = visibility.begin_gc_barrier_for_test()?;
+    let rebase = visibility.runtime().prepare_full_rebase(&permit)?;
+    let validated = rebase.validate_current_objects(store.transaction_object_table_mut())?;
+    visibility.runtime().complete_full_rebase(&permit, validated)?;
+    visibility.runtime().drain_in_place()?;
+    drop(permit);
+    Ok(())
+}
+
+fn call_get(store: &mut Store<()>, instance: &Instance) -> Result<i32> {
+    instance
+        .get_typed_func::<(), i32>(&mut *store, "get")?
+        .call(&mut *store, ())
+}
+
+/// Finding 1 (`mvcc_code_rebase_stale_read`): after an out-of-place commit of
+/// a store-chained object and a full rebase, a new snapshot reads the newest
+/// version, not the store's older entry.
+#[test]
+fn a_full_rebase_after_an_out_of_place_commit_keeps_the_newest_version() -> Result<()> {
+    let _clear = clear_current_thread_transaction_on_drop_for_test();
+    let (engine, module) = oop_module()?;
+    let directory = tempfile::tempdir()?;
+    let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+    let (id, _) = abort_in_place_then_publish_out_of_place(&mut store, &instance)?;
+    assert_eq!(call_get(&mut store, &instance)?, 3);
+    // Full rebase: the MVCC domains are cleared, the baseline moves.
+    full_rebase(&mut store)?;
+    let snapshot = begin_suspended(&mut store)?;
+    let read = within(&mut store, snapshot, |store| call_get(store, &instance))?;
+    finish(&mut store, snapshot)?;
+    assert_eq!(read, 3, "a snapshot after the rebase read an older version of {id:?}");
+    assert_eq!(call_get(&mut store, &instance)?, 3);
+    // A full collection (rebase, then in-place compaction, which needs an
+    // empty store) completes.
+    let report = store.transaction_persistent_gc(Default::default())?;
+    assert!(report.complete);
+    assert_eq!(call_get(&mut store, &instance)?, 3);
+    Ok(())
+}
+
+/// Finding 3 (`mvcc_code_gc_marker_stale`): the GC marker's E read through
+/// the store alone, after an out-of-place commit of a store-chained object,
+/// returns the E version (the newest), not an older store entry.
+#[test]
+fn the_gc_marker_reads_the_e_version_after_an_out_of_place_commit() -> Result<()> {
+    use super::home_versions::BytesRead;
+    let _clear = clear_current_thread_transaction_on_drop_for_test();
+    let (engine, module) = oop_module()?;
+    let directory = tempfile::tempdir()?;
+    let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+    let (id, e) = abort_in_place_then_publish_out_of_place(&mut store, &instance)?;
+    store.transaction_state().attach_home_store_source();
+    let runtime = runtime(&store);
+    let home_store = runtime.home_versions().unwrap().clone();
+    runtime.home_gc_pins().unwrap().pin(1, e);
+    let first = |bytes: &[u8]| -> Result<i32> {
+        let ObjectPayload::Struct(values) = decode_record_bytes(bytes)? else {
+            bail!("a struct");
+        };
+        match values.first() {
+            Some(ObjectValue::I32(v)) => Ok(*v),
+            other => bail!("unexpected first field {other:?}"),
+        }
+    };
+    let value = match home_store.read_bytes(id, e).map_err(|e| format_err!("{e}"))? {
+        BytesRead::Overlay(bytes) => first(&bytes)?,
+        BytesRead::Home(bytes) => first(&bytes)?,
+        BytesRead::NoChain => {
+            // No chain: the marker reads the current record.
+            call_get(&mut store, &instance)?
+        }
+        BytesRead::NotVisible => bail!("the object is not visible at E"),
+    };
+    assert!(runtime.home_gc_pins().unwrap().release(1));
+    assert_eq!(value, 3, "the marker's E read returned an older version");
+    Ok(())
+}
+
+/// Finding 2 (`mvcc_code_domain_baseline_stale_read`): a store chain with an
+/// entry stamped below the rebase baseline survives the rebase (a GC E pin
+/// keeps it); an in-place commit after a snapshot at the baseline, then an
+/// out-of-place commit, must not let the new domains chain's baseline entry
+/// (stamped with the coordinator baseline) serve the newer in-place version
+/// to that snapshot.
+#[test]
+fn a_new_domains_baseline_does_not_hide_an_older_in_place_version() -> Result<()> {
+    let _clear = clear_current_thread_transaction_on_drop_for_test();
+    let (engine, module) = oop_module()?;
+    let directory = tempfile::tempdir()?;
+    let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+    call(&mut store, &instance, "seed", 1)?;
+    call(&mut store, &instance, "set", 2)?;
+    let id = oop_root(&store)?;
+    let runtime = runtime(&store);
+    let home_store = runtime.home_versions().unwrap().clone();
+    // A GC E pin at version 2 keeps its pre-image across the rebase.
+    let e = visible(&store)?;
+    runtime.home_gc_pins().unwrap().pin(7, e);
+    call(&mut store, &instance, "set", 3)?;
+    call(&mut store, &instance, "make_volatile", 9)?;
+    assert!(home_store.chain_len(id) >= 2);
+    full_rebase(&mut store)?;
+    assert!(home_store.chain_len(id) >= 2, "the pinned chain survives the rebase");
+    let baseline = visible(&store)?;
+
+    // A snapshot at the new baseline sees version 3.
+    let snapshot = begin_suspended(&mut store)?;
+    assert_eq!(snapshot_of(&mut store, snapshot)?, baseline);
+    assert_eq!(within(&mut store, snapshot, |s| call_get(s, &instance))?, 3);
+    call(&mut store, &instance, "set", 5)?;
+    let before = root_offset(&store, id)?;
+    call(&mut store, &instance, "set_and_promote", 6)?;
+    assert_ne!(root_offset(&store, id)?, before, "the root went out of place");
+    let read = within(&mut store, snapshot, |s| call_get(s, &instance))?;
+    finish(&mut store, snapshot)?;
+    assert!(runtime.home_gc_pins().unwrap().release(7));
+    assert_eq!(read, 3, "the snapshot at the baseline read a later in-place version");
+    assert_eq!(call_get(&mut store, &instance)?, 6);
+    Ok(())
+}
+
+/// Finding from the Redo + MVCC model (`redo_mvcc_code_marker_not_visible`),
+/// which applies to Undo + MVCC: E is pinned; the object is then published
+/// out of place (no store chain yet, so the domains hold it), and an in-place
+/// write starts a store chain stamped with that publication. The marker's E
+/// read finds no store entry at E, although the E record (the object's record
+/// before the publication) holds the E version: it must read that record, not
+/// fail the cycle.
+#[test]
+fn the_marker_reads_the_e_record_when_the_store_chain_starts_after_e() -> Result<()> {
+    use super::TransactionPersistentCollector;
+    use super::in_place_gc_tests::{e_trace, open_marking, profile, stepping};
+    let _clear = clear_current_thread_transaction_on_drop_for_test();
+    let collector = TransactionPersistentCollector::RetainedGraph;
+    let (engine, module) = oop_module()?;
+    let directory = tempfile::tempdir()?;
+    let mut store = Store::new(&engine, ());
+    store.configure_transaction_components(
+        &module,
+        &profile(
+            directory.path(),
+            crate::TransactionStorageMode::Create { log_blocks: 256 },
+            collector,
+        ),
+    )?;
+    let instance = Instance::new(&mut store, &module, &[])?;
+    call(&mut store, &instance, "seed", 1)?;
+    call(&mut store, &instance, "make_volatile", 9)?;
+    let id = oop_root(&store)?;
+    open_marking(&mut store)?;
+    let runtime = runtime(&store);
+    let home_store = runtime.home_versions().unwrap().clone();
+    let e = runtime.gc_e_pin_stamp().context("the cycle pins E")?;
+    let trace = e_trace(&store).context("the cycle's view reads E through the store")?;
+    ensure!(
+        !trace.touched.lock().unwrap().contains(&id.object_index),
+        "the marker read the root before the schedule"
+    );
+    assert_eq!(home_store.chain_len(id), 0);
+    let before = root_offset(&store, id)?;
+    call(&mut store, &instance, "set_and_promote", 3)?;
+    assert_ne!(root_offset(&store, id)?, before, "the root went out of place");
+    call(&mut store, &instance, "set", 4)?;
+    assert!(home_store.chain_len(id) >= 2, "the in-place write started a chain");
+    assert!(
+        matches!(
+            home_store.read_bytes(id, e).map_err(|e| format_err!("{e}"))?,
+            super::home_versions::BytesRead::NotVisible
+        ),
+        "the schedule needs a store chain that starts after E"
+    );
+    let mut completed = false;
+    for _ in 0..100_000 {
+        let report = store.transaction_persistent_gc(stepping())?;
+        if report.complete {
+            completed = true;
+            break;
+        }
+    }
+    ensure!(completed, "the cycle did not complete");
+    assert!(
+        trace.touched.lock().unwrap().contains(&id.object_index),
+        "the marker never read the root"
+    );
+    assert_eq!(runtime.gc_e_pin_stamp(), None);
+    assert_eq!(call_get(&mut store, &instance)?, 4);
     Ok(())
 }

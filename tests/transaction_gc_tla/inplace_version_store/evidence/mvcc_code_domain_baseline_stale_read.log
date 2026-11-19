@@ -1,0 +1,471 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 14 and seed -8957819906427153661 with 8 workers on 32 cores with 7282MB heap and 64MB offheap memory [pid: 4095332] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-s01-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceMvcc.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module InPlaceMvcc
+Starting... (2026-11-18 23:36:05)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-18 23:36:05.
+Progress(19) at 2026-11-18 23:36:08: 4,377,837 states generated (4,377,837 s/min), 1,050,261 distinct states found (1,050,261 ds/min), 477,707 states left on queue.
+Error: Invariant SnapshotReadsCorrect is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 0
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rb = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ wDomRead = FALSE
+/\ base = 0
+/\ nid = 0
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 2: <WBegin line 158, col 3 to line 161, col 94 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 1
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rb = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ wDomRead = FALSE
+/\ base = 0
+/\ nid = 0
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 3: <WBegin line 158, col 3 to line 161, col 94 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 2
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rb = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ wDomRead = FALSE
+/\ base = 0
+/\ nid = 0
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 4: <Prepare line 180, col 3 to line 199, col 82 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 0
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 2
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "prepared", o |-> o1, k |-> "inplace", s |-> 0, v |-> 1] @@
+  w2 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rb = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ wDomRead = FALSE
+/\ base = 0
+/\ nid = 1
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = ( o1 :>
+      << [b |-> 92, st |-> 100, fz |-> FALSE],
+         [b |-> 0, st |-> 0, fz |-> FALSE] >> @@
+  o2 :> <<>> )
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 5: <Abort line 232, col 3 to line 242, col 72 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 2
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rb = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ wDomRead = FALSE
+/\ base = 0
+/\ nid = 1
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<[b |-> 92, st |-> 0, fz |-> FALSE]>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 6: <Prepare line 180, col 3 to line 199, col 82 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 90)
+/\ snapBad = FALSE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 2
+/\ dch = (o1 :> <<>> @@ o2 :> <<[v |-> 2, st |-> 100]>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "prepared", o |-> o2, k |-> "create", s |-> 0, v |-> 2] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rb = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ wDomRead = FALSE
+/\ base = 0
+/\ nid = 2
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<[b |-> 92, st |-> 0, fz |-> FALSE]>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 7: <Write line 205, col 3 to line 209, col 86 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 2)
+/\ snapBad = FALSE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 2
+/\ dch = (o1 :> <<>> @@ o2 :> <<[v |-> 2, st |-> 100]>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "written", o |-> o2, k |-> "create", s |-> 0, v |-> 2] )
+/\ clock = 0
+/\ recBad = FALSE
+/\ rb = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<>>)
+/\ wDomRead = FALSE
+/\ base = 0
+/\ nid = 2
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<[b |-> 92, st |-> 0, fz |-> FALSE]>> @@ o2 :> <<>>)
+/\ ulog = (o1 :> 91 @@ o2 :> 90)
+/\ certBad = FALSE
+
+State 8: <Commit line 214, col 3 to line 222, col 69 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 2)
+/\ snapBad = FALSE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 2
+/\ dch = (o1 :> <<>> @@ o2 :> <<[v |-> 2, st |-> 1]>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 1
+/\ recBad = FALSE
+/\ rb = 0
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<[v |-> 2, st |-> 1]>>)
+/\ wDomRead = FALSE
+/\ base = 0
+/\ nid = 2
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<[b |-> 92, st |-> 0, fz |-> FALSE]>> @@ o2 :> << >>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 9: <Rebase line 295, col 3 to line 303, col 81 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 2)
+/\ snapBad = FALSE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 2
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 1
+/\ recBad = FALSE
+/\ rb = 1
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<[v |-> 2, st |-> 1]>>)
+/\ wDomRead = FALSE
+/\ base = 1
+/\ nid = 2
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<[b |-> 92, st |-> 0, fz |-> FALSE]>> @@ o2 :> << >>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 10: <WBegin line 158, col 3 to line 161, col 94 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 2)
+/\ snapBad = FALSE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 3
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 1, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 1
+/\ recBad = FALSE
+/\ rb = 1
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<[v |-> 2, st |-> 1]>>)
+/\ wDomRead = FALSE
+/\ base = 1
+/\ nid = 2
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = (o1 :> <<[b |-> 92, st |-> 0, fz |-> FALSE]>> @@ o2 :> << >>)
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 11: <Prepare line 180, col 3 to line 199, col 82 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 0 @@ o2 :> 2)
+/\ snapBad = FALSE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 3
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "prepared", o |-> o1, k |-> "inplace", s |-> 1, v |-> 3] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 1
+/\ recBad = FALSE
+/\ rb = 1
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<[v |-> 2, st |-> 1]>>)
+/\ wDomRead = FALSE
+/\ base = 1
+/\ nid = 3
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = ( o1 :>
+      << [b |-> 92, st |-> 100, fz |-> FALSE],
+         [b |-> 0, st |-> 0, fz |-> FALSE] >> @@
+  o2 :> << >> )
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 12: <Write line 205, col 3 to line 209, col 86 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 3 @@ o2 :> 2)
+/\ snapBad = FALSE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 3
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "written", o |-> o1, k |-> "inplace", s |-> 1, v |-> 3] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 1
+/\ recBad = FALSE
+/\ rb = 1
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<[v |-> 2, st |-> 1]>>)
+/\ wDomRead = FALSE
+/\ base = 1
+/\ nid = 3
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 99 @@ r2 :> 99)
+/\ sch = ( o1 :>
+      << [b |-> 92, st |-> 100, fz |-> FALSE],
+         [b |-> 0, st |-> 0, fz |-> FALSE] >> @@
+  o2 :> << >> )
+/\ ulog = (o1 :> 0 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 13: <RBegin line 246, col 3 to line 249, col 92 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 3 @@ o2 :> 2)
+/\ snapBad = FALSE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 4
+/\ dch = (o1 :> <<>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "written", o |-> o1, k |-> "inplace", s |-> 1, v |-> 3] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 1
+/\ recBad = FALSE
+/\ rb = 1
+/\ hist = (o1 :> <<[v |-> 0, st |-> 0]>> @@ o2 :> <<[v |-> 2, st |-> 1]>>)
+/\ wDomRead = FALSE
+/\ base = 1
+/\ nid = 3
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 1 @@ r2 :> 99)
+/\ sch = ( o1 :>
+      << [b |-> 92, st |-> 100, fz |-> FALSE],
+         [b |-> 0, st |-> 0, fz |-> FALSE] >> @@
+  o2 :> << >> )
+/\ ulog = (o1 :> 0 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 14: <Commit line 214, col 3 to line 222, col 69 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 3 @@ o2 :> 2)
+/\ snapBad = FALSE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 4
+/\ dch = (o1 :> << >> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] )
+/\ clock = 2
+/\ recBad = FALSE
+/\ rb = 1
+/\ hist = ( o1 :> <<[v |-> 0, st |-> 0], [v |-> 3, st |-> 2]>> @@
+  o2 :> <<[v |-> 2, st |-> 1]>> )
+/\ wDomRead = FALSE
+/\ base = 1
+/\ nid = 3
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 1 @@ r2 :> 99)
+/\ sch = ( o1 :>
+      << [b |-> 92, st |-> 2, fz |-> FALSE],
+         [b |-> 0, st |-> 0, fz |-> FALSE] >> @@
+  o2 :> << >> )
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 15: <WBegin line 158, col 3 to line 161, col 94 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 3 @@ o2 :> 2)
+/\ snapBad = FALSE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 5
+/\ dch = (o1 :> << >> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "begun", o |-> o1, k |-> "none", s |-> 2, v |-> 0] )
+/\ clock = 2
+/\ recBad = FALSE
+/\ rb = 1
+/\ hist = ( o1 :> <<[v |-> 0, st |-> 0], [v |-> 3, st |-> 2]>> @@
+  o2 :> <<[v |-> 2, st |-> 1]>> )
+/\ wDomRead = FALSE
+/\ base = 1
+/\ nid = 3
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 1 @@ r2 :> 99)
+/\ sch = ( o1 :>
+      << [b |-> 92, st |-> 2, fz |-> FALSE],
+         [b |-> 0, st |-> 0, fz |-> FALSE] >> @@
+  o2 :> << >> )
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 16: <Prepare line 180, col 3 to line 199, col 82 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 3 @@ o2 :> 2)
+/\ snapBad = FALSE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 5
+/\ dch = (o1 :> <<[v |-> 4, st |-> 100], [v |-> 3, st |-> 1]>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "prepared", o |-> o1, k |-> "oop", s |-> 2, v |-> 4] )
+/\ clock = 2
+/\ recBad = FALSE
+/\ rb = 1
+/\ hist = ( o1 :> <<[v |-> 0, st |-> 0], [v |-> 3, st |-> 2]>> @@
+  o2 :> <<[v |-> 2, st |-> 1]>> )
+/\ wDomRead = FALSE
+/\ base = 1
+/\ nid = 4
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 1 @@ r2 :> 99)
+/\ sch = ( o1 :>
+      <<[b |-> 3, st |-> 2, fz |-> TRUE], [b |-> 0, st |-> 0, fz |-> FALSE]>> @@
+  o2 :> << >> )
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+State 17: <Read line 257, col 3 to line 263, col 59 of module InPlaceMvcc>
+/\ phase = "up"
+/\ home = (o1 :> 3 @@ o2 :> 2)
+/\ snapBad = TRUE
+/\ ab = 1
+/\ wRollback = FALSE
+/\ wDomConflict = FALSE
+/\ nb = 5
+/\ dch = (o1 :> <<[v |-> 4, st |-> 100], [v |-> 3, st |-> 1]>> @@ o2 :> <<>>)
+/\ cr = 0
+/\ w = ( w1 :> [ph |-> "idle", o |-> o1, k |-> "none", s |-> 0, v |-> 0] @@
+  w2 :> [ph |-> "prepared", o |-> o1, k |-> "oop", s |-> 2, v |-> 4] )
+/\ clock = 2
+/\ recBad = FALSE
+/\ rb = 1
+/\ hist = ( o1 :> <<[v |-> 0, st |-> 0], [v |-> 3, st |-> 2]>> @@
+  o2 :> <<[v |-> 2, st |-> 1]>> )
+/\ wDomRead = TRUE
+/\ base = 1
+/\ nid = 4
+/\ wFrozenRead = FALSE
+/\ pin = (r1 :> 1 @@ r2 :> 99)
+/\ sch = ( o1 :>
+      <<[b |-> 3, st |-> 2, fz |-> TRUE], [b |-> 0, st |-> 0, fz |-> FALSE]>> @@
+  o2 :> << >> )
+/\ ulog = (o1 :> 91 @@ o2 :> 91)
+/\ certBad = FALSE
+
+5222102 states generated, 1235638 distinct states found, 554702 states left on queue.
+The depth of the complete state graph search is 19.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 12 and the 95th percentile is 5).
+Finished in 03s at (2026-11-18 23:36:09)

@@ -298,6 +298,7 @@ impl MvccRuntime {
         let baseline_commit = Arc::new(CommitRecord::committed_for_baseline(baseline_timestamp)?);
         Ok(MvccPrepareGuard {
             state: self.domains.lock()?,
+            runtime: self,
             commit,
             baseline_commit,
             values: PreparedDomainValues::default(),
@@ -519,15 +520,26 @@ impl MvccRuntime {
     pub(crate) fn latest_committed_timestamp(&self, granule: GranuleId) -> Result<CommitTimestamp> {
         let baseline = self.coordinator.baseline_timestamp()?;
         let timestamp = self.domains.latest_committed_timestamp(granule, baseline)?;
-        // Undo: an object updated in place has its newer stamps in the home
-        // version store, which keeps the chain resident for this (R6).
-        #[cfg(feature = "transaction-logging-undo")]
+        // An object updated in place has its newer stamps in the home version
+        // store, which keeps the chain resident for this (R6).
         if let GranuleId::Object { object_id } = granule {
-            if let Some(stamp) = self.in_place.latest_committed_stamp(object_id) {
+            if let Some(stamp) = self.in_place_latest(object_id) {
                 return Ok(timestamp.max(stamp));
             }
         }
         Ok(timestamp)
+    }
+
+    /// The newest committed stamp the in-place home version store holds for
+    /// `object` (Undo), `None` when it has no chain or there is no store.
+    fn in_place_latest(&self, object: ObjectId) -> Option<CommitTimestamp> {
+        #[cfg(feature = "transaction-logging-undo")]
+        return self.in_place.latest_committed_stamp(object);
+        #[cfg(not(feature = "transaction-logging-undo"))]
+        {
+            let _ = object;
+            None
+        }
     }
 
     #[cfg(test)]
@@ -854,6 +866,8 @@ fn read_typed<T: Clone>(
 #[derive(Debug)]
 pub(crate) struct MvccPrepareGuard<'a> {
     state: MutexGuard<'a, MvccDomainState>,
+    /// For the in-place version store's stamps (`MvccRuntime::in_place_latest`).
+    runtime: &'a MvccRuntime,
     commit: Arc<CommitRecord>,
     baseline_commit: Arc<CommitRecord>,
     values: PreparedDomainValues,
@@ -931,13 +945,37 @@ impl MvccPrepareGuard<'_> {
         self.values = PreparedDomainValues::default();
     }
 
+    /// The committed record that stamps a new object chain's baseline entry
+    /// (the current record): the coordinator baseline, or the in-place store's
+    /// newest stamp for the object if that is newer. The current record holds
+    /// that newer version, so stamping it with the older baseline would let a
+    /// snapshot between the two read it ahead of the store's older entry
+    /// (finding 2 of `InPlaceMvcc.tla`, `FixDomainBaseline`; the mirror of the
+    /// store's own baseline rule in `register_pre_image_at`).
+    fn object_baseline(&self, object: ObjectId) -> Result<Arc<CommitRecord>> {
+        let baseline = match self.baseline_commit.state() {
+            CommitState::Committed(timestamp) => timestamp,
+            CommitState::Pending | CommitState::Aborted => {
+                bail!("MVCC baseline commit record is not committed")
+            }
+        };
+        Ok(match self.runtime.in_place_latest(object) {
+            Some(stamp) if stamp > baseline => {
+                Arc::new(CommitRecord::committed_for_baseline(stamp)?)
+            }
+            _ => self.baseline_commit.clone(),
+        })
+    }
+
     /// Undo + MVCC, in the same domains-lock window that appended this
     /// commit's pending versions: register the pre-image of every object the
-    /// commit overwrites in place, and freeze the home entry of every object
-    /// that already has one but gets an out-of-place version (see
-    /// `HomeVersionStore::freeze_head`). Each pre-image is stamped with the
-    /// object's newest committed stamp from every source, so a snapshot older
-    /// than that version finds no version in the store.
+    /// commit overwrites in place, and of every object with a store chain the
+    /// commit publishes out of place (registered exactly like an in-place
+    /// write, so the store head is always the object's newest version:
+    /// findings 1 and 3 of `InPlaceMvcc.tla`, `FixRegisterOop`). Each
+    /// pre-image is stamped with the object's newest committed stamp from
+    /// every source, so a snapshot older than that version finds no version
+    /// in the store.
     ///
     /// Readers hold the domains lock across their store lookup and home read,
     /// and every registration happens here under the same lock, so no home
@@ -945,8 +983,7 @@ impl MvccPrepareGuard<'_> {
     /// version (the writer registers first and writes the home only after
     /// this guard is dropped).
     ///
-    /// On failure nothing this commit registered or appended stays behind
-    /// (frozen heads stay frozen: they are faithful copies).
+    /// On failure nothing this commit registered or appended stays behind.
     #[cfg(feature = "transaction-logging-undo")]
     pub(crate) fn register_in_place_homes(
         &mut self,
@@ -956,7 +993,6 @@ impl MvccPrepareGuard<'_> {
             crate::runtime::transaction::home_versions::HomeLoc,
             Arc<[u8]>,
         )],
-        freezes: &[(ObjectId, Arc<[u8]>)],
     ) -> Result<()> {
         let baseline = match self.baseline_commit.state() {
             CommitState::Committed(timestamp) => timestamp,
@@ -965,11 +1001,6 @@ impl MvccPrepareGuard<'_> {
             }
         };
         let result = (|| -> Result<usize> {
-            for (object, current) in freezes {
-                store
-                    .freeze_head(*object, current.clone())
-                    .map_err(|error| crate::format_err!("in-place home freeze refused: {error}"))?;
-            }
             let mut registered = 0;
             for (object, home, before) in homes {
                 let predecessor = self
@@ -1156,7 +1187,7 @@ impl MvccPrepareGuard<'_> {
                 let predecessor = current()?;
                 let chain = match predecessor.clone() {
                     Some(value) => {
-                        VersionChain::new_baseline(self.baseline_commit.clone(), Arc::new(value))?
+                        VersionChain::new_baseline(self.object_baseline(object)?, Arc::new(value))?
                     }
                     None => VersionChain::new_pending(),
                 };

@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 69 and seed -2830013797062217716 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 3511378] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/generic-addressing-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
+Running breadth-first search Model-Checking with fp 25 and seed -1735142289292961335 with 8 workers on 32 cores with 7282MB heap and 64MB offheap memory [pid: 4094967] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-s01-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceVersions
-Starting... (2026-11-18 12:07:56)
+Starting... (2026-11-18 23:36:02)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-18 12:07:56.
+Finished computing initial states: 1 distinct state generated at 2026-11-18 23:36:02.
 Error: Invariant NoOldStoreRead is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -235,7 +235,7 @@ State 7: <ReadStart line 259, col 3 to line 272, col 85 of module InPlaceVersion
 /\ wv = (o1 :> 2)
 /\ rolledBack = FALSE
 
-965 states generated, 450 distinct states found, 266 states left on queue.
+1281 states generated, 569 distinct states found, 324 states left on queue.
 The depth of the complete state graph search is 8.
 The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 6 and the 95th percentile is 5).
-Finished in 00s at (2026-11-18 12:07:56)
+Finished in 00s at (2026-11-18 23:36:02)

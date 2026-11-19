@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 39 and seed -4488236605957335737 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 3511487] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/generic-addressing-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
+Running breadth-first search Model-Checking with fp 6 and seed -7808683702261500671 with 8 workers on 32 cores with 7282MB heap and 64MB offheap memory [pid: 4095100] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-s01-2026-11-19/tests/transaction_gc_tla/inplace_version_store/InPlaceVersions.tla
 Parsing file /tmp/Naturals.tla
 Parsing file /tmp/Sequences.tla
 Parsing file /tmp/FiniteSets.tla
@@ -8,9 +8,9 @@ Semantic processing of module Naturals
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceVersions
-Starting... (2026-11-18 12:07:57)
+Starting... (2026-11-18 23:36:03)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-18 12:07:57.
+Finished computing initial states: 1 distinct state generated at 2026-11-18 23:36:03.
 Error: Invariant NoReplay is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -103,40 +103,7 @@ State 3: <Publish line 137, col 3 to line 149, col 91 of module InPlaceVersions>
 /\ wv = (o1 :> 1)
 /\ rolledBack = FALSE
 
-State 4: <Prepare line 91, col 3 to line 108, col 91 of module InPlaceVersions>
-/\ phase = "up"
-/\ home = (o1 :> 0)
-/\ snapBad = FALSE
-/\ ab = 0
-/\ nb = 0
-/\ oldFromStore = FALSE
-/\ cr = 0
-/\ clock = 1
-/\ recBad = FALSE
-/\ rd = ( s1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
-  g1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] @@
-  c1 :> [ph |-> "idle", o |-> o1, g |-> 0, lo |-> 0, v |-> 102] )
-/\ curBad = FALSE
-/\ hist = (o1 :> <<[v |-> 0, st |-> 0], [v |-> 1, st |-> 1]>>)
-/\ rlog = (o1 :> <<[v |-> 1, st |-> 1]>>)
-/\ chain = ( o1 :>
-      << [st |-> 100, body |-> 2],
-         [st |-> 1, body |-> 1],
-         [st |-> 0, body |-> 103] >> )
-/\ replayed = FALSE
-/\ delayed = (o1 :> FALSE)
-/\ act = (s1 :> FALSE @@ g1 :> FALSE @@ c1 :> TRUE)
-/\ nid = 2
-/\ pin = (s1 :> 104 @@ g1 :> 104 @@ c1 :> 104)
-/\ lateInstall = FALSE
-/\ inst = (o1 :> 102)
-/\ ulog = (o1 :> 102)
-/\ gen = (o1 :> 2)
-/\ wr = (o1 :> "ready")
-/\ wv = (o1 :> 2)
-/\ rolledBack = FALSE
-
-State 5: <Crash line 292, col 3 to line 302, col 74 of module InPlaceVersions>
+State 4: <Crash line 292, col 3 to line 302, col 74 of module InPlaceVersions>
 /\ phase = "down"
 /\ home = (o1 :> 0)
 /\ snapBad = FALSE
@@ -156,17 +123,17 @@ State 5: <Crash line 292, col 3 to line 302, col 74 of module InPlaceVersions>
 /\ replayed = FALSE
 /\ delayed = (o1 :> FALSE)
 /\ act = (s1 :> FALSE @@ g1 :> FALSE @@ c1 :> TRUE)
-/\ nid = 2
+/\ nid = 1
 /\ pin = (s1 :> 104 @@ g1 :> 104 @@ c1 :> 104)
 /\ lateInstall = FALSE
 /\ inst = (o1 :> 102)
 /\ ulog = (o1 :> 102)
-/\ gen = (o1 :> 2)
+/\ gen = (o1 :> 1)
 /\ wr = (o1 :> "idle")
-/\ wv = (o1 :> 2)
+/\ wv = (o1 :> 1)
 /\ rolledBack = FALSE
 
-State 6: <Recover line 309, col 3 to line 324, col 61 of module InPlaceVersions>
+State 5: <Recover line 309, col 3 to line 324, col 61 of module InPlaceVersions>
 /\ phase = "up"
 /\ home = (o1 :> 1)
 /\ snapBad = FALSE
@@ -186,17 +153,17 @@ State 6: <Recover line 309, col 3 to line 324, col 61 of module InPlaceVersions>
 /\ replayed = TRUE
 /\ delayed = (o1 :> FALSE)
 /\ act = (s1 :> FALSE @@ g1 :> FALSE @@ c1 :> TRUE)
-/\ nid = 2
+/\ nid = 1
 /\ pin = (s1 :> 104 @@ g1 :> 104 @@ c1 :> 104)
 /\ lateInstall = FALSE
 /\ inst = (o1 :> 102)
 /\ ulog = (o1 :> 102)
-/\ gen = (o1 :> 2)
+/\ gen = (o1 :> 1)
 /\ wr = (o1 :> "idle")
-/\ wv = (o1 :> 2)
+/\ wv = (o1 :> 1)
 /\ rolledBack = FALSE
 
-550 states generated, 269 distinct states found, 160 states left on queue.
+560 states generated, 271 distinct states found, 162 states left on queue.
 The depth of the complete state graph search is 7.
 The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 6 and the 95th percentile is 5).
-Finished in 00s at (2026-11-18 12:07:57)
+Finished in 00s at (2026-11-18 23:36:03)

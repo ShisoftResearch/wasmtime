@@ -23,22 +23,30 @@ pub(super) fn install_mvcc_home_values(
         homes.registered,
         "in-place homes must be registered before they are written"
     );
+    // Out-of-place entries have no home write: their new record is a
+    // publication, installed after the commit point.
     for entry in homes.entries.iter_mut().filter(|entry| !entry.logged) {
+        let Some(update) = entry.update.as_ref() else {
+            continue;
+        };
         let marker = store
             .store_opaque_mut()
             .transaction_state_mut()
-            .publish_object_image_before_commit(stream_id, txid, &entry.update)?;
+            .publish_object_image_before_commit(stream_id, txid, update)?;
         terminal.final_marker = Some(marker);
         entry.logged = true;
     }
     #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterHomeImageLogged)?;
     for entry in homes.entries.iter_mut().filter(|entry| !entry.written) {
+        let Some(update) = entry.update.as_ref() else {
+            continue;
+        };
         entry.write_started = true;
         store
             .store_opaque_mut()
             .transaction_state_mut()
-            .write_object_home(stream_id, txid, &entry.update)?;
+            .write_object_home(stream_id, txid, update)?;
         entry.written = true;
         #[cfg(test)]
         visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterHomeInstall)?;
@@ -46,25 +54,61 @@ pub(super) fn install_mvcc_home_values(
     Ok(())
 }
 
-/// After the commit point: bump each written object's local slot version, the
-/// way the single-version commit does after its in-place install.
+/// After the commit point, once the publications are installed and before
+/// the commit record is stamped: move each out-of-place entry to its new
+/// record (`relocate_mvcc_out_of_place_homes`), then bump each in-place
+/// object's local slot version, the way the single-version commit does after
+/// its in-place install.
 pub(super) fn note_mvcc_home_versions(
     store: &mut dyn VMStore,
     terminal: &mut SelectedMvccTerminalCommitState,
 ) -> Result<()> {
+    relocate_mvcc_out_of_place_homes(store, terminal)?;
     let Some(homes) = terminal.homes.homes.as_mut() else {
         return Ok(());
     };
     if homes.versions_noted {
         return Ok(());
     }
-    for entry in &homes.entries {
+    for entry in homes.entries.iter().filter(|entry| entry.update.is_some()) {
         store
             .store_opaque_mut()
             .transaction_object_table_mut()
-            .note_home_updated(entry.update.object_id)?;
+            .note_home_updated(entry.id)?;
     }
     homes.versions_noted = true;
+    Ok(())
+}
+
+/// After the commit point, once the out-of-place publications are installed
+/// and before the commit record is stamped: point each out-of-place entry
+/// (still pending, so no reader sees it) at the object's new record, which
+/// its `InHome` now stands for. The GC marker's E read follows that location.
+fn relocate_mvcc_out_of_place_homes(
+    store: &mut dyn VMStore,
+    terminal: &mut SelectedMvccTerminalCommitState,
+) -> Result<()> {
+    let commit = terminal.commit.clone();
+    let Some(homes) = terminal.homes.homes.as_mut() else {
+        return Ok(());
+    };
+    for entry in homes
+        .entries
+        .iter_mut()
+        .filter(|entry| entry.update.is_none() && !entry.relocated)
+    {
+        let (home, _) = store
+            .store_opaque_mut()
+            .transaction_object_table_mut()
+            .current_home_record(entry.id)?
+            .context("an out-of-place publication left the object without a mapped record")?;
+        homes
+            .store
+            .relocate_home(&commit, entry.id, home)
+            .map_err(|error| crate::format_err!("in-place home relocation failed: {error}"))?;
+        entry.home = home;
+        entry.relocated = true;
+    }
     Ok(())
 }
 
@@ -90,7 +134,7 @@ pub(super) fn publish_mvcc_homes(terminal: &mut SelectedMvccTerminalCommitState)
     for entry in &homes.entries {
         // Undo publication only prunes RAM entries; it cannot fail in a way
         // that changes the committed outcome.
-        let published = homes.store.publish_object(entry.update.object_id);
+        let published = homes.store.publish_object(entry.id);
         debug_assert!(published.is_ok(), "Undo publish cannot fail");
     }
     homes.published = true;
@@ -134,7 +178,7 @@ pub(super) fn rollback_mvcc_home_values(
         }
         homes
             .store
-            .abort_pre_image(&commit, entry.update.object_id)
+            .abort_pre_image(&commit, entry.id)
             .map_err(|error| crate::format_err!("in-place home rollback failed: {error}"))?;
         entry.flipped = true;
     }
