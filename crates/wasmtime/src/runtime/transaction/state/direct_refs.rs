@@ -1025,10 +1025,8 @@ impl TransactionState {
                     }
                 };
                 // A live slot is required: the object must still exist.
-                object_table.transaction_ref_handle_for_object_id_avoiding(
-                    object,
-                    is_reserved_live_ref_raw,
-                )
+                object_table
+                    .transaction_ref_handle_for_object_id_avoiding(object, is_reserved_live_ref_raw)
             }
         }
     }

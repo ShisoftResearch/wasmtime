@@ -226,7 +226,10 @@ fn exception_payload_fact_matches_the_reference_abi() {
     // object table's payload word is the reference word itself.
     assert_eq!(
         <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS,
-        engine().tunables().transaction_addressing.exception_payload_converts()
+        engine()
+            .tunables()
+            .transaction_addressing
+            .exception_payload_converts()
     );
     assert!(!<super::addressing::ObjectTableAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS);
 }
@@ -237,13 +240,22 @@ fn exception_payloads_round_trip_null_persistent_and_multiple_fields() {
     let directory = tempfile::tempdir().unwrap();
     let (mut store, instance) = open(&engine, directory.path());
     call::<i32, ()>(&mut store, instance, "init", 42).unwrap();
-    assert_eq!(call::<i32, i32>(&mut store, instance, "round_trip", 0).unwrap(), 1);
-    assert_eq!(call::<i32, i32>(&mut store, instance, "round_trip", 1).unwrap(), 1);
+    assert_eq!(
+        call::<i32, i32>(&mut store, instance, "round_trip", 0).unwrap(),
+        1
+    );
+    assert_eq!(
+        call::<i32, i32>(&mut store, instance, "round_trip", 1).unwrap(),
+        1
+    );
     assert_eq!(
         call::<i32, (i32, i32, i32)>(&mut store, instance, "pair", 5).unwrap(),
         (7, 1, 5)
     );
-    assert_eq!(call::<i32, i32>(&mut store, instance, "local_round_trip", 6).unwrap(), 6);
+    assert_eq!(
+        call::<i32, i32>(&mut store, instance, "local_round_trip", 6).unwrap(),
+        6
+    );
 }
 
 #[test]
@@ -255,8 +267,14 @@ fn exception_payload_survives_a_new_version_and_names_the_newest_record() {
     call::<(), ()>(&mut store, instance, "hold_root", ()).unwrap();
     // A commit publishes a new version of the root while the exception is held.
     call::<i32, ()>(&mut store, instance, "set_root_value", 11).unwrap();
-    assert_eq!(call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(), 11);
-    assert_eq!(call::<(), i32>(&mut store, instance, "caught_is_root", ()).unwrap(), 1);
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(),
+        11
+    );
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "caught_is_root", ()).unwrap(),
+        1
+    );
     if <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS {
         assert!(names_persistent_record(caught_raw(&mut store, instance)));
     }
@@ -271,8 +289,14 @@ fn exception_payload_keeps_a_transaction_local_object_past_its_commit() {
     // The object is named only by the held exception's payload when its
     // transaction commits.
     call::<i32, ()>(&mut store, instance, "hold_fresh", 23).unwrap();
-    assert_eq!(call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(), 23);
-    assert_eq!(call::<(), i32>(&mut store, instance, "caught_is_root", ()).unwrap(), 0);
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(),
+        23
+    );
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "caught_is_root", ()).unwrap(),
+        0
+    );
     // It stays a volatile object: nothing published it.
     if <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS {
         assert!(!names_persistent_record(caught_raw(&mut store, instance)));
@@ -285,9 +309,18 @@ fn exception_payload_object_promoted_by_its_commit_resolves_to_its_record() {
     let directory = tempfile::tempdir().unwrap();
     let (mut store, instance) = open(&engine, directory.path());
     call::<i32, ()>(&mut store, instance, "hold_rooted", 31).unwrap();
-    assert_eq!(call::<(), i32>(&mut store, instance, "read_root", ()).unwrap(), 31);
-    assert_eq!(call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(), 31);
-    assert_eq!(call::<(), i32>(&mut store, instance, "caught_is_root", ()).unwrap(), 1);
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "read_root", ()).unwrap(),
+        31
+    );
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(),
+        31
+    );
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "caught_is_root", ()).unwrap(),
+        1
+    );
     if <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS {
         assert!(names_persistent_record(caught_raw(&mut store, instance)));
     }
@@ -302,7 +335,10 @@ fn exception_payload_held_across_a_commit_in_a_finally_body() {
         call::<i32, (i32, i32)>(&mut store, instance, "finally_commit", 17).unwrap(),
         (17, 1)
     );
-    assert_eq!(call::<(), i32>(&mut store, instance, "read_root", ()).unwrap(), 17);
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "read_root", ()).unwrap(),
+        17
+    );
 }
 
 #[test]
@@ -311,17 +347,26 @@ fn exception_payload_of_an_aborted_transaction_fails_only_on_use() {
     let directory = tempfile::tempdir().unwrap();
     let (mut store, instance) = open(&engine, directory.path());
     call::<i32, ()>(&mut store, instance, "init", 3).unwrap();
-    assert_eq!(call::<i32, i32>(&mut store, instance, "hold_aborted", 4).unwrap(), 9);
+    assert_eq!(
+        call::<i32, i32>(&mut store, instance, "hold_aborted", 4).unwrap(),
+        9
+    );
     // Catching the payload of the failed transaction works; the object it
     // names was rolled back with that transaction.
-    assert_eq!(call::<(), i32>(&mut store, instance, "caught_is_null", ()).unwrap(), 0);
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "caught_is_null", ()).unwrap(),
+        0
+    );
     let error = call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap_err();
     assert!(
         format!("{error:#}").contains("unknown transaction object ref handle"),
         "{error:#}"
     );
     // The Store stays usable.
-    assert_eq!(call::<(), i32>(&mut store, instance, "read_root", ()).unwrap(), 3);
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "read_root", ()).unwrap(),
+        3
+    );
 }
 
 #[test]
@@ -344,8 +389,14 @@ fn exception_payload_survives_completed_persistent_gc_cycles() {
             .transaction_persistent_gc(TransactionPersistentGcConfig::default())
             .unwrap();
         assert!(report.complete, "unbounded quiescent cycle must complete");
-        assert_eq!(call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(), 54);
-        assert_eq!(call::<(), i32>(&mut store, instance, "caught_is_root", ()).unwrap(), 1);
+        assert_eq!(
+            call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(),
+            54
+        );
+        assert_eq!(
+            call::<(), i32>(&mut store, instance, "caught_is_root", ()).unwrap(),
+            1
+        );
     }
     if <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS
         && <SelectedAddressing as Addressing>::GC_MOVING_EPOCH
@@ -370,7 +421,10 @@ fn exception_payload_is_not_a_volatile_gc_root_and_fails_closed() {
     let (mut store, instance) = open(&engine, directory.path());
     call::<i32, ()>(&mut store, instance, "init", 1).unwrap();
     call::<i32, ()>(&mut store, instance, "hold_fresh", 23).unwrap();
-    assert_eq!(call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(), 23);
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(),
+        23
+    );
     let report = store.transaction_gc().unwrap();
     assert!(!report.deferred);
     assert!(report.reclaimed_objects >= 1, "{report:?}");
@@ -391,7 +445,10 @@ fn exception_payload_is_not_a_volatile_gc_root_and_fails_closed() {
     }
     stale(&mut store);
     call::<i32, ()>(&mut store, instance, "hold_fresh", 27).unwrap();
-    assert_eq!(call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(), 27);
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(),
+        27
+    );
 }
 
 #[test]
@@ -403,14 +460,20 @@ fn exception_payload_is_not_a_persistent_gc_root_and_fails_closed() {
     call::<(), ()>(&mut store, instance, "hold_root", ()).unwrap();
     // The held payload now names the only reference to the old root.
     call::<i32, ()>(&mut store, instance, "init", 61).unwrap();
-    assert_eq!(call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(), 60);
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "caught_value", ()).unwrap(),
+        60
+    );
     for _ in 0..2 {
         let report = store
             .transaction_persistent_gc(TransactionPersistentGcConfig::default())
             .unwrap();
         assert!(report.complete);
     }
-    assert_eq!(call::<(), i32>(&mut store, instance, "caught_is_null", ()).unwrap(), 0);
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "caught_is_null", ()).unwrap(),
+        0
+    );
     // Object-table `tref.eq` compares words (0 here); offset `tref.eq`
     // resolves identities and so reports the stale handle.
     match call::<(), i32>(&mut store, instance, "caught_is_root", ()) {
@@ -425,5 +488,8 @@ fn exception_payload_is_not_a_persistent_gc_root_and_fails_closed() {
         format!("{error:#}").contains("unknown transaction object ref handle"),
         "{error:#}"
     );
-    assert_eq!(call::<(), i32>(&mut store, instance, "read_root", ()).unwrap(), 61);
+    assert_eq!(
+        call::<(), i32>(&mut store, instance, "read_root", ()).unwrap(),
+        61
+    );
 }

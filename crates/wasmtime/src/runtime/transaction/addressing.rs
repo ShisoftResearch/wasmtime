@@ -581,10 +581,7 @@ impl ReferenceAddressing for ObjectTableAddressing {
         durable_refs.register_extern_ref(raw_gc_ref, identity)
     }
     #[inline(always)]
-    fn exception_payload_word(
-        _store: &mut StoreOpaque,
-        raw: TransactionRefBits,
-    ) -> Result<u32> {
+    fn exception_payload_word(_store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32> {
         Ok(u32::try_from(raw)?)
     }
     #[inline(always)]

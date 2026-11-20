@@ -28,7 +28,11 @@ const ITERS: i32 = 200_000;
 const RUNS: usize = 7;
 
 fn module(n: usize, kind: &str) -> String {
-    let field = if kind == "i32" { "i32" } else { "(tref null $s)" };
+    let field = if kind == "i32" {
+        "i32"
+    } else {
+        "(tref null $s)"
+    };
     let params = vec![field; n].join(" ");
     let arg = if kind == "i32" {
         "(local.get $i)"
@@ -84,8 +88,11 @@ fn engine() -> Engine {
 fn measure(engine: &Engine, n: usize, kind: &str) -> Option<f64> {
     if let Some(directory) = std::env::var_os("EXN_DUMP_DIR") {
         if let Ok(bytes) = engine.precompile_module(module(n, kind).as_bytes()) {
-            std::fs::write(Path::new(&directory).join(format!("{n}-{kind}.cwasm")), bytes)
-                .unwrap();
+            std::fs::write(
+                Path::new(&directory).join(format!("{n}-{kind}.cwasm")),
+                bytes,
+            )
+            .unwrap();
         }
     }
     let module = match Module::new(engine, module(n, kind)) {
