@@ -1025,6 +1025,16 @@ copies)
 - Behaviour: static dispatch is unchanged. It is a trait-path change only.
 - cfg target: mvcc in `addressing.rs` 26 → about 4.
 - Effort: 1 d. Fallback: Option A (reorder plus doc table), 0.1 d, NOW.
+- Done (branch `research/phase-b2-2026-11-19`, option B): `Addressing` keeps the facts and
+  associated types; the 53 hooks are in `CommitAddressing` (14), `ReferenceAddressing` (17),
+  `MutatorAddressing` (12), `RecoveryAddressing` (3), and `MvccAddressing: CommitAddressing +
+  ReferenceAddressing` (7, `addressing/mvcc.rs`, the only MVCC-gated part). Associated types
+  stayed on `Addressing` so `TransactionStateG<A>` and `MvccTerminalCommitState<A>` keep their
+  bound. `publish_relocated` hands `TransactionStateG<Self>`; the object-table impl (compiled in
+  offset builds too) gets it through `StoreOpaque::transaction_state_for_mode_and_object_table_mut`,
+  a downcast that succeeds only for the selected mode. Not done: a `MutatorState` trait on
+  `A::Mutator` (the hooks need the state's locks, not just the mutator value). Gates: mvcc
+  non-test 338 → 319 (`addressing.rs` 26 → 4).
 
 **B7. Naming pass** (AFTER; last, pure rename)
 - Kind: mechanical.
@@ -1040,6 +1050,18 @@ copies)
 - Public API unchanged.
 - cfg target: unchanged.
 - Effort: 0.5 d.
+- Done (branch `research/phase-b2-2026-11-19`): `TransactionConcurrencyControl` →
+  `ConcurrencyControl`, `config::ConcurrencyControl` → `TransactionConcurrencyPolicy` (public
+  name unchanged); `TransactionVisibility` → `Visibility`, `SelectedTransactionVisibility` →
+  `SelectedVisibility`; `memory_homes_after_commit` → `homes_after_commit`;
+  `collect_persistent_transaction_objects_in_place` → `collect_paged_cycle`; the `Addressing::MODE`
+  alias is gone. `GC_IN_PLACE_SURVIVORS` became `GC_WITNESSES_SURVIVORS` (mirror
+  `gc_witnesses_survivors`, `control_capture.rs` `WITNESS_SURVIVORS`), not
+  `GC_NONMOVING_SURVIVORS`: NonMoving reclamation (`TransactionGcReclamation::NonMoving`) now
+  exists and is a different thing (a runtime choice to skip survivor-moving steps); the fact
+  says survivors are certified by a witness where they lie instead of copied. Manuals and the
+  in-place design doc use the new names; older dated docs and this audit's body keep the names
+  of their snapshot. Golden unchanged. Gates unchanged.
 
 **B8. Manual rewrite to the consolidated interfaces** (AFTER; merges design step 9)
 - See §5.2.
