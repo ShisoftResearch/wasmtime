@@ -97,6 +97,53 @@ const TEST_DIRECTORY: &str = "WASMTIME_DIRECT_MOVE_TEST_DIRECTORY";
 const TEST_MODE: &str = "WASMTIME_DIRECT_MOVE_TEST_MODE";
 const CRASH_ENV: &str = "WASMTIME_DIRECT_MOVE_CRASH_AT";
 const CUTS: [&str; 4] = ["before-seal", "after-seal", "after-ram", "during-retire"];
+const COLLECTOR_ENV: &str = "WASMTIME_DIRECT_MOVE_TEST_COLLECTOR";
+
+std::thread_local! {
+    static FIXTURE_COLLECTOR: core::cell::Cell<Option<crate::TransactionPersistentCollector>> =
+        const { core::cell::Cell::new(None) };
+}
+
+/// The collector the fixtures bind: a test's explicit choice, else the
+/// subprocess environment (crash children inherit the parent's choice), else
+/// the build default. Every collector with `MOVING_EPOCH` must pass this suite.
+fn fixture_collector() -> crate::TransactionPersistentCollector {
+    use crate::TransactionPersistentCollector as C;
+    FIXTURE_COLLECTOR.with(|c| c.get()).unwrap_or_else(|| {
+        match std::env::var(COLLECTOR_ENV).as_deref() {
+            Ok("parallel") => C::ParallelSnapshot,
+            Ok("retained") => C::RetainedGraph,
+            _ => C::default(),
+        }
+    })
+}
+
+fn collector_env_name(collector: crate::TransactionPersistentCollector) -> &'static str {
+    match collector {
+        crate::TransactionPersistentCollector::ParallelSnapshot => "parallel",
+        _ => "retained",
+    }
+}
+
+/// Run a fixture test body with `collector` bound.
+fn with_collector(
+    collector: crate::TransactionPersistentCollector,
+    body: fn() -> Result<()>,
+) -> Result<()> {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            FIXTURE_COLLECTOR.with(|c| c.set(None));
+        }
+    }
+    let _reset = Reset;
+    FIXTURE_COLLECTOR.with(|c| c.set(Some(collector)));
+    assert!(
+        collector.runs_moving_epoch(),
+        "{collector:?} runs no moving epoch"
+    );
+    body()
+}
 const OFFSET_MASK: u64 = (1 << 51) - 4;
 
 fn engine_module() -> Result<(Engine, Module)> {
@@ -117,10 +164,11 @@ fn open_fixture(directory: &Path, create: bool) -> Result<(Store<()>, Instance)>
     let (engine, module) = engine_module()?;
     let (memory, log) = paths(directory);
     let mut store = Store::new(&engine, ());
+    let collector = fixture_collector();
     if create {
-        store.create_transaction_storage(&module, &memory, &log, 256)?;
+        store.create_transaction_storage_with_collector(&module, &memory, &log, 256, collector)?;
     } else {
-        store.open_transaction_storage(&module, &memory, &log)?;
+        store.open_transaction_storage_with_collector(&module, &memory, &log, collector)?;
     }
     let instance = Instance::new(&mut store, &module, &[])?;
     if create {
@@ -670,6 +718,7 @@ fn child(directory: &Path, mode: &str, cut: Option<&str>) -> Result<Output> {
         ])
         .env(TEST_DIRECTORY, directory)
         .env(TEST_MODE, mode)
+        .env(COLLECTOR_ENV, collector_env_name(fixture_collector()))
         .env_remove(CRASH_ENV);
     if let Some(cut) = cut {
         command.env(CRASH_ENV, cut);
@@ -802,3 +851,31 @@ fn moving_offset_gc_recovery_rejects_corrupted_selected_record_and_edge() -> Res
 }
 
 mod overlap;
+
+/// The completed-cycle moving suite with ParallelSnapshot bound (item E):
+/// the moving epoch is shared, so every fixture above must hold unchanged.
+/// The unfinished-trace rebind is RetainedGraph-cursor specific in `overlap`;
+/// its ParallelSnapshot counterpart is in `state/parallel_snapshot/tests`.
+#[cfg(feature = "transaction-gc-parallel")]
+mod parallel_snapshot {
+    macro_rules! with_parallel_snapshot {
+        ($($name:ident),* $(,)?) => {$(
+            #[test]
+            fn $name() -> crate::Result<()> {
+                super::with_collector(
+                    crate::TransactionPersistentCollector::ParallelSnapshot,
+                    super::$name,
+                )
+            }
+        )*};
+    }
+    with_parallel_snapshot!(
+        moving_offset_gc_preserves_graph_versions_and_owned_aliases_across_two_reopens,
+        moving_offset_gc_consecutive_cycles_without_application_transactions,
+        moving_offset_gc_retires_and_reuses_old_object_chunks,
+        moving_offset_gc_updates_selected_width_host_table_slots,
+        moving_offset_gc_protects_persistent_child_reachable_only_through_volatile_owner,
+        moving_offset_gc_crash_matrix_recovers_first_and_carried_second_move,
+        moving_offset_gc_recovery_rejects_corrupted_selected_record_and_edge,
+    );
+}

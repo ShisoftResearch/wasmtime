@@ -216,10 +216,10 @@ fn non_moving_reclamation_needs_every_moving_step_to_be_skippable() {
             zero_offsets.unwrap_or_else(|error| panic!("{collector:?}: {error}"));
         }
     }
-    // Only the retained-graph collector relocates offsets.
+    // Both concurrent collectors relocate offsets; Reference never does.
     assert!(TransactionPersistentCollector::RetainedGraph.supports_offset_relocation());
+    assert!(TransactionPersistentCollector::ParallelSnapshot.supports_offset_relocation());
     assert!(!TransactionPersistentCollector::Reference.supports_offset_relocation());
-    assert!(!TransactionPersistentCollector::ParallelSnapshot.supports_offset_relocation());
 }
 
 /// `validate_gc` applies rule 5 for this build, after the collector's own

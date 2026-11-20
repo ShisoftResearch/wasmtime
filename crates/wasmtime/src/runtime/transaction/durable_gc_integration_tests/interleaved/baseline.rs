@@ -230,10 +230,7 @@ fn parallel_gc_latency_comparison() -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(
-    feature = "transaction-gc-parallel",
-    not(feature = "transaction-gc-offset-moving")
-))]
+#[cfg(feature = "transaction-gc-parallel")]
 mod optimization;
 
 mod root_inventory;
