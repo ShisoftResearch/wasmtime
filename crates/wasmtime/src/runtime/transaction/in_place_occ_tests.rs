@@ -16,7 +16,10 @@ use super::home_versions::{HomeIo, HomeLoc};
 use super::in_place_home_tests::{call, get, module, open};
 use super::logging::{LoggingScheme, SelectedLoggingScheme};
 use super::object_heap::decode_record_bytes;
-use super::region_runtime::{TRANSACTION_TEST_GATE_TIMEOUT, TransactionRegionRuntime, TransactionTestGate};
+use super::region_runtime::TransactionRegionRuntime;
+// The paused-writer tests are single-version (the gate is in that commit).
+#[cfg(not(feature = "transaction-mvcc"))]
+use super::region_runtime::{TRANSACTION_TEST_GATE_TIMEOUT, TransactionTestGate};
 use super::version_store::VALIDATED_HOME_READS;
 use super::visibility::{SelectedVisibility, Visibility};
 use super::{ObjectId, ObjectPayload, ObjectValue, TransactionId};
