@@ -1091,6 +1091,6 @@ snapshots" summary tables (empty columns for older runs). `scripts/transaction-c
 
 **Limits.** The benchmark workloads touch linear memory only, so the home-store counters stay
 zero in every cell until a workload writes objects in place; the report shows the store is
-present and idle rather than its cost. The libcall MVCC state still names its set
-`undo_published` (it holds the scheme's image there too).
+present and idle rather than its cost. The libcall MVCC state's set is `image_logged` too
+(renamed from `undo_published` in audit B3).
 

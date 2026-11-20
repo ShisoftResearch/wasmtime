@@ -236,16 +236,18 @@ selected with `cfg` in `vm/libcalls.rs` and `vm/libcalls/single_version_commit.r
 - `commit_tmemory_owned_inner` (`transaction/state.rs`, used by tests and
   benchmark kernels): a linear-memory-only commit. It uses the tmemory hooks
   and orders the home writes by `HOMES_AFTER_COMMIT`.
-- The MVCC terminal commit (`vm/libcalls.rs`) is not part of the trait. It runs
-  under every scheme and calls the in-place steps of
-  `vm/libcalls/mvcc_in_place.rs` in every MVCC build; they are no-ops unless
-  the commit registered an object in the home version store, which happens
-  only where `SNAPSHOT_PINS_VERSION_STORE` holds (Undo + MVCC since 6a, Redo +
-  MVCC since 6b). The scheme-specific steps read `HOMES_AFTER_COMMIT`: Undo
-  writes homes before the commit point; Redo logs after-images, installs
-  through the store after it, and logs linear-memory after-images through
-  `LoggingScheme::prepare_tmemory_image` (planned: an MVCC commit sequence,
-  audit B3).
+- The MVCC terminal commit (`vm/libcalls.rs`) runs under every scheme and
+  calls the in-place steps of `vm/libcalls/mvcc_commit_sequence.rs` in every
+  MVCC build; they are no-ops unless the commit registered an object in the
+  home version store, which happens only where `SNAPSHOT_PINS_VERSION_STORE`
+  holds (Undo + MVCC since 6a, Redo + MVCC since 6b). The two steps whose
+  effect differs by scheme are the hooks of `MvccCommitSequence`
+  (`write_homes_before_commit`: Undo writes the homes before the commit
+  point; `publish_homes`: Undo drops pre-images, Redo installs through the
+  store and retires its image chunks), implemented in
+  `mvcc_commit_sequence/{undo,redo}.rs`. Linear memory reads
+  `HOMES_AFTER_COMMIT` and logs its images through
+  `LoggingScheme::prepare_tmemory_image` (audit B3).
 
 What stays shared, outside the trait: the commit point itself (the commit bit
 on the transaction's last log entry), offset `direct_commit` validation,

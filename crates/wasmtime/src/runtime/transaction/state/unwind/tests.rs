@@ -313,7 +313,7 @@ fn terminal(
         user_region_permit: None,
         prepared: PreparedDomainValues::default(),
         installed: InstalledDomainKeys::default(),
-        undo_published: BTreeSet::new(),
+        image_logged: BTreeSet::new(),
         durable_publications: Vec::new(),
         durable_publication_markers: Vec::new(),
         durable_publications_installed: BTreeSet::new(),

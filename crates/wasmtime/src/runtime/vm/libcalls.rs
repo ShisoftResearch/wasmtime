@@ -64,7 +64,7 @@ use commit_sequence::CommitSequence;
 #[cfg(not(feature = "transaction-mvcc"))]
 mod single_version_commit;
 #[cfg(feature = "transaction-mvcc")]
-mod mvcc_in_place;
+mod mvcc_commit_sequence;
 use wasmtime_environ::TransactionRefBits;
 #[cfg(feature = "transaction-address-offset")]
 type NonZeroTransactionRef = core::num::NonZeroU64;
@@ -2062,7 +2062,7 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
             user_region_permit: user_transaction_region_permit,
             prepared: prepared_values,
             installed: InstalledDomainKeys::default(),
-            undo_published: BTreeSet::new(),
+            image_logged: BTreeSet::new(),
             durable_publications,
             durable_publication_markers: Vec::new(),
             durable_publications_installed: BTreeSet::new(),
@@ -2155,7 +2155,7 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
         publish_mvcc_durable_values(store, &mut terminal)?;
         // In-place object images after the publications (the last image
         // carries the commit point), then (Undo) the in-place home writes.
-        mvcc_in_place::install_mvcc_home_values(store, &visibility, &mut terminal)?;
+        mvcc_commit_sequence::install_mvcc_home_values(store, &visibility, &mut terminal)?;
         #[cfg(test)]
         visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterDurablePublication)?;
 
@@ -2362,7 +2362,7 @@ fn install_mvcc_abortable_current_values(
                 continue;
             }
             reserve_mvcc_memory_capacity(store, terminal, granule)?;
-            publish_mvcc_memory_undo_if_needed(store, terminal, granule, &prepared.value, true)?;
+            log_mvcc_memory_image_if_needed(store, terminal, granule, &prepared.value, true)?;
             if !after_commit {
                 install_mvcc_memory_value_within_capacity(
                     store,
@@ -2372,7 +2372,7 @@ fn install_mvcc_abortable_current_values(
                 )?;
             }
         } else {
-            publish_mvcc_memory_undo_if_needed(store, terminal, granule, &prepared.value, false)?;
+            log_mvcc_memory_image_if_needed(store, terminal, granule, &prepared.value, false)?;
             if !after_commit {
                 install_mvcc_memory_value(store, terminal.instance, granule, &prepared.value)?;
             }
@@ -2426,14 +2426,14 @@ fn install_mvcc_abortable_current_values(
 }
 
 #[cfg(feature = "transaction-mvcc")]
-fn publish_mvcc_memory_undo_if_needed(
+fn log_mvcc_memory_image_if_needed(
     store: &mut dyn VMStore,
     terminal: &mut SelectedMvccTerminalCommitState,
     granule: GranuleId,
     value: &[u8],
     within_capacity: bool,
 ) -> Result<()> {
-    if terminal.undo_published.contains(&granule) {
+    if terminal.image_logged.contains(&granule) {
         return Ok(());
     }
     let GranuleId::TMemory {
@@ -2448,14 +2448,14 @@ fn publish_mvcc_memory_undo_if_needed(
         .map(InstanceId::from_u32)
         .unwrap_or(terminal.instance);
     let memory = TMemoryIndex::from_u32(memory_index);
-    let undo = {
+    let image = {
         let instance_ref = store.instance_mut(owner);
         let instance_ref = instance_ref.as_ref();
         let tmemory = instance_ref
             .get_tmemory(memory)
             .context("transactional memory operation targeted non-transactional memory")?;
         if tmemory.backend() == TMemoryBackend::VMemory {
-            terminal.undo_published.insert(granule);
+            terminal.image_logged.insert(granule);
             return Ok(());
         }
         // The scheme's image: an undo before-image (Zero, Undo) or a redo
@@ -2482,10 +2482,10 @@ fn publish_mvcc_memory_undo_if_needed(
         store.store_opaque_mut().transaction_state_mut(),
         terminal.stream_id,
         terminal.txid,
-        &undo,
+        &image,
     )?;
     terminal.final_marker = Some(marker);
-    terminal.undo_published.insert(granule);
+    terminal.image_logged.insert(granule);
     Ok(())
 }
 
@@ -2737,7 +2737,7 @@ fn force_complete_mvcc_commit(
             .prepare_mvcc_version_commit_completion()?;
         terminal.version_bumps_applied = true;
     }
-    mvcc_in_place::note_mvcc_home_versions(store, terminal)?;
+    mvcc_commit_sequence::note_mvcc_home_versions(store, terminal)?;
 
     publish_mvcc_record_and_cleanup(store, visibility, terminal)
 }
@@ -2768,7 +2768,7 @@ fn publish_mvcc_record_and_cleanup(
     // The record is stamped (R10: the certification permit, released below,
     // serialised this object's committers through their publish), so the
     // store may now drop the pre-images (install the images) no pin needs.
-    mvcc_in_place::publish_mvcc_homes(store, terminal)?;
+    mvcc_commit_sequence::publish_mvcc_homes(store, terminal)?;
     SelectedAddressing::finish_outcome(store.store_opaque_mut().transaction_state_mut())?;
     #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterRecordTransition)?;
@@ -2806,7 +2806,7 @@ fn rollback_mvcc_current_values(
     let _ = visibility;
 
     // The homes were written last (Undo), so they are restored first.
-    mvcc_in_place::rollback_mvcc_home_values(store, visibility, terminal)?;
+    mvcc_commit_sequence::rollback_mvcc_home_values(store, visibility, terminal)?;
 
     let objects = terminal
         .installed
