@@ -4510,6 +4510,24 @@ impl TransactionState {
         Ok(())
     }
 
+    /// Mark the transaction-local object a transaction ref handle names as
+    /// escaping, so the commit retains it: finalization installs it as a
+    /// shared object and re-associates the handle. A word that names no local
+    /// object (a shared or persistent object, i31, an extern bridge, a stale
+    /// handle) is left alone: a local object reachable from a shared one is
+    /// reached through a staged write, which finalization traverses anyway.
+    pub(crate) fn preserve_local_object_for_handle(&mut self, handle: u32) {
+        if self.active.is_none() {
+            return;
+        }
+        if let Some(object) = self
+            .local_object_table
+            .known_object_id_for_transaction_ref_handle(handle)
+        {
+            self.escaped_objects.insert(object);
+        }
+    }
+
     #[cfg(feature = "transaction-mvcc")]
     pub(crate) fn has_staged_object_payloads(&self) -> bool {
         !self.staged_objects.is_empty()

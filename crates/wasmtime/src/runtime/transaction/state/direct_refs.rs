@@ -16,7 +16,17 @@ pub(crate) struct DirectStateExt {
     pub(in crate::runtime::transaction) chain_bases:
         BTreeMap<ObjectId, super::super::direct_address::PersistentDirectRef>,
     pub(in crate::runtime::transaction) chain_source_pins: DirectSourcePins,
+    /// Identities of persistent words converted into exception payload names
+    /// (bounded). A word `(offset, generation)` names one immutable record
+    /// for the life of the image: records are never rewritten in place, and a
+    /// reused chunk always takes a new generation. So an identity, once
+    /// resolved under source admission, stays the word's identity.
+    pub(in crate::runtime::transaction) exception_payload_identities: BTreeMap<u64, ObjectId>,
 }
+
+/// Bound of `DirectStateExt::exception_payload_identities`; the memo starts
+/// over when full.
+const EXCEPTION_PAYLOAD_IDENTITY_MEMO: usize = 1024;
 
 #[derive(Debug)]
 pub(in crate::runtime::transaction) struct DirectChainPublication {
@@ -964,6 +974,104 @@ impl PreparedDirectWorkspaceRoots {
                 state.staged_table_elements.get_mut(&key)
             };
             *slot.unwrap() = replacement;
+        }
+    }
+}
+
+/// Exception payload names (`Addressing::EXCEPTION_PAYLOAD_CONVERTS`).
+///
+/// A native exception object lives on the ordinary GC heap, where no commit
+/// inventory looks. Its transactional payload fields therefore hold the
+/// object-table name of each reference, never a physical word:
+///
+/// | word at `throw` | payload name | word at catch |
+/// |---|---|---|
+/// | null | 0 | null |
+/// | i31 | the same odd immediate | the same i31 |
+/// | Store extern bridge handle `h` (even, below `0x8000_0000`) | `h` | the same bridge |
+/// | volatile object handle `h` | `h` | the object's current word (persistent once promoted) |
+/// | persistent word | the object's transaction ref handle | the object's newest committed record |
+///
+/// Handles are never reused after retirement, and finalization re-associates
+/// an escaping local object's handle with its retained object (the `throw_ref`
+/// libcall marks the local objects a payload names, in every mode). So a name
+/// survives commits, promotion, forward-chain publication and moving GC; a
+/// name whose object is gone resolves to a stale handle that fails on use.
+impl TransactionState {
+    pub(crate) fn direct_exception_payload_word(
+        &mut self,
+        object_table: &mut ObjectTable,
+        raw: TransactionRefBits,
+        is_reserved_live_ref_raw: impl Fn(u32) -> bool,
+    ) -> Result<u32> {
+        match DirectRef::decode(raw)? {
+            DirectRef::Null => Ok(0),
+            // An i31 immediate is its own name: it fits 32 bits.
+            DirectRef::I31(value) => Ok(u32::try_from(ObjectTable::encode_raw_i31_ref(value))?),
+            // Store extern bridge handles lie below the object handle space.
+            DirectRef::Extern(handle) => Ok(handle),
+            DirectRef::Volatile(handle) => Ok(handle),
+            DirectRef::Persistent(_) => {
+                let object = match self.ext.exception_payload_identities.get(&raw) {
+                    Some(&object) => object,
+                    None => {
+                        let object = self.direct_object_id_for_ref(object_table, raw)?;
+                        let memo = &mut self.ext.exception_payload_identities;
+                        if memo.len() >= EXCEPTION_PAYLOAD_IDENTITY_MEMO {
+                            memo.clear();
+                        }
+                        memo.insert(raw, object);
+                        object
+                    }
+                };
+                // A live slot is required: the object must still exist.
+                object_table.transaction_ref_handle_for_object_id_avoiding(
+                    object,
+                    is_reserved_live_ref_raw,
+                )
+            }
+        }
+    }
+
+    pub(crate) fn direct_exception_payload_ref(
+        &mut self,
+        object_table: &mut ObjectTable,
+        word: u32,
+        is_reserved_live_ref_raw: impl Fn(u32) -> bool,
+    ) -> Result<TransactionRefBits> {
+        if word == 0 {
+            return Ok(0);
+        }
+        if ObjectTable::is_raw_i31_ref(u64::from(word)) {
+            return DirectRef::I31(ObjectTable::decode_raw_i31_ref(u64::from(word))?).as_raw();
+        }
+        // A transaction-local object keeps the handle it was thrown with.
+        if self
+            .local_object_table
+            .known_object_id_for_transaction_ref_handle(word)
+            .is_some()
+        {
+            return DirectRef::Volatile(word).as_raw();
+        }
+        if let Some(object) = object_table.known_object_id_for_transaction_ref_handle(word) {
+            // A volatile object's word is its handle; only a persistent object
+            // (promoted since the throw, or thrown as one) needs its record.
+            if !object_table.is_persistent(object)? {
+                return DirectRef::Volatile(word).as_raw();
+            }
+            return self.transaction_ref_handle_for_object_id_avoiding(
+                object_table,
+                object,
+                is_reserved_live_ref_raw,
+            );
+        }
+        if word < super::super::object_value::FIRST_TRANSACTION_OBJECT_REF_HANDLE {
+            DirectRef::Extern(word).as_raw()
+        } else {
+            // The object is gone (aborted, or collected while the exception
+            // was held across a quiescent boundary). Handles are never
+            // reused, so the stale word fails on use and names nothing else.
+            DirectRef::Volatile(word).as_raw()
         }
     }
 }
