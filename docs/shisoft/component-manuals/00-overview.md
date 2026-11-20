@@ -97,15 +97,16 @@ every recorded build).
 | 2 | in-place homes need records that may be overwritten in place | logging `IN_PLACE_OBJECTS`; addressing `MUTABLE_HOMES` | `validate` |
 | 3 | in-place homes need a policy that orders a home's readers and writers: single-version reads exclude a committer; MVCC commits hold write ownership through publish (R10) | logging `IN_PLACE_OBJECTS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH` | `validate` |
 | 4 | interleaved marking over in-place homes needs a store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | `validate_gc`, per GC call (`validate_interleaving`) |
-| 5 | non-moving reclamation needs every survivor-moving step to be skippable | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | `validate_gc` (`validate_reclamation`) |
+| 5 | non-moving reclamation needs every survivor-moving step to be skippable: a control capture no cycle skips must be able to witness survivors where they lie | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | `validate_gc` (`validate_reclamation`) |
 
 What the rules admit today: Undo and Redo run with single-version or MVCC
 visibility (rule 1), with object-table addressing only (rule 2), with the
 lock-based policies only (rule 3: lock-based, no-wait, strict 2PL, wait-die,
 wound-wait), and with every collector (rule 4; `default_collector` makes
 Reference the default for in-place schemes). `NonMoving` reclamation is
-admitted for Undo/Redo and for Zero with offsets, except the retained
-collector under `transaction-gc-offset-moving` (rule 5). Volatile storage skips
+admitted for every scheme and addressing (Zero with the object table since item D,
+2026-11-20: its control capture witnesses survivors instead of copying them),
+except the retained collector under `transaction-gc-offset-moving` (rule 5). Volatile storage skips
 the matrix: a volatile log falls back to publications, so no home is
 overwritten in place.
 

@@ -216,7 +216,7 @@ component's own facts:
 | Object-table addressing | `TransactionAddressingMode::PersistentOffset` | addressing `MUTABLE_HOMES` (direct offsets keep version chains) |
 | Lock-based concurrency control | `OptimisticValidation`, `TimestampOrdering` | CC `READS_EXCLUDE_COMMITTER` (single-version), `HOLDS_WRITES_THROUGH_PUBLISH` (MVCC, R10) |
 | Interleaved marking needs a store that reproduces E (per GC call) | none today | version store `SERVES_GC_E_VIEW` |
-| `NonMoving` reclamation needs every survivor-moving step to be skippable (per GC call, rule 5) | Zero with object-table addressing (its control capture copies every survivor) | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION` |
+| `NonMoving` reclamation needs every survivor-moving step to be skippable (per GC call, rule 5) | none today (Zero's control capture witnesses survivors in place in a `NonMoving` cycle, under both addressings) | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION` |
 
 Every collector is accepted with every scheme: the concurrent markers read E
 through the version store. Reference is only the default
