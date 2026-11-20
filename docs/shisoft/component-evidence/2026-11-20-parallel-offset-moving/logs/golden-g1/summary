@@ -1,0 +1,7 @@
+transaction-gc-offset-moving rc=0
+transaction-gc-offset-moving+transaction-mvcc rc=0
+transaction-gc-offset-moving+transaction-gc-parallel rc=0
+transaction-gc-offset-moving+transaction-gc-parallel+transaction-mvcc rc=0
+transaction-address-offset+transaction-gc-parallel rc=0
+transaction-address-offset+transaction-gc-parallel+transaction-mvcc rc=0
+done

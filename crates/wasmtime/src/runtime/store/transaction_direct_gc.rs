@@ -41,6 +41,11 @@ impl StoreOpaque {
         }
         let started = std::time::Instant::now();
         let config = self.transaction_config.clone();
+        // Before admission: a collector's marker may still read the backing
+        // this move retires (`CollectorTrace::quiesce_for_relocation`).
+        let collector = self.selected_persistent_collector();
+        self.transaction_state_mut()
+            .quiesce_trace_for_relocation(collector)?;
         let admission = {
             let (state, objects) = self.transaction_state_and_object_table_mut();
             if tracing {

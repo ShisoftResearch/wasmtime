@@ -608,8 +608,7 @@ fn reference_gc_real_io_fault_process_exit_and_cold_recovery() -> Result<()> {
 #[cfg(all(
     target_os = "linux",
     feature = "transaction-gc-retained",
-    feature = "transaction-gc-parallel",
-    not(feature = "transaction-gc-offset-moving")
+    feature = "transaction-gc-parallel"
 ))]
 #[test]
 #[ignore = "manual three-collector latency/thread comparison; run alone with --test-threads=1"]

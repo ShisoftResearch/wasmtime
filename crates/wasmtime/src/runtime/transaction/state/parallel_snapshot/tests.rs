@@ -112,30 +112,25 @@ fn setup(mode: TransactionStorageMode, directory: &std::path::Path) -> Transacti
 }
 
 #[test]
-#[cfg(not(feature = "transaction-gc-offset-moving"))]
 fn parallel_gc_workers_overlap_commits_and_recover_the_latest_graph() -> Result<()> {
     verify_overlapping_workers(TraceEnd::Apply)
 }
 
 #[test]
-#[cfg(not(feature = "transaction-gc-offset-moving"))]
 fn parallel_gc_held_workers_allow_more_than_ten_thousand_zero_work_polls() -> Result<()> {
     verify_overlapping_workers(TraceEnd::HeldPolls)
 }
 
 #[test]
-#[cfg(not(feature = "transaction-gc-offset-moving"))]
 fn parallel_gc_dropping_store_joins_workers_before_reopen() -> Result<()> {
     verify_overlapping_workers(TraceEnd::Drop)
 }
 
 #[test]
-#[cfg(not(feature = "transaction-gc-offset-moving"))]
 fn parallel_gc_rejects_prepared_marks_from_another_manifest() -> Result<()> {
     verify_overlapping_workers(TraceEnd::Stale)
 }
 
-#[cfg(not(feature = "transaction-gc-offset-moving"))]
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum TraceEnd {
     Apply,
@@ -144,7 +139,6 @@ enum TraceEnd {
     Stale,
 }
 
-#[cfg(not(feature = "transaction-gc-offset-moving"))]
 fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut config = Config::new();
@@ -291,7 +285,18 @@ fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
             end == TraceEnd::Stale,
         );
         gc.max_slices = None;
-        assert!(store.transaction_persistent_gc(gc)?.complete);
+        let done = store.transaction_persistent_gc(gc)?;
+        assert!(done.complete);
+        // Offset-moving: the completed interleaved cycle ends with the moving
+        // epoch (`MOVING_EPOCH`), after commits overlapped the markers.
+        // Plain offsets certify survivors in place and copy nothing.
+        if cfg!(feature = "transaction-address-offset") {
+            assert_eq!(
+                done.copied_objects > 0,
+                TransactionPersistentCollector::ParallelSnapshot.runs_moving_epoch(),
+                "{done:?}"
+            );
+        }
         assert_eq!(sum.call(&mut store, ())?, 50);
     }
     // In the cancellation case the probe never opens. Dropping the Store must
@@ -351,6 +356,9 @@ fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(feature = "transaction-gc-offset-moving")]
+mod offset_moving;
 
 /// The lost-object race under ParallelSnapshot: a worker is held after
 /// claiming `a`, another scans `c` (null), the mutator moves the only pointer

@@ -589,10 +589,7 @@ fn interleaved_gc_crash_after_final_seal_preserves_latest_values() -> Result<()>
 }
 
 #[test]
-#[cfg(all(
-    feature = "transaction-gc-parallel",
-    not(feature = "transaction-gc-offset-moving")
-))]
+#[cfg(feature = "transaction-gc-parallel")]
 fn parallel_gc_recovers_partial_import_and_both_sides_of_final_seal() -> Result<()> {
     for (phase, rounds) in [("mark", 2), ("completed", 1), ("closing", 1), ("sealed", 1)] {
         crash_recovery_for(

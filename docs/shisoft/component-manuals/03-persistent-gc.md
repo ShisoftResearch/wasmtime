@@ -113,7 +113,7 @@ Recovery-format codes (`T/collector.rs`):
 | Collector | Table addressing | `transaction-address-offset` | `transaction-gc-offset-moving` |
 |---|---|---|---|
 | `RetainedGraph` | 1 | 2 | 3 |
-| `ParallelSnapshot` | 4 | 5 | n/a (unavailable) |
+| `ParallelSnapshot` | 4 | 5 | 8 |
 | `Reference` | 6 | 7 | 7 |
 
 The durable mark context also carries a collector byte (`T/state.rs`, decoded at `T/state.rs`): 0 = RetainedGraph, 1 = ParallelSnapshot, 2 = Reference. Recovery rejects a manifest whose byte differs from the bound collector (`T/state.rs`).
@@ -131,15 +131,15 @@ Copying under certificates stays unsafe for in-place homes, because a copy certi
 | `GC_CONTROL_CAPTURE` | `LoggingScheme` (mirror `TransactionLoggingScheme::gc_control_capture`) | Zero true (every cycle ends with the control capture, the recovery baseline); Undo/Redo false (no capture; survivors move only in the skippable `InPlaceCompact` step) |
 | `GC_WITNESSES_SURVIVORS` | `Addressing` (mirror `TransactionAddressingMode::gc_witnesses_survivors`) | object table false (the capture copies each survivor, GCRL2); offsets true (GCIP1 witnesses, no copy) |
 | `GC_MOVING_EPOCH` | `Addressing` (mirror `gc_moving_epoch`) | object table false; offsets `RELOCATION` (true only with `transaction-gc-offset-moving`) |
-| `OFFSET_RELOCATION` | `PersistentCollector` (mirror `supports_offset_relocation`) | `RetainedGraph` true; `Reference`, `ParallelSnapshot` false |
+| `OFFSET_RELOCATION` | `PersistentCollector` (mirror `supports_offset_relocation`) | `RetainedGraph`, `ParallelSnapshot` true; `Reference` false |
 
-Rule: `NonMoving` is rejected if `GC_CONTROL_CAPTURE && !GC_WITNESSES_SURVIVORS` ("Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported"), or if `OFFSET_RELOCATION && GC_MOVING_EPOCH` ("RetainedGraph collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported"). Outcome:
+Rule: `NonMoving` is rejected if `GC_CONTROL_CAPTURE && !GC_WITNESSES_SURVIVORS` ("Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported"), or if `OFFSET_RELOCATION && GC_MOVING_EPOCH` ("{collector:?} collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported", for `RetainedGraph` and `ParallelSnapshot`). Outcome:
 
 | Build | `NonMoving` |
 |---|---|
 | Undo/Redo (object table), every collector, with or without MVCC | accepted; ends after `WholeDead` |
 | Zero + `transaction-address-offset` | accepted; the existing behaviour (offset GC already moves nothing) |
-| Zero + `transaction-gc-offset-moving` | `RetainedGraph` rejected (its moving epoch's control is bootstrapped before marking, `bootstrap_direct_moving_control`); `Reference` accepted (it never runs the epoch) |
+| Zero + `transaction-gc-offset-moving` | `RetainedGraph` and `ParallelSnapshot` rejected (their moving epoch's control is bootstrapped before marking, `bootstrap_direct_moving_control`); `Reference` accepted (it never runs the epoch) |
 | Zero + object table | rejected: Zero's control capture copies every survivor and is its recovery baseline; skipping only `Mixed` would still move objects. Zero's capture is not redesigned. |
 
 `Compacting` is accepted everywhere. The rule runs per GC call in `validate_gc`, after the collector contract and rule 4, so an automatic schedule (`TransactionPersistentGcSchedule::validate`) checks it too. `PersistentCollector::MOVING` keeps its meaning (this collector may move objects in this build); a `NonMoving` cycle never moves even when it is true.
@@ -156,12 +156,14 @@ pub(crate) trait PersistentCollector: 'static {
     const SYNCHRONOUS: bool;               // structural: Reference only
     const INCREMENTAL: bool;               // default: AVAILABLE && !SYNCHRONOUS
     const INTERLEAVED_MARKING: bool;       // default: INCREMENTAL
-    const MOVING: bool;                    // addressing-dependent
+    const OFFSET_RELOCATION: bool;         // moving epoch + transaction_persistent_gc_relocate
+    const MOVING_EPOCH: bool;              // default: AVAILABLE && OFFSET_RELOCATION
+                                           //   && Addressing::GC_MOVING_EPOCH; selects the Store entry
+    const MOVING: bool;                    // default: AVAILABLE && (object table
+                                           //   || OFFSET_RELOCATION && GC_MOVING_EPOCH)
     const RECOVERS_RETAINED_CURSOR: bool;  // RetainedGraph only
-    const RETAINED_GRAPH_ENTRY: bool;      // Store entry: retained capture vs in-place path
-    const OFFSET_RELOCATION: bool;         // transaction_persistent_gc_relocate
     const CONTEXT_MARKER: u8;              // durable context byte: 0 RG, 1 PS, 2 Ref
-    const RECOVERY_FORMAT: u8;             // manifest code 1-7, addressing-dependent
+    const RECOVERY_FORMAT: u8;             // manifest code 1-8, addressing-dependent
     fn validate_gc(config) -> Result<()>;  // provided: this collector's own contract only
 }
 pub(crate) struct Reference; pub(crate) struct RetainedGraph; pub(crate) struct ParallelSnapshot;
@@ -175,8 +177,18 @@ trait CollectorTrace: PersistentCollector {
     fn advance_trace(state: &mut TransactionState, cycle: &mut RuntimePagedGc,
                      config: TransactionPersistentGcConfig,
                      report: &mut TransactionPersistentGcReport) -> Result<TraceStep>;
+    // Provided (no-op). Called by the shared offset relocation step before
+    // moving admission; afterwards no marker state reads E's physical backing.
+    fn quiesce_for_relocation(cycle: &mut RuntimePagedGc) -> Result<()> { Ok(()) }
 }
 ```
+
+`ParallelSnapshot` overrides `quiesce_for_relocation`. Its workers read E
+between GC calls through cloned views of the physical inventory, so the hook
+joins them and keeps the completed mark set. Marks are logical identities and
+survive a move, so no re-marking pass follows. The retained marker runs only
+inside GC calls and has nothing to release. Design and TLA+ model:
+`docs/shisoft/2026-11-10-moving-offset-gc.md` (section "Item E").
 
 A build compiles in a set of collectors and each store binds one, so the enum
 stays the stored and configured identity. `dispatch_collector!(kind, C => …)`
@@ -203,7 +215,8 @@ pub fn transaction_persistent_gc(
     config: TransactionPersistentGcConfig,
 ) -> Result<TransactionPersistentGcReport>;
 
-// Only with transaction-gc-offset-moving, only for RetainedGraph.
+// Only with transaction-gc-offset-moving; collectors with OFFSET_RELOCATION
+// (RetainedGraph, ParallelSnapshot), on an unfinished exclusive trace.
 pub fn transaction_persistent_gc_relocate(&mut self)
     -> Result<TransactionPersistentGcReport>;
 
@@ -227,8 +240,8 @@ Dispatch (`S/gc.rs`):
 
 | Collector | Path |
 |---|---|
-| `Reference`, `ParallelSnapshot` | `collect_paged_cycle` (`S/gc.rs`) |
-| `RetainedGraph` | `collect_retained_graph` (`S/gc.rs`). Wraps the same path. With offset-moving it holds a relocation guard, resumes a pending move, bootstraps moving control, and compacts after completion. |
+| `MOVING_EPOCH` false (every collector without offset-moving; `Reference` always) | `collect_paged_cycle` (`S/gc.rs`) |
+| `MOVING_EPOCH` true (`RetainedGraph`, `ParallelSnapshot` with offset-moving) | `collect_with_moving_epoch` (`S/gc.rs`). Wraps the same path: holds a relocation guard, resumes a pending move, bootstraps moving control before marking, and runs the moving epoch after completion. |
 
 `collect_paged_cycle` enumerates roots only when needed (`T/state.rs`): registered handles, globals, tables and passive element segments. It then calls `TransactionState::durable_persistent_gc_with_collector` (`T/state.rs`).
 
@@ -503,9 +516,9 @@ Phases: `Select → Preflight → Scan → ValidateSource → Allocate → Copy 
 | Recovery of unfinished mark | Restart; manifest must be at `Roots`, cursor 0 | Resume from durable frontier | Restart; same check as Reference |
 | Undo/Redo logging | Supported (default) | Supported (E read through the version store) | Supported (E read through the version store) |
 | Moving in table mode (Zero) | Yes (mixed cleaner, control copies) | Yes | Yes |
-| Direct offset | Nonmoving | Nonmoving, or moving with `-offset-moving` | Nonmoving; unavailable with `-offset-moving` |
-| `transaction_persistent_gc_relocate` | No | Yes (offset-moving) | No |
-| Recovery format | 6 / 7 | 1 / 2 / 3 | 4 / 5 |
+| Direct offset | Nonmoving | Nonmoving, or moving with `-offset-moving` | Nonmoving, or moving with `-offset-moving` (workers joined before a rebind) |
+| `transaction_persistent_gc_relocate` | No | Yes (offset-moving) | Yes (offset-moving; waits for running workers) |
+| Recovery format | 6 / 7 | 1 / 2 / 3 | 4 / 5 / 8 |
 
 All three share capture, closing, resident cleanup, post-mark maintenance and recovery.
 
@@ -539,7 +552,7 @@ Tests that inject these failures include `T/durable_gc/cleaner.rs` (`fail_after_
 ## 3.6 How to add a collector
 
 1. Add a variant to `TransactionPersistentCollector` (`T/collector.rs`) and an arm to `dispatch_collector!` and `ALL`. Add a Cargo feature in `crates/wasmtime/Cargo.toml` and forward it in the root `Cargo.toml`. Decide where it sits in `Default`.
-2. Add a unit type implementing `PersistentCollector`: `AVAILABLE` from the feature, its structural constants (`SYNCHRONOUS`, `RECOVERS_RETAINED_CURSOR`, `RETAINED_GRAPH_ENTRY`, `OFFSET_RELOCATION`), `MOVING`, an unused `CONTEXT_MARKER`, and unused `RECOVERY_FORMAT` codes per addressing profile (bits 0–3; bits 4–5 are the logging scheme; 1–7 are taken). Override `validate_gc` only for extra rules.
+2. Add a unit type implementing `PersistentCollector`: `AVAILABLE` from the feature, its structural constants (`SYNCHRONOUS`, `RECOVERS_RETAINED_CURSOR`, `OFFSET_RELOCATION`), an unused `CONTEXT_MARKER`, and unused `RECOVERY_FORMAT` codes per addressing profile (bits 0–3; bits 4–5 are the logging scheme; 1–8 are taken). `MOVING` and `MOVING_EPOCH` are derived. Override `validate_gc` only for extra rules. With `OFFSET_RELOCATION`, override `CollectorTrace::quiesce_for_relocation` if the marker reads E outside GC calls.
 3. Implement `CollectorTrace` for it in `T/state.rs`: a marking step returning `TraceStep`, in its own `state/<name>.rs` module. Reuse `GcGraph` (`T/durable_gc.rs`) over `RetainedGraphView`. Publish marks only through `PagedDurableGc`: `slice` (`T/durable_gc/paged/retained.rs`) or `import_completed_mark` + `finish_completed_import` (`T/durable_gc/paged/completed_import.rs`). If compiled out, return "… collector is unavailable".
 4. If it needs per-cycle state (as ParallelSnapshot's worker threads do), add it to `RuntimePagedGc` behind its feature.
 5. If the collector has a restriction that involves another component, add it to `T/components/compatibility.rs` (and its tests and golden table), and check `TransactionPersistentGcSchedule::default` still validates.
@@ -580,6 +593,7 @@ All under `TLA/`. Each suite has its own `check.py` (the root `TLA/check.py` run
 | `retained_cut/` | `RetainedCut.tla`, `RetainedProgress.tla`, `ReferenceClosure.tla`, `SingleVersionGc.tla` | Retained E view: `RetainedE`, `GraphReadsE`, `ApplicationReadsCurrent`, `ExclusiveClosing`, `LatestFinal`, `PrivateInvisible`, `RecoveredView` |
 | `retained_transactions/` | `RetainedTransactions.tla` | Transactions during retained marking: `DeltaEqualsPublications`, `EReadAvailable`, `CurrentReadAvailable` |
 | `parallel_mark_batching/` | `ParallelMarkBatching.tla` | `ParallelSnapshot` batching: exact mark set, `NoFalseCompletion`, `UniqueWork`, `NoExportOnError`, `PartialImportIncomplete` |
+| `parallel_offset_move/` | `ParallelOffsetMove.tla` | `ParallelSnapshot` under offset-moving: workers joined before a move (`NoRetiredRead`), kept logical marks (`MarksExact`), commits never inside a move (`PublishedBacked`), F closing (`SurvivorsCoverLive`) |
 | `relocation_packing/` | `RelocationPacking.tla` | Grouped GCRL2 publication under append error, lost ack, partial error and power loss: `VisibleContainsDurable`, `SourceRecoverable`, `ReplayBeforeResume`, `OpenOnlyInstalled` |
 | `carrier_packing/` | `CarrierPacking.tla` | Packing control-carrier frames into GC records; reader accepts only whole, contiguous groups |
 | `scan_recovery/` | `CopyCertificate.tla` | Certificates: `PublishedCopyComplete`, `PreviousSourceExact`, `CanonicalOriginalStable` |
@@ -605,7 +619,7 @@ Not GC-specific (listed for completeness): `certification_shards`, `user_permit_
 - **NonMoving reclamation fragments.** A `NonMoving` cycle never reclaims a chunk that holds any live object, so one live object can pin a chunk of garbage indefinitely. The GC report counts it per cycle (`unreclaimed_mixed_*`); a later `Compacting` cycle copies the survivors out and retires the chunk, unless retained metadata (for example type-layout records) still holds it, as for any compaction. Covered by `in_place_gc_tests::nonmoving` (all collectors, Undo and Redo, a reopen, a crash after the whole-dead pass, a mode change mid-cycle) and `compatibility::tests::non_moving_reclamation_needs_every_moving_step_to_be_skippable`.
 - **Direct-offset addressing is nonmoving** unless `transaction-gc-offset-moving` is compiled. Mixed chunks are not cleaned; dead bodies retire only under ControlRetire.
 - **Reference** keeps the whole live set in RAM and runs unbounded. It cannot interleave or be sliced.
-- **ParallelSnapshot** also keeps the whole live set in RAM. It is unavailable with offset-moving.
+- **ParallelSnapshot** also keeps the whole live set in RAM. Under offset-moving, an explicit rebind (`transaction_persistent_gc_relocate`) waits for running workers to finish marking.
 - Exactly one Store may be attached while a durable cycle runs. Persistent GC never runs inside a guest frame.
 - Copy and reclamation phases are always exclusive, even in interleaved cycles.
 - Objects that die during an interleaved cycle survive until a later cycle.

@@ -1,0 +1,10 @@
+none rc=101 
+transaction-mvcc rc=0 test result: ok. 2590 passed; 0 failed; 23 ignored; 0 measured; 0 filtered out; finished in 180.19s
+transaction-address-offset rc=0 test result: ok. 2686 passed; 0 failed; 23 ignored; 0 measured; 0 filtered out; finished in 243.45s
+transaction-address-offset+transaction-mvcc rc=0 test result: ok. 2861 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 243.59s
+transaction-gc-parallel rc=0 test result: ok. 2445 passed; 0 failed; 24 ignored; 0 measured; 0 filtered out; finished in 157.71s
+transaction-gc-offset-moving rc=101 test result: FAILED. 2718 passed; 4 failed; 25 ignored; 0 measured; 0 filtered out; finished in 308.99s
+transaction-gc-offset-moving+transaction-gc-parallel rc=101 test result: FAILED. 2736 passed; 1 failed; 27 ignored; 0 measured; 0 filtered out; finished in 265.80s
+transaction-gc-offset-moving+transaction-gc-parallel+transaction-mvcc rc=101 test result: FAILED. 2905 passed; 1 failed; 28 ignored; 0 measured; 0 filtered out; finished in 255.33s
+transaction-logging-undo+transaction-gc-parallel rc=0 test result: ok. 2449 passed; 0 failed; 63 ignored; 0 measured; 0 filtered out; finished in 102.01s
+done

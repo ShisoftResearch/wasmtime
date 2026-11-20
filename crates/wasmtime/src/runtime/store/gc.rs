@@ -1202,10 +1202,11 @@ impl StoreOpaque {
     ) -> Result<crate::TransactionPersistentGcReport> {
         let collector = self.selected_persistent_collector();
         crate::runtime::transaction::compatibility::validate_gc(collector, config)?;
-        let result = if crate::runtime::transaction::collector::dispatch_collector!(
-            collector, C => C::RETAINED_GRAPH_ENTRY
-        ) {
-            self.collect_retained_graph(config)
+        // One shared cycle; a collector whose cycles end with the offset
+        // moving epoch (`PersistentCollector::MOVING_EPOCH`) runs it inside
+        // the moving entry. Statically dispatched on the bound collector.
+        let result = if collector.runs_moving_epoch() {
+            self.collect_with_moving_epoch(config)
         } else {
             self.collect_paged_cycle(config)
         };
@@ -1229,8 +1230,12 @@ impl StoreOpaque {
         result
     }
 
+    /// The paged cycle wrapped in the offset moving epoch: relocation guard,
+    /// pending-move resume, control bootstrap before marking, and the epoch
+    /// after completion. Only collectors with `MOVING_EPOCH` enter it; in a
+    /// build without `transaction-gc-offset-moving` it is the paged cycle.
     #[cfg(feature = "transaction")]
-    fn collect_retained_graph(
+    fn collect_with_moving_epoch(
         &mut self,
         config: crate::TransactionPersistentGcConfig,
     ) -> Result<crate::TransactionPersistentGcReport> {

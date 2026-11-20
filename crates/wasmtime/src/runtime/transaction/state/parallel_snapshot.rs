@@ -106,6 +106,12 @@ impl ParallelTrace {
         Ok(true)
     }
 
+    /// Wait for the coordinator and its workers and keep their marks. After
+    /// this no worker view of the E inventory exists.
+    pub(super) fn join_for_relocation(&mut self) -> Result<()> {
+        self.collect_result(true).map(|_| ())
+    }
+
     pub(super) fn acknowledge_completed_e(&mut self, reference: GcPageRef) {
         self.completed_e = Some(reference);
     }

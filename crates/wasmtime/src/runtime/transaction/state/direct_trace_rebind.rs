@@ -110,6 +110,23 @@ impl TransactionState {
         Ok(())
     }
 
+    /// Before an exclusive offset relocation: the bound collector releases
+    /// marker state that reads E's physical backing
+    /// (`CollectorTrace::quiesce_for_relocation`). Nothing to do without an
+    /// unfinished cycle.
+    pub(crate) fn quiesce_trace_for_relocation(
+        &mut self,
+        collector: TransactionPersistentCollector,
+    ) -> Result<()> {
+        let Some(cycle) = self.paged_gc.as_mut() else {
+            return Ok(());
+        };
+        collector::dispatch_collector!(
+            collector,
+            C => <C as CollectorTrace>::quiesce_for_relocation(cycle)
+        )
+    }
+
     pub(crate) fn validate_unfinished_direct_trace(&self) -> Result<()> {
         let cycle = self
             .paged_gc

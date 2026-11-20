@@ -1,0 +1,144 @@
+{
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17\nOpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "ParallelOffsetMove.tla": "e6496604c209c3708ab73db929f6747e196523d7d905ca010056c15055b26cb4",
+    "check.py": "e34dcff062941fdc064948c907f154797a7184ac76d0deffedc336eec2f44da1",
+    "README.md": "2338fd158e5f25ff876abcebd0a3930286ea7d2d381135774071696618637afb",
+    "CommitDuringMove.cfg": "1f74076c2cd727c07fcbd11d1ca391661bb1e408a9b8651179d6ee943d38d5db",
+    "ForgetPublished.cfg": "d54d7844e4102d4be200e9654a93201bbaae6fc6efaf1f0f9cffe8f20fe77ace",
+    "KeepCancelledMarks.cfg": "90018aa6f8c7d81a6aaa9a292604bc9551739908f377ef7b51f14a379b13af7b",
+    "NoJoin.cfg": "4e10a521c0c404e69c63373fb8799c487f3f9d6ff1d267a6e38cf38047634a04",
+    "SafeExclusive.cfg": "8d690971a2985d84440de90a95a9b2f8018a65c0a19612bf57d22cb028ddcf77",
+    "SafeExclusiveCrashes2.cfg": "7552b95b75a98d1f2fcaba9909bdb87364d4a742c0d104d090f916350e618531",
+    "SafeInterleaved.cfg": "dcfc9ab55e6688f8ade53e15742e0206247afaeb44d9cf8f589714cfb17cf89e",
+    "StaleRestartView.cfg": "55e0835de1169f34cd394944021014036486668b7f91e6adb61f46769bbb5828",
+    "WitnessCompleteEpoch.cfg": "8fda378f61449e05a428c777c2b926e215896745c70abf3f93d26e6c07176e7c",
+    "WitnessKeptMarks.cfg": "ae56439fe87d1ea4defc26749abe785e69e422c4b53ed7aceaad5d474c7998ea",
+    "WitnessRestartAfterMove.cfg": "60f206ded91d48e0648f3237fac93291f25a9c2d37d0e5e532df353978ba94a4"
+  },
+  "results": [
+    {
+      "case": "SafeExclusive",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 1920,
+        "distinct": 1083,
+        "queued": 0
+      }
+    },
+    {
+      "case": "SafeExclusiveCrashes2",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 4294,
+        "distinct": 2029,
+        "queued": 0
+      }
+    },
+    {
+      "case": "SafeInterleaved",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 1418,
+        "distinct": 649,
+        "queued": 0
+      }
+    },
+    {
+      "case": "NoJoin",
+      "expected_invariant": "NoRetiredRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 33,
+        "distinct": 24,
+        "queued": 5
+      }
+    },
+    {
+      "case": "StaleRestartView",
+      "expected_invariant": "NoRetiredRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 42,
+        "distinct": 27,
+        "queued": 5
+      }
+    },
+    {
+      "case": "KeepCancelledMarks",
+      "expected_invariant": "MarksExact",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 20,
+        "distinct": 18,
+        "queued": 5
+      }
+    },
+    {
+      "case": "CommitDuringMove",
+      "expected_invariant": "PublishedBacked",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 256,
+        "distinct": 89,
+        "queued": 12
+      }
+    },
+    {
+      "case": "ForgetPublished",
+      "expected_invariant": "SurvivorsCoverLive",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 156,
+        "distinct": 72,
+        "queued": 5
+      }
+    },
+    {
+      "case": "WitnessKeptMarks",
+      "expected_invariant": "NoKeptMarksWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 125,
+        "distinct": 75,
+        "queued": 6
+      }
+    },
+    {
+      "case": "WitnessRestartAfterMove",
+      "expected_invariant": "NoRestartAfterMoveWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 141,
+        "distinct": 91,
+        "queued": 25
+      }
+    },
+    {
+      "case": "WitnessCompleteEpoch",
+      "expected_invariant": "NoCompleteEpochWitness",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 191,
+        "distinct": 95,
+        "queued": 10
+      }
+    }
+  ]
+}

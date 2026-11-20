@@ -422,6 +422,17 @@ trait CollectorTrace: collector::PersistentCollector {
         config: TransactionPersistentGcConfig,
         report: &mut TransactionPersistentGcReport,
     ) -> Result<TraceStep>;
+
+    /// Called by the shared offset relocation step (`OFFSET_RELOCATION`)
+    /// before it takes moving admission, for an unfinished cycle. Afterwards
+    /// no marker state may read E's current physical backing, which the
+    /// relocation copies and then retires. Marks must stay valid: a move
+    /// keeps logical identities, versions and the logical E graph. A
+    /// collector whose marking only runs inside GC calls has nothing to
+    /// release.
+    fn quiesce_for_relocation(_cycle: &mut RuntimePagedGc) -> Result<()> {
+        Ok(())
+    }
 }
 
 #[cfg(any(
@@ -493,6 +504,21 @@ impl CollectorTrace for collector::ParallelSnapshot {
             let _ = (state, cycle, config, report);
             bail!("parallel snapshot collector is unavailable")
         }
+    }
+
+    /// The marker's workers keep reading E between GC calls through views of
+    /// its physical inventory. Join them and keep the completed mark set:
+    /// marks are logical identities, so importing continues on the
+    /// replacement backing without re-marking. A worker error fails the
+    /// relocation before it writes anything.
+    fn quiesce_for_relocation(cycle: &mut RuntimePagedGc) -> Result<()> {
+        #[cfg(feature = "transaction-gc-parallel")]
+        if let Some(trace) = cycle.parallel_trace.as_mut() {
+            trace.join_for_relocation()?;
+        }
+        #[cfg(not(feature = "transaction-gc-parallel"))]
+        let _ = cycle;
+        Ok(())
     }
 }
 

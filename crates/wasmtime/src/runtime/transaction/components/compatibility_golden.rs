@@ -28,6 +28,11 @@
 //!   a section (added with rule 5) answer, per collector, both reclamation
 //!   modes through `compatibility::validate_gc` and through the schedule.
 //!
+//! The offset-moving sections (`gc-offset-moving=true`) and the offsets with
+//! `transaction-gc-parallel` sections were added with item E (ParallelSnapshot
+//! under offset-moving, 2026-11-20); before it offset-moving builds were
+//! exempt from this check.
+//!
 //! Regenerate a section with
 //! `cargo test -p wasmtime --lib --features <row> -- --ignored --nocapture print_compatibility_golden`.
 
@@ -259,14 +264,16 @@ fn logging_rules_match_the_recorded_table() {
 fn this_builds_validation_matches_its_recorded_section() {
     let header = build_header();
     let Some(recorded) = golden_section(&header) else {
-        // Only the feature sets of the eight check builds (and their gc
-        // defaults) and the `transaction-gc-parallel` suite builds (Zero,
-        // Undo, Redo, each with and without MVCC) are recorded; other
-        // compositions assert nothing here.
+        // Recorded: the feature sets of the eight check builds (and their gc
+        // defaults), the `transaction-gc-parallel` suite builds (Zero, Undo,
+        // Redo, each with and without MVCC), offsets with
+        // `transaction-gc-parallel`, and the offset-moving builds (with and
+        // without `transaction-gc-parallel`), each with and without MVCC.
+        // Other compositions (another concurrency-control policy, or no
+        // collector feature) assert nothing here.
         assert!(
             !(TransactionBuildComponents::compiled().concurrency_control
                 == TransactionConcurrencyPolicy::LockBased
-                && !cfg!(feature = "transaction-gc-offset-moving")
                 && (cfg!(feature = "transaction-gc-retained")
                     || cfg!(feature = "transaction-gc-reference"))),
             "no recorded section for {header}"
