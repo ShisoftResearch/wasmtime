@@ -126,10 +126,8 @@ impl MvccRuntime {
             state.objects.chains.remove(&object).is_some()
         };
         if let Some(store) = self.in_place.get_store() {
-            if !<crate::runtime::transaction::version_store::SelectedVersionStore as crate::runtime::transaction::version_store::VersionStore>::CURRENT_IN_STORE {
-                // Pre-images only: no sink is needed. An error leaves memory.
-                let _ = store.advance_object(object);
-            }
+            use crate::runtime::transaction::version_store::{SelectedVersionStore, VersionStore};
+            <SelectedVersionStore as VersionStore>::advance_collected_object(store, object);
             store.release_collapsed_object(object);
         }
         if removed {

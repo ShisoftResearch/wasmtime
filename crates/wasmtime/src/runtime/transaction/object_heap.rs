@@ -524,16 +524,15 @@ impl ObjectHeap {
     /// The newest committed image of the record's object when it is not yet
     /// in the home (Redo, delayed install), else `None`: read the mapped home.
     fn uninstalled_image(&self, record: &ObjectRecord) -> Option<Arc<[u8]>> {
-        if !<super::version_store::SelectedVersionStore as super::version_store::VersionStore>::CURRENT_IN_STORE {
-            return None;
-        }
+        use super::version_store::{SelectedVersionStore, VersionStore};
         let ObjectRecordStorage::PersistentMapped {
             data_record_offset, ..
         } = &record.storage
         else {
             return None;
         };
-        self.home_overlay.0.as_ref()?.current_uninstalled_image(
+        <SelectedVersionStore as VersionStore>::current_uninstalled_image(
+            self.home_overlay.0.as_ref()?,
             ObjectId {
                 object_index: record.header.object_id,
             },

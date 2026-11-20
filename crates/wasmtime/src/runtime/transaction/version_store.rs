@@ -18,12 +18,23 @@
 //! | Undo | [`PreImageStore`] | no | yes | yes |
 //! | Redo | [`DelayedInstallStore`] | yes | yes | yes |
 //!
+//! The hooks say what each store does where versions may be released but no
+//! Store's durable sink is at hand (a snapshot or GC pin ending, a collected
+//! object, a full rebase): pre-images go right away
+//! (`DRAINED_AT_FULL_REBASE`, `advance`, `drain_after_gc_unpin`); delayed
+//! installs only request the install service. `snapshot_visible` is the
+//! store's answer to an MVCC snapshot read. No hook is reached without a
+//! store, so Zero takes the defaults.
+//!
 //! The derived constants at the end combine these facts with the selected
 //! visibility. Each is pinned, in every build, to the feature expression it
 //! replaces.
 
+use super::ObjectId;
+use super::home_versions::{HomeStoreError, HomeVersionStore, Stamp, StoreVisible};
 use super::logging::{LoggingScheme, SelectedLoggingScheme};
 use super::visibility::{SelectedTransactionVisibility, TransactionVisibility};
+use alloc::sync::Arc;
 
 /// The store that keeps the versions an in-place home overwrites, so that a
 /// reader can still see an older version of an object.
@@ -57,6 +68,58 @@ pub(crate) trait VersionStore: 'static {
     /// The store reproduces the E version of every in-place home for a GC
     /// marker that runs while transactions commit (`read_bytes(id, E)`).
     const SERVES_GC_E_VIEW: bool = !matches!(Self::KIND, VersionStoreKind::None);
+    /// A full MVCC rebase (quiescent: no snapshot, no pending commit) drains
+    /// the store right away (`MvccRuntime::drain_in_place`). Pre-images are
+    /// dropped with no Store at hand. Draining delayed installs installs,
+    /// which needs a Store's sink: the GC call that rebased does it after its
+    /// collection (`StoreOpaque::collect_persistent_transaction_objects`).
+    const DRAINED_AT_FULL_REBASE: bool;
+
+    // ---- Releasing versions without a Store's sink -----------------------
+    //
+    // A snapshot ending, a GC pin ending, a collected object and a rebase let
+    // versions go at sites that hold no Store, hence no durable sink. Each
+    // store does there what it can without one: pre-images are dropped right
+    // away; delayed installs only request the install service, and the next
+    // Store call that owns a sink installs (`service_home_installs`). The
+    // `store` passed is the region's, whose mode is this store's.
+
+    /// Advance up to `budget` objects (`None`: all of them, until done) to
+    /// what the pins allow. A snapshot finish ignores the error (entries are
+    /// only memory); a drain reports it.
+    fn advance(_store: &HomeVersionStore, _budget: Option<usize>) -> Result<(), HomeStoreError> {
+        Ok(())
+    }
+
+    /// Advance one object the GC collected; best effort.
+    fn advance_collected_object(_store: &HomeVersionStore, _object: ObjectId) {}
+
+    /// A GC pin ended. Returns whether the store drained, so the collapsed
+    /// chains may be released now.
+    fn drain_after_gc_unpin(_store: &HomeVersionStore) -> bool {
+        false
+    }
+
+    /// The newest committed image of `object`, whose home is at
+    /// `data_record_offset`, when the home does not hold it yet; `None`: read
+    /// the mapped home. Only a store whose current version may be in the
+    /// store (`CURRENT_IN_STORE`) has one.
+    fn current_uninstalled_image(
+        _store: &HomeVersionStore,
+        _object: ObjectId,
+        _data_record_offset: u64,
+    ) -> Option<Arc<[u8]>> {
+        None
+    }
+
+    /// The store's answer to an MVCC snapshot read of `object` at `snapshot`.
+    fn snapshot_visible(
+        store: &HomeVersionStore,
+        object: ObjectId,
+        snapshot: Stamp,
+    ) -> Result<StoreVisible, HomeStoreError> {
+        Ok(store.visible_entry(object, snapshot))
+    }
 }
 
 /// Zero: objects are written out of place, nothing is overwritten.
@@ -67,22 +130,77 @@ pub(crate) struct PreImageStore;
 /// after-images until they are installed.
 pub(crate) struct DelayedInstallStore;
 
+/// Zero has no store: the region keeps none, so no hook is ever reached.
 impl VersionStore for NoVersionStore {
     const KIND: VersionStoreKind = VersionStoreKind::None;
     const CURRENT_IN_STORE: bool = false;
     const SERVES_SNAPSHOTS: bool = false;
+    const DRAINED_AT_FULL_REBASE: bool = false;
 }
 
 impl VersionStore for PreImageStore {
     const KIND: VersionStoreKind = VersionStoreKind::PreImage;
     const CURRENT_IN_STORE: bool = false;
     const SERVES_SNAPSHOTS: bool = true;
+    const DRAINED_AT_FULL_REBASE: bool = true;
+
+    /// Drop the pre-images no snapshot or GC pin needs.
+    fn advance(store: &HomeVersionStore, budget: Option<usize>) -> Result<(), HomeStoreError> {
+        match budget {
+            Some(budget) => store.advance_all(budget).map(|_| ()),
+            None => store.drain_pre_images(),
+        }
+    }
+
+    fn advance_collected_object(store: &HomeVersionStore, object: ObjectId) {
+        // Pre-images only: no sink is needed. An error leaves memory.
+        let _ = store.advance_object(object);
+    }
+
+    fn drain_after_gc_unpin(store: &HomeVersionStore) -> bool {
+        store.drain_pre_images().is_ok()
+    }
 }
 
 impl VersionStore for DelayedInstallStore {
     const KIND: VersionStoreKind = VersionStoreKind::DelayedInstall;
     const CURRENT_IN_STORE: bool = true;
     const SERVES_SNAPSHOTS: bool = true;
+    const DRAINED_AT_FULL_REBASE: bool = false;
+
+    /// Advancing installs, which needs a sink: request the install service
+    /// when the store holds an image.
+    fn advance(store: &HomeVersionStore, _budget: Option<usize>) -> Result<(), HomeStoreError> {
+        if store.uninstalled_entries() != 0 {
+            store.request_install_service();
+        }
+        Ok(())
+    }
+
+    /// The images an ended pin released are installed by the Store call that
+    /// ends or follows the GC step; the chains stay until then.
+    fn drain_after_gc_unpin(store: &HomeVersionStore) -> bool {
+        store.request_install_service();
+        false
+    }
+
+    fn current_uninstalled_image(
+        store: &HomeVersionStore,
+        object: ObjectId,
+        data_record_offset: u64,
+    ) -> Option<Arc<[u8]>> {
+        store.current_uninstalled_image(object, data_record_offset)
+    }
+
+    /// The store answers every version it holds, the home's too (read under
+    /// its shard lock): the home may lag the newest committed image.
+    fn snapshot_visible(
+        store: &HomeVersionStore,
+        object: ObjectId,
+        snapshot: Stamp,
+    ) -> Result<StoreVisible, HomeStoreError> {
+        store.visible_entry_reading_home(object, snapshot)
+    }
 }
 
 impl VersionStoreKind {
@@ -183,6 +301,10 @@ const _: () = assert!(
         ))
 );
 const _: () = assert!(DEFERRED_INSTALLS == cfg!(feature = "transaction-logging-redo"));
+const _: () = assert!(
+    <SelectedVersionStore as VersionStore>::DRAINED_AT_FULL_REBASE
+        == cfg!(feature = "transaction-logging-undo")
+);
 // The selection agrees with the logging scheme's identity.
 const _: () = assert!(matches!(
     (
