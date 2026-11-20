@@ -1,0 +1,237 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 9 and seed -8385764927516510824 with 16 workers on 32 cores with 10923MB heap and 64MB offheap memory [pid: 1022684] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-offset-2026-11-20/tests/transaction_gc_tla/inplace_offset_homes/InPlaceOffsetHomes.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module InPlaceOffsetHomes
+Starting... (2026-11-20 02:20:37)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-20 02:20:38.
+Error: Invariant NoCrashAfterMove is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ badPinRead = FALSE
+/\ moves = 0
+/\ log = {}
+/\ wCrashAfterMove = FALSE
+/\ wReclaimWithPin = FALSE
+/\ wtx = [ o |-> "none",
+  ph |-> "none",
+  tgt |-> "none",
+  promo |-> "none",
+  lp |-> 0,
+  tx |-> 0 ]
+/\ txCount = 0
+/\ clock = 0
+/\ wPromoteInPlace = FALSE
+/\ pins = 0
+/\ staleUse = FALSE
+/\ rec = << [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     dur |-> TRUE ] >>
+/\ hist = [a |-> {[st |-> 0, ref |-> "null", val |-> 0]}, b |-> {}, c |-> {}]
+/\ wStoreRead = FALSE
+/\ wReuse = FALSE
+/\ committed = {}
+/\ crashes = 0
+/\ gcs = 0
+/\ born = {"a"}
+/\ pin = [ s |-> 0,
+  w |->
+      [ a |-> [l |-> 0, g |-> 0],
+        b |-> [l |-> 0, g |-> 0],
+        c |-> [l |-> 0, g |-> 0] ],
+  on |-> FALSE ]
+/\ shardGen = 0
+/\ vs = ( [l |-> 0, g |-> 0] :> {} @@
+  [l |-> 1, g |-> 0] :> {} @@
+  [l |-> 1, g |-> 1] :> {} @@
+  [l |-> 1, g |-> 2] :> {} @@
+  [l |-> 2, g |-> 0] :> {} @@
+  [l |-> 2, g |-> 1] :> {} @@
+  [l |-> 2, g |-> 2] :> {} @@
+  [l |-> 3, g |-> 0] :> {} @@
+  [l |-> 3, g |-> 1] :> {} @@
+  [l |-> 3, g |-> 2] :> {} @@
+  [l |-> 4, g |-> 0] :> {} @@
+  [l |-> 4, g |-> 1] :> {} @@
+  [l |-> 4, g |-> 2] :> {} )
+/\ moveFloor = 0
+/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 0, g |-> 0], c |-> [l |-> 0, g |-> 0]]
+/\ cache = [ o |-> "none",
+  w |-> [l |-> 0, g |-> 0],
+  pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+  on |-> FALSE,
+  tok |-> 0 ]
+
+State 2: <Move line 351, col 3 to line 373, col 71 of module InPlaceOffsetHomes>
+/\ badPinRead = FALSE
+/\ moves = 1
+/\ log = {}
+/\ wCrashAfterMove = FALSE
+/\ wReclaimWithPin = FALSE
+/\ wtx = [ o |-> "none",
+  ph |-> "none",
+  tgt |-> "none",
+  promo |-> "none",
+  lp |-> 0,
+  tx |-> 0 ]
+/\ txCount = 0
+/\ clock = 0
+/\ wPromoteInPlace = FALSE
+/\ pins = 0
+/\ staleUse = FALSE
+/\ rec = << [ g |-> 1,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     dur |-> TRUE ] >>
+/\ hist = [a |-> {[st |-> 0, ref |-> "null", val |-> 0]}, b |-> {}, c |-> {}]
+/\ wStoreRead = FALSE
+/\ wReuse = FALSE
+/\ committed = {}
+/\ crashes = 0
+/\ gcs = 0
+/\ born = {"a"}
+/\ pin = [ s |-> 0,
+  w |->
+      [ a |-> [l |-> 0, g |-> 0],
+        b |-> [l |-> 0, g |-> 0],
+        c |-> [l |-> 0, g |-> 0] ],
+  on |-> FALSE ]
+/\ shardGen = 0
+/\ vs = ( [l |-> 0, g |-> 0] :> {} @@
+  [l |-> 1, g |-> 0] :> {} @@
+  [l |-> 1, g |-> 1] :> {} @@
+  [l |-> 1, g |-> 2] :> {} @@
+  [l |-> 2, g |-> 0] :> {} @@
+  [l |-> 2, g |-> 1] :> {} @@
+  [l |-> 2, g |-> 2] :> {} @@
+  [l |-> 3, g |-> 0] :> {} @@
+  [l |-> 3, g |-> 1] :> {} @@
+  [l |-> 3, g |-> 2] :> {} @@
+  [l |-> 4, g |-> 0] :> {} @@
+  [l |-> 4, g |-> 1] :> {} @@
+  [l |-> 4, g |-> 2] :> {} )
+/\ moveFloor = 0
+/\ homeOf = [a |-> [l |-> 2, g |-> 0], b |-> [l |-> 0, g |-> 0], c |-> [l |-> 0, g |-> 0]]
+/\ cache = [ o |-> "none",
+  w |-> [l |-> 0, g |-> 0],
+  pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+  on |-> FALSE,
+  tok |-> 0 ]
+
+State 3: <Crash line 407, col 3 to line 417, col 54 of module InPlaceOffsetHomes>
+/\ badPinRead = FALSE
+/\ moves = 1
+/\ log = {}
+/\ wCrashAfterMove = TRUE
+/\ wReclaimWithPin = FALSE
+/\ wtx = [ o |-> "none",
+  ph |-> "none",
+  tgt |-> "none",
+  promo |-> "none",
+  lp |-> 0,
+  tx |-> 0 ]
+/\ txCount = 0
+/\ clock = 0
+/\ wPromoteInPlace = FALSE
+/\ pins = 0
+/\ staleUse = FALSE
+/\ rec = << [ g |-> 1,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "live",
+     obj |-> "a",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     dur |-> TRUE ] >>
+/\ hist = [a |-> {[st |-> 0, ref |-> "null", val |-> 0]}, b |-> {}, c |-> {}]
+/\ wStoreRead = FALSE
+/\ wReuse = FALSE
+/\ committed = {}
+/\ crashes = 1
+/\ gcs = 0
+/\ born = {"a"}
+/\ pin = [ s |-> 0,
+  w |->
+      [ a |-> [l |-> 0, g |-> 0],
+        b |-> [l |-> 0, g |-> 0],
+        c |-> [l |-> 0, g |-> 0] ],
+  on |-> FALSE ]
+/\ shardGen = 0
+/\ vs = ( [l |-> 0, g |-> 0] :> {} @@
+  [l |-> 1, g |-> 0] :> {} @@
+  [l |-> 1, g |-> 1] :> {} @@
+  [l |-> 1, g |-> 2] :> {} @@
+  [l |-> 2, g |-> 0] :> {} @@
+  [l |-> 2, g |-> 1] :> {} @@
+  [l |-> 2, g |-> 2] :> {} @@
+  [l |-> 3, g |-> 0] :> {} @@
+  [l |-> 3, g |-> 1] :> {} @@
+  [l |-> 3, g |-> 2] :> {} @@
+  [l |-> 4, g |-> 0] :> {} @@
+  [l |-> 4, g |-> 1] :> {} @@
+  [l |-> 4, g |-> 2] :> {} )
+/\ moveFloor = 0
+/\ homeOf = [a |-> [l |-> 2, g |-> 0], b |-> [l |-> 0, g |-> 0], c |-> [l |-> 0, g |-> 0]]
+/\ cache = [ o |-> "none",
+  w |-> [l |-> 0, g |-> 0],
+  pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+  on |-> FALSE,
+  tok |-> 0 ]
+
+1387 states generated, 907 distinct states found, 631 states left on queue.
+The depth of the complete state graph search is 9.
+The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 14 and the 95th percentile is 11).
+Finished in 00s at (2026-11-20 02:20:38)

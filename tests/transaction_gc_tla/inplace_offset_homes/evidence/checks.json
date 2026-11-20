@@ -1,0 +1,362 @@
+{
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17\nOpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "InPlaceOffsetHomes.tla": "d6b16cec4dc2a76cf694531d0f0f2ae33b75b9bc76c4be56db1d830815df07a4",
+    "check.py": "4eb6b8e6ddc1ccb55011edb6f484c73cbd60fe53d757f1e85f5fd04f23686b3f",
+    "README.md": "981b3c13d4d3c742eab07f94df9f0558c069203382d74e1588c93714f5adcc59",
+    "bad_cache_validates_by_cell_redo.cfg": "fb8022afc6d80896c8c9b7c343da9b03b03eee476f7e07f62208b7b464a73817",
+    "bad_cache_validates_by_cell_undo.cfg": "5845f429afd6ec256adb7449ec7484221eccefa4d88e53dcbf164f1530e7ee9d",
+    "bad_lp_before_publish_redo.cfg": "f56fda0fe647516009028e146ff2cc007730c17a551634e693226e3ce6bdd529",
+    "bad_lp_before_publish_undo.cfg": "5a0248ebd3dd066558ac4316aa71fa2c0a230a6693ff35435f9737fbfe205024",
+    "bad_move_replays_old_image_redo.cfg": "2791c5cc86ce8d793a375789bcc7080c0ff752d58f91b993bf4302e5c2905304",
+    "bad_move_undrained_redo.cfg": "6a9ac871688b26d928dd45332aa296969898f907782408d62367ba05fc1e5ffb",
+    "bad_move_undrained_undo.cfg": "211e0be8c9886f6e9abd9b29e2f47b23b5d2a1bde4dcaf0869d3d799007882e2",
+    "bad_move_with_pin_redo.cfg": "03fd4a31d9955745defd87ad5d5c8b11b813a3c76daaada80437c3ab3a7e70ac",
+    "bad_move_with_pin_undo.cfg": "b37bc5f388e2f1791ab1235031963c6872b01cb6c244575f43bebb96395bc018",
+    "bad_reclaim_ignores_pins_redo.cfg": "6a7d4b6727ff9fe11e956af5468d4a028d95e0eb9cf9c365885779fe4f9d0d0d",
+    "bad_reclaim_ignores_pins_undo.cfg": "8b4e384e726f0e99f9824b5adbc130906861f831ae0552bc4a0579ab5b212374",
+    "redundant_move_floor_only_redo.cfg": "78370a62c08cc8c1bec0b53f434d75eadaaeaaf7773cf24614c3a7bc205b4388",
+    "redundant_move_retire_only_redo.cfg": "3098724b970142a416146b7a4429d075b59cfb5955040138cc8da0f834bace61",
+    "safe_redo.cfg": "20789e2732d523713cadf001f7a2910c27f1c84372754138f3ac4a8e29e0ad17",
+    "safe_undo.cfg": "992dc8a3bfe294fc43644f4faed738b4bcc820a6a0f45408bf1574756807913c",
+    "witness_crash_after_move_redo.cfg": "3b76694662f54f99c5dc6b2078702ef78d90b4816e2a187758b75ba4e4e494a2",
+    "witness_crash_after_move_undo.cfg": "7844618bbe8acfb31007520270cec933602b3f489a233728d0c305dab4ca07f0",
+    "witness_location_reuse_redo.cfg": "e03ed2ad508a8050ddd73b91b4fb2a7b16c0ebf8a88c69e84fab4e8709d65825",
+    "witness_location_reuse_undo.cfg": "b41610651a81de959592460ea6a6399f75ea11ac8f4f973b9e3373eefe5a2bff",
+    "witness_promote_in_place_redo.cfg": "b1e1b10c9bee248e4d66efbc539795dcffe83e705d3ee9a52f89e9832bc971d0",
+    "witness_promote_in_place_undo.cfg": "7ac1b958fbeb54c34b47411c589639c2706de5b364735bdd8f63ebba2dca0ea6",
+    "witness_reclaim_with_pin_redo.cfg": "315b55733fffd5a65044c68c4cd1bd1d3deaf22389ba87e821156659219a0580",
+    "witness_reclaim_with_pin_undo.cfg": "45e0023e13ea597ab6d4498eb1ea028a8bbeed310dfd213aa1f9dc19411c392a",
+    "witness_store_read_redo.cfg": "c3d56aebc820a5a3341b23fec6749a02504eec8a924ff4faa9b312e6f4b8b728",
+    "witness_store_read_undo.cfg": "01a5020da42b186050582294296eb913cbec9e48838649501fae774791964786"
+  },
+  "results": [
+    {
+      "case": "safe_undo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 56942106,
+        "distinct": 10985800,
+        "queued": 0
+      },
+      "depth": 27,
+      "trace_states": null
+    },
+    {
+      "case": "safe_redo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 633009928,
+        "distinct": 36829244,
+        "queued": 0
+      },
+      "depth": 28,
+      "trace_states": null
+    },
+    {
+      "case": "redundant_move_floor_only_redo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 1015472898,
+        "distinct": 52469783,
+        "queued": 0
+      },
+      "depth": 28,
+      "trace_states": null
+    },
+    {
+      "case": "redundant_move_retire_only_redo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 633009928,
+        "distinct": 36829244,
+        "queued": 0
+      },
+      "depth": 28,
+      "trace_states": null
+    },
+    {
+      "case": "bad_lp_before_publish_undo",
+      "expected_invariant": "CurrentReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 770,
+        "distinct": 528,
+        "queued": 381
+      },
+      "depth": 8,
+      "trace_states": 6
+    },
+    {
+      "case": "bad_lp_before_publish_redo",
+      "expected_invariant": "CurrentReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 463,
+        "distinct": 311,
+        "queued": 238
+      },
+      "depth": 7,
+      "trace_states": 5
+    },
+    {
+      "case": "bad_cache_validates_by_cell_undo",
+      "expected_invariant": "CachedReadFresh",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 57124,
+        "distinct": 27747,
+        "queued": 12939
+      },
+      "depth": 13,
+      "trace_states": 8
+    },
+    {
+      "case": "bad_cache_validates_by_cell_redo",
+      "expected_invariant": "CachedReadFresh",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 60505,
+        "distinct": 15410,
+        "queued": 9070
+      },
+      "depth": 11,
+      "trace_states": 7
+    },
+    {
+      "case": "bad_move_replays_old_image_redo",
+      "expected_invariant": "CurrentReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 4285,
+        "distinct": 1891,
+        "queued": 1324
+      },
+      "depth": 10,
+      "trace_states": 8
+    },
+    {
+      "case": "bad_move_undrained_redo",
+      "expected_invariant": "CurrentReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 865,
+        "distinct": 515,
+        "queued": 381
+      },
+      "depth": 8,
+      "trace_states": 6
+    },
+    {
+      "case": "bad_move_undrained_undo",
+      "expected_invariant": "StoreKeysAreHomes",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 925,
+        "distinct": 614,
+        "queued": 435
+      },
+      "depth": 10,
+      "trace_states": 7
+    },
+    {
+      "case": "bad_move_with_pin_undo",
+      "expected_invariant": "PinnedReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 2509,
+        "distinct": 1519,
+        "queued": 1009
+      },
+      "depth": 10,
+      "trace_states": 7
+    },
+    {
+      "case": "bad_move_with_pin_redo",
+      "expected_invariant": "PinnedReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 4357,
+        "distinct": 1909,
+        "queued": 1355
+      },
+      "depth": 10,
+      "trace_states": 6
+    },
+    {
+      "case": "bad_reclaim_ignores_pins_undo",
+      "expected_invariant": "PinnedReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 111938,
+        "distinct": 54478,
+        "queued": 26056
+      },
+      "depth": 15,
+      "trace_states": 15
+    },
+    {
+      "case": "bad_reclaim_ignores_pins_redo",
+      "expected_invariant": "PinnedReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 555135,
+        "distinct": 115513,
+        "queued": 66289
+      },
+      "depth": 14,
+      "trace_states": 14
+    },
+    {
+      "case": "witness_reclaim_with_pin_undo",
+      "expected_invariant": "NoReclaimWithPin",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 90160,
+        "distinct": 43776,
+        "queued": 21142
+      },
+      "depth": 16,
+      "trace_states": 14
+    },
+    {
+      "case": "witness_reclaim_with_pin_redo",
+      "expected_invariant": "NoReclaimWithPin",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 57461,
+        "distinct": 14525,
+        "queued": 8674
+      },
+      "depth": 12,
+      "trace_states": 12
+    },
+    {
+      "case": "witness_promote_in_place_undo",
+      "expected_invariant": "NoPromoteInPlace",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 286,
+        "distinct": 210,
+        "queued": 153
+      },
+      "depth": 8,
+      "trace_states": 6
+    },
+    {
+      "case": "witness_promote_in_place_redo",
+      "expected_invariant": "NoPromoteInPlace",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 251,
+        "distinct": 168,
+        "queued": 126
+      },
+      "depth": 8,
+      "trace_states": 5
+    },
+    {
+      "case": "witness_location_reuse_undo",
+      "expected_invariant": "NoLocationReuse",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 392,
+        "distinct": 269,
+        "queued": 179
+      },
+      "depth": 8,
+      "trace_states": 4
+    },
+    {
+      "case": "witness_location_reuse_redo",
+      "expected_invariant": "NoLocationReuse",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 410,
+        "distinct": 255,
+        "queued": 173
+      },
+      "depth": 8,
+      "trace_states": 4
+    },
+    {
+      "case": "witness_store_read_undo",
+      "expected_invariant": "NoStoreRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 322,
+        "distinct": 238,
+        "queued": 167
+      },
+      "depth": 8,
+      "trace_states": 6
+    },
+    {
+      "case": "witness_store_read_redo",
+      "expected_invariant": "NoStoreRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 735,
+        "distinct": 478,
+        "queued": 353
+      },
+      "depth": 8,
+      "trace_states": 6
+    },
+    {
+      "case": "witness_crash_after_move_undo",
+      "expected_invariant": "NoCrashAfterMove",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1387,
+        "distinct": 907,
+        "queued": 631
+      },
+      "depth": 9,
+      "trace_states": 3
+    },
+    {
+      "case": "witness_crash_after_move_redo",
+      "expected_invariant": "NoCrashAfterMove",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1791,
+        "distinct": 971,
+        "queued": 723
+      },
+      "depth": 9,
+      "trace_states": 3
+    }
+  ]
+}

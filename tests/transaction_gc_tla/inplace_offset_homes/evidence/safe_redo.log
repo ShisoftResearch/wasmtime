@@ -1,0 +1,31 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 31 and seed -2481381475339647641 with 16 workers on 32 cores with 10923MB heap and 64MB offheap memory [pid: 869578] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-offset-2026-11-20/tests/transaction_gc_tla/inplace_offset_homes/InPlaceOffsetHomes.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module InPlaceOffsetHomes
+Starting... (2026-11-20 01:55:48)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-20 01:55:48.
+Progress(16) at 2026-11-20 01:55:51: 2,941,978 states generated (2,941,978 s/min), 477,353 distinct states found (477,353 ds/min), 250,181 states left on queue.
+Progress(22) at 2026-11-20 01:56:51: 87,919,987 states generated (84,978,009 s/min), 8,126,131 distinct states found (7,648,778 ds/min), 2,462,685 states left on queue.
+Progress(24) at 2026-11-20 01:57:51: 174,309,724 states generated (86,389,737 s/min), 14,316,323 distinct states found (6,190,192 ds/min), 3,404,605 states left on queue.
+Progress(25) at 2026-11-20 01:58:51: 261,527,318 states generated (87,217,594 s/min), 20,187,723 distinct states found (5,871,400 ds/min), 4,064,617 states left on queue.
+Progress(26) at 2026-11-20 01:59:51: 350,043,179 states generated (88,515,861 s/min), 25,150,130 distinct states found (4,962,407 ds/min), 3,887,894 states left on queue.
+Progress(27) at 2026-11-20 02:00:51: 441,857,874 states generated (91,814,695 s/min), 29,696,738 distinct states found (4,546,608 ds/min), 3,420,710 states left on queue.
+Progress(28) at 2026-11-20 02:01:51: 554,658,524 states generated (112,800,650 s/min), 34,327,331 distinct states found (4,630,593 ds/min), 2,047,820 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = .0012
+  based on the actual fingerprints:  val = 8.0E-5
+633009928 states generated, 36829244 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 28.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 18 and the 95th percentile is 3).
+Finished in 06min 45s at (2026-11-20 02:02:33)
