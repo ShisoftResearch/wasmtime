@@ -123,7 +123,7 @@ How Redo points at an uninstalled image (two options):
 | 6 | `Cargo.toml:187-188` | `transaction-logging-undo/redo` imply only `transaction-gc-reference` | no change; `transaction-gc-parallel` / `-retained` (`:202-203`) are added by the user. `collector.rs:208,228` `AVAILABLE` already follows the features. |
 | 7 | `V/libcalls.rs:1284-1425` `CommitSequence`, all `#[cfg(not(feature = "transaction-mvcc"))]`; the MVCC commit (`:1693`, `:2087`, `:2129-2285`, `:2371-2406`) has no home updates | there is no in-place commit under MVCC | add home install/rollback/register to the MVCC terminal state machine (step 6). `prepare_mvcc_object_payload_publications` (`T/state.rs:5628`) must route persistent mapped objects to `ObjectHomeUpdate`s as `commit_object_payloads_into_with_homes` does (`T/state.rs:5564`). |
 | 8 | `T/state/gc_admission_mvcc.rs:28` -> `coordinator.begin_gc_barrier` (`T/mvcc/coordinator.rs:198-206`) | every GC admission, even `RetainedTrace`, fails if any snapshot or pending commit exists | for in-place + interleaved marking, slices must not need quiescence: split a "trace barrier" (blocks nothing, registers pins) from the full-rebase barrier (step 7). Judgement item and a likely liveness trap: with this gate a long-lived snapshot starves marking. |
-| 9 | `T/state/gc_admission_mvcc.rs:50-60` full rebase | clears all chains | also drains the store: Redo installs every uninstalled image (quiescent: horizon = visible), Undo drops all pre-images. |
+| 9 | `T/state/gc_admission_mvcc.rs:50-60` full rebase | clears all chains | also drains the store for Undo (drops all pre-images; fact `DRAINED_AT_FULL_REBASE`). Redo is not drained here: installing needs a Store sink, so the GC call drains Redo after its collection (`store/gc.rs`). (Corrected in Phase B4; the earlier text said the rebase drained Redo too, which the code never did.) |
 | 10 | `T/region_runtime.rs:1775-1790, 1950-1965, 2193-2204` (`!retains_graph() && attached_stores == 1 && user_commits() == 0`) | guard exclusive source retirement, capture session and the quiescent cleaner | keep: they protect the exclusive tail, which is unchanged. |
 | 11 | `T/state/reference.rs:94` `ensure!(!cycle.interleave)` | Reference needs a stable graph | keep (Reference stays synchronous). |
 | 12 | `T/state.rs:6251-6300` (`prepare_durable_gc_recovery`, `recover_paged_gc_from`) | rebuilds the E view over on-disk homes | for in-place, an unfinished interleaved cycle is abandoned and recaptured (5.4). |
@@ -345,7 +345,8 @@ committing thread as soon as the watermark allows; `Lazy` leaves it to `advance(
   for Undo applies at `prepare`. The cap is a thesis counter, not a correctness feature.
 - Exclusive tail: `InPlaceCompact` (`T/state.rs:7637-7680`) needs the store empty. It runs after `Finalized`, so the
   pin is released first, `advance_all` installs every Redo image, and Undo pre-images drop. The full rebase
-  (`gc_admission_mvcc.rs:50-60`) does the same; it already requires no snapshots and no pending commits.
+  (`gc_admission_mvcc.rs`) drops Undo pre-images too (`DRAINED_AT_FULL_REBASE`); Redo images are installed
+  by the GC call's own drain after collection (`store/gc.rs`), since installing needs a Store sink.
 
 ---------------------------------------------------------------------------------------
 
