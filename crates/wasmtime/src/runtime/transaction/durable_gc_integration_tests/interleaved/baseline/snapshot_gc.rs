@@ -14,8 +14,17 @@ use crate::runtime::transaction::visibility::{
 use crate::runtime::transaction::{
     ObjectId, ObjectPayload, ObjectValue, SelectedLoggingScheme, LoggingScheme,
 };
+use crate::runtime::transaction::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT;
 use std::collections::VecDeque;
 use std::time::Duration;
+
+/// ParallelSnapshot traces on worker threads, so a GC call may return with no
+/// slice while the workers run; under load a fixed call count can run out
+/// before marking ends. Bound productive calls instead, and time only a stall
+/// (see `GcTestPollBudget`).
+fn gc_polls(context: String) -> GcTestPollBudget {
+    GcTestPollBudget::new(context, 20_000, TRANSACTION_TEST_GATE_TIMEOUT)
+}
 
 /// In-place homes: compaction (moving a home the version store names) waits
 /// for the full barrier, so a cycle with something to compact finishes only
@@ -288,7 +297,8 @@ fn interleaved_gc_reclamation_waits_for_snapshots_older_than_e() -> Result<()> {
 
         let mut newer = None;
         let mut deferred_polls = 0;
-        for _ in 0..20_000 {
+        let mut polls = gc_polls(format!("{collector:?}: reclamation waits"));
+        loop {
             // A snapshot at or after E, rotated: never blocks reclamation.
             if let Some(snapshot) = newer.take() {
                 visibility.finish_snapshot(snapshot)?;
@@ -296,6 +306,7 @@ fn interleaved_gc_reclamation_waits_for_snapshots_older_than_e() -> Result<()> {
             newer = Some(visibility.begin_snapshot()?);
             let deferred = visibility.gc_snapshot_counters()?.steps_deferred;
             let report = f.store.transaction_persistent_gc(increments())?;
+            polls.observe(report.clone())?;
             assert!(!report.complete, "{collector:?}: reclaimed beside a pre-E snapshot");
             if visibility.gc_snapshot_counters()?.steps_deferred > deferred {
                 deferred_polls += 1;
@@ -304,6 +315,7 @@ fn interleaved_gc_reclamation_waits_for_snapshots_older_than_e() -> Result<()> {
                     break;
                 }
             }
+            polls.pending()?;
         }
         assert_eq!(deferred_polls, 8, "{collector:?}: reclamation never waited");
         assert!(present(&mut f.store, node)?, "{collector:?}");
@@ -384,8 +396,10 @@ fn interleaved_gc_with_open_snapshot_survives_reopen() -> Result<()> {
             call(&mut f.store, &f.instance, "clear_extra")?;
             set(&mut f.store, &f.instance, 9)?;
             let mut reached = false;
-            for _ in 0..20_000 {
+            let mut polls = gc_polls(format!("{collector:?}: drive to {stop_at}"));
+            loop {
                 let report = f.store.transaction_persistent_gc(increments())?;
+                polls.observe(report.clone())?;
                 if f.store.transaction_state().durable_gc_phase() == stop_at {
                     reached = true;
                     break;
@@ -393,6 +407,7 @@ fn interleaved_gc_with_open_snapshot_survives_reopen() -> Result<()> {
                 if report.complete {
                     break;
                 }
+                polls.pending()?;
             }
             assert!(reached, "{collector:?}: never reached {stop_at}");
             // The process dies with the snapshot open.
@@ -405,11 +420,15 @@ fn interleaved_gc_with_open_snapshot_survives_reopen() -> Result<()> {
             store.configure_transaction_components(&f.module, &profile)?;
             // The interrupted cycle must finish before the module can mutate.
             let mut completed = false;
-            for _ in 0..20_000 {
-                if store.transaction_persistent_gc(increments())?.complete {
+            let mut polls = gc_polls(format!("{collector:?} {stop_at}: recovered cycle"));
+            loop {
+                let report = store.transaction_persistent_gc(increments())?;
+                polls.observe(report.clone())?;
+                if report.complete {
                     completed = true;
                     break;
                 }
+                polls.pending()?;
             }
             assert!(completed, "{collector:?} {stop_at}");
             let instance = Instance::new(&mut store, &f.module, &[])?;
