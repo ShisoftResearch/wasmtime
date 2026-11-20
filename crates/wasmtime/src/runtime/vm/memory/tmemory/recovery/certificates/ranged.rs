@@ -67,8 +67,10 @@ impl CertificateRecordCursor {
         else {
             bail!("certificate reader requires a committed entry event");
         };
+        // Standalone GC LPs commit copies only (a witness is committed by the
+        // selected seal alone): a mode without copies has none.
         ensure!(
-            !SELECTED_IS_OFFSET,
+            <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_COPIES_SURVIVORS,
             "direct survivor witnesses require a selected main control seal"
         );
         ensure!(
@@ -450,6 +452,10 @@ impl CertificateRecordCursor {
                     self.part(view, offset, GcCopyCertificate::ENCODED_LEN, budget, true)?;
                 if let Some(bytes) = bytes {
                     let certificate = GcCopyCertificate::decode(&bytes)?;
+                    ensure!(
+                        !certificate.is_witness(),
+                        "direct survivor witnesses require a selected main control seal"
+                    );
                     for source in [
                         certificate.origin.initial,
                         certificate.expected,

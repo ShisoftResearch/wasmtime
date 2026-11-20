@@ -173,23 +173,36 @@ pub(crate) struct MixedChunkCleaner {
 }
 
 impl MixedChunkCleaner {
+    /// A cleaner for a compacting cycle.
     pub(crate) fn new(epoch: u64) -> Self {
+        Self::for_reclamation(
+            epoch,
+            crate::runtime::transaction::TransactionGcReclamation::Compacting,
+        )
+    }
+
+    /// A cleaner for a cycle of `reclamation`. It copies only when the cycle
+    /// copies survivors (`addressing::survivor_proof`); otherwise it starts
+    /// `Done`. Witnessed survivors keep their physical addresses: the
+    /// whole-dead pass and control retirement reclaim chunks with no live
+    /// record, and mixed survivors stay in place. In-place object homes
+    /// (Undo/Redo logging) are never copied by this sliced cleaner: its
+    /// certificates cover bytes that later in-place writes change. They move
+    /// only in the single quiescent `PagedPostmark::InPlaceCompact` step.
+    pub(crate) fn for_reclamation(
+        epoch: u64,
+        reclamation: crate::runtime::transaction::TransactionGcReclamation,
+    ) -> Self {
+        use crate::runtime::transaction::addressing::{SurvivorProof, survivor_proof};
+        let copies = <super::super::SelectedLoggingScheme as super::super::LoggingScheme>::CERTIFIED_COPY_ALLOWED
+            && matches!(
+                survivor_proof::<super::super::SelectedAddressing>(reclamation),
+                SurvivorProof::Copy
+            );
         Self {
             epoch,
             chunks: GcObjectChunkScanCursor::default(),
-            // Direct fields retain their physical addresses. The whole-dead
-            // pass reclaims dead chunks; mixed survivors remain in place.
-            // In-place object homes (Undo/Redo logging) are not copied by
-            // this sliced cleaner: its certificates cover bytes that later
-            // in-place writes change. They move only in the single quiescent
-            // `PagedPostmark::InPlaceCompact` step instead.
-            phase: if <super::super::SelectedAddressing as super::super::Addressing>::GC_WITNESSES_SURVIVORS
-                || !<super::super::SelectedLoggingScheme as super::super::LoggingScheme>::CERTIFIED_COPY_ALLOWED
-            {
-                Phase::Done
-            } else {
-                Phase::Select
-            },
+            phase: if copies { Phase::Select } else { Phase::Done },
             cleanup_scope: None,
             pending: GcCopyBatch::default(),
         }

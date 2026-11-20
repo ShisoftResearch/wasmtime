@@ -541,7 +541,9 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
     const GC_CLOSURE_TAG: &'static [u8];
     const CONTROL_CLASS_COUNT: usize;  // 7 table, 12 offset
-    const GC_WITNESSES_SURVIVORS: bool; // survivors certified by a witness where they lie (offset)
+    const GC_WITNESSES_SURVIVORS: bool; // the seal can certify a survivor where it lies (GCIP1): both modes
+    const GC_COPIES_SURVIVORS: bool;    // compacting cycles copy survivors (GCRL2): object table only
+    const GC_CHAIN_MEMBERS: bool;       // the seal carries physical version-chain members: offsets only
     const ROOT_SLOT_BYTES: usize;      // 8 table, 16 offset
 
     type RefBits;
@@ -572,8 +574,12 @@ pub(crate) trait MutatorAddressing: Addressing {
     // invalidate / reset / bump workspace, read backoff
 }
 pub(crate) trait RecoveryAddressing: Addressing {
-    // decode_root_slot, prepare_recovered_install, install_recovered_staging
+    // decode_root_slot, prepare_recovered_install, install_recovered_staging,
+    // validate_survivor_witness (default Ok; offsets: one region, a PersistentDirectRef)
 }
+// Shared, generic over the facts above (no cfg, no mode branch):
+pub(crate) const fn survivor_proof<A: Addressing>(r: TransactionGcReclamation) -> SurvivorProof;
+//   Witness if GC_WITNESSES_SURVIVORS && (!GC_COPIES_SURVIVORS || r == NonMoving), else Copy
 // transaction-mvcc only (addressing/mvcc.rs):
 pub(crate) trait MvccAddressing: CommitAddressing + ReferenceAddressing {
     // publishes_native_graph, committed_targets,
@@ -596,6 +602,12 @@ These go through `A::...`:
 - the compatibility matrix (`MUTABLE_HOMES`, rule 2; `GC_WITNESSES_SURVIVORS`
   and `GC_MOVING_EPOCH`, rule 5), through the `TransactionAddressingMode`
   mirrors;
+- the survivor proofs of a GC cycle (`survivor_proof`): the control capture
+  (`state/control_capture.rs`), the mixed cleaner (`MixedChunkCleaner::for_reclamation`),
+  the certificate kinds (`GcCopyCertificate::validate`, GCRL2 only where
+  `GC_COPIES_SURVIVORS`, GCIP1 only where `GC_WITNESSES_SURVIVORS`), the standalone
+  relocation publisher and its recovery readers (copies only), and the seal's
+  chain-member class (`GC_CHAIN_MEMBERS`);
 - step 7 (`SNAPSHOT_HISTORY_IN_RECORDS`, in `RECLAIM_NEEDS_QUIESCENCE`).
 
 Not everything mode-specific does yet: shared state code still has
@@ -719,11 +731,11 @@ Implications:
 |---|---|---|
 | Read path | slot lookup, then record | direct mapped record; no table lookup for payload |
 | Object metadata | table | table still kept for CC, visibility, identity, layout, inventory |
-| Moving GC | yes (copying, GCRL2 certificates) | nonmoving by default (GCIP1 in-place witness); moving only with `transaction-gc-offset-moving` + a collector with `OFFSET_RELOCATION` (`RetainedGraph`, `ParallelSnapshot`; `PersistentCollector::MOVING_EPOCH`, `collector.rs`) |
+| Moving GC | `Compacting` (default): yes (copying, GCRL2 certificates); `NonMoving`: no, Zero's control capture witnesses survivors in place (GCIP1) | nonmoving by default (GCIP1 in-place witness); moving only with `transaction-gc-offset-moving` + a collector with `OFFSET_RELOCATION` (`RetainedGraph`, `ParallelSnapshot`; `PersistentCollector::MOVING_EPOCH`, `collector.rs`) |
 | GC recovery format byte | 1 / 4 / 6 | 2 or 3 / 5 / 7 (`collector.rs`) |
 | Logging schemes | Zero, Undo, Redo | Zero only |
 | Generation width | 30 bits (log entry) | 13 bits (reference word) |
-| Space | old versions reclaimed by moving GC | nonmoving GC keeps any chunk holding a version of a live object |
+| Space | `Compacting`: old versions reclaimed by moving GC; `NonMoving`: a chunk holding a live record stays (chunks of only dead or superseded records retire) | nonmoving GC keeps any chunk holding a version of a live object |
 
 The measured trade-off (offsets write about one third of the GC bytes, but end
 2.56x more occupied after repeated updates) is in

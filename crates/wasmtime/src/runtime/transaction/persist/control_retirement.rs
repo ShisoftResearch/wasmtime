@@ -16,8 +16,21 @@ pub(crate) struct ControlRetirementExtent {
     pub(crate) owner: u32,
 }
 
+/// Object-data chunks control retirement keeps only because a live record
+/// lies in them, while they also hold other bytes (dead records, superseded
+/// versions): the fragmentation a NonMoving cycle leaves.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct KeptMixedChunks {
+    pub(crate) chunks: u64,
+    /// Encoded bytes of the resident (live) records in them.
+    pub(crate) live_bytes: u64,
+    /// Used bytes of those chunks not held by a resident record.
+    pub(crate) dead_bytes: u64,
+}
+
 #[derive(Debug)]
 pub(crate) struct ControlRetirementCursor {
+    kept: KeptMixedChunks,
     owner: Arc<StorageExecutionOwner>,
     preparation: PreparationExclusion,
     selected: Arc<ValidatedControlBundle>,
@@ -33,6 +46,11 @@ pub(crate) struct ControlRetirementCursor {
 }
 
 impl ControlRetirementCursor {
+    /// Counted only by `prepare_control_retirement_counting`; zero otherwise.
+    pub(crate) fn kept_mixed_chunks(&self) -> KeptMixedChunks {
+        self.kept
+    }
+
     #[cfg(feature = "transaction-gc-offset-moving")]
     pub(crate) fn moving_completion(
         &self,
@@ -155,9 +173,23 @@ impl TxDurableLog {
         runtime: &TransactionRegionRuntime,
         permit: &PersistentGcRegionPermit,
     ) -> Result<ControlRetirementCursor> {
+        self.prepare_control_retirement_counting(runtime, permit, false)
+    }
+
+    /// As `prepare_control_retirement`; with `count_kept` it also counts the
+    /// chunks it keeps only for a live record (`KeptMixedChunks`): one map
+    /// insert per resident source, which the protection walk visits anyway,
+    /// and one chunk-header read per kept chunk.
+    pub(crate) fn prepare_control_retirement_counting(
+        &mut self,
+        runtime: &TransactionRegionRuntime,
+        permit: &PersistentGcRegionPermit,
+        count_kept: bool,
+    ) -> Result<ControlRetirementCursor> {
         self.prepare_control_retirement_inner(
             runtime,
             permit,
+            count_kept,
             #[cfg(feature = "transaction-gc-offset-moving")]
             None,
         )
@@ -171,7 +203,8 @@ impl TxDurableLog {
         topology: crate::runtime::transaction::direct_move_install::InstalledDirectMoveTopology,
         completion: crate::runtime::transaction::direct_move_install::DirectMoveCompletion,
     ) -> Result<ControlRetirementCursor> {
-        let mut cursor = self.prepare_control_retirement_inner(runtime, permit, Some(topology))?;
+        let mut cursor =
+            self.prepare_control_retirement_inner(runtime, permit, false, Some(topology))?;
         cursor.moving_completion = Some(completion);
         Ok(cursor)
     }
@@ -180,6 +213,7 @@ impl TxDurableLog {
         &mut self,
         runtime: &TransactionRegionRuntime,
         permit: &PersistentGcRegionPermit,
+        count_kept: bool,
         #[cfg(feature = "transaction-gc-offset-moving")] normalization: Option<
             crate::runtime::transaction::direct_move_install::InstalledDirectMoveTopology,
         >,
@@ -210,6 +244,7 @@ impl TxDurableLog {
         );
         let mut protected = BTreeSet::new();
         let mut live_ids = BTreeSet::new();
+        let mut live_bytes = BTreeMap::<(u32, u32, u32), u64>::new();
         #[cfg(feature = "transaction-gc-offset-moving")]
         let mut normalized_current = selected
             .moves()
@@ -281,6 +316,11 @@ impl TxDurableLog {
                     Ok(())
                 })?;
                 protected.insert((extent.region, extent.chunk, extent.generation));
+                if count_kept {
+                    *live_bytes
+                        .entry((extent.region, extent.chunk, extent.generation))
+                        .or_default() += u64::from(extent.len);
+                }
             }
             after = Some(id);
         }
@@ -421,6 +461,36 @@ impl TxDurableLog {
                 Ok(())
             })?;
         }
+        let mut kept = KeptMixedChunks::default();
+        if count_kept {
+            for candidate in &data {
+                let key = (
+                    candidate.key.region,
+                    candidate.key.chunk,
+                    candidate.key.generation,
+                );
+                let Some(&live) = live_bytes.get(&key) else {
+                    continue;
+                };
+                if candidate.kind != BlockKind::ObjectData || !protected.contains(&key) {
+                    continue;
+                }
+                let used = reader.with_region_view(candidate.key.region, |view| {
+                    let header = view.data_chunk_header(candidate.key.chunk)?;
+                    let tail = u64::from(header.tail_block_delta)
+                        .checked_mul(view.block_size() as u64)
+                        .and_then(|n| n.checked_add(u64::from(header.tail_in_block)))
+                        .context("kept chunk tail overflow")?;
+                    Ok(tail.saturating_sub(core::mem::size_of_val(&header) as u64))
+                })?;
+                let dead = used.saturating_sub(live);
+                if dead > 0 {
+                    kept.chunks += 1;
+                    kept.live_bytes += live;
+                    kept.dead_bytes += dead;
+                }
+            }
+        }
         // Retire all obsolete LP metadata before any body it previously named.
         logs.extend(data.into_iter().filter(|candidate| {
             let retained = protected.contains(&(
@@ -444,6 +514,7 @@ impl TxDurableLog {
         }));
         preparation.validate()?;
         Ok(ControlRetirementCursor {
+            kept,
             owner: runtime.storage_execution_owner()?,
             preparation,
             selected,

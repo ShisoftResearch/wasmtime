@@ -781,8 +781,8 @@ gc|Reference|reclamation=NonMoving => err: persistent collector Reference is una
 config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
 gc|RetainedGraph|reclamation=Compacting => ok
 config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
-gc|RetainedGraph|reclamation=NonMoving => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
-config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
 gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
@@ -898,8 +898,8 @@ gc|Reference|reclamation=NonMoving => err: persistent collector Reference is una
 config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
 gc|RetainedGraph|reclamation=Compacting => ok
 config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
-gc|RetainedGraph|reclamation=NonMoving => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
-config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
 gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
@@ -1717,12 +1717,12 @@ gc|Reference|reclamation=NonMoving => err: persistent collector Reference is una
 config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
 gc|RetainedGraph|reclamation=Compacting => ok
 config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
-gc|RetainedGraph|reclamation=NonMoving => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
-config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
 gc|ParallelSnapshot|reclamation=Compacting => ok
 config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => ok
-gc|ParallelSnapshot|reclamation=NonMoving => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
-config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+gc|ParallelSnapshot|reclamation=NonMoving => ok
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => ok
 
 [build LockBased|SingleVersion|ObjectTable|Undo|gc-reference=true gc-retained=true gc-parallel=true gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction logging scheme Zero is not compiled into this build; selected scheme is Undo
@@ -2067,12 +2067,12 @@ gc|Reference|reclamation=NonMoving => err: persistent collector Reference is una
 config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector Reference is unavailable in this build
 gc|RetainedGraph|reclamation=Compacting => ok
 config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
-gc|RetainedGraph|reclamation=NonMoving => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
-config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
 gc|ParallelSnapshot|reclamation=Compacting => ok
 config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => ok
-gc|ParallelSnapshot|reclamation=NonMoving => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
-config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported
+gc|ParallelSnapshot|reclamation=NonMoving => ok
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => ok
 
 [build LockBased|Mvcc|ObjectTable|Undo|gc-reference=true gc-retained=true gc-parallel=true gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc

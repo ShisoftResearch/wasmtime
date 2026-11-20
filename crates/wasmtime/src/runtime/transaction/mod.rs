@@ -639,6 +639,21 @@ mod in_place_home_tests;
     unix
 ))]
 mod in_place_gc_tests;
+// Zero logging with object-table addressing: NonMoving reclamation through
+// the witnessing control capture (item D).
+#[cfg(all(
+    test,
+    not(any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo",
+        feature = "transaction-address-offset"
+    )),
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat",
+    unix
+))]
+mod zero_nonmoving_gc_tests;
 #[cfg(all(test, target_os = "linux", feature = "transaction-storage-optane"))]
 mod optane_home_recovery_tests;
 #[cfg(all(

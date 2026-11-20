@@ -277,6 +277,12 @@ struct Process {
     lifetime_maxrss_kib: i64,
     vmrss_bytes: Option<u64>,
     lifetime_vmhwm_bytes: Option<u64>,
+    /// `/proc/self/io` `write_bytes`: page-cache bytes this process dirtied
+    /// (mapped stores included), so storage writes it caused.
+    io_write_bytes: Option<u64>,
+    /// `/proc/self/io` `read_bytes`: bytes this process caused to be read
+    /// from storage.
+    io_read_bytes: Option<u64>,
 }
 fn process() -> Result<Process> {
     let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
@@ -294,7 +300,15 @@ fn process() -> Result<Process> {
             .and_then(|line| line.split_whitespace().nth(1)?.parse::<u64>().ok())
             .and_then(|kib| kib.checked_mul(1024))
     };
+    let io = std::fs::read_to_string("/proc/self/io").unwrap_or_default();
+    let io_field = |key: &str| {
+        io.lines()
+            .find(|line| line.starts_with(key))
+            .and_then(|line| line.split_whitespace().nth(1)?.parse::<u64>().ok())
+    };
     Ok(Process {
+        io_write_bytes: io_field("write_bytes:"),
+        io_read_bytes: io_field("read_bytes:"),
         user_ns: ns(usage.ru_utime),
         sys_ns: ns(usage.ru_stime),
         lifetime_maxrss_kib: usage.ru_maxrss,
@@ -303,7 +317,10 @@ fn process() -> Result<Process> {
     })
 }
 fn cpu_delta(before: &Process, after: &Process) -> Value {
-    json!({"user_ns": after.user_ns - before.user_ns, "sys_ns": after.sys_ns - before.sys_ns})
+    let delta = |a: Option<u64>, b: Option<u64>| Some(b?.checked_sub(a?)?);
+    json!({"user_ns": after.user_ns - before.user_ns, "sys_ns": after.sys_ns - before.sys_ns,
+        "io_write_bytes": delta(before.io_write_bytes, after.io_write_bytes),
+        "io_read_bytes": delta(before.io_read_bytes, after.io_read_bytes)})
 }
 fn latency(samples: &mut [u128]) -> Value {
     if samples.is_empty() {

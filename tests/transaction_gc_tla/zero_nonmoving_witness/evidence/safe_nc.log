@@ -1,0 +1,28 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 61 and seed -2145228283110494569 with 32 workers on 32 cores with 5461MB heap and 64MB offheap memory [pid: 783091] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/zero-nonmoving-2026-11-20/tests/transaction_gc_tla/zero_nonmoving_witness/ZeroWitness.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module ZeroWitness
+Starting... (2026-11-20 01:40:10)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-20 01:40:10.
+Progress(36) at 2026-11-20 01:40:12: 197,523 states generated, 60,443 distinct states found, 0 states left on queue.
+Checking temporal properties for the complete state space with 60443 total distinct states at (2026-11-20 01:40:12)
+Finished checking temporal properties in 00s at 2026-11-20 01:40:12
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 4.5E-10
+  based on the actual fingerprints:  val = 1.2E-10
+197523 states generated, 60443 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 36.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 9 and the 95th percentile is 4).
+Finished in 02s at (2026-11-20 01:40:12)
