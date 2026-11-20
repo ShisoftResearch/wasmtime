@@ -66,19 +66,9 @@ pub(crate) mod gc_test_support;
 mod gc_step;
 mod granule;
 mod home_versions;
-#[cfg(all(
-    any(
-        feature = "transaction-logging-undo",
-        feature = "transaction-logging-redo"
-    ),
-    not(feature = "transaction-mvcc")
-))]
-pub(crate) use home_versions::{HomeLoc, HomeVersionStore};
-#[cfg(all(
-    feature = "transaction-logging-redo",
-    not(feature = "transaction-mvcc")
-))]
-pub(crate) use home_versions::InstallGroup;
+// The single-version commit sequence of every scheme (`vm/libcalls/commit_sequence`).
+#[cfg(not(feature = "transaction-mvcc"))]
+pub(crate) use home_versions::{HomeLoc, HomeVersionStore, InstallGroup};
 mod ids;
 pub(crate) mod logging;
 #[cfg(feature = "transaction-mvcc")]
