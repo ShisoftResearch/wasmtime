@@ -126,6 +126,7 @@ fn collector_env_name(collector: crate::TransactionPersistentCollector) -> &'sta
 }
 
 /// Run a fixture test body with `collector` bound.
+#[cfg(feature = "transaction-gc-parallel")]
 fn with_collector(
     collector: crate::TransactionPersistentCollector,
     body: fn() -> Result<()>,
