@@ -418,19 +418,17 @@ fn interleaved_gc_with_open_snapshot_survives_reopen() -> Result<()> {
             profile.storage = file_profile(&f.directory, TransactionStorageMode::Open).storage;
             let mut store = Store::new(&f.engine, ());
             store.configure_transaction_components(&f.module, &profile)?;
-            // The interrupted cycle must finish before the module can mutate.
-            let mut completed = false;
+            // The interrupted cycle must finish before the module can mutate;
+            // the poll budget fails the test if it stalls.
             let mut polls = gc_polls(format!("{collector:?} {stop_at}: recovered cycle"));
             loop {
                 let report = store.transaction_persistent_gc(increments())?;
                 polls.observe(report.clone())?;
                 if report.complete {
-                    completed = true;
                     break;
                 }
                 polls.pending()?;
             }
-            assert!(completed, "{collector:?} {stop_at}");
             let instance = Instance::new(&mut store, &f.module, &[])?;
             assert_eq!(result(&mut store, &instance, "value")?, 9);
             assert_eq!(result(&mut store, &instance, "alias")?, 1);
