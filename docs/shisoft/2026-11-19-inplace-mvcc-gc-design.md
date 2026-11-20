@@ -1195,6 +1195,64 @@ Three reachability witnesses show that a `NonMoving` ControlRetire frees a chunk
 and dead records, that it keeps the mixed chunk, and that a crash after the seal resumes from it.
 The model needed no change to the implementation plan above.
 
+### Item D measurements (Genoa, 2026-11-20)
+
+**Setup.** Measured on Genoa (AMD EPYC 9654, ext4 on NVMe, not tmpfs), pinned to cores 0-15, with
+release test binaries built with `nightly-2026-07-03`. Base is `c5d3538062`; the candidate has
+the runtime code of `9d3996e30b` (later commits change only tests and docs). Each
+configuration ran 3 times, in a rotating order. Values are medians.
+
+**In-crate runner** (`durable_gc_measurement_tests`, `WASMTIME_GC_MEASURE_RECLAMATION`,
+3 rounds per case). "setup" is the first cycle, where every survivor is still at its ordinary
+publication. "rounds" are later cycles after the case's mutation. Bytes are the mapping
+writes and the expanded msync bytes of the GC calls. "blocks" is the number of occupied
+payload blocks after the cycle; "live chunks" is the number of distinct chunks that hold a
+live record.
+
+| Case (nodes) | Cycle | base Compacting | Compacting | NonMoving |
+|---|---|---|---|---|
+| unchanged_heap (4096) | setup | 6.84 s, 17.2 MB written, 588 MB flushed | 7.45 s, same bytes | 6.52 s, 15.7 MB, 566 MB |
+| unchanged_heap (4096) | rounds | 6.54 s, 15.7 MB, 566 MB | 6.60 s, same | 6.38 s, 15.7 MB, 566 MB |
+| few_updates (4096) | rounds | 6.36 s, 192 B copied | 7.24 s (min 6.34), same bytes | 6.39 s, 0 copied |
+| root_removal (4096) | rounds | 7.36 s, 82 KB copied, 6.3 MB written | 7.25 s, same | **2.43 s**, 0 copied, 5.8 MB |
+| churn (1024) | setup | 1.84 s | 1.95 s | 1.62 s |
+| churn (1024) | rounds | 4.74 s, 119 KB copied, 4.7 MB written, 205 MB flushed; 14 blocks, 2 live chunks | 4.66 s, same bytes and blocks | **1.72 s**, 0 copied, 3.9 MB, 144 MB; **48 blocks, 42 live chunks** |
+
+**gc-comparison** (one full-scheduling cycle after a seed, 8 churns and clearing the garbage;
+retained collector; `/proc/self/io` write bytes):
+
+| Shape (nodes) | base Compacting | Compacting | NonMoving |
+|---|---|---|---|
+| distinct (16384) | 51.5 s, 16385 copies (1.9 MB), 3.28 GB written; mixed cleaning 29.0 s | 53.3 s, same counts | **22.6 s**, 0 copies, 0.57 GB written; capture prep 0.21 s |
+| distinct (4096) | 5.71 s, 147 MB; capture prep 402 ms | 5.61 s, same | 5.32 s, 138 MB; capture prep 51 ms |
+| alias (4096) | 79 ms, 385 KB | 80 ms, same | 54 ms, 168 KB |
+
+**Reading.**
+
+- **Compacting is unchanged.** Copies, written, flushed, retired and control bytes are
+  identical to base in every cell. Times stay within the run-to-run spread (±4% on the medians
+  of the large cells; the few_updates median spread is noise, its minimum equals base).
+  The commit path is not touched by this item.
+- **NonMoving is never slower than Compacting**, and is much cheaper wherever compaction has
+  work. Churn rounds take -63%, root_removal rounds -67%, and the distinct 16384 cycle -56%
+  with -83% bytes written, because it skips the mixed cleaner and every survivor copy.
+- **Witnessing is cheap.** It replaces a copy with the ranged validation read the copy path
+  starts with: capture preparation goes from 402 ms to 51 ms at 4096 survivors. Its cost per
+  survivor is the offset witness path's.
+- **Where there is no copy work, the modes cost the same.** In the unchanged_heap and
+  few_updates rounds, a per-cycle cost independent of survivors dominates (about 566 MB of
+  expanded msync for a 4096-node heap). It predates this item and is shared by both modes.
+- **Fragmentation is the price.** In churn every replaced node commits in its own
+  transaction, and the commit path spreads those records over many chunks (about 6 per
+  512 KiB chunk). Compacting gathers the 1024 survivors into 2 chunks (14 blocks). NonMoving
+  keeps 42 live chunks (48 blocks, 3.4x), and 684 chunks for 4096 nodes in a one-off run.
+  The occupancy stays bounded from round to round: each cycle retires the chunks the previous
+  churn emptied. The report's `unreclaimed_mixed_*` counts it, and a `Compacting` cycle
+  reclaims it.
+
+Raw ledgers, JSON and binary hashes are kept on Genoa under
+`~/.cache/wasmtime-nmz-genoa-20261120/logs/{measure,exp}`.
+
 ## Step 8 notes: benchmark MVCC commit path and cost counters (2026-11-19)
 
 **What was wrong.** The benchmark-only MVCC terminal commit (`state.rs`,
