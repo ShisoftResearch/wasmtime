@@ -37777,7 +37777,11 @@ mod textbook_waiting_tests {
     /// runtime, on its own thread. Wait-die: the owner is older and holds the
     /// record, so the younger guest dies at the cast. Wound-wait: the guest
     /// first reads the record, an older transaction then wounds it by writing
-    /// the record, and the guest's cast observes the wound.
+    /// the record, and the guest's cast observes the wound. Under MVCC the
+    /// read cast takes no lock, so only the write cast restarts; under
+    /// wound-wait the guest then holds nothing for the older owner to wound,
+    /// so its write cast waits for the owner (the younger waits) and leaves
+    /// through the same conflict path when the lock wait times out (~30 s).
     #[test]
     fn guest_tref_cast_conflict_restart_keeps_the_original_timestamp() {
         let wait_die = cfg!(feature = "transaction-cc-wait-die");
@@ -37912,6 +37916,19 @@ mod textbook_waiting_tests {
                 ack_rx.lock().unwrap().recv().unwrap();
             }
 
+            if op == "read"
+                && <crate::runtime::transaction::visibility::SelectedVisibility as crate::runtime::transaction::visibility::Visibility>::MULTIVERSION
+            {
+                // MVCC: `tref.cast_read` reads the transaction's snapshot and
+                // takes no lock, so there is no conflict to restart from; the
+                // read commits without waiting while the owner holds the
+                // record. The restart property is exercised by the write cast.
+                assert_eq!(attempt.call(&mut store, ()).unwrap(), 0, "{op}: snapshot read");
+                command_tx.lock().unwrap().send(HolderCommand::Release).unwrap();
+                owner.join().unwrap().unwrap();
+                assert_eq!(runtime.registered_timestamps_for_test(), 0, "{op}");
+                continue;
+            }
             assert_eq!(attempt.call(&mut store, ()).unwrap(), -1, "{op}: conflict exit");
             let first = *observed.lock().unwrap().last().unwrap();
             assert_eq!(first.1, first.0, "{op}: a fresh transaction is its own timestamp");
