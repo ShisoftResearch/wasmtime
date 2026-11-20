@@ -403,7 +403,7 @@ impl MetadataSnapshot {
             previous.validate_transition(&contract, &floors)?;
         }
         let mut payloads = Vec::new();
-        if IN_PLACE {
+        if WITNESS_SURVIVORS {
             let live = copies
                 .iter()
                 .map(|c| c.replacement.object)
@@ -668,7 +668,7 @@ impl MetadataSnapshot {
             previous,
             allocator,
             regions,
-            type_layouts: if IN_PLACE {
+            type_layouts: if WITNESS_SURVIVORS {
                 Some(runtime.recovered_type_layouts()?)
             } else {
                 None

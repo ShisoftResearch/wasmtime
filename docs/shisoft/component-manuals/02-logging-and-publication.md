@@ -35,7 +35,7 @@ is clean (2.5).
 
 Each scheme is a type implementing `LoggingScheme`. The build selects exactly
 one through the `SelectedLoggingScheme` alias, the same pattern as the
-concurrency-control policies (`TransactionConcurrencyControl` +
+concurrency-control policies (`ConcurrencyControl` +
 `SelectedConcurrencyControl`), so every call is statically dispatched and there
 is no `dyn`. The trait's constants describe the scheme; its hooks are the
 scheme-specific steps of the commit sequence (2.3). The public
@@ -151,7 +151,7 @@ the compiled one (reading a manifest, tests):
 ```rust
 pub const fn compiled() -> Self                              // SelectedLoggingScheme::KIND
 pub(crate) const fn in_place_objects(self) -> bool           // the variant's IN_PLACE_OBJECTS
-pub(crate) const fn memory_homes_after_commit(self) -> bool  // the variant's HOMES_AFTER_COMMIT
+pub(crate) const fn homes_after_commit(self) -> bool  // the variant's HOMES_AFTER_COMMIT
 pub(crate) const fn manifest_bits(self) -> u8                // the variant's MANIFEST_BITS
 pub(crate) const MANIFEST_MASK: u8 = 0b0011_0000;
 pub(crate) fn from_manifest_bits(byte: u8) -> Result<Self>   // fails on code 3 (0x30)
@@ -737,7 +737,7 @@ not model log or chunk retirement inside a held stream.
    and extend the `compile_error!`. Decide whether the feature enables the
    reference collector.
 2. **Identity.** Add a `TransactionLoggingScheme` variant; map it in the enum
-   methods (`in_place_objects`, `memory_homes_after_commit`, `manifest_bits`,
+   methods (`in_place_objects`, `homes_after_commit`, `manifest_bits`,
    `version_store`). Set `KIND` and `NAME`.
 3. **Manifest code.** Code 3 (`0x30`) is the only free value in bits 4-5. Set
    `MANIFEST_BITS`, extend `from_manifest_bits` and the round-trip test.

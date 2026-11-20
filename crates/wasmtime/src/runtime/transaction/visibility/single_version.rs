@@ -1,6 +1,6 @@
 use super::{
     BASELINE_TIMESTAMP, CommitTimestamp, GlobalSnapshot, GranuleId, ObjectId, ObjectPayload,
-    ObjectRead, ObjectReadResult, TableGranuleSnapshot, TransactionVisibility,
+    ObjectRead, ObjectReadResult, TableGranuleSnapshot, Visibility,
 };
 use crate::prelude::*;
 
@@ -14,7 +14,7 @@ impl SingleVersionVisibility {
     }
 }
 
-impl TransactionVisibility for SingleVersionVisibility {
+impl Visibility for SingleVersionVisibility {
     const KIND: super::super::TransactionVisibilityMode =
         super::super::TransactionVisibilityMode::SingleVersion;
 

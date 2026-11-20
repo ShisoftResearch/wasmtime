@@ -130,11 +130,11 @@ Copying under certificates stays unsafe for in-place homes, because a copy certi
 | Fact | Owner | Values |
 |---|---|---|
 | `GC_CONTROL_CAPTURE` | `LoggingScheme` (mirror `TransactionLoggingScheme::gc_control_capture`) | Zero true (every cycle ends with the control capture, the recovery baseline); Undo/Redo false (no capture; survivors move only in the skippable `InPlaceCompact` step) |
-| `GC_IN_PLACE_SURVIVORS` | `Addressing` (mirror `TransactionAddressingMode::gc_in_place_survivors`) | object table false (the capture copies each survivor, GCRL2); offsets true (GCIP1 witnesses, no copy) |
+| `GC_WITNESSES_SURVIVORS` | `Addressing` (mirror `TransactionAddressingMode::gc_witnesses_survivors`) | object table false (the capture copies each survivor, GCRL2); offsets true (GCIP1 witnesses, no copy) |
 | `GC_MOVING_EPOCH` | `Addressing` (mirror `gc_moving_epoch`) | object table false; offsets `RELOCATION` (true only with `transaction-gc-offset-moving`) |
 | `OFFSET_RELOCATION` | `PersistentCollector` (mirror `supports_offset_relocation`) | `RetainedGraph` true; `Reference`, `ParallelSnapshot` false |
 
-Rule: `NonMoving` is rejected if `GC_CONTROL_CAPTURE && !GC_IN_PLACE_SURVIVORS` ("Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported"), or if `OFFSET_RELOCATION && GC_MOVING_EPOCH` ("RetainedGraph collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported"). Outcome:
+Rule: `NonMoving` is rejected if `GC_CONTROL_CAPTURE && !GC_WITNESSES_SURVIVORS` ("Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported"), or if `OFFSET_RELOCATION && GC_MOVING_EPOCH` ("RetainedGraph collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported"). Outcome:
 
 | Build | `NonMoving` |
 |---|---|
@@ -228,10 +228,10 @@ Dispatch (`S/gc.rs:1198`):
 
 | Collector | Path |
 |---|---|
-| `Reference`, `ParallelSnapshot` | `collect_persistent_transaction_objects_in_place` (`S/gc.rs:1308`) |
+| `Reference`, `ParallelSnapshot` | `collect_paged_cycle` (`S/gc.rs:1308`) |
 | `RetainedGraph` | `collect_retained_graph` (`S/gc.rs:1218`). Wraps the same path. With offset-moving it holds a relocation guard, resumes a pending move, bootstraps moving control, and compacts after completion. |
 
-`collect_persistent_transaction_objects_in_place` enumerates roots only when needed (`T/state.rs:6778`): registered handles, globals, tables and passive element segments. It then calls `TransactionState::durable_persistent_gc_with_collector` (`T/state.rs:6815`).
+`collect_paged_cycle` enumerates roots only when needed (`T/state.rs:6778`): registered handles, globals, tables and passive element segments. It then calls `TransactionState::durable_persistent_gc_with_collector` (`T/state.rs:6815`).
 
 ### 3.3.2 `TransactionPersistentGcConfig`
 

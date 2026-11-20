@@ -4,9 +4,9 @@ use super::*;
 // it replaced, in every build.
 mod identity_pins {
     use crate::runtime::transaction::{
-        Addressing, ConcurrencyControl as Cc, SelectedAddressing, TransactionAddressingMode,
+        Addressing, TransactionConcurrencyPolicy as Cc, SelectedAddressing, TransactionAddressingMode,
         TransactionVisibilityMode, concurrency::SELECTED_POLICY_WAITS,
-        visibility::{SelectedTransactionVisibility, TransactionVisibility},
+        visibility::{SelectedVisibility, Visibility},
     };
 
     const CC: Cc = Cc::default_for_build();
@@ -44,12 +44,12 @@ mod identity_pins {
     );
     const _: () = assert!(
         matches!(
-            <SelectedTransactionVisibility as TransactionVisibility>::KIND,
+            <SelectedVisibility as Visibility>::KIND,
             TransactionVisibilityMode::Mvcc
         ) == cfg!(feature = "transaction-mvcc")
     );
     const _: () = assert!(
-        <SelectedTransactionVisibility as TransactionVisibility>::MULTIVERSION
+        <SelectedVisibility as Visibility>::MULTIVERSION
             == cfg!(feature = "transaction-mvcc")
     );
     const _: () = assert!(
@@ -65,13 +65,13 @@ fn requirements_reject_other_builds_without_silent_substitution() {
     let compiled = TransactionBuildComponents::compiled();
     compiled.validate().unwrap();
     for policy in [
-        ConcurrencyControl::LockBased,
-        ConcurrencyControl::NoWaitAbort,
-        ConcurrencyControl::StrictTwoPhaseLocking,
-        ConcurrencyControl::WoundWait,
-        ConcurrencyControl::WaitDie,
-        ConcurrencyControl::OptimisticValidation,
-        ConcurrencyControl::TimestampOrdering,
+        TransactionConcurrencyPolicy::LockBased,
+        TransactionConcurrencyPolicy::NoWaitAbort,
+        TransactionConcurrencyPolicy::StrictTwoPhaseLocking,
+        TransactionConcurrencyPolicy::WoundWait,
+        TransactionConcurrencyPolicy::WaitDie,
+        TransactionConcurrencyPolicy::OptimisticValidation,
+        TransactionConcurrencyPolicy::TimestampOrdering,
     ] {
         for visibility in [
             TransactionVisibilityMode::SingleVersion,

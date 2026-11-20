@@ -20,7 +20,7 @@
 //! [`RECLAIM_NEEDS_QUIESCENCE`]), reclamation is a quiescent step too.
 
 use super::addressing::{Addressing, SelectedAddressing};
-use super::visibility::{CommitTimestamp, SelectedTransactionVisibility, TransactionVisibility};
+use super::visibility::{CommitTimestamp, SelectedVisibility, Visibility};
 
 /// One step of a persistent GC call, by its effect on what a snapshot reads.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -49,7 +49,7 @@ pub(crate) enum GcVisibilityNeed {
     Quiescent,
 }
 
-const MULTIVERSION: bool = <SelectedTransactionVisibility as TransactionVisibility>::MULTIVERSION;
+const MULTIVERSION: bool = <SelectedVisibility as Visibility>::MULTIVERSION;
 
 /// Derived fact (visibility x addressing): a snapshot reads old versions from
 /// superseded durable records, which reclamation retires, so under MVCC a

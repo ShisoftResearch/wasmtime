@@ -2,7 +2,7 @@
 use super::*;
 use crate::AsContextMut;
 use crate::runtime::transaction::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT;
-use crate::runtime::transaction::visibility::TransactionVisibility;
+use crate::runtime::transaction::visibility::Visibility;
 
 /// Productive one-slice calls these fixtures may take to reach a phase: the
 /// bound on progress, which load does not change. Measured alone on Genoa

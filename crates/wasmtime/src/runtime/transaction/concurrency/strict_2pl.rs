@@ -2,7 +2,7 @@ use crate::prelude::*;
 use alloc::collections::{BTreeMap, BTreeSet};
 
 use super::super::{GranuleId, TransactionId};
-use super::{TransactionConcurrencyControl, TransactionConflictAction};
+use super::{ConcurrencyControl, TransactionConflictAction};
 
 #[derive(Debug, Default)]
 pub(crate) struct StrictTwoPhaseLocking {
@@ -302,8 +302,8 @@ impl StrictTwoPhaseLocking {
     }
 }
 
-impl TransactionConcurrencyControl for StrictTwoPhaseLocking {
-    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::StrictTwoPhaseLocking;
+impl ConcurrencyControl for StrictTwoPhaseLocking {
+    const KIND: super::super::TransactionConcurrencyPolicy = super::super::TransactionConcurrencyPolicy::StrictTwoPhaseLocking;
     const READS_EXCLUDE_COMMITTER: bool = true;
     const HOLDS_WRITES_THROUGH_PUBLISH: bool = true;
     const CERTIFIES_COMMITS: bool = false;

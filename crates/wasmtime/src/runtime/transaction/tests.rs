@@ -51,9 +51,9 @@ use super::mvcc::{
 #[cfg(feature = "transaction-mvcc")]
 use super::mvcc::{CommitState, MvccCommitTestHook};
 #[cfg(feature = "transaction-mvcc")]
-use super::visibility::SelectedTransactionVisibility;
+use super::visibility::SelectedVisibility;
 #[cfg(feature = "transaction-mvcc")]
-use super::visibility::TransactionVisibility;
+use super::visibility::Visibility;
 use super::*;
 use crate::AsContextMut;
 use crate::runtime::store::AsStoreOpaque;
@@ -192,7 +192,7 @@ fn direct_extern_history_pins_bridge_until_mvcc_snapshot_finishes() -> Result<()
     );
     assert_eq!(
         visibility.runtime().read_table(
-            SelectedTransactionVisibility::snapshot_timestamp(&snapshot),
+            SelectedVisibility::snapshot_timestamp(&snapshot),
             granule,
             || panic!("table history already exists"),
         )?,
@@ -694,7 +694,7 @@ fn mvcc_gc_policy_identity_is_independent_of_backend_and_compiled_cc_configurati
     for configuration in configurations {
         assert_eq!(
             configuration.concurrency_control(),
-            ConcurrencyControl::default_for_build()
+            TransactionConcurrencyPolicy::default_for_build()
         );
         drop(TMemory::new(configuration, 1, Some(1)).unwrap());
         assert_eq!(
@@ -1505,9 +1505,9 @@ fn mvcc_gc_policy_shared_replacement_rejects_active_user_commit_without_mutation
 fn mvcc_is_visibility_not_concurrency_control() {
     assert_eq!(
         TransactionConfig::default().concurrency_control(),
-        ConcurrencyControl::default_for_build()
+        TransactionConcurrencyPolicy::default_for_build()
     );
-    let visibility = SelectedTransactionVisibility::default();
+    let visibility = SelectedVisibility::default();
     assert!(visibility.is_multiversion());
 }
 
@@ -1533,7 +1533,7 @@ fn mvcc_backend_assert_snapshot_history(
     assert_eq!(config.tmemory_persistence_mode(), expected_persistence_mode);
     assert_eq!(
         config.concurrency_control(),
-        ConcurrencyControl::OptimisticValidation
+        TransactionConcurrencyPolicy::OptimisticValidation
     );
 
     let engine = crate::Engine::default();
@@ -1986,7 +1986,7 @@ fn mvcc_gc_commit_object(
 #[test]
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_admitted_barrier_rejects_snapshots_and_pending_registration() {
-    let visibility = SelectedTransactionVisibility::default();
+    let visibility = SelectedVisibility::default();
     let barrier = visibility.begin_gc_barrier_for_test().unwrap();
 
     assert_eq!(
@@ -2012,7 +2012,7 @@ fn mvcc_gc_admitted_barrier_rejects_snapshots_and_pending_registration() {
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_no_active_capture_keeps_snapshot_racing_before_domain_prune() {
     let runtime = Arc::new(MvccRuntime::default());
-    let visibility = SelectedTransactionVisibility::new(runtime.clone());
+    let visibility = SelectedVisibility::new(runtime.clone());
     let granule = mvcc_certification_granule(41);
     assert_eq!(mvcc_gc_commit_memory(&runtime, granule, 1), 1);
 
@@ -2039,7 +2039,7 @@ fn mvcc_gc_no_active_capture_keeps_snapshot_racing_before_domain_prune() {
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_opportunistic_prune_retains_aborted_object_until_rollback_cleanup() {
     let runtime = Arc::new(MvccRuntime::default());
-    let visibility = SelectedTransactionVisibility::new(runtime.clone());
+    let visibility = SelectedVisibility::new(runtime.clone());
     let mut objects = ObjectTable::default();
     let object = objects
         .allocate_persistent_struct_for_gc_ref(0x6c01, vec![ObjectValue::I32(22)])
@@ -2077,7 +2077,7 @@ fn mvcc_gc_opportunistic_prune_retains_aborted_object_until_rollback_cleanup() {
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_active_horizon_retains_one_predecessor_and_every_newer_commit() {
     let runtime = Arc::new(MvccRuntime::default());
-    let visibility = SelectedTransactionVisibility::new(runtime.clone());
+    let visibility = SelectedVisibility::new(runtime.clone());
     let granule = mvcc_certification_granule(42);
     for value in 1..=3 {
         assert_eq!(
@@ -2184,7 +2184,7 @@ fn mvcc_gc_budget_larger_than_chain_count_visits_each_chain_once_per_call() {
 #[test]
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_exact_barrier_rebase_exposes_objects_then_clears_cursors_and_advances_baseline() {
-    let visibility = SelectedTransactionVisibility::default();
+    let visibility = SelectedVisibility::default();
     let runtime = visibility.runtime();
     let mut objects = ObjectTable::default();
     let (timestamp, object) = mvcc_gc_commit_six_domains(runtime, &mut objects);
@@ -2227,7 +2227,7 @@ fn mvcc_gc_exact_barrier_rebase_exposes_objects_then_clears_cursors_and_advances
 #[test]
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_barrier_rebase_purges_residual_aborted_only_object_chain() {
-    let visibility = SelectedTransactionVisibility::default();
+    let visibility = SelectedVisibility::default();
     let runtime = visibility.runtime();
     let mut objects = ObjectTable::default();
     let object = ObjectId {
@@ -2256,7 +2256,7 @@ fn mvcc_gc_barrier_rebase_purges_residual_aborted_only_object_chain() {
 #[test]
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_object_validation_rejects_payload_equal_volatile_slot() {
-    let visibility = SelectedTransactionVisibility::default();
+    let visibility = SelectedVisibility::default();
     let runtime = visibility.runtime();
     let mut objects = ObjectTable::default();
     let object = objects.allocate_struct(vec![ObjectValue::I32(7)]).unwrap();
@@ -2289,7 +2289,7 @@ fn mvcc_gc_object_validation_rejects_payload_equal_volatile_slot() {
 #[test]
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_object_validation_rejects_payload_mismatch_without_mutation() {
-    let visibility = SelectedTransactionVisibility::default();
+    let visibility = SelectedVisibility::default();
     let runtime = visibility.runtime();
     let mut objects = ObjectTable::default();
     let object = objects
@@ -2337,7 +2337,7 @@ fn mvcc_gc_object_validation_rejects_payload_mismatch_without_mutation() {
 #[test]
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_object_validation_requires_aborted_only_new_object_to_be_absent() {
-    let visibility = SelectedTransactionVisibility::default();
+    let visibility = SelectedVisibility::default();
     let runtime = visibility.runtime();
     let mut objects = ObjectTable::default();
     let object = objects
@@ -2377,7 +2377,7 @@ fn mvcc_gc_object_validation_requires_aborted_only_new_object_to_be_absent() {
 #[test]
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_rebase_rejects_validated_token_from_a_prior_barrier_epoch() {
-    let visibility = SelectedTransactionVisibility::default();
+    let visibility = SelectedVisibility::default();
     let runtime = visibility.runtime();
     let granule = mvcc_certification_granule(46);
     assert_eq!(mvcc_gc_commit_memory(runtime, granule, 1), 1);
@@ -2423,8 +2423,8 @@ fn mvcc_gc_rebase_rejects_validated_token_from_a_prior_barrier_epoch() {
 #[test]
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_rebase_rejects_validated_token_from_another_coordinator() {
-    let first = SelectedTransactionVisibility::default();
-    let second = SelectedTransactionVisibility::default();
+    let first = SelectedVisibility::default();
+    let second = SelectedVisibility::default();
     let mut objects = ObjectTable::default();
     let first_barrier = first.begin_gc_barrier_for_test().unwrap();
     let validated = first
@@ -2460,7 +2460,7 @@ fn mvcc_gc_rebase_rejects_validated_token_from_another_coordinator() {
 #[test]
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_rebase_revalidates_object_sidecars_after_current_object_validation() {
-    let visibility = SelectedTransactionVisibility::default();
+    let visibility = SelectedVisibility::default();
     let runtime = visibility.runtime();
     let mut objects = ObjectTable::default();
     let barrier = visibility.begin_gc_barrier_for_test().unwrap();
@@ -2507,7 +2507,7 @@ fn mvcc_gc_rebase_revalidates_object_sidecars_after_current_object_validation() 
 #[test]
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_rebase_rejects_second_validated_token_after_baseline_changes() {
-    let visibility = SelectedTransactionVisibility::default();
+    let visibility = SelectedVisibility::default();
     let runtime = visibility.runtime();
     let granule = mvcc_certification_granule(47);
     assert_eq!(mvcc_gc_commit_memory(runtime, granule, 1), 1);
@@ -2546,8 +2546,8 @@ fn mvcc_gc_rebase_rejects_second_validated_token_after_baseline_changes() {
 #[test]
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_rebase_rejects_barrier_from_another_coordinator() {
-    let first = SelectedTransactionVisibility::default();
-    let second = SelectedTransactionVisibility::default();
+    let first = SelectedVisibility::default();
+    let second = SelectedVisibility::default();
     let barrier = first.begin_gc_barrier_for_test().unwrap();
 
     let error = second.runtime().prepare_full_rebase(&barrier).unwrap_err();
@@ -2570,7 +2570,7 @@ fn mvcc_gc_rebase_rejects_barrier_from_another_coordinator() {
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_metadata_tracks_oldest_active_visible_and_baseline() {
     let runtime = Arc::new(MvccRuntime::default());
-    let visibility = SelectedTransactionVisibility::new(runtime.clone());
+    let visibility = SelectedVisibility::new(runtime.clone());
     let granule = mvcc_certification_granule(43);
     assert_eq!(mvcc_gc_commit_memory(&runtime, granule, 1), 1);
     let first = visibility.begin_snapshot().unwrap();
@@ -2597,7 +2597,7 @@ fn mvcc_gc_metadata_tracks_oldest_active_visible_and_baseline() {
 #[test]
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_full_rebase_rejects_an_unregistered_pending_chain() {
-    let visibility = SelectedTransactionVisibility::default();
+    let visibility = SelectedVisibility::default();
     let runtime = visibility.runtime();
     let granule = mvcc_certification_granule(44);
     let commit = Arc::new(CommitRecord::pending());
@@ -2623,7 +2623,7 @@ fn mvcc_gc_full_rebase_rejects_an_unregistered_pending_chain() {
 #[cfg(feature = "transaction-mvcc")]
 fn mvcc_gc_successful_finish_runs_best_effort_pruning_but_failed_finish_does_not() {
     let runtime = Arc::new(MvccRuntime::default());
-    let visibility = SelectedTransactionVisibility::new(runtime.clone());
+    let visibility = SelectedVisibility::new(runtime.clone());
     let granule = mvcc_certification_granule(45);
     for value in 1..=3 {
         assert_eq!(
@@ -2657,7 +2657,7 @@ fn mvcc_gc_rebase_holds_coordinator_before_waiting_for_domains() {
     use std::time::Duration;
 
     let runtime = Arc::new(MvccRuntime::default());
-    let visibility = SelectedTransactionVisibility::new(runtime.clone());
+    let visibility = SelectedVisibility::new(runtime.clone());
     let held_domains = runtime
         .begin_prepare(Arc::new(CommitRecord::pending()))
         .unwrap();
@@ -6346,7 +6346,7 @@ fn mvcc_serializable_compare_model_schedule(
                 ensure!(real_transactions[transaction].is_none());
                 let model_transaction = model.begin();
                 let registration = visibility.begin_snapshot()?;
-                let snapshot = SelectedTransactionVisibility::snapshot_timestamp(&registration);
+                let snapshot = SelectedVisibility::snapshot_timestamp(&registration);
                 ensure!(model_transaction.snapshot() == snapshot);
                 model_transactions[transaction] = Some(model_transaction);
                 real_transactions[transaction] = Some(RealModelTransaction {
@@ -6491,7 +6491,7 @@ fn mvcc_serializable_compare_model_schedule(
         .context("generated transaction did not reach commit")?;
 
     let final_snapshot = visibility.begin_snapshot()?;
-    let real_visible = SelectedTransactionVisibility::snapshot_timestamp(&final_snapshot);
+    let real_visible = SelectedVisibility::snapshot_timestamp(&final_snapshot);
     ensure!(model.visible_timestamp() == real_visible);
     final_snapshot.finish()?;
     let mut real_final = BTreeMap::new();
@@ -7554,7 +7554,7 @@ fn mvcc_imported_table_startup_publishes_without_overwriting_older_snapshots() {
         assert_eq!(read.call(&mut store, 1).unwrap(), sibling);
         let historical = visibility
             .read_table(
-                SelectedTransactionVisibility::snapshot_timestamp(&snapshot),
+                SelectedVisibility::snapshot_timestamp(&snapshot),
                 GranuleId::TTable {
                     instance: Some(instance.id().as_u32()),
                     table_index: 0,
@@ -13480,7 +13480,7 @@ fn default_transaction_config_uses_minimal_vmemory_runtime() {
     assert_eq!(config.tmemory_dax_pmem_backing(), None);
     assert_eq!(
         config.concurrency_control(),
-        ConcurrencyControl::default_for_build()
+        TransactionConcurrencyPolicy::default_for_build()
     );
     assert_eq!(
         config.durability_policy(),
@@ -13501,7 +13501,7 @@ fn default_transaction_config_uses_minimal_vmemory_runtime() {
 fn transaction_config_default_concurrency_is_lock_based_under_feature() {
     assert_eq!(
         TransactionConfig::default().concurrency_control(),
-        ConcurrencyControl::LockBased
+        TransactionConcurrencyPolicy::LockBased
     );
 }
 
@@ -13510,16 +13510,16 @@ fn transaction_config_default_concurrency_is_lock_based_under_feature() {
 fn transaction_config_default_concurrency_is_nowait_abort_under_feature() {
     assert_eq!(
         TransactionConfig::default().concurrency_control(),
-        ConcurrencyControl::NoWaitAbort
+        TransactionConcurrencyPolicy::NoWaitAbort
     );
 }
 
 #[test]
 fn transaction_config_rejects_uncompiled_concurrency_control() {
-    let selected = ConcurrencyControl::default_for_build();
+    let selected = TransactionConcurrencyPolicy::default_for_build();
     let uncompiled = match selected {
-        ConcurrencyControl::LockBased => ConcurrencyControl::NoWaitAbort,
-        _ => ConcurrencyControl::LockBased,
+        TransactionConcurrencyPolicy::LockBased => TransactionConcurrencyPolicy::NoWaitAbort,
+        _ => TransactionConcurrencyPolicy::LockBased,
     };
 
     let error = TransactionConfig::with_concurrency_control(uncompiled).unwrap_err();
@@ -14648,7 +14648,7 @@ fn commit_success_policy_hook_preserves_default_commit_behavior() {
 #[cfg(feature = "transaction-cc-lockbased")]
 fn complete_commit_calls_policy_commit_success_hook() {
     let mut state = TransactionState::default();
-    state.concurrency = ConcurrencyControlState::for_config(ConcurrencyControl::LockBased).unwrap();
+    state.concurrency = ConcurrencyControlState::for_config(TransactionConcurrencyPolicy::LockBased).unwrap();
     let transaction = state.begin().unwrap();
 
     state.stage_global(0, GlobalSnapshot::I32(7)).unwrap();
@@ -14665,7 +14665,7 @@ fn complete_commit_calls_policy_commit_success_hook() {
 #[cfg(feature = "transaction-cc-lockbased")]
 fn abort_does_not_call_policy_commit_success_hook() {
     let mut state = TransactionState::default();
-    state.concurrency = ConcurrencyControlState::for_config(ConcurrencyControl::LockBased).unwrap();
+    state.concurrency = ConcurrencyControlState::for_config(TransactionConcurrencyPolicy::LockBased).unwrap();
     state.begin().unwrap();
 
     state.stage_global(0, GlobalSnapshot::I32(7)).unwrap();
@@ -14685,7 +14685,7 @@ fn abort_does_not_call_policy_commit_success_hook() {
 #[cfg(feature = "transaction-cc-lockbased")]
 fn commit_success_policy_hook_error_clears_active_transaction() {
     let mut state = TransactionState::default();
-    state.concurrency = ConcurrencyControlState::for_config(ConcurrencyControl::LockBased).unwrap();
+    state.concurrency = ConcurrencyControlState::for_config(TransactionConcurrencyPolicy::LockBased).unwrap();
     let transaction = state.begin().unwrap();
 
     state.stage_global(0, GlobalSnapshot::I32(7)).unwrap();
@@ -33028,7 +33028,7 @@ fn transaction_concurrency_control_trait_covers_runtime_policy_contract() {
         }
     }
 
-    fn assert_contract<T: super::concurrency::TransactionConcurrencyControl>(
+    fn assert_contract<T: super::concurrency::ConcurrencyControl>(
         policy: &mut T,
         expects_write_owner: bool,
     ) {
@@ -33122,7 +33122,7 @@ fn transaction_concurrency_control_trait_covers_runtime_policy_contract() {
 #[test]
 #[cfg(feature = "transaction-cc-nowait-abort")]
 fn selected_concurrency_control_uses_nowait_abort_semantics() {
-    let mut policy = ConcurrencyControlState::for_config(ConcurrencyControl::NoWaitAbort).unwrap();
+    let mut policy = ConcurrencyControlState::for_config(TransactionConcurrencyPolicy::NoWaitAbort).unwrap();
     let older = TransactionId::from_raw(1);
     let younger = TransactionId::from_raw(2);
     let granule = GranuleId::TMemory {
@@ -33143,7 +33143,7 @@ fn selected_concurrency_control_uses_nowait_abort_semantics() {
 #[test]
 #[cfg(feature = "transaction-cc-wound-wait")]
 fn selected_concurrency_control_uses_wound_wait_semantics() {
-    let mut policy = ConcurrencyControlState::for_config(ConcurrencyControl::WoundWait).unwrap();
+    let mut policy = ConcurrencyControlState::for_config(TransactionConcurrencyPolicy::WoundWait).unwrap();
     let older = TransactionId::from_raw(1);
     let younger = TransactionId::from_raw(2);
     let granule = GranuleId::TMemory {
@@ -33162,7 +33162,7 @@ fn selected_concurrency_control_uses_wound_wait_semantics() {
 #[test]
 #[cfg(feature = "transaction-cc-wait-die")]
 fn selected_concurrency_control_uses_wait_die_would_wait_semantics() {
-    let mut policy = ConcurrencyControlState::for_config(ConcurrencyControl::WaitDie).unwrap();
+    let mut policy = ConcurrencyControlState::for_config(TransactionConcurrencyPolicy::WaitDie).unwrap();
     let older = TransactionId::from_raw(1);
     let younger = TransactionId::from_raw(2);
     let granule = GranuleId::TMemory {
@@ -33185,7 +33185,7 @@ fn selected_concurrency_control_uses_wait_die_would_wait_semantics() {
 #[cfg(feature = "transaction-cc-strict-2pl")]
 fn selected_concurrency_control_uses_strict_2pl_semantics() {
     let mut policy =
-        ConcurrencyControlState::for_config(ConcurrencyControl::StrictTwoPhaseLocking).unwrap();
+        ConcurrencyControlState::for_config(TransactionConcurrencyPolicy::StrictTwoPhaseLocking).unwrap();
     let reader = TransactionId::from_raw(1);
     let writer = TransactionId::from_raw(2);
     let granule = GranuleId::TMemory {
@@ -33207,7 +33207,7 @@ fn selected_concurrency_control_uses_strict_2pl_semantics() {
 #[cfg(feature = "transaction-cc-optimistic-validation")]
 fn selected_concurrency_control_uses_optimistic_validation_semantics() {
     let mut policy =
-        ConcurrencyControlState::for_config(ConcurrencyControl::OptimisticValidation).unwrap();
+        ConcurrencyControlState::for_config(TransactionConcurrencyPolicy::OptimisticValidation).unwrap();
     let first = TransactionId::from_raw(1);
     let second = TransactionId::from_raw(2);
     let granule = GranuleId::TMemory {
@@ -33228,7 +33228,7 @@ fn selected_concurrency_control_uses_optimistic_validation_semantics() {
 #[cfg(feature = "transaction-cc-timestamp-ordering")]
 fn selected_concurrency_control_uses_timestamp_ordering_semantics() {
     let mut policy =
-        ConcurrencyControlState::for_config(ConcurrencyControl::TimestampOrdering).unwrap();
+        ConcurrencyControlState::for_config(TransactionConcurrencyPolicy::TimestampOrdering).unwrap();
     let older = TransactionId::from_raw(1);
     let younger = TransactionId::from_raw(2);
     let granule = GranuleId::TMemory {
@@ -37545,7 +37545,7 @@ fn exported_tfunc_publishing_tarray_to_pglobal_survives_reopen() {
 /// Log role of a linear-memory image under the compiled logging scheme: undo
 /// before-images (Zero, Undo) or Redo after-images.
 fn linear_memory_image_role() -> crate::runtime::vm::TxLogEntryRole {
-    if super::TransactionLoggingScheme::compiled().memory_homes_after_commit() {
+    if super::TransactionLoggingScheme::compiled().homes_after_commit() {
         crate::runtime::vm::TxLogEntryRole::RedoImage
     } else {
         crate::runtime::vm::TxLogEntryRole::TMemoryUndo

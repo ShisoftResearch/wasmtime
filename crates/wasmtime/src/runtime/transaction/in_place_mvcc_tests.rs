@@ -17,7 +17,7 @@ use super::home_versions::{HomeIo, HomeLoc, HomeStoreCountersSnapshot};
 use super::in_place_home_tests::{call, get, module, open};
 use super::object_heap::decode_record_bytes;
 use super::region_runtime::TransactionRegionRuntime;
-use super::visibility::{CommitTimestamp, TransactionVisibility};
+use super::visibility::{CommitTimestamp, Visibility};
 use super::{MvccCommitFaultPoint, MvccCommitTestHook, ObjectId, ObjectPayload, ObjectValue};
 use super::{TransactionId, clear_current_thread_transaction_on_drop_for_test};
 use crate::prelude::*;

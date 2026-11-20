@@ -1,7 +1,7 @@
 //! Component selection for the Wasmtime adapter. Algorithm contracts stay in
 //! concurrency, visibility, graph/page storage, and the publication coordinator.
 
-use super::{ConcurrencyControl, TransactionLoggingScheme, TransactionPersistentCollector};
+use super::{TransactionConcurrencyPolicy, TransactionLoggingScheme, TransactionPersistentCollector};
 use crate::TransactionPersistentGcSchedule;
 use crate::prelude::*;
 use std::path::PathBuf;
@@ -25,7 +25,7 @@ pub enum TransactionAddressingMode {
 }
 
 impl TransactionVisibilityMode {
-    /// `TransactionVisibility::MULTIVERSION` of this mode.
+    /// `Visibility::MULTIVERSION` of this mode.
     pub(crate) const fn multiversion(self) -> bool {
         matches!(self, Self::Mvcc)
     }
@@ -51,11 +51,11 @@ impl TransactionAddressingMode {
         }
     }
 
-    /// `Addressing::GC_IN_PLACE_SURVIVORS` of this mode (stated for the offset
+    /// `Addressing::GC_WITNESSES_SURVIVORS` of this mode (stated for the offset
     /// type as above).
-    pub(crate) const fn gc_in_place_survivors(self) -> bool {
+    pub(crate) const fn gc_witnesses_survivors(self) -> bool {
         match self {
-            Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::GC_IN_PLACE_SURVIVORS,
+            Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::GC_WITNESSES_SURVIVORS,
             Self::PersistentOffset => true,
         }
     }
@@ -87,7 +87,7 @@ impl From<TransactionAddressingMode> for wasmtime_environ::TransactionAddressing
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TransactionBuildComponents {
     /// The single selected concurrency-control implementation.
-    pub concurrency_control: ConcurrencyControl,
+    pub concurrency_control: TransactionConcurrencyPolicy,
     /// Single-version or multiversion reads.
     pub visibility: TransactionVisibilityMode,
     /// The selected persistent reference ABI and address resolution policy.
@@ -100,8 +100,8 @@ impl TransactionBuildComponents {
     /// Describe this library's actual build, independently of storage setup.
     pub const fn compiled() -> Self {
         Self {
-            concurrency_control: ConcurrencyControl::default_for_build(),
-            visibility: <super::visibility::SelectedTransactionVisibility as super::visibility::TransactionVisibility>::KIND,
+            concurrency_control: TransactionConcurrencyPolicy::default_for_build(),
+            visibility: <super::visibility::SelectedVisibility as super::visibility::Visibility>::KIND,
             addressing: <super::SelectedAddressing as super::Addressing>::KIND,
             logging: <super::SelectedLoggingScheme as super::LoggingScheme>::KIND,
         }

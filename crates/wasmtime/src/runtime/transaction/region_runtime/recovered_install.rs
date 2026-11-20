@@ -223,7 +223,7 @@ mod tests {
     use crate::runtime::transaction::GlobalSnapshot;
     use crate::runtime::transaction::commit_record::CommitRecord;
     use crate::runtime::transaction::direct_chain::DirectChain;
-    use crate::runtime::transaction::visibility::TransactionVisibility;
+    use crate::runtime::transaction::visibility::Visibility;
 
     fn staged(floor: u64) -> Result<TransactionRegionRuntime> {
         let staged = TransactionRegionRuntime::default();

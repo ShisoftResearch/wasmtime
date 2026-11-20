@@ -2,7 +2,7 @@ use crate::prelude::*;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 
-use super::{ConcurrencyControl, GranuleId, TransactionId};
+use super::{TransactionConcurrencyPolicy, GranuleId, TransactionId};
 
 /// Fx-style mixing over the derived `Hash` of a granule.
 struct ShardHasher(u64);
@@ -239,31 +239,31 @@ impl TransactionTimestamps {
 /// wound-wait). Only these block on `TransactionConflictAction::WouldWait`
 /// and keep timestamps across restarts.
 pub(crate) const SELECTED_POLICY_WAITS: bool =
-    <SelectedConcurrencyControl as TransactionConcurrencyControl>::WAITS;
+    <SelectedConcurrencyControl as ConcurrencyControl>::WAITS;
 
 // The public enum mirrors the facts the compatibility matrix reads, for
 // policies that are not compiled in; the selected policy's type agrees.
 const _: () = {
     type Selected = SelectedConcurrencyControl;
-    let kind = <Selected as TransactionConcurrencyControl>::KIND;
+    let kind = <Selected as ConcurrencyControl>::KIND;
     assert!(
-        <Selected as TransactionConcurrencyControl>::READS_EXCLUDE_COMMITTER
+        <Selected as ConcurrencyControl>::READS_EXCLUDE_COMMITTER
             == kind.reads_exclude_committer()
     );
     assert!(
-        <Selected as TransactionConcurrencyControl>::HOLDS_WRITES_THROUGH_PUBLISH
+        <Selected as ConcurrencyControl>::HOLDS_WRITES_THROUGH_PUBLISH
             == kind.holds_writes_through_publish()
     );
     assert!(
-        <Selected as TransactionConcurrencyControl>::CERTIFIES_COMMITS == kind.certifies_commits()
+        <Selected as ConcurrencyControl>::CERTIFIES_COMMITS == kind.certifies_commits()
     );
     assert!(
-        <Selected as TransactionConcurrencyControl>::VALIDATES_READ_VERSIONS
+        <Selected as ConcurrencyControl>::VALIDATES_READ_VERSIONS
             == kind.validates_read_versions()
     );
 };
 
-const MULTIVERSION: bool = <super::visibility::SelectedTransactionVisibility as super::visibility::TransactionVisibility>::MULTIVERSION;
+const MULTIVERSION: bool = <super::visibility::SelectedVisibility as super::visibility::Visibility>::MULTIVERSION;
 
 // ---- Derived facts of this build: concurrency control x visibility --------
 
@@ -280,11 +280,11 @@ pub(crate) const CERTIFICATION_AUTHORITY: bool = MULTIVERSION || SELECTED_POLICY
 
 /// `CERTIFIES_COMMITS` of the selected policy.
 pub(crate) const SELECTED_POLICY_CERTIFIES_COMMITS: bool =
-    <SelectedConcurrencyControl as TransactionConcurrencyControl>::CERTIFIES_COMMITS;
+    <SelectedConcurrencyControl as ConcurrencyControl>::CERTIFIES_COMMITS;
 
 /// `VALIDATES_READ_VERSIONS` of the selected policy.
 pub(crate) const SELECTED_POLICY_VALIDATES_READ_VERSIONS: bool =
-    <SelectedConcurrencyControl as TransactionConcurrencyControl>::VALIDATES_READ_VERSIONS;
+    <SelectedConcurrencyControl as ConcurrencyControl>::VALIDATES_READ_VERSIONS;
 
 // Each constant equals the feature expression it replaces, in every build.
 const _: () =
@@ -363,15 +363,15 @@ fn action_from_aborted_transaction(aborted: Option<TransactionId>) -> Transactio
     }
 }
 
-pub(crate) trait TransactionConcurrencyControl {
+pub(crate) trait ConcurrencyControl {
     /// The policy this implementation stands for.
-    const KIND: ConcurrencyControl;
+    const KIND: TransactionConcurrencyPolicy;
     /// The policy resolves conflicts by waiting (wait-die, wound-wait): only
     /// these block on `TransactionConflictAction::WouldWait` and keep
     /// timestamps across restarts.
     const WAITS: bool = matches!(
         Self::KIND,
-        ConcurrencyControl::WaitDie | ConcurrencyControl::WoundWait
+        TransactionConcurrencyPolicy::WaitDie | TransactionConcurrencyPolicy::WoundWait
     );
     /// A read of a granule is excluded by a committer's write ownership, so it
     /// never observes the granule between a commit's first and last write
@@ -531,7 +531,7 @@ impl ConcurrencyControlState {
             .conflicting_holders(transaction, granule, is_write)
     }
 
-    pub(crate) fn for_config(policy: ConcurrencyControl) -> Result<Self> {
+    pub(crate) fn for_config(policy: TransactionConcurrencyPolicy) -> Result<Self> {
         policy.ensure_compiled_for_build()?;
         Ok(Self::default())
     }
@@ -686,7 +686,7 @@ impl ConcurrencyControlState {
 
     #[cfg(test)]
     pub(crate) fn committed_transactions_for_test(&self) -> Option<BTreeSet<TransactionId>> {
-        TransactionConcurrencyControl::committed_transactions_for_test(&self.policy)
+        ConcurrencyControl::committed_transactions_for_test(&self.policy)
     }
 
     #[cfg(test)]
@@ -695,16 +695,16 @@ impl ConcurrencyControlState {
     }
 }
 
-impl TransactionConcurrencyControl for ConcurrencyControlState {
-    const KIND: ConcurrencyControl = <SelectedConcurrencyControl as TransactionConcurrencyControl>::KIND;
+impl ConcurrencyControl for ConcurrencyControlState {
+    const KIND: TransactionConcurrencyPolicy = <SelectedConcurrencyControl as ConcurrencyControl>::KIND;
     const READS_EXCLUDE_COMMITTER: bool =
-        <SelectedConcurrencyControl as TransactionConcurrencyControl>::READS_EXCLUDE_COMMITTER;
+        <SelectedConcurrencyControl as ConcurrencyControl>::READS_EXCLUDE_COMMITTER;
     const HOLDS_WRITES_THROUGH_PUBLISH: bool =
-        <SelectedConcurrencyControl as TransactionConcurrencyControl>::HOLDS_WRITES_THROUGH_PUBLISH;
+        <SelectedConcurrencyControl as ConcurrencyControl>::HOLDS_WRITES_THROUGH_PUBLISH;
     const CERTIFIES_COMMITS: bool =
-        <SelectedConcurrencyControl as TransactionConcurrencyControl>::CERTIFIES_COMMITS;
+        <SelectedConcurrencyControl as ConcurrencyControl>::CERTIFIES_COMMITS;
     const VALIDATES_READ_VERSIONS: bool =
-        <SelectedConcurrencyControl as TransactionConcurrencyControl>::VALIDATES_READ_VERSIONS;
+        <SelectedConcurrencyControl as ConcurrencyControl>::VALIDATES_READ_VERSIONS;
 
     fn acquire_granule_read(
         &mut self,

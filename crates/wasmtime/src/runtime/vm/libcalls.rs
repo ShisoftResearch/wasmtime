@@ -7288,7 +7288,7 @@ fn object_value_from_persistent_slot_abi(
         return live_ref_value_from_raw(durable_refs, Some(&*state), object_table, high, low);
     }
 
-    if SelectedAddressing::MODE == TransactionAddressingMode::PersistentOffset {
+    if SelectedAddressing::KIND == TransactionAddressingMode::PersistentOffset {
         return live_ref_value_from_raw(durable_refs, Some(&*state), object_table, high, low);
     }
     {

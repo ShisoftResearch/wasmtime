@@ -80,7 +80,7 @@ A refusal is not an action. It is an `Err` whose message starts with `"transacti
 
 ---
 
-## 1.2 Interface: `TransactionConcurrencyControl`
+## 1.2 Interface: `ConcurrencyControl`
 
 ### Purpose
 
@@ -101,7 +101,7 @@ The per-granule admission and validation policy. It owns no data values. It only
 ### Methods
 
 ```rust
-pub(crate) trait TransactionConcurrencyControl {
+pub(crate) trait ConcurrencyControl {
     fn acquire_granule_read(&mut self, transaction: TransactionId, granule: GranuleId,
         current_version: u64) -> Result<TransactionConflictAction>;
     fn acquire_granule_write(&mut self, transaction: TransactionId, granule: GranuleId,
@@ -163,7 +163,7 @@ pub(crate) struct ConcurrencyControlState {
     commit_certification: Arc<OptimisticCertificationAuthority>,
 }
 impl ConcurrencyControlState {
-    pub(crate) fn for_config(policy: ConcurrencyControl) -> Result<Self>;          // :281
+    pub(crate) fn for_config(policy: TransactionConcurrencyPolicy) -> Result<Self>;          // :281
     pub(crate) fn sharing_certification(&self) -> Self;                             // :288
     #[cfg(feature = "transaction-mvcc")]
     pub(crate) fn acquire_mvcc_granule_write(..) -> Result<TransactionConflictAction>; // :320
@@ -241,7 +241,7 @@ Exactly one policy is compiled.
 - `config.rs:7-102`: `compile_error!` for every pair of CC features ("select exactly one transaction concurrency-control feature").
 - `config.rs:104-124`: `compile_error!` when `transaction` is on and no CC feature is ("transaction requires one transaction concurrency-control feature").
 - `concurrency/mod.rs:50-68` compiles only the selected module. `lock_based.rs` is also compiled when `transaction` is off.
-- `ConcurrencyControl` (`config.rs:237`, public as `wasmtime::TransactionConcurrencyPolicy`, `mod.rs:149`) names the policies. `default_for_build()` (`config.rs:255`) returns the compiled one. `ensure_compiled_for_build()` (`config.rs:305`) fails with "transaction concurrency-control policy X is not compiled into this build; selected policy is Y".
+- `TransactionConcurrencyPolicy` (`config.rs:237`, public as `wasmtime::TransactionConcurrencyPolicy`) names the policies. `default_for_build()` (`config.rs:255`) returns the compiled one. `ensure_compiled_for_build()` (`config.rs:305`) fails with "transaction concurrency-control policy X is not compiled into this build; selected policy is Y".
 - Checks run in `TransactionConfig::set_concurrency_control` (`config.rs:618`), `ConcurrencyControlState::for_config`, and `TransactionBuildComponents::validate` (`components.rs:62`), which `Store::configure_transaction_components` calls through `TransactionComponentConfig::validate` (`components.rs:205`, `crates/wasmtime/src/runtime/store.rs:974`).
 
 ### Behaviour
@@ -277,7 +277,7 @@ Classification is by message text. `transaction_error_is_conflict` (`libcalls.rs
 
 ---
 
-## 1.5 Interface: `TransactionVisibility`
+## 1.5 Interface: `Visibility`
 
 ### Purpose
 
@@ -289,7 +289,7 @@ It chooses the value a transactional read returns. Single-version returns the cu
 | --- | --- |
 | Trait | `visibility.rs:14-84` |
 | `CommitTimestamp = u64`, `BASELINE_TIMESTAMP = 0` | `visibility.rs:87`, `:90` |
-| `SelectedTransactionVisibility`, `SelectedVisibilitySnapshot` | `visibility.rs:92-99` |
+| `SelectedVisibility`, `SelectedVisibilitySnapshot` | `visibility.rs:92-99` |
 | `VisibilityReadContext { visibility, snapshot }` | `visibility.rs:103` |
 | `SingleVersionVisibility` | `visibility/single_version.rs:9`, impl `:17` |
 | `MvccVisibility(Arc<MvccRuntime>)` | `mvcc/visibility.rs:11`, impl `:108` |
@@ -298,7 +298,7 @@ It chooses the value a transactional read returns. Single-version returns the cu
 ### Methods
 
 ```rust
-pub(crate) trait TransactionVisibility: Clone + core::fmt::Debug + Default {
+pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     type Snapshot: core::fmt::Debug;
     fn begin_snapshot(&self) -> Result<Self::Snapshot>;
     fn snapshot_timestamp(snapshot: &Self::Snapshot) -> CommitTimestamp;
@@ -425,8 +425,8 @@ While the MVCC barrier is held, `begin_snapshot` and `register_pending_commit` f
 
 1. **Feature.** Add `transaction-cc-<name> = ["transaction"]` to `crates/wasmtime/Cargo.toml` next to lines 210-216.
 2. **Build guards.** Add every new pair to the `compile_error!` list in `config.rs:7-102`. Add the feature to the "none selected" list in `config.rs:104-124`.
-3. **Config enum.** Add a variant to `ConcurrencyControl` (`config.rs:237`). Add a `#[cfg]` arm to `default_for_build` (`config.rs:255`) and to its final `not(any(...))` list.
-4. **Module.** Create `concurrency/<name>.rs` with a `#[derive(Debug, Default)]` struct that implements `TransactionConcurrencyControl`. Follow the existing pattern: a private `*ConflictKind` enum, `*_typed` functions, `map_conflict_result` with `bail!`.
+3. **Config enum.** Add a variant to `TransactionConcurrencyPolicy` (`config.rs:237`). Add a `#[cfg]` arm to `default_for_build` (`config.rs:255`) and to its final `not(any(...))` list.
+4. **Module.** Create `concurrency/<name>.rs` with a `#[derive(Debug, Default)]` struct that implements `ConcurrencyControl`. Follow the existing pattern: a private `*ConflictKind` enum, `*_typed` functions, `map_conflict_result` with `bail!`.
 5. **Error text.** Start every refusal with `"transaction read conflict"` or `"transaction write conflict"`. Otherwise `transaction_error_is_conflict` (`libcalls.rs:665`) treats it as a hard failure, not a retryable conflict.
 6. **Register.** In `concurrency/mod.rs` add the `#[cfg] mod`, the `SelectedConcurrencyControl` alias, and test re-exports (lines 50-131). Add matching test imports in `mod.rs:124-146`.
 7. **Ownership class.** If the policy has no exclusive owner, also add it to:

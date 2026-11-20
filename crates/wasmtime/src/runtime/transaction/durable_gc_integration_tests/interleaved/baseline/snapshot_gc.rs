@@ -9,7 +9,7 @@ use super::*;
 use crate::AsContextMut;
 use crate::runtime::transaction::gc_step::RECLAIM_NEEDS_QUIESCENCE;
 use crate::runtime::transaction::visibility::{
-    CommitTimestamp, SelectedTransactionVisibility, TransactionVisibility,
+    CommitTimestamp, SelectedVisibility, Visibility,
 };
 use crate::runtime::transaction::{
     ObjectId, ObjectPayload, ObjectValue, SelectedLoggingScheme, LoggingScheme,
@@ -44,7 +44,7 @@ struct Fixture {
     profile: TransactionComponentConfig,
     store: Store<()>,
     instance: Instance,
-    visibility: SelectedTransactionVisibility,
+    visibility: SelectedVisibility,
 }
 
 fn fixture(collector: TransactionPersistentCollector) -> Result<Fixture> {
@@ -106,7 +106,7 @@ fn find_struct(store: &mut Store<()>, first: i32) -> Result<ObjectId> {
 /// `object`'s first field as the snapshot at `ts` reads it.
 fn first_at(
     store: &mut Store<()>,
-    visibility: &SelectedTransactionVisibility,
+    visibility: &SelectedVisibility,
     ts: CommitTimestamp,
     object: ObjectId,
 ) -> Result<Option<i32>> {
@@ -132,11 +132,11 @@ fn present(store: &mut Store<()>, object: ObjectId) -> Result<bool> {
 /// it did when it began.
 fn finish_checked(
     store: &mut Store<()>,
-    visibility: &SelectedTransactionVisibility,
+    visibility: &SelectedVisibility,
     left: ObjectId,
     (snapshot, expected): (crate::runtime::transaction::visibility::SelectedVisibilitySnapshot, i32),
 ) -> Result<()> {
-    let ts = SelectedTransactionVisibility::snapshot_timestamp(&snapshot);
+    let ts = SelectedVisibility::snapshot_timestamp(&snapshot);
     if !OFFSET {
         assert_eq!(first_at(store, visibility, ts, left)?, Some(expected), "snapshot {ts}");
     }
@@ -282,7 +282,7 @@ fn interleaved_gc_reclamation_waits_for_snapshots_older_than_e() -> Result<()> {
         let node = find_struct(&mut f.store, 123)?;
         // The old snapshot reaches `node`; E (the first call's cut) does not.
         let old = visibility.begin_snapshot()?;
-        let old_ts = SelectedTransactionVisibility::snapshot_timestamp(&old);
+        let old_ts = SelectedVisibility::snapshot_timestamp(&old);
         call(&mut f.store, &f.instance, "clear_extra")?;
         set(&mut f.store, &f.instance, 5)?;
 

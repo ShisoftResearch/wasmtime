@@ -290,11 +290,11 @@ mod tests {
         assert_eq!(runtime.direct_chain().next_timestamp()?, 32);
         #[cfg(feature = "transaction-mvcc")]
         {
-            use crate::runtime::transaction::visibility::TransactionVisibility;
+            use crate::runtime::transaction::visibility::Visibility;
             let visibility = runtime.visibility();
             let snapshot = visibility.begin_snapshot()?;
             assert_eq!(
-                SelectedTransactionVisibility::snapshot_timestamp(&snapshot),
+                SelectedVisibility::snapshot_timestamp(&snapshot),
                 31
             );
             visibility.finish_snapshot(snapshot)?;
@@ -331,7 +331,7 @@ mod tests {
     #[cfg(feature = "transaction-mvcc")]
     #[test]
     fn active_snapshot_clock_refusal_preserves_registry_and_runtime_metadata() -> Result<()> {
-        use crate::runtime::transaction::visibility::TransactionVisibility;
+        use crate::runtime::transaction::visibility::Visibility;
         let runtime = TransactionRegionRuntime::default();
         let _attachment = runtime.attach_store_for_test();
         let permit = runtime.begin_storage_recovery()?;

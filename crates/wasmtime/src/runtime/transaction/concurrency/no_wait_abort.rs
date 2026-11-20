@@ -2,9 +2,7 @@ use crate::prelude::*;
 use alloc::collections::BTreeMap;
 
 use super::super::{GranuleId, TransactionId};
-use super::{
-    TransactionConcurrencyControl, TransactionConflictAction, action_from_aborted_transaction,
-};
+use super::{ConcurrencyControl, TransactionConflictAction, action_from_aborted_transaction};
 
 #[derive(Debug, Default)]
 pub(crate) struct NoWaitAbort {
@@ -271,8 +269,9 @@ impl NoWaitAbort {
     }
 }
 
-impl TransactionConcurrencyControl for NoWaitAbort {
-    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::NoWaitAbort;
+impl ConcurrencyControl for NoWaitAbort {
+    const KIND: super::super::TransactionConcurrencyPolicy =
+        super::super::TransactionConcurrencyPolicy::NoWaitAbort;
     const READS_EXCLUDE_COMMITTER: bool = true;
     const HOLDS_WRITES_THROUGH_PUBLISH: bool = true;
     const CERTIFIES_COMMITS: bool = true;

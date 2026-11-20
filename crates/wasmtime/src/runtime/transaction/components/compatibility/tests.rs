@@ -1,6 +1,6 @@
 use super::*;
 use crate::runtime::transaction::{
-    ConcurrencyControl, TransactionAddressingMode, TransactionVisibilityMode,
+    TransactionConcurrencyPolicy, TransactionAddressingMode, TransactionVisibilityMode,
 };
 
 #[test]
@@ -22,7 +22,7 @@ fn zero_accepts_every_component_combination() {
 #[test]
 fn in_place_schemes_reject_unsupported_components() {
     let supported = TransactionBuildComponents {
-        concurrency_control: ConcurrencyControl::LockBased,
+        concurrency_control: TransactionConcurrencyPolicy::LockBased,
         visibility: TransactionVisibilityMode::SingleVersion,
         addressing: TransactionAddressingMode::ObjectTable,
         logging: TransactionLoggingScheme::Undo,
@@ -53,8 +53,8 @@ fn in_place_schemes_reject_unsupported_components() {
         }
         // The remaining rules still apply under MVCC.
         for policy in [
-            ConcurrencyControl::OptimisticValidation,
-            ConcurrencyControl::TimestampOrdering,
+            TransactionConcurrencyPolicy::OptimisticValidation,
+            TransactionConcurrencyPolicy::TimestampOrdering,
         ] {
             let build = TransactionBuildComponents {
                 concurrency_control: policy,
@@ -75,8 +75,8 @@ fn in_place_schemes_reject_unsupported_components() {
         assert!(validate(offsets, reference).is_err());
 
         for policy in [
-            ConcurrencyControl::OptimisticValidation,
-            ConcurrencyControl::TimestampOrdering,
+            TransactionConcurrencyPolicy::OptimisticValidation,
+            TransactionConcurrencyPolicy::TimestampOrdering,
         ] {
             let build = TransactionBuildComponents {
                 concurrency_control: policy,
@@ -85,10 +85,10 @@ fn in_place_schemes_reject_unsupported_components() {
             assert!(validate(build, reference).is_err());
         }
         for policy in [
-            ConcurrencyControl::NoWaitAbort,
-            ConcurrencyControl::StrictTwoPhaseLocking,
-            ConcurrencyControl::WoundWait,
-            ConcurrencyControl::WaitDie,
+            TransactionConcurrencyPolicy::NoWaitAbort,
+            TransactionConcurrencyPolicy::StrictTwoPhaseLocking,
+            TransactionConcurrencyPolicy::WoundWait,
+            TransactionConcurrencyPolicy::WaitDie,
         ] {
             let build = TransactionBuildComponents {
                 concurrency_control: policy,
@@ -136,7 +136,7 @@ fn collector_defaults_are_unchanged_and_defaults_only() {
     assert_eq!(default_collector(with(TransactionLoggingScheme::Zero)), None);
     // Only a default: every collector is admitted.
     let supported = TransactionBuildComponents {
-        concurrency_control: ConcurrencyControl::LockBased,
+        concurrency_control: TransactionConcurrencyPolicy::LockBased,
         visibility: TransactionVisibilityMode::SingleVersion,
         addressing: TransactionAddressingMode::ObjectTable,
         logging: TransactionLoggingScheme::Undo,
@@ -154,7 +154,7 @@ fn collector_defaults_are_unchanged_and_defaults_only() {
 #[test]
 fn non_moving_reclamation_needs_every_moving_step_to_be_skippable() {
     let build = |addressing, logging| TransactionBuildComponents {
-        concurrency_control: ConcurrencyControl::LockBased,
+        concurrency_control: TransactionConcurrencyPolicy::LockBased,
         visibility: TransactionVisibilityMode::SingleVersion,
         addressing,
         logging,

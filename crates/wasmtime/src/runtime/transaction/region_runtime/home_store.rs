@@ -34,7 +34,7 @@ use crate::runtime::transaction::logging::{LoggingScheme, SelectedLoggingScheme}
 use crate::runtime::transaction::version_store::{
     SNAPSHOT_PINS_VERSION_STORE, SelectedVersionStore, VersionStore,
 };
-use crate::runtime::transaction::visibility::TransactionVisibility;
+use crate::runtime::transaction::visibility::Visibility;
 use crate::runtime::vm::block_region::{GcDataRecordHeader, MappedRegionSource};
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
@@ -118,7 +118,7 @@ impl RegionHomeVersions {
     /// `visibility` so snapshot reads, certification and the rebase see the
     /// in-place versions.
     pub(crate) fn for_selected_scheme(
-        visibility: &crate::runtime::transaction::visibility::SelectedTransactionVisibility,
+        visibility: &crate::runtime::transaction::visibility::SelectedVisibility,
     ) -> Option<Self> {
         let mode = HomeVersionMode::for_kind(SelectedLoggingScheme::VERSION_STORE)?;
         let io = Arc::new(RegionHomeIo::default());

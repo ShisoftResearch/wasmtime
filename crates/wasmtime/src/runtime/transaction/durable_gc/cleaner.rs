@@ -183,7 +183,7 @@ impl MixedChunkCleaner {
             // this sliced cleaner: its certificates cover bytes that later
             // in-place writes change. They move only in the single quiescent
             // `PagedPostmark::InPlaceCompact` step instead.
-            phase: if <super::super::SelectedAddressing as super::super::Addressing>::GC_IN_PLACE_SURVIVORS
+            phase: if <super::super::SelectedAddressing as super::super::Addressing>::GC_WITNESSES_SURVIVORS
                 || !<super::super::SelectedLoggingScheme as super::super::LoggingScheme>::CERTIFIED_COPY_ALLOWED
             {
                 Phase::Done

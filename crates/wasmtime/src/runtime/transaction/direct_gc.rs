@@ -159,13 +159,14 @@ mod tests {
         wait_for_direct_gc("direct in-place collection", || {
             // Qualify the common in-place witness phase independently of
             // whether the outer Store API selects subsequent moving compaction.
-            let r = store
-                .as_context_mut()
-                .0
-                .collect_persistent_transaction_objects_in_place(TransactionPersistentGcConfig {
-                    max_slices: incremental.then_some(8),
-                    ..Default::default()
-                })?;
+            let r =
+                store
+                    .as_context_mut()
+                    .0
+                    .collect_paged_cycle(TransactionPersistentGcConfig {
+                        max_slices: incremental.then_some(8),
+                        ..Default::default()
+                    })?;
             if !incremental {
                 ensure!(
                     r.complete && r.transactions_allowed,
@@ -536,13 +537,14 @@ mod tests {
             // Observe the same shared in-place phase as collect() above.
             // The optional outer moving strategy bootstraps its first control
             // seal synchronously before tracing, outside these slice cuts.
-            let report = store
-                .as_context_mut()
-                .0
-                .collect_persistent_transaction_objects_in_place(TransactionPersistentGcConfig {
-                    max_slices: Some(1),
-                    ..Default::default()
-                })?;
+            let report =
+                store
+                    .as_context_mut()
+                    .0
+                    .collect_paged_cycle(TransactionPersistentGcConfig {
+                        max_slices: Some(1),
+                        ..Default::default()
+                    })?;
             let selected = ValidatedControlBundle::read_selected(&reader, 0)?;
             let new_head = selected.as_ref().map(|s| s.id());
             let carriers = store

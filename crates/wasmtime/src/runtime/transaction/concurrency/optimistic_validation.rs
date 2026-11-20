@@ -2,7 +2,7 @@ use crate::prelude::*;
 use alloc::collections::BTreeMap;
 
 use super::super::{GranuleId, TransactionId};
-use super::{TransactionConcurrencyControl, TransactionConflictAction};
+use super::{ConcurrencyControl, TransactionConflictAction};
 
 #[derive(Debug, Default)]
 pub(crate) struct OptimisticValidation {
@@ -224,8 +224,8 @@ impl OptimisticValidation {
     }
 }
 
-impl TransactionConcurrencyControl for OptimisticValidation {
-    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::OptimisticValidation;
+impl ConcurrencyControl for OptimisticValidation {
+    const KIND: super::super::TransactionConcurrencyPolicy = super::super::TransactionConcurrencyPolicy::OptimisticValidation;
     const READS_EXCLUDE_COMMITTER: bool = false;
     const HOLDS_WRITES_THROUGH_PUBLISH: bool = false;
     const CERTIFIES_COMMITS: bool = true;

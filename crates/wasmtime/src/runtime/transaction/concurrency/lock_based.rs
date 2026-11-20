@@ -4,9 +4,7 @@ use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 
 use super::super::{GranuleId, TransactionId};
-use super::{
-    TransactionConcurrencyControl, TransactionConflictAction, action_from_aborted_transaction,
-};
+use super::{ConcurrencyControl, TransactionConflictAction, action_from_aborted_transaction};
 
 #[derive(Debug, Default)]
 pub(crate) struct LockBased {
@@ -369,8 +367,9 @@ impl LockBased {
     }
 }
 
-impl TransactionConcurrencyControl for LockBased {
-    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::LockBased;
+impl ConcurrencyControl for LockBased {
+    const KIND: super::super::TransactionConcurrencyPolicy =
+        super::super::TransactionConcurrencyPolicy::LockBased;
     const READS_EXCLUDE_COMMITTER: bool = true;
     const HOLDS_WRITES_THROUGH_PUBLISH: bool = true;
     const CERTIFIES_COMMITS: bool = true;

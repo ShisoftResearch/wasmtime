@@ -234,7 +234,7 @@ fn validate_tmemory_regions(
 /// A configuration can require this policy, but cannot change the policy
 /// compiled into the running library.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ConcurrencyControl {
+pub enum TransactionConcurrencyPolicy {
     /// Baseline lock-based conflict control.
     LockBased,
     /// Abort on a conflicting owner instead of waiting.
@@ -251,12 +251,12 @@ pub enum ConcurrencyControl {
     TimestampOrdering,
 }
 
-impl ConcurrencyControl {
+impl TransactionConcurrencyPolicy {
     pub(crate) const fn default_for_build() -> Self {
-        <super::concurrency::SelectedConcurrencyControl as super::concurrency::TransactionConcurrencyControl>::KIND
+        <super::concurrency::SelectedConcurrencyControl as super::concurrency::ConcurrencyControl>::KIND
     }
 
-    /// `TransactionConcurrencyControl::READS_EXCLUDE_COMMITTER` of this
+    /// `ConcurrencyControl::READS_EXCLUDE_COMMITTER` of this
     /// policy. Only the selected policy's type is compiled, so the value is
     /// stated here and checked against that type in `concurrency/mod.rs`.
     pub(crate) const fn reads_exclude_committer(self) -> bool {
@@ -270,7 +270,7 @@ impl ConcurrencyControl {
         }
     }
 
-    /// `TransactionConcurrencyControl::HOLDS_WRITES_THROUGH_PUBLISH` of this
+    /// `ConcurrencyControl::HOLDS_WRITES_THROUGH_PUBLISH` of this
     /// policy, stated and checked like [`Self::reads_exclude_committer`].
     pub(crate) const fn holds_writes_through_publish(self) -> bool {
         match self {
@@ -283,7 +283,7 @@ impl ConcurrencyControl {
         }
     }
 
-    /// `TransactionConcurrencyControl::CERTIFIES_COMMITS` of this policy,
+    /// `ConcurrencyControl::CERTIFIES_COMMITS` of this policy,
     /// stated and checked like [`Self::reads_exclude_committer`].
     pub(crate) const fn certifies_commits(self) -> bool {
         match self {
@@ -297,7 +297,7 @@ impl ConcurrencyControl {
         }
     }
 
-    /// `TransactionConcurrencyControl::VALIDATES_READ_VERSIONS` of this
+    /// `ConcurrencyControl::VALIDATES_READ_VERSIONS` of this
     /// policy: a policy whose reads do not exclude a committer.
     pub(crate) const fn validates_read_versions(self) -> bool {
         !self.reads_exclude_committer()
@@ -340,7 +340,7 @@ pub(crate) struct TransactionConfig {
     tmemory_persistence_mode: TMemoryPersistenceMode,
     tmemory_file_backing: Option<TMemoryFileBacking>,
     tmemory_dax_pmem_backing: Option<TMemoryDaxPmemBacking>,
-    concurrency_control: ConcurrencyControl,
+    concurrency_control: TransactionConcurrencyPolicy,
     durability_policy: DurabilityPolicy,
     conflict_policy: ConflictPolicy,
     object_index_persistence_policy: ObjectIndexPersistencePolicy,
@@ -353,7 +353,7 @@ impl Default for TransactionConfig {
             tmemory_persistence_mode: TMemoryPersistenceMode::ResearchPretendDaxPmem,
             tmemory_file_backing: None,
             tmemory_dax_pmem_backing: None,
-            concurrency_control: ConcurrencyControl::default_for_build(),
+            concurrency_control: TransactionConcurrencyPolicy::default_for_build(),
             durability_policy: DurabilityPolicy::VolatileRollbackOnly,
             conflict_policy: ConflictPolicy::AbortOrWizardDefault,
             object_index_persistence_policy: ObjectIndexPersistencePolicy::RebuildOnRecovery,
@@ -473,7 +473,7 @@ impl TransactionConfig {
     }
 
     pub(crate) fn with_concurrency_control(
-        concurrency_control: ConcurrencyControl,
+        concurrency_control: TransactionConcurrencyPolicy,
     ) -> Result<Self> {
         let mut config = Self::default();
         config.set_concurrency_control(concurrency_control)?;
@@ -523,7 +523,7 @@ impl TransactionConfig {
         self.tmemory_dax_pmem_backing.clone()
     }
 
-    pub(crate) fn concurrency_control(&self) -> ConcurrencyControl {
+    pub(crate) fn concurrency_control(&self) -> TransactionConcurrencyPolicy {
         self.concurrency_control
     }
 
@@ -616,7 +616,10 @@ impl TransactionConfig {
         Ok(())
     }
 
-    fn set_concurrency_control(&mut self, concurrency_control: ConcurrencyControl) -> Result<()> {
+    fn set_concurrency_control(
+        &mut self,
+        concurrency_control: TransactionConcurrencyPolicy,
+    ) -> Result<()> {
         concurrency_control.ensure_compiled_for_build()?;
         self.concurrency_control = concurrency_control;
         Ok(())

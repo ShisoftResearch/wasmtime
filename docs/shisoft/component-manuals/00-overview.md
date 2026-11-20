@@ -28,8 +28,8 @@ initialization to substitute a different one
 
 | Family | Interface | Implementations | Selected by | Section |
 | --- | --- | --- | --- | --- |
-| Concurrency control | `TransactionConcurrencyControl` trait (`transaction/concurrency/mod.rs`) | lock-based, no-wait, optimistic validation, strict 2PL, timestamp ordering, wait-die, wound-wait | exactly one `transaction-cc-*` feature (default `transaction-cc-lockbased`) | 1 |
-| Visibility | `TransactionVisibility` (`transaction/visibility.rs`) | single-version, MVCC | `transaction-mvcc` | 1 |
+| Concurrency control | `ConcurrencyControl` trait (`transaction/concurrency/mod.rs`) | lock-based, no-wait, optimistic validation, strict 2PL, timestamp ordering, wait-die, wound-wait | exactly one `transaction-cc-*` feature (default `transaction-cc-lockbased`) | 1 |
+| Visibility | `Visibility` (`transaction/visibility.rs`) | single-version, MVCC | `transaction-mvcc` | 1 |
 | Durability logging | `LoggingScheme` trait (+ `CommitSequence` in `vm/libcalls.rs`) and `SelectedLoggingScheme` alias; public identity `TransactionLoggingScheme` | `ZeroLogging` (out-of-place versions), `UndoLogging`, `RedoLogging` (in-place homes) | `transaction-logging-undo`, `transaction-logging-redo`; neither means Zero | 2 |
 | In-place version store | `VersionStore` facts and `SelectedVersionStore` alias (`transaction/version_store.rs`); the data structure is `HomeVersionStore` (`transaction/home_versions.rs`) | `NoVersionStore` (Zero), `PreImageStore` (Undo), `DelayedInstallStore` (Redo) | the logging scheme (`LoggingScheme::VersionStore`) | 2, 3 (not yet described in detail) |
 | Persistent GC | `PersistentCollector` + `CollectorTrace` traits, selected per store from the `TransactionPersistentCollector` enum via `dispatch_collector!`; `Store::transaction_persistent_gc` | Reference, RetainedGraph (default), ParallelSnapshot | `transaction-gc-reference`, `-retained`, `-parallel` (the build compiles a set; each store binds one) | 3 |

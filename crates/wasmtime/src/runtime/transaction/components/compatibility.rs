@@ -12,7 +12,7 @@
 //! | 2 | in-place homes need an addressing whose records may be overwritten in place | logging `IN_PLACE_OBJECTS`; addressing `MUTABLE_HOMES` | "… requires object-table addressing" |
 //! | 3 | in-place homes need a policy that orders a home's readers and writers: single-version reads must exclude a committer; MVCC commits must hold write ownership through publish (R10) | logging `IN_PLACE_OBJECTS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH` | "… requires a lock-based concurrency control policy …" |
 //! | 4 | interleaved marking over in-place homes needs a version store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | "… has no home version store that reproduces E …" |
-//! | 5 | a non-moving reclamation needs every survivor-moving step of a cycle to be skippable: no control capture that copies survivors, no offset moving epoch | logging `GC_CONTROL_CAPTURE`; addressing `GC_IN_PLACE_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | "… copies every survivor in its control capture …", "… relocates the live … graph when a cycle completes …" |
+//! | 5 | a non-moving reclamation needs every survivor-moving step of a cycle to be skippable: no control capture that copies survivors, no offset moving epoch | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | "… copies every survivor in its control capture …", "… relocates the live … graph when a cycle completes …" |
 //! | – | collector × logging: every collector is admitted with every scheme | (rule 4 covers the concurrent markers) | – |
 //! | – | the default collector of in-place homes is the reference collector | logging `IN_PLACE_OBJECTS` | – |
 //!
@@ -115,8 +115,8 @@ pub(crate) fn validate_interleaving(
 ///   whole-dead pass; skipped, so in-place schemes admit both modes;
 /// - the control capture (`LoggingScheme::GC_CONTROL_CAPTURE`, Zero): the
 ///   recovery baseline, never skipped; it copies every survivor unless the
-///   addressing certifies survivors in place (`GC_IN_PLACE_SURVIVORS`,
-///   offsets). Zero's mixed cleaner runs only beside a copying capture;
+///   addressing certifies survivors with a witness where they lie
+///   (`GC_WITNESSES_SURVIVORS`, offsets). Zero's mixed cleaner runs only beside a copying capture;
 /// - the moving epoch of offset relocation (`Addressing::GC_MOVING_EPOCH`
 ///   with `PersistentCollector::OFFSET_RELOCATION`): its control authority is
 ///   bootstrapped before marking, never skipped.
@@ -131,7 +131,7 @@ pub(crate) fn validate_reclamation(
     let scheme = build.logging;
     let addressing = build.addressing;
     ensure!(
-        !scheme.gc_control_capture() || addressing.gc_in_place_survivors(),
+        !scheme.gc_control_capture() || addressing.gc_witnesses_survivors(),
         "{scheme:?} logging with {addressing:?} addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported"
     );
     ensure!(

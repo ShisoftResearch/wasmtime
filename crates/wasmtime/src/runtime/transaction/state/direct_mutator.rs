@@ -1231,7 +1231,7 @@ impl TransactionState {
                 .visibility_snapshot
                 .as_ref()
                 .context("active transaction is missing a visibility snapshot")?;
-            Ok(SelectedTransactionVisibility::snapshot_timestamp(snapshot))
+            Ok(SelectedVisibility::snapshot_timestamp(snapshot))
         }
         #[cfg(not(feature = "transaction-mvcc"))]
         {

@@ -3,7 +3,7 @@ use alloc::collections::BTreeMap;
 
 use super::super::{GranuleId, TransactionId};
 use super::{
-    TransactionConcurrencyControl, TransactionConflictAction, TransactionTimestamp, is_older,
+    ConcurrencyControl, TransactionConflictAction, TransactionTimestamp, is_older,
     timestamp_for_transaction,
 };
 
@@ -300,8 +300,8 @@ impl TimestampOrdering {
     }
 }
 
-impl TransactionConcurrencyControl for TimestampOrdering {
-    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::TimestampOrdering;
+impl ConcurrencyControl for TimestampOrdering {
+    const KIND: super::super::TransactionConcurrencyPolicy = super::super::TransactionConcurrencyPolicy::TimestampOrdering;
     const READS_EXCLUDE_COMMITTER: bool = false;
     const HOLDS_WRITES_THROUGH_PUBLISH: bool = false;
     const CERTIFIES_COMMITS: bool = true;

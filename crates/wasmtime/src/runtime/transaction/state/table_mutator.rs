@@ -306,7 +306,7 @@ impl TransactionState {
         let Some(snapshot) = self
             .visibility_snapshot
             .as_ref()
-            .map(SelectedTransactionVisibility::snapshot_timestamp)
+            .map(SelectedVisibility::snapshot_timestamp)
         else {
             return Ok(None);
         };

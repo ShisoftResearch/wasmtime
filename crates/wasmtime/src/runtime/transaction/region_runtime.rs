@@ -61,7 +61,7 @@ use super::state::PersistentRootDelta;
 use super::type_layout::TypeLayoutRegistry;
 #[cfg(feature = "transaction-mvcc")]
 use super::visibility::CommitTimestamp;
-use super::visibility::SelectedTransactionVisibility;
+use super::visibility::SelectedVisibility;
 use super::{
     ConcurrencyControlState, CurrentStatePersistentGc, GranuleId, ObjectId, ObjectKind,
     PersistentObjectDirectoryEntry, PersistentObjectRecordLocation, PersistentObjectRecordSource,
@@ -518,7 +518,7 @@ struct TransactionRegionRuntimeInner {
     object_image_version: AtomicU64,
     #[cfg(test)]
     fail_allocate_transaction_id_once_for_test: std::sync::atomic::AtomicBool,
-    visibility: SelectedTransactionVisibility,
+    visibility: SelectedVisibility,
     direct_chain: super::direct_chain::DirectChain,
     log_segments: Mutex<DurableLogSegmentRegistry>,
     log_streams: log_streams::LogStreams,
@@ -792,7 +792,7 @@ impl Default for DurableLogSegmentRegistry {
 
 impl Default for TransactionRegionRuntimeInner {
     fn default() -> Self {
-        let visibility = SelectedTransactionVisibility::default();
+        let visibility = SelectedVisibility::default();
         let home_versions = RegionHomeVersions::for_selected_scheme(&visibility);
         Self {
             storage_execution_owner: Arc::new(StorageExecutionOwner::new()),
@@ -942,7 +942,7 @@ impl TransactionRegionRuntime {
         Ok(self.0.storage_execution_owner.clone())
     }
 
-    pub(crate) fn visibility(&self) -> SelectedTransactionVisibility {
+    pub(crate) fn visibility(&self) -> SelectedVisibility {
         self.0.visibility.clone()
     }
 
@@ -4142,7 +4142,7 @@ impl TransactionRegionRuntime {
     }
 
     #[cfg(test)]
-    pub(crate) fn visibility_for_test(&self) -> SelectedTransactionVisibility {
+    pub(crate) fn visibility_for_test(&self) -> SelectedVisibility {
         self.visibility()
     }
 

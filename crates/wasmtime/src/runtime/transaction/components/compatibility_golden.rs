@@ -39,14 +39,14 @@ use crate::{
 
 const GOLDEN: &str = include_str!("compatibility_golden.txt");
 
-const POLICIES: [ConcurrencyControl; 7] = [
-    ConcurrencyControl::LockBased,
-    ConcurrencyControl::NoWaitAbort,
-    ConcurrencyControl::StrictTwoPhaseLocking,
-    ConcurrencyControl::WoundWait,
-    ConcurrencyControl::WaitDie,
-    ConcurrencyControl::OptimisticValidation,
-    ConcurrencyControl::TimestampOrdering,
+const POLICIES: [TransactionConcurrencyPolicy; 7] = [
+    TransactionConcurrencyPolicy::LockBased,
+    TransactionConcurrencyPolicy::NoWaitAbort,
+    TransactionConcurrencyPolicy::StrictTwoPhaseLocking,
+    TransactionConcurrencyPolicy::WoundWait,
+    TransactionConcurrencyPolicy::WaitDie,
+    TransactionConcurrencyPolicy::OptimisticValidation,
+    TransactionConcurrencyPolicy::TimestampOrdering,
 ];
 const VISIBILITIES: [TransactionVisibilityMode; 2] = [
     TransactionVisibilityMode::SingleVersion,
@@ -265,7 +265,7 @@ fn this_builds_validation_matches_its_recorded_section() {
         // compositions assert nothing here.
         assert!(
             !(TransactionBuildComponents::compiled().concurrency_control
-                == ConcurrencyControl::LockBased
+                == TransactionConcurrencyPolicy::LockBased
                 && !cfg!(feature = "transaction-gc-offset-moving")
                 && (cfg!(feature = "transaction-gc-retained")
                     || cfg!(feature = "transaction-gc-reference"))),

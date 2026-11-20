@@ -144,7 +144,7 @@ use concurrency::ConcurrencyControlState;
         feature = "transaction-cc-wound-wait"
     )
 ))]
-use concurrency::TransactionConcurrencyControl;
+use concurrency::ConcurrencyControl;
 #[cfg(all(test, feature = "transaction-cc-lockbased"))]
 use concurrency::{LockBased, LockBasedConflictKindForTest, LockBasedSnapshotForTest};
 #[cfg(all(test, feature = "transaction-cc-nowait-abort"))]
@@ -159,9 +159,7 @@ use concurrency::{TimestampOrdering, TimestampOrderingConflictKindForTest};
 use concurrency::{WaitDie, WaitDieConflictKindForTest};
 #[cfg(all(test, feature = "transaction-cc-wound-wait"))]
 use concurrency::{WoundWait, WoundWaitConflictKindForTest};
-use config::ConcurrencyControl;
-#[cfg(feature = "transaction")]
-pub use config::ConcurrencyControl as TransactionConcurrencyPolicy;
+pub use config::TransactionConcurrencyPolicy;
 #[cfg(test)]
 use config::{ConflictPolicy, DurabilityPolicy, ObjectIndexPersistencePolicy};
 pub(crate) use config::{

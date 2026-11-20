@@ -125,7 +125,7 @@ impl TransactionState {
     /// objects, clear the domains' history, move the baseline to the visible
     /// timestamp, then drain the home version store.
     fn rebase_mvcc_history(
-        visibility: &SelectedTransactionVisibility,
+        visibility: &SelectedVisibility,
         mvcc_permit: &mvcc::MvccGcBarrierPermit,
         objects: &mut ObjectTable,
     ) -> Result<mvcc::MvccGcMetadata> {

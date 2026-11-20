@@ -541,7 +541,7 @@ reference ABI (`Cargo.toml:196`).
 
 ```rust
 pub(crate) trait Addressing: 'static + Sized + Send + Sync {
-    const KIND: TransactionAddressingMode;  // MODE remains as a former name
+    const KIND: TransactionAddressingMode;
     const RELOCATION: bool;            // GC may move objects (offset: only with gc-offset-moving)
     const MUTABLE_HOMES: bool;         // records may be overwritten in place (object table only);
                                        // read by the compatibility matrix for Undo/Redo
@@ -549,7 +549,7 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
     const GC_CLOSURE_TAG: &'static [u8];
     const CONTROL_CLASS_COUNT: usize;  // 7 table, 12 offset
-    const GC_IN_PLACE_SURVIVORS: bool; // nonmoving survivors (offset)
+    const GC_WITNESSES_SURVIVORS: bool; // survivors certified by a witness where they lie (offset)
     const ROOT_SLOT_BYTES: usize;      // 8 table, 16 offset
 
     type RefBits;

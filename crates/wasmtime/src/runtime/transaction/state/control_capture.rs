@@ -29,8 +29,8 @@ use crate::runtime::transaction::persist::{
 use crate::runtime::transaction::{Addressing, SelectedAddressing};
 use crate::runtime::vm::block_region::{CaptureBarrier, PreparationExclusion};
 
-/// Survivors stay in place under an in-place witness instead of being copied.
-const IN_PLACE: bool = <SelectedAddressing as Addressing>::GC_IN_PLACE_SURVIVORS;
+/// Survivors are certified with a witness where they lie instead of being copied.
+const WITNESS_SURVIVORS: bool = <SelectedAddressing as Addressing>::GC_WITNESSES_SURVIVORS;
 
 mod finalization;
 mod metadata;
@@ -205,7 +205,7 @@ impl PreparedControlCapture {
         let bytes = byte_budget.min(MAX_GC_COPY_INCREMENT);
         let phase = core::mem::replace(&mut self.phase, CopyPhase::Poisoned);
         let mut progress = CopyPreparationProgress::default();
-        let phase = if IN_PLACE {
+        let phase = if WITNESS_SURVIVORS {
             phase
         } else {
             self.small.before_phase(phase, bytes)
@@ -220,7 +220,7 @@ impl PreparedControlCapture {
                 .needs_flush_for(GcCopyScope::of(certificate.expected)),
             _ => false,
         };
-        let reserve_batch = !IN_PLACE
+        let reserve_batch = !WITNESS_SURVIVORS
             && matches!(&phase, CopyPhase::SmallCopies)
             && self.small.needs_publication_before_reserve(&self.pending);
         if !self.pending.is_empty()
@@ -361,7 +361,7 @@ impl PreparedControlCapture {
                 CopyPhase::Select
             }
             CopyPhase::Allocate { expected, source } => {
-                if !IN_PLACE {
+                if !WITNESS_SURVIVORS {
                     if small_copy::SmallCopies::eligible(&source, bytes) {
                         self.after = Some(expected.object_id);
                         progress.bytes = source.reference().len as usize;
@@ -463,7 +463,7 @@ impl PreparedControlCapture {
                     replacement,
                 })?;
                 self.after = Some(expected.object_id);
-                if !IN_PLACE && self.small.is_draining() {
+                if !WITNESS_SURVIVORS && self.small.is_draining() {
                     self.phase = CopyPhase::SmallCopies;
                     self.preparation.validate()?;
                     return Ok(progress);

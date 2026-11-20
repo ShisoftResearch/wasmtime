@@ -1,4 +1,4 @@
-use super::super::ConcurrencyControl;
+use super::super::TransactionConcurrencyPolicy;
 use crate::prelude::*;
 use serde_derive::{Deserialize, Serialize};
 use std::path::Path;
@@ -221,16 +221,16 @@ fn has_duplicates<T: Eq>(items: &[T]) -> bool {
 pub(super) fn compiled_policy_name() -> &'static str {
     match (
         cfg!(feature = "transaction-mvcc"),
-        ConcurrencyControl::default_for_build(),
+        TransactionConcurrencyPolicy::default_for_build(),
     ) {
         (false, policy) => single_version_policy_name(policy),
-        (true, ConcurrencyControl::LockBased) => "mvcc-lockbased",
-        (true, ConcurrencyControl::NoWaitAbort) => "mvcc-no-wait",
-        (true, ConcurrencyControl::StrictTwoPhaseLocking) => "mvcc-strict-2pl",
-        (true, ConcurrencyControl::WoundWait) => "mvcc-wound-wait",
-        (true, ConcurrencyControl::WaitDie) => "mvcc-wait-die",
-        (true, ConcurrencyControl::OptimisticValidation) => "mvcc-optimistic",
-        (true, ConcurrencyControl::TimestampOrdering) => "mvcc-timestamp",
+        (true, TransactionConcurrencyPolicy::LockBased) => "mvcc-lockbased",
+        (true, TransactionConcurrencyPolicy::NoWaitAbort) => "mvcc-no-wait",
+        (true, TransactionConcurrencyPolicy::StrictTwoPhaseLocking) => "mvcc-strict-2pl",
+        (true, TransactionConcurrencyPolicy::WoundWait) => "mvcc-wound-wait",
+        (true, TransactionConcurrencyPolicy::WaitDie) => "mvcc-wait-die",
+        (true, TransactionConcurrencyPolicy::OptimisticValidation) => "mvcc-optimistic",
+        (true, TransactionConcurrencyPolicy::TimestampOrdering) => "mvcc-timestamp",
     }
 }
 
@@ -243,18 +243,18 @@ pub(super) fn compiled_visibility_mode() -> &'static str {
 }
 
 pub(super) fn compiled_concurrency_control_name() -> &'static str {
-    single_version_policy_name(ConcurrencyControl::default_for_build())
+    single_version_policy_name(TransactionConcurrencyPolicy::default_for_build())
 }
 
-fn single_version_policy_name(policy: ConcurrencyControl) -> &'static str {
+fn single_version_policy_name(policy: TransactionConcurrencyPolicy) -> &'static str {
     match policy {
-        ConcurrencyControl::LockBased => "lockbased",
-        ConcurrencyControl::NoWaitAbort => "no-wait",
-        ConcurrencyControl::StrictTwoPhaseLocking => "strict-2pl",
-        ConcurrencyControl::WoundWait => "wound-wait",
-        ConcurrencyControl::WaitDie => "wait-die",
-        ConcurrencyControl::OptimisticValidation => "optimistic",
-        ConcurrencyControl::TimestampOrdering => "timestamp",
+        TransactionConcurrencyPolicy::LockBased => "lockbased",
+        TransactionConcurrencyPolicy::NoWaitAbort => "no-wait",
+        TransactionConcurrencyPolicy::StrictTwoPhaseLocking => "strict-2pl",
+        TransactionConcurrencyPolicy::WoundWait => "wound-wait",
+        TransactionConcurrencyPolicy::WaitDie => "wait-die",
+        TransactionConcurrencyPolicy::OptimisticValidation => "optimistic",
+        TransactionConcurrencyPolicy::TimestampOrdering => "timestamp",
     }
 }
 
@@ -265,30 +265,40 @@ pub(super) fn compiled_logging_scheme_name() -> &'static str {
 pub(super) fn compiled_transaction_features() -> &'static [&'static str] {
     match (
         cfg!(feature = "transaction-mvcc"),
-        ConcurrencyControl::default_for_build(),
+        TransactionConcurrencyPolicy::default_for_build(),
     ) {
-        (false, ConcurrencyControl::LockBased) => &["transaction-cc-lockbased"],
-        (false, ConcurrencyControl::NoWaitAbort) => &["transaction-cc-nowait-abort"],
-        (false, ConcurrencyControl::StrictTwoPhaseLocking) => &["transaction-cc-strict-2pl"],
-        (false, ConcurrencyControl::WoundWait) => &["transaction-cc-wound-wait"],
-        (false, ConcurrencyControl::WaitDie) => &["transaction-cc-wait-die"],
-        (false, ConcurrencyControl::OptimisticValidation) => {
+        (false, TransactionConcurrencyPolicy::LockBased) => &["transaction-cc-lockbased"],
+        (false, TransactionConcurrencyPolicy::NoWaitAbort) => &["transaction-cc-nowait-abort"],
+        (false, TransactionConcurrencyPolicy::StrictTwoPhaseLocking) => {
+            &["transaction-cc-strict-2pl"]
+        }
+        (false, TransactionConcurrencyPolicy::WoundWait) => &["transaction-cc-wound-wait"],
+        (false, TransactionConcurrencyPolicy::WaitDie) => &["transaction-cc-wait-die"],
+        (false, TransactionConcurrencyPolicy::OptimisticValidation) => {
             &["transaction-cc-optimistic-validation"]
         }
-        (false, ConcurrencyControl::TimestampOrdering) => &["transaction-cc-timestamp-ordering"],
-        (true, ConcurrencyControl::LockBased) => &["transaction-mvcc", "transaction-cc-lockbased"],
-        (true, ConcurrencyControl::NoWaitAbort) => {
+        (false, TransactionConcurrencyPolicy::TimestampOrdering) => {
+            &["transaction-cc-timestamp-ordering"]
+        }
+        (true, TransactionConcurrencyPolicy::LockBased) => {
+            &["transaction-mvcc", "transaction-cc-lockbased"]
+        }
+        (true, TransactionConcurrencyPolicy::NoWaitAbort) => {
             &["transaction-mvcc", "transaction-cc-nowait-abort"]
         }
-        (true, ConcurrencyControl::StrictTwoPhaseLocking) => {
+        (true, TransactionConcurrencyPolicy::StrictTwoPhaseLocking) => {
             &["transaction-mvcc", "transaction-cc-strict-2pl"]
         }
-        (true, ConcurrencyControl::WoundWait) => &["transaction-mvcc", "transaction-cc-wound-wait"],
-        (true, ConcurrencyControl::WaitDie) => &["transaction-mvcc", "transaction-cc-wait-die"],
-        (true, ConcurrencyControl::OptimisticValidation) => {
+        (true, TransactionConcurrencyPolicy::WoundWait) => {
+            &["transaction-mvcc", "transaction-cc-wound-wait"]
+        }
+        (true, TransactionConcurrencyPolicy::WaitDie) => {
+            &["transaction-mvcc", "transaction-cc-wait-die"]
+        }
+        (true, TransactionConcurrencyPolicy::OptimisticValidation) => {
             &["transaction-mvcc", "transaction-cc-optimistic-validation"]
         }
-        (true, ConcurrencyControl::TimestampOrdering) => {
+        (true, TransactionConcurrencyPolicy::TimestampOrdering) => {
             &["transaction-mvcc", "transaction-cc-timestamp-ordering"]
         }
     }
@@ -318,31 +328,31 @@ fn request_rejects_a_policy_other_than_the_compiled_policy() {
 #[test]
 fn approved_single_version_policy_names_match_the_orchestrator_contract() {
     assert_eq!(
-        single_version_policy_name(ConcurrencyControl::LockBased),
+        single_version_policy_name(TransactionConcurrencyPolicy::LockBased),
         "lockbased"
     );
     assert_eq!(
-        single_version_policy_name(ConcurrencyControl::NoWaitAbort),
+        single_version_policy_name(TransactionConcurrencyPolicy::NoWaitAbort),
         "no-wait"
     );
     assert_eq!(
-        single_version_policy_name(ConcurrencyControl::StrictTwoPhaseLocking),
+        single_version_policy_name(TransactionConcurrencyPolicy::StrictTwoPhaseLocking),
         "strict-2pl"
     );
     assert_eq!(
-        single_version_policy_name(ConcurrencyControl::WoundWait),
+        single_version_policy_name(TransactionConcurrencyPolicy::WoundWait),
         "wound-wait"
     );
     assert_eq!(
-        single_version_policy_name(ConcurrencyControl::WaitDie),
+        single_version_policy_name(TransactionConcurrencyPolicy::WaitDie),
         "wait-die"
     );
     assert_eq!(
-        single_version_policy_name(ConcurrencyControl::OptimisticValidation),
+        single_version_policy_name(TransactionConcurrencyPolicy::OptimisticValidation),
         "optimistic"
     );
     assert_eq!(
-        single_version_policy_name(ConcurrencyControl::TimestampOrdering),
+        single_version_policy_name(TransactionConcurrencyPolicy::TimestampOrdering),
         "timestamp"
     );
 }

@@ -16,7 +16,7 @@ use super::retained_view::RetainedGraphView;
 #[cfg(feature = "transaction-mvcc")]
 use super::visibility::CommitTimestamp;
 use super::visibility::{
-    SelectedTransactionVisibility, SelectedVisibilitySnapshot, TransactionVisibility,
+    SelectedVisibility, SelectedVisibilitySnapshot, Visibility,
     VisibilityReadContext,
 };
 use super::*;
@@ -790,9 +790,9 @@ pub(crate) struct TransactionStateG<A: Addressing> {
     pub(super) active_conflict_aborted: bool,
     pub(super) concurrency: ConcurrencyControlState,
     /// Stable visibility runtime for local transactions owned by this state.
-    pub(super) visibility: SelectedTransactionVisibility,
+    pub(super) visibility: SelectedVisibility,
     /// Visibility runtime paired with the active workspace snapshot.
-    pub(super) selected_visibility: Option<SelectedTransactionVisibility>,
+    pub(super) selected_visibility: Option<SelectedVisibility>,
     pub(super) visibility_snapshot: Option<SelectedVisibilitySnapshot>,
     pub(super) suspended: BTreeMap<TransactionId, TransactionWorkspace>,
     pub(super) volatile_global_domain: u64,
@@ -886,7 +886,7 @@ pub(crate) type TransactionState = TransactionStateG<SelectedAddressing>;
 #[derive(Debug, Default)]
 pub(super) struct TransactionWorkspace {
     read_backoff: bool,
-    visibility: Option<SelectedTransactionVisibility>,
+    visibility: Option<SelectedVisibility>,
     visibility_snapshot: Option<SelectedVisibilitySnapshot>,
     staged_globals: BTreeMap<GranuleId, GlobalSnapshot>,
     staged_granules: BTreeMap<GranuleId, Vec<u8>>,
@@ -1131,7 +1131,7 @@ impl<A: Addressing> Default for TransactionStateG<A> {
             terminal_commit_active: false,
             active_conflict_aborted: false,
             concurrency: ConcurrencyControlState::default(),
-            visibility: SelectedTransactionVisibility::default(),
+            visibility: SelectedVisibility::default(),
             selected_visibility: None,
             visibility_snapshot: None,
             suspended: BTreeMap::new(),
@@ -1732,7 +1732,7 @@ impl TransactionState {
     }
 
     fn finish_snapshot_after_error<T>(
-        visibility: &SelectedTransactionVisibility,
+        visibility: &SelectedVisibility,
         snapshot: SelectedVisibilitySnapshot,
         error: crate::Error,
     ) -> Result<T> {
@@ -2011,7 +2011,7 @@ impl TransactionState {
             .context("active transaction is missing its selected visibility runtime")?;
         Ok(VisibilityReadContext {
             visibility: visibility.clone(),
-            snapshot: SelectedTransactionVisibility::snapshot_timestamp(snapshot),
+            snapshot: SelectedVisibility::snapshot_timestamp(snapshot),
         })
     }
 
@@ -2091,7 +2091,7 @@ impl TransactionState {
         Ok(permit)
     }
 
-    fn visibility_for_new_workspace(&self) -> SelectedTransactionVisibility {
+    fn visibility_for_new_workspace(&self) -> SelectedVisibility {
         self.shared_region_runtime
             .as_ref()
             .map(TransactionRegionRuntime::visibility)

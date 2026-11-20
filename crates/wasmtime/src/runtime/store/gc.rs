@@ -1207,7 +1207,7 @@ impl StoreOpaque {
         ) {
             self.collect_retained_graph(config)
         } else {
-            self.collect_persistent_transaction_objects_in_place(config)
+            self.collect_paged_cycle(config)
         };
         // Delayed install: a cycle that ended released its E pin, which
         // delayed installs behind it. GC runs in a Store call, which owns the
@@ -1272,7 +1272,7 @@ impl StoreOpaque {
             let (state, objects) = self.transaction_state_and_object_table_mut();
             state.bootstrap_direct_moving_control(objects, &storage_config)?;
         }
-        let mut report = self.collect_persistent_transaction_objects_in_place(config)?;
+        let mut report = self.collect_paged_cycle(config)?;
         #[cfg(feature = "transaction-gc-offset-moving")]
         if report.complete {
             self.compact_direct_persistent_graph(&mut report)?;
@@ -1316,11 +1316,12 @@ impl StoreOpaque {
         Ok(())
     }
 
-    /// The common retained-E marking/checkpoint phase. Automatic offset moving
-    /// follows completion; explicit relocation can rebind an unfinished trace
-    /// between calls to this phase.
+    /// One call of the paged GC cycle: the common retained-E
+    /// marking/checkpoint phase. Automatic offset moving follows completion;
+    /// explicit relocation can rebind an unfinished trace between calls to
+    /// this phase.
     #[cfg(feature = "transaction")]
-    pub(crate) fn collect_persistent_transaction_objects_in_place(
+    pub(crate) fn collect_paged_cycle(
         &mut self,
         config: crate::TransactionPersistentGcConfig,
     ) -> Result<crate::TransactionPersistentGcReport> {

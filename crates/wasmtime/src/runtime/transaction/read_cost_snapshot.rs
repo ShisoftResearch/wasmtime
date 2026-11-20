@@ -20,7 +20,7 @@ use crate::runtime::transaction::persist::direct_address::{
 use crate::runtime::transaction::region_runtime::{
     TransactionRegionRuntime, UserTransactionRegionPermit,
 };
-use crate::runtime::transaction::visibility::TransactionVisibility;
+use crate::runtime::transaction::visibility::Visibility;
 use crate::{
     Store, TransactionAddressingMode, TransactionBuildComponents, TransactionVisibilityMode,
 };

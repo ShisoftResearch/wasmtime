@@ -12,7 +12,7 @@ use alloc::sync::Arc;
 
 use super::super::{GranuleId, TransactionId};
 use super::lock_table::LockTable;
-use super::{TransactionConcurrencyControl, TransactionConflictAction, TransactionTimestamps};
+use super::{ConcurrencyControl, TransactionConflictAction, TransactionTimestamps};
 
 #[derive(Debug, Default)]
 pub(crate) struct WaitDie {
@@ -291,8 +291,8 @@ impl WaitDie {
     }
 }
 
-impl TransactionConcurrencyControl for WaitDie {
-    const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::WaitDie;
+impl ConcurrencyControl for WaitDie {
+    const KIND: super::super::TransactionConcurrencyPolicy = super::super::TransactionConcurrencyPolicy::WaitDie;
     const READS_EXCLUDE_COMMITTER: bool = true;
     const HOLDS_WRITES_THROUGH_PUBLISH: bool = true;
     const CERTIFIES_COMMITS: bool = true;

@@ -817,7 +817,7 @@ implementation is small and was done; see the notes below.
   Quiescent}`) and what each needs from the visibility (`GcVisibilityNeed`), with the derived
   fact `RECLAIM_NEEDS_QUIESCENCE = MULTIVERSION && Addressing::SNAPSHOT_HISTORY_IN_RECORDS`
   (new addressing fact, enum mirror and const asserts as for `MUTABLE_HOMES`).
-  `TransactionVisibility` gained four hooks with single-version defaults: `gc_cut_timestamp`,
+  `Visibility` gained four hooks with single-version defaults: `gc_cut_timestamp`,
   `gc_need_met`, `forget_collected_object`, `note_gc_trace_slices`. Single-version calls always
   hold the full barrier, so they never ask.
 - **Admission.** `gc_admission_mvcc.rs` asks `MvccVisibility::begin_gc_admission(allow_trace)`
@@ -861,7 +861,7 @@ selection, certification, rebase validation, borrow refusal, MVCC-limited releas
 `DEFERRED_INSTALLS` (install service, `DeferredRedoRetirement`) to Redo + MVCC, and admitted it in
 matrix rule 1 with no matrix edit. To make that possible the region home store, the heap overlay,
 the deferred retirement and the MVCC in-place wiring now compile in every build (refactor commit
-before the rules); `TransactionVisibility` gained three hooks with single-version defaults (the
+before the rules); `Visibility` gained three hooks with single-version defaults (the
 store's snapshot pin, attaching the store, the release rule for collapsed chains), which replace
 the `cfg(all(mvcc, undo))` branches of `home_store.rs`.
 
@@ -994,7 +994,7 @@ adds one.
 - **Matrix rule 5** (`compatibility::validate_reclamation`, per GC call): a
   `NonMoving` cycle needs every survivor-moving step to be skippable. Facts:
   logging `GC_CONTROL_CAPTURE` (Zero: the control capture is the recovery
-  baseline and always runs), addressing `GC_IN_PLACE_SURVIVORS` (offsets certify
+  baseline and always runs), addressing `GC_WITNESSES_SURVIVORS` (offsets certify
   survivors in place) and `GC_MOVING_EPOCH` (offset relocation), collector
   `OFFSET_RELOCATION`. In-place schemes accept both modes; Zero + object table
   rejects `NonMoving` (its capture copies every survivor); Zero + offsets accepts

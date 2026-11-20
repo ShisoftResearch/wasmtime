@@ -216,7 +216,7 @@ fn check(earlier_commits: u32, restart: bool) -> Result<()> {
          rollbacks={rollbacks:?}"
     );
     let homes_before_commit = !crate::runtime::transaction::TransactionLoggingScheme::compiled()
-        .memory_homes_after_commit();
+        .homes_after_commit();
     if !cfg!(feature = "transaction-mvcc") && homes_before_commit {
         ensure!(
             home_after_crash == ABANDONED,
@@ -275,7 +275,7 @@ fn tmemory_undo_rolls_back_once_restarted_versions_pass_the_floor() -> Result<()
         String::from_utf8_lossy(&output.stderr)
     );
     if !crate::runtime::transaction::TransactionLoggingScheme::compiled()
-        .memory_homes_after_commit()
+        .homes_after_commit()
     {
         ensure!(home_value(directory.path())? == ABANDONED);
     }
@@ -530,7 +530,7 @@ fn tmemory_commit_survives_crash_right_after_commit_point() -> Result<()> {
         String::from_utf8_lossy(&output.stderr)
     );
     let home = home_value(directory.path())?;
-    if crate::runtime::transaction::TransactionLoggingScheme::compiled().memory_homes_after_commit()
+    if crate::runtime::transaction::TransactionLoggingScheme::compiled().homes_after_commit()
     {
         ensure!(
             home == COMMITTED,

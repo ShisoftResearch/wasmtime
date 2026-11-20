@@ -129,7 +129,7 @@ class Contracts(unittest.TestCase):
         self.assertTrue(all(c['placement'] == ['numactl', '--physcpubind=0-7', '--membind=0']
                             for c in self.campaign['cases'] if c.get('contract') == 'gc'))
         source = (runner.ROOT / 'crates/wasmtime/src/runtime/transaction/config.rs').read_text()
-        enum = source.split('pub enum ConcurrencyControl {', 1)[1].split('}', 1)[0]
+        enum = source.split('pub enum TransactionConcurrencyPolicy {', 1)[1].split('}', 1)[0]
         self.assertEqual(runner.CC_DEBUG['strict-2pl'], 'StrictTwoPhaseLocking')
         for label in runner.CC_DEBUG.values():
             self.assertIn(label + ',', enum)

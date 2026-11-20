@@ -33,7 +33,7 @@
 use super::ObjectId;
 use super::home_versions::{HomeStoreError, HomeVersionStore, Stamp, StoreVisible};
 use super::logging::{LoggingScheme, SelectedLoggingScheme};
-use super::visibility::{SelectedTransactionVisibility, TransactionVisibility};
+use super::visibility::{SelectedVisibility, Visibility};
 use alloc::sync::Arc;
 
 /// The store that keeps the versions an in-place home overwrites, so that a
@@ -236,7 +236,7 @@ impl VersionStoreKind {
 pub(crate) type SelectedVersionStore = <SelectedLoggingScheme as LoggingScheme>::VersionStore;
 
 const MULTIVERSION: bool =
-    <SelectedTransactionVisibility as TransactionVisibility>::MULTIVERSION;
+    <SelectedVisibility as Visibility>::MULTIVERSION;
 
 // ---- Derived facts of this build: version store x visibility ---------------
 

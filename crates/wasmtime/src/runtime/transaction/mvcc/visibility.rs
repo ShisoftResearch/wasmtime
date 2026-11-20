@@ -1,5 +1,5 @@
 use super::super::object_value::{ObjectRead, ObjectReadResult};
-use super::super::visibility::{CommitTimestamp, TransactionVisibility};
+use super::super::visibility::{CommitTimestamp, Visibility};
 use super::super::{GlobalSnapshot, GranuleId, ObjectId, ObjectPayload, TableGranuleSnapshot};
 use crate::prelude::*;
 use alloc::sync::Arc;
@@ -125,7 +125,7 @@ mod quarantine_tests {
     }
 }
 
-impl TransactionVisibility for MvccVisibility {
+impl Visibility for MvccVisibility {
     const KIND: super::super::TransactionVisibilityMode = super::super::TransactionVisibilityMode::Mvcc;
     type Snapshot = SnapshotRegistration;
 

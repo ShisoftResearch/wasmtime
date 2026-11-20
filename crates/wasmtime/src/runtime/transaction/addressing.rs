@@ -48,9 +48,6 @@ pub(crate) enum RefClass {
 pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// The addressing mode this type stands for.
     const KIND: TransactionAddressingMode;
-    /// Former name of [`Self::KIND`], kept while `vm/libcalls.rs` still reads
-    /// it; remove with the B7 renames.
-    const MODE: TransactionAddressingMode = Self::KIND;
     /// The mode lets persistent GC relocate a live object while references to
     /// it stay valid (object table: identities are indirect; offsets: only
     /// with the forwarding machinery of `transaction-gc-offset-moving`).
@@ -77,10 +74,11 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     const GC_CLOSURE_TAG: &'static [u8];
     /// Number of durable control classes (gc_control).
     const CONTROL_CLASS_COUNT: usize;
-    /// GC leaves survivors in place and certifies them with an in-place
-    /// witness (offsets); otherwise it copies them, batching small ones
-    /// (object table).
-    const GC_IN_PLACE_SURVIVORS: bool;
+    /// GC certifies each survivor with a witness where it lies (offsets);
+    /// otherwise it copies it, batching small ones (object table). Distinct
+    /// from `TransactionGcReclamation::NonMoving`, the runtime choice to skip
+    /// the steps that move survivors.
+    const GC_WITNESSES_SURVIVORS: bool;
     /// A completed cycle of a collector with offset relocation
     /// (`PersistentCollector::OFFSET_RELOCATION`) ends with an exclusive
     /// epoch that copies the whole live graph and rewrites its physical
@@ -344,7 +342,7 @@ impl Addressing for ObjectTableAddressing {
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0004";
     const GC_CLOSURE_TAG: &'static [u8] = b"wasmtime-transaction-control-closure-v4\0";
     const CONTROL_CLASS_COUNT: usize = 7;
-    const GC_IN_PLACE_SURVIVORS: bool = false;
+    const GC_WITNESSES_SURVIVORS: bool = false;
     const GC_MOVING_EPOCH: bool = false;
     const ROOT_SLOT_BYTES: usize = 8;
 
@@ -663,7 +661,7 @@ impl Addressing for PersistentOffset {
         b"wasmtime-transaction-control-closure-v8-chain-members\0"
     };
     const CONTROL_CLASS_COUNT: usize = 12;
-    const GC_IN_PLACE_SURVIVORS: bool = true;
+    const GC_WITNESSES_SURVIVORS: bool = true;
     const GC_MOVING_EPOCH: bool = Self::RELOCATION;
     const ROOT_SLOT_BYTES: usize = 16;
 
@@ -1052,8 +1050,8 @@ const _: () = assert!(
 );
 // Likewise for the GC facts of compatibility rule 5.
 const _: () = assert!(
-    <SelectedAddressing as Addressing>::GC_IN_PLACE_SURVIVORS
-        == <SelectedAddressing as Addressing>::KIND.gc_in_place_survivors()
+    <SelectedAddressing as Addressing>::GC_WITNESSES_SURVIVORS
+        == <SelectedAddressing as Addressing>::KIND.gc_witnesses_survivors()
 );
 const _: () = assert!(
     <SelectedAddressing as Addressing>::GC_MOVING_EPOCH

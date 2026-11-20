@@ -79,10 +79,10 @@ pub(crate) trait LoggingScheme: 'static {
     /// that later in-place writes change, so in-place homes never allow it.
     const CERTIFIED_COPY_ALLOWED: bool = !Self::IN_PLACE_OBJECTS;
     /// Every persistent GC cycle ends with a control capture, the recovery
-    /// baseline: it certifies each survivor, by a copy or in place as the
-    /// addressing's `GC_IN_PLACE_SURVIVORS` says, and a cycle cannot skip it
-    /// (Zero). In-place schemes have none: their survivors move only in the
-    /// separate in-place compaction step, which a
+    /// baseline: it certifies each survivor, by a copy or by a witness where
+    /// it lies as the addressing's `GC_WITNESSES_SURVIVORS` says, and a cycle
+    /// cannot skip it (Zero). In-place schemes have none: their survivors move
+    /// only in the separate in-place compaction step, which a
     /// `TransactionGcReclamation::NonMoving` cycle skips (compatibility rule 5).
     const GC_CONTROL_CAPTURE: bool = Self::CERTIFIED_COPY_ALLOWED;
     /// The store for versions an in-place home overwrites: the GC marker's E
@@ -409,7 +409,7 @@ impl TransactionLoggingScheme {
     }
 
     /// [`LoggingScheme::HOMES_AFTER_COMMIT`] of this scheme.
-    pub(crate) const fn memory_homes_after_commit(self) -> bool {
+    pub(crate) const fn homes_after_commit(self) -> bool {
         match self {
             Self::Zero => ZeroLogging::HOMES_AFTER_COMMIT,
             Self::Undo => UndoLogging::HOMES_AFTER_COMMIT,

@@ -15,12 +15,12 @@ use super::mvcc::visibility as mvcc;
 
 // The public enum mirrors `MULTIVERSION`; the selected type agrees.
 const _: () = assert!(
-    <SelectedTransactionVisibility as TransactionVisibility>::MULTIVERSION
-        == <SelectedTransactionVisibility as TransactionVisibility>::KIND.multiversion()
+    <SelectedVisibility as Visibility>::MULTIVERSION
+        == <SelectedVisibility as Visibility>::KIND.multiversion()
 );
 
 /// Compile-selected transaction visibility policy.
-pub(crate) trait TransactionVisibility: Clone + core::fmt::Debug + Default {
+pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// The visibility mode this type stands for.
     const KIND: super::TransactionVisibilityMode;
     /// Reads resolve through a per-transaction snapshot of retained versions.
@@ -162,18 +162,18 @@ pub(crate) type CommitTimestamp = u64;
 pub(crate) const BASELINE_TIMESTAMP: CommitTimestamp = 0;
 
 #[cfg(not(feature = "transaction-mvcc"))]
-pub(crate) type SelectedTransactionVisibility = single_version::SingleVersionVisibility;
+pub(crate) type SelectedVisibility = single_version::SingleVersionVisibility;
 
 #[cfg(feature = "transaction-mvcc")]
-pub(crate) type SelectedTransactionVisibility = mvcc::MvccVisibility;
+pub(crate) type SelectedVisibility = mvcc::MvccVisibility;
 
 pub(crate) type SelectedVisibilitySnapshot =
-    <SelectedTransactionVisibility as TransactionVisibility>::Snapshot;
+    <SelectedVisibility as Visibility>::Snapshot;
 
 /// Cloneable facade and copied timestamp for reads in the active workspace.
 #[derive(Clone, Debug)]
 pub(crate) struct VisibilityReadContext {
-    pub(crate) visibility: SelectedTransactionVisibility,
+    pub(crate) visibility: SelectedVisibility,
     pub(crate) snapshot: CommitTimestamp,
 }
 
