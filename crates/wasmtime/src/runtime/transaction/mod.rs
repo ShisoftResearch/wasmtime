@@ -630,6 +630,14 @@ mod exception_payload_tests;
 mod restart_undo_tests;
 #[cfg(test)]
 mod in_place_home_tests;
+// In-place homes on persistent offsets with Undo logging (design
+// 2026-11-20, phase 1).
+#[cfg(all(
+    test,
+    feature = "transaction-address-offset",
+    feature = "transaction-logging-undo"
+))]
+mod in_place_offset_tests;
 #[cfg(all(
     test,
     any(

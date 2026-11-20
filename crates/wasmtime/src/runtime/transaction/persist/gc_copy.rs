@@ -373,7 +373,11 @@ impl GcObjectValidation {
             )?;
             self.kind = kind;
             self.object_record_len = inner.record_len;
-            self.prefix = Some((outer, inner));
+            if SELECTED_IS_OFFSET
+                || !crate::runtime::transaction::derived::GC_CERTIFIES_PAYLOAD
+            {
+                self.prefix = Some((outer, inner));
+            }
             used.bytes = 56;
             self.geometry = Some(geometry);
         }

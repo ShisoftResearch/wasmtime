@@ -62,7 +62,7 @@ pub(super) fn get(store: &mut Store<()>, instance: &Instance) -> Result<(i32, i3
         .call(&mut *store, ())
 }
 
-fn root_record_offset(store: &Store<()>) -> Result<u64> {
+pub(super) fn root_record_offset(store: &Store<()>) -> Result<u64> {
     let roots = store.transaction_state().persistent_root_ids()?;
     let root = *roots.iter().next().context("no persistent root")?;
     store
@@ -209,7 +209,7 @@ fn object_update_is_atomic_under_every_cut_without_restart() -> Result<()> {
 }
 
 /// A commit that promotes a new object and links it from an existing home.
-const LINK_PROGRAM: &str = r#"(module
+pub(super) const LINK_PROGRAM: &str = r#"(module
   (rec (type $N (tstruct (field (mut i32)) (field (mut (tref null $N))))))
   (pglobal $root (mut (tref null $N)) (tref.null $N))
   (tfunc (export "seed") (param i32)
@@ -228,7 +228,7 @@ const LINK_PROGRAM: &str = r#"(module
     (tstruct.get $N 0
       (tref.cast_read (tstruct.get $N 1 (tref.cast_read (tglobal.get $root)))))))"#;
 
-fn link_module() -> Result<(Engine, Module)> {
+pub(super) fn link_module() -> Result<(Engine, Module)> {
     let mut config = Config::new();
     config.wasm_gc(true).retain_wasm_bytecode(true);
     let engine = Engine::new(&config)?;
@@ -236,40 +236,20 @@ fn link_module() -> Result<(Engine, Module)> {
     Ok((engine, module))
 }
 
-/// Whether a commit that also promotes objects still updates an existing
-/// object's home in place (offsets, design D1), or publishes it out of
-/// place (object table; Zero always does).
-fn promotion_commit_keeps_homes() -> bool {
-    TransactionLoggingScheme::compiled().in_place_objects()
-        && <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::addressing::HomeAddressing>::writes_home_in_place(true)
-}
-
 /// A commit that both updates a persistent object and promotes the new
-/// object it now references. Under in-place homes on offsets (D1) the parent
-/// keeps its one record and its home after-image names the promoted record;
-/// the child, promoted earlier, is then updated in place too. Values and
-/// homes survive a reopen.
+/// object it now references; the child is then updated on its own. Values
+/// survive reopens in every build (where the parent's record lies is the
+/// addressing's business: `in_place_offset_tests` for offsets).
 #[test]
 fn a_promotion_and_a_home_update_share_one_commit() -> Result<()> {
     let (engine, module) = link_module()?;
     let directory = tempfile::tempdir()?;
-    let keeps = promotion_commit_keeps_homes();
-    let home;
     {
         let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
         call(&mut store, &instance, "seed", 1)?;
         assert_eq!(get(&mut store, &instance)?, (1, 1));
-        home = root_record_offset(&store)?;
         call(&mut store, &instance, "link", 2)?;
         assert_eq!(get(&mut store, &instance)?, (2, 102));
-        // D1 keeps the parent's record; Zero always appends a version. (The
-        // object table may do either: a child promoted before the commit
-        // leaves the parent's write in place.)
-        if keeps {
-            assert_eq!(root_record_offset(&store)?, home, "a promotion commit moved the home");
-        } else if !TransactionLoggingScheme::compiled().in_place_objects() {
-            assert_ne!(root_record_offset(&store)?, home, "a Zero update did not append");
-        }
         call(&mut store, &instance, "set_child", 7)?;
         assert_eq!(get(&mut store, &instance)?, (2, 7));
         call(&mut store, &instance, "link", 3)?;
@@ -277,9 +257,6 @@ fn a_promotion_and_a_home_update_share_one_commit() -> Result<()> {
     }
     let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
     assert_eq!(get(&mut store, &instance)?, (3, 103));
-    if keeps {
-        assert_eq!(root_record_offset(&store)?, home, "reopen selected another home");
-    }
     call(&mut store, &instance, "set_child", 9)?;
     drop((store, instance));
     let (mut store, instance) = open(&engine, &module, directory.path(), false)?;

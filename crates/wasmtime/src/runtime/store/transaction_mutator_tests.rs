@@ -255,8 +255,9 @@ fn native_integer_backedges_produce_repeated_real_segment_handoffs() -> Result<(
     }
     // Offset segments serve the managed read caches, which in-place homes
     // switch off (`OFFSET_CACHED_READS`).
-    #[cfg(feature = "transaction-address-offset")]
-    if !crate::runtime::transaction::derived::OFFSET_CACHED_READS {
+    if crate::runtime::transaction::addressing::SELECTED_IS_OFFSET
+        && !crate::runtime::transaction::derived::OFFSET_CACHED_READS
+    {
         return Ok(());
     }
     let (_directory, mut store, instance) = primed()?;
