@@ -104,8 +104,9 @@ visibility (rule 1), with object-table addressing only (rule 2), with the
 lock-based policies only (rule 3: lock-based, no-wait, strict 2PL, wait-die,
 wound-wait), and with every collector (rule 4; `default_collector` makes
 Reference the default for in-place schemes). `NonMoving` reclamation is
-admitted for Undo/Redo and for Zero with offsets, except the retained
-collector under `transaction-gc-offset-moving` (rule 5). Volatile storage skips
+admitted for Undo/Redo and for Zero with offsets, except the collectors
+that run the offset moving epoch (`RetainedGraph`, `ParallelSnapshot`) under
+`transaction-gc-offset-moving` (rule 5). Volatile storage skips
 the matrix: a volatile log falls back to publications, so no home is
 overwritten in place.
 
@@ -115,7 +116,6 @@ Rules kept elsewhere, because they need more than the components:
   and persistent-offset storage rejects `Config::guest_debug` (`transaction/reopen.rs`);
 - automatic GC × storage: an automatic schedule needs checked persistent
   storage (`TransactionComponentConfig::validate`);
-- `ParallelSnapshot::AVAILABLE` is false under `transaction-gc-offset-moving`;
 - Cargo implications: `transaction-logging-undo`/`-redo` enable
   `transaction-gc-reference`; `transaction-gc-offset-moving` enables
   `transaction-address-offset` and `transaction-gc-retained`.

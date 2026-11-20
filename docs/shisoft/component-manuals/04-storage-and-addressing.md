@@ -590,9 +590,9 @@ pub(crate) type TransactionState = TransactionStateG<SelectedAddressing>; // sta
 These go through `A::...`:
 - the commit path, publication, recovery install, reference classification and
   the GC format bytes;
-- the collector contract (`collector.rs` reads `KIND` and `RELOCATION` of
-  `SelectedAddressing` and derives `MOVING` and the manifest code from them,
-  `manifest_code`);
+- the collector contract (`collector.rs` reads `KIND`, `RELOCATION` and
+  `GC_MOVING_EPOCH` of `SelectedAddressing` and derives `MOVING`,
+  `MOVING_EPOCH` and the manifest code from them, `manifest_code`);
 - the compatibility matrix (`MUTABLE_HOMES`, rule 2; `GC_WITNESSES_SURVIVORS`
   and `GC_MOVING_EPOCH`, rule 5), through the `TransactionAddressingMode`
   mirrors;
@@ -710,7 +710,7 @@ Implications:
 |---|---|---|
 | Read path | slot lookup, then record | direct mapped record; no table lookup for payload |
 | Object metadata | table | table still kept for CC, visibility, identity, layout, inventory |
-| Moving GC | yes (copying, GCRL2 certificates) | nonmoving by default (GCIP1 in-place witness); moving only with `transaction-gc-offset-moving` + `RetainedGraph` (`collector.rs`) |
+| Moving GC | yes (copying, GCRL2 certificates) | nonmoving by default (GCIP1 in-place witness); moving only with `transaction-gc-offset-moving` + a collector with `OFFSET_RELOCATION` (`RetainedGraph`, `ParallelSnapshot`; `PersistentCollector::MOVING_EPOCH`, `collector.rs`) |
 | GC recovery format byte | 1 / 4 / 6 | 2 or 3 / 5 / 7 (`collector.rs`) |
 | Logging schemes | Zero, Undo, Redo | Zero only |
 | Generation width | 30 bits (log entry) | 13 bits (reference word) |
