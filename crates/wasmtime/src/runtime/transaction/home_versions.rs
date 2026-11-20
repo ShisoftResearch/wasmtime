@@ -350,7 +350,33 @@ macro_rules! counters {
                 }
             }
         }
+
+        #[cfg(test)]
+        impl HomeStoreCountersSnapshot {
+            /// Every counter by name, in declaration order (benchmark reports).
+            pub(crate) fn fields(&self) -> Vec<(&'static str, u64)> {
+                vec![$((stringify!($name), self.$name),)*]
+            }
+        }
     };
+}
+
+#[cfg(test)]
+impl HomeStoreCountersSnapshot {
+    /// The counters that are levels (a current value, a peak or a maximum),
+    /// not running totals: a measurement window reports their value at its
+    /// end rather than a difference.
+    pub(crate) const LEVELS: &[&str] = &[
+        "preimage_bytes_held",
+        "preimage_bytes_held_peak",
+        "preimage_entries",
+        "preimage_entries_peak",
+        "chains_resident",
+        "old_read_chain_len_max",
+        "redo_groups_retained",
+        "redo_groups_retained_peak",
+        "redo_log_blocks_retained_peak",
+    ];
 }
 
 counters! {

@@ -1255,8 +1255,20 @@ pub(super) struct BenchmarkMvccTerminalCommitState {
     certification: Option<concurrency::MvccCertificationPermit>,
     user_region_permit: Option<region_runtime::UserTransactionRegionPermit>,
     prepared: PreparedDomainValues,
+    /// Granules whose home holds the prepared value. Written before the
+    /// commit point unless `homes_after_commit`; a rollback restores exactly
+    /// these.
     installed: BTreeSet<GranuleId>,
-    undo_published: BTreeSet<GranuleId>,
+    /// Granules whose logging-scheme image is durable in the log: an undo
+    /// before-image (Zero, Undo) or a redo after-image (Redo).
+    image_logged: BTreeSet<GranuleId>,
+    /// The homes are written after the commit point
+    /// (`LoggingScheme::HOMES_AFTER_COMMIT` on a logged memory). Fixed by the
+    /// first pre-commit step, so a retry resumes the same sequence.
+    homes_after_commit: bool,
+    /// `homes_after_commit`: every home is installed and the commit's image
+    /// chunks were handed to retirement (`finish_tmemory_redo_install`).
+    images_retired: bool,
     stream_id: u32,
     txid: u32,
     final_marker: Option<PendingCommitLogEntry>,
@@ -10753,7 +10765,9 @@ impl TransactionState {
             wrote: !prepared.memories.is_empty(),
             prepared,
             installed: BTreeSet::new(),
-            undo_published: BTreeSet::new(),
+            image_logged: BTreeSet::new(),
+            homes_after_commit: false,
+            images_retired: false,
             stream_id,
             txid,
             final_marker: None,
@@ -10792,6 +10806,14 @@ impl TransactionState {
         self.benchmark_mvcc_terminal_commit.is_some()
     }
 
+    /// The retained benchmark terminal commit's durable stream and txid.
+    #[cfg(feature = "transaction-mvcc")]
+    pub(crate) fn benchmark_mvcc_terminal_publication_for_test(&self) -> Option<(u32, u32)> {
+        self.benchmark_mvcc_terminal_commit
+            .as_ref()
+            .map(|terminal| (terminal.stream_id, terminal.txid))
+    }
+
     #[cfg(feature = "transaction-mvcc")]
     fn finish_benchmark_mvcc_uninstalled_failure(
         &mut self,
@@ -10815,7 +10837,9 @@ impl TransactionState {
             wrote: !prepared.memories.is_empty(),
             prepared,
             installed: BTreeSet::new(),
-            undo_published: BTreeSet::new(),
+            image_logged: BTreeSet::new(),
+            homes_after_commit: false,
+            images_retired: false,
             stream_id,
             txid,
             final_marker: None,
@@ -10845,12 +10869,19 @@ impl TransactionState {
             return self.finish_benchmark_mvcc_pre_decision_failure(tmemory, terminal, original);
         }
 
+        // The logging scheme orders the steps (`LoggingScheme::HOMES_AFTER_COMMIT`):
+        // Zero and Undo log before-images, write the homes, then publish the
+        // commit point; Redo logs after-images, publishes the commit point,
+        // then installs the homes and retires the images
+        // (`force_complete_benchmark_mvcc_commit`). A failure before the
+        // commit point rolls back; after it, completion is only ever retried
+        // forward, resuming from `installed`.
         let attempt = (|| -> Result<()> {
             if terminal.decision == MvccTerminalDecision::Abortable {
                 terminal
                     .visibility
                     .inject_commit_fault_for_test(MvccCommitFaultPoint::AfterPreparation)?;
-                self.install_benchmark_mvcc_current_values(tmemory, &mut terminal)?;
+                self.write_benchmark_mvcc_before_commit(tmemory, &mut terminal)?;
                 if let Some(marker) = terminal.final_marker {
                     self.publish_commit_lp(terminal.stream_id, terminal.txid, marker)?;
                     terminal.lp_published = true;
@@ -10860,7 +10891,7 @@ impl TransactionState {
                         .inject_commit_fault_for_test(MvccCommitFaultPoint::AfterDurableLp)?;
                 }
             }
-            self.force_complete_benchmark_mvcc_commit(&mut terminal)
+            self.force_complete_benchmark_mvcc_commit(tmemory, &mut terminal)
         })();
 
         match attempt {
@@ -10885,7 +10916,7 @@ impl TransactionState {
                         "benchmark transaction {outcome} but completion/cleanup failed: {original}"
                     ));
                 }
-                match self.force_complete_benchmark_mvcc_commit(&mut terminal) {
+                match self.force_complete_benchmark_mvcc_commit(tmemory, &mut terminal) {
                     Ok(()) => {
                         self.record_benchmark_committed_mvcc_versions_after_error(&terminal)?;
                         Err(crate::format_err!(
@@ -10925,87 +10956,145 @@ impl TransactionState {
         Ok(())
     }
 
+    /// Run `step` under the shared file-backed TMemory commit read lock, when
+    /// the Store has one: the benchmark's home writes and image logging stay
+    /// excluded from a writer of the shared file, as a Store's commit is.
     #[cfg(feature = "transaction-mvcc")]
-    fn install_benchmark_mvcc_current_values(
+    fn with_benchmark_tmemory_commit_read_lock(
+        &mut self,
+        step: impl FnOnce(&mut Self) -> Result<()>,
+    ) -> Result<()> {
+        let region = self.shared_region_runtime_for_publication().cloned();
+        match region {
+            Some(region) => region.with_shared_file_backed_tmemory_commit_read_lock(|| step(self)),
+            None => step(self),
+        }
+    }
+
+    /// Before the commit point: log every prepared granule's image, the
+    /// scheme's (`LoggingScheme::prepare_tmemory_image`, `publish_tmemory_image`:
+    /// an undo before-image for Zero and Undo, a redo after-image for Redo),
+    /// then, unless the homes follow the commit point, write the homes. Every
+    /// image is durable before any home is written. A volatile memory has no
+    /// log and writes its homes here under every scheme. Resumable: progress
+    /// is kept per granule.
+    #[cfg(feature = "transaction-mvcc")]
+    fn write_benchmark_mvcc_before_commit(
         &mut self,
         tmemory: &std::sync::Mutex<TMemory>,
         terminal: &mut BenchmarkMvccTerminalCommitState,
     ) -> Result<()> {
-        let region = self.shared_region_runtime_for_publication().cloned();
-        if let Some(region) = region {
-            return region.with_shared_file_backed_tmemory_commit_read_lock(|| {
-                self.install_benchmark_mvcc_current_values_inner(tmemory, terminal)
-            });
-        }
-        self.install_benchmark_mvcc_current_values_inner(tmemory, terminal)
+        self.with_benchmark_tmemory_commit_read_lock(|state| {
+            state.write_benchmark_mvcc_before_commit_inner(tmemory, terminal)
+        })
     }
 
     #[cfg(feature = "transaction-mvcc")]
-    fn install_benchmark_mvcc_current_values_inner(
+    fn write_benchmark_mvcc_before_commit_inner(
         &mut self,
         tmemory: &std::sync::Mutex<TMemory>,
         terminal: &mut BenchmarkMvccTerminalCommitState,
     ) -> Result<()> {
-        let values = terminal
-            .prepared
-            .memories
-            .iter()
-            .map(|(&granule, value)| (granule, value.value.clone()))
-            .collect::<Vec<_>>();
+        type Scheme = super::SelectedLoggingScheme;
+        let values = benchmark_mvcc_values(terminal)?;
         let mut tmemory = tmemory
             .lock()
             .map_err(|_| crate::format_err!("benchmark tmemory lock poisoned"))?;
+        let logged = tmemory.backend() != TMemoryBackend::VMemory;
+        terminal.homes_after_commit =
+            logged && <Scheme as super::LoggingScheme>::HOMES_AFTER_COMMIT;
 
-        if tmemory.backend() != TMemoryBackend::VMemory {
-            for (granule, value) in &values {
-                if terminal.undo_published.contains(granule) {
+        if logged {
+            for (granule, granule_index, value) in &values {
+                if terminal.image_logged.contains(granule) {
                     continue;
                 }
-                let GranuleId::TMemory {
-                    instance: None,
-                    memory_index: 0,
-                    granule_index,
-                } = *granule
-                else {
-                    bail!("benchmark MVCC installer received a non-benchmark granule")
-                };
-                let undo = tmemory.prepare_tmemory_undo_record(None, 0, granule_index, value)?;
-                terminal.final_marker = Some(self.publish_tmemory_undo_before_in_place_write(
+                let image = <Scheme as super::LoggingScheme>::prepare_tmemory_image(
+                    &tmemory,
+                    None,
+                    0,
+                    *granule_index,
+                    value,
+                )?;
+                terminal.final_marker = Some(<Scheme as super::LoggingScheme>::publish_tmemory_image(
+                    self,
                     terminal.stream_id,
                     terminal.txid,
-                    &undo,
+                    &image,
                 )?);
-                terminal.undo_published.insert(*granule);
+                terminal.image_logged.insert(*granule);
             }
         }
 
-        for (granule, value) in values {
+        for (granule, granule_index, value) in values {
             if terminal.installed.contains(&granule) {
                 continue;
             }
-            let GranuleId::TMemory {
-                instance: None,
-                memory_index: 0,
-                granule_index,
-            } = granule
-            else {
-                bail!("benchmark MVCC installer received a non-benchmark granule")
-            };
-            tmemory.commit_staged_tmemory_granule(granule_index, &value)?;
-            terminal.installed.insert(granule);
+            // Redo leaves the home untouched until the commit point: the
+            // granule's step before it is its logged after-image.
+            if !terminal.homes_after_commit {
+                tmemory.commit_staged_tmemory_granule(granule_index, &value)?;
+                terminal.installed.insert(granule);
+            }
             terminal
                 .visibility
                 .inject_commit_fault_for_test(MvccCommitFaultPoint::AfterMemoryInstall)?;
         }
-        terminal.visibility.run_inside_install_hook_for_test()?;
+        if !terminal.homes_after_commit {
+            terminal.visibility.run_inside_install_hook_for_test()?;
+        }
         Ok(())
+    }
+
+    /// After the commit point, when the homes follow it (Redo): install every
+    /// granule not yet installed, then hand the commit's after-image chunks
+    /// to retirement, once. Until then recovery replays the images. A retry
+    /// resumes from `installed`; nothing here is ever rolled back.
+    #[cfg(feature = "transaction-mvcc")]
+    fn install_benchmark_mvcc_homes_after_commit(
+        &mut self,
+        tmemory: &std::sync::Mutex<TMemory>,
+        terminal: &mut BenchmarkMvccTerminalCommitState,
+    ) -> Result<()> {
+        if !terminal.homes_after_commit || terminal.images_retired {
+            return Ok(());
+        }
+        ensure!(
+            terminal.lp_published,
+            "benchmark MVCC homes are installed after the commit point only"
+        );
+        self.with_benchmark_tmemory_commit_read_lock(|state| {
+            let values = benchmark_mvcc_values(terminal)?;
+            let mut tmemory = tmemory
+                .lock()
+                .map_err(|_| crate::format_err!("benchmark tmemory lock poisoned"))?;
+            for (granule, granule_index, value) in values {
+                if terminal.installed.contains(&granule) {
+                    continue;
+                }
+                tmemory.commit_staged_tmemory_granule(granule_index, &value)?;
+                terminal.installed.insert(granule);
+                terminal.visibility.inject_commit_fault_for_test(
+                    MvccCommitFaultPoint::AfterCommittedMemoryInstall,
+                )?;
+            }
+            terminal.visibility.run_inside_install_hook_for_test()?;
+            drop(tmemory);
+            state.finish_tmemory_redo_install(terminal.stream_id);
+            terminal.images_retired = true;
+            Ok(())
+        })
     }
 
     #[cfg(feature = "transaction-mvcc")]
     fn force_complete_benchmark_mvcc_commit(
         &mut self,
+        tmemory: &std::sync::Mutex<TMemory>,
         terminal: &mut BenchmarkMvccTerminalCommitState,
     ) -> Result<()> {
+        // Homes after the commit point: installed before the record is
+        // stamped, so a reader of the stamped record sees them current.
+        self.install_benchmark_mvcc_homes_after_commit(tmemory, terminal)?;
         if let Some(pending) = terminal.pending.as_mut() {
             terminal
                 .visibility
@@ -11119,6 +11208,9 @@ impl TransactionState {
         self.rollback_benchmark_mvcc_current_values_inner(tmemory, terminal)
     }
 
+    /// Before the commit point only: restore every home written so far from
+    /// its predecessor, newest first. When the homes follow the commit point
+    /// (Redo) none was written, so there is nothing to restore.
     #[cfg(feature = "transaction-mvcc")]
     fn rollback_benchmark_mvcc_current_values_inner(
         &mut self,
@@ -11158,6 +11250,30 @@ impl TransactionState {
     ) -> Result<()> {
         self.begin_terminal_commit_with_object_cleanup(object_table)
     }
+}
+
+/// The benchmark commit's prepared linear-memory values, in granule order,
+/// with each granule's index in the benchmark's one memory.
+#[cfg(all(test, feature = "transaction-mvcc"))]
+fn benchmark_mvcc_values(
+    terminal: &BenchmarkMvccTerminalCommitState,
+) -> Result<Vec<(GranuleId, u64, Vec<u8>)>> {
+    terminal
+        .prepared
+        .memories
+        .iter()
+        .map(|(&granule, value)| {
+            let GranuleId::TMemory {
+                instance: None,
+                memory_index: 0,
+                granule_index,
+            } = granule
+            else {
+                bail!("benchmark MVCC installer received a non-benchmark granule")
+            };
+            Ok((granule, granule_index, value.value.clone()))
+        })
+        .collect()
 }
 
 #[cfg(test)]

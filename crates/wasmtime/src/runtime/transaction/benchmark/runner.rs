@@ -1,5 +1,8 @@
 use super::config::{BenchmarkRequest, CellSpec, MAX_BENCHMARK_PHASE_MS, WorkloadKind};
-use super::metrics::{CellAggregateInput, CellMetrics, GcMetrics, VersionMetrics, WorkerMetrics};
+use super::metrics::{
+    CellAggregateInput, CellMetrics, CounterWindow, GcMetrics, InPlaceMetrics, VersionMetrics,
+    WorkerMetrics,
+};
 use super::record::{CellRecord, FailureRecord, SCHEMA_VERSION};
 use super::storage::{
     AttemptOutcome, BenchmarkStorage, GcBarrierObservation, VersionCounterSnapshot,
@@ -1415,6 +1418,8 @@ fn finish_cell(
         gc.policy_mode
     );
     let versions = version_metrics_between(version_start, version_end, barrier_pruned)?;
+    let in_place = in_place_metrics_between(version_start, version_end)?;
+    let mvcc_gc = mvcc_gc_metrics_between(version_start, version_end)?;
     let anomalous_conflict = workload.anomalous_conflict(merged.counts());
     let metrics = CellMetrics::from_workers(
         &worker_metrics,
@@ -1423,6 +1428,8 @@ fn finish_cell(
             effective_elapsed,
             gc,
             versions,
+            in_place: Some(in_place),
+            mvcc_gc,
             schedules: (spec.workload == WorkloadKind::WriteSkew).then_some(combined.schedules),
             restore,
             anomalous_conflict,
@@ -1458,6 +1465,61 @@ fn version_metrics_between(
         barrier_pruned,
         resident_after_final_barrier: end.resident,
     })
+}
+
+fn in_place_metrics_between(
+    start: VersionCounterSnapshot,
+    end: VersionCounterSnapshot,
+) -> Result<InPlaceMetrics> {
+    use crate::runtime::transaction::home_versions::HomeStoreCountersSnapshot;
+    use crate::runtime::transaction::version_store::VersionStoreKind;
+    use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
+    let version_store = match <SelectedLoggingScheme as LoggingScheme>::VERSION_STORE {
+        VersionStoreKind::None => "none",
+        VersionStoreKind::PreImage => "pre-image",
+        VersionStoreKind::DelayedInstall => "delayed-install",
+    };
+    let mut metrics = InPlaceMetrics {
+        version_store: version_store.into(),
+        ..InPlaceMetrics::default()
+    };
+    let (Some(start), Some(end)) = (start.home_store, end.home_store) else {
+        ensure!(
+            start.home_store.is_none() && end.home_store.is_none(),
+            "benchmark home version store appeared or vanished during measurement"
+        );
+        return Ok(metrics);
+    };
+    let window = CounterWindow::between(
+        &start.fields(),
+        &end.fields(),
+        HomeStoreCountersSnapshot::LEVELS,
+    )?;
+    metrics.totals = window.totals;
+    metrics.levels = window.levels;
+    Ok(metrics)
+}
+
+/// Step 7's GC-beside-snapshot counters over the window (MVCC builds).
+fn mvcc_gc_metrics_between(
+    start: VersionCounterSnapshot,
+    end: VersionCounterSnapshot,
+) -> Result<Option<CounterWindow>> {
+    #[cfg(feature = "transaction-mvcc")]
+    {
+        use crate::runtime::transaction::mvcc::MvccGcSnapshotCounters;
+        return CounterWindow::between(
+            &start.mvcc_gc.fields(),
+            &end.mvcc_gc.fields(),
+            MvccGcSnapshotCounters::LEVELS,
+        )
+        .map(Some);
+    }
+    #[cfg(not(feature = "transaction-mvcc"))]
+    {
+        let _ = (start, end);
+        Ok(None)
+    }
 }
 
 #[cfg(test)]
@@ -1699,16 +1761,96 @@ mod tests {
     }
 
     #[test]
+    fn in_place_counters_report_totals_as_differences_and_levels_at_the_end() {
+        use crate::runtime::transaction::home_versions::HomeStoreCountersSnapshot;
+        let before = HomeStoreCountersSnapshot {
+            installs: 4,
+            snapshot_home_reads: 1,
+            installs_deferred_by_snapshot: 2,
+            preimage_entries_peak: 9,
+            ..HomeStoreCountersSnapshot::default()
+        };
+        let after = HomeStoreCountersSnapshot {
+            installs: 10,
+            snapshot_home_reads: 3,
+            installs_deferred_by_snapshot: 5,
+            preimage_entries_peak: 12,
+            ..before
+        };
+        let snapshot = |home_store| VersionCounterSnapshot {
+            home_store,
+            ..VersionCounterSnapshot::default()
+        };
+
+        let metrics = in_place_metrics_between(snapshot(Some(before)), snapshot(Some(after))).unwrap();
+        assert_eq!(metrics.totals["installs"], 6);
+        assert_eq!(metrics.totals["snapshot_home_reads"], 2);
+        assert_eq!(metrics.totals["installs_deferred_by_snapshot"], 3);
+        assert_eq!(metrics.totals["images_superseded_uninstalled"], 0);
+        assert_eq!(metrics.levels["preimage_entries_peak"], 12);
+        assert!(!metrics.totals.contains_key("preimage_entries_peak"));
+        let fields = before.fields();
+        assert_eq!(metrics.totals.len() + metrics.levels.len(), fields.len());
+        for level in HomeStoreCountersSnapshot::LEVELS {
+            assert!(fields.iter().any(|(name, _)| name == level), "{level}");
+        }
+        assert!(in_place_metrics_between(snapshot(Some(after)), snapshot(Some(before))).is_err());
+        assert!(in_place_metrics_between(snapshot(None), snapshot(Some(after))).is_err());
+        let none = in_place_metrics_between(snapshot(None), snapshot(None)).unwrap();
+        assert!(none.totals.is_empty() && none.levels.is_empty());
+    }
+
+    #[cfg(feature = "transaction-mvcc")]
+    #[test]
+    fn mvcc_gc_counters_report_totals_as_differences_and_maxima_at_the_end() {
+        use crate::runtime::transaction::mvcc::MvccGcSnapshotCounters;
+        let before = MvccGcSnapshotCounters {
+            full_admissions: 2,
+            trace_admissions: 1,
+            max_snapshot_age: 4,
+            ..MvccGcSnapshotCounters::default()
+        };
+        let after = MvccGcSnapshotCounters {
+            full_admissions: 5,
+            trace_admissions: 4,
+            trace_admissions_with_snapshots: 2,
+            max_snapshot_age: 9,
+            ..before
+        };
+        let snapshot = |mvcc_gc| VersionCounterSnapshot {
+            mvcc_gc,
+            ..VersionCounterSnapshot::default()
+        };
+        let window = mvcc_gc_metrics_between(snapshot(before), snapshot(after))
+            .unwrap()
+            .unwrap();
+        assert_eq!(window.totals["full_admissions"], 3);
+        assert_eq!(window.totals["trace_admissions"], 3);
+        assert_eq!(window.totals["trace_admissions_with_snapshots"], 2);
+        assert_eq!(window.levels["max_snapshot_age"], 9);
+        assert_eq!(
+            window.totals.len() + window.levels.len(),
+            before.fields().len()
+        );
+        for level in MvccGcSnapshotCounters::LEVELS {
+            assert!(window.levels.contains_key(*level), "{level}");
+        }
+        assert!(mvcc_gc_metrics_between(snapshot(after), snapshot(before)).is_err());
+    }
+
+    #[test]
     fn version_counter_deltas_are_checked_and_keep_final_residency() {
         let start = VersionCounterSnapshot {
             created: 10,
             opportunistically_pruned: 3,
             resident: 0,
+            ..VersionCounterSnapshot::default()
         };
         let end = VersionCounterSnapshot {
             created: 17,
             opportunistically_pruned: 5,
             resident: 1,
+            ..VersionCounterSnapshot::default()
         };
         let metrics = version_metrics_between(start, end, 4).unwrap();
         assert_eq!(metrics.created, 7);
