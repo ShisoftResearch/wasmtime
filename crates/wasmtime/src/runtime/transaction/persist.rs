@@ -8707,8 +8707,11 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         );
 
         drop(guard);
+        // Creating the replacement syncs a new image to disk, which a loaded
+        // machine can delay by seconds: the bound only turns a hang into a
+        // failure.
         let replacement_identity = finished_rx
-            .recv_timeout(std::time::Duration::from_secs(5))
+            .recv_timeout(crate::runtime::transaction::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT)
             .unwrap();
         worker.join().unwrap();
         assert_ne!(&replacement_identity, _original.cleanup_identity());
