@@ -51,7 +51,6 @@ use super::concurrency::CertificationMode;
 use super::concurrency::TransactionConflictAction;
 #[cfg(feature = "transaction-mvcc")]
 use super::concurrency::{MvccCertificationAuthority, MvccCertificationPermit};
-#[cfg(not(feature = "transaction-cc-strict-2pl"))]
 use super::concurrency::{OptimisticCertificationAuthority, OptimisticCertificationPermit};
 use super::granule_uses_transaction_state_version;
 #[cfg(feature = "transaction-mvcc")]
@@ -297,13 +296,7 @@ impl RegionStoreAttachment {
     }
 }
 
-#[cfg(all(
-    test,
-    any(
-        not(feature = "transaction-cc-strict-2pl"),
-        feature = "transaction-mvcc"
-    )
-))]
+#[cfg(test)]
 #[derive(Debug)]
 pub(crate) struct TransactionTestGate {
     expected: usize,
@@ -311,13 +304,7 @@ pub(crate) struct TransactionTestGate {
     changed: std::sync::Condvar,
 }
 
-#[cfg(all(
-    test,
-    any(
-        not(feature = "transaction-cc-strict-2pl"),
-        feature = "transaction-mvcc"
-    )
-))]
+#[cfg(test)]
 #[derive(Debug, Default)]
 struct TransactionTestGateState {
     reached: usize,
@@ -327,23 +314,11 @@ struct TransactionTestGateState {
 /// Liveness bound for test gates. Generous: it only turns a hang into a
 /// failure. With 5 s, a gated tblock test timed out during heavy concurrent
 /// builds and test suites although it passes in under 0.5 s per case.
-#[cfg(all(
-    test,
-    any(
-        not(feature = "transaction-cc-strict-2pl"),
-        feature = "transaction-mvcc"
-    )
-))]
+#[cfg(test)]
 pub(crate) const TRANSACTION_TEST_GATE_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(60);
 
-#[cfg(all(
-    test,
-    any(
-        not(feature = "transaction-cc-strict-2pl"),
-        feature = "transaction-mvcc"
-    )
-))]
+#[cfg(test)]
 impl TransactionTestGate {
     pub(crate) fn new(expected: usize) -> Self {
         Self {
@@ -577,23 +552,11 @@ struct TransactionRegionRuntimeInner {
     direct_reference_relocation_changed: std::sync::Condvar,
     direct_chain_publication_changed: std::sync::Condvar,
     persistent_gc_policy: Mutex<Arc<dyn TransactionPersistentGc>>,
-    #[cfg(all(
-        test,
-        any(
-            not(feature = "transaction-cc-strict-2pl"),
-            feature = "transaction-mvcc"
-        )
-    ))]
+    #[cfg(test)]
     optimistic_certification_gate_for_test: Mutex<Option<Arc<TransactionTestGate>>>,
     /// Whether a gate was ever set, so commits in test builds skip the
     /// runtime-wide gate mutex until a test uses it.
-    #[cfg(all(
-        test,
-        any(
-            not(feature = "transaction-cc-strict-2pl"),
-            feature = "transaction-mvcc"
-        )
-    ))]
+    #[cfg(test)]
     optimistic_certification_gate_used_for_test: std::sync::atomic::AtomicBool,
 }
 
@@ -858,21 +821,9 @@ impl Default for TransactionRegionRuntimeInner {
             direct_reference_relocation_changed: std::sync::Condvar::new(),
             direct_chain_publication_changed: std::sync::Condvar::new(),
             persistent_gc_policy: Mutex::new(Arc::new(CurrentStatePersistentGc)),
-            #[cfg(all(
-                test,
-                any(
-                    not(feature = "transaction-cc-strict-2pl"),
-                    feature = "transaction-mvcc"
-                )
-            ))]
+            #[cfg(test)]
             optimistic_certification_gate_for_test: Mutex::new(None),
-            #[cfg(all(
-                test,
-                any(
-                    not(feature = "transaction-cc-strict-2pl"),
-                    feature = "transaction-mvcc"
-                )
-            ))]
+            #[cfg(test)]
             optimistic_certification_gate_used_for_test: std::sync::atomic::AtomicBool::new(false),
         }
     }
@@ -2115,16 +2066,17 @@ impl TransactionRegionRuntime {
         let mvcc = self
             .mvcc_certification_authority()?
             .quarantine_for_recovery();
-        #[cfg(not(feature = "transaction-cc-strict-2pl"))]
-        let certification = self
-            .optimistic_certification_authority()?
-            .quarantine_for_recovery();
+        let certification = if super::concurrency::SELECTED_POLICY_CERTIFIES_COMMITS {
+            self.optimistic_certification_authority()?
+                .quarantine_for_recovery()
+        } else {
+            Ok(())
+        };
         #[cfg(feature = "transaction-mvcc")]
         {
             clock?;
             mvcc?;
         }
-        #[cfg(not(feature = "transaction-cc-strict-2pl"))]
         certification?;
         Ok(())
     }
@@ -3413,7 +3365,6 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
-    #[cfg(not(feature = "transaction-cc-strict-2pl"))]
     pub(crate) fn acquire_optimistic_certification(
         &self,
         transaction: TransactionId,
@@ -3423,16 +3374,15 @@ impl TransactionRegionRuntime {
         let permit = self
             .0
             .lock_authority
-            .optimistic_certification_ref()?
+            .certification_ref()?
             .acquire(transaction, reads, writes)?;
         #[cfg(test)]
         self.wait_certification_gate_for_test()?;
         Ok(permit)
     }
 
-    #[cfg(not(feature = "transaction-cc-strict-2pl"))]
     fn optimistic_certification_authority(&self) -> Result<Arc<OptimisticCertificationAuthority>> {
-        self.0.lock_authority.optimistic_certification()
+        self.0.lock_authority.certification()
     }
 
     #[cfg(feature = "transaction-mvcc")]
@@ -3470,10 +3420,10 @@ impl TransactionRegionRuntime {
 
     #[cfg(feature = "transaction-mvcc")]
     fn mvcc_certification_authority(&self) -> Result<Arc<MvccCertificationAuthority>> {
-        self.0.lock_authority.mvcc_certification()
+        self.0.lock_authority.certification()
     }
 
-    #[cfg(all(test, not(feature = "transaction-cc-strict-2pl")))]
+    #[cfg(test)]
     pub(crate) fn optimistic_certification_counts_for_test(&self) -> Result<(usize, usize)> {
         self.optimistic_certification_authority()?
             .lifecycle_counts_for_test()
@@ -3569,40 +3519,21 @@ impl TransactionRegionRuntime {
     where
         I: IntoIterator<Item = GranuleId>,
     {
-        #[cfg(all(
-            not(feature = "transaction-mvcc"),
-            not(feature = "transaction-cc-strict-2pl")
-        ))]
-        let all_granules_use_shared_versions = cfg!(any(
-            feature = "transaction-cc-optimistic-validation",
-            feature = "transaction-cc-timestamp-ordering"
-        )) || self.has_shared_file_backed_storage();
+        // Under single-version certification, a policy that validates read
+        // versions (or shared file-backed storage) reads every granule's
+        // version from this counter, so every granule bumps it.
+        let all_granules_use_shared_versions = super::concurrency::SINGLE_VERSION_CERTIFICATION
+            && (super::concurrency::SELECTED_POLICY_VALIDATES_READ_VERSIONS
+                || self.has_shared_file_backed_storage());
         let granules = granules
             .into_iter()
             .filter(|granule| {
-                #[cfg(all(
-                    not(feature = "transaction-mvcc"),
-                    not(feature = "transaction-cc-strict-2pl")
-                ))]
-                {
-                    all_granules_use_shared_versions
-                        || granule_uses_transaction_state_version(*granule)
-                        || matches!(
-                            granule,
-                            GranuleId::Object { .. } | GranuleId::VolatileObject { .. }
-                        )
-                }
-                #[cfg(not(all(
-                    not(feature = "transaction-mvcc"),
-                    not(feature = "transaction-cc-strict-2pl")
-                )))]
-                {
-                    granule_uses_transaction_state_version(*granule)
-                        || matches!(
-                            granule,
-                            GranuleId::Object { .. } | GranuleId::VolatileObject { .. }
-                        )
-                }
+                all_granules_use_shared_versions
+                    || granule_uses_transaction_state_version(*granule)
+                    || matches!(
+                        granule,
+                        GranuleId::Object { .. } | GranuleId::VolatileObject { .. }
+                    )
             })
             .map(|granule| (lock_authority::granule_shard(&granule), granule))
             .collect::<Vec<_>>();
@@ -4330,13 +4261,7 @@ impl TransactionRegionRuntime {
         Ok(self.lock_authority()?.terminal_commit_count())
     }
 
-    #[cfg(all(
-        test,
-        any(
-            not(feature = "transaction-cc-strict-2pl"),
-            feature = "transaction-mvcc"
-        )
-    ))]
+    #[cfg(test)]
     fn wait_certification_gate_for_test(&self) -> Result<()> {
         if !self
             .0
@@ -4357,7 +4282,7 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
-    #[cfg(all(test, not(feature = "transaction-cc-strict-2pl")))]
+    #[cfg(test)]
     pub(crate) fn set_optimistic_certification_gate_for_test(
         &self,
         gate: Option<Arc<TransactionTestGate>>,

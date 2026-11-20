@@ -304,6 +304,7 @@ impl TransactionConcurrencyControl for TimestampOrdering {
     const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::TimestampOrdering;
     const READS_EXCLUDE_COMMITTER: bool = false;
     const HOLDS_WRITES_THROUGH_PUBLISH: bool = false;
+    const CERTIFIES_COMMITS: bool = true;
 
     fn acquire_granule_read(
         &mut self,

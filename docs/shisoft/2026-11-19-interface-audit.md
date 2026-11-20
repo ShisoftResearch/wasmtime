@@ -880,6 +880,10 @@ edit `logging/mod.rs:495-499`)
   (`home_store.rs:148`), so every method behaves as the stub did.
 - cfg target: logging non-test −11.
 - Effort: 0.2 d.
+- Done (before this phase, in `15ed1bf60a` with A6/A7): the Zero stub is gone,
+  `region_runtime/home_store.rs` compiles in every build and
+  `RegionHomeVersions::for_selected_scheme` returns `None` for Zero. Nothing was left to do;
+  `region_runtime.rs` has no logging gate at `1c1c6c4f73`.
 
 **B2. `CommitSequence` owns the whole single-version sequence** (AFTER)
 - Scope: `vm/libcalls.rs` (1361-1450, 1600-1630, 7919-7965), `vm/libcalls/single_version_commit.rs`,
@@ -899,6 +903,26 @@ edit `logging/mod.rs:495-499`)
   where hardware is available), and the commit fault tests.
 - cfg target: logging non-test about −32 (to about 85 from the post-B1 figure).
 - Effort: 1 d.
+- Done (branch `research/phase-b1-2026-11-19`):
+  - `vm/libcalls/commit_sequence.rs` holds the trait, with hooks `install_homes_before_commit`,
+    `before_commit_point`, `at_commit_point`, `finish_after_commit`, `abort_homes`, and
+    `type HomeCommit: Default` (Zero `()`); Zero's impl is there.
+  - `commit_sequence/undo.rs` (`PreImageCommit`) and `commit_sequence/redo.rs`
+    (`DelayedInstallCommit`, plus the former Redo body of
+    `install_redo_tmemory_after_commit_point`, now `RedoLogging::finish_after_commit`).
+    `lp_attempted` moved into each scheme's `HomeCommit`; `before_commit_point` sets it.
+  - Deviation: the scheme modules are *not* gated. The version store compiles in every build
+    (A7, B1), so every impl compiles in every single-version build and
+    `SelectedLoggingScheme` selects; the gated `HomeLoc`/`HomeVersionStore`/`InstallGroup`
+    re-exports became one `not(mvcc)` re-export.
+  - `CommitUndo` is now `CommitRollback<S: CommitSequence = SelectedLoggingScheme>`; the hooks
+    take `&mut CommitRollback<Self>` or `&mut Self::HomeCommit`, so each impl type-checks in
+    every build.
+  - Call order and fault points unchanged. Zero's hooks are no-ops; its `finish_after_commit`
+    only `debug_assert!`s that no linear memory was deferred (the old shared function
+    returned early on the same empty input).
+  - Gates (non-test): logging 46 → 10 (4 selection, 5 `version_store.rs` pins, 1 B4 site in
+    `gc_admission_mvcc.rs`); mvcc 339 → 335.
 
 **B3. `MvccCommitSequence`** (AFTER; ideally 6b adopts this shape instead of adding `cfg(redo)`
 copies)
@@ -942,6 +966,18 @@ copies)
   const asserts.
 - cfg target: CC non-test 57 → about 30; mvcc −15.
 - Effort: 0.5 d.
+- Done (branch `research/phase-b1-2026-11-19`):
+  - `TransactionConcurrencyControl::CERTIFIES_COMMITS` (per policy; false for strict 2PL) and
+    `VALIDATES_READ_VERSIONS` (default `!READS_EXCLUDE_COMMITTER`), mirrored on the public enum
+    and checked against the selected type.
+  - Derived in `concurrency/mod.rs`: `SINGLE_VERSION_CERTIFICATION`,
+    `CERTIFICATION_AUTHORITY`, `SELECTED_POLICY_{CERTIFIES_COMMITS,VALIDATES_READ_VERSIONS}`;
+    each is pinned by a const assert to the feature expression it replaced.
+  - `optimistic_certification` and the certification authority compile in every build; the
+    lock authority has one field and one `certification`/`certification_ref` pair;
+    `TransactionState::acquire_single_version_certification` returns `Option<permit>`.
+  - Gates (non-test): CC 57 → 27 (21 selection, 2 `compile_error!`, 4 pins; none in shared
+    code); mvcc 360 → 339. Strict-2PL rows lose one unused-import warning.
 
 **B6. Addressing sub-traits** (AFTER)
 - Scope: `addressing.rs` and call-site imports (`vm/libcalls.rs`, `state.rs`, `state/mutator.rs`,
