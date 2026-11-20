@@ -1264,3 +1264,54 @@ Model (TLC 2.19, local; `evidence/checks.json`): 32 cases, all as expected.
 violate `PinnedReadCorrect` (8, 7 and 11 states); `witness_invisible_read_*`
 are reachable. §6 lists the phase-0 model (25 cases); the phase 3 model adds
 the birth stamps, the alias read action and the three bug flags.
+
+### Phase 3 verification (2026-11-20)
+
+Base `03bb07d55c` (main line), work `2874dda07a` (the code commit of phase 3).
+
+- Check rows (Genoa, `cargo check -p wasmtime --lib --tests`, all 31 rows):
+  rc=0 on base and on the work tree, with identical warning sets in every
+  row.
+- Lib suites (Genoa, `cargo test -p wasmtime --lib`), passed / failed:
+  none 2470/0, mvcc 2619/0, offset 2712/0, offset+mvcc 2887/0, undo 2466/0,
+  redo 2468/0, undo+mvcc 2638/0, redo+mvcc 2632/0, parallel 2474/0,
+  gcmoving 2748/0, offset+undo 2716/0, offset+redo 2722/0,
+  offset+undo+parallel 2724/0, offset+redo+parallel 2731/0; new rows:
+  offset+undo+mvcc 2918/0, offset+redo+mvcc 2917/0,
+  optimistic-validation+offset+undo 2693/0, optimistic-validation+offset+redo
+  2699/0, timestamp-ordering+offset+undo 2690/1 and
+  timestamp-ordering+offset+redo 2696/1 (the one failure in each is the open
+  starvation finding above: "writer A starved in round 10" and "… round 21",
+  100,000 conflicts).
+- Root integration, every `tests/transaction_*.rs` with Kotlin (Selene,
+  default toolchain, `--features transaction-address-offset,wasmtime/<scheme>[,transaction-mvcc]`):
+  offset+undo+mvcc 115 passed, offset+redo+mvcc 115 passed (before the
+  forward-chain test branch: 114 passed, 1 failed), and the phase 2 rows
+  again: offset+undo 112, offset+redo 112, offset (Zero) 112, 0 failed.
+  Run on `269e17cad6`, whose code differs from `2874dda07a` only by the
+  `HOME_OVERLAY` guards of `read_selected_direct_request` (no behaviour
+  change: `homes` is `Some` only where `HOME_OVERLAY` holds) and the golden
+  file. The optimistic and timestamp-ordering rows cannot be built at the
+  root (see above).
+- Zero machine code (CGU=1 harness builds, normalized disassembly of every
+  `transaction`/`vm::libcalls`/`vm::memory::tmemory`/`store` function):
+  offset harness 4,806 functions, table harness 4,331; in both only
+  `TransactionComponentConfig::validate` differs, with
+  `compatibility::validate` (rule 7 removed, setup only) now inlined into
+  it, plus the drop glue `anyhow::error::object_drop_front` of a GC-heap
+  growth error appearing (offset) or disappearing (table) as a separate
+  symbol. No commit, read or GC path function differs. A first build
+  without the `HOME_OVERLAY` guards changed four offset read functions
+  (`read_selected_direct_request`, its two callers and `transaction_tarray_len`):
+  the store branches took a runtime `Option` there; the guards make them
+  compile out for Zero.
+- Golden file: regenerated from all 26 recorded builds; 144 `logging|` lines
+  and 28 lines of the two offset MVCC sections change from the rule-7
+  refusals ("… not supported yet: MVCC over in-place homes (phase 3)", "…:
+  reads that do not exclude a committer (…)") to the other rules' answers
+  (`ok` for the logging lines; the sections' usual collector and
+  `max_slices` answers).
+- Model: 32 TLC cases, all as expected (above).
+- Feature-gate lines: 2137 → 2139, both test `mod` lines
+  (`in_place_offset_tests::mvcc`, `in_place_offset_tests::mvcc::redo`);
+  shared code +0.
