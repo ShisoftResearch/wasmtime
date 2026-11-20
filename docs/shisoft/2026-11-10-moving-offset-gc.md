@@ -238,6 +238,96 @@ kept marks finish their import on the new backing, that a restart after a
 crash reads the new backing, and that an interleaved cycle ends in a
 completion move.
 
+### Runtime verification
+
+Library suites (Genoa, tmpfs) after the change:
+
+| Build | Passed | Failed | Note |
+| --- | ---: | ---: | --- |
+| default | 2,441 | 0 | |
+| `transaction-mvcc` | 2,590 | 0 | |
+| `transaction-address-offset` | 2,686 | 0 | |
+| offsets + MVCC | 2,861 | 0 | |
+| `transaction-gc-parallel` | 2,445 | 0 | |
+| `transaction-logging-undo` + parallel | 2,449 | 0 | |
+| `transaction-gc-offset-moving` | 2,718 | 4 | same 4 as base `c5d3538062` |
+| offset-moving + parallel | 2,736 | 1 | base: 2,719 passed, same 1 failed |
+| offset-moving + parallel + MVCC | 2,905 | 1 | same failure |
+
+The failures that remain also fail at base:
+`automatic_gc_pinned_source_defers_reclamation_then_completes` in every
+offset-moving build, and three `cxl_failure_*` tests (`commit_previous_event19_reproducer`,
+`production_commit_cold_recovery`, `production_gc_retirement_cold_recovery`)
+in the moving build without the parallel feature (those three are compiled out
+when `transaction-gc-parallel` is on). They are not addressed here.
+
+The new tests with ParallelSnapshot bound:
+
+- The completed-cycle moving suite: graph, alias and host-table rewriting
+  across two reopens; consecutive moves; retirement and reuse of the old
+  chunks; a child reachable only through a volatile owner; the 12-cut crash
+  matrix; and rejection of a corrupted record or edge.
+- A rebind that waits for a held marker and keeps its marks. The relocation
+  returns only after the marker is released. The marks survive the move,
+  E is copied, and no re-marking pass follows.
+- Refusal of a rebind on an interleaved trace, with no storage change.
+- A rebind crash matrix (before-seal, after-seal, after-RAM, during-retire).
+  Each cut recovers the same logical graph, then completes with the moving
+  epoch.
+- Rule 5 rejecting `NonMoving`.
+- The interleaved held-worker tests, ungated and checked for the completion
+  move.
+
+The offset integration tests (`transaction_offset_forward_chain`,
+`transaction_offset_mutator`, `-p wasmtime transaction_offset_refs`) pass
+under offset-moving with and without `transaction-gc-parallel`. The parallel
+forward-chain GC test, previously excluded, now runs. With MVCC added,
+`native_wasm_cyclic_direct_graph_survives_updates_and_cold_recovery` fails
+the same way at base.
+
+### Performance
+
+Measured with the gc-comparison driver on Genoa, on a real NVMe filesystem,
+under concurrent load from other agents. Medians in ms (min-max). Raw rows and
+scripts are in the
+[evidence directory](component-evidence/2026-11-20-parallel-offset-moving/README.md).
+
+Exclusive full cycle, N = 16,384 distinct nodes, 5 trials:
+
+| Build / collector | GC API total | Mark (trace/import) | Moving epoch |
+| --- | ---: | ---: | ---: |
+| offset-moving, RetainedGraph (base) | 31,002 (27,872-31,745) | 22,129 | 4,997 |
+| offset-moving, RetainedGraph (new) | 31,568 (27,852-47,984) | 23,555 | 4,763 |
+| **offset-moving, ParallelSnapshot (new)** | **7,572 (7,440-8,378)** | **189** | **4,781** |
+| offsets, ParallelSnapshot (new; reference) | 2,626 (1,866-4,324) | 157 | 0 |
+| offsets, ParallelSnapshot, 10-trial A/B: base | 1,909 (1,539-2,959) | 144 | 0 |
+| offsets, ParallelSnapshot, 10-trial A/B: new | 1,656 (1,542-5,694) | 148 | 0 |
+| offsets, RetainedGraph base / new | 22,788 / 22,463 | 21,204 / 20,863 | 0 |
+| table, ParallelSnapshot base / new | 35,289 / 36,009 | 93 / 90 | 0 |
+| table, RetainedGraph base / new | 56,645 / 57,415 | 22,098 / 21,288 | 0 |
+
+Under offset-moving, ParallelSnapshot completes a cycle 4.2x faster than
+RetainedGraph. Its marking stays parallel (0.19 s against 23.6 s), and
+marking is not serialized behind the relocation. The moving epoch is the
+same shared step for both collectors (about 4.8 s for 16,385 objects). Over
+plain offsets, the only added cost is the epoch plus its bootstrap, not a
+second marking pass. The non-moving offset and object-table paths match base
+within noise. Their code path is unchanged: `MOVING_EPOCH` is false, so the
+Store calls `collect_paged_cycle` as before.
+
+Interleaved (`natural`, mutating), N = 4,096, 5 trials:
+
+| Build / collector | GC API total | Moving epoch | Commits during GC | Max unavailable window |
+| --- | ---: | ---: | ---: | ---: |
+| offset-moving, RetainedGraph (base / new) | 2,695 / 2,675 | 1,794 / 1,786 | 64 / 64 | 2,240 / 2,240 |
+| offset-moving, ParallelSnapshot (new) | 2,171 | 1,375 | 38 | 1,878 |
+| offsets, ParallelSnapshot (base / new) | 484 / 553 | 0 | 39 / 38 | 476 / 536 |
+
+Commits overlap parallel marking under offset-moving as they do without
+movement (38 of 64). The longest application-unavailable window is the
+synchronous moving epoch, which falls outside `max_slices`. That limit is
+unchanged.
+
 ### Limits
 
 All limits of the moving epoch above still hold: one native region, one

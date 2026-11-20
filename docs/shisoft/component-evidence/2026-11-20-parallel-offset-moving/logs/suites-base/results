@@ -1,0 +1,3 @@
+transaction-gc-offset-moving rc=101 test result: FAILED. 2717 passed; 4 failed; 25 ignored; 0 measured; 0 filtered out; finished in 303.37s
+transaction-gc-offset-moving+transaction-gc-parallel rc=101 test result: FAILED. 2719 passed; 1 failed; 25 ignored; 0 measured; 0 filtered out; finished in 270.98s
+done
