@@ -45,7 +45,11 @@ impl RegionAppendPolicy {
     }
     fn check_stream(&self, physical_stream: u32) -> Result<()> {
         let stream = physical_stream & 0x3fff_ffff;
-        ensure!(physical_stream >> 30 != 3, "unsupported append data role");
+        // The linear data role is the scheme's image log (undo or redo).
+        ensure!(
+            physical_stream >> 30 != crate::runtime::transaction::logging::UNUSED_IMAGE_LOG_ROLE,
+            "unsupported append data role"
+        );
         ensure!(
             self.captured(stream).is_some()
                 || (is_application_log_stream(stream) && stream >= self.selected.birth_floor()),
@@ -269,7 +273,7 @@ impl RegionAppendPolicy {
                     actual.next_object_sequence,
                 ),
                 (
-                    0x8000_0000,
+                    crate::runtime::transaction::logging::IMAGE_LOG_STREAM_TAG,
                     undo_floor,
                     &actual.undo_chunks,
                     actual.next_undo_sequence,
@@ -972,7 +976,8 @@ macro_rules! native_policy_accessors {
                         if log {
                             stream >> 30 == 0
                         } else {
-                            matches!(stream >> 30, 1 | 2)
+                            stream >> 30 == 1
+                                || stream >> 30 == crate::runtime::transaction::logging::IMAGE_LOG_STREAM_TAG >> 30
                         },
                         "append allocation namespace does not match role"
                     );

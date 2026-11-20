@@ -1103,6 +1103,14 @@ fn append_suffix_undo(
 
 #[test]
 fn selected_recovery_preserves_actual_uncommitted_suffix_undo_and_rejects_missing_body() {
+    // Undo images under a selected append policy: a build whose image log
+    // is the Redo image stream (`LoggingScheme::IMAGE_LOG`) never writes one,
+    // and its append policy refuses the undo role.
+    if crate::runtime::transaction::logging::IMAGE_LOG_STREAM_TAG
+        != crate::runtime::transaction::persist::DurableDataStream::TMemoryUndo.stream_tag()
+    {
+        return;
+    }
     let mut f = fixture();
     install_selected_policy(&mut f.region);
     let (entry, at) = append_suffix_undo(&mut f, 1001, 17, 1, false);
@@ -1129,6 +1137,14 @@ fn selected_recovery_preserves_actual_uncommitted_suffix_undo_and_rejects_missin
 
 #[test]
 fn selected_recovery_does_not_replay_interior_abort_over_later_committed_granule() {
+    // Undo images under a selected append policy: a build whose image log
+    // is the Redo image stream (`LoggingScheme::IMAGE_LOG`) never writes one,
+    // and its append policy refuses the undo role.
+    if crate::runtime::transaction::logging::IMAGE_LOG_STREAM_TAG
+        != crate::runtime::transaction::persist::DurableDataStream::TMemoryUndo.stream_tag()
+    {
+        return;
+    }
     let mut f = fixture();
     install_selected_policy(&mut f.region);
     let (old, at) = append_suffix_undo(&mut f, 1001, 17, 1, false);

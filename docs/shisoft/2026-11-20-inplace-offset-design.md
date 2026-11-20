@@ -923,3 +923,78 @@ What landed:
   planner handle singleton chains (R2 is closed for phase 1 by the cut tests
   and the GC + in-place commit + reopen tests; the moving-epoch half of R2/R3
   stays with phase 4).
+
+## Phase 2 notes (implementation, 2026-11-20): Redo, single-version, on offsets
+
+Scope: Redo with single-version visibility and lock-based reads on
+persistent offsets. MVCC (phase 3) and the moving epoch (phase 4) stay
+rejected.
+
+What landed:
+
+- **Rule 7.** The `HOMES_AFTER_COMMIT` gate is gone: on offsets rule 7 now
+  admits Undo and Redo, single-version, with reads that exclude a committer.
+  The golden file records the changed answers; it gained the section of
+  offsets + Redo + `transaction-gc-parallel` (26 sections).
+- **Current reads consult the store first** (§2.6). The three checked offset
+  reads (`read_direct_reference_value`, `read_payload_from_direct_reference`,
+  which a staged write copies from via `prepare_direct_write_source`, and
+  `read_direct_array_len`) share `read_selected_direct_request`. Where
+  `VersionStore::CURRENT_IN_STORE` holds it asks
+  `VersionStore::current_uninstalled_image` with the object's identity and
+  the selected home's record offset (the store maps the identity to the
+  location key) and, on a hit, projects the request from the image
+  (`DirectUserRecord::read_image`: same object and array headers as the
+  home, same projection, same slot decoder). Other builds get `None` from a
+  fact-gated accessor (`current_image_store`), so their reads keep no store.
+  The image is already the durable encoding (phase 1 finalizes home images
+  before they are logged and registered), so its reference slots are direct
+  words, a record the same commit promoted included.
+- **Installs** need no new code: the install service writes through the
+  Store's sink (`overwrite_object_home`), which runs
+  `HomeAddressing::validate_home_frame` on offset homes, and image chunks
+  retire through `DeferredRedoRetirement` as in the table build.
+- **Image log role of the control protocol** (*new*, not in §2.7). Offset
+  builds run the control capture; its inventory, append policy, control
+  reservation and control retirement treated the linear data role as the
+  undo stream (`0x8000_0000`, `LinearUndo`) and refused role 3, so Redo image
+  chunks failed GC ("control reservation data frontier is stale",
+  "unsupported append data role"). New scheme fact
+  `LoggingScheme::IMAGE_LOG` (the data stream every image is appended to:
+  `TMemoryUndo` for Zero and Undo, `RedoImage` for Redo; pinned against
+  `ACCEPTS_REDO_RECORDS`) and its derived `logging::IMAGE_LOG_STREAM_TAG`,
+  `IMAGE_LOG_BLOCK_KIND` and `UNUSED_IMAGE_LOG_ROLE` replace those
+  constants. A region holds image chunks of one kind only, so the captured
+  "undo" floors mean the scheme's image log; no durable format changes, and
+  for Zero and Undo every constant is the one the code used before.
+- **Install before the control seal** (*new*, step 7 rule "install before
+  reclaim" applied to the seal). Recovery replays only log entries after the
+  selected seal's cut (`control_activation`: discharged streams are skipped,
+  replay starts at the plan cursor), so a committed image whose entry lies
+  before the cut and whose home is not installed would be lost by a crash
+  after the seal. Every `PagedPostmark::Control` slice of a delayed-install
+  build therefore first services the installs the cycle's E pin held (the
+  pin ended at `Finalized`; nothing else holds one back single-version) and
+  fails ("a control seal requires every committed in-place image installed")
+  if an image is still uninstalled. No commit runs during a slice.
+- **Tests.** `in_place_offset_tests` (the D1 tests) now runs under Undo and
+  Redo; its new submodule `in_place_offset_tests::redo` (Redo only): reads
+  and staged single-field writes under a pin see the uninstalled image
+  (fields, payload copy, array element and length), installs and a reopen keep
+  the values; an uninstalled root image names the record its commit promoted,
+  and a crash before the install replays it into the same singleton home; a
+  commit during interleaved marking is installed by the cycle before its
+  seal, and a reopen keeps it; an extra pin makes the seal refuse, and the
+  same cycle resumes and seals once the image is installed. The existing
+  Redo home-store suite (`in_place_home_tests::redo_home_store`: install at
+  commit, abort, pinned reads, superseded images, the E version, crash before
+  and after install, failed install, reopen) and the in-place GC suites run
+  in the offset Redo build unchanged.
+- **Fixtures.** Control-protocol fixtures that used the linear data role
+  (`append_policy` tests, a birth test) take `IMAGE_LOG_STREAM_TAG` and an
+  image record of the build's scheme
+  (`TMemory::encode_selected_image_data_record_for_test`); in Zero and Undo
+  builds they are the same fixtures. Three recovery tests about undo records
+  under a selected append policy return early where the image log is the
+  Redo stream (that build never writes an undo record; its append policy
+  refuses the role).

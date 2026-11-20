@@ -297,6 +297,26 @@ impl TMemory {
         )
     }
 
+    /// A granule image of this build's image log
+    /// (`LoggingScheme::IMAGE_LOG`): an undo before-image, or a Redo
+    /// after-image. Fixtures of the control protocol's linear data role.
+    #[cfg(test)]
+    pub(crate) fn encode_selected_image_data_record_for_test(
+        logical_id: u64,
+        version: u32,
+        kind: u16,
+        type_info: u32,
+        bytes: &[u8],
+    ) -> Result<Vec<u8>> {
+        use crate::runtime::transaction::logging::{LoggingScheme, SelectedLoggingScheme};
+        use crate::runtime::transaction::persist::DurableDataStream;
+        let role = match <SelectedLoggingScheme as LoggingScheme>::IMAGE_LOG {
+            DurableDataStream::RedoImage => TxDataRecordRole::RedoImage,
+            _ => TxDataRecordRole::TMemoryUndo,
+        };
+        Self::encode_granule_image_data_record(role, logical_id, version, kind, type_info, bytes)
+    }
+
     /// Body of a Redo after-image: the granule's complete new bytes.
     pub(crate) fn encode_granule_redo_data_record(
         logical_id: u64,

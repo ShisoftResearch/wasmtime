@@ -99,12 +99,12 @@ every recorded build).
 | 4 | interleaved marking over in-place homes needs a store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | `validate_gc`, per GC call (`validate_interleaving`) |
 | 5 | non-moving reclamation needs every survivor-moving step to be skippable: a control capture no cycle skips must be able to witness survivors where they lie | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | `validate_gc` (`validate_reclamation`) |
 | 6 | (until phase 4 of the in-place offset design) a GC call whose collector would end with the offset moving epoch is refused over in-place homes | logging `IN_PLACE_OBJECTS`; addressing `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION` | `validate_gc` (`validate_moving_epoch`) |
-| 7 | (phased) in-place homes on offsets (`OUT_OF_PLACE_HISTORY_IN_RECORDS`): Undo, single-version, reads that exclude a committer, until phases 2 (Redo) and 3 (MVCC) | logging `IN_PLACE_OBJECTS`, `HOMES_AFTER_COMMIT`; addressing `OUT_OF_PLACE_HISTORY_IN_RECORDS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER` | `validate` |
+| 7 | (phased) in-place homes on offsets (`OUT_OF_PLACE_HISTORY_IN_RECORDS`): Undo and Redo, single-version, reads that exclude a committer, until phase 3 (MVCC) | logging `IN_PLACE_OBJECTS`; addressing `OUT_OF_PLACE_HISTORY_IN_RECORDS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER` | `validate` |
 
 What the rules admit today: Undo and Redo run with single-version or MVCC
-visibility (rule 1), with object-table addressing, and Undo also with
+visibility (rule 1), with object-table addressing, and also with
 persistent offsets, single-version and with a lock-based policy (rules 2 and
-7; design `2026-11-20-inplace-offset-design.md`, phase 1), with every
+7; design `2026-11-20-inplace-offset-design.md`, phases 1 and 2), with every
 concurrency-control policy (rule 3: the lock-based policies exclude a committer
 from a home read; optimistic validation and timestamp ordering read homes
 through the version store's validated read, `VALIDATED_HOME_READS`; every
@@ -154,7 +154,7 @@ counter is named.
 | An object named only by a native exception payload is not a GC root at quiescent boundaries (both modes): held across `transaction_gc` or persistent GC it may be collected, and a later catch fails on use. Under offsets a catch of a persistent object outside a transaction resolves its record under source admission | M04 4.5, 4.9 item 16 | tests `exception_payload_is_not_a_*_gc_root_and_fails_closed`; `transaction_exception_payload_cost` (ignored) |
 | Under MVCC, offset reclamation waits for no snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`: snapshots read superseded records) | M06 6.6 | `steps_deferred` (`MvccGcSnapshotCounters`) |
 | In-place compaction under MVCC needs the full barrier (no snapshot, no pending commit): it moves homes the store names and needs the store drained (`GcStep::Quiescent`) | M06 6.6 | `steps_deferred` |
-| On offsets, in-place homes are Undo, single-version, lock-based only (rule 7); no GC call ends with the offset moving epoch (rule 6); the managed offset read caches are off (`OFFSET_CACHED_READS`); in-place compaction never runs (`IN_PLACE_COMPACTION`); GC proofs certify a home's frame, not its payload (`GC_CERTIFIES_PAYLOAD`) | 0.3, rules 6–7; design 2026-11-20 | – |
+| On offsets, in-place homes are Undo or Redo, single-version, lock-based only (rule 7); no GC call ends with the offset moving epoch (rule 6); the managed offset read caches are off (`OFFSET_CACHED_READS`); in-place compaction never runs (`IN_PLACE_COMPACTION`); GC proofs certify a home's frame, not its payload (`GC_CERTIFIES_PAYLOAD`) | 0.3, rules 6–7; design 2026-11-20 | – |
 | Undo/Redo under optimistic validation or timestamp ordering, single-version: every mapped home read is copied and validated (shard read lock, record copy, generation re-check) and no home is borrowed; not optimised | M06 6.4 | `generation_retries` (`HomeStoreCounters`) |
 | Installs need a Store's sink: images stay uninstalled after the last snapshot ends until the next Store call (or recovery replays them) | M06 6.4 | `uninstalled_entries` |
 

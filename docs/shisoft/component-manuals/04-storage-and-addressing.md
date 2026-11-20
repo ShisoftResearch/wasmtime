@@ -785,7 +785,7 @@ Implications:
 | Object metadata | table | table still kept for CC, visibility, identity, layout, inventory |
 | Moving GC | `Compacting` (default): yes (copying, GCRL2 certificates); `NonMoving`: no, Zero's control capture witnesses survivors in place (GCIP1) | nonmoving by default (GCIP1 in-place witness); moving only with `transaction-gc-offset-moving` + a collector with `OFFSET_RELOCATION` (`RetainedGraph`, `ParallelSnapshot`; `PersistentCollector::MOVING_EPOCH`, `collector.rs`) |
 | GC recovery format byte | 1 / 4 / 6 | 2 or 3 / 5 / 7 (`collector.rs`) |
-| Logging schemes | Zero, Undo, Redo | Zero; Undo single-version (one home record per object, design 2026-11-20 phase 1) |
+| Logging schemes | Zero, Undo, Redo | Zero; Undo and Redo single-version (one home record per object, design 2026-11-20 phases 1 and 2) |
 | Generation width | 30 bits (log entry) | 13 bits (reference word) |
 | Space | `Compacting`: old versions reclaimed by moving GC; `NonMoving`: a chunk holding a live record stays (chunks of only dead or superseded records retire) | nonmoving GC keeps any chunk holding a version of a live object |
 
@@ -981,8 +981,8 @@ WASMTIME_TEST_REAL_PMEM=1".
    TRG4 or older images, or of older manifests.
 10. Cross-process exclusion is the caller's job. Execution ownership is
     process-local.
-11. Offset addressing: 13-bit generations; Zero logging, or Undo single-version
-    with lock-based reads (rule 7); nonmoving GC
+11. Offset addressing: 13-bit generations; Zero logging, or Undo or Redo
+    single-version with lock-based reads (rule 7); nonmoving GC
     unless `transaction-gc-offset-moving`; words are not portable between images.
 12. Offset addressing relocates a publishing Store's live references at the
     commit only with exactly one attached Store: a second Store's object

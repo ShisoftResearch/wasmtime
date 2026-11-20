@@ -8153,6 +8153,18 @@ impl TransactionState {
         report: &mut TransactionPersistentGcReport,
         permit: Option<&region_runtime::PersistentGcRegionPermit>,
     ) -> Result<bool> {
+        // Delayed install: the control seal becomes the recovery authority,
+        // and recovery replays no image logged before its cut, so every
+        // committed image is installed before a control slice (no commit runs
+        // during the slice). The cycle's E pin ended at `Finalized`; nothing
+        // else holds an install back in a single-version build.
+        if super::version_store::DEFERRED_INSTALLS
+            && matches!(cycle.postmark, PagedPostmark::Control)
+            && !self.gc_call_traced
+        {
+            self.service_installs_after_finalized()?;
+            self.ensure_no_uninstalled_home_images()?;
+        }
         let runtime = self
             .shared_region_runtime
             .as_ref()
@@ -8600,6 +8612,21 @@ impl TransactionState {
             }
         }
         self.service_home_installs()
+    }
+
+    /// The home version store holds no committed image its home lacks.
+    fn ensure_no_uninstalled_home_images(&self) -> Result<()> {
+        if let Some(store) = self
+            .shared_region_runtime
+            .as_ref()
+            .and_then(|runtime| runtime.home_versions())
+        {
+            ensure!(
+                store.uninstalled_entries() == 0,
+                "a control seal requires every committed in-place image installed"
+            );
+        }
+        Ok(())
     }
 
     /// The completed cycle's liveness over every identity with a selected

@@ -14,7 +14,7 @@
 //! | 4 | interleaved marking over in-place homes needs a version store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | "… has no home version store that reproduces E …" |
 //! | 5 | a non-moving reclamation needs every survivor-moving step of a cycle to be skippable: a control capture that cannot be skipped must be able to witness survivors where they lie, and no offset moving epoch | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | "… cannot witness survivors in its control capture …", "… relocates the live … graph when a cycle completes …" |
 //! | 6 | in-place homes are not supported with the offset moving epoch yet (design 2026-11-20, phase 4: drained store, image floor, frame carriers): a GC call whose collector would end the cycle with it is refused | logging `IN_PLACE_OBJECTS`; addressing `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION` | "… not supported with the offset moving epoch yet" |
-//! | 7 | in-place homes on an addressing whose out-of-place versions are chain records (offsets) are staged by the design's phases: Undo with single-version reads that exclude a committer, until Redo (phase 2) and MVCC (phase 3) land | logging `IN_PLACE_OBJECTS`, `HOMES_AFTER_COMMIT`; addressing `OUT_OF_PLACE_HISTORY_IN_RECORDS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER` | "… on … addressing is not supported yet: …" |
+//! | 7 | in-place homes on an addressing whose out-of-place versions are chain records (offsets) are staged by the design's phases: Undo and Redo with single-version reads that exclude a committer, until MVCC (phase 3) lands | logging `IN_PLACE_OBJECTS`; addressing `OUT_OF_PLACE_HISTORY_IN_RECORDS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER` | "… on … addressing is not supported yet: …" |
 //! | – | collector × logging: every collector is admitted with every scheme | (rule 4 covers the concurrent markers) | – |
 //! | – | the default collector of in-place homes is the reference collector | logging `IN_PLACE_OBJECTS` | – |
 //!
@@ -106,14 +106,10 @@ pub(crate) fn validate(
     }
     // Rule 7 (phased, design 2026-11-20). In-place homes on an addressing
     // whose out-of-place versions are chain records (offsets) are admitted
-    // for the configuration phase 1 implements: Undo (homes written before
-    // the commit point), single-version, reads that exclude a committer (the
-    // offset read path does not use the store's validated read yet).
+    // for the configurations phases 1 and 2 implement: Undo and Redo,
+    // single-version, reads that exclude a committer (the offset read path
+    // does not use the store's validated read yet).
     if addressing.out_of_place_history_in_records() {
-        ensure!(
-            !scheme.homes_after_commit(),
-            "{scheme:?} logging on {addressing:?} addressing is not supported yet: in-place homes written after the commit point (phase 2)"
-        );
         ensure!(
             !multiversion,
             "{scheme:?} logging on {addressing:?} addressing is not supported yet: MVCC over in-place homes (phase 3)"

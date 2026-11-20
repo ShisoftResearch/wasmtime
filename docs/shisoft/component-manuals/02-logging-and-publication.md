@@ -96,6 +96,7 @@ pub(crate) trait LoggingScheme: 'static {
     fn publish_object_image(state: &mut TransactionState, stream_id: u32, txid: u32,
                             update: &ObjectHomeUpdate, version: u32) -> Result<PendingCommitLogEntry>;
     type TMemoryImage;                         // PendingGranuleUndo (Zero, Undo) | PendingGranuleRedo (Redo)
+    const IMAGE_LOG: DurableDataStream;        // TMemoryUndo (Zero, Undo) | RedoImage (Redo)
     fn prepare_tmemory_image(tmemory: &TMemory, owner_instance: Option<u32>, memory_index: u32,
                              granule_index: u64, bytes: &[u8]) -> Result<Self::TMemoryImage>;
     #[cfg(feature = "transaction-mvcc")]                     // a granule beyond the old size
@@ -213,7 +214,7 @@ component's own facts:
 | Rule | Rejected | Facts read |
 |---|---|---|
 | MVCC needs a version store that serves snapshots: **Undo (6a) and Redo (6b) accepted** | none of the compiled schemes (Zero needs no store) | visibility `MULTIVERSION`; version store `SERVES_SNAPSHOTS` |
-| Mutable homes (rule 2); on offsets Undo, single-version, lock-based only (rule 7, phased) | offsets with Redo, MVCC, or optimistic/timestamp policies | addressing `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`; logging `HOMES_AFTER_COMMIT`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER` |
+| Mutable homes (rule 2); on offsets Undo and Redo, single-version, lock-based only (rule 7, phased) | offsets with MVCC, or optimistic/timestamp policies | addressing `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER` |
 | A home read excludes a committer or is validated by the store (single-version); the commit holds its write set through publish (MVCC, R10): **every policy accepted** (item C) | none today | CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH`; version store `VALIDATES_CURRENT_READS` |
 | Interleaved marking needs a store that reproduces E (per GC call) | none today | version store `SERVES_GC_E_VIEW` |
 | `NonMoving` reclamation needs every survivor-moving step to be skippable (per GC call, rule 5) | none today (Zero's control capture witnesses survivors in place in a `NonMoving` cycle, under both addressings) | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION` |
@@ -740,6 +741,17 @@ Under Redo, cleanup runs twice: at the LP (in `publish_commit_lp`) and after
 install (`finish_tmemory_redo_install`). The first call consumes the LP block,
 so retirement of older blocks happens at the commit point, before installs.
 The current block is the newest and is kept.
+
+A scheme appends every image (linear memory and in-place objects) to one
+data stream, `LoggingScheme::IMAGE_LOG`, so a region holds image chunks of one
+kind: `LinearUndo` (stream tag `0x8000_0000`) under Zero and Undo, `RedoLog`
+(`0xC000_0000`) under Redo. The control protocol of offset builds (capture
+inventory, append policy, control reservation, control retirement) tracks
+them as the stream's linear data role (`undo_chunks`, the captured "undo"
+data floors) through `logging::IMAGE_LOG_STREAM_TAG` and
+`IMAGE_LOG_BLOCK_KIND`; the append policy refuses the other linear role
+(`UNUSED_IMAGE_LOG_ROLE`). For Zero and Undo these are the constants the
+code used before.
 
 ### 2.5.5 TLA+ model: `tests/transaction_gc_tla/worker_stream_lease`
 

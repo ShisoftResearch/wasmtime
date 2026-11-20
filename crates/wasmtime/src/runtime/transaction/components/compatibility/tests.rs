@@ -74,20 +74,15 @@ fn in_place_schemes_reject_unsupported_components() {
         assert!(validate(offsets, reference).is_err());
 
         // Rule 2 admits offsets (singleton-chain homes, design D1); rule 7
-        // stages them: Undo, single-version, reads that exclude a committer
-        // (Redo is phase 2, MVCC above phase 3). Rule 6 (per GC call) refuses
+        // stages them: Undo and Redo, single-version, reads that exclude a
+        // committer (MVCC above is phase 3). Rule 6 (per GC call) refuses
         // the moving epoch until phase 4.
         let offsets = TransactionBuildComponents {
             addressing: TransactionAddressingMode::PersistentOffset,
             ..supported
         };
-        let staged = scheme == TransactionLoggingScheme::Undo;
-        assert_eq!(
-            validate(offsets, reference).is_ok(),
-            staged,
-            "{scheme:?} on offsets: {:?}",
-            validate(offsets, reference)
-        );
+        validate(offsets, reference)
+            .unwrap_or_else(|error| panic!("{scheme:?} on offsets: {error}"));
         for policy in [
             TransactionConcurrencyPolicy::OptimisticValidation,
             TransactionConcurrencyPolicy::TimestampOrdering,

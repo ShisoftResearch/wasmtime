@@ -558,24 +558,39 @@ pub(crate) enum DurableDataStream {
 }
 
 impl DurableDataStream {
-    fn file_backed_stream_id(self, transaction_stream_id: u32) -> Result<u32> {
-        const DATA_STREAM_ID_MASK: u32 = 0x3fff_ffff;
+    /// The stream's role tag, bits 30-31 of its physical data stream id.
+    pub(crate) const fn stream_tag(self) -> u32 {
         const OBJECT_DATA_STREAM_TAG: u32 = 0x4000_0000;
         const TMEMORY_UNDO_DATA_STREAM_TAG: u32 = 0x8000_0000;
         // The one remaining value of the 2-bit tag; transaction stream ids
         // stay below 0x4000_0000, so it cannot collide with them.
         const REDO_IMAGE_DATA_STREAM_TAG: u32 = 0xC000_0000;
+        match self {
+            DurableDataStream::ObjectPublication => OBJECT_DATA_STREAM_TAG,
+            DurableDataStream::TMemoryUndo => TMEMORY_UNDO_DATA_STREAM_TAG,
+            DurableDataStream::RedoImage => REDO_IMAGE_DATA_STREAM_TAG,
+        }
+    }
+
+    /// The kind of the chunks this stream allocates.
+    pub(crate) const fn block_kind(self) -> crate::runtime::vm::block_region::GcBlockKind {
+        use crate::runtime::vm::block_region::GcBlockKind;
+        match self {
+            DurableDataStream::ObjectPublication => GcBlockKind::ObjectData,
+            DurableDataStream::TMemoryUndo => GcBlockKind::LinearUndo,
+            DurableDataStream::RedoImage => GcBlockKind::RedoLog,
+        }
+    }
+
+    fn file_backed_stream_id(self, transaction_stream_id: u32) -> Result<u32> {
+        const DATA_STREAM_ID_MASK: u32 = 0x3fff_ffff;
 
         ensure!(
             transaction_stream_id <= DATA_STREAM_ID_MASK,
             "transaction stream id is too large for file-backed role data stream"
         );
 
-        Ok(match self {
-            DurableDataStream::ObjectPublication => OBJECT_DATA_STREAM_TAG | transaction_stream_id,
-            DurableDataStream::TMemoryUndo => TMEMORY_UNDO_DATA_STREAM_TAG | transaction_stream_id,
-            DurableDataStream::RedoImage => REDO_IMAGE_DATA_STREAM_TAG | transaction_stream_id,
-        })
+        Ok(self.stream_tag() | transaction_stream_id)
     }
 }
 

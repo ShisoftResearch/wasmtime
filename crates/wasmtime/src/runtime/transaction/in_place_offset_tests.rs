@@ -1,14 +1,19 @@
-//! In-place homes on persistent offsets with Undo logging
-//! (`docs/shisoft/2026-11-20-inplace-offset-design.md`, phase 1).
+//! In-place homes on persistent offsets with Undo or Redo logging
+//! (`docs/shisoft/2026-11-20-inplace-offset-design.md`, phases 1 and 2).
 //!
 //! Design D1: an object's one record is its home for its whole life (between
 //! moving epochs). A commit that promotes a new object still updates the
 //! existing objects in place, and their home after-images name the promoted
 //! record. Every home stays a singleton version chain.
+//!
+//! Redo's delayed installs over offset homes are in [`redo`].
 
 use super::in_place_home_tests::{call, get, link_module, open, root_record_offset};
 use crate::prelude::*;
 use crate::runtime::vm::block_region::FileBackedMemoryBlockRegion;
+
+#[cfg(feature = "transaction-logging-redo")]
+mod redo;
 
 /// The record at `header_offset` of the log at `path` is a singleton chain:
 /// the check every home overwrite makes (`validate_direct_home_frame`).

@@ -236,7 +236,7 @@ fn unsealed_states(
                 physical.next_object_sequence,
             ),
             (
-                0x8000_0000,
+                crate::runtime::transaction::logging::IMAGE_LOG_STREAM_TAG,
                 physical.undo_chunks,
                 physical.next_undo_sequence,
             ),

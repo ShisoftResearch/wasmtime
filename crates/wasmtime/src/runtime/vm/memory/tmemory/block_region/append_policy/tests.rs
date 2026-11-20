@@ -134,9 +134,14 @@ fn fresh() -> (tempfile::TempDir, FileBackedMemoryBlockRegion) {
         FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("policy"), 128).unwrap();
     (dir, region)
 }
-fn bytes(undo: bool) -> Vec<u8> {
-    if undo {
-        TMemory::encode_granule_undo_data_record(
+/// The stream tag of this build's image log: the control protocol's linear
+/// data role (undo chunks, or Redo image chunks).
+const IMAGE: u32 = crate::runtime::transaction::logging::IMAGE_LOG_STREAM_TAG;
+
+/// An image record of this build's image log, or an object publication.
+fn bytes(image: bool) -> Vec<u8> {
+    if image {
+        TMemory::encode_selected_image_data_record_for_test(
             0,
             1,
             PackedGranuleDomain::TMemory as u16,
@@ -236,7 +241,7 @@ fn closed_fixture(
 ) {
     let (dir, mut region) = fresh();
     let log = ordinary(&mut region, 7, 1);
-    let cursor = region.stream_cursor(0x8000_0000 | 7);
+    let cursor = region.stream_cursor(IMAGE | 7);
     region.append_data_record(cursor, &bytes(true)).unwrap();
     let closed = ControlLogPosition {
         block: log,
@@ -298,13 +303,13 @@ fn append_policy_closed_empty_seeds_all_roles_and_excludes_covered_readable_tail
             .is_none()
     );
     assert_eq!(region.streams.get(&7).unwrap().next_log_block_seq, 1);
-    for tag in [0x4000_0000, 0x8000_0000] {
+    for tag in [0x4000_0000, IMAGE] {
         let state = region.streams.get(&(tag | 7)).unwrap();
         assert_eq!(state.next_data_chunk_seq, 1);
         assert!(state.current_data_chunk_start.is_none());
         let cursor = region.stream_cursor(tag | 7);
         let at = region
-            .append_data_record(cursor, &bytes(tag >> 30 == 2))
+            .append_data_record(cursor, &bytes(tag == IMAGE))
             .unwrap();
         assert_eq!(
             region
@@ -494,7 +499,7 @@ fn append_policy_wrong_role_refuses_before_any_image_write() {
     let before = region.read(0, region.view().bytes_len()).unwrap();
     let data = region.stream_cursor(7);
     assert!(region.append_data_record(data, &bytes(false)).is_err());
-    let data = region.stream_cursor(0x8000_0000 | 7);
+    let data = region.stream_cursor(IMAGE | 7);
     assert!(region.append_data_record(data, &bytes(false)).is_err());
     let log = region.stream_cursor(0x4000_0000 | 7);
     let mut entry = TxLogEntry::new(0, 1, 3, 0, 0);
@@ -509,10 +514,10 @@ fn append_policy_role_floors_exclude_genesis_and_maintenance_old_tails() {
     let (_dir, mut region) = fresh();
     let mut old = Vec::new();
     for stream in [7, GC_CARRIER_STREAM] {
-        for tag in [0x4000_0000, 0x8000_0000] {
+        for tag in [0x4000_0000, IMAGE] {
             let cursor = region.stream_cursor(tag | stream);
             let at = region
-                .append_data_record(cursor, &bytes(tag == 0x8000_0000))
+                .append_data_record(cursor, &bytes(tag == IMAGE))
                 .unwrap();
             old.push((tag | stream, at.chunk_start_block));
         }
@@ -538,7 +543,7 @@ fn append_policy_role_floors_exclude_genesis_and_maintenance_old_tails() {
     for (stream, old) in old {
         let cursor = region.stream_cursor(stream);
         let at = region
-            .append_data_record(cursor, &bytes(stream >> 30 == 2))
+            .append_data_record(cursor, &bytes(stream & 0xc000_0000 == IMAGE))
             .unwrap();
         assert_ne!(at.chunk_start_block, old);
         assert_eq!(

@@ -892,6 +892,53 @@ impl DirectUserRecord<'_> {
         })
     }
 
+    /// [`Self::read`] answered from `image` instead of the mapped home: the
+    /// object frame of this record's newest committed version when the home
+    /// lags it (delayed install, `VersionStore::CURRENT_IN_STORE`). The image
+    /// is the durable encoding the install will write (references are direct
+    /// slots), and it keeps the home's object and array headers.
+    pub(crate) fn read_image(
+        &self,
+        image: &[u8],
+        request: ObjectRead,
+    ) -> Result<DirectObjectReadResult> {
+        ensure!(
+            u64::try_from(image.len())? == self.header.record_len
+                && TxObjectHeader::read_from_prefix(image)? == self.header,
+            "in-place object image does not match its home"
+        );
+        let slice = |offset: usize, len: usize| {
+            offset
+                .checked_add(len)
+                .and_then(|end| image.get(offset..end))
+                .context("in-place object image range out of bounds")
+        };
+        match project_object_record(self.header, self.array_length, request)? {
+            ObjectRecordProjection::Value { offset } => Ok(DirectObjectReadResult::Value(
+                decode_direct_value(slice(offset, VALUE_BYTES)?)?,
+            )),
+            ObjectRecordProjection::ArrayLen { offset, length } => {
+                let actual = u32::from_le_bytes(slice(offset, 4)?.try_into().unwrap());
+                ensure!(
+                    usize::try_from(actual)? == length,
+                    "direct array length changed"
+                );
+                Ok(DirectObjectReadResult::Len(length))
+            }
+            ObjectRecordProjection::Payload { offset, elements } => {
+                let len = elements
+                    .checked_mul(VALUE_BYTES)
+                    .context("direct payload size overflow")?;
+                let mut values = Vec::new();
+                values.try_reserve_exact(elements)?;
+                for bytes in slice(offset, len)?.chunks_exact(VALUE_BYTES) {
+                    values.push(decode_direct_value(bytes)?);
+                }
+                Ok(DirectObjectReadResult::Payload(values))
+            }
+        }
+    }
+
     pub(crate) fn read(&self, request: ObjectRead) -> Result<DirectObjectReadResult> {
         match project_object_record(self.header, self.array_length, request)? {
             ObjectRecordProjection::Value { offset } => {

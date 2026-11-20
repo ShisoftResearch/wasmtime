@@ -361,6 +361,14 @@ fn no_control_copy_and_reserved_streams_materialize_required_undo() {
 
 #[test]
 fn selected_cohort_global_floor_and_required_suffix_match_full_selected_recovery() {
+    // Undo images under a selected append policy: a build whose image log
+    // is the Redo image stream (`LoggingScheme::IMAGE_LOG`) never writes one,
+    // and its append policy refuses the undo role.
+    if crate::runtime::transaction::logging::IMAGE_LOG_STREAM_TAG
+        != crate::runtime::transaction::persist::DurableDataStream::TMemoryUndo.stream_tag()
+    {
+        return;
+    }
     use super::super::super::control::semantic::birth_tests::selected_two_region_fixture;
     use super::super::super::control_activation::{ControlRegionRecoveryInput, recover_selected};
 

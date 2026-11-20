@@ -364,7 +364,8 @@ fn birth_selected_empty_object_and_undo_only_streams_have_no_effects() {
     .unwrap();
     let cursor = region.stream_cursor(0x4000_0000 | 8);
     let object = region.append_data_record(cursor, &body).unwrap();
-    let bytes = TMemory::encode_granule_undo_data_record(
+    // The stream's linear data role is this build's image log.
+    let bytes = TMemory::encode_selected_image_data_record_for_test(
         0,
         1,
         PackedGranuleDomain::TMemory as u16,
@@ -372,7 +373,8 @@ fn birth_selected_empty_object_and_undo_only_streams_have_no_effects() {
         &[0; 8],
     )
     .unwrap();
-    let cursor = region.stream_cursor(0x8000_0000 | 9);
+    let cursor =
+        region.stream_cursor(crate::runtime::transaction::logging::IMAGE_LOG_STREAM_TAG | 9);
     let undo = region.append_data_record(cursor, &bytes).unwrap();
     region.flush_data_chunk(object.chunk_start_block).unwrap();
     region.flush_data_chunk(undo.chunk_start_block).unwrap();

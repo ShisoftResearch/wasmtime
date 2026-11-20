@@ -32,7 +32,8 @@
 
 use super::object_table::{ObjectHomeUpdate, ObjectTable};
 use super::persist::{
-    PendingCommitLogEntry, PendingGranuleRedo, PendingGranuleUndo, PendingPublication,
+    DurableDataStream, PendingCommitLogEntry, PendingGranuleRedo, PendingGranuleUndo,
+    PendingPublication,
 };
 use super::state::TransactionState;
 use crate::prelude::*;
@@ -117,6 +118,13 @@ pub(crate) trait LoggingScheme: 'static {
     /// (Zero, Undo) or a redo after-image (Redo).
     type TMemoryImage;
 
+    /// The data stream every image of this scheme is appended to (linear
+    /// memory and in-place objects alike): the undo stream (Zero, Undo) or
+    /// the redo image stream (Redo). A region holds image chunks of this
+    /// stream only; the control protocol tracks them as the stream's linear
+    /// data role ([`IMAGE_LOG_STREAM_TAG`]).
+    const IMAGE_LOG: DurableDataStream;
+
     /// Build the image for one staged granule of `tmemory`.
     fn prepare_tmemory_image(
         tmemory: &TMemory,
@@ -173,6 +181,7 @@ fn redo_object_image(update: &ObjectHomeUpdate, version: u32) -> PendingGranuleR
 macro_rules! undo_image_hooks {
     () => {
         type TMemoryImage = PendingGranuleUndo;
+        const IMAGE_LOG: DurableDataStream = DurableDataStream::TMemoryUndo;
 
         fn publish_object_image(
             state: &mut TransactionState,
@@ -303,6 +312,7 @@ impl LoggingScheme for RedoLogging {
     }
 
     type TMemoryImage = PendingGranuleRedo;
+    const IMAGE_LOG: DurableDataStream = DurableDataStream::RedoImage;
 
     fn publish_object_image(
         state: &mut TransactionState,
@@ -349,6 +359,27 @@ impl LoggingScheme for RedoLogging {
         state.publish_tmemory_redo_before_commit(stream_id, txid, image)
     }
 }
+
+/// The physical stream tag (bits 30-31 of a data stream id) of the selected
+/// scheme's image log, [`LoggingScheme::IMAGE_LOG`]. The control protocol's
+/// linear data role (`undo_chunks`, the captured "undo" data floors) is this
+/// stream: undo chunks under Zero and Undo, redo image chunks under Redo.
+pub(crate) const IMAGE_LOG_STREAM_TAG: u32 =
+    <SelectedLoggingScheme as LoggingScheme>::IMAGE_LOG.stream_tag();
+/// The chunk kind of [`IMAGE_LOG_STREAM_TAG`] chunks.
+pub(crate) const IMAGE_LOG_BLOCK_KIND: crate::runtime::vm::block_region::GcBlockKind =
+    <SelectedLoggingScheme as LoggingScheme>::IMAGE_LOG.block_kind();
+/// The linear data role (2: undo, 3: redo images) this build never appends.
+pub(crate) const UNUSED_IMAGE_LOG_ROLE: u32 = if IMAGE_LOG_STREAM_TAG >> 30 == 2 {
+    3
+} else {
+    2
+};
+// Only a build that decodes Redo records logs Redo images.
+const _: () = assert!(
+    (IMAGE_LOG_STREAM_TAG >> 30 == 3)
+        == <SelectedLoggingScheme as LoggingScheme>::ACCEPTS_REDO_RECORDS
+);
 
 /// The scheme compiled into this library.
 #[cfg(feature = "transaction-logging-undo")]

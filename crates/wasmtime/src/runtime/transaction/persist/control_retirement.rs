@@ -396,7 +396,11 @@ impl TxDurableLog {
                         contract.map(|c| c.state.data_floors()).unwrap_or((0, 0));
                     for (chunks, floor, kind) in [
                         (&physical.object_chunks, object_floor, BlockKind::ObjectData),
-                        (&physical.undo_chunks, undo_floor, BlockKind::LinearUndo),
+                        (
+                            &physical.undo_chunks,
+                            undo_floor,
+                            crate::runtime::transaction::logging::IMAGE_LOG_BLOCK_KIND,
+                        ),
                     ] {
                         for (&sequence, &(block, generation)) in chunks {
                             // Raw copies have no LP; all current replacements and

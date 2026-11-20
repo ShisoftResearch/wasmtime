@@ -370,7 +370,10 @@ impl ControlRegionPlan {
             );
             for (tag, floor) in [
                 (0x4000_0000, observed.next_object_sequence),
-                (0x8000_0000, observed.next_undo_sequence),
+                (
+                    crate::runtime::transaction::logging::IMAGE_LOG_STREAM_TAG,
+                    observed.next_undo_sequence,
+                ),
             ] {
                 ensure!(
                     next.get(&(tag | stream))

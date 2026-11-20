@@ -83,6 +83,7 @@ impl TransactionState {
             .context("direct read requires an attached storage runtime")?
             .clone();
         let permit = runtime.begin_user_transaction_region()?;
+        let homes = current_image_store(&runtime);
         let space = self.durable_log.direct_user_address_space(runtime)?;
         let scope = space.scope(&permit)?;
         let pinned = scope.resolve(reference)?;
@@ -98,7 +99,14 @@ impl TransactionState {
         let version = self.current_object_version_for_granule(granule, objects)?;
         self.validate_active_read(granule, version)?;
         let context = self.active_visibility_read_context()?;
-        let (value, abi) = read_selected_direct_request(&scope, pinned, &context, object, request)?;
+        let (value, abi) = read_selected_direct_request(
+            &scope,
+            pinned,
+            &context,
+            object,
+            request,
+            homes.as_deref(),
+        )?;
         Ok(Some(DirectReferenceRead::Value(value.into_value()?, abi)))
     }
 
@@ -139,6 +147,7 @@ impl TransactionState {
             .context("direct read requires attached storage")?
             .clone();
         let permit = runtime.begin_user_transaction_region()?;
+        let homes = current_image_store(&runtime);
         let space = self.durable_log.direct_user_address_space(runtime)?;
         let scope = space.scope(&permit)?;
         let record = scope.resolve(reference)?;
@@ -154,9 +163,16 @@ impl TransactionState {
         let version = self.current_object_version_for_granule(granule, objects)?;
         self.validate_active_read(granule, version)?;
         let context = self.active_visibility_read_context()?;
-        read_selected_direct_request(&scope, record, &context, object, ObjectRead::Payload)?
-            .0
-            .into_payload()
+        read_selected_direct_request(
+            &scope,
+            record,
+            &context,
+            object,
+            ObjectRead::Payload,
+            homes.as_deref(),
+        )?
+        .0
+        .into_payload()
     }
 
     pub(crate) fn read_direct_array_len(
@@ -184,6 +200,7 @@ impl TransactionState {
             .context("direct length requires attached storage")?
             .clone();
         let permit = runtime.begin_user_transaction_region()?;
+        let homes = current_image_store(&runtime);
         let space = self.durable_log.direct_user_address_space(runtime)?;
         let scope = space.scope(&permit)?;
         let record = scope.resolve(reference)?;
@@ -199,8 +216,14 @@ impl TransactionState {
         let version = self.current_object_version_for_granule(granule, objects)?;
         self.validate_active_read(granule, version)?;
         let context = self.active_visibility_read_context()?;
-        let (result, _) =
-            read_selected_direct_request(&scope, record, &context, object, ObjectRead::ArrayLen)?;
+        let (result, _) = read_selected_direct_request(
+            &scope,
+            record,
+            &context,
+            object,
+            ObjectRead::ArrayLen,
+            homes.as_deref(),
+        )?;
         Ok(Some(result.into_len()?))
     }
 
@@ -536,13 +559,36 @@ impl TransactionState {
     }
 }
 
+/// The home version store a current read consults first: only where the
+/// home may lag the newest committed version (`CURRENT_IN_STORE`, delayed
+/// install); `None` in every other build, so their reads keep no store.
+#[inline(always)]
+fn current_image_store(
+    runtime: &crate::runtime::transaction::region_runtime::TransactionRegionRuntime,
+) -> Option<std::sync::Arc<crate::runtime::transaction::home_versions::SelectedHomeStore>> {
+    use crate::runtime::transaction::version_store::{SelectedVersionStore, VersionStore};
+    if <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE {
+        runtime.home_versions().cloned()
+    } else {
+        None
+    }
+}
+
+/// `homes` is the region's home version store (`None` without one). Where the
+/// home may lag the newest committed version (`CURRENT_IN_STORE`, delayed
+/// install), a current read takes that version's uninstalled image from the
+/// store, keyed by the selected home, before the mapped home. The reader
+/// holds the object's read lock, so no image of it is registered or committed
+/// meanwhile, and an install writes the home before it drops the image.
 fn read_selected_direct_request<'a>(
     scope: &DirectUserReadScope<'a>,
     initial: DirectUserRecord<'a>,
     context: &VisibilityReadContext,
     object: ObjectId,
     request: ObjectRead,
+    homes: Option<&crate::runtime::transaction::home_versions::SelectedHomeStore>,
 ) -> Result<(ObjectReadResult, Option<ObjectValueAbi>)> {
+    use crate::runtime::transaction::version_store::{SelectedVersionStore, VersionStore};
     #[cfg(feature = "transaction-mvcc")]
     let snapshot = context.snapshot;
     #[cfg(not(feature = "transaction-mvcc"))]
@@ -555,6 +601,20 @@ fn read_selected_direct_request<'a>(
             record.identity() == object,
             "direct version identity mismatch"
         );
+        // Single-version only: MVCC over in-place offset homes is refused
+        // (matrix rule 7) until its snapshot reads go through the store.
+        if <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE {
+            if let Some(image) = homes.and_then(|homes| {
+                <SelectedVersionStore as VersionStore>::current_uninstalled_image(
+                    homes,
+                    object,
+                    record.reference().file_offset(),
+                )
+            }) {
+                let read = record.read_image(&image, request)?;
+                return project_direct_chain_read(scope, &record, read);
+            }
+        }
         return project_direct_chain_record(scope, &record, request);
     }
 
@@ -574,7 +634,15 @@ fn project_direct_chain_record(
     record: &DirectUserRecord<'_>,
     request: ObjectRead,
 ) -> Result<(ObjectReadResult, Option<ObjectValueAbi>)> {
-    match record.read(request)? {
+    project_direct_chain_read(scope, record, record.read(request)?)
+}
+
+fn project_direct_chain_read(
+    scope: &DirectUserReadScope<'_>,
+    record: &DirectUserRecord<'_>,
+    read: DirectObjectReadResult,
+) -> Result<(ObjectReadResult, Option<ObjectValueAbi>)> {
+    match read {
         DirectObjectReadResult::Value(value) => {
             let (value, abi) = project_direct_chain_value(scope, value)?;
             Ok((ObjectReadResult::Value(value), abi))
