@@ -259,7 +259,8 @@ The failures that remain also fail at base:
 offset-moving build, and three `cxl_failure_*` tests (`commit_previous_event19_reproducer`,
 `production_commit_cold_recovery`, `production_gc_retirement_cold_recovery`)
 in the moving build without the parallel feature (those three are compiled out
-when `transaction-gc-parallel` is on). They are not addressed here.
+when `transaction-gc-parallel` is on). They are resolved in
+[Offset-moving suite failures](#offset-moving-suite-failures-2026-11-20) below.
 
 The new tests with ParallelSnapshot bound:
 
@@ -335,3 +336,135 @@ attached Store, a synchronous full-graph move outside `max_slices`, and no
 active transaction or MVCC snapshot during the move. An explicit rebind of a
 ParallelSnapshot trace waits for the running markers to finish (it does not
 cancel them), so that call's latency includes the rest of the parallel mark.
+
+## Offset-moving suite failures (2026-11-20)
+
+*Branch `fix/offset-moving-suite-2026-11-20`, from `41118b7ea4`.* The
+`transaction-gc-offset-moving` builds were never in the routine suite rows.
+Four library tests failed in them, all failing at base `c5d3538062` as well.
+Bisect points were built on Genoa from `git archive` of each commit, with the
+four tests filtered:
+
+| Commit | Pinned-source test | Three `cxl_failure_*` tests |
+| --- | --- | --- |
+| `b85d8fd381` (Nov 11) | pass | not yet present |
+| `258c3cbcd9`, `659b76fab4`, `41c7db80d1` | pass | not yet present |
+| `15aac94081` (Nov 13, adds the cxl tests) | fail | fail |
+| `0b95aeabba` (Nov 14), `41118b7ea4` | fail | fail (same messages) |
+
+Tmpfs and a disk directory give the same results, so the cxl tests do not
+depend on tmpfs.
+
+### 1. Commit cut before the first log entry (runtime bug)
+
+`cxl_failure_production_commit_cold_recovery` (cut 14 After) and
+`cxl_failure_commit_previous_event19_reproducer` failed in the reopened
+Store's collection with "checkpoint changes a physical direct member", raised
+in `prepare_normalized_checkpoint`, called from the moving publication.
+
+Event 19 is the flush of the descriptor of the commit's first log block. The
+update's object bodies are durable, its log has no entry. Recovery registers
+the publication as Aborted (stream 536870913, txid 10001, one member). The
+moving bundle then abandons the dead stream. Its endpoint's transaction floor
+counts only logged transactions (`next_txid = 1`), so
+`checkpoint_covers_publication` reports the publication as uncovered. Its
+data floor (`next_object_data_sequence = 1`) does cover the bodies. The
+nonmoving checkpoint keeps uncovered members, which is required: an aborted
+member can still route old aliases (`chunk_has_live_direct_member`). The
+normalized checkpoint changes the physical topology, so exact preservation
+fails, and it used to accept the fresh registry only with no uncovered
+publication at all. Every later moving collection failed the same way, so a
+store that recovered from such a cut could never be collected again.
+
+Fix (`4dc0e70282`): the normalized checkpoint also accepts uncovered
+publications that are Aborted and discharged by the selected bundle. The
+discharge predicate is supplied by the region runtime: the bundle abandons the
+publication's stream (`checkpoint_abandons_stream`). An abandoned stream has no
+writer, its data floors come from its complete physical inventory, and the
+move's retirement retires every body below them. After normalization every
+alias names a copy, so nothing names the dropped publication. Pending,
+committed or undischarged aborted publications still refuse the move. The
+nonmoving checkpoint is unchanged. The check runs once per moving checkpoint,
+not on any commit or read path.
+
+### 2. Pinned-source test (test assumption)
+
+`automatic_gc_pinned_source_defers_reclamation_then_completes` exceeded its
+productive maintenance limit in phase `reclaim` with no pending move
+completion. `b85d8fd381` made the moving build count a pinned hold only while
+the moving epoch's retirement is pending. `15aac94081` then changed the
+offset fixture from `write` (same identity) to `replace_root` (detached
+graph), to give the nonmoving offset build a retirement candidate. With a dead
+old chunk, the cycle's own control retirement retires it, so the lease blocks
+that step before any move, and the moving condition never holds. The runtime
+behaves correctly in both stages.
+
+Fix (`67954b38ee`): the moving build keeps `write`. The old record is then a
+forwarding anchor, which the cycle's reclamation keeps and only the moving
+epoch retires after rewriting every alias. The lease therefore holds the
+epoch's retirement, the moving-only path.
+
+### 3. GC cut profile (test assumption)
+
+`cxl_failure_production_gc_retirement_cold_recovery` failed at cut 1 with
+"cannot restore with live mapped aliases". The in-process profile claims only
+cuts that leave no mapping alive after the Store drops. A cut inside a capture
+preparation leaves the preparation unresolved, and `NativeExclusion` keeps a
+strong registry pin to its mapping by design. The test already excludes these
+middle cuts. It assumes the first two and last two events fall outside a
+capture. Under offset-moving, a store's first collection bootstraps the moving
+control (`bootstrap_direct_moving_control`), a capture, before marking. A
+sweep of all 202 x 2 cuts on the unchanged fixture:
+
+| Events (phase) | Cuts | Outcome |
+| --- | ---: | --- |
+| 1-28, bootstrap capture | 56 | alias kept |
+| paged marking | 52 | claimable |
+| post-mark (capture, finalize, retire) | 96 / 32 | alias kept / claimable |
+| moving publication | 96 / 44 | alias kept / claimable |
+| final retirement | 8 | claimable |
+
+Fix (`bf8a79fd93`): under offset-moving the seeding Store runs one collection
+before the prune that creates the garbage. The profiled collection is then a
+steady-state cycle (206 events) that still retires real chunks and then runs
+the moving epoch. Cuts inside the bootstrap belong to the same
+process-isolated class as the middle cuts. The test now takes about 6 minutes
+on Genoa, because each of its nine runs also moves the seeded graph once.
+
+### Limits
+
+- The dropped aborted publication is tested through completed retirement and
+  two cold reopens. A crash between the moving seal and the retirement of
+  that stream's bodies is not in the in-process profile. Recovery then reads
+  the bodies under a bundle that abandons their stream.
+- Cuts inside capture preparations, including the moving bootstrap, are still
+  claimed only by process-isolated tests.
+
+### Integration test under MVCC
+
+`transaction_offset_refs::native_wasm_cyclic_direct_graph_survives_updates_and_cold_recovery`
+failed under every MVCC offset row ("live operand was not rewritten at
+commit", left `0x20001e`, right `0x30001e`), the same failure and words as
+fixed on `fix/freeze-fixes-3-2026-11-20` in `2f55c8040d` (a test that encoded
+a single-version alias property). That commit is cherry-picked here, not
+duplicated.
+
+### Verification
+
+Genoa, tmpfs, final tree (`-j 32` per row, rows run concurrently):
+
+| Build | Library suite | Root offset tests | `-p wasmtime` offset tests |
+| --- | --- | --- | --- |
+| default | 2,447 / 0 | - | - |
+| `transaction-address-offset` | 2,693 / 0 | 8+4 / 0 | 2+36 / 0 |
+| offsets + MVCC | 2,868 / 0 | 10+5 / 0 | 2+39 / 0 |
+| `transaction-gc-offset-moving` | 2,729 / 0 | 8+4 / 0 | 2+36 / 0 |
+| offset-moving + MVCC | not run | 10+5 / 0 | 2+39 / 0 |
+| offset-moving + parallel | 2,744 / 0 | 9+4 / 0 | 2+36 / 0 |
+| offset-moving + parallel + MVCC | 2,913 / 0 | 11+5 / 0 | 2+39 / 0 |
+
+Passed / failed. Root tests are `transaction_offset_forward_chain` +
+`transaction_offset_mutator`; `-p wasmtime` tests are
+`transaction_offset_refs` + `transaction_persistence`. The library warning
+count of the offset-moving build is unchanged (70 before and after), and no
+warning points into the changed code.

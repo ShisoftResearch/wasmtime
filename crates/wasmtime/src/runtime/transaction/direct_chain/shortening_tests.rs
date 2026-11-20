@@ -655,7 +655,11 @@ fn normalized_checkpoint_prefers_exact_preservation_when_possible() -> Result<()
         .navigation_position(key(1), raw(1), object(7))?;
     let prepared = fixture
         .chain
-        .prepare_normalized_checkpoint(fixture.selected_root()?, |k| Ok(k.transaction <= 1))?;
+        .prepare_normalized_checkpoint(
+            fixture.selected_root()?,
+            |k| Ok(k.transaction <= 1),
+            |_| Ok(false),
+        )?;
     prepared.validate_checkpoint(&fixture.chain)?;
     let displaced = fixture.chain.lock_recovered_install()?.install(prepared);
     drop(displaced);
@@ -671,7 +675,7 @@ fn normalized_checkpoint_prefers_exact_preservation_when_possible() -> Result<()
 }
 
 #[test]
-fn normalized_changed_topology_requires_no_uncovered_even_if_uncovered_is_aborted() -> Result<()> {
+fn normalized_changed_topology_rejects_undischarged_uncovered_aborted_suffix() -> Result<()> {
     let chain = DirectChain::default();
     let root = committed(3);
     let suffix = aborted();
@@ -683,7 +687,7 @@ fn normalized_changed_topology_requires_no_uncovered_even_if_uncovered_is_aborte
         DirectChain::prepare_recovered_state(3, [(key(1), root, vec![member(7, 10, 0, true)])])?;
     assert!(
         chain
-            .prepare_normalized_checkpoint(replacement, |k| Ok(k.transaction == 1))
+            .prepare_normalized_checkpoint(replacement, |k| Ok(k.transaction == 1), |_| Ok(false))
             .is_err()
     );
     assert_eq!(revision(&chain)?, before);
@@ -693,6 +697,56 @@ fn normalized_changed_topology_requires_no_uncovered_even_if_uncovered_is_aborte
         &suffix
     ));
     assert_eq!(chain.outcome(key(2), raw(2))?, CommitState::Aborted);
+    Ok(())
+}
+
+#[test]
+fn normalized_changed_topology_drops_only_discharged_aborted_suffix() -> Result<()> {
+    // An interrupted commit on a stream the selected bundle abandons recovers
+    // as an aborted suffix that the bundle's transaction floor does not cover.
+    let root = committed(3);
+    let replacement = || {
+        DirectChain::prepare_recovered_state(
+            3,
+            [(key(1), root.clone(), vec![member(7, 10, 0, true)])],
+        )
+    };
+    // A pending uncovered publication is never dropped, discharged or not.
+    let held = DirectChain::default();
+    held.register_object_members(key(1), root.clone(), [append(7, 1, None)])?;
+    held.register_object_members(key(3), pending(), [append(8, 3, None)])?;
+    assert!(
+        held.prepare_normalized_checkpoint(replacement()?, |k| Ok(k.transaction == 1), |_| Ok(
+            true
+        ))
+        .is_err()
+    );
+    assert_eq!(held.outcome(key(3), raw(3))?, CommitState::Pending);
+
+    let chain = DirectChain::default();
+    chain.register_object_members(key(1), root.clone(), [append(7, 1, None)])?;
+    chain.register_object_members(key(2), aborted(), [append(7, 2, Some((1, 1)))])?;
+    let before = revision(&chain)?;
+    assert!(
+        chain
+            .prepare_normalized_checkpoint(replacement()?, |k| Ok(k.transaction == 1), |_| Ok(
+                false
+            ))
+            .is_err()
+    );
+    assert_eq!(revision(&chain)?, before);
+    assert_eq!(chain.outcome(key(2), raw(2))?, CommitState::Aborted);
+    let prepared = chain.prepare_normalized_checkpoint(
+        replacement()?,
+        |k| Ok(k.transaction == 1),
+        |k| Ok(k.transaction == 2),
+    )?;
+    prepared.validate_checkpoint(&chain)?;
+    let displaced = chain.lock_recovered_install()?.install(prepared);
+    drop(displaced);
+    assert_eq!(chain.outcome(key(1), raw(10))?, CommitState::Committed(3));
+    assert!(chain.outcome(key(2), raw(2)).is_err());
+    assert_eq!(rank(&chain, 1, 10, 7)?, Some(1));
     Ok(())
 }
 
@@ -718,7 +772,7 @@ fn normalized_replacement_changes_epoch_and_demotes_old_same_id_member_to_e() ->
             .is_err()
     );
     assert_eq!(chain.navigation_position(key(1), raw(1), object(7))?, old);
-    let prepared = chain.prepare_normalized_checkpoint(selected()?, |_| Ok(true))?;
+    let prepared = chain.prepare_normalized_checkpoint(selected()?, |_| Ok(true), |_| Ok(false))?;
     prepared.validate_checkpoint(&chain)?;
     let displaced = chain.lock_recovered_install()?.install(prepared);
     drop(displaced);
@@ -771,7 +825,7 @@ fn fresh_normalized_checkpoint_also_binds_live_revision() -> Result<()> {
     chain.register_object_members(key(1), root.clone(), [append(7, 1, None)])?;
     let selected =
         DirectChain::prepare_recovered_state(3, [(key(1), root, vec![member(7, 10, 0, true)])])?;
-    let prepared = chain.prepare_normalized_checkpoint(selected, |_| Ok(true))?;
+    let prepared = chain.prepare_normalized_checkpoint(selected, |_| Ok(true), |_| Ok(false))?;
     prepared.validate_checkpoint(&chain)?;
     chain.observe_timestamp(4)?;
     assert!(prepared.validate_checkpoint(&chain).is_err());

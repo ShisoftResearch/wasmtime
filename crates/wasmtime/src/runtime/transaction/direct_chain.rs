@@ -606,26 +606,30 @@ impl DirectChain {
         prepared: PreparedDirectChainState,
         covered: impl FnMut(DirectPublicationKey) -> Result<bool>,
     ) -> Result<PreparedDirectChainState> {
-        self.prepare_checkpoint(prepared, covered, false)
+        self.prepare_checkpoint(prepared, covered, None::<fn(_) -> Result<bool>>)
     }
 
     /// EXPLICIT normalized producer path. Prefer exact preservation. A changed
-    /// topology can use the already validated fresh registry ONLY with no
-    /// uncovered publications and compatible/repaired native cells under the
-    /// parent's exclusive installation admission. Never a generic fallback.
+    /// topology can use the already validated fresh registry ONLY when every
+    /// uncovered publication is aborted and `discharged` (its physical bodies
+    /// lie in history the selected bundle retires), with compatible/repaired
+    /// native cells under the parent's exclusive installation admission.
+    /// Never a generic fallback: a pending or committed uncovered publication,
+    /// or an aborted one the bundle does not discharge, still fails.
     pub(crate) fn prepare_normalized_checkpoint(
         &self,
         prepared: PreparedDirectChainState,
         covered: impl FnMut(DirectPublicationKey) -> Result<bool>,
+        discharged: impl FnMut(DirectPublicationKey) -> Result<bool>,
     ) -> Result<PreparedDirectChainState> {
-        self.prepare_checkpoint(prepared, covered, true)
+        self.prepare_checkpoint(prepared, covered, Some(discharged))
     }
 
-    fn prepare_checkpoint(
+    fn prepare_checkpoint<D: FnMut(DirectPublicationKey) -> Result<bool>>(
         &self,
         mut prepared: PreparedDirectChainState,
         mut covered: impl FnMut(DirectPublicationKey) -> Result<bool>,
-        normalized: bool,
+        normalized: Option<D>,
     ) -> Result<PreparedDirectChainState> {
         ensure!(
             prepared.expected_live.is_none(),
@@ -648,8 +652,18 @@ impl DirectChain {
         let preserve = preserve_checkpoint(live, &mut prepared.state, &uncovered);
         if let Err(error) = preserve {
             // preserve_checkpoint performs all checks before mutating prepared.
-            if !normalized || !uncovered.is_empty() {
+            let Some(mut discharged) = normalized else {
                 return Err(error);
+            };
+            // An aborted publication is never visible and routes no alias
+            // once normalization has rewritten every alias to its copy. When
+            // the bundle also retires its bodies, nothing names it afterwards.
+            for &key in &uncovered {
+                if live.publications[&key].outcome.state() != CommitState::Aborted
+                    || !discharged(key)?
+                {
+                    return Err(error);
+                }
             }
             // No unvalidated topology is constructed here: prepare_recovered_state
             // authenticated complete selected predecessor coverage already.

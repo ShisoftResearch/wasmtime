@@ -713,6 +713,13 @@ Contracts:
   read validates framing, bounds and generation under source admission. A
   chunk reused at generation g+1 cannot satisfy a stale reference to g.
 - `decode_durable` refuses process-local handles inside persistent records.
+- An aborted direct publication (for example a commit cut after its object
+  bodies and before its first log entry) stays registered across nonmoving
+  checkpoints: an old member can still route an alias. The moving epoch's
+  normalized checkpoint rewrites every alias, so it drops an aborted
+  publication whose stream the selected bundle abandons; that bundle's
+  retirement discharges the bodies. Pending, committed or undischarged
+  uncovered publications still refuse the move.
 - The allocator never hands out a span whose generation would not fit 13 bits
   (`br.rs`). Exhaustion permanently removes that span.
 - A word is one alias of an object, not its name. Forward-chain publication
@@ -874,7 +881,7 @@ This is how CXL was added (`docs/shisoft/2026-11-13-cxl-native-backend.md`).
 | Non-DAX rejection | `dax_pmem_fsdax_path_rejects_non_dax_storage` | `vm/memory/tmemory.rs` |
 | Execution ownership | owner tests | `vm/memory/tmemory.rs`; `persist_region_set/tests/linear_execution_owner_tests.rs` |
 | Live DAX growth cuts | growth cut before every durable store, then reopen | `tm/block_region/dax_growth_tests.rs` |
-| Crash cuts on file-backed log | production log/GC cut tests using `persistence_sim` | `transaction/cxl_failure_tests.rs`; simulator `tm/block_region/persistence_sim.rs` |
+| Crash cuts on file-backed log | production log/GC cut tests using `persistence_sim`. Cuts inside a capture preparation keep a registry pin past Store drop and are left to process-isolated tests; under offset-moving the GC profile therefore bootstraps the moving control during seeding | `transaction/cxl_failure_tests.rs`; simulator `tm/block_region/persistence_sim.rs` |
 | Direct reference codec | `persistent_generation_high_bits_are_not_handle_tags`, `canonical_words_round_trip_and_reject_truncation` | `transaction/direct_address.rs` |
 
 `persistence_sim` is a test-only shadow of what survives a cut. It decides
