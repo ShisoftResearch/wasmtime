@@ -1,0 +1,1492 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 96 and seed 1635406655018572898 with 16 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 1024445] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-occ-2026-11-20/tests/transaction_gc_tla/inplace_occ/InPlaceOcc.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module InPlaceOcc
+Starting... (2026-11-20 02:21:27)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-20 02:21:27.
+Progress(33) at 2026-11-20 02:21:30: 3,107,925 states generated (3,107,925 s/min), 915,856 distinct states found (915,856 ds/min), 335,752 states left on queue.
+Error: Invariant Serializable is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 2: <Begin line 111, col 5 to line 114, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 3: <Acquire line 135, col 5 to line 139, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "idle", o2 |-> "gen"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 4: <Acquire line 135, col 5 to line 139, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "gen", o2 |-> "gen"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 5: <Gen line 142, col 5 to line 146, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "probe", o2 |-> "gen"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 6: <Probe line 149, col 5 to line 159, col 46 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "home1", o2 |-> "gen"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 7: <Home1 line 162, col 5 to line 166, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "home2", o2 |-> "gen"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 8: <Home2 line 169, col 5 to line 177, col 47 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "gen"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 9: <Gen line 142, col 5 to line 146, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 10: <Begin line 111, col 5 to line 114, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 11: <Acquire line 135, col 5 to line 139, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "gen", o2 |-> "idle"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 12: <Gen line 142, col 5 to line 146, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "probe", o2 |-> "idle"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 13: <Probe line 149, col 5 to line 159, col 46 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "home1", o2 |-> "idle"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 14: <Home1 line 162, col 5 to line 166, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "home2", o2 |-> "idle"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 15: <Home2 line 169, col 5 to line 177, col 47 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "record", o2 |-> "idle"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 16: <Record line 129, col 5 to line 132, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "idle"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 17: <Acquire line 135, col 5 to line 139, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "gen"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 18: <Gen line 142, col 5 to line 146, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 19: <Probe line 149, col 5 to line 159, col 46 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "home1"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 20: <Home1 line 162, col 5 to line 166, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "home2"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 21: <Home2 line 169, col 5 to line 177, col 47 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "record"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 22: <Record line 129, col 5 to line 132, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 23: <Latch line 214, col 5 to line 222, col 50 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "certified",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 2], o2 |-> [s |-> {}, x |-> 2]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 24: <Validate line 225, col 5 to line 239, col 45 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [o1 |-> <<>>, o2 |-> <<>>]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "validated",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 2], o2 |-> [s |-> {}, x |-> 2]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 0, o2 |-> 0]
+
+State 25: <RedoRegister line 361, col 5 to line 366, col 43 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 0
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [o1 |-> <<[v |-> "v0", ts |-> 0]>>, o2 |-> <<[v |-> "v0", ts |-> 0]>>]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [ o1 |->
+      << [ts |-> 0, st |-> "P", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >>,
+  o2 |->
+      << [ts |-> 0, st |-> "P", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >> ]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "registered",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> TRUE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 2], o2 |-> [s |-> {}, x |-> 2]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 1, o2 |-> 1]
+
+State 26: <RedoLp line 381, col 5 to line 391, col 38 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 1
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [ o1 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>>,
+  o2 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>> ]
+/\ ver = [o1 |-> 0, o2 |-> 0]
+/\ chain = [ o1 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >>,
+  o2 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >> ]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "lp",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> TRUE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 2], o2 |-> [s |-> {}, x |-> 2]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 1, o2 |-> 1]
+
+State 27: <Bump line 431, col 5 to line 435, col 50 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 1
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [ o1 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>>,
+  o2 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>> ]
+/\ ver = [o1 |-> 1, o2 |-> 1]
+/\ chain = [ o1 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >>,
+  o2 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >> ]
+/\ tx = << [ st |-> [o1 |-> "record", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "bumped",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> TRUE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 2], o2 |-> [s |-> {}, x |-> 2]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 1, o2 |-> 1]
+
+State 28: <Record line 129, col 5 to line 132, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 1
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [ o1 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>>,
+  o2 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>> ]
+/\ ver = [o1 |-> 1, o2 |-> 1]
+/\ chain = [ o1 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >>,
+  o2 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >> ]
+/\ tx = << [ st |-> [o1 |-> "done", o2 |-> "probe"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 1, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "bumped",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> TRUE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 2], o2 |-> [s |-> {}, x |-> 2]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 1, o2 |-> 1]
+
+State 29: <Probe line 149, col 5 to line 159, col 46 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 1
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [ o1 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>>,
+  o2 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>> ]
+/\ ver = [o1 |-> 1, o2 |-> 1]
+/\ chain = [ o1 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >>,
+  o2 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >> ]
+/\ tx = << [ st |-> [o1 |-> "done", o2 |-> "record"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 1, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v2"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "bumped",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> TRUE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 2], o2 |-> [s |-> {}, x |-> 2]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 1, o2 |-> 1]
+
+State 30: <Record line 129, col 5 to line 132, col 56 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 1
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [ o1 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>>,
+  o2 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>> ]
+/\ ver = [o1 |-> 1, o2 |-> 1]
+/\ chain = [ o1 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >>,
+  o2 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >> ]
+/\ tx = << [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 1, o2 |-> 1],
+     val |-> [o1 |-> "v0", o2 |-> "v2"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "bumped",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> TRUE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 2], o2 |-> [s |-> {}, x |-> 2]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 1, o2 |-> 1]
+
+State 31: <Release line 438, col 5 to line 442, col 50 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 1
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [ o1 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>>,
+  o2 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>> ]
+/\ ver = [o1 |-> 1, o2 |-> 1]
+/\ chain = [ o1 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >>,
+  o2 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >> ]
+/\ tx = << [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "run",
+     snap |-> 0,
+     rv |-> [o1 |-> 1, o2 |-> 1],
+     val |-> [o1 |-> "v0", o2 |-> "v2"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "done",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> TRUE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 0], o2 |-> [s |-> {}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 1, o2 |-> 1]
+
+State 32: <Latch line 214, col 5 to line 222, col 50 of module InPlaceOcc>
+/\ bad = FALSE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 1
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [ o1 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>>,
+  o2 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>> ]
+/\ ver = [o1 |-> 1, o2 |-> 1]
+/\ chain = [ o1 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >>,
+  o2 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >> ]
+/\ tx = << [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "certified",
+     snap |-> 0,
+     rv |-> [o1 |-> 1, o2 |-> 1],
+     val |-> [o1 |-> "v0", o2 |-> "v2"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "done",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> TRUE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 1], o2 |-> [s |-> {1}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 1, o2 |-> 1]
+
+State 33: <Validate line 225, col 5 to line 239, col 45 of module InPlaceOcc>
+/\ bad = TRUE
+/\ home = [o1 |-> "v0", o2 |-> "v0"]
+/\ fails = 0
+/\ clock = 1
+/\ installing = [o1 |-> FALSE, o2 |-> FALSE]
+/\ retries = 0
+/\ hist = [ o1 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>>,
+  o2 |-> <<[v |-> "v0", ts |-> 0], [v |-> "v2", ts |-> 1]>> ]
+/\ ver = [o1 |-> 1, o2 |-> 1]
+/\ chain = [ o1 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >>,
+  o2 |->
+      << [ts |-> 1, st |-> "C", c |-> 2, b |-> "v2"],
+         [ts |-> 0, st |-> "C", c |-> 0, b |-> "H"] >> ]
+/\ tx = << [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "validated",
+     snap |-> 0,
+     rv |-> [o1 |-> 1, o2 |-> 1],
+     val |-> [o1 |-> "v0", o2 |-> "v2"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ],
+   [ st |-> [o1 |-> "done", o2 |-> "done"],
+     ph |-> "done",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "v0", o2 |-> "v0"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> TRUE ],
+   [ st |-> [o1 |-> "idle", o2 |-> "idle"],
+     ph |-> "idle",
+     snap |-> 0,
+     rv |-> [o1 |-> 0, o2 |-> 0],
+     val |-> [o1 |-> "none", o2 |-> "none"],
+     g |-> [o1 |-> 0, o2 |-> 0],
+     h1 |-> [o1 |-> 0, o2 |-> 0],
+     wst |-> [o1 |-> "no", o2 |-> "no"],
+     reg |-> FALSE ] >>
+/\ hw = [o1 |-> 0, o2 |-> 0]
+/\ latch = [o1 |-> [s |-> {}, x |-> 1], o2 |-> [s |-> {1}, x |-> 0]]
+/\ inst = [o1 |-> 0, o2 |-> 0]
+/\ preReads = 0
+/\ gen = [o1 |-> 1, o2 |-> 1]
+
+3401994 states generated, 998702 distinct states found, 357331 states left on queue.
+The depth of the complete state graph search is 33.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 7 and the 95th percentile is 3).
+Finished in 03s at (2026-11-20 02:21:31)

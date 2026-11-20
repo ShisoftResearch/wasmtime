@@ -1,0 +1,26 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 102 and seed 6983049623754394479 with 16 workers on 32 cores with 14564MB heap and 64MB offheap memory [pid: 922484] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-occ-2026-11-20/tests/transaction_gc_tla/inplace_occ/InPlaceOcc.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module InPlaceOcc
+Starting... (2026-11-20 02:04:40)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-20 02:04:40.
+Progress(31) at 2026-11-20 02:04:43: 1,470,093 states generated (1,470,093 s/min), 457,780 distinct states found (457,780 ds/min), 146,890 states left on queue.
+Progress(43) at 2026-11-20 02:05:43: 49,391,336 states generated (47,921,243 s/min), 15,093,654 distinct states found (14,635,874 ds/min), 2,428,433 states left on queue.
+Progress(48) at 2026-11-20 02:06:43: 92,871,485 states generated (43,480,149 s/min), 28,087,600 distinct states found (12,993,946 ds/min), 2,608,395 states left on queue.
+Progress(54) at 2026-11-20 02:07:43: 133,158,866 states generated (40,287,381 s/min), 40,520,873 distinct states found (12,433,273 ds/min), 1,760,168 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 3.2E-4
+  based on the actual fingerprints:  val = 3.2E-5
+165150693 states generated, 51333157 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 97.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 7 and the 95th percentile is 2).
+Finished in 04min 01s at (2026-11-20 02:08:41)
