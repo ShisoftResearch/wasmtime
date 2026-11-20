@@ -1,8 +1,14 @@
 //! Owned-E polls preserve MVCC history; F must re-enter full admission.
 use super::*;
 use crate::AsContextMut;
+use crate::runtime::transaction::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT;
 use crate::runtime::transaction::visibility::TransactionVisibility;
-use std::time::Duration;
+
+/// Productive one-slice calls these fixtures may take to reach a phase: the
+/// bound on progress, which load does not change. Measured alone on Genoa
+/// (MVCC build): 160 for the owned-E trace, 146 and 39 for the private F
+/// preparation rounds. Time bounds only a stall (see `GcTestPollBudget`).
+const TRACE_ADMISSION_PRODUCTIVE_LIMIT: u64 = 2048;
 
 /// MVCC history held outside the domains: under Undo and Redo the versions
 /// of objects updated in place live in the region's home version store (its
@@ -105,10 +111,15 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
     assert_eq!(history_for_test(&mut store, &runtime)?, history);
     assert_eq!(in_place_history(&runtime), in_place);
 
-    let started = Instant::now();
+    let mut polls = GcTestPollBudget::new(
+        "owned-E trace".into(),
+        TRACE_ADMISSION_PRODUCTIVE_LIMIT,
+        TRANSACTION_TEST_GATE_TIMEOUT,
+    );
     let mut preserved_polls = 0;
     loop {
         let report = store.transaction_persistent_gc(increments())?;
+        polls.observe(report.clone())?;
         let metadata = runtime.coordinator_metadata_for_test()?;
         assert_eq!(metadata, before);
         assert_eq!(history_for_test(&mut store, &runtime)?, history);
@@ -130,10 +141,7 @@ fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> 
             break;
         }
         assert_eq!(store.transaction_state().durable_gc_phase(), "mark");
-        ensure!(
-            started.elapsed() < Duration::from_secs(60),
-            "owned-E trace stalled"
-        );
+        polls.pending().context("owned-E trace stalled")?;
     }
     assert!(
         preserved_polls > 1,
@@ -216,14 +224,19 @@ fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Res
             .runtime()
             .clone();
         for (round, limit) in [(0, 1), (1, 2)] {
-            let started = Instant::now();
+            let mut gc_budget = GcTestPollBudget::new(
+                format!("private F preparation round {round}"),
+                TRACE_ADMISSION_PRODUCTIVE_LIMIT,
+                TRANSACTION_TEST_GATE_TIMEOUT,
+            );
             while !store
                 .transaction_state()
                 .owns_retained_preparation(increments())
             {
                 let report = store.transaction_persistent_gc(increments())?;
+                gc_budget.observe(report.clone())?;
                 assert!(!report.complete);
-                ensure!(started.elapsed() < Duration::from_secs(60));
+                gc_budget.pending()?;
             }
             write.call(&mut store, 300 + round * 10)?;
             write.call(&mut store, 301 + round * 10)?;
@@ -276,7 +289,8 @@ fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Res
                     assert_eq!(report.control_prepare_calls, 0);
                     assert!(!report.complete && report.transactions_allowed);
                     polls += 1;
-                    ensure!(started.elapsed() < Duration::from_secs(60));
+                    gc_budget.observe(report)?;
+                    gc_budget.pending()?;
                 }
                 assert!(polls > 1);
             }

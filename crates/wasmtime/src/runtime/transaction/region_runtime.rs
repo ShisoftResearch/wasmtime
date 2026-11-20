@@ -327,13 +327,7 @@ struct TransactionTestGateState {
 /// Liveness bound for test gates. Generous: it only turns a hang into a
 /// failure. With 5 s, a gated tblock test timed out during heavy concurrent
 /// builds and test suites although it passes in under 0.5 s per case.
-#[cfg(all(
-    test,
-    any(
-        not(feature = "transaction-cc-strict-2pl"),
-        feature = "transaction-mvcc"
-    )
-))]
+#[cfg(test)]
 pub(crate) const TRANSACTION_TEST_GATE_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(60);
 

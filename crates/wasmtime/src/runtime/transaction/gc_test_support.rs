@@ -1,5 +1,10 @@
 //! Functional-test polling limits. These are not workload/measurement limits.
 //! No collector call, Store borrow, native owner, retry or fallback lives here.
+//!
+//! Progress is bounded by a count of productive calls, which machine load does
+//! not change. Time bounds only a stall: the wait since the last productive
+//! call. Load slows every collector call, so a bound on total elapsed time
+//! fails a correct, progressing cycle under a loaded full suite.
 use super::TransactionPersistentGcReport;
 use crate::prelude::*;
 use std::time::{Duration, Instant};
@@ -8,8 +13,10 @@ use std::time::{Duration, Instant};
 pub(crate) struct GcTestPollBudget {
     context: String,
     productive_limit: u64,
+    /// Longest wait without a productive call: a hang guard only.
     timeout: Duration,
     started: Instant,
+    last_progress: Instant,
     calls: u64,
     productive_calls: u64,
     zero_slice_calls: u64,
@@ -25,6 +32,7 @@ impl GcTestPollBudget {
             productive_limit,
             timeout,
             started: Instant::now(),
+            last_progress: Instant::now(),
             calls: 0,
             productive_calls: 0,
             zero_slice_calls: 0,
@@ -52,6 +60,9 @@ impl GcTestPollBudget {
             .total_slices
             .checked_add(report.slices)
             .context("GC poll slice count overflow")?;
+        if report.slices > 0 {
+            self.last_progress = Instant::now();
+        }
         self.last_report = Some(report);
         ensure!(
             self.productive_calls <= self.productive_limit,
@@ -84,8 +95,8 @@ impl GcTestPollBudget {
 
     fn check_deadline(&self) -> Result<()> {
         ensure!(
-            self.started.elapsed() < self.timeout,
-            "GC polling deadline exceeded: {self:?}, elapsed={:?}",
+            self.last_progress.elapsed() < self.timeout,
+            "GC polling deadline exceeded without a productive call: {self:?}, elapsed={:?}",
             self.started.elapsed()
         );
         Ok(())
@@ -141,10 +152,23 @@ mod tests {
     }
 
     #[test]
+    fn slow_productive_calls_do_not_spend_the_stall_deadline() {
+        let mut budget = GcTestPollBudget::new("slow".into(), 3, Duration::from_secs(30));
+        budget.started = Instant::now() - Duration::from_secs(300);
+        budget.last_progress = budget.started;
+        budget.observe(report(1, false)).unwrap();
+        budget.pending().unwrap();
+        budget.observe(report(0, false)).unwrap();
+        budget.pending().unwrap();
+        budget.observe(report(1, true)).unwrap();
+        assert_eq!(budget.productive_calls, 2);
+    }
+
+    #[test]
     fn expired_zero_work_wait_fails_without_sleep_or_productive_calls() {
         let mut budget = GcTestPollBudget::new("deadline".into(), 1, Duration::from_secs(30));
         budget.observe(report(0, false)).unwrap();
-        budget.started = Instant::now() - Duration::from_secs(31);
+        budget.last_progress = Instant::now() - Duration::from_secs(31);
         let error = budget.pending().unwrap_err();
         assert!(format!("{error:#}").contains("deadline exceeded"));
         assert_eq!(budget.productive_calls, 0);

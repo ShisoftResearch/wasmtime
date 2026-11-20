@@ -1,5 +1,5 @@
 use super::*;
-use std::time::Duration;
+use crate::runtime::transaction::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT;
 
 fn fixture() -> Result<(Engine, Module)> {
     let (engine, _) = engine()?;
@@ -11,6 +11,12 @@ fn fixture() -> Result<(Engine, Module)> {
     let module = Module::new(&engine, wat)?;
     Ok((engine, module))
 }
+
+/// Productive one-slice calls a cycle of this fixture may take: the bound on
+/// progress, which load does not change. Measured alone on Genoa (default and
+/// MVCC builds): 33 to reach the late commit, 540 with readers, 624 and 740
+/// for the two retry rounds. Time bounds only a stall (see `GcTestPollBudget`).
+const CLOSING_PREPARATION_PRODUCTIVE_LIMIT: u64 = 8192;
 
 fn increment() -> TransactionPersistentGcConfig {
     TransactionPersistentGcConfig {
@@ -47,12 +53,17 @@ fn interleaved_gc_closing_preparation_retries_late_writes_then_finishes() -> Res
         let extra = instance.get_typed_func::<(), ()>(&mut store, "extra")?;
         let abort = instance.get_typed_func::<(), ()>(&mut store, "abort")?;
         for round in 0..2 {
-            let started = Instant::now();
+            let mut polls = GcTestPollBudget::new(
+                format!("closing preparation {collector:?} round {round}"),
+                CLOSING_PREPARATION_PRODUCTIVE_LIMIT,
+                TRANSACTION_TEST_GATE_TIMEOUT,
+            );
             let mut retries = 0;
             let mut writes = 0;
             let mut exclusive_fallback = false;
             loop {
                 let report = store.transaction_persistent_gc(increment())?;
+                polls.observe(report.clone())?;
                 retries += report.closing_retries;
                 assert!(retries <= 2);
                 if report.complete {
@@ -69,10 +80,7 @@ fn interleaved_gc_closing_preparation_retries_late_writes_then_finishes() -> Res
                     assert!(!report.transactions_allowed);
                     exclusive_fallback = true;
                 }
-                if report.slices == 0 {
-                    std::thread::yield_now();
-                }
-                ensure!(started.elapsed() < Duration::from_secs(60));
+                polls.pending()?;
             }
             assert_eq!((writes, retries), (2, 2));
             assert!(exclusive_fallback);
@@ -115,19 +123,21 @@ fn interleaved_gc_closing_preparation_reopens_after_late_commit() -> Result<()> 
             instance
                 .get_typed_func::<i32, ()>(&mut store, "seed")?
                 .call(&mut store, 64)?;
-            let started = Instant::now();
+            let mut polls = GcTestPollBudget::new(
+                format!("closing preparation {collector:?} before the late commit"),
+                CLOSING_PREPARATION_PRODUCTIVE_LIMIT,
+                TRANSACTION_TEST_GATE_TIMEOUT,
+            );
             loop {
                 let report = store.transaction_persistent_gc(increment())?;
+                polls.observe(report.clone())?;
                 if report.transactions_allowed
                     && store.transaction_state().durable_gc_phase() == "seal"
                 {
                     break;
                 }
                 assert!(!report.complete);
-                if report.slices == 0 {
-                    std::thread::yield_now();
-                }
-                ensure!(started.elapsed() < Duration::from_secs(60));
+                polls.pending()?;
             }
             instance
                 .get_typed_func::<i32, ()>(&mut store, "set")?
@@ -177,11 +187,16 @@ fn interleaved_gc_closing_preparation_readers_preserve_publication_stamp() -> Re
         instance
             .get_typed_func::<i32, ()>(&mut store, "seed")?
             .call(&mut store, 64)?;
-        let started = Instant::now();
+        let mut polls = GcTestPollBudget::new(
+            format!("closing preparation {collector:?} readers"),
+            CLOSING_PREPARATION_PRODUCTIVE_LIMIT,
+            TRANSACTION_TEST_GATE_TIMEOUT,
+        );
         let mut reads = 0;
         let mut retries = 0;
         loop {
             let report = store.transaction_persistent_gc(increment())?;
+            polls.observe(report.clone())?;
             retries += report.closing_retries;
             if report.complete {
                 break;
@@ -203,10 +218,7 @@ fn interleaved_gc_closing_preparation_readers_preserve_publication_stamp() -> Re
                 );
                 reads += 1;
             }
-            if report.slices == 0 {
-                std::thread::yield_now();
-            }
-            ensure!(started.elapsed() < Duration::from_secs(60));
+            polls.pending()?;
         }
         assert!(reads > 1);
         assert_eq!(retries, 0);
