@@ -64,8 +64,9 @@ history while forward links may be shortened.
 
 Both visibility profiles run the same checked GC/recovery tests. GC is always
 quiescent: no active or suspended transaction or old MVCC reader is present
-during collection/movement. `ParallelSnapshot` is excluded when the build selects
-`transaction-gc-offset-moving`, matching its public availability contract.
+during collection/movement. With `transaction-gc-offset-moving`, `ParallelSnapshot`
+runs the same moving epoch as `RetainedGraph` (item E, 2026-11-20); before that
+it was excluded there.
 Only checked file storage is covered; no DAX or transactional-linear-memory
 durability claim is made. The ordinary Wasm collector is Copying; these tests
 vary the three *persistent* collectors.
@@ -128,7 +129,7 @@ For the eager-copy RED check, append the exact test-name filter
 `child_cow_preserves_unchanged_serialized_parent_records` before `--` to the
 first command. An optional retained moving run adds
 `transaction-gc-offset-moving` and selects the retained GC test; repeat with MVCC.
-The feature-gated parallel GC test is intentionally absent in that build.
+Adding `transaction-gc-parallel` also runs the parallel GC test under movement.
 
 ## Validation recorded during authoring
 
