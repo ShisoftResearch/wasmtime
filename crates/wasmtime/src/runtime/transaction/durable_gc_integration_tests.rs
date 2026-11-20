@@ -808,7 +808,7 @@ fn durable_gc_public_prepublication_capture_restarts_after_reopen() -> Result<()
     let mut polls = GcTestPollBudget::new(
         "one-slice prepublication restart after reopen".into(),
         4096,
-        std::time::Duration::from_secs(30),
+        crate::runtime::transaction::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT,
     );
     loop {
         let report = reopened.transaction_persistent_gc(small_slices(Some(1)))?;

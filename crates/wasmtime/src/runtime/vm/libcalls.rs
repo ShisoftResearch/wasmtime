@@ -3150,6 +3150,24 @@ fn current_tmemory_granule(
         .into_bytes())
 }
 
+/// Whether a nonzero native GC word names an `externref`.
+///
+/// Under offset addressing transactional objects are offset words, so a
+/// native GC word in a staged global is either an `externref`, which MVCC
+/// history must name by its durable identity, or an ordinary WasmGC object or
+/// `i31` in an ordinary reference global. The latter keep their native word,
+/// exactly as with object-table addressing: commit promotion already bound
+/// each ordinary object to its persistent copy.
+#[cfg(feature = "transaction-mvcc")]
+fn native_gc_word_is_externref(store: &StoreOpaque, raw: u32) -> Result<bool> {
+    let gc_ref = VMGcRef::from_raw_u32(raw).context("invalid native GC reference")?;
+    if gc_ref.is_i31() {
+        return Ok(false);
+    }
+    let gc_store = store.require_gc_store()?;
+    Ok(gc_ref.as_externref(&*gc_store.gc_heap).is_some())
+}
+
 #[cfg(feature = "transaction-mvcc")]
 fn semantic_transaction_global_snapshot(
     store: &mut StoreOpaque,
@@ -3191,6 +3209,7 @@ fn semantic_transaction_global_snapshot(
     if SELECTED_IS_OFFSET
         && let GlobalSnapshot::GcRef(raw) = snapshot
         && raw != 0
+        && native_gc_word_is_externref(store, raw)?
     {
         return Ok(GlobalSnapshot::NativeExternRef(
             SelectedAddressing::extern_durable_identity_for_native(store, raw)?,

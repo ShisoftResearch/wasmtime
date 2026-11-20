@@ -3,7 +3,14 @@ use crate::{
     Config, Engine, Instance, Module, Store, TransactionComponentConfig, TransactionStorageConfig,
     TransactionStorageMode,
 };
-use std::time::Duration;
+use crate::runtime::transaction::gc_test_support::GcTestPollBudget;
+use crate::runtime::transaction::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT;
+
+/// Productive one-slice calls each fixture cycle below may take: the bound on
+/// progress, which load does not change. Measured alone on Genoa (default
+/// build): 680 to the partial storage gather, 2871 for the late volatile root
+/// cycle. Time bounds only a stall (see `GcTestPollBudget`).
+const NATIVE_SEAM_PRODUCTIVE_LIMIT: u64 = 16384;
 
 fn fixture(
     algorithm: TransactionPersistentCollector,
@@ -81,13 +88,18 @@ fn closing_restart_preserves_partial_storage_gather_ids_and_live_cursor() -> Res
         instance
             .get_typed_func::<(), ()>(&mut store, "seed")?
             .call(&mut store, ())?;
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let mut polls = GcTestPollBudget::new(
+            format!("partial storage gather {algorithm:?}"),
+            NATIVE_SEAM_PRODUCTIVE_LIMIT,
+            TRANSACTION_TEST_GATE_TIMEOUT,
+        );
         // Force the existing storage-gather path for Parallel too. Completed
         // workers are gone before F starts; no runtime/parser hook is added.
         loop {
             let report = store.transaction_persistent_gc(increment())?;
+            polls.observe(report.clone())?;
             assert!(!report.complete);
-            ensure!(Instant::now() < deadline, "E completion stalled");
+            polls.pending().context("E completion stalled")?;
             if let Some(cycle) = store.transaction_state_mut().paged_gc.as_mut() {
                 if cycle.collector.complete() && cycle.closing.is_none() {
                     #[cfg(feature = "transaction-gc-parallel")]
@@ -105,6 +117,7 @@ fn closing_restart_preserves_partial_storage_gather_ids_and_live_cursor() -> Res
         }
         let (partial, mut expected_live) = loop {
             let report = store.transaction_persistent_gc(increment())?;
+            polls.observe(report.clone())?;
             assert!(report.slices <= 1 && !report.complete);
             if let Some(RetainedClosing::Ready(ready)) = store
                 .transaction_state()
@@ -117,10 +130,9 @@ fn closing_restart_preserves_partial_storage_gather_ids_and_live_cursor() -> Res
                 assert!(report.transactions_allowed);
                 break (ready.marked_e.clone(), ready.live);
             }
-            ensure!(
-                Instant::now() < deadline,
-                "partial storage gather was not reached"
-            );
+            polls
+                .pending()
+                .context("partial storage gather was not reached")?;
             std::thread::yield_now();
         };
         instance
@@ -191,9 +203,14 @@ fn closing_handoff_observes_new_volatile_root_and_its_persistent_alias() -> Resu
         instance
             .get_typed_func::<(), ()>(&mut store, "seed")?
             .call(&mut store, ())?;
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let mut polls = GcTestPollBudget::new(
+            format!("late volatile root closing {algorithm:?}"),
+            NATIVE_SEAM_PRODUCTIVE_LIMIT,
+            TRANSACTION_TEST_GATE_TIMEOUT,
+        );
         loop {
             let report = store.transaction_persistent_gc(increment())?;
+            polls.observe(report.clone())?;
             assert!(report.slices <= 1 && !report.complete);
             if let Some(RetainedClosing::Ready(ready)) = store
                 .transaction_state()
@@ -205,10 +222,9 @@ fn closing_handoff_observes_new_volatile_root_and_its_persistent_alias() -> Resu
                 assert!(report.transactions_allowed);
                 break;
             }
-            ensure!(
-                Instant::now() < deadline,
-                "private Prepare phase was not reached"
-            );
+            polls
+                .pending()
+                .context("private Prepare phase was not reached")?;
             std::thread::yield_now();
         }
         instance
@@ -229,14 +245,14 @@ fn closing_handoff_observes_new_volatile_root_and_its_persistent_alias() -> Resu
                 handoff = true;
             }
             let report = store.transaction_persistent_gc(increment())?;
+            polls.observe(report.clone())?;
             assert!(report.slices <= 1);
             if report.complete {
                 break;
             }
-            ensure!(
-                Instant::now() < deadline,
-                "late volatile root closing stalled"
-            );
+            polls
+                .pending()
+                .context("late volatile root closing stalled")?;
             std::thread::yield_now();
         }
         assert!(handoff);

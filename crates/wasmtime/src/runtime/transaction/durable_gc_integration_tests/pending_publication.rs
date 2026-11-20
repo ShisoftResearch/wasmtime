@@ -39,7 +39,7 @@ fn durable_gc_public_dropped_publication_reopens_and_retries_with_original_owner
             let mut polls = GcTestPollBudget::new(
                 format!("reserved publication kind={kind:?}, timing={timing:?}"),
                 10000,
-                std::time::Duration::from_secs(30),
+                crate::runtime::transaction::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT,
             );
             while !reserved {
                 let report = store.transaction_persistent_gc(small_slices(Some(1)))?;

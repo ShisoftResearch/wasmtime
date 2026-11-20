@@ -88,6 +88,12 @@ fn closing_frontier_encoding_matches_exact_legacy_bytes_at_small_and_drain_budge
     }
 }
 
+/// Productive one-slice calls the closing-sources fixture may take before
+/// its second retry: the bound on progress, which load does not change.
+/// Measured alone on Genoa (default and MVCC builds): 38.
+#[cfg(all(feature = "cranelift", feature = "gc", feature = "wat", unix))]
+const CLOSING_SOURCES_PRODUCTIVE_LIMIT: u64 = 1024;
+
 #[test]
 #[cfg(all(feature = "cranelift", feature = "gc", feature = "wat", unix))]
 fn closing_sources_retry_before_f_then_closed_fallback_drains_same_helpers_and_reopens()
@@ -145,11 +151,17 @@ fn closing_sources_retry_before_f_then_closed_fallback_drains_same_helpers_and_r
             slice_work: 1,
             ..Default::default()
         };
-        let deadline = Instant::now() + std::time::Duration::from_secs(60);
+        // Productive calls bound progress; time bounds only a stall.
+        let mut polls = crate::runtime::transaction::gc_test_support::GcTestPollBudget::new(
+            format!("F source preparation {algorithm:?}"),
+            CLOSING_SOURCES_PRODUCTIVE_LIMIT,
+            crate::runtime::transaction::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT,
+        );
         let mut writes = 0;
         let mut retries = 0;
         loop {
             let report = store.transaction_persistent_gc(config)?;
+            polls.observe(report.clone())?;
             assert!(report.slices <= 1);
             retries += report.closing_retries;
             let state = store.transaction_state();
@@ -168,7 +180,7 @@ fn closing_sources_retry_before_f_then_closed_fallback_drains_same_helpers_and_r
                 assert!(!report.transactions_allowed);
                 break;
             }
-            ensure!(Instant::now() < deadline, "F source preparation stalled");
+            polls.pending().context("F source preparation stalled")?;
             std::thread::yield_now();
         }
         assert_eq!(writes, 2);

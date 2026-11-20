@@ -57,12 +57,25 @@ fn slice_budget(slices: u64) -> Option<u64> {
 }
 // Asynchronous markers finish independently of the host slice limit. Each
 // observer keeps its semantic assertions and returns Some only at its own cut.
+/// Productive automatic maintenance calls one wait may observe: the bound on
+/// progress, which machine load does not change. The longest wait measured
+/// alone on Genoa (default build) is the crash-recovery drain, 324.
+const AUTOMATIC_GC_PRODUCTIVE_LIMIT: u64 = 4096;
+
+/// Longest wait without a productive maintenance call: a hang guard only.
+/// Load slows each call, not their number, so a bound on total elapsed time
+/// failed correct, progressing drains under the full parallel suite (one
+/// crash-recovery drain took 332 s over 323 polls).
+const AUTOMATIC_GC_STALL_TIMEOUT: Duration = Duration::from_secs(300);
+
 fn wait_for_automatic_gc<R>(
     label: &str,
     mut observe: impl FnMut() -> Result<(TransactionPersistentGcStatus, Option<R>)>,
 ) -> Result<R> {
     let started = Instant::now();
+    let mut last_progress = started;
     let mut polls = 0u64;
+    let mut productive = 0u64;
     let mut maintenance = None;
     loop {
         let (status, result) = observe()?;
@@ -70,11 +83,28 @@ fn wait_for_automatic_gc<R>(
         if let Some(result) = result {
             return Ok(result);
         }
-        // Hang guard only. A single maintenance call took over 4 s when the
-        // whole suite ran in parallel, so 60 s failed correct runs.
+        // A new maintenance call that did collector work, or finished a
+        // cycle, is progress.
+        if maintenance != Some(status.maintenance_calls)
+            && status
+                .last_report
+                .as_ref()
+                .is_some_and(|report| report.complete || report.slices > 0)
+        {
+            productive += 1;
+            last_progress = Instant::now();
+        }
         ensure!(
-            started.elapsed() < Duration::from_secs(300),
-            "{label} timed out after {:?}, polls={polls}, last_status={status:?}",
+            productive <= AUTOMATIC_GC_PRODUCTIVE_LIMIT,
+            "{label} exceeded its productive maintenance limit after {:?}, polls={polls}, \
+             productive={productive}, last_status={status:?}",
+            started.elapsed()
+        );
+        ensure!(
+            last_progress.elapsed() < AUTOMATIC_GC_STALL_TIMEOUT,
+            "{label} made no progress for {:?} (after {:?}), polls={polls}, \
+             productive={productive}, last_status={status:?}",
+            last_progress.elapsed(),
             started.elapsed()
         );
         if maintenance != Some(status.maintenance_calls)

@@ -23,7 +23,6 @@ use super::{TransactionId, clear_current_thread_transaction_on_drop_for_test};
 use crate::prelude::*;
 use crate::{AsContextMut, Engine, Instance, Module, Store};
 use std::sync::Arc;
-use std::time::Duration;
 
 /// Header (32 bytes, padded) plus two 20-byte value slots of the test object.
 pub(super) const RECORD_LEN: u32 = 32 + 2 * 20;
@@ -277,8 +276,10 @@ fn a_pending_writer_is_invisible_to_every_snapshot() -> Result<()> {
         call(&mut store, &instance, "set", 9)?;
         Ok((store, instance))
     });
+    // The writer runs a file-backed Wasm commit first; the bound only turns a
+    // hang into a failure.
     assert!(
-        hook.wait_until_reached(Duration::from_secs(10)),
+        hook.wait_until_reached(super::region_runtime::TRANSACTION_TEST_GATE_TIMEOUT),
         "the writer did not reach its publication"
     );
     let io = runtime.home_io().context("home io")?.clone();

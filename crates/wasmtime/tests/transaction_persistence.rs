@@ -301,6 +301,33 @@ fn real_tfunc_promotes_ordinary_array_root_and_recovers() -> Result<()> {
     Ok(())
 }
 
+// A native GC word in an ordinary reference global is not necessarily an
+// externref: with offset addressing and MVCC, an i31 keeps its word in the
+// MVCC history rather than an extern identity, as a promoted ordinary object
+// does (`real_tfunc_promotes_ordinary_array_root_and_recovers`).
+#[test]
+fn real_tfunc_commits_ordinary_i31_global_and_recovers() -> Result<()> {
+    let dir = tempdir()?;
+    let tmemory_path = dir.path().join("i31-global.tmemory");
+    let tx_log_path = dir.path().join("i31-global.txlog");
+    let engine = transaction_root_engine()?;
+    let module = Module::new(
+        &engine,
+        wat::parse_str(
+            r#"
+            (module
+              (pglobal $root (mut (ref null i31)) (ref.null i31))
+              (tfunc (export "publish")
+                (tglobal.set $root (ref.i31 (i32.const 5)))))
+            "#,
+        )?,
+    )?;
+
+    call_publish_root(&engine, &module, &tmemory_path, &tx_log_path, true, false)?;
+    reopen_and_recover_file_backed_region(&tx_log_path)?;
+    Ok(())
+}
+
 #[test]
 fn real_tfunc_promotes_ordinary_ref_array_with_i31_leaf_and_child_object() -> Result<()> {
     let dir = tempdir()?;
@@ -1015,9 +1042,17 @@ fn shared_runtime_two_store_object_graphs_recover_both_roots() -> Result<()> {
 
     let mut right_store = shared_store(&engine, &runtime)?;
     let right_instance = Instance::new(&mut right_store, &module, &[])?;
-    right_instance
+    let publish_right = right_instance
         .get_typed_func::<i32, ()>(&mut right_store, "publish-right")?
-        .call(&mut right_store, 22)?;
+        .call(&mut right_store, 22);
+    if !multi_store_object_publication_supported_by_build() {
+        // The documented offset limit: the second attached Store's object
+        // publication is refused, and the first Store's commit survives.
+        let error = format!("{:#}", publish_right.unwrap_err());
+        assert!(error.contains(OFFSET_MULTI_STORE_RELOCATION_ERROR), "{error}");
+    } else {
+        publish_right?;
+    }
 
     drop(left_store);
     drop(right_store);
@@ -1034,6 +1069,13 @@ fn shared_runtime_two_store_object_graphs_recover_both_roots() -> Result<()> {
     drop(reopened_store);
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
+    if !multi_store_object_publication_supported_by_build() {
+        // Only the left graph committed. `recovered_graph_leaf_values` decodes
+        // object-table reference fields, which offset records do not use.
+        assert_eq!(recovered.root_object_ids.len(), 1);
+        assert_eq!(recovered.object_winners.len(), 2);
+        return Ok(());
+    }
     assert_eq!(recovered.root_object_ids.len(), 2);
     assert_eq!(recovered.object_winners.len(), 4);
     assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![11, 22]);
@@ -1043,6 +1085,9 @@ fn shared_runtime_two_store_object_graphs_recover_both_roots() -> Result<()> {
 
 #[test]
 fn shared_runtime_same_object_conflict_recovers_only_committed_version() -> Result<()> {
+    if skip_multi_store_object_test("shared_runtime_same_object_conflict_recovers_only_committed_version") {
+        return Ok(());
+    }
     use std::sync::{Arc, Condvar, Mutex};
     use std::thread;
 
@@ -1462,6 +1507,9 @@ fn mvcc_file_backed_restart_post_lp_growth_tail_recovers_committed_value() -> Re
 
 #[test]
 fn shared_runtime_threaded_object_graphs_recover_both_roots() -> Result<()> {
+    if skip_multi_store_object_test("shared_runtime_threaded_object_graphs_recover_both_roots") {
+        return Ok(());
+    }
     use std::sync::{Arc, Barrier};
     use std::thread;
 
@@ -1705,6 +1753,9 @@ fn shared_runtime_nowait_abort_does_not_preempt_existing_owner() -> Result<()> {
 
 #[test]
 fn shared_runtime_threaded_mixed_conflict_recovers_only_committed_version() -> Result<()> {
+    if skip_multi_store_object_test("shared_runtime_threaded_mixed_conflict_recovers_only_committed_version") {
+        return Ok(());
+    }
     use std::sync::{Arc, Condvar, Mutex};
     use std::thread;
 
@@ -1841,6 +1892,9 @@ fn shared_runtime_threaded_mixed_conflict_recovers_only_committed_version() -> R
 
 #[test]
 fn shared_runtime_mixed_object_and_tmemory_commits_recover_together() -> Result<()> {
+    if skip_multi_store_object_test("shared_runtime_mixed_object_and_tmemory_commits_recover_together") {
+        return Ok(());
+    }
     let dir = tempdir()?;
     let tmemory_path = dir.path().join("multi-store-mixed.tmemory");
     let tx_log_path = dir.path().join("multi-store-mixed.txlog");
@@ -1931,6 +1985,36 @@ fn recovered_field_abi_parts(record_bytes: &[u8]) -> (u32, u64, u64) {
 /// it explicitly with `Config::retain_wasm_bytecode`.
 fn guest_debug_supported_by_build() -> bool {
     TransactionBuildComponents::compiled().addressing != TransactionAddressingMode::PersistentOffset
+}
+
+/// The error of an object publication from one of several Stores attached to
+/// a shared runtime under persistent-offset addressing.
+const OFFSET_MULTI_STORE_RELOCATION_ERROR: &str =
+    "direct reference relocation requires exactly one attached Store";
+
+/// Whether several Stores attached to one shared runtime may publish objects.
+///
+/// Persistent-offset publication rewrites the publishing Store's live object
+/// references in place and admits that relocation with exactly one attached
+/// Store, by design (docs/shisoft/2026-11-10-moving-offset-gc.md, "Limits";
+/// `direct_reference_relocation_requires_one_store_and_excludes_another_guard`).
+/// Object-table builds keep the multi-Store object tests. tmemory-only commits
+/// relocate nothing and run in every build. The build reports its own
+/// addressing mode, so this follows the selected component, not a feature.
+fn multi_store_object_publication_supported_by_build() -> bool {
+    TransactionBuildComponents::compiled().addressing != TransactionAddressingMode::PersistentOffset
+}
+
+/// Skip a multi-Store object test in a build that rejects it by design.
+fn skip_multi_store_object_test(test: &str) -> bool {
+    if multi_store_object_publication_supported_by_build() {
+        return false;
+    }
+    eprintln!(
+        "{test}: skipped; persistent-offset publication admits exactly one attached Store \
+         (`shared_runtime_two_store_object_graphs_recover_both_roots` asserts the error)"
+    );
+    true
 }
 
 fn transaction_root_engine() -> Result<Engine> {
