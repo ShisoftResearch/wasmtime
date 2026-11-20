@@ -177,6 +177,10 @@ pub(super) fn is_conflict(error: &str) -> bool {
         || error.contains("transaction write conflict")
         || error.contains("transaction conflict would wait")
         || error.contains("transaction was conflict-aborted by another transaction")
+        // A conflict inside a `tfunc` body (timestamp ordering rejects the
+        // late write before certification) reaches the host as the guest's
+        // uncaught transaction failure, code 0.
+        || error.contains("uncaught transaction failure with code 0")
 }
 
 /// 1, 2 and 5 in-place overwrites after a snapshot: it reads its version from
