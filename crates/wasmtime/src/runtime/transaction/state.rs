@@ -752,6 +752,11 @@ pub(crate) struct TransactionStateG<A: Addressing> {
     pub(super) failed: bool,
     pub(super) failure_code: u32,
     pub(super) fail_next_commit_before_lp_for_test: bool,
+    /// Tests: the next single-version commit waits at this gate after its
+    /// in-place homes are written or registered and before its commit point.
+    #[cfg(test)]
+    pub(super) pause_next_commit_before_lp_for_test:
+        Option<alloc::sync::Arc<super::region_runtime::TransactionTestGate>>,
     pub(super) persistent_gc_state: Option<PersistentGcState>,
     pub(super) paged_gc: Option<Box<RuntimePagedGc>>,
     pub(super) gc_capture: Option<RuntimeGcCapture>,
@@ -1108,6 +1113,8 @@ impl<A: Addressing> Default for TransactionStateG<A> {
             failed: false,
             failure_code: 0,
             fail_next_commit_before_lp_for_test: false,
+            #[cfg(test)]
+            pause_next_commit_before_lp_for_test: None,
             persistent_gc_state: None,
             paged_gc: None,
             gc_capture: None,
@@ -2180,6 +2187,21 @@ impl TransactionState {
 
     pub(crate) fn take_fail_next_commit_before_lp_for_test(&mut self) -> bool {
         mem::take(&mut self.fail_next_commit_before_lp_for_test)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pause_next_commit_before_lp_for_test(
+        &mut self,
+        gate: alloc::sync::Arc<super::region_runtime::TransactionTestGate>,
+    ) {
+        self.pause_next_commit_before_lp_for_test = Some(gate);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_pause_next_commit_before_lp_for_test(
+        &mut self,
+    ) -> Option<alloc::sync::Arc<super::region_runtime::TransactionTestGate>> {
+        self.pause_next_commit_before_lp_for_test.take()
     }
 
     #[cfg(feature = "transaction-mvcc")]

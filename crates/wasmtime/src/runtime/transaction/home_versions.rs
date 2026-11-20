@@ -3034,6 +3034,250 @@ mod tests {
         assert!(!env.store.validate_generation(ID, 0));
     }
 
+    fn current_seq(env: &Env) -> u64 {
+        match env
+            .store
+            .read_current_validated(ID, HOME.data_record_offset, || env.io.read_home(&HOME))
+            .unwrap()
+        {
+            CurrentRead::Overlay(bytes) => seq_of(&bytes).expect("torn overlay"),
+            CurrentRead::Home(bytes) => seq_of(&bytes).expect("torn home"),
+        }
+    }
+
+    /// Validated current reads (item C): a pending Undo writer has written
+    /// the home, and the read returns the committed pre-image; after the
+    /// commit point the home; after an abort (home restored, entry flipped)
+    /// the restored home.
+    #[test]
+    fn current_reads_skip_a_pending_undo_writer() {
+        let env = undo_env();
+        env.undo_commit(1);
+        assert_eq!(current_seq(&env), 1);
+        let commit = env.undo_begin(2);
+        assert_eq!(env.io.home_seq(), 2, "the home holds the uncommitted write");
+        assert_eq!(current_seq(&env), 1);
+        env.undo_finish(&commit, 2);
+        assert_eq!(current_seq(&env), 2);
+
+        let commit = env.undo_begin(3);
+        assert_eq!(current_seq(&env), 2);
+        env.io.set(2);
+        env.store.abort_pre_image(&commit, ID).unwrap();
+        assert_eq!(current_seq(&env), 2);
+    }
+
+    /// Redo: a pending image is never a current read's answer; a committed
+    /// image not yet installed (held back by a GC pin) is.
+    #[test]
+    fn current_reads_take_committed_uninstalled_redo_images_only() {
+        let env = redo_env();
+        env.redo_commit(1);
+        assert_eq!(env.io.home_seq(), 1);
+        env.pins.gc().pin(1, 1);
+        let commit = env.redo_begin(2, None);
+        assert_eq!(current_seq(&env), 1, "a pending image was read");
+        commit.commit(2).unwrap();
+        env.store.publish_object(ID).unwrap();
+        assert_eq!(env.io.home_seq(), 1, "the pin holds the install back");
+        assert_eq!(current_seq(&env), 2);
+        assert!(env.pins.gc().release(1));
+        env.store.advance_object(ID).unwrap();
+        assert_eq!(env.io.home_seq(), 2);
+        assert_eq!(current_seq(&env), 2);
+    }
+
+    /// A writer registering while the home is being copied makes the copy
+    /// stale: the read retries and takes the pre-image.
+    #[test]
+    fn current_read_retries_when_a_writer_registers_during_the_copy() {
+        let env = undo_env();
+        let mut attempts = 0;
+        let read = env
+            .store
+            .read_current_validated(ID, HOME.data_record_offset, || {
+                attempts += 1;
+                let bytes = env.io.read_home(&HOME)?;
+                if attempts == 1 {
+                    let commit = Arc::new(CommitRecord::pending());
+                    env.store
+                        .register_pre_image(&commit, ID, HOME, Arc::from(bytes.clone()))
+                        .unwrap();
+                    env.io.set(1);
+                    // The torn copy this models.
+                    let mut torn = bytes.clone();
+                    torn[..8].copy_from_slice(&1u64.to_le_bytes());
+                    return Ok(torn);
+                }
+                Ok(bytes)
+            })
+            .unwrap();
+        match read {
+            CurrentRead::Overlay(bytes) => assert_eq!(seq_of(&bytes), Some(0)),
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(attempts, 1);
+        assert_eq!(env.store.snapshot().generation_retries, 1);
+    }
+
+    /// A record handle for another copy of the object (not the chain's home)
+    /// reads its own record; the chain's versions belong to the home.
+    #[test]
+    fn current_read_of_another_record_reads_that_record() {
+        let env = undo_env();
+        let _pending = env.undo_begin(1);
+        let other = HomeLoc {
+            data_record_offset: 8192,
+            ..HOME
+        };
+        env.io.homes.lock().unwrap().insert(other.data_record_offset, rec(5));
+        let read = env
+            .store
+            .read_current_validated(ID, other.data_record_offset, || env.io.read_home(&other))
+            .unwrap();
+        match read {
+            CurrentRead::Home(bytes) => assert_eq!(seq_of(&bytes), Some(5)),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    /// Validated current readers against writers that overwrite the home word
+    /// by word (torn-visible) and sometimes fail before their commit point
+    /// (restoring the home word by word, then flipping the entry), with a GC
+    /// pin coming and going (Redo: delayed installs). Every read is untorn, a
+    /// committed version, never an aborted one, and never older than a
+    /// version the same reader read before.
+    fn run_current_read_stress(env: Env, redo: bool) {
+        const VERSIONS: u64 = 3000;
+        let env = Arc::new(env);
+        let done = Arc::new(AtomicBool::new(false));
+        let committed = Arc::new(Mutex::new(std::collections::BTreeSet::from([0u64])));
+        let aborted = Arc::new(Mutex::new(std::collections::BTreeSet::new()));
+        let reads = Arc::new(AtomicU64::new(0));
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let torn_write = |env: &Env, seq: u64| {
+            for (i, chunk) in rec(seq).chunks(8).enumerate() {
+                env.io.homes.lock().unwrap().get_mut(&HOME.data_record_offset).unwrap()
+                    [i * 8..i * 8 + 8]
+                    .copy_from_slice(chunk);
+                if i % 3 == 0 {
+                    thread::yield_now();
+                }
+            }
+        };
+        let writer = {
+            let (env, committed, aborted) = (env.clone(), committed.clone(), aborted.clone());
+            thread::spawn(move || {
+                let mut stamp = 0;
+                for seq in 1..=VERSIONS {
+                    assert!(Instant::now() < deadline);
+                    let fail = seq % 7 == 0;
+                    let commit = Arc::new(CommitRecord::pending());
+                    if redo {
+                        env.store
+                            .register_after_image(&commit, ID, HOME, arc(seq), None)
+                            .unwrap();
+                        thread::yield_now();
+                        if fail {
+                            env.store.abort_after_image(&commit, ID).unwrap();
+                            env.store.release_collapsed_object(ID);
+                            aborted.lock().unwrap().insert(seq);
+                            continue;
+                        }
+                    } else {
+                        // Under the commit latch the home holds the newest
+                        // committed version, so it is the pre-image.
+                        let before: Arc<[u8]> = Arc::from(env.io.read_home(&HOME).unwrap());
+                        let before_seq = seq_of(&before).unwrap();
+                        env.store
+                            .register_pre_image(&commit, ID, HOME, before)
+                            .unwrap();
+                        torn_write(&env, seq);
+                        if fail {
+                            torn_write(&env, before_seq);
+                            env.store.abort_pre_image(&commit, ID).unwrap();
+                            env.store.release_collapsed_object(ID);
+                            aborted.lock().unwrap().insert(seq);
+                            continue;
+                        }
+                    }
+                    stamp += 1;
+                    // Visible to the checker before it is visible to readers.
+                    committed.lock().unwrap().insert(seq);
+                    commit.commit(stamp).unwrap();
+                    env.store.publish_object(ID).unwrap();
+                    env.store.release_collapsed_object(ID);
+                }
+            })
+        };
+        // Redo: a GC pin that comes and goes delays installs, so readers also
+        // meet committed uninstalled images and installs racing their copy.
+        let pinner = redo.then(|| {
+            let (env, done) = (env.clone(), done.clone());
+            thread::spawn(move || {
+                let mut epoch = 0;
+                while !done.load(Ordering::Acquire) {
+                    epoch += 1;
+                    env.pins.gc().pin(epoch, env.store.clock_now());
+                    thread::yield_now();
+                    assert!(env.pins.gc().release(epoch));
+                    env.store.advance_all(8).unwrap();
+                }
+            })
+        });
+        let readers: Vec<_> = (0..3)
+            .map(|_| {
+                let (env, done, reads) = (env.clone(), done.clone(), reads.clone());
+                let (committed, aborted) = (committed.clone(), aborted.clone());
+                thread::spawn(move || {
+                    let mut last = 0;
+                    while !done.load(Ordering::Acquire) {
+                        let got = env
+                            .store
+                            .read_current_validated(ID, HOME.data_record_offset, || {
+                                env.io.read_home(&HOME)
+                            })
+                            .unwrap();
+                        let bytes = match &got {
+                            CurrentRead::Overlay(b) => b.to_vec(),
+                            CurrentRead::Home(b) => b.clone(),
+                        };
+                        let seq = seq_of(&bytes).expect("torn current read");
+                        assert!(!aborted.lock().unwrap().contains(&seq), "read aborted {seq}");
+                        assert!(committed.lock().unwrap().contains(&seq), "read uncommitted {seq}");
+                        assert!(seq >= last, "read {seq} after {last}");
+                        last = seq;
+                        reads.fetch_add(1, Ordering::Relaxed);
+                    }
+                })
+            })
+            .collect();
+        writer.join().unwrap();
+        done.store(true, Ordering::Release);
+        for reader in readers {
+            reader.join().unwrap();
+        }
+        if let Some(pinner) = pinner {
+            pinner.join().unwrap();
+        }
+        assert!(reads.load(Ordering::Relaxed) > 0);
+        env.store.advance_object(ID).unwrap();
+        let newest = *committed.lock().unwrap().iter().next_back().unwrap();
+        assert_eq!(env.io.home_seq(), newest);
+        assert_eq!(current_seq(&env), newest);
+        assert_eq!(env.store.held_bytes(), 0);
+    }
+
+    #[test]
+    fn stress_current_readers_against_undo_writers_with_aborts() {
+        run_current_read_stress(undo_env(), false);
+    }
+
+    #[test]
+    fn stress_current_readers_against_redo_writers_with_aborts() {
+        run_current_read_stress(redo_env(), true);
+    }
+
     #[test]
     fn cap_applies_back_pressure_and_recovers() {
         let mut config = HomeStoreConfig::new(HomeVersionMode::PreImage);
