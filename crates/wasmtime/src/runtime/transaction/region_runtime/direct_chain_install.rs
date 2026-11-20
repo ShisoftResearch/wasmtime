@@ -84,11 +84,11 @@ impl TransactionRegionRuntime {
             // Normalization already certified replacement physical bodies and
             // allocated fresh zero hint cells. A suffix cannot be rebound to
             // those copies merely because its logical identity matches.
-            return self
-                .direct_chain()
-                .prepare_normalized_checkpoint(prepared, |key| {
-                    checkpoint_covers_publication(selected, key)
-                });
+            return self.direct_chain().prepare_normalized_checkpoint(
+                prepared,
+                |key| checkpoint_covers_publication(selected, key),
+                |key| checkpoint_abandons_stream(selected, key),
+            );
         }
         self.direct_chain()
             .preserve_uncovered_checkpoint_members(prepared, |key| {
@@ -178,6 +178,27 @@ fn checkpoint_covers_publication(
             bail!("application publication has a maintenance cut")
         }
     })
+}
+
+/// An abandoned stream has no writer. Its captured endpoint takes its data
+/// floors from the stream's complete physical inventory, so every object body
+/// of the stream lies below them, and retirement after the selected seal
+/// discharges those bodies. Its transaction floor counts only transactions
+/// with log entries: an interrupted commit whose bodies reached storage before
+/// its first log entry recovers as an aborted publication at or above that
+/// floor. Only the normalized (moving) checkpoint may drop such a publication.
+#[cfg(feature = "transaction-gc-offset-moving")]
+fn checkpoint_abandons_stream(
+    selected: &ValidatedControlBundle,
+    key: crate::runtime::transaction::direct_chain::DirectPublicationKey,
+) -> Result<bool> {
+    use super::super::persist::gc_control::CapturedStreamState;
+    let scope = selected.id().scope;
+    Ok(selected.streams().any(|s| {
+        s.scope == scope
+            && s.stream == key.stream
+            && matches!(s.state, CapturedStreamState::Abandoned(_))
+    }))
 }
 
 #[cfg(feature = "transaction-gc-offset-moving")]

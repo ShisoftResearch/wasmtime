@@ -546,6 +546,7 @@ General rules:
 | Control finalize/install, or ControlRetire/ForgetControl/Complete, error | Seal may be committed | Cycle stays installed; the error is returned; pending stays set. Only authenticated installation reopens admission. The offset-moving docs require reopening storage before reuse | Old authority stays valid until the new seal is installed |
 | During retirement (whole-dead or ControlRetire) | Some blocks retired | Recovered backend authority governs; process-local leases do not survive | Only proven-dead or covered sources retire; live leases block retirement |
 | Offset-moving after move installation | Pending move completion | `resume_direct_move_retirement` (`S/transaction_direct_gc.rs`) finishes retirement; `can_service_persistent_gc` allows it | Application stays closed until done |
+| Offsets: commit interrupted after its object bodies, before its first log entry | Bodies in the stream's data chunks; no LP | Recovery registers an aborted direct publication. The next capture abandons the stream, but its transaction floor counts only logged transactions, so the publication is not covered. A nonmoving checkpoint keeps it (an aborted member can still route old aliases). The moving epoch's normalized checkpoint drops it only when it is aborted and its stream is abandoned in the selected bundle, whose retirement then discharges the bodies (`checkpoint_abandons_stream`, `T/region_runtime/direct_chain_install.rs`); any other uncovered publication still refuses the move | Never visible; no alias names it after the move |
 
 Tests that inject these failures include `T/durable_gc/cleaner.rs` (`fail_after_next_relocation_commit_for_test`, `fail_after_next_copy_increment_for_test`), `T/copy_batch.rs` (`fail_after_install_for_test`), `T/durable_gc_integration_tests/reference.rs` (`reference_gc_real_io_fault_process_exit_and_cold_recovery`), and `S/transaction_gc_schedule/tests/{crash.rs,reference_crash.rs}`.
 
@@ -574,6 +575,7 @@ Unit and integration tests (all under `crates/wasmtime/src/runtime/`):
 | `transaction/in_place_home_tests.rs` (`persistent_gc_compacts_mixed_chunks_with_in_place_homes`, `mixed_chunk_compaction_recovers_under_every_cut`), `transaction/in_place_gc_tests.rs` | Undo/Redo: whole-dead reclamation, in-place compaction, concurrent markers reading E through the store |
 | `store/transaction_gc_schedule/{tests,pressure_tests}.rs`, `tests/{crash,reference_crash}.rs` | Scheduler, pressure, crash |
 | `store/transaction_direct_gc/tests.rs`, `tests/overlap.rs` | Offset moving |
+| `transaction/cxl_failure_tests.rs`, `transaction/direct_chain/shortening_tests.rs` (`normalized_changed_topology_*`) | Serialized power-cut profile of a commit and a collection with cold recovery (in-process cuts only; cuts inside a capture preparation need process isolation); normalized checkpoint coverage |
 | `transaction/durable_gc_*measurement_tests*.rs` | Measurements (not correctness gates) |
 
 Root-level tests calling `transaction_persistent_gc`: `tests/transaction_offset_mutator.rs`, `tests/transaction_lifetime_stress.rs`, `tests/transaction_offset_forward_chain.rs`.
