@@ -9,8 +9,9 @@ use wasmtime::_internal::transaction_persistence::{
 };
 use wasmtime::{
     Collector, Config, Engine, Instance, Module, OwnedTransactionAnyRef, RootScope, Store,
-    TransactionAnyRef, TransactionComponentConfig, TransactionPersistentCollector,
-    TransactionPersistentGcConfig, TransactionStorageConfig, TransactionStorageMode,
+    TransactionAnyRef, TransactionComponentConfig, TransactionLoggingScheme,
+    TransactionPersistentCollector, TransactionPersistentGcConfig, TransactionStorageConfig,
+    TransactionStorageMode,
 };
 
 const GRAPH: &str = include_str!("transaction_offset_forward_chain/graph.wat");
@@ -23,6 +24,19 @@ fn engine() -> wasmtime::Result<Engine> {
         .retain_wasm_bytecode(true)
         .collector(Collector::Copying);
     Engine::new(&config)
+}
+
+/// Committed objects keep one home that later commits overwrite (Undo,
+/// Redo; design D1 on offsets), instead of appending a physical version.
+fn in_place_homes() -> bool {
+    TransactionLoggingScheme::compiled() != TransactionLoggingScheme::Zero
+}
+
+/// Homes are overwritten before the commit point (Undo). A commit that fails
+/// after that point quarantines its Store: recovery restores the homes from
+/// the undo images (`CommitRollback::mark_irreversible_install`).
+fn homes_before_commit() -> bool {
+    TransactionLoggingScheme::compiled() == TransactionLoggingScheme::Undo
 }
 
 fn collector() -> wasmtime::Result<TransactionPersistentCollector> {
@@ -215,10 +229,19 @@ fn child_cow_preserves_physical_parent_and_root_publications() -> wasmtime::Resu
             let new = selected[&old.object_id];
             if old.record_bytes != new.record_bytes {
                 changed.push(old.object_id);
-                assert_ne!(
-                    new.physical, old.physical,
-                    "child COW must append a physical version"
-                );
+                if in_place_homes() {
+                    // D1: the child's one record is its home; the commit
+                    // overwrote it in place (its bytes changed above).
+                    assert_eq!(
+                        new.physical, old.physical,
+                        "an in-place commit must overwrite the child's home"
+                    );
+                } else {
+                    assert_ne!(
+                        new.physical, old.physical,
+                        "child COW must append a physical version"
+                    );
+                }
             } else {
                 assert_eq!(
                     new, old,
@@ -439,8 +462,8 @@ fn unsealed_member_keeps_its_aborted_outcome_across_gc_and_recovery() -> wasmtim
 #[test]
 fn durable_aborted_member_can_be_traversed_by_a_later_live_commit() -> wasmtime::Result<()> {
     let directory = tempfile::tempdir()?;
-    let (mut store, instance) = open(directory.path(), true, collector()?)?;
-    let aliases = Aliases::new(&mut store, instance)?;
+    let (mut store, mut instance) = open(directory.path(), true, collector()?)?;
+    let mut aliases = Aliases::new(&mut store, instance)?;
     // Keep this Store/stream alive across the checkpoint. Its next body is an
     // uncovered suffix of a known stream, rather than a fresh-stream fixture.
     collect(&mut store)?;
@@ -450,6 +473,21 @@ fn durable_aborted_member_can_be_traversed_by_a_later_live_commit() -> wasmtime:
         .call(&mut store, 999)
         .unwrap_err();
     assert!(format!("{error:#}").contains("transaction test failure before commit LP"));
+    if homes_before_commit() {
+        // Undo overwrote the homes before the failed commit point: the
+        // failure is not a RAM-only abort. The Store is quarantined, and
+        // recovery rolls the homes back from the aborted transaction's undo
+        // images, which stay in the log as its durable members. The later
+        // live commits below run on the recovered Store over that suffix.
+        assert!(
+            format!("{error:#}").contains("requires recovery"),
+            "{error:#}"
+        );
+        assert!(check(&mut store, instance, 10, 20).is_err());
+        drop((aliases, store));
+        (store, instance) = open(directory.path(), false, collector()?)?;
+        aliases = Aliases::new(&mut store, instance)?;
+    }
     check(&mut store, instance, 10, 20)?;
     aliases.check(&mut store, instance, 10, 20)?;
     collect(&mut store)?;

@@ -11,8 +11,9 @@ use std::path::Path;
 use wasmtime::_internal::transaction_persistence::offset_forward_chain_publications_for_test;
 use wasmtime::{
     Caller, Collector, Config, Engine, Func, Instance, Module, OwnedTransactionAnyRef, RootScope,
-    Store, TransactionAnyRef, TransactionComponentConfig, TransactionPersistentCollector,
-    TransactionPersistentGcConfig, TransactionStorageConfig, TransactionStorageMode, Trap,
+    Store, TransactionAnyRef, TransactionComponentConfig, TransactionLoggingScheme,
+    TransactionPersistentCollector, TransactionPersistentGcConfig, TransactionStorageConfig,
+    TransactionStorageMode, Trap,
 };
 
 const GRAPH: &str = r#"
@@ -295,22 +296,36 @@ fn hot_precast_loop_keeps_graph_identity_and_only_changes_written_versions() -> 
         assert_eq!(hot.call(&mut store, 257)?, (10537, 10537, 1));
         let after = offset_forward_chain_publications_for_test(&mut store)?;
         assert_eq!(before.root_object_ids, after.root_object_ids);
-        let previous: BTreeMap<_, _> = before
-            .objects
-            .iter()
-            .map(|o| (o.object_id, o.version))
-            .collect();
+        let previous: BTreeMap<_, _> = before.objects.iter().map(|o| (o.object_id, o)).collect();
         assert_eq!(after.objects.len(), previous.len());
-        let mut advanced = 0;
-        for object in &after.objects {
-            let old = previous[&object.object_id];
-            assert!(object.version >= old);
-            advanced += usize::from(object.version > old);
+        if TransactionLoggingScheme::compiled() == TransactionLoggingScheme::Zero {
+            let mut advanced = 0;
+            for object in &after.objects {
+                let old = previous[&object.object_id].version;
+                assert!(object.version >= old);
+                advanced += usize::from(object.version > old);
+            }
+            assert_eq!(
+                advanced, 2,
+                "reads and polls must not rewrite the unmodified alias array"
+            );
+        } else {
+            // In-place homes (D1): a commit overwrites the written objects'
+            // homes and keeps their record headers, versions included. The
+            // root and the value array changed bytes in place; the alias
+            // array is untouched.
+            let mut overwritten = 0;
+            for object in &after.objects {
+                let old = previous[&object.object_id];
+                assert_eq!(object.version, old.version, "a home keeps its version");
+                assert_eq!(object.physical, old.physical, "a home never moves");
+                overwritten += usize::from(object.record_bytes != old.record_bytes);
+            }
+            assert_eq!(
+                overwritten, 2,
+                "reads and polls must not rewrite the unmodified alias array"
+            );
         }
-        assert_eq!(
-            advanced, 2,
-            "reads and polls must not rewrite the unmodified alias array"
-        );
         collect(&mut store)?;
         check(&mut store, instance, 41, 41)?;
         aliases.check(&mut store, instance, 41, 41)?;
