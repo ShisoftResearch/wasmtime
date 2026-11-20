@@ -214,15 +214,16 @@ component's own facts:
 |---|---|---|
 | MVCC needs a version store that serves snapshots: **Undo (6a) and Redo (6b) accepted** | none of the compiled schemes (Zero needs no store) | visibility `MULTIVERSION`; version store `SERVES_SNAPSHOTS` |
 | Object-table addressing | `TransactionAddressingMode::PersistentOffset` | addressing `MUTABLE_HOMES` (direct offsets keep version chains) |
-| Lock-based concurrency control | `OptimisticValidation`, `TimestampOrdering` | CC `READS_EXCLUDE_COMMITTER` (single-version), `HOLDS_WRITES_THROUGH_PUBLISH` (MVCC, R10) |
+| A home read excludes a committer or is validated by the store (single-version); the commit holds its write set through publish (MVCC, R10): **every policy accepted** (item C) | none today | CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH`; version store `VALIDATES_CURRENT_READS` |
 | Interleaved marking needs a store that reproduces E (per GC call) | none today | version store `SERVES_GC_E_VIEW` |
 | `NonMoving` reclamation needs every survivor-moving step to be skippable (per GC call, rule 5) | Zero with object-table addressing (its control capture copies every survivor) | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION` |
 
 Every collector is accepted with every scheme: the concurrent markers read E
 through the version store. Reference is only the default
-(`compatibility::default_collector`). Accepted lock-based policies in the
-tests: `LockBased`, `NoWaitAbort`, `StrictTwoPhaseLocking`, `WoundWait`,
-`WaitDie` (`transaction/components/compatibility/tests.rs`). The recorded
+(`compatibility::default_collector`). Every policy is accepted
+(`transaction/components/compatibility/tests.rs`); under
+`OptimisticValidation` and `TimestampOrdering` single-version reads of a home
+are the version store's validated reads (M06 6.4). The recorded
 accept/reject table, with exact error text, is
 `transaction/components/compatibility_golden.txt`.
 
@@ -783,7 +784,7 @@ not model log or chunk retirement inside a held stream.
 | Lease kept after object commit | yes | yes once undo cleanup finished, unless image-only | yes unless image-only |
 | Visibility | single-version, MVCC | single-version, MVCC (6a) | single-version, MVCC (6b) |
 | Addressing | object table, offset | object table | object table |
-| Concurrency control | all | lock-based | lock-based |
+| Concurrency control | all | all (OCC/TO: validated home reads) | all (OCC/TO: validated home reads) |
 | Collector | all | all (default reference) | all (default reference) |
 | GC on objects | full (copy, control capture) | whole dead chunks, then one quiescent mixed-chunk compaction | same as Undo |
 | Formats | roles 0-2, kinds 0-4 | same | adds log role 3, data role 4, block kind 5, stream tag `0xC000_0000` |
@@ -860,8 +861,10 @@ results: `docs/shisoft/2026-11-15-logging-schemes-results.md`.
 
 - **One scheme per build.** A store written under one scheme cannot be opened
   by another build.
-- **In-place restrictions.** Undo and Redo need object-table addressing and
-  lock-based concurrency control. Both accept MVCC (Undo 6a, Redo 6b; under
+- **In-place restrictions.** Undo and Redo need object-table addressing. They
+  accept every concurrency-control policy; under optimistic validation and
+  timestamp ordering, single-version, every mapped home read is a validated
+  copy (not optimised). Both accept MVCC (Undo 6a, Redo 6b; under
   Redo a long snapshot keeps committed images out of their homes and their
   redo chunks in the log, M06 6.4). Every collector is accepted.
 - **Silent fallback.** Under Undo or Redo, volatile and multi-region logs

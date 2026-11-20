@@ -16,11 +16,11 @@ open MVCC snapshots (step 7). Design and history:
 `transaction/version_store.rs`. The logging scheme selects the store
 (`LoggingScheme::VersionStore`); `SelectedVersionStore` is the build's.
 
-| Scheme | Store | `KIND` | `CURRENT_IN_STORE` | `SERVES_SNAPSHOTS` | `SERVES_GC_E_VIEW` | `DRAINED_AT_FULL_REBASE` |
-| --- | --- | --- | --- | --- | --- | --- |
-| Zero | `NoVersionStore` | `None` | no | no | no | no |
-| Undo | `PreImageStore` | `PreImage` | no | yes | yes | yes |
-| Redo | `DelayedInstallStore` | `DelayedInstall` | yes | yes | yes | no |
+| Scheme | Store | `KIND` | `CURRENT_IN_STORE` | `SERVES_SNAPSHOTS` | `SERVES_GC_E_VIEW` | `VALIDATES_CURRENT_READS` | `DRAINED_AT_FULL_REBASE` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Zero | `NoVersionStore` | `None` | no | no | no | no | no |
+| Undo | `PreImageStore` | `PreImage` | no | yes | yes | yes | yes |
+| Redo | `DelayedInstallStore` | `DelayedInstall` | yes | yes | yes | yes | no |
 
 - `CURRENT_IN_STORE`: the newest committed version may be only in the store,
   so a current read asks the store before the home.
@@ -28,6 +28,10 @@ open MVCC snapshots (step 7). Design and history:
   combined with these homes (matrix rule 1).
 - `SERVES_GC_E_VIEW` (derived: every kind but `None`): the store reproduces E
   for a marker that runs while transactions commit (rule 4).
+- `VALIDATES_CURRENT_READS` (derived: every kind but `None`): a current
+  read through the store (`read_current_validated`) returns the newest
+  committed version without excluding a committer, never a pending or torn
+  one (matrix rule 3, 6.4).
 - `DRAINED_AT_FULL_REBASE`: a full MVCC rebase drains the store at once.
   Pre-images drop without a Store; draining delayed installs installs, which
   needs a Store's sink, so the GC call does it after its collection
@@ -43,6 +47,7 @@ store says what it does; Zero takes the defaults, which are never reached.
 | `drain_after_gc_unpin` | `drain_home_versions_after_unpin` (GC E pin ended) | drain; collapsed chains may be released | request the install service; chains stay |
 | `snapshot_visible` | `InPlaceStore::select` (MVCC snapshot read) | `visible_entry` | `visible_entry_reading_home` (the home's version too, read under the shard lock) |
 | `current_uninstalled_image` | the object heap's current read (`HomeOverlay`) | – | the newest committed image not yet in its home |
+| `current_read` | the object heap's mapped read under `VALIDATED_HOME_READS` | default: `read_current_validated` (6.4) | default: `read_current_validated` |
 
 **Derived facts** (version store × visibility), each pinned by a const assert
 to the feature expression it replaced:
@@ -51,8 +56,14 @@ to the feature expression it replaced:
   snapshots read old versions from the store; its retention is pinned by the
   snapshot horizon; certification and the rebase consult it; a mapped record
   may not be borrowed across a later in-place write.
-- `HOME_OVERLAY = CURRENT_IN_STORE || SNAPSHOT_PINS_VERSION_STORE`: the object
-  heap reads in-place objects through the store first.
+- `VALIDATED_HOME_READS = !MULTIVERSION && !READS_EXCLUDE_COMMITTER &&
+  VALIDATES_CURRENT_READS` (store × visibility × CC): single-version reads of
+  optimistic validation and timestamp ordering; every mapped home read is the
+  store's validated read and no mapped home is borrowed (6.4). False for Zero
+  and every lock-based build, whose reads are unchanged.
+- `HOME_OVERLAY = CURRENT_IN_STORE || SNAPSHOT_PINS_VERSION_STORE ||
+  VALIDATED_HOME_READS`: the object heap reads in-place objects through the
+  store first.
 - `DEFERRED_INSTALLS = CURRENT_IN_STORE && (!MULTIVERSION || SERVES_SNAPSHOTS)`:
   committed images install after the commit point, possibly later, through the
   install service; their image-log chunks stay until then
@@ -139,6 +150,38 @@ ends and a Store call installs them. Counters (`HomeStoreCounters`, through
 `snapshot_home_reads`, `images_superseded_uninstalled`,
 `images_dead_after_out_of_place`.
 
+### Validated current reads (single-version, optimistic and timestamp policies)
+
+A policy whose reads do not exclude a committer (`READS_EXCLUDE_COMMITTER`
+false) cannot rely on granule locks to keep a home still while it is copied.
+Under `VALIDATED_HOME_READS` every mapped read of `ObjectHeap::with_record_range`
+calls the store's `current_read` hook, whose default (both stores) is
+`HomeVersionStore::read_current_validated`:
+
+1. load the shard generation;
+2. under the shard read lock, the newest committed entry of the object's chain
+   (if the chain's home is the record being read): `Bytes` is the answer (an
+   Undo pre-image while a writer is pending, a Redo image not installed yet);
+   `InHome` or no chain means "read the home";
+3. copy the requested range out of the mapped home outside the lock, then
+   re-check the generation (acquire fence); retry on a change.
+
+Writers bump the generation at every chain mutation, followed by a release
+fence (`bump_generation`): Undo registers before its first home write and
+flips only after a restore; a Redo install bumps before its write and after
+its flip. A pending entry is never an answer, so readers neither wait for nor
+abort because of an uncommitted writer; conflicts are found by the policy's
+version validation at commit, which runs under the certification permit after
+the writer's version bump. `mapped_home_is_current` refuses every borrow of a
+mapped home (the table fast path falls back to the owned, validated read).
+Guarantee: every value a transaction reads from a home is a complete,
+committed version, also in a transaction that later aborts; reads of different
+objects in a doomed transaction are not mutually validated (as under Zero).
+Cost (not optimised): a shard read lock, a copy and two generation loads per
+mapped home read, and no borrowed table reads; `generation_retries` counts
+retries. Model: `tests/transaction_gc_tla/inplace_occ`; tests:
+`in_place_occ_tests`, `home_versions::tests::*current_read*`.
+
 ## 6.5 The GC side: the E view
 
 The marker of an interleaved cycle reads in-place objects at E through the
@@ -208,6 +251,7 @@ stay zero until a workload writes objects in place.
 | `tests/transaction_gc_tla/inplace_version_store` (`InPlaceVersions.tla`, `InPlaceMvcc.tla`, `InPlaceMvccRedo.tla`, `InPlaceMvccGuard.tla`) | retention, register/abort/install, MVCC registration of out-of-place publications, Redo + MVCC, no rebase under an E pin |
 | `tests/transaction_gc_tla/inplace_gc_view` (`InPlaceGcView.tla`) | the marker's E view, pins, resumed closing |
 | `tests/transaction_gc_tla/mvcc_snapshot_gc` (`MvccSnapshotGc.tla`) | step 7 |
+| `tests/transaction_gc_tla/inplace_occ` (`InPlaceOcc.tla`) | validated current reads and the commit latch under optimistic and timestamp policies, single-version and MVCC (item C) |
 
 Each directory has a `README.md` mapping model actions to code and a
 `check.py` that runs every configuration against its expected result.
