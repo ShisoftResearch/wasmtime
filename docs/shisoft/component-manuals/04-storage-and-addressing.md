@@ -929,6 +929,18 @@ WASMTIME_TEST_REAL_PMEM=1".
     snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`, M06 6.6).
 14. `ObjectIndexPersistencePolicy::PersistentIndex` is not implemented.
 15. `persistence_sim` cannot model resize.
+16. Offset addressing rejects a module whose exception tag carries a
+    transactional reference: "direct-offset transactional references in native
+    exception payloads require heap root disclosure and are not supported"
+    (`environ/src/compile/module_environ.rs`, imported and defined tags;
+    `ExnType::new` in `types.rs`; test
+    `transaction_native_exception_payloads_are_not_gc_pointers`). The commit's
+    reference inventory (stack maps, host roots, workspaces) cannot see a word
+    stored in an exception object on the ordinary GC heap. Rewritten Kotlin
+    modules have such a tag (the `Throwable` payload), so Kotlin guests do not
+    load under offset addressing; the Kotlin integration tests check this error
+    and skip. What supporting it would take:
+    `docs/shisoft/2026-11-20-offset-exception-payload-disclosure.md`.
 
 ---
 
