@@ -710,7 +710,7 @@ pub fn translate_exn_unbox(
     }
 
     let mut result = smallvec![];
-    for (field_offset, field_ty) in accesses {
+    for &(field_offset, field_ty) in &accesses {
         let field_size = wasmtime_environ::byte_size_of_wasm_ty_in_gc_heap(&field_ty);
         assert!(field_offset + field_size <= exn_size);
         let field_addr = func_env.prepare_gc_ref_access(
@@ -727,8 +727,82 @@ pub fn translate_exn_unbox(
         result.push(value);
     }
 
+    // Convert payload names only after every field is loaded: the conversion
+    // is a libcall, and `exn_ref` is not used across it.
+    for (value, &(_, field_ty)) in result.iter_mut().zip(&accesses) {
+        if let Some(ty) = transaction_exception_payload_converts(func_env, field_ty) {
+            let builtin = func_env
+                .builtin_functions
+                .transaction_exception_payload_ref(builder.func);
+            let vmctx = func_env.vmctx_val(&mut builder.cursor());
+            let call = builder.ins().call(builtin, &[vmctx, *value]);
+            let raw = builder.func.dfg.first_result(call);
+            *value = func_env.transaction_produced_value(builder, raw, ty);
+        }
+    }
+
     log::trace!("translate_exn_unbox(..) -> {result:?}");
     Ok(result)
+}
+
+/// The field holds a transactional reference whose word is converted to and
+/// from its payload name (`TransactionAddressing::exception_payload_converts`:
+/// offset words are physical aliases that commits and moving GC rewrite only
+/// in the roots they inventory, never inside a native exception object).
+fn transaction_exception_payload_converts(
+    func_env: &FuncEnvironment<'_>,
+    field_ty: WasmStorageType,
+) -> Option<WasmValType> {
+    let WasmStorageType::Val(ty) = field_ty else {
+        return None;
+    };
+    (func_env
+        .tunables
+        .transaction_addressing
+        .exception_payload_converts()
+        && wasmtime_environ::uses_transaction_offset_abi(func_env.tunables, ty))
+    .then_some(ty)
+}
+
+/// The payload names of a `throw`'s arguments (see `translate_exn_unbox`).
+fn transaction_exception_payload_words(
+    func_env: &mut FuncEnvironment<'_>,
+    builder: &mut FunctionBuilder<'_>,
+    tag_index: TagIndex,
+    args: &[ir::Value],
+) -> WasmResult<SmallVec<[ir::Value; 4]>> {
+    let mut words: SmallVec<[ir::Value; 4]> = args.iter().copied().collect();
+    if !func_env
+        .tunables
+        .transaction_addressing
+        .exception_payload_converts()
+    {
+        return Ok(words);
+    }
+    let exception_ty_idx = func_env
+        .exception_type_from_tag(tag_index)
+        .unwrap_module_type_index();
+    let field_tys: SmallVec<[_; 4]> = func_env
+        .types
+        .unwrap_exn(exception_ty_idx)?
+        .fields
+        .iter()
+        .map(|field| field.element_type)
+        .collect();
+    assert_eq!(field_tys.len(), words.len());
+    for (word, field_ty) in words.iter_mut().zip(field_tys) {
+        if transaction_exception_payload_converts(func_env, field_ty).is_none() {
+            continue;
+        }
+        let builtin = func_env
+            .builtin_functions
+            .transaction_exception_payload_word(builder.func);
+        let vmctx = func_env.vmctx_val(&mut builder.cursor());
+        let call = builder.ins().call(builtin, &[vmctx, *word]);
+        let name = builder.func.dfg.first_result(call);
+        *word = builder.ins().ireduce(ir::types::I32, name);
+    }
+    Ok(words)
 }
 
 pub fn translate_exn_throw(
@@ -747,12 +821,13 @@ pub fn translate_exn_new(
     tag_index: TagIndex,
     args: &[ir::Value],
 ) -> WasmResult<ir::Value> {
+    let args = transaction_exception_payload_words(func_env, builder, tag_index, args)?;
     let (instance_id, defined_tag_id) = func_env.get_instance_and_tag(builder, tag_index);
     gc_compiler(func_env)?.alloc_exn(
         func_env,
         builder,
         tag_index,
-        args,
+        &args,
         instance_id,
         defined_tag_id,
     )

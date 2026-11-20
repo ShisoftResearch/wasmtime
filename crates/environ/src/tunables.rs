@@ -478,6 +478,22 @@ impl fmt::Display for TransactionAddressing {
     }
 }
 
+impl TransactionAddressing {
+    /// Whether a transactional reference word is converted when generated code
+    /// stores it into a native exception payload (`throw`) and loads it back
+    /// (a `catch` landing pad).
+    ///
+    /// A payload field holds the reference's object-table name, the 32-bit
+    /// transaction ref handle, which commits, promotion and GC relocation never
+    /// rewrite. An object-table word is that name, so it is stored as is. A
+    /// persistent-offset word is one physical alias of the object and is
+    /// converted to the name at `throw` and back to a current word at catch.
+    /// Mirrors `Addressing::EXCEPTION_PAYLOAD_CONVERTS` in the runtime.
+    pub const fn exception_payload_converts(self) -> bool {
+        matches!(self, Self::PersistentOffset)
+    }
+}
+
 impl Tunables {
     /// Returns whether these tunables select persistent-offset addressing.
     pub fn uses_persistent_offset(&self) -> bool {

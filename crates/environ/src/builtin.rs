@@ -317,6 +317,12 @@ macro_rules! foreach_builtin_function {
             // Compares stable transaction identities, including distinct physical versions.
             #[cfg(feature = "transaction-address-offset")]
             transaction_ref_eq(vmctx: vmctx, lhs: txref, rhs: txref) -> u64;
+            // Converts a transactional reference into the name a native
+            // exception payload field stores (`throw`).
+            transaction_exception_payload_word(vmctx: vmctx, raw_ref: txref) -> u64;
+            // Converts a native exception payload name back into a current
+            // transactional reference (a `catch` landing pad).
+            transaction_exception_payload_ref(vmctx: vmctx, word: u32) -> u64;
         }
     };
 }
@@ -539,6 +545,8 @@ impl BuiltinFunctionIndex {
             (@get transaction_textern_convert_tany u64) => (TrapSentinel::NegativeOne);
             (@get transaction_tany_convert_textern u64) => (TrapSentinel::NegativeOne);
             (@get transaction_ref_eq u64) => (TrapSentinel::NegativeOne);
+            (@get transaction_exception_payload_word u64) => (TrapSentinel::NegativeOne);
+            (@get transaction_exception_payload_ref u64) => (TrapSentinel::NegativeOne);
             (@get transaction_tglobal_get pointer) => (TrapSentinel::NegativeOne);
             (@get transaction_tmemory_load pointer) => (TrapSentinel::NegativeOne);
             (@get transaction_tmemory_store pointer) => (TrapSentinel::NegativeOne);
