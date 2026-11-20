@@ -760,3 +760,56 @@ What landed, and where it departs from §5:
   phases 1 and 4). Each is pinned to the feature expression it stands for.
 - **Not in phase 0:** rule 6 and the `HOMES_NEED_IN_PLACE_LOG` storage check
   land with the rule-2 flip in phase 1, so the golden file is unchanged.
+
+### Phase 0 verification (Genoa, nightly-2026-07-03)
+
+Merged with item C (`6474a0b610`): its validated current read
+(`VersionStore::current_read`, `HomeVersionStore::read_current_validated`) is
+generic over the key like every other hook, and finds the chain through
+`key_of`; the key-generic store tests cover it for both key types.
+
+- **Checks.** `cargo check -p wasmtime --lib --tests` in 31 rows (the 24
+  matrix rows, `offset+{undo,redo}{,+mvcc}`, `gc-offset-moving{,+mvcc}`,
+  `gc-parallel`) on `6474a0b610` and on this branch: identical exit codes and
+  identical warning sets in every row. The three `offset+redo` /
+  `offset+*+mvcc` test builds fail identically on both (pre-existing: tests
+  call `borrow_current_table_record`, which offset builds lack).
+- **Lib suites** (`cargo test -p wasmtime --lib`): 0 failures for none, mvcc,
+  offset, offset+mvcc, undo, redo, undo+mvcc, redo+mvcc, gc-parallel.
+  `gc-offset-moving`: the same 4 failures as on `6474a0b610`
+  (`cxl_failure_commit_previous_event19_reproducer`,
+  `cxl_failure_production_commit_cold_recovery`,
+  `cxl_failure_production_gc_retirement_cold_recovery`,
+  `automatic_gc_pinned_source_defers_reclamation_then_completes`;
+  pre-existing), 2727 passed against base's 2723 (the four new store tests).
+  Golden file unchanged.
+- **Zero machine code** (offset-read-cost harness, release, codegen-units=1,
+  so that unrelated partitioning does not move inlining; normalized
+  disassembly of every `transaction`/`vm::libcalls`/`vm::memory::tmemory`/
+  `store` function): of 4,322 (table) and 4,789 (offset) functions, only
+  `ZeroLogging::stage_object_payloads` changes on a commit or read path: LLVM
+  now inlines two helpers it called before (`owns_object_write`,
+  `persistent_object_pending_publication_from_payload_with_record_version`);
+  its call targets are otherwise the same and no store or hook call appears.
+  Also changed: the storage-open transition (`reset` of the generic store,
+  open path only) and `Arc<HomeVersionStore<..>>::drop_slow` (the type).
+  No read-path function differs.
+- **Micro-benchmark** (same harness, ABBA rounds of fresh processes pinned to
+  one core, median ns per call, 8 rounds; negative = this branch faster):
+
+| Build | offset scalar read | offset alias reads | offset commit (`own_write`) | table scalar | table alias | table commit |
+|---|---:|---:|---:|---:|---:|---:|
+| CGU=1, tmpfs | −1.3% | −2.9% | −0.8% | +1.1% | −0.3% | +0.6% |
+| CGU=16 (harness default), NVMe | +3.8% | +1.2% | −0.7% | −0.4% | +1.3% | +0.8% |
+| CGU=16, tmpfs | +4.1% | +5.5% | +0.7% | −1.5% | +1.1% | +1.9% |
+| CGU=8, tmpfs | −0.7% | −0.8% | +3.0% | | | |
+| CGU=32, tmpfs | −2.4% | −1.1% | −0.7% | | | |
+| control: base CGU=8 vs base CGU=16, tmpfs | −1.9% | +0.8% | −3.1% | | | |
+
+  `cold_transactions` (transaction boundaries) is within ±2% everywhere.
+  Reading: with identical read-path machine code (CGU=1) and at 8 or 32
+  codegen units the branch is as fast or faster; only the 16-unit
+  partitioning places the offset read path less favourably (+4–5%), and the
+  same source moves by ±3% between partition counts. This is code placement,
+  not new work, but it is the default profile's number and is reported as
+  such.
