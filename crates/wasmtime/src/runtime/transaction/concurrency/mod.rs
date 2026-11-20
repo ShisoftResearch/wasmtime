@@ -47,10 +47,10 @@ pub(crate) fn granule_hash(granule: &GranuleId) -> u64 {
 mod lock_based;
 #[cfg(feature = "transaction-cc-nowait-abort")]
 mod no_wait_abort;
-#[cfg(any(
-    not(feature = "transaction-cc-strict-2pl"),
-    feature = "transaction-mvcc"
-))]
+// The certification authority is one shared component: every MVCC commit and
+// every single-version commit of a certifying policy (`CERTIFIES_COMMITS`)
+// takes a permit from it. It is compiled into every build; whether a commit
+// takes a permit is decided by the constants below.
 mod optimistic_certification;
 #[cfg(feature = "transaction-cc-optimistic-validation")]
 mod optimistic_validation;
@@ -72,6 +72,7 @@ mod wound_wait;
 pub(crate) use self::lock_based::LockBased;
 #[cfg(all(test, feature = "transaction-cc-lockbased"))]
 pub(crate) use self::lock_based::{LockBasedConflictKindForTest, LockBasedSnapshotForTest};
+// Only the certification tests read it, and they need a certifying build.
 #[cfg(all(
     test,
     any(
@@ -80,10 +81,6 @@ pub(crate) use self::lock_based::{LockBasedConflictKindForTest, LockBasedSnapsho
     )
 ))]
 pub(crate) use self::optimistic_certification::CertificationMode;
-#[cfg(any(
-    not(feature = "transaction-cc-strict-2pl"),
-    feature = "transaction-mvcc"
-))]
 pub(crate) use self::optimistic_certification::{
     OptimisticCertificationAuthority, OptimisticCertificationPermit,
 };
@@ -257,7 +254,62 @@ const _: () = {
         <Selected as TransactionConcurrencyControl>::HOLDS_WRITES_THROUGH_PUBLISH
             == kind.holds_writes_through_publish()
     );
+    assert!(
+        <Selected as TransactionConcurrencyControl>::CERTIFIES_COMMITS == kind.certifies_commits()
+    );
+    assert!(
+        <Selected as TransactionConcurrencyControl>::VALIDATES_READ_VERSIONS
+            == kind.validates_read_versions()
+    );
 };
+
+const MULTIVERSION: bool = <super::visibility::SelectedTransactionVisibility as super::visibility::TransactionVisibility>::MULTIVERSION;
+
+// ---- Derived facts of this build: concurrency control x visibility --------
+
+/// A single-version commit takes a certification permit: the build is not
+/// MVCC (an MVCC commit certifies through `acquire_mvcc_certification`) and
+/// the selected policy certifies its commits.
+pub(crate) const SINGLE_VERSION_CERTIFICATION: bool =
+    !MULTIVERSION && SELECTED_POLICY_CERTIFIES_COMMITS;
+
+/// Some commit of this build certifies through the domain's certification
+/// authority: every MVCC commit, or a single-version commit of a certifying
+/// policy. Only then is the authority quarantined and reset by recovery.
+pub(crate) const CERTIFICATION_AUTHORITY: bool = MULTIVERSION || SELECTED_POLICY_CERTIFIES_COMMITS;
+
+/// `CERTIFIES_COMMITS` of the selected policy.
+pub(crate) const SELECTED_POLICY_CERTIFIES_COMMITS: bool =
+    <SelectedConcurrencyControl as TransactionConcurrencyControl>::CERTIFIES_COMMITS;
+
+/// `VALIDATES_READ_VERSIONS` of the selected policy.
+pub(crate) const SELECTED_POLICY_VALIDATES_READ_VERSIONS: bool =
+    <SelectedConcurrencyControl as TransactionConcurrencyControl>::VALIDATES_READ_VERSIONS;
+
+// Each constant equals the feature expression it replaces, in every build.
+const _: () =
+    assert!(SELECTED_POLICY_CERTIFIES_COMMITS == !cfg!(feature = "transaction-cc-strict-2pl"));
+const _: () = assert!(
+    SELECTED_POLICY_VALIDATES_READ_VERSIONS
+        == cfg!(any(
+            feature = "transaction-cc-optimistic-validation",
+            feature = "transaction-cc-timestamp-ordering"
+        ))
+);
+const _: () = assert!(
+    SINGLE_VERSION_CERTIFICATION
+        == cfg!(all(
+            not(feature = "transaction-mvcc"),
+            not(feature = "transaction-cc-strict-2pl")
+        ))
+);
+const _: () = assert!(
+    CERTIFICATION_AUTHORITY
+        == cfg!(any(
+            not(feature = "transaction-cc-strict-2pl"),
+            feature = "transaction-mvcc"
+        ))
+);
 
 fn is_younger(requester: TransactionId, owner: TransactionId) -> bool {
     timestamp_for_transaction(requester) > timestamp_for_transaction(owner)
@@ -332,6 +384,20 @@ pub(crate) trait TransactionConcurrencyControl {
     /// lock-based policies; the optimistic and timestamp policies hold no
     /// write ownership across publish.
     const HOLDS_WRITES_THROUGH_PUBLISH: bool;
+    /// A single-version commit takes a certification permit over its whole
+    /// read and write set (`OptimisticCertificationAuthority`) before it
+    /// revalidates its versions, and holds it through publish, so two commits
+    /// whose sets overlap cannot both validate (no write skew). Every policy
+    /// but strict 2PL certifies: strict 2PL holds its read and write locks to
+    /// the end of the transaction, so no other commit can change what it read.
+    /// MVCC commits always certify, whatever the policy.
+    const CERTIFIES_COMMITS: bool;
+    /// A read does not exclude a committer (`!READS_EXCLUDE_COMMITTER`), so a
+    /// conflicting commit is found only by comparing versions at commit. In a
+    /// shared region every granule's version, a tmemory granule's included,
+    /// then comes from the region's shared counter and every committed granule
+    /// bumps it; the lock-based policies leave tmemory to the local version.
+    const VALIDATES_READ_VERSIONS: bool = !Self::READS_EXCLUDE_COMMITTER;
 
     fn acquire_granule_read(
         &mut self,
@@ -433,10 +499,6 @@ pub(crate) trait TransactionConcurrencyControl {
 pub(crate) struct ConcurrencyControlState {
     policy: SelectedConcurrencyControl,
     timestamps: Arc<TransactionTimestamps>,
-    #[cfg(any(
-        not(feature = "transaction-cc-strict-2pl"),
-        feature = "transaction-mvcc"
-    ))]
     commit_certification: Arc<OptimisticCertificationAuthority>,
 }
 
@@ -448,10 +510,6 @@ impl Default for ConcurrencyControlState {
         Self {
             policy,
             timestamps,
-            #[cfg(any(
-                not(feature = "transaction-cc-strict-2pl"),
-                feature = "transaction-mvcc"
-            ))]
             commit_certification: Default::default(),
         }
     }
@@ -486,10 +544,6 @@ impl ConcurrencyControlState {
         Self {
             policy,
             timestamps: self.timestamps.clone(),
-            #[cfg(any(
-                not(feature = "transaction-cc-strict-2pl"),
-                feature = "transaction-mvcc"
-            ))]
             commit_certification: self.commit_certification.clone(),
         }
     }
@@ -585,7 +639,6 @@ impl ConcurrencyControlState {
         self.policy.commit_transaction_result(transaction)
     }
 
-    #[cfg(not(feature = "transaction-cc-strict-2pl"))]
     pub(crate) fn acquire_optimistic_certification(
         &self,
         transaction: TransactionId,
@@ -596,7 +649,6 @@ impl ConcurrencyControlState {
             .acquire(transaction, reads, writes)
     }
 
-    #[cfg(not(feature = "transaction-cc-strict-2pl"))]
     pub(super) fn optimistic_certification_authority(
         &self,
     ) -> Arc<OptimisticCertificationAuthority> {
@@ -612,11 +664,6 @@ impl ConcurrencyControlState {
     ) -> Result<MvccCertificationPermit> {
         self.commit_certification
             .acquire(transaction, reads, writes)
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(super) fn mvcc_certification_authority(&self) -> Arc<MvccCertificationAuthority> {
-        self.commit_certification.clone()
     }
 
     #[cfg(test)]
@@ -654,6 +701,10 @@ impl TransactionConcurrencyControl for ConcurrencyControlState {
         <SelectedConcurrencyControl as TransactionConcurrencyControl>::READS_EXCLUDE_COMMITTER;
     const HOLDS_WRITES_THROUGH_PUBLISH: bool =
         <SelectedConcurrencyControl as TransactionConcurrencyControl>::HOLDS_WRITES_THROUGH_PUBLISH;
+    const CERTIFIES_COMMITS: bool =
+        <SelectedConcurrencyControl as TransactionConcurrencyControl>::CERTIFIES_COMMITS;
+    const VALIDATES_READ_VERSIONS: bool =
+        <SelectedConcurrencyControl as TransactionConcurrencyControl>::VALIDATES_READ_VERSIONS;
 
     fn acquire_granule_read(
         &mut self,

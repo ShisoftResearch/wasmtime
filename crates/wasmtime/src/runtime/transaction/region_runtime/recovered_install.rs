@@ -165,26 +165,16 @@ impl PreparedRecoveredRuntimeInstall {
                     .prepare_recovered_install(chain.timestamp_floor())
             })
             .transpose()?;
-        // Both certification accessors share one authority, held outside the
-        // shard locks, so this does not lock authority again.
-        #[cfg(feature = "transaction-mvcc")]
-        let certification = SELECTED_IS_OFFSET
-            .then(|| self.runtime.0.lock_authority.mvcc_certification())
-            .transpose()?;
-        #[cfg(all(
-            not(feature = "transaction-mvcc"),
-            not(feature = "transaction-cc-strict-2pl")
-        ))]
-        let certification = SELECTED_IS_OFFSET
-            .then(|| self.runtime.0.lock_authority.optimistic_certification())
+        // The domain's one certification authority (MVCC and single-version
+        // commits share it) is held outside the shard locks, so this does not
+        // lock authority again. It is reset only where some commit certifies.
+        let certification = (SELECTED_IS_OFFSET
+            && crate::runtime::transaction::concurrency::CERTIFICATION_AUTHORITY)
+            .then(|| self.runtime.0.lock_authority.certification())
             .transpose()?;
         // FINAL fallible operation: live permits and sleeping acquisitions must
         // have unwound. The authority and outer admission guards exclude new
         // actors; every following action is an infallible move/swap.
-        #[cfg(any(
-            feature = "transaction-mvcc",
-            not(feature = "transaction-cc-strict-2pl")
-        ))]
         if let Some(certification) = &certification {
             certification.reset_after_validated_recovery()?;
         }

@@ -283,6 +283,26 @@ impl ConcurrencyControl {
         }
     }
 
+    /// `TransactionConcurrencyControl::CERTIFIES_COMMITS` of this policy,
+    /// stated and checked like [`Self::reads_exclude_committer`].
+    pub(crate) const fn certifies_commits(self) -> bool {
+        match self {
+            Self::LockBased
+            | Self::NoWaitAbort
+            | Self::WoundWait
+            | Self::WaitDie
+            | Self::OptimisticValidation
+            | Self::TimestampOrdering => true,
+            Self::StrictTwoPhaseLocking => false,
+        }
+    }
+
+    /// `TransactionConcurrencyControl::VALIDATES_READ_VERSIONS` of this
+    /// policy: a policy whose reads do not exclude a committer.
+    pub(crate) const fn validates_read_versions(self) -> bool {
+        !self.reads_exclude_committer()
+    }
+
     pub(crate) fn ensure_compiled_for_build(self) -> Result<()> {
         let selected = Self::default_for_build();
         ensure!(

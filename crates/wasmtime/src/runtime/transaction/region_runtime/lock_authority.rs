@@ -82,10 +82,10 @@ pub(super) struct LockAuthority {
     /// Bumped (and broadcast) whenever a transaction releases its locks, is
     /// wounded, or ends its terminal commit; conflict waiters sleep on it.
     pub(super) release_signal: ReleaseSignal,
-    #[cfg(not(feature = "transaction-cc-strict-2pl"))]
+    /// The domain's one certification authority: MVCC commits and the
+    /// single-version commits of a certifying policy take permits from it
+    /// (`concurrency::CERTIFICATION_AUTHORITY`).
     certification: Arc<OptimisticCertificationAuthority>,
-    #[cfg(all(feature = "transaction-cc-strict-2pl", feature = "transaction-mvcc"))]
-    certification: Arc<MvccCertificationAuthority>,
     #[cfg(test)]
     pub(super) fail_release_transaction_once_for_test: AtomicBool,
     #[cfg(test)]
@@ -128,10 +128,7 @@ impl ReleaseSignal {
 impl Default for LockAuthority {
     fn default() -> Self {
         let template = ConcurrencyControlState::default();
-        #[cfg(not(feature = "transaction-cc-strict-2pl"))]
         let certification = template.optimistic_certification_authority();
-        #[cfg(all(feature = "transaction-cc-strict-2pl", feature = "transaction-mvcc"))]
-        let certification = template.mvcc_certification_authority();
         let granules = core::array::from_fn(|_| {
             Padded(Mutex::new(GranuleShard {
                 concurrency: template.sharing_certification(),
@@ -153,10 +150,6 @@ impl Default for LockAuthority {
             poisoned: AtomicBool::new(false),
             timestamps: template.timestamps().clone(),
             release_signal: ReleaseSignal::default(),
-            #[cfg(any(
-                not(feature = "transaction-cc-strict-2pl"),
-                feature = "transaction-mvcc"
-            ))]
             certification,
             #[cfg(test)]
             fail_release_transaction_once_for_test: AtomicBool::new(false),
@@ -401,25 +394,15 @@ impl LockAuthority {
             .unwrap_or(0))
     }
 
-    #[cfg(not(feature = "transaction-cc-strict-2pl"))]
-    pub(super) fn optimistic_certification(&self) -> Result<Arc<OptimisticCertificationAuthority>> {
+    pub(super) fn certification(&self) -> Result<Arc<OptimisticCertificationAuthority>> {
         ensure!(!self.is_poisoned(), "{POISONED}");
         Ok(self.certification.clone())
     }
 
-    /// `optimistic_certification` without touching the shared count.
-    #[cfg(not(feature = "transaction-cc-strict-2pl"))]
-    pub(super) fn optimistic_certification_ref(
-        &self,
-    ) -> Result<&Arc<OptimisticCertificationAuthority>> {
+    /// `certification` without touching the shared count.
+    pub(super) fn certification_ref(&self) -> Result<&Arc<OptimisticCertificationAuthority>> {
         ensure!(!self.is_poisoned(), "{POISONED}");
         Ok(&self.certification)
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(super) fn mvcc_certification(&self) -> Result<Arc<MvccCertificationAuthority>> {
-        ensure!(!self.is_poisoned(), "{POISONED}");
-        Ok(self.certification.clone())
     }
 
     #[cfg(not(feature = "transaction-mvcc"))]

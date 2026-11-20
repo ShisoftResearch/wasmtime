@@ -2021,10 +2021,18 @@ impl TransactionState {
         ))
     }
 
-    #[cfg(all(
-        not(feature = "transaction-mvcc"),
-        not(feature = "transaction-cc-strict-2pl")
-    ))]
+    /// The certification permit of a single-version commit, or `None` when
+    /// this build's commits do not take one (`SINGLE_VERSION_CERTIFICATION`).
+    /// Held from version revalidation through publish.
+    pub(crate) fn acquire_single_version_certification(
+        &self,
+    ) -> Result<Option<concurrency::OptimisticCertificationPermit>> {
+        if !concurrency::SINGLE_VERSION_CERTIFICATION {
+            return Ok(None);
+        }
+        self.acquire_active_optimistic_certification().map(Some)
+    }
+
     pub(crate) fn acquire_active_optimistic_certification(
         &self,
     ) -> Result<concurrency::OptimisticCertificationPermit> {
@@ -3348,11 +3356,7 @@ impl TransactionState {
         self.ensure_active()?;
         #[cfg(not(feature = "transaction-mvcc"))]
         let mut current_version_fn = current_version_fn;
-        #[cfg(all(
-            not(feature = "transaction-mvcc"),
-            not(feature = "transaction-cc-strict-2pl")
-        ))]
-        let _certification = self.acquire_active_optimistic_certification()?;
+        let _certification = self.acquire_single_version_certification()?;
         let result = (|| {
             #[cfg(feature = "transaction-mvcc")]
             self.validate_active_reads_with(current_version_fn)?;
@@ -3367,16 +3371,8 @@ impl TransactionState {
             }
             self.complete_commit()
         })();
-        #[cfg(all(
-            not(feature = "transaction-mvcc"),
-            not(feature = "transaction-cc-strict-2pl")
-        ))]
-        let shared_single_version_certification = self.shared_region_runtime.is_some();
-        #[cfg(not(all(
-            not(feature = "transaction-mvcc"),
-            not(feature = "transaction-cc-strict-2pl")
-        )))]
-        let shared_single_version_certification = false;
+        let shared_single_version_certification =
+            concurrency::SINGLE_VERSION_CERTIFICATION && self.shared_region_runtime.is_some();
         if result.is_err()
             && self.active_transaction().is_some()
             && (self.terminal_commit_active || shared_single_version_certification)
@@ -3477,16 +3473,11 @@ impl TransactionState {
         granule: GranuleId,
         backend_version: u64,
     ) -> Result<u64> {
-        #[cfg(all(
-            not(feature = "transaction-mvcc"),
-            not(feature = "transaction-cc-strict-2pl")
-        ))]
-        if let Some(runtime) = &self.shared_region_runtime {
+        if concurrency::SINGLE_VERSION_CERTIFICATION
+            && let Some(runtime) = &self.shared_region_runtime
+        {
             let use_shared_version = !matches!(granule, GranuleId::TMemory { .. })
-                || cfg!(any(
-                    feature = "transaction-cc-optimistic-validation",
-                    feature = "transaction-cc-timestamp-ordering"
-                ))
+                || concurrency::SELECTED_POLICY_VALIDATES_READ_VERSIONS
                 || runtime.has_shared_file_backed_storage();
             if use_shared_version {
                 return runtime.versioned_granule_version(granule);
@@ -3761,11 +3752,9 @@ impl TransactionState {
         let transaction = self.active_transaction_required()?;
         for granule in self.active_write_granules()? {
             let current_version = current_version_fn(granule)?;
-            #[cfg(all(
-                not(feature = "transaction-mvcc"),
-                not(feature = "transaction-cc-strict-2pl")
-            ))]
-            let current_version = if self.shared_region_runtime.is_some() {
+            let current_version = if concurrency::SINGLE_VERSION_CERTIFICATION
+                && self.shared_region_runtime.is_some()
+            {
                 self.current_version_for_granule(granule, current_version)?
             } else {
                 current_version
@@ -10488,11 +10477,7 @@ impl TransactionState {
 
         #[cfg(not(feature = "transaction-mvcc"))]
         {
-            #[cfg(all(
-                not(feature = "transaction-mvcc"),
-                not(feature = "transaction-cc-strict-2pl")
-            ))]
-            let _certification = self.acquire_active_optimistic_certification()?;
+            let _certification = self.acquire_single_version_certification()?;
             let result = (|| {
                 let granules = self
                     .active_read_granules()?

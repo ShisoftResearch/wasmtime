@@ -275,6 +275,7 @@ impl TransactionConcurrencyControl for NoWaitAbort {
     const KIND: super::super::ConcurrencyControl = super::super::ConcurrencyControl::NoWaitAbort;
     const READS_EXCLUDE_COMMITTER: bool = true;
     const HOLDS_WRITES_THROUGH_PUBLISH: bool = true;
+    const CERTIFIES_COMMITS: bool = true;
 
     fn acquire_granule_read(
         &mut self,

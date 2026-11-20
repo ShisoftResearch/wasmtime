@@ -1328,11 +1328,10 @@ fn transaction_commit_single_version_impl(
         }
     };
 
-    #[cfg(not(feature = "transaction-cc-strict-2pl"))]
     let _certification = store
         .store_opaque_mut()
         .transaction_state_mut()
-        .acquire_active_optimistic_certification()?;
+        .acquire_single_version_certification()?;
 
     let mut undo = single_version_commit::CommitUndo::capture(store, instance)?;
     let result = transaction_commit_single_version_certified(
