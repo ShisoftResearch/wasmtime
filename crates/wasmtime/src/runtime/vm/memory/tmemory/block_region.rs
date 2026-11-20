@@ -214,7 +214,21 @@ pub(crate) enum FileBackedRegionMode {
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum StorageCoordinationKey {
-    File { device: u64, inode: u64 },
+    /// An inode number names a file only while the inode is allocated: ext4
+    /// and xfs hand a freed number to the next new file at once. Process-wide
+    /// registries keyed by this value (operation locks, native exclusion,
+    /// execution owners) may hold an entry after every descriptor of its file
+    /// closed, for example while a runtime keeps the operation lock of an
+    /// unlinked file. `generation` is the inode generation the filesystem
+    /// assigns afresh to each new inode (`FS_IOC_GETVERSION`: ext4, xfs,
+    /// btrfs), so such an entry never names the reused number's new file.
+    /// It is `None` on filesystems without inode generations; there the
+    /// number alone remains the identity.
+    File {
+        device: u64,
+        inode: u64,
+        generation: Option<u64>,
+    },
     Locator(PathBuf),
     Incarnation(StorageIncarnation),
 }
@@ -243,6 +257,7 @@ fn file_storage_coordination_key(file: &File, path: &Path) -> Result<StorageCoor
         return Ok(StorageCoordinationKey::File {
             device: metadata.dev(),
             inode: metadata.ino(),
+            generation: file_inode_generation(file, path)?,
         });
     }
     #[cfg(not(unix))]
@@ -251,6 +266,47 @@ fn file_storage_coordination_key(file: &File, path: &Path) -> Result<StorageCoor
         Ok(StorageCoordinationKey::Locator(normalized_storage_locator(
             path,
         )?))
+    }
+}
+
+/// The inode generation of an open file, where the filesystem keeps one.
+///
+/// The result is a property of the filesystem, never of the call: an
+/// unsupported request reports `None` every time, and any other failure is an
+/// error rather than a different key for the same inode.
+#[cfg(unix)]
+fn file_inode_generation(file: &File, path: &Path) -> Result<Option<u64>> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsRawFd;
+        let mut generation: libc::c_long = 0;
+        // SAFETY: `FS_IOC_GETVERSION` stores at most a `c_long` through the
+        // pointer, which refers to a live local for the whole call.
+        let result = unsafe {
+            libc::ioctl(
+                file.as_raw_fd(),
+                libc::FS_IOC_GETVERSION,
+                &mut generation as *mut libc::c_long,
+            )
+        };
+        if result == 0 {
+            return Ok(Some(generation as u64));
+        }
+        let error = std::io::Error::last_os_error();
+        match error.raw_os_error() {
+            Some(libc::ENOTTY | libc::EOPNOTSUPP | libc::EINVAL | libc::ENOSYS) => Ok(None),
+            _ => Err(error).with_context(|| {
+                format!(
+                    "failed to read the inode generation of transactional storage file {}",
+                    path.display()
+                )
+            }),
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (file, path);
+        Ok(None)
     }
 }
 

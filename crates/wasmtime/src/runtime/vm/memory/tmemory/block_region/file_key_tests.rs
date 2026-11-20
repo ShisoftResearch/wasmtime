@@ -8,6 +8,7 @@ fn descriptor_key(mapping: &FileBackedMapping) -> Result<StorageCoordinationKey>
     Ok(StorageCoordinationKey::File {
         device: metadata.dev(),
         inode: metadata.ino(),
+        generation: file_inode_generation(&mapping.inner.file, &mapping.inner.path)?,
     })
 }
 

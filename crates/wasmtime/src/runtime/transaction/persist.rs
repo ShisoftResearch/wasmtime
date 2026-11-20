@@ -8714,6 +8714,48 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         assert_ne!(&replacement_identity, _original.cleanup_identity());
     }
 
+    // A runtime, Store or fixture may keep an operation lock after its file
+    // was closed and unlinked. ext4 and xfs hand the freed inode number to the
+    // next new file at once; that file must not inherit the dead file's
+    // operation lock, nor fail to bind its own.
+    #[test]
+    fn file_backed_creation_ignores_the_lock_of_an_unlinked_inode_with_its_number() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let mut reused = 0;
+        for attempt in 0..16 {
+            let old_path = dir.path().join(format!("old-{attempt}.bin"));
+            let old = TxDurableLog::create_file_backed(&old_path, 32).unwrap();
+            let old_inode = std::fs::metadata(&old_path).unwrap().ino();
+            let old_key =
+                crate::runtime::vm::block_region::file_backed_region_storage_coordination_key(
+                    &old_path,
+                )
+                .unwrap();
+            let retained = shared_allocator_lock_for_storage(old_key.clone(), None).unwrap();
+            drop(old);
+            std::fs::remove_file(&old_path).unwrap();
+
+            let new_path = dir.path().join(format!("new-{attempt}.bin"));
+            let new = TxDurableLog::create_file_backed(&new_path, 32).unwrap();
+            let new_key =
+                crate::runtime::vm::block_region::file_backed_region_storage_coordination_key(
+                    &new_path,
+                )
+                .unwrap();
+            assert_ne!(new_key, old_key);
+            let new_lock = shared_allocator_lock_for_storage(new_key, None).unwrap();
+            assert!(!Arc::ptr_eq(&new_lock, &retained));
+            if std::fs::metadata(&new_path).unwrap().ino() == old_inode {
+                reused += 1;
+            }
+            drop(new);
+            drop(retained);
+        }
+        // Not asserted: whether the filesystem reused a number is its choice.
+        eprintln!("inode numbers reused in {reused} of 16 creations");
+    }
+
     #[test]
     fn separately_opened_file_backed_logs_coordinate_parallel_publication_and_commit() {
         const WORKERS: usize = 8;
