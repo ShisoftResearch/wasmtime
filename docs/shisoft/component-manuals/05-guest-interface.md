@@ -701,7 +701,10 @@ Engine features by guest:
   calls (`tests/transaction_rust_toolset.rs`).
 - Kotlin guests: the same plus exceptions, and WASI preview 1 linked. After
   instantiation, call `_start` and then `__txn_global_initialize_<n>`
-  (`tests/transaction_kotlin_apps.rs`).
+  (`tests/transaction_kotlin_apps.rs`). Kotlin guests need object-table
+  addressing: under `transaction-address-offset` the rewritten module's
+  exception tag carries a transactional reference and is rejected at compile
+  time (M04 4.9, limit 16).
 
 ### Tests
 
@@ -750,7 +753,7 @@ Both toolchains follow the same pattern. A new language should too.
 | Rust SDK | The allocator is append-only: dealloc is a no-op. It does not grow `tmemory`, and allocation past the end traps. Chunk claims serialise on one cursor. The chunk hint is a rolled-back `tglobal`, so an aborted claim no longer leaves two workers sharing a chunk. |
 | Rust SDK | Static-root layout is part of the persistence ABI and there is no migration. Images written before pointer tagging are incompatible. |
 | Rust rewriter | One unshared 32-bit memory, at most 2 GiB. Indirect calls and `call_ref` from tfuncs reach ordinary originals, so a persistent pointer argument traps or is rejected. Volatile accesses in tfuncs still pay a dispatch check. No persistent pointer may be passed to a host import. |
-| Kotlin | No Binaryen-optimised input, no exception handling in blocks, no early return or branch out of blocks, no scalar roots, partly manual metadata, single-subproject Gradle layout. |
+| Kotlin | No Binaryen-optimised input, no exception handling in blocks, no early return or branch out of blocks, no scalar roots, partly manual metadata, single-subproject Gradle layout. Not loadable under persistent-offset addressing: the exception tag's payload is a transactional reference (M04 4.9, limit 16). |
 | Host | One instance per Store. Exact module bytes on reopen. Fixed log size. No schema migration. No cross-process locking. Abort and conflict errors are strings, not typed. No automatic retry. |
 
 ## Open questions

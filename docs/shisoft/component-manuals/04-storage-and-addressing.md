@@ -703,6 +703,15 @@ Contracts:
 - `decode_durable` refuses process-local handles inside persistent records.
 - The allocator never hands out a span whose generation would not fit 13 bits
   (`br.rs`). Exhaustion permanently removes that span.
+- A word is one alias of an object, not its name. Forward-chain publication
+  appends a new record and never relocates a persistent word, so existing
+  aliases stay valid. Single-version pglobals hold the guest's word. MVCC
+  pglobal and ttable versions hold the object identity (snapshots are shared
+  across Stores; `mvcc_snapshot_prepare_rejects_physical_object_words_before_history_install`),
+  and each read names the newest committed record. Two reads of an unchanged
+  root can therefore return different words. `tref.eq` compares identities
+  (`transaction_ref_eq`), so Wasm cannot tell them apart
+  (`native_wasm_cyclic_direct_graph_survives_updates_and_cold_recovery`).
 
 Implications:
 
@@ -920,6 +929,18 @@ WASMTIME_TEST_REAL_PMEM=1".
     snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`, M06 6.6).
 14. `ObjectIndexPersistencePolicy::PersistentIndex` is not implemented.
 15. `persistence_sim` cannot model resize.
+16. Offset addressing rejects a module whose exception tag carries a
+    transactional reference: "direct-offset transactional references in native
+    exception payloads require heap root disclosure and are not supported"
+    (`environ/src/compile/module_environ.rs`, imported and defined tags;
+    `ExnType::new` in `types.rs`; test
+    `transaction_native_exception_payloads_are_not_gc_pointers`). The commit's
+    reference inventory (stack maps, host roots, workspaces) cannot see a word
+    stored in an exception object on the ordinary GC heap. Rewritten Kotlin
+    modules have such a tag (the `Throwable` payload), so Kotlin guests do not
+    load under offset addressing; the Kotlin integration tests check this error
+    and skip. What supporting it would take:
+    `docs/shisoft/2026-11-20-offset-exception-payload-disclosure.md`.
 
 ---
 
