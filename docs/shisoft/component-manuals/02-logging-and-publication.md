@@ -528,6 +528,16 @@ restores the written homes and flips their version-store entries where it
 can, and recovery rolls back any home it could not from the undo image. It is
 never a RAM-only abort.
 
+This is a documented property of Undo, in both addressing modes (object table
+and persistent offsets): after a failure before the commit point of a commit
+that wrote object homes, the Store refuses to enter Wasm ("transaction
+publication requires recovery"); the caller discards it and reopens, and
+recovery restores the homes from the undo images. Zero and Redo write no object
+home before the commit point, so their pre-LP failures stay in-process aborts
+and the Store keeps running. Test:
+`tests/transaction_offset_forward_chain.rs`
+`durable_aborted_member_can_be_traversed_by_a_later_live_commit` (Undo branch).
+
 ### 2.3.6 The MVCC terminal commit
 
 `drive_mvcc_terminal_commit` (`vm/libcalls.rs`) runs under every scheme. The
