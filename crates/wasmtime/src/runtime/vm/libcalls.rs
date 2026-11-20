@@ -1504,6 +1504,19 @@ fn transaction_commit_single_version_certified(
         };
         final_marker = durable_publication_markers.last().copied().or(final_marker);
     }
+    if !home_updates.is_empty() {
+        // The home after-images in the addressing's durable encoding, now that
+        // the records this commit publishes (promotions) have their words.
+        let store = store.store_opaque_mut();
+        let (state, object_table) = store.transaction_state_and_object_table_mut();
+        <SelectedAddressing as crate::runtime::transaction::addressing::HomeAddressing>::finalize_home_updates(
+            state,
+            object_table,
+            &durable_publications,
+            &durable_publication_markers,
+            &mut home_updates,
+        )?;
+    }
     // Undo/Redo logging: committed objects change in place. Their images are
     // logged after the publications of new objects, so the last one carries
     // the commit point. Undo then overwrites the homes before the commit

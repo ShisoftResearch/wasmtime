@@ -117,6 +117,60 @@ impl GcObjectRecordRef {
 
 /// GC integrity covers the object frame plus immutable chain metadata. Object
 /// locations and both application headers retain their application-body length.
+/// The bytes of a published object record, relative to its data record
+/// header, that a GC proof does not certify: none where records are never
+/// overwritten (`components::derived::GC_CERTIFIES_PAYLOAD`); under in-place
+/// homes the object frame after its object header, which commits overwrite in
+/// place. The outer header, the object header (identity, version, layout,
+/// length, flags) and the offset version metadata stay certified: no home
+/// write touches them.
+#[inline(always)]
+pub(crate) fn gc_uncertified_payload(outer: &DataHeader) -> Option<core::ops::Range<usize>> {
+    use crate::runtime::transaction::object_heap::TxObjectHeader;
+    if crate::runtime::transaction::components::derived::GC_CERTIFIES_PAYLOAD {
+        return None;
+    }
+    let start = size_of::<DataHeader>() + size_of::<TxObjectHeader>();
+    let end = size_of::<DataHeader>() + outer.payload_len as usize;
+    (start < end).then_some(start..end)
+}
+
+/// Feed `bytes`, which lie at `at` relative to the record's data header, into
+/// `crc`, leaving out the `skip` range (`gc_uncertified_payload`).
+#[inline(always)]
+pub(crate) fn gc_certify_bytes(
+    crc: &mut crc32fast::Hasher,
+    at: usize,
+    bytes: &[u8],
+    skip: Option<&core::ops::Range<usize>>,
+) {
+    let Some(skip) = skip else {
+        crc.update(bytes);
+        return;
+    };
+    let end = at + bytes.len();
+    if at < skip.start {
+        crc.update(&bytes[..skip.start.min(end) - at]);
+    }
+    if end > skip.end {
+        crc.update(&bytes[skip.end.max(at) - at..]);
+    }
+}
+
+/// The checksum a GC proof records for the published object record `record`
+/// (its data record header first): `crc32` of the bytes the proof certifies
+/// (`gc_uncertified_payload`). Equal to `crc32fast::hash(record)` where
+/// records are never overwritten.
+pub(crate) fn gc_record_checksum(record: &[u8]) -> u32 {
+    let skip = (record.len() >= size_of::<DataHeader>())
+        .then(|| DataHeader::from_bytes(&record[..size_of::<DataHeader>()]).ok())
+        .flatten()
+        .and_then(|outer| gc_uncertified_payload(&outer));
+    let mut crc = crc32fast::Hasher::new();
+    gc_certify_bytes(&mut crc, 0, record, skip.as_ref());
+    crc.finalize()
+}
+
 pub(crate) fn gc_object_immutable_len(
     outer: DataHeader,
     inner: crate::runtime::transaction::object_heap::TxObjectHeader,
@@ -319,9 +373,7 @@ impl GcObjectValidation {
             )?;
             self.kind = kind;
             self.object_record_len = inner.record_len;
-            if SELECTED_IS_OFFSET {
-                self.prefix = Some((outer, inner));
-            }
+            self.prefix = Some((outer, inner));
             used.bytes = 56;
             self.geometry = Some(geometry);
         }
@@ -363,7 +415,11 @@ impl GcObjectValidation {
                         .copy_from_slice(&bytes[start - self.read..]);
                 }
             }
-            self.crc.update(&bytes);
+            let skip = self
+                .prefix
+                .as_ref()
+                .and_then(|(outer, _)| gc_uncertified_payload(outer));
+            gc_certify_bytes(&mut self.crc, self.read, &bytes, skip.as_ref());
             self.read += count;
             used.bytes += count;
             used.blocks += 1;
@@ -1478,7 +1534,7 @@ mod chain_bundle_tests {
         }
         while !validation.step(&view, 56, 1)?.done {}
         assert_eq!(validation.finish()?.reference(), reference);
-        assert_eq!(crc32fast::hash(&before), reference.checksum);
+        assert_eq!(gc_record_checksum(&before), reference.checksum);
         Ok(())
     }
 

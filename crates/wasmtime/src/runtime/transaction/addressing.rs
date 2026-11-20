@@ -56,10 +56,14 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// `PersistentCollector::MOVING`. Interleaved marking is a collector
     /// property and deliberately not part of this trait.
     const RELOCATION: bool;
-    /// A persistent object's record may be overwritten in place (a mutable
-    /// home): a reference names an identity that the object table resolves,
-    /// so no reference records which version it saw. Offsets name records
-    /// physically and keep version chains, so their records are immutable.
+    /// A published record may be one object's home, whose application frame
+    /// (object header and payload) commits of an in-place logging scheme
+    /// overwrite in place; its outer header and metadata stay immutable. The
+    /// object table resolves identities, so no reference records which
+    /// version it saw. Offsets name records physically: a home is the
+    /// object's only record (design D1: an in-place scheme never publishes an
+    /// existing object out of place), so every reference to it names its
+    /// current version and its version chain stays a single record.
     const MUTABLE_HOMES: bool;
     /// An object version published *out of place* keeps the version it
     /// replaces as a superseded durable record, which MVCC snapshots older
@@ -424,6 +428,22 @@ pub(crate) trait HomeAddressing: Addressing {
     ) -> Result<()> {
         Ok(())
     }
+    /// Turn the home after-images staged by `ObjectTable::object_home_update`
+    /// (references as object identities, the draft encoding) into the
+    /// mode's durable record encoding, once the commit's publications are
+    /// appended (`markers`): offsets resolve each reference to the physical
+    /// word of its target's home, or of the record this commit published for
+    /// it. The object table stores identities and has nothing to do.
+    #[inline(always)]
+    fn finalize_home_updates(
+        _state: &mut TransactionStateG<Self>,
+        _objects: &mut ObjectTable,
+        _publications: &[PendingPublication],
+        _markers: &[PendingCommitLogEntry],
+        _homes: &mut [super::object_table::ObjectHomeUpdate],
+    ) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// Object-table addressing: stable object identities resolved through the
@@ -762,7 +782,7 @@ pub(crate) struct PersistentOffset;
 impl Addressing for PersistentOffset {
     const KIND: TransactionAddressingMode = TransactionAddressingMode::PersistentOffset;
     const RELOCATION: bool = cfg!(feature = "transaction-gc-offset-moving");
-    const MUTABLE_HOMES: bool = false;
+    const MUTABLE_HOMES: bool = true;
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool = true;
     const GC_SELECTION_MAGIC: &'static [u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
         b"GCSL0009"
@@ -800,14 +820,34 @@ impl Addressing for PersistentOffset {
     type HomeKey = super::home_versions::DirectHomeKey;
 }
 
-/// In-place homes on offsets are rejected by compatibility rule 2 until
-/// `MUTABLE_HOMES` is set (design `2026-11-20-inplace-offset-design.md`,
-/// phase 1); until then the object-table rule stands.
+/// In-place homes on offsets (design `2026-11-20-inplace-offset-design.md`).
 #[cfg(feature = "transaction-address-offset")]
 impl HomeAddressing for PersistentOffset {
+    /// D1: an existing object is never published out of place, not even by a
+    /// commit that promotes objects; its home's after-image names the
+    /// promoted records once they are appended (`finalize_home_updates`).
     #[inline(always)]
-    fn writes_home_in_place(commit_promotes: bool) -> bool {
-        !commit_promotes
+    fn writes_home_in_place(_commit_promotes: bool) -> bool {
+        true
+    }
+    /// A home is a singleton version chain: the record carries offset
+    /// version metadata with no predecessor, and its forward cell is null
+    /// (no successor was ever attached).
+    fn validate_home_frame(
+        read: &mut dyn FnMut(usize, usize) -> Result<Vec<u8>>,
+        header_offset: usize,
+        record_len: usize,
+    ) -> Result<()> {
+        super::persist::validate_direct_home_frame(read, header_offset, record_len)
+    }
+    fn finalize_home_updates(
+        state: &mut TransactionStateG<Self>,
+        objects: &mut ObjectTable,
+        publications: &[PendingPublication],
+        markers: &[PendingCommitLogEntry],
+        homes: &mut [super::object_table::ObjectHomeUpdate],
+    ) -> Result<()> {
+        state.finalize_direct_home_images(objects, publications, markers, homes)
     }
 }
 

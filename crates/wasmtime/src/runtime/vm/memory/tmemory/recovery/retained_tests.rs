@@ -78,7 +78,7 @@ fn object(
         object: id,
         version,
         layout,
-        checksum: crc32fast::hash(&bytes),
+        checksum: crate::runtime::transaction::persist::gc_record_checksum(&bytes),
     }
 }
 fn scan(region: &FileBackedMemoryBlockRegion, index: u32) -> RecoveredRegion {
@@ -355,7 +355,7 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
         object: 41,
         version: 3,
         layout,
-        checksum: crc32fast::hash(&bytes),
+        checksum: crate::runtime::transaction::persist::gc_record_checksum(&bytes),
     };
     // C authenticates the retired original LP. Table mode carries a copied
     // destination; direct mode carries the original in-place survivor.

@@ -253,6 +253,12 @@ fn native_integer_backedges_produce_repeated_real_segment_handoffs() -> Result<(
     if !BORROWS_MAPPED_HOMES {
         return Ok(());
     }
+    // Offset segments serve the managed read caches, which in-place homes
+    // switch off (`OFFSET_CACHED_READS`).
+    #[cfg(feature = "transaction-address-offset")]
+    if !crate::runtime::transaction::derived::OFFSET_CACHED_READS {
+        return Ok(());
+    }
     let (_directory, mut store, instance) = primed()?;
     assert_outside(&store)?;
     let integers = instance.get_typed_func::<i32, (i32, i32, i32, i32)>(&mut store, "integers")?;

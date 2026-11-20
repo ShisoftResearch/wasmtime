@@ -30,22 +30,22 @@ logging|LockBased|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|interl
 logging|LockBased|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|LockBased|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|LockBased|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|LockBased|SingleVersion|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|LockBased|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|LockBased|SingleVersion|PersistentOffset|Undo|None|interleave=false => ok
+logging|LockBased|SingleVersion|PersistentOffset|Undo|None|interleave=true => ok
+logging|LockBased|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|LockBased|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|LockBased|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|LockBased|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|LockBased|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|LockBased|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|LockBased|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|LockBased|Mvcc|ObjectTable|Zero|None|interleave=false => ok
 logging|LockBased|Mvcc|ObjectTable|Zero|None|interleave=true => ok
 logging|LockBased|Mvcc|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -78,22 +78,22 @@ logging|LockBased|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=fals
 logging|LockBased|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|LockBased|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|LockBased|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|LockBased|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|LockBased|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|LockBased|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|LockBased|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|LockBased|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|LockBased|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|LockBased|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|LockBased|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|LockBased|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|LockBased|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|NoWaitAbort|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|NoWaitAbort|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|NoWaitAbort|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -126,22 +126,22 @@ logging|NoWaitAbort|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|inte
 logging|NoWaitAbort|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|NoWaitAbort|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|NoWaitAbort|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|None|interleave=false => ok
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|None|interleave=true => ok
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|NoWaitAbort|Mvcc|ObjectTable|Zero|None|interleave=false => ok
 logging|NoWaitAbort|Mvcc|ObjectTable|Zero|None|interleave=true => ok
 logging|NoWaitAbort|Mvcc|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -174,22 +174,22 @@ logging|NoWaitAbort|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=fa
 logging|NoWaitAbort|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|NoWaitAbort|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|NoWaitAbort|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -222,22 +222,22 @@ logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Zero|Some(RetainedG
 logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|None|interleave=false => ok
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|None|interleave=true => ok
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Zero|None|interleave=false => ok
 logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Zero|None|interleave=true => ok
 logging|StrictTwoPhaseLocking|Mvcc|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -270,22 +270,22 @@ logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|int
 logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|WoundWait|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|WoundWait|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|WoundWait|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -318,22 +318,22 @@ logging|WoundWait|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|interl
 logging|WoundWait|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|WoundWait|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|WoundWait|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|WoundWait|SingleVersion|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|WoundWait|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|WoundWait|SingleVersion|PersistentOffset|Undo|None|interleave=false => ok
+logging|WoundWait|SingleVersion|PersistentOffset|Undo|None|interleave=true => ok
+logging|WoundWait|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|WoundWait|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|WoundWait|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|WoundWait|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|WoundWait|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|WoundWait|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|WoundWait|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|WoundWait|Mvcc|ObjectTable|Zero|None|interleave=false => ok
 logging|WoundWait|Mvcc|ObjectTable|Zero|None|interleave=true => ok
 logging|WoundWait|Mvcc|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -366,22 +366,22 @@ logging|WoundWait|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=fals
 logging|WoundWait|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|WoundWait|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|WoundWait|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|WoundWait|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|WoundWait|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WoundWait|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WoundWait|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|WaitDie|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|WaitDie|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|WaitDie|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -414,22 +414,22 @@ logging|WaitDie|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|interlea
 logging|WaitDie|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|WaitDie|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|WaitDie|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|WaitDie|SingleVersion|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|WaitDie|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|WaitDie|SingleVersion|PersistentOffset|Undo|None|interleave=false => ok
+logging|WaitDie|SingleVersion|PersistentOffset|Undo|None|interleave=true => ok
+logging|WaitDie|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|WaitDie|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|WaitDie|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|WaitDie|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|WaitDie|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|WaitDie|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|WaitDie|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|WaitDie|Mvcc|ObjectTable|Zero|None|interleave=false => ok
 logging|WaitDie|Mvcc|ObjectTable|Zero|None|interleave=true => ok
 logging|WaitDie|Mvcc|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -462,22 +462,22 @@ logging|WaitDie|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=false 
 logging|WaitDie|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|WaitDie|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|WaitDie|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|WaitDie|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|WaitDie|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WaitDie|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WaitDie|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -510,22 +510,22 @@ logging|OptimisticValidation|SingleVersion|PersistentOffset|Zero|Some(RetainedGr
 logging|OptimisticValidation|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|OptimisticValidation|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|OptimisticValidation|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|OptimisticValidation|Mvcc|ObjectTable|Zero|None|interleave=false => ok
 logging|OptimisticValidation|Mvcc|ObjectTable|Zero|None|interleave=true => ok
 logging|OptimisticValidation|Mvcc|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -558,22 +558,22 @@ logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|inte
 logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -606,22 +606,22 @@ logging|TimestampOrdering|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph
 logging|TimestampOrdering|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|TimestampOrdering|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|TimestampOrdering|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 logging|TimestampOrdering|Mvcc|ObjectTable|Zero|None|interleave=false => ok
 logging|TimestampOrdering|Mvcc|ObjectTable|Zero|None|interleave=true => ok
 logging|TimestampOrdering|Mvcc|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -654,22 +654,22 @@ logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interle
 logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires object-table addressing
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires object-table addressing
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
 
 [build LockBased|SingleVersion|ObjectTable|Zero|gc-reference=false gc-retained=true gc-parallel=false gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => ok
@@ -1840,6 +1840,7 @@ gc|ParallelSnapshot|reclamation=Compacting => ok
 config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => ok
 gc|ParallelSnapshot|reclamation=NonMoving => ok
 config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => ok
+
 [build LockBased|SingleVersion|ObjectTable|Redo|gc-reference=true gc-retained=true gc-parallel=true gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction logging scheme Zero is not compiled into this build; selected scheme is Redo
 validate|LockBased|SingleVersion|ObjectTable|Undo => err: transaction logging scheme Undo is not compiled into this build; selected scheme is Redo
@@ -3009,3 +3010,588 @@ gc|ParallelSnapshot|reclamation=Compacting => ok
 config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => ok
 gc|ParallelSnapshot|reclamation=NonMoving => err: ParallelSnapshot collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported
 config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: ParallelSnapshot collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported
+
+[build LockBased|SingleVersion|PersistentOffset|Undo|gc-reference=true gc-retained=true gc-parallel=false gc-offset-moving=false]
+validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|SingleVersion|ObjectTable|Undo => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|SingleVersion|ObjectTable|Redo => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|SingleVersion|PersistentOffset|Zero => err: transaction logging scheme Zero is not compiled into this build; selected scheme is Undo
+validate|LockBased|SingleVersion|PersistentOffset|Undo => ok
+validate|LockBased|SingleVersion|PersistentOffset|Redo => err: transaction logging scheme Redo is not compiled into this build; selected scheme is Undo
+validate|LockBased|Mvcc|ObjectTable|Zero => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|ObjectTable|Undo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|ObjectTable|Redo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Zero => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Undo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Redo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|NoWaitAbort|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+collector|Reference => ok
+config|Reference|auto=none => ok
+config|Reference|auto=interleave=false max_slices=None => ok
+config|Reference|auto=interleave=false max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+config|Reference|auto=interleave=true max_slices=None => err: selected persistent collector does not support interleaved marking
+config|Reference|auto=interleave=true max_slices=Some(8) => err: selected persistent collector does not support interleaved marking
+collector|RetainedGraph => ok
+config|RetainedGraph|auto=none => ok
+config|RetainedGraph|auto=interleave=false max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=false max_slices=Some(8) => ok
+config|RetainedGraph|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=true max_slices=Some(8) => ok
+collector|ParallelSnapshot => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=none => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=false max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => ok
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|Reference|reclamation=NonMoving => ok
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+
+[build LockBased|SingleVersion|PersistentOffset|Redo|gc-reference=true gc-retained=true gc-parallel=false gc-offset-moving=false]
+validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|SingleVersion|ObjectTable|Undo => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|SingleVersion|ObjectTable|Redo => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|SingleVersion|PersistentOffset|Zero => err: transaction logging scheme Zero is not compiled into this build; selected scheme is Redo
+validate|LockBased|SingleVersion|PersistentOffset|Undo => err: transaction logging scheme Undo is not compiled into this build; selected scheme is Redo
+validate|LockBased|SingleVersion|PersistentOffset|Redo => ok
+validate|LockBased|Mvcc|ObjectTable|Zero => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|ObjectTable|Undo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|ObjectTable|Redo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Zero => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Undo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Redo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|NoWaitAbort|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+collector|Reference => ok
+config|Reference|auto=none => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|Reference|auto=interleave=false max_slices=None => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|Reference|auto=interleave=false max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|Reference|auto=interleave=true max_slices=None => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|Reference|auto=interleave=true max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+collector|RetainedGraph => ok
+config|RetainedGraph|auto=none => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|RetainedGraph|auto=interleave=false max_slices=None => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|RetainedGraph|auto=interleave=false max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|RetainedGraph|auto=interleave=true max_slices=None => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|RetainedGraph|auto=interleave=true max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+collector|ParallelSnapshot => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=none => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=false max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => ok
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+gc|Reference|reclamation=NonMoving => ok
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+
+[build LockBased|Mvcc|PersistentOffset|Undo|gc-reference=true gc-retained=true gc-parallel=false gc-offset-moving=false]
+validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
+validate|LockBased|SingleVersion|ObjectTable|Undo => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
+validate|LockBased|SingleVersion|ObjectTable|Redo => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
+validate|LockBased|SingleVersion|PersistentOffset|Zero => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
+validate|LockBased|SingleVersion|PersistentOffset|Undo => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
+validate|LockBased|SingleVersion|PersistentOffset|Redo => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
+validate|LockBased|Mvcc|ObjectTable|Zero => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|Mvcc|ObjectTable|Undo => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|Mvcc|ObjectTable|Redo => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|Mvcc|PersistentOffset|Zero => err: transaction logging scheme Zero is not compiled into this build; selected scheme is Undo
+validate|LockBased|Mvcc|PersistentOffset|Undo => ok
+validate|LockBased|Mvcc|PersistentOffset|Redo => err: transaction logging scheme Redo is not compiled into this build; selected scheme is Undo
+validate|NoWaitAbort|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+collector|Reference => ok
+config|Reference|auto=none => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|Reference|auto=interleave=false max_slices=None => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|Reference|auto=interleave=false max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|Reference|auto=interleave=true max_slices=None => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|Reference|auto=interleave=true max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+collector|RetainedGraph => ok
+config|RetainedGraph|auto=none => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|RetainedGraph|auto=interleave=false max_slices=None => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|RetainedGraph|auto=interleave=false max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|RetainedGraph|auto=interleave=true max_slices=None => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|RetainedGraph|auto=interleave=true max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+collector|ParallelSnapshot => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=none => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=false max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => ok
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+gc|Reference|reclamation=NonMoving => ok
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+
+[build LockBased|Mvcc|PersistentOffset|Redo|gc-reference=true gc-retained=true gc-parallel=false gc-offset-moving=false]
+validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
+validate|LockBased|SingleVersion|ObjectTable|Undo => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
+validate|LockBased|SingleVersion|ObjectTable|Redo => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
+validate|LockBased|SingleVersion|PersistentOffset|Zero => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
+validate|LockBased|SingleVersion|PersistentOffset|Undo => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
+validate|LockBased|SingleVersion|PersistentOffset|Redo => err: transaction visibility SingleVersion is not compiled into this build; selected visibility is Mvcc
+validate|LockBased|Mvcc|ObjectTable|Zero => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|Mvcc|ObjectTable|Undo => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|Mvcc|ObjectTable|Redo => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|Mvcc|PersistentOffset|Zero => err: transaction logging scheme Zero is not compiled into this build; selected scheme is Redo
+validate|LockBased|Mvcc|PersistentOffset|Undo => err: transaction logging scheme Undo is not compiled into this build; selected scheme is Redo
+validate|LockBased|Mvcc|PersistentOffset|Redo => ok
+validate|NoWaitAbort|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+collector|Reference => ok
+config|Reference|auto=none => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|Reference|auto=interleave=false max_slices=None => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|Reference|auto=interleave=false max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|Reference|auto=interleave=true max_slices=None => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|Reference|auto=interleave=true max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+collector|RetainedGraph => ok
+config|RetainedGraph|auto=none => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|RetainedGraph|auto=interleave=false max_slices=None => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|RetainedGraph|auto=interleave=false max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|RetainedGraph|auto=interleave=true max_slices=None => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+config|RetainedGraph|auto=interleave=true max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+collector|ParallelSnapshot => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=none => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=false max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => ok
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+gc|Reference|reclamation=NonMoving => ok
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: in-place homes written after the commit point (phase 2)
+gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
+
+[build LockBased|SingleVersion|PersistentOffset|Undo|gc-reference=true gc-retained=true gc-parallel=true gc-offset-moving=false]
+validate|LockBased|SingleVersion|ObjectTable|Zero => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|SingleVersion|ObjectTable|Undo => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|SingleVersion|ObjectTable|Redo => err: transaction addressing ObjectTable is not compiled into this build; selected addressing is PersistentOffset
+validate|LockBased|SingleVersion|PersistentOffset|Zero => err: transaction logging scheme Zero is not compiled into this build; selected scheme is Undo
+validate|LockBased|SingleVersion|PersistentOffset|Undo => ok
+validate|LockBased|SingleVersion|PersistentOffset|Redo => err: transaction logging scheme Redo is not compiled into this build; selected scheme is Undo
+validate|LockBased|Mvcc|ObjectTable|Zero => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|ObjectTable|Undo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|ObjectTable|Redo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Zero => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Undo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|LockBased|Mvcc|PersistentOffset|Redo => err: transaction visibility Mvcc is not compiled into this build; selected visibility is SingleVersion
+validate|NoWaitAbort|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|NoWaitAbort|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy NoWaitAbort is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy StrictTwoPhaseLocking is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WoundWait|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WoundWait is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|WaitDie|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy WaitDie is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|OptimisticValidation|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy OptimisticValidation is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|SingleVersion|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|ObjectTable|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Zero => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+validate|TimestampOrdering|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
+collector|Reference => ok
+config|Reference|auto=none => ok
+config|Reference|auto=interleave=false max_slices=None => ok
+config|Reference|auto=interleave=false max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+config|Reference|auto=interleave=true max_slices=None => err: selected persistent collector does not support interleaved marking
+config|Reference|auto=interleave=true max_slices=Some(8) => err: selected persistent collector does not support interleaved marking
+collector|RetainedGraph => ok
+config|RetainedGraph|auto=none => ok
+config|RetainedGraph|auto=interleave=false max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=false max_slices=Some(8) => ok
+config|RetainedGraph|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=true max_slices=Some(8) => ok
+collector|ParallelSnapshot => ok
+config|ParallelSnapshot|auto=none => ok
+config|ParallelSnapshot|auto=interleave=false max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|ParallelSnapshot|auto=interleave=false max_slices=Some(8) => ok
+config|ParallelSnapshot|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => ok
+config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
+gc|Reference|reclamation=Compacting => ok
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|Reference|reclamation=NonMoving => ok
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+gc|RetainedGraph|reclamation=Compacting => ok
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|RetainedGraph|reclamation=NonMoving => ok
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=Compacting => ok
+config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => ok
+gc|ParallelSnapshot|reclamation=NonMoving => ok
+config|ParallelSnapshot|auto=reclamation=NonMoving max_slices=Some(8) => ok

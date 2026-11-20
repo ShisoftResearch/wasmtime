@@ -844,3 +844,82 @@ Two of phase 0's facts were the same properties and are folded into D's:
 - §5.1's `HOMES_RELOCATE_BY_IDENTITY` and `HOMES_NEED_IN_PLACE_LOG` rows, and
   the phase 0 notes above that list them as addressing facts, are superseded
   by this list.
+
+---
+
+## Phase 1 notes (implementation, 2026-11-20): Undo, single-version, on offsets
+
+Scope: Undo with single-version visibility and lock-based reads on
+persistent offsets; Redo (phase 2), MVCC (phase 3) and the moving epoch
+(phase 4) stay rejected.
+
+What landed:
+
+- **D1.** `PersistentOffset::writes_home_in_place` is true: every committed
+  write of a persistent object becomes an `ObjectHomeUpdate`, a promotion
+  commit included. `ObjectTable::object_home_update` takes the commit's
+  pending promotions, so the staged after-image may reference them; it is
+  still the draft encoding (references as identities).
+- **Home after-images** (new hook, not in §5.2):
+  `HomeAddressing::finalize_home_updates`, called by the single-version
+  commit driver after the publications are appended and before any image is
+  logged. The object table does nothing. Offsets
+  (`TransactionState::finalize_direct_home_images`,
+  `persist::direct_graph::durable_home_image`) keep the home's object and
+  array headers and turn each reference slot into the durable direct slot:
+  the word of a record this commit published (`direct_publication_targets`)
+  or of the target's home (`direct_persistent_reference_for_object`). The
+  publications are durable before the images, which carry the commit point,
+  so a home never names a promoted record that may be lost (tests below).
+- **`validate_home_frame`** (offsets, `persist::validate_direct_home_frame`):
+  the record carries the chain flag, its offset version metadata names no
+  predecessor and its forward cell is null, checked on every home overwrite,
+  repairs included.
+- **Facts and rules.** `PersistentOffset::MUTABLE_HOMES = true` (and its
+  mirror). Rule 7 (`validate`, phased): on an addressing whose out-of-place
+  versions are chain records, in-place homes need `!HOMES_AFTER_COMMIT`,
+  single-version visibility and `READS_EXCLUDE_COMMITTER`. Rule 6
+  (`validate_moving_epoch`, per GC call): in-place homes refuse a collector
+  with offset relocation under `GC_MOVING_EPOCH`. *Departure:* rule 6 is per
+  GC call, not at setup, because the logging table of the golden file is
+  build-independent and `GC_MOVING_EPOCH` is a build feature; in an
+  offset-moving Undo build storage opens and Reference collects, and the
+  collectors that would run the epoch are refused.
+- **Interleaved marking is admitted** (*departure*: planned for phase 3).
+  With the store's identity index the marker's E reads through the
+  location-keyed store work unchanged: the in-place GC suite (the lost-object
+  race, a marker reading homes, crash mid-marking, resumed closing, abandoned
+  cycles) and the interleaved durable-GC suites pass in the offset Undo build.
+- **Frame-only GC proofs.** `GC_CERTIFIES_PAYLOAD` is now
+  `!(IN_PLACE_OBJECTS && CONTROL_CAPTURE_RUNS)` (*departure*: was
+  `CERTIFIED_COPY_ALLOWED`): object-table in-place stores certify no home, so
+  they keep full checksums. Where it is false, `GcObjectValidation` and the
+  chain-member checkpoint (`ChainMember::capture`) leave the object frame
+  after the object header out of the CRC (`gc_uncertified_payload`,
+  `gc_certify_bytes`; `gc_record_checksum` for fixtures). Tests that relied on
+  payload corruption being caught now state the frame-only property in
+  in-place offset builds (risk R8).
+- **Reads.** `try_managed_direct_read` returns `Unavailable` when
+  `OFFSET_CACHED_READS` is false: every offset read takes the checked path
+  (read permission, version validation, mapped bytes).
+- **Fallback refused.** `commit_object_payloads_into_with_homes` fails on a
+  durable log without in-place homes when `HOMES_NEED_IN_PLACE_LOG`.
+- **Compile fix.** `ObjectTable::borrow_current_table_record` is compiled in
+  every build, so the offset in-place test builds compile.
+- **Tests.** New in `in_place_home_tests`: a promotion and a home update in
+  one commit (home kept under D1, values across reopens) and the same commit
+  under every flush/fence cut with unflushed writes dropped. The existing
+  in-place suites (object update cuts with and without restart, object and
+  memory atomicity, in-place GC including NonMoving with in-place commits
+  after the seal and reopens) run in the offset Undo build. Tests of
+  compaction (`IN_PLACE_COMPACTION`), of the managed caches
+  (`OFFSET_CACHED_READS`) and of superseded Zero copies are skipped there by
+  their facts; the NonMoving tests take an offset branch (no compaction, the
+  home stays).
+- **Integration tests.** `transaction_offset_refs` takes an in-place branch
+  (the home is overwritten in place; under Zero the superseded version
+  stays).
+- **Recovery.** No change was needed: home repair and the offset recovery
+  planner handle singleton chains (R2 is closed for phase 1 by the cut tests
+  and the GC + in-place commit + reopen tests; the moving-epoch half of R2/R3
+  stays with phase 4).

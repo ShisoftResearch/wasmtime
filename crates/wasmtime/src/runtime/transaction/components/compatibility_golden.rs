@@ -33,6 +33,11 @@
 //! under offset-moving, 2026-11-20); before it offset-moving builds were
 //! exempt from this check.
 //!
+//! The five sections of persistent offsets with Undo or Redo (with and
+//! without MVCC, and Undo with `transaction-gc-parallel`) were added with
+//! phase 1 of in-place homes on offsets (2026-11-20): Undo, single-version,
+//! is admitted there; the others record the phase gates of rule 7.
+//!
 //! Regenerate a section with
 //! `cargo test -p wasmtime --lib --features <row> -- --ignored --nocapture print_compatibility_golden`.
 

@@ -208,6 +208,157 @@ fn object_update_is_atomic_under_every_cut_without_restart() -> Result<()> {
     Ok(())
 }
 
+/// A commit that promotes a new object and links it from an existing home.
+const LINK_PROGRAM: &str = r#"(module
+  (rec (type $N (tstruct (field (mut i32)) (field (mut (tref null $N))))))
+  (pglobal $root (mut (tref null $N)) (tref.null $N))
+  (tfunc (export "seed") (param i32)
+    (tglobal.set $root
+      (tstruct.new $N (local.get 0) (tstruct.new $N (local.get 0) (tref.null $N)))))
+  (tfunc (export "link") (param i32)
+    (tstruct.set $N 0 (tref.cast_write (tglobal.get $root)) (local.get 0))
+    (tstruct.set $N 1 (tref.cast_write (tglobal.get $root))
+      (tstruct.new $N (i32.add (local.get 0) (i32.const 100)) (tref.null $N))))
+  (tfunc (export "set_child") (param i32)
+    (tstruct.set $N 0
+      (tref.cast_write (tstruct.get $N 1 (tref.cast_read (tglobal.get $root))))
+      (local.get 0)))
+  (tfunc (export "get") (result i32 i32)
+    (tstruct.get $N 0 (tref.cast_read (tglobal.get $root)))
+    (tstruct.get $N 0
+      (tref.cast_read (tstruct.get $N 1 (tref.cast_read (tglobal.get $root)))))))"#;
+
+fn link_module() -> Result<(Engine, Module)> {
+    let mut config = Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, LINK_PROGRAM)?;
+    Ok((engine, module))
+}
+
+/// Whether a commit that also promotes objects still updates an existing
+/// object's home in place (offsets, design D1), or publishes it out of
+/// place (object table; Zero always does).
+fn promotion_commit_keeps_homes() -> bool {
+    TransactionLoggingScheme::compiled().in_place_objects()
+        && <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::addressing::HomeAddressing>::writes_home_in_place(true)
+}
+
+/// A commit that both updates a persistent object and promotes the new
+/// object it now references. Under in-place homes on offsets (D1) the parent
+/// keeps its one record and its home after-image names the promoted record;
+/// the child, promoted earlier, is then updated in place too. Values and
+/// homes survive a reopen.
+#[test]
+fn a_promotion_and_a_home_update_share_one_commit() -> Result<()> {
+    let (engine, module) = link_module()?;
+    let directory = tempfile::tempdir()?;
+    let keeps = promotion_commit_keeps_homes();
+    let home;
+    {
+        let (mut store, instance) = open(&engine, &module, directory.path(), true)?;
+        call(&mut store, &instance, "seed", 1)?;
+        assert_eq!(get(&mut store, &instance)?, (1, 1));
+        home = root_record_offset(&store)?;
+        call(&mut store, &instance, "link", 2)?;
+        assert_eq!(get(&mut store, &instance)?, (2, 102));
+        // D1 keeps the parent's record; Zero always appends a version. (The
+        // object table may do either: a child promoted before the commit
+        // leaves the parent's write in place.)
+        if keeps {
+            assert_eq!(root_record_offset(&store)?, home, "a promotion commit moved the home");
+        } else if !TransactionLoggingScheme::compiled().in_place_objects() {
+            assert_ne!(root_record_offset(&store)?, home, "a Zero update did not append");
+        }
+        call(&mut store, &instance, "set_child", 7)?;
+        assert_eq!(get(&mut store, &instance)?, (2, 7));
+        call(&mut store, &instance, "link", 3)?;
+        assert_eq!(get(&mut store, &instance)?, (3, 103));
+    }
+    let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
+    assert_eq!(get(&mut store, &instance)?, (3, 103));
+    if keeps {
+        assert_eq!(root_record_offset(&store)?, home, "reopen selected another home");
+    }
+    call(&mut store, &instance, "set_child", 9)?;
+    drop((store, instance));
+    let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
+    assert_eq!(get(&mut store, &instance)?, (3, 9));
+    Ok(())
+}
+
+/// Cut every flush and fence of the promotion + home-update commit, after a
+/// restart, with unflushed writes dropped: the parent's home must never name
+/// a promoted record that did not become durable, and the commit is atomic.
+#[test]
+fn a_promotion_and_a_home_update_are_atomic_under_every_cut() -> Result<()> {
+    use crate::runtime::vm::block_region::persistence_sim::{Controller, Failure};
+    let run = |cut: Option<(usize, Failure)>| -> Result<(usize, bool, (i32, i32))> {
+        let (engine, module) = link_module()?;
+        let directory = tempfile::tempdir()?;
+        let log = directory.path().join("log");
+        {
+            let (mut first, instance) = open(&engine, &module, directory.path(), true)?;
+            call(&mut first, &instance, "seed", 1)?;
+        }
+        // SAFETY: this test owns the files and runs every Store on this thread.
+        let shadow = unsafe { Controller::attach(&log)? };
+        let events;
+        let acknowledged;
+        {
+            let _clear = super::clear_current_thread_transaction_on_drop_for_test();
+            let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
+            match cut {
+                Some((event, failure)) => shadow.arm(event, failure),
+                None => shadow.arm(usize::MAX, Failure::Before),
+            }
+            let result = call(&mut store, &instance, "link", 2);
+            events = shadow.events();
+            acknowledged = result.is_ok();
+            match cut {
+                Some(_) if !acknowledged => {
+                    if shadow.pending_words() > 0 {
+                        shadow.drain_word(0)?;
+                    }
+                }
+                Some(_) => {}
+                None => result?,
+            }
+        }
+        shadow.restore()?;
+        drop(shadow);
+        let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
+        Ok((events, acknowledged, get(&mut store, &instance)?))
+    };
+    let (events, _, value) = run(None)?;
+    ensure!(value == (2, 102), "uncut promotion commit lost: {value:?}");
+    let mut violations = Vec::new();
+    for event in 1..=events {
+        for failure in [Failure::Before, Failure::After] {
+            let (_, acknowledged, value) = run(Some((event, failure)))
+                .with_context(|| format!("promotion commit cut {event}/{events} {failure:?}"))?;
+            let allowed = if acknowledged {
+                value == (2, 102)
+            } else {
+                value == (1, 1) || value == (2, 102)
+            };
+            if !allowed {
+                violations.push(format!(
+                    "{event}/{events} {failure:?} acknowledged={acknowledged} -> {value:?}"
+                ));
+            }
+        }
+    }
+    eprintln!(
+        "promotion-commit-cuts scheme={:?}: {} cuts, {} violations {violations:?}",
+        TransactionLoggingScheme::compiled(),
+        events * 2,
+        violations.len()
+    );
+    ensure!(violations.is_empty(), "torn or dangling promotion commits: {violations:?}");
+    Ok(())
+}
+
 pub(super) const GC_PROGRAM: &str = r#"(module
   (type $N (tstruct (field (mut i32)) (field (mut i32))))
   (type $A (tarray (mut (tref null $N))))
@@ -241,6 +392,11 @@ pub(super) const GC_PROGRAM: &str = r#"(module
 /// relocate (they never start control capture), so retirement skips it.
 #[test]
 fn persistent_gc_compacts_mixed_chunks_with_in_place_homes() -> Result<()> {
+    // In-place compaction moves homes: object table only
+    // (`IN_PLACE_COMPACTION`; offsets move homes only in the moving epoch).
+    if !crate::runtime::transaction::components::derived::IN_PLACE_COMPACTION {
+        return Ok(());
+    }
     use crate::TransactionPersistentGcConfig;
     let mut config = Config::new();
     config.wasm_gc(true).retain_wasm_bytecode(true);
@@ -331,6 +487,11 @@ const LITTER_PROGRAM: &str = r#"(module
 /// root then takes an in-place update that survives reopen.
 #[test]
 fn mixed_chunk_compaction_recovers_under_every_cut() -> Result<()> {
+    // In-place compaction moves homes: object table only
+    // (`IN_PLACE_COMPACTION`; offsets move homes only in the moving epoch).
+    if !crate::runtime::transaction::components::derived::IN_PLACE_COMPACTION {
+        return Ok(());
+    }
     use crate::TransactionPersistentGcConfig;
     use crate::runtime::vm::block_region::persistence_sim::{Controller, Failure};
     let mut config = Config::new();

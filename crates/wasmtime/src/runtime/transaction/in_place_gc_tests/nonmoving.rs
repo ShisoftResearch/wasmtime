@@ -15,6 +15,10 @@ use crate::{
 };
 use std::path::Path;
 
+/// The in-place postmark compacts mixed chunks (object table); offsets move
+/// homes only in the moving epoch (`components::derived::IN_PLACE_COMPACTION`).
+const COMPACTS: bool = crate::runtime::transaction::components::derived::IN_PLACE_COMPACTION;
+
 struct Heap {
     engine: Engine,
     module: Module,
@@ -196,12 +200,14 @@ fn a_non_moving_cycle_retires_whole_dead_chunks_and_moves_nothing() -> Result<()
         assert_eq!(heap.home()?, home, "{context}: the root's home moved");
         // Only the root is live: the garbage was not marked.
         assert_eq!(cycle.marked_objects, 1, "{context}");
-        assert_eq!(cycle.unreclaimed_mixed_chunks, 1, "{context}: the root's chunk");
-        assert!(cycle.unreclaimed_mixed_live_bytes > 0, "{context}");
-        assert!(
-            cycle.unreclaimed_mixed_dead_bytes > cycle.unreclaimed_mixed_live_bytes,
-            "{context}: the root shares its chunk with garbage"
-        );
+        if COMPACTS {
+            assert_eq!(cycle.unreclaimed_mixed_chunks, 1, "{context}: the root's chunk");
+            assert!(cycle.unreclaimed_mixed_live_bytes > 0, "{context}");
+            assert!(
+                cycle.unreclaimed_mixed_dead_bytes > cycle.unreclaimed_mixed_live_bytes,
+                "{context}: the root shares its chunk with garbage"
+            );
+        }
         // A NonMoving cycle leaves no state behind that a later cycle needs.
         assert_eq!(super::runtime(&heap.store).gc_e_pin_stamp(), None, "{context}");
         assert_eq!(heap.get()?, (42, 42), "{context}");
@@ -211,6 +217,22 @@ fn a_non_moving_cycle_retires_whole_dead_chunks_and_moves_nothing() -> Result<()
         heap.reopen()?;
         assert_eq!(heap.get()?, (43, 43), "{context}: after reopen");
         assert_eq!(heap.home()?, home, "{context}: reopen selected another home");
+        if !COMPACTS {
+            // Offsets: homes move only in the moving epoch, so a Compacting
+            // cycle leaves the root's home where it is too.
+            let cycle = run_cycle(
+                &mut heap.store,
+                config(collector, TransactionGcReclamation::Compacting),
+            )
+            .with_context(|| format!("{context} Compacting cycle"))?;
+            assert_eq!(cycle.copied_objects, 0, "{context}");
+            assert_eq!(heap.home()?, home, "{context}");
+            heap.call("set", 44)?;
+            heap.reopen()?;
+            assert_eq!(heap.get()?, (44, 44), "{context}: after the second reopen");
+            assert_eq!(heap.home()?, home, "{context}");
+            continue;
+        }
 
         // The garbage beside the root is unreachable: a Compacting cycle
         // copies the root out of the mixed chunk. (This fixture's first
@@ -269,7 +291,9 @@ fn a_cycle_keeps_the_reclamation_it_started_with() -> Result<()> {
     assert_eq!(rest.last.reclamation, TransactionGcReclamation::NonMoving);
     assert_eq!(cycle.copied_objects + rest.copied_objects, 0);
     assert!(rest.reclaimed_chunks > 0);
-    assert_eq!(rest.unreclaimed_mixed_chunks, 1);
+    if COMPACTS {
+        assert_eq!(rest.unreclaimed_mixed_chunks, 1);
+    }
     assert_eq!(heap.home()?, home);
     assert_eq!(heap.get()?, (42, 42));
     Ok(())
@@ -300,10 +324,20 @@ fn crash_after_the_whole_dead_pass_of_a_non_moving_cycle_recovers() -> Result<()
     ensure!(reached, "never reached the end of the whole-dead pass");
     assert!(cycle.reclaimed_chunks > 0);
     assert_eq!(cycle.copied_objects, 0);
-    assert_eq!(cycle.unreclaimed_mixed_chunks, 1);
+    if COMPACTS {
+        assert_eq!(cycle.unreclaimed_mixed_chunks, 1);
+    }
     heap.reopen()?;
     assert_eq!(heap.home()?, home, "recovery moved the root");
     assert_eq!(heap.get()?, (42, 42));
+    if !COMPACTS {
+        // Offsets: no compaction; the home stays and updates still land there.
+        heap.call("set", 45)?;
+        heap.reopen()?;
+        assert_eq!(heap.get()?, (45, 45));
+        assert_eq!(heap.home()?, home);
+        return Ok(());
+    }
     let next = run_cycle(
         &mut heap.store,
         config(collector, TransactionGcReclamation::Compacting),

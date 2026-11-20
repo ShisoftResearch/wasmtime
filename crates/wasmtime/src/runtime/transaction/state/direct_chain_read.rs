@@ -211,6 +211,11 @@ impl TransactionState {
         reference: crate::runtime::transaction::direct_address::PersistentDirectRef,
         request: ObjectRead,
     ) -> Result<ManagedDirectRead> {
+        // In-place homes change their bytes under a cached frame or borrow
+        // (`OFFSET_CACHED_READS`): every read takes the checked path.
+        if !crate::runtime::transaction::components::derived::OFFSET_CACHED_READS {
+            return Ok(ManagedDirectRead::Unavailable);
+        }
         if let Some(value) = self.try_borrowed_direct_read(raw, request)? {
             return Ok(value);
         }

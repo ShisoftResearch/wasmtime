@@ -2557,6 +2557,50 @@ where
     region.fence()
 }
 
+/// Offsets (`HomeAddressing::validate_home_frame`): the record at
+/// `header_offset`, whose object frame is `record_len` bytes, is a home under
+/// design D1, a singleton version chain. Its object header carries the chain
+/// flag, its offset version metadata names no predecessor, and its forward
+/// cell is null. In-place writes cover only the object frame, so the metadata
+/// and the cell checked here are the bytes no home write ever touches.
+pub(crate) fn validate_direct_home_frame(
+    read: &mut dyn FnMut(usize, usize) -> Result<Vec<u8>>,
+    header_offset: usize,
+    record_len: usize,
+) -> Result<()> {
+    use super::object_heap::TxObjectHeader;
+    use crate::runtime::vm::block_region::GcDataRecordHeader as TxDataRecordHeader;
+    let outer_len = size_of::<TxDataRecordHeader>();
+    let outer = TxDataRecordHeader::from_bytes(&read(header_offset, outer_len)?)?;
+    ensure!(
+        usize::try_from(outer.payload_len)? == record_len,
+        "offset home frame length differs from the home write"
+    );
+    let record_offset = header_offset
+        .checked_add(outer_len)
+        .context("offset home record offset overflow")?;
+    let inner = TxObjectHeader::read_from_prefix(&read(record_offset, size_of::<TxObjectHeader>())?)?;
+    ensure!(
+        inner.flags & direct_chain_format::CHAIN_RECORD_FLAG != 0,
+        "an offset home must be a version-chain record"
+    );
+    let aux_base = record_offset
+        .checked_add(record_len)
+        .context("offset home metadata offset overflow")?;
+    let aux = read(aux_base, direct_chain_format::AUX_IMMUTABLE_BYTES)?;
+    let metadata = direct_chain_format::metadata_from_aux(outer, &aux)?;
+    ensure!(
+        metadata.predecessor == 0,
+        "an offset home must be its object's only record (it has a predecessor)"
+    );
+    let cell = direct_chain_format::forward_cell_offset(aux_base)?;
+    ensure!(
+        read(cell, 8)? == [0u8; 8],
+        "an offset home must be its object's only record (it has a successor)"
+    );
+    Ok(())
+}
+
 /// Undo/Redo logging: write every object home repair recovery found, before
 /// anything reads object bodies. Each repair targets the object's selected
 /// committed record (its home), with the same validation a commit uses.

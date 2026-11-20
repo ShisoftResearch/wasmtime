@@ -326,7 +326,7 @@ fn in_place_fixture(before_close: impl FnOnce(&mut FileBackedMemoryBlockRegion))
         object: 41,
         version: 3,
         layout,
-        checksum: crc32fast::hash(&bytes),
+        checksum: crate::runtime::transaction::persist::gc_record_checksum(&bytes),
     };
     let mut entry = TxLogEntry::new(logical, 3, 3, initial.block, initial.offset);
     entry.set_data_block_generation(initial.generation).unwrap();
@@ -430,7 +430,7 @@ fn fixture_with_retirement_check(
         object: 41,
         version: 3,
         layout,
-        checksum: crc32fast::hash(&bytes),
+        checksum: crate::runtime::transaction::persist::gc_record_checksum(&bytes),
     };
     let mut entry = TxLogEntry::new(logical, 3, 3, initial.block, initial.offset);
     entry.set_data_block_generation(initial.generation).unwrap();

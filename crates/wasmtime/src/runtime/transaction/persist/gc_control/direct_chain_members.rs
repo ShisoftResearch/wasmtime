@@ -139,10 +139,16 @@ impl ChainMember {
                     "chain checkpoint generation changed"
                 );
                 let mut crc = crc32fast::Hasher::new();
+                let skip = crate::runtime::transaction::persist::gc_uncertified_payload(&outer);
                 let mut read = 0;
                 while read < len {
                     let count = (len - read).min(4096);
-                    crc.update(&view.read(at + read, count)?);
+                    crate::runtime::transaction::persist::gc_certify_bytes(
+                        &mut crc,
+                        read,
+                        &view.read(at + read, count)?,
+                        skip.as_ref(),
+                    );
                     read += count;
                 }
                 let member = Self {

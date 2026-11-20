@@ -100,7 +100,7 @@ fn append_object(
         object,
         version: header.version,
         layout: header.type_info,
-        checksum: crc32fast::hash(bytes),
+        checksum: crate::runtime::transaction::persist::gc_record_checksum(bytes),
     }
 }
 

@@ -12,7 +12,7 @@ use wasmtime::_internal::transaction_persistence::{
 };
 use wasmtime::{
     Config, Engine, Instance, Module, Result, Store, TransactionBuildComponents,
-    TransactionModuleNamespace, TransactionVisibilityMode, ValRaw,
+    TransactionLoggingScheme, TransactionModuleNamespace, TransactionVisibilityMode, ValRaw,
 };
 
 const GRAPH: &str = r#"
@@ -290,11 +290,17 @@ fn native_wasm_cyclic_direct_graph_survives_updates_and_cold_recovery() -> Resul
         );
         let image = std::fs::read(&log)?;
         let old = addressed_record(&image, first_raw, Some(stable_root_id));
-        assert_eq!(
-            u32_at(old, 36),
-            10,
-            "the superseded physical version was overwritten"
-        );
+        if TransactionBuildComponents::compiled().logging == TransactionLoggingScheme::Zero {
+            assert_eq!(
+                u32_at(old, 36),
+                10,
+                "the superseded physical version was overwritten"
+            );
+        } else {
+            // Undo/Redo: the object's one record is its home, overwritten in
+            // place (in-place offset design, D1).
+            assert_eq!(u32_at(old, 36), 42, "the in-place home was not overwritten");
+        }
         let fresh = addressed_record(&image, updated_raw, Some(stable_root_id));
         match TransactionBuildComponents::compiled().visibility {
             // A single-version pglobal holds the guest's word, so the

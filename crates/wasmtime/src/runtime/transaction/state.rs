@@ -6079,11 +6079,18 @@ impl TransactionState {
         home_updates: &mut Vec<super::object_table::ObjectHomeUpdate>,
     ) -> Result<bool> {
         // Logs that cannot overwrite in place (multi-region, volatile) keep
-        // publishing new versions; the choice is fixed for the store.
-        let homes = self
-            .durable_log
-            .supports_in_place_object_homes()
-            .then_some(home_updates);
+        // publishing new versions; the choice is fixed for the store. Where
+        // an out-of-place version of an existing object would become a
+        // version-chain record (offsets), a durable log must support homes:
+        // in-place homes never create chain successors (design D1).
+        let supports = self.durable_log.supports_in_place_object_homes();
+        ensure!(
+            supports
+                || !super::derived::HOMES_NEED_IN_PLACE_LOG
+                || self.durable_log.is_volatile(),
+            "in-place object homes on this addressing need a log that overwrites homes in place"
+        );
+        let homes = supports.then_some(home_updates);
         self.commit_object_payloads_with(object_table, homes, |publication| {
             pending_publications.push(publication);
             Ok(())
@@ -6193,7 +6200,7 @@ impl TransactionState {
                     !pending_in_place.is_empty(),
                 )
             {
-                if let Some(update) = object_table.object_home_update(object_id, &payload)? {
+                if let Some(update) = object_table.object_home_update(object_id, &payload, &pending_in_place)? {
                     home_updates.push(update);
                     continue;
                 }
@@ -9579,7 +9586,7 @@ impl TransactionState {
                 )
             {
                 if let Some(homes) = home_updates.as_deref_mut() {
-                    if let Some(update) = object_table.object_home_update(object_id, &payload)? {
+                    if let Some(update) = object_table.object_home_update(object_id, &payload, &pending_in_place)? {
                         homes.push(update);
                         continue;
                     }

@@ -44,10 +44,12 @@ pub(crate) const CONTROL_CAPTURE_RUNS: bool =
     <SelectedLoggingScheme as LoggingScheme>::GC_CONTROL_CAPTURE
         || <SelectedAddressing as Addressing>::GC_CHAIN_MEMBERS;
 
-/// GC witnesses and moving carriers may certify a record's payload bytes:
-/// nothing overwrites a published record in place.
-pub(crate) const GC_CERTIFIES_PAYLOAD: bool =
-    <SelectedLoggingScheme as LoggingScheme>::CERTIFIED_COPY_ALLOWED;
+/// GC proofs (witnesses, chain members, moving carriers) may certify a
+/// record's payload bytes: no record a proof names is overwritten in place
+/// afterwards. Only in-place homes under a control capture (offsets) are
+/// certified and then overwritten; there a proof certifies the record frame.
+/// Object-table in-place stores run no capture and certify no home.
+pub(crate) const GC_CERTIFIES_PAYLOAD: bool = !(IN_PLACE_OBJECTS && CONTROL_CAPTURE_RUNS);
 
 /// The offset read fast paths may cache record bytes across commits: a
 /// record never changes once published.
@@ -70,7 +72,7 @@ const _: () = assert!(SNAPSHOT_HISTORY_IN_RECORDS == (OFFSET_FEATURE && !IN_PLAC
 const _: () = assert!(HOMES_NEED_IN_PLACE_LOG == (OFFSET_FEATURE && IN_PLACE_FEATURES));
 const _: () = assert!(IN_PLACE_COMPACTION == (!OFFSET_FEATURE && IN_PLACE_FEATURES));
 const _: () = assert!(CONTROL_CAPTURE_RUNS == (OFFSET_FEATURE || !IN_PLACE_FEATURES));
-const _: () = assert!(GC_CERTIFIES_PAYLOAD == !IN_PLACE_FEATURES);
+const _: () = assert!(GC_CERTIFIES_PAYLOAD == !(IN_PLACE_FEATURES && OFFSET_FEATURE));
 const _: () = assert!(OFFSET_CACHED_READS == (OFFSET_FEATURE && !IN_PLACE_FEATURES));
 const _: () = assert!(
     MOVE_NEEDS_DRAINED_HOMES

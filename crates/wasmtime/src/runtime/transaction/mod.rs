@@ -136,6 +136,7 @@ pub use components::{
 pub use logging::TransactionLoggingScheme;
 pub(crate) use logging::{LoggingScheme, SelectedLoggingScheme};
 pub(crate) use components::compatibility;
+pub(crate) use components::derived;
 use concurrency::ConcurrencyControlState;
 #[cfg(all(
     test,

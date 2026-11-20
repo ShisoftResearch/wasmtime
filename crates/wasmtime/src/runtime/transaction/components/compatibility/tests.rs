@@ -73,11 +73,31 @@ fn in_place_schemes_reject_unsupported_components() {
         };
         assert!(validate(offsets, reference).is_err());
 
+        // Rule 2 admits offsets (singleton-chain homes, design D1); rule 7
+        // stages them: Undo, single-version, reads that exclude a committer
+        // (Redo is phase 2, MVCC above phase 3). Rule 6 (per GC call) refuses
+        // the moving epoch until phase 4.
         let offsets = TransactionBuildComponents {
             addressing: TransactionAddressingMode::PersistentOffset,
             ..supported
         };
-        assert!(validate(offsets, reference).is_err());
+        let staged = scheme == TransactionLoggingScheme::Undo;
+        assert_eq!(
+            validate(offsets, reference).is_ok(),
+            staged,
+            "{scheme:?} on offsets: {:?}",
+            validate(offsets, reference)
+        );
+        for policy in [
+            TransactionConcurrencyPolicy::OptimisticValidation,
+            TransactionConcurrencyPolicy::TimestampOrdering,
+        ] {
+            let build = TransactionBuildComponents {
+                concurrency_control: policy,
+                ..offsets
+            };
+            assert!(validate(build, reference).is_err(), "{scheme:?} {policy:?} on offsets");
+        }
 
         // Rule 3, single-version: these policies' reads do not exclude a
         // committer, and the scheme's store validates current reads instead.
@@ -278,5 +298,35 @@ fn validate_gc_applies_the_reclamation_rule_of_this_build() {
             expected.map_err(|e| format!("{e}")),
             "{collector:?}"
         );
+    }
+}
+
+/// Rule 6: over in-place homes a GC call whose collector would end with the
+/// offset moving epoch is refused until phase 4; Zero and collectors without
+/// offset relocation are unaffected.
+#[test]
+fn in_place_homes_refuse_the_offset_moving_epoch() {
+    let moving = TransactionAddressingMode::PersistentOffset.gc_moving_epoch();
+    for scheme in [
+        TransactionLoggingScheme::Zero,
+        TransactionLoggingScheme::Undo,
+        TransactionLoggingScheme::Redo,
+    ] {
+        let build = TransactionBuildComponents {
+            concurrency_control: TransactionConcurrencyPolicy::LockBased,
+            visibility: TransactionVisibilityMode::SingleVersion,
+            addressing: TransactionAddressingMode::PersistentOffset,
+            logging: scheme,
+        };
+        for collector in TransactionPersistentCollector::ALL {
+            let refused = scheme.in_place_objects()
+                && collector.supports_offset_relocation()
+                && moving;
+            assert_eq!(
+                validate_moving_epoch(build, collector).is_err(),
+                refused,
+                "{scheme:?} {collector:?}"
+            );
+        }
     }
 }

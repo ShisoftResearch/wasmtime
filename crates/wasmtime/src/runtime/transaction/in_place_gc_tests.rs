@@ -578,6 +578,11 @@ fn crash_after_complete_e_marking_resumes_closing() -> Result<()> {
 /// the root's home) is admitted, and later updates go in place at the new home.
 #[test]
 fn in_place_compaction_runs_after_a_concurrent_cycle() -> Result<()> {
+    // In-place compaction moves homes: object table only
+    // (`IN_PLACE_COMPACTION`; offsets move homes only in the moving epoch).
+    if !crate::runtime::transaction::components::derived::IN_PLACE_COMPACTION {
+        return Ok(());
+    }
     use super::in_place_home_tests::GC_PROGRAM;
     let collector = TransactionPersistentCollector::RetainedGraph;
     let guard = tempfile::tempdir()?;

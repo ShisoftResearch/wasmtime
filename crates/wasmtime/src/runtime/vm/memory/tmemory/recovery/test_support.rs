@@ -66,7 +66,7 @@ pub(super) fn chain_member(
 ) -> crate::runtime::transaction::persist::gc_control::ChainMember {
     use crate::runtime::transaction::persist::{direct_chain_format, gc_control::ChainMember};
     assert_eq!(immutable.len(), reference.len as usize);
-    assert_eq!(crc32fast::hash(immutable), reference.checksum);
+    assert_eq!(crate::runtime::transaction::persist::gc_record_checksum(immutable), reference.checksum);
     let metadata = direct_chain_format::metadata(immutable)
         .unwrap()
         .expect("fixture member requires native chain metadata");

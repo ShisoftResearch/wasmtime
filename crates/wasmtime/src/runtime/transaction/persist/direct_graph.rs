@@ -280,6 +280,76 @@ pub(crate) fn serialize_reserved_graph(
     Ok(output)
 }
 
+/// In-place homes on offsets (design D1): the durable bytes a home is
+/// overwritten with. `before` is the home's current object frame (durable
+/// encoding), `draft` the new frame staged with references as object
+/// identities (`ObjectTable::object_home_update`). The object and array
+/// headers are the home's, unchanged; every reference slot becomes the
+/// durable direct slot, its word from `resolve` (the target's home, or the
+/// record this commit published for it). Scalar slots are unchanged.
+pub(crate) fn durable_home_image(
+    before: &[u8],
+    draft: &[u8],
+    mut resolve: impl FnMut(ObjectId) -> Result<u64>,
+) -> Result<Vec<u8>> {
+    let home = TxObjectHeader::read_from_prefix(before)?;
+    let staged = TxObjectHeader::read_from_prefix(draft)?;
+    ensure!(
+        before.len() == draft.len()
+            && home.object_id == staged.object_id
+            && home.version == staged.version
+            && home.kind == staged.kind
+            && home.type_layout_id == staged.type_layout_id
+            && home.record_len == staged.record_len
+            && home.record_len == before.len() as u64,
+        "offset home image does not match its home"
+    );
+    ensure!(
+        home.flags & DIRECT_OBJECT_RECORD_FLAG != 0,
+        "offset home is not a direct object record"
+    );
+    let length = if home.kind == ObjectKind::Array as u16 {
+        let at = size_of::<TxObjectHeader>();
+        ensure!(
+            before.len() >= size_of::<TxArrayHeader>()
+                && before[at..at + 4] == draft[at..at + 4],
+            "offset home image changes the array length"
+        );
+        Some(u32::from_le_bytes(before[at..at + 4].try_into().unwrap()))
+    } else {
+        None
+    };
+    let crate::runtime::transaction::object_heap::ObjectRecordProjection::Payload {
+        offset, ..
+    } = project_object_record(home, length, ObjectRead::Payload)?
+    else {
+        unreachable!()
+    };
+    ensure!(
+        offset <= before.len() && (before.len() - offset) % SLOT_BYTES == 0,
+        "offset home slots are misaligned"
+    );
+    let mut image = draft.to_vec();
+    image[..offset].copy_from_slice(&before[..offset]);
+    for slot in image[offset..].chunks_exact_mut(SLOT_BYTES) {
+        let tag = u32::from_le_bytes(slot[..4].try_into().unwrap());
+        let low = u64::from_le_bytes(slot[4..12].try_into().unwrap());
+        let high = u64::from_le_bytes(slot[12..20].try_into().unwrap());
+        if tag != OBJECT_VALUE_ABI_TAG_REF {
+            ensure!(tag != DIRECT_TAG, "offset home draft is already durable");
+            ObjectValueAbi::from_parts(tag, low, high)?;
+            continue;
+        }
+        ensure!(high == 0, "invalid draft identity reference");
+        let id = identity(low)?;
+        let raw = id.map(&mut resolve).transpose()?.unwrap_or(0);
+        slot[..4].copy_from_slice(&DIRECT_TAG.to_le_bytes());
+        slot[4..12].copy_from_slice(&raw.to_le_bytes());
+        slot[12..20].copy_from_slice(&id.map_or(0, |id| id.object_index + 1).to_le_bytes());
+    }
+    Ok(image)
+}
+
 #[cfg(all(test, feature = "transaction-address-offset"))]
 mod tests {
     use super::*;

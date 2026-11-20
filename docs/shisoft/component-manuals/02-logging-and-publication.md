@@ -213,7 +213,7 @@ component's own facts:
 | Rule | Rejected | Facts read |
 |---|---|---|
 | MVCC needs a version store that serves snapshots: **Undo (6a) and Redo (6b) accepted** | none of the compiled schemes (Zero needs no store) | visibility `MULTIVERSION`; version store `SERVES_SNAPSHOTS` |
-| Object-table addressing | `TransactionAddressingMode::PersistentOffset` | addressing `MUTABLE_HOMES` (direct offsets keep version chains) |
+| Mutable homes (rule 2); on offsets Undo, single-version, lock-based only (rule 7, phased) | offsets with Redo, MVCC, or optimistic/timestamp policies | addressing `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`; logging `HOMES_AFTER_COMMIT`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER` |
 | A home read excludes a committer or is validated by the store (single-version); the commit holds its write set through publish (MVCC, R10): **every policy accepted** (item C) | none today | CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH`; version store `VALIDATES_CURRENT_READS` |
 | Interleaved marking needs a store that reproduces E (per GC call) | none today | version store `SERVES_GC_E_VIEW` |
 | `NonMoving` reclamation needs every survivor-moving step to be skippable (per GC call, rule 5) | none today (Zero's control capture witnesses survivors in place in a `NonMoving` cycle, under both addressings) | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION` |

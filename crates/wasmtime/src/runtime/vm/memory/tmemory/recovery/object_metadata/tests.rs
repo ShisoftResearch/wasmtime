@@ -100,7 +100,7 @@ fn append_at(
         object: logical & ((1 << 60) - 1),
         version,
         layout,
-        checksum: crc32fast::hash(&bytes),
+        checksum: crate::runtime::transaction::persist::gc_record_checksum(&bytes),
     };
     if matches!(
         unpack_object_granule_id(logical),

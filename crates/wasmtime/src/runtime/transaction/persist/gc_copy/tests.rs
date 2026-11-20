@@ -694,7 +694,7 @@ fn gc_copy_backend_inner_kind_with_valid_crc_cannot_mint_source_proof() {
         .unwrap();
     image.flush(absolute + 44, 2).unwrap();
     image.fence().unwrap();
-    source.checksum = crc32fast::hash(&image.read(absolute, source.len as usize).unwrap());
+    source.checksum = crate::runtime::transaction::persist::gc_record_checksum(&image.read(absolute, source.len as usize).unwrap());
     let mut validation = GcObjectValidation::from_reference(source, false).unwrap();
     let error = log
         .validate_gc_object_step(&mut validation, 4096, 1)
@@ -726,6 +726,18 @@ fn gc_copy_backend_late_source_crc_failure_never_allocates_destination() {
     image.flush(last, 1).unwrap();
     image.fence().unwrap();
     let mut validation = GcObjectValidation::from_reference(source, false).unwrap();
+    if !crate::runtime::transaction::components::derived::GC_CERTIFIES_PAYLOAD {
+        // In-place homes: a proof certifies the record frame, not the payload
+        // later commits overwrite in place, so a changed payload byte still
+        // validates (in-place offset design, risk R8).
+        while !log
+            .validate_gc_object_step(&mut validation, 4096, 1)
+            .unwrap()
+            .done
+        {}
+        assert_eq!(validation.finish().unwrap().reference(), source);
+        return;
+    }
     loop {
         match log.validate_gc_object_step(&mut validation, 4096, 1) {
             Ok(progress) => assert!(!progress.done),
@@ -959,7 +971,7 @@ fn gc_copy_backend_crossblock_fixed_prefix_requires_both_generations_before_proo
         object: 1,
         version: 1,
         layout: 101,
-        checksum: crc32fast::hash(&bytes),
+        checksum: crate::runtime::transaction::persist::gc_record_checksum(&bytes),
     };
     let mapped =
         crate::runtime::vm::block_region::MappedGcReadBackend::from_view(&image.view()).unwrap();

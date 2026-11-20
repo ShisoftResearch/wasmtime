@@ -152,8 +152,12 @@ mod tests {
     }
 
     fn collect(store: &mut Store<()>) -> Result<()> {
-        let incremental =
-            crate::TransactionPersistentCollector::default().supports_incremental_collection();
+        // The collector the store binds: in-place homes default to Reference.
+        let incremental = crate::runtime::transaction::compatibility::default_collector(
+            crate::TransactionBuildComponents::compiled(),
+        )
+        .unwrap_or_else(crate::TransactionPersistentCollector::default)
+        .supports_incremental_collection();
         wait_for_direct_gc("direct in-place collection", || {
             // Qualify the common in-place witness phase independently of
             // whether the outer Store API selects subsequent moving compaction.
@@ -176,6 +180,16 @@ mod tests {
             Ok((r, done))
         })?;
         Ok(())
+    }
+
+    /// The store's collector cuts a cycle into calls (`max_slices`); the
+    /// reference collector, the in-place default, runs a cycle in one call.
+    fn bound_collector_is_incremental() -> bool {
+        crate::runtime::transaction::compatibility::default_collector(
+            crate::TransactionBuildComponents::compiled(),
+        )
+        .unwrap_or_else(crate::TransactionPersistentCollector::default)
+        .supports_incremental_collection()
     }
 
     // Use a fresh graph at the closing boundary and walk it independently of
@@ -241,6 +255,11 @@ mod tests {
     ))]
     #[test]
     fn direct_gc_interleaving_preserves_e_and_retires_old_physical_copies() -> Result<()> {
+        // Zero logging: old physical copies are superseded chain members. An
+        // in-place scheme keeps one record per object (design D1).
+        if <crate::runtime::transaction::SelectedLoggingScheme as crate::runtime::transaction::LoggingScheme>::IN_PLACE_OBJECTS {
+            return Ok(());
+        }
         let dir = tempfile::tempdir()?;
         let (engine, module) = engine_module()?;
         let memory = dir.path().join("memory");
@@ -430,7 +449,7 @@ mod tests {
                     )
                 })?;
                 assert_eq!(&actual, bytes); // Includes both cyclic direct fields.
-                assert_eq!(proof.expected.checksum, crc32fast::hash(bytes));
+                assert_eq!(proof.expected.checksum, crate::runtime::transaction::persist::gc_record_checksum(bytes));
                 reader.with_region_view(0, |view| {
                     let meta = view.block_meta(proof.expected.chunk)?;
                     ensure!(
@@ -489,6 +508,13 @@ mod tests {
         native.fence()?;
         drop(native);
         let mut corrupt = Store::new(&engine, ());
+        if !crate::runtime::transaction::derived::GC_CERTIFIES_PAYLOAD {
+            // In-place homes: the carried proof certifies the record frame,
+            // not the payload commits overwrite in place, so the changed
+            // scalar is accepted (in-place offset design, risk R8).
+            corrupt.open_transaction_storage(&module, &memory, &path)?;
+            return Ok(());
+        }
         let error = corrupt
             .open_transaction_storage(&module, &memory, &path)
             .unwrap_err();
@@ -508,6 +534,9 @@ mod tests {
     #[test]
     #[ignore = "subprocess crash entry point"]
     fn direct_gc_crash_checkpoint_child() -> Result<()> {
+        if !bound_collector_is_incremental() {
+            return Ok(());
+        }
         let path = std::path::PathBuf::from(std::env::var_os("DIRECT_GC_CRASH_DIR").unwrap());
         let mode = std::env::var("DIRECT_GC_CRASH_MODE")?;
         let (engine, module) = engine_module()?;
@@ -573,6 +602,11 @@ mod tests {
     ))]
     #[test]
     fn direct_gc_crash_before_after_first_and_reused_seals() -> Result<()> {
+        // Partial-call cuts need an incremental collector (Reference has its
+        // own fault coverage in the integration tests).
+        if !bound_collector_is_incremental() {
+            return Ok(());
+        }
         let (engine, module) = engine_module()?;
         for mode in ["before1", "after1", "before2", "after2"] {
             let dir = tempfile::tempdir()?;

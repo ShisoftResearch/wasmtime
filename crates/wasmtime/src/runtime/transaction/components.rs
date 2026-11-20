@@ -38,7 +38,7 @@ impl TransactionAddressingMode {
     pub(crate) const fn mutable_homes(self) -> bool {
         match self {
             Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::MUTABLE_HOMES,
-            Self::PersistentOffset => false,
+            Self::PersistentOffset => true,
         }
     }
 

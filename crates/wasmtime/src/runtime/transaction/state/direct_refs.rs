@@ -845,6 +845,44 @@ impl TransactionState {
         Ok(plan)
     }
 
+    /// In-place homes (design D1, `HomeAddressing::finalize_home_updates`):
+    /// encode each home's staged after-image with durable references, once
+    /// the commit's publications are appended. A reference to an object this
+    /// commit published (a promotion) takes the word of the appended record;
+    /// any other reference takes the word of its target's home, resolved as a
+    /// publication resolves an existing edge target.
+    pub(crate) fn finalize_direct_home_images(
+        &mut self,
+        objects: &mut ObjectTable,
+        publications: &[persist::PendingPublication],
+        markers: &[PendingCommitLogEntry],
+        homes: &mut [super::super::object_table::ObjectHomeUpdate],
+    ) -> Result<()> {
+        if homes.is_empty() {
+            return Ok(());
+        }
+        ensure!(
+            !self.durable_log.is_volatile(),
+            "in-place object homes need a durable log"
+        );
+        let targets = self.direct_publication_targets(publications, markers)?;
+        for home in homes.iter_mut() {
+            let image = persist::direct_graph::durable_home_image(&home.before, &home.after, |object| {
+                if let Some(&raw) = targets.get(&object) {
+                    return Ok(raw);
+                }
+                let raw = self
+                    .direct_persistent_reference_for_object(objects, object)?
+                    .with_context(|| {
+                        format!("in-place home references {object:?}, which has no persistent record")
+                    })?;
+                Ok(raw)
+            })?;
+            home.after = image;
+        }
+        Ok(())
+    }
+
     /// Build the transient fixup map from actual append receipts. No live
     /// lookup uses this map after the stopped publication completes.
     pub(crate) fn direct_publication_targets(

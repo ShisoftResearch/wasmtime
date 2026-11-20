@@ -1936,7 +1936,6 @@ impl ObjectTable {
         self.heap.read(slot.current_record, request)
     }
 
-    #[cfg(not(feature = "transaction-address-offset"))]
     pub(crate) fn borrow_current_table_record(
         &self,
         object_id: ObjectId,
@@ -2351,10 +2350,15 @@ impl ObjectTable {
     /// The new bytes are encoded with the home record's own version, so the
     /// header and length stay identical and only the values change. The home's
     /// original log entry therefore keeps describing it exactly.
+    /// `pending_in_place`: objects the same commit promotes, which the new
+    /// payload may reference (only under an addressing whose home
+    /// after-images name them once they are published,
+    /// `HomeAddressing::finalize_home_updates`; empty otherwise).
     pub(crate) fn object_home_update(
         &self,
         object_id: ObjectId,
         payload: &ObjectPayload,
+        pending_in_place: &BTreeSet<ObjectId>,
     ) -> Result<Option<ObjectHomeUpdate>> {
         let slot = self.live_slot(object_id)?;
         if !slot.persistent {
@@ -2367,7 +2371,7 @@ impl ObjectTable {
         let Some(source) = self.heap.mapped_record_source(slot.current_record)? else {
             return Ok(None);
         };
-        self.validate_persistent_payload_refs_with_pending(payload, &BTreeSet::new())?;
+        self.validate_persistent_payload_refs_with_pending(payload, pending_in_place)?;
         let header = self.heap.header(slot.current_record)?;
         let after = object_heap::encode_object_record(
             object_id.object_index,
