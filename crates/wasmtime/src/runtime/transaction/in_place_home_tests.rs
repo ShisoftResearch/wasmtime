@@ -234,9 +234,11 @@ pub(super) const GC_PROGRAM: &str = r#"(module
 
 /// Persistent GC around in-place updates. Garbage shares chunks with the
 /// live root (a Store keeps one stream and data chunk across transactions).
-/// Whole dead chunks are retired; under Undo/Redo the mixed chunk is compacted
-/// in one quiescent step: the root is copied to a new home, its old chunk
-/// retired, and later updates go in place at the new home.
+/// Whole dead chunks are retired. Under Undo/Redo the mixed chunk is compacted
+/// in one quiescent step: the root object is copied to a new home, and later
+/// updates go in place at the new home. The old chunk is not retired: it also
+/// holds the committed pglobal root records, which in-place builds cannot
+/// relocate (they never start control capture), so retirement skips it.
 #[test]
 fn persistent_gc_compacts_mixed_chunks_with_in_place_homes() -> Result<()> {
     use crate::TransactionPersistentGcConfig;

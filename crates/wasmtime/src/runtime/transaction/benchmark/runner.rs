@@ -1616,7 +1616,23 @@ mod tests {
             ensure!(current_thread_transaction_for_test().is_none());
             Ok(())
         });
-        ready_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        // The peer opens a file-backed worker and prepares a real durable
+        // publication before it signals, so a loaded machine can delay the
+        // signal by seconds. The bound only catches a hung peer; a peer that
+        // fails drops `ready_tx`, and its own error is reported instead.
+        match ready_rx.recv_timeout(Duration::from_secs(120)) {
+            Ok(()) => {}
+            Err(RecvTimeoutError::Disconnected) => {
+                let error = match peer.join() {
+                    Ok(result) => format!("{:?}", result.err()),
+                    Err(_) => "peer panicked".to_string(),
+                };
+                panic!("peer failed before holding its publication: {error}");
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                panic!("peer did not prepare its publication within 120 s")
+            }
+        }
 
         // Pin the exact old failure condition without scheduler timing: the
         // other pair owns a real publication lease until explicitly released.

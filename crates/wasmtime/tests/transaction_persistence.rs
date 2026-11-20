@@ -13,7 +13,8 @@ use wasmtime::_internal::transaction_persistence::{
 };
 use wasmtime::{
     Config, Engine, ExternRef, Func, Global, GlobalType, Instance, Linker, Module, Mutability,
-    Result, Rooted, Store, TransactionModuleNamespace, ValType,
+    Result, Rooted, Store, TransactionAddressingMode, TransactionBuildComponents,
+    TransactionModuleNamespace, ValType,
 };
 
 const OBJECT_VALUE_ABI_TAG_FUNCREF_FOR_TEST: u32 = 6;
@@ -1917,6 +1918,21 @@ fn recovered_field_abi_parts(record_bytes: &[u8]) -> (u32, u64, u64) {
     )
 }
 
+/// Whether these tests may enable `Config::guest_debug`.
+///
+/// Persistent-offset addressing must inventory live Wasm frames at commit and
+/// rejects guest-debug engines by design, since guest-debug instrumentation
+/// changes the frame slot layout. Object-table builds keep the guest-debug
+/// configuration these tests were written against. The build reports its own
+/// addressing mode, so this follows the selected component, not a feature.
+///
+/// Guest debugging also retained the Wasm bytecode that durable function
+/// fingerprints and checked module storage need, so the engines below request
+/// it explicitly with `Config::retain_wasm_bytecode`.
+fn guest_debug_supported_by_build() -> bool {
+    TransactionBuildComponents::compiled().addressing != TransactionAddressingMode::PersistentOffset
+}
+
 fn transaction_root_engine() -> Result<Engine> {
     let mut config = Config::new();
     config
@@ -1924,7 +1940,8 @@ fn transaction_root_engine() -> Result<Engine> {
         .wasm_reference_types(true)
         .wasm_function_references(true)
         .wasm_tail_call(true)
-        .guest_debug(true);
+        .retain_wasm_bytecode(true)
+        .guest_debug(guest_debug_supported_by_build());
     Engine::new(&config)
 }
 
@@ -1936,7 +1953,8 @@ fn transaction_persistence_engine() -> Result<Engine> {
         .wasm_reference_types(true)
         .wasm_function_references(true)
         .wasm_tail_call(true)
-        .guest_debug(true);
+        .retain_wasm_bytecode(true)
+        .guest_debug(guest_debug_supported_by_build());
     Engine::new(&config)
 }
 
