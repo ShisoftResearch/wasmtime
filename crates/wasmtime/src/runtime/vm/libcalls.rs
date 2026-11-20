@@ -2326,7 +2326,9 @@ fn finish_mvcc_pre_decision_failure(
     if abort_record.is_ok() {
         terminal.pending = None;
     }
-    SelectedAddressing::finish_outcome(store.store_opaque_mut().transaction_state_mut())?;
+    // The transaction is aborted: retire its publication outcome as one
+    // (offsets: the aborted births leave the direct-chain registry, rule B).
+    SelectedAddressing::abort_outcome(store.store_opaque_mut().transaction_state_mut())?;
     let rollback = rollback_mvcc_current_values(store, visibility, &mut terminal);
     let remove_versions = if abort_record.is_ok() && rollback.is_ok() {
         visibility.remove_aborted_commit_versions(&terminal.commit)

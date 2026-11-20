@@ -464,6 +464,40 @@ fn finish(
         versions.insert(raw, version);
     }
 
+    // Rule B (design 2026-11-20, Phase 3c notes; model
+    // `tests/transaction_gc_tla/aborted_births`): an orphan birth, i.e. a
+    // current member that is not committed, names no predecessor and is no
+    // member's predecessor, is garbage, not history. It is the body of a
+    // promotion that never reached its commit point (aborted in-process, or
+    // cut by a crash); no committed record or root names it, and a later
+    // promotion of the same object (in-process, or after a reopen, when the
+    // object's id is allocated again) is a root of its own. Drop it from the
+    // topology, whether or not its object has another root; its cell stays
+    // null and its body goes with the next GC seal that covers it.
+    let named = versions
+        .values()
+        .map(|version| version.metadata.predecessor)
+        .filter(|&predecessor| predecessor != 0)
+        .collect::<BTreeSet<_>>();
+    let orphans = versions
+        .values()
+        .filter(|version| {
+            version.current_chain
+                && version.metadata.predecessor == 0
+                && !committed.contains_key(&version.raw)
+                && !named.contains(&version.raw)
+        })
+        .map(|version| (version.raw, version.metadata.publication))
+        .collect::<Vec<_>>();
+    for (raw, key) in orphans {
+        versions.remove(&raw);
+        let (_, _, members) = publications.get_mut(&key).unwrap();
+        members.retain(|&member| member != raw);
+        if members.is_empty() {
+            publications.remove(&key);
+        }
+    }
+
     // Reconstruct from immutable predecessor words only. The generation is
     // part of each key; missing/reused ancestry never falls back to ObjectId.
     let mut successors = BTreeMap::new();

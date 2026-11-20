@@ -159,17 +159,9 @@ fn out_of_place_publication_over_an_uninstalled_image_then_abort() -> Result<()>
     // Under D1 (offsets) the promotion commit writes the root in place over
     // image 3 instead: no out-of-place version and no dead image exist, the
     // base still answers the old snapshot and image 5 supersedes image 3.
-    // The aborted commit's record of the volatile object stays a durable
-    // aborted member, and re-promoting that same object in this Store is
-    // refused by an offset defect that predates in-place homes (Zero
-    // offsets + MVCC too: the direct-chain registry keeps the aborted member
-    // as the object's tail, "direct append predecessor is not the certified
-    // tail"; reported with the phase 3 notes). This branch promotes a fresh
-    // volatile object.
+    // The aborted commit's birth of the volatile object is forgotten (rule
+    // B, `offset_repromotion_tests`), so the same object is promoted again.
     let d1 = super::in_place_mvcc_tests::promotion_commits_stay_in_place();
-    if d1 {
-        call(&mut store, &instance, "make_volatile", 10)?;
-    }
     call(&mut store, &instance, "set_and_promote", 5)?;
     super::in_place_mvcc_tests::assert_promotion_placement(record, root_offset(&store, id)?, "the root");
     assert_eq!(call_get(&mut store, &instance)?, 5);

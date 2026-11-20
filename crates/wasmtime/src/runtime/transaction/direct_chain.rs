@@ -405,6 +405,73 @@ impl DirectChain {
         Ok(())
     }
 
+    /// Rule B (design 2026-11-20, Phase 3c notes; model
+    /// `tests/transaction_gc_tla/aborted_births`): an aborted birth is
+    /// garbage, not history. Once `key`'s outcome is aborted in-process,
+    /// forget every member of it that is its object's birth (rank 1, the
+    /// object's tail, and the object never committed): no committed record
+    /// names it and no alias routes through it (local handles are relocated
+    /// only after a commit point), so a later promotion of the same object is
+    /// a new root again. Recovery drops the durable body the same way
+    /// (`direct_chain_recovery`, `prepare_recovered_state`), and the next GC
+    /// capture, which selects the registry's members, does not keep it. An
+    /// aborted member with a predecessor stays: it routes the aliases of an
+    /// existing object.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn forget_aborted_births(&self, key: DirectPublicationKey) -> Result<()> {
+        let mut guard = self.lock_recovered_install()?;
+        let state = &mut *guard.0;
+        let Some(publication) = state.publications.get(&key) else {
+            return Ok(());
+        };
+        ensure!(
+            publication.outcome.state() == CommitState::Aborted,
+            "only an aborted publication forgets its births"
+        );
+        let first = NonZeroU64::MIN;
+        let births = publication
+            .members
+            .iter()
+            .filter(|(_, member)| {
+                member.ordinal == Some(first)
+                    && state.objects.get(&member.object).is_some_and(|object| {
+                        object.tail_ordinal == Some(first) && object.committed_timestamp() == 0
+                    })
+            })
+            .map(|(&raw, member)| (raw, member.object))
+            .collect::<Vec<_>>();
+        if births.is_empty() {
+            return Ok(());
+        }
+        let revision = next_revision(state)?;
+        let publication = state.publications.get_mut(&key).unwrap();
+        for (raw, _) in &births {
+            publication.members.remove(raw);
+        }
+        if publication.members.is_empty() {
+            state.publications.remove(&key);
+        }
+        for (_, object) in births {
+            state.objects.remove(&object);
+        }
+        state.revision = revision;
+        Ok(())
+    }
+
+    /// Members the registry tracks for `object` (current and detached).
+    #[cfg(test)]
+    pub(crate) fn object_member_count_for_test(&self, object: ObjectId) -> Result<usize> {
+        let guard = self.lock_recovered_install()?;
+        Ok(guard
+            .0
+            .publications
+            .values()
+            .flat_map(|p| p.members.values())
+            .filter(|member| member.object == object)
+            .count())
+    }
+
     pub(crate) fn read_certificate(
         &self,
         key: DirectPublicationKey,
@@ -483,6 +550,27 @@ impl DirectChain {
             ..Default::default()
         };
         let mut topology = BTreeMap::new();
+        // Rule B, as in `direct_chain_recovery`: a current member of an
+        // aborted publication that names no predecessor and is no
+        // member's predecessor is an orphan birth, not part of the topology.
+        let publications = publications.into_iter().collect::<Vec<_>>();
+        let named = publications
+            .iter()
+            .flat_map(|(_, _, members)| members.iter().map(|m| m.predecessor))
+            .filter(|&predecessor| predecessor != 0)
+            .collect::<BTreeSet<_>>();
+        let publications = publications.into_iter().filter_map(|(key, outcome, members)| {
+            // Only an aborted publication loses members; an empty or pending
+            // one is refused below.
+            if members.is_empty() || outcome.state() != CommitState::Aborted {
+                return Some((key, outcome, members));
+            }
+            let members = members
+                .into_iter()
+                .filter(|m| !m.current_chain || m.predecessor != 0 || named.contains(&m.raw))
+                .collect::<Vec<_>>();
+            (!members.is_empty()).then_some((key, outcome, members))
+        });
         for (key, outcome, members) in publications {
             ensure!(
                 !members.is_empty(),

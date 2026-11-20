@@ -500,6 +500,13 @@ impl TransactionState {
                     publication.outcome.abort()?;
                 }
             }
+            // Rule B: the aborted publication's births leave the registry,
+            // so the same objects can be promoted again as new roots.
+            if matches!(publication.outcome.state(), CommitState::Aborted) {
+                if let Some(runtime) = &self.shared_region_runtime {
+                    runtime.direct_chain().forget_aborted_births(publication.key)?;
+                }
+            }
         }
         self.finish_direct_chain_outcome()
     }
