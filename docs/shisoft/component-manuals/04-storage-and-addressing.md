@@ -537,6 +537,10 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     const RELOCATION: bool;            // GC may move objects (offset: only with gc-offset-moving)
     const MUTABLE_HOMES: bool;         // records may be overwritten in place (object table only);
                                        // read by the compatibility matrix for Undo/Redo
+    const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool; // an out-of-place version keeps the old one as a
+                                       // superseded record snapshots read (offset)
+    const HOMES_RELOCATE_BY_IDENTITY: bool; // a home moves without rewriting references (table)
+    const HOMES_NEED_IN_PLACE_LOG: bool;    // in-place homes refuse the publication fallback (offset)
     const GC_SELECTION_MAGIC: &'static [u8; 8]; // durable format bytes, per mode
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
     const GC_CLOSURE_TAG: &'static [u8];
@@ -549,7 +553,8 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     type StateExt;                     // extra fields of TransactionStateG<A>
     type PreparedCommit; type CommitAdmission; type Targets;
     type PublicationPlan; type RecoveredInstall;
-
+    type HomeKey: HomeKey;             // version-store key: ObjectId (table),
+                                       // DirectHomeKey, the home record's location (offset)
 }
 // The hooks, statically dispatched, are grouped into sub-traits that every
 // mode implements (audit B6):
@@ -574,6 +579,10 @@ pub(crate) trait MutatorAddressing: Addressing {
 pub(crate) trait RecoveryAddressing: Addressing {
     // decode_root_slot, prepare_recovered_install, install_recovered_staging
 }
+pub(crate) trait HomeAddressing: Addressing {
+    // writes_home_in_place (which committed writes overwrite a home),
+    // validate_home_frame (the mode's own check of a home overwrite)
+}
 // transaction-mvcc only (addressing/mvcc.rs):
 pub(crate) trait MvccAddressing: CommitAddressing + ReferenceAddressing {
     // publishes_native_graph, committed_targets,
@@ -584,6 +593,7 @@ pub(crate) trait MvccAddressing: CommitAddressing + ReferenceAddressing {
 pub(crate) struct ObjectTableAddressing;  // stable ObjectId names
 pub(crate) struct PersistentOffset;       // DirectRef words
 pub(crate) type SelectedAddressing = /* by Cargo feature */;
+pub(crate) type SelectedHomeKey = <SelectedAddressing as Addressing>::HomeKey;
 pub(crate) type TransactionState = TransactionStateG<SelectedAddressing>; // state.rs
 ```
 
@@ -596,7 +606,14 @@ These go through `A::...`:
 - the compatibility matrix (`MUTABLE_HOMES`, rule 2; `GC_WITNESSES_SURVIVORS`
   and `GC_MOVING_EPOCH`, rule 5), through the `TransactionAddressingMode`
   mirrors;
-- step 7 (`SNAPSHOT_HISTORY_IN_RECORDS`, in `RECLAIM_NEEDS_QUIESCENCE`).
+- step 7 (`OUT_OF_PLACE_HISTORY_IN_RECORDS`, through the derived
+  `components::derived::SNAPSHOT_HISTORY_IN_RECORDS`, in
+  `RECLAIM_NEEDS_QUIESCENCE`);
+- the derived in-place facts of `transaction/components/derived.rs`
+  (`IN_PLACE_COMPACTION`, `CONTROL_CAPTURE_RUNS`, `GC_CERTIFIES_PAYLOAD`,
+  `OFFSET_CACHED_READS`, `MOVE_NEEDS_DRAINED_HOMES`), each pinned to a
+  feature expression; for Zero each is false or unchanged;
+- the version store's key (`HomeKey`, M06 6.2).
 
 Not everything mode-specific does yet: shared state code still has
 `cfg(feature = "transaction-address-offset")` gates and `SELECTED_IS_OFFSET`
@@ -916,7 +933,8 @@ WASMTIME_TEST_REAL_PMEM=1".
     attached Store" (`region_runtime.rs`; test
     `direct_reference_relocation_requires_one_store_and_excludes_another_guard`).
 13. Offset addressing under MVCC: snapshots read superseded durable records
-    (`SNAPSHOT_HISTORY_IN_RECORDS`), so GC reclamation waits for no open
+    (`components::derived::SNAPSHOT_HISTORY_IN_RECORDS`, true for Zero
+    offsets), so GC reclamation waits for no open
     snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`, M06 6.6).
 14. `ObjectIndexPersistencePolicy::PersistentIndex` is not implemented.
 15. `persistence_sim` cannot model resize.

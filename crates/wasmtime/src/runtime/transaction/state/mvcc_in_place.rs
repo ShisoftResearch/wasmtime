@@ -35,7 +35,7 @@
 //!    Store is quarantined and recovery decides (the RAM store is reset).
 
 use super::*;
-use crate::runtime::transaction::home_versions::{HomeLoc, HomeVersionStore, InstallGroup};
+use crate::runtime::transaction::home_versions::{HomeLoc, SelectedHomeStore, InstallGroup};
 
 /// The in-place part of an MVCC terminal commit. Empty unless the build's
 /// MVCC snapshots read the home version store and the commit registers at
@@ -67,7 +67,7 @@ impl MvccTerminalHomes {
 }
 
 pub(crate) struct MvccInPlaceHomes {
-    pub(crate) store: Arc<HomeVersionStore>,
+    pub(crate) store: Arc<SelectedHomeStore>,
     pub(crate) entries: Vec<MvccHomeEntry>,
     /// Delayed install: one group for the commit's in-place images; its redo
     /// chunks retire when the last one is installed or superseded.
@@ -170,7 +170,7 @@ impl MvccInPlaceHomes {
     /// Step 4 for one entry, after a restored home (Undo): remove the pending
     /// entry and flip what it covered back.
     pub(crate) fn abort_entry(
-        store: &HomeVersionStore,
+        store: &SelectedHomeStore,
         commit: &Arc<mvcc::CommitRecord>,
         entry: &MvccHomeEntry,
     ) -> Result<()> {
@@ -187,7 +187,7 @@ impl TransactionState {
     /// The home version store, when this build's MVCC snapshots read it and
     /// this Store's log overwrites object homes in place (a shared,
     /// single-region durable log).
-    pub(crate) fn mvcc_in_place_home_store(&self) -> Option<Arc<HomeVersionStore>> {
+    pub(crate) fn mvcc_in_place_home_store(&self) -> Option<Arc<SelectedHomeStore>> {
         if !super::super::version_store::SNAPSHOT_PINS_VERSION_STORE
             || !self.durable_log.supports_in_place_object_homes()
         {
@@ -268,7 +268,7 @@ impl TransactionState {
     /// Returns whether it succeeded (a failure leaves the image in the store).
     pub(crate) fn publish_in_home_store_installing(
         &mut self,
-        store: &HomeVersionStore,
+        store: &SelectedHomeStore,
         id: ObjectId,
     ) -> bool {
         store

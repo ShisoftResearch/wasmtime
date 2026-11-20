@@ -776,7 +776,7 @@ mod undo_home_store {
 mod redo_home_store {
     use super::*;
     use crate::runtime::transaction::home_versions::{
-        BytesRead, HomeIo, HomeLoc, HomeStoreCountersSnapshot, HomeVersionStore, Stamp,
+        BytesRead, HomeIo, HomeLoc, HomeStoreCountersSnapshot, SelectedHomeStore, Stamp,
     };
     use crate::runtime::transaction::object_heap::decode_record_bytes;
     use crate::runtime::transaction::object_value::ObjectRead;
@@ -837,7 +837,7 @@ mod redo_home_store {
     }
 
     /// A GC pin at the current clock, as the cycle's E cut takes it.
-    fn pin(store: &Store<()>, epoch: u64) -> (Arc<HomeVersionStore>, Stamp) {
+    fn pin(store: &Store<()>, epoch: u64) -> (Arc<SelectedHomeStore>, Stamp) {
         let runtime = runtime(store);
         let home_store = runtime.home_versions().unwrap().clone();
         let e = home_store.clock_now();

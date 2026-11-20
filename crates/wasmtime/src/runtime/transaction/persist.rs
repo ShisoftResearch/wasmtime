@@ -2547,6 +2547,11 @@ where
             && region.read(record_offset, object_header_len)? == write.record[..object_header_len],
         "in-place object update must keep the object record header"
     );
+    <super::SelectedAddressing as super::addressing::HomeAddressing>::validate_home_frame(
+        &mut |offset, len| region.read(offset, len),
+        header_offset,
+        write.record.len(),
+    )?;
     region.write(record_offset, write.record)?;
     region.flush(record_offset, write.record.len())?;
     region.fence()

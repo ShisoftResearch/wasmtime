@@ -42,11 +42,29 @@ impl TransactionAddressingMode {
         }
     }
 
-    /// `Addressing::SNAPSHOT_HISTORY_IN_RECORDS` of this mode (stated here
-    /// for the offset type, as `mutable_homes`).
-    pub(crate) const fn snapshot_history_in_records(self) -> bool {
+    /// `Addressing::OUT_OF_PLACE_HISTORY_IN_RECORDS` of this mode (stated
+    /// here for the offset type, as `mutable_homes`).
+    pub(crate) const fn out_of_place_history_in_records(self) -> bool {
         match self {
-            Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::SNAPSHOT_HISTORY_IN_RECORDS,
+            Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::OUT_OF_PLACE_HISTORY_IN_RECORDS,
+            Self::PersistentOffset => true,
+        }
+    }
+
+    /// `Addressing::HOMES_RELOCATE_BY_IDENTITY` of this mode (stated for the
+    /// offset type as above).
+    pub(crate) const fn homes_relocate_by_identity(self) -> bool {
+        match self {
+            Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::HOMES_RELOCATE_BY_IDENTITY,
+            Self::PersistentOffset => false,
+        }
+    }
+
+    /// `Addressing::HOMES_NEED_IN_PLACE_LOG` of this mode (stated for the
+    /// offset type as above).
+    pub(crate) const fn homes_need_in_place_log(self) -> bool {
+        match self {
+            Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::HOMES_NEED_IN_PLACE_LOG,
             Self::PersistentOffset => true,
         }
     }
@@ -274,6 +292,7 @@ impl TransactionComponentConfig {
 }
 
 pub(crate) mod compatibility;
+pub(crate) mod derived;
 #[cfg(test)]
 mod compatibility_golden;
 #[cfg(test)]

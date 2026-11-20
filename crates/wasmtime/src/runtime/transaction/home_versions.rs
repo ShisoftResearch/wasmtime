@@ -19,7 +19,13 @@
 //! - The collector reads through [`HomeVersionStore::read_bytes`] at E, never
 //!   directly from the home.
 //!
-//! Locking: one `RwLock` per shard (`object_index % 64`). The pin source is
+//! Keys: chains are keyed by the addressing's home key ([`HomeKey`]): the
+//! object identity under object-table addressing, the home record's location
+//! under persistent offsets ([`DirectHomeKey`]). The public methods take the
+//! object identity; a location-keyed store maps it to its chain's key through
+//! an identity index that only lists objects with a chain.
+//!
+//! Locking: one `RwLock` per shard (`HomeKey::shard`, 64 shards). The pin source is
 //! consulted while a shard lock is held, so the order is
 //! `gc_state -> MVCC coordinator -> MVCC domains -> store shard -> pin source`.
 //! The MVCC snapshot pin is the coordinator's published horizon, an atomic:
@@ -85,6 +91,80 @@ pub(crate) trait HomeIo: Send + Sync {
     fn read_home(&self, home: &HomeLoc) -> crate::Result<Vec<u8>>;
     /// Overwrite the home and make it durable (one flush per call).
     fn write_home(&self, home: &HomeLoc, bytes: &[u8]) -> crate::Result<()>;
+}
+
+/// The key a store chain is filed under: what names an in-place home.
+///
+/// The store's public methods take the object identity. A key that *is* the
+/// identity (`IDENTITY`, object-table addressing) needs no index; any other
+/// key is derived from the home at registration (`for_home`) and found again
+/// through the store's identity index while the chain exists.
+pub(crate) trait HomeKey:
+    Copy + Eq + core::hash::Hash + Ord + fmt::Debug + Send + Sync + 'static
+{
+    /// The key is the object identity (`from_identity` never returns `None`).
+    const IDENTITY: bool;
+    /// The key of `object`'s home at `home`.
+    fn for_home(object: ObjectId, home: &HomeLoc) -> Self;
+    /// The key of `object` without its home, when the key is the identity.
+    fn from_identity(object: ObjectId) -> Option<Self>;
+    /// The shard of the chain (and of its seqlock generation).
+    fn shard(&self) -> usize;
+}
+
+/// Object-table addressing: a home is named by the object identity; a home
+/// may move (the slot is repointed) while its chain keeps its key.
+impl HomeKey for ObjectId {
+    const IDENTITY: bool = true;
+    #[inline(always)]
+    fn for_home(object: ObjectId, _home: &HomeLoc) -> Self {
+        object
+    }
+    #[inline(always)]
+    fn from_identity(object: ObjectId) -> Option<Self> {
+        Some(object)
+    }
+    #[inline(always)]
+    fn shard(&self) -> usize {
+        (self.object_index % SHARDS as u64) as usize
+    }
+}
+
+/// Persistent-offset addressing: a home is named by where its record lies
+/// (the data record offset every reference word to it carries). Offset homes
+/// never move while a chain exists (they move only in the quiescent moving
+/// epoch, which needs the store drained), and the chain of a collected object
+/// is forgotten before its location can be reused.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(crate) struct DirectHomeKey {
+    data_record_offset: u64,
+}
+
+impl DirectHomeKey {
+    pub(crate) fn new(data_record_offset: u64) -> Self {
+        Self { data_record_offset }
+    }
+
+    pub(crate) fn data_record_offset(self) -> u64 {
+        self.data_record_offset
+    }
+}
+
+impl HomeKey for DirectHomeKey {
+    const IDENTITY: bool = false;
+    #[inline(always)]
+    fn for_home(_object: ObjectId, home: &HomeLoc) -> Self {
+        Self::new(home.data_record_offset)
+    }
+    #[inline(always)]
+    fn from_identity(_object: ObjectId) -> Option<Self> {
+        None
+    }
+    #[inline(always)]
+    fn shard(&self) -> usize {
+        // Records are at least 4-byte aligned and tens of bytes long.
+        ((self.data_record_offset >> 3) % SHARDS as u64) as usize
+    }
 }
 
 /// A durable, flushed overwrite of one home record, supplied by the caller for
@@ -454,6 +534,8 @@ fn bump_max(cell: &AtomicU64, value: u64) {
 // Store
 
 struct ObjChain {
+    /// The object whose home this chain describes.
+    object: ObjectId,
     chain: VersionChain<HomeBody>,
     home: HomeLoc,
     groups: Vec<(Arc<CommitRecord>, Arc<InstallGroup>)>,
@@ -473,8 +555,9 @@ struct ObjChain {
 }
 
 impl ObjChain {
-    fn new(chain: VersionChain<HomeBody>, home: HomeLoc) -> Self {
+    fn new(object: ObjectId, chain: VersionChain<HomeBody>, home: HomeLoc) -> Self {
         Self {
+            object,
             chain,
             home,
             groups: Vec::new(),
@@ -494,9 +577,16 @@ impl ObjChain {
     }
 }
 
-#[derive(Default)]
-struct ShardState {
-    chains: HashMap<ObjectId, ObjChain>,
+struct ShardState<K> {
+    chains: HashMap<K, ObjChain>,
+}
+
+impl<K> Default for ShardState<K> {
+    fn default() -> Self {
+        Self {
+            chains: HashMap::new(),
+        }
+    }
 }
 
 /// What a lock-light [`HomeVersionStore::read`] found.
@@ -547,10 +637,23 @@ pub(crate) enum StoreVisible {
     Home { stamp: Stamp },
 }
 
-pub(crate) struct HomeVersionStore {
+/// The region's store in this build: keyed by the selected addressing's home
+/// key.
+pub(crate) type SelectedHomeStore = HomeVersionStore<super::addressing::SelectedHomeKey>;
+
+/// The store, generic over the key its chains are filed under (see
+/// [`HomeKey`]); `HomeVersionStore` alone is the identity-keyed store.
+pub(crate) struct HomeVersionStore<K: HomeKey = ObjectId> {
     config: HomeStoreConfig,
-    shards: Vec<RwLock<ShardState>>,
+    shards: Vec<RwLock<ShardState<K>>>,
     generation: Vec<AtomicU64>,
+    /// Keys that are not the identity: the key of every object with a chain.
+    /// A leaf lock; taken under a shard lock, never the other way round.
+    identities: RwLock<HashMap<ObjectId, K>>,
+    /// Keys that are not the identity: bumped with every shard generation,
+    /// so an identity-only reader validates a home read even while the
+    /// object's chain (and so its shard) is being created.
+    any_generation: AtomicU64,
     pins: Arc<dyn PinSource>,
     io: Arc<dyn HomeIo>,
     counters: HomeStoreCounters,
@@ -563,10 +666,6 @@ pub(crate) struct HomeVersionStore {
     /// which the site that ends a pin may not have: the flag asks the next
     /// Store call that owns one (`TransactionState::service_home_installs`).
     install_service: AtomicBool,
-}
-
-fn shard_of(id: ObjectId) -> usize {
-    (id.object_index % SHARDS as u64) as usize
 }
 
 fn is_committed(commit: &CommitRecord) -> Option<Stamp> {
@@ -598,7 +697,18 @@ fn stamps_strictly_decrease(chain: &VersionChain<HomeBody>) -> bool {
 }
 
 impl HomeVersionStore {
+    /// An identity-keyed store (object-table addressing, and unit tests).
     pub(crate) fn new(
+        config: HomeStoreConfig,
+        pins: Arc<dyn PinSource>,
+        io: Arc<dyn HomeIo>,
+    ) -> Self {
+        Self::new_keyed(config, pins, io)
+    }
+}
+
+impl<K: HomeKey> HomeVersionStore<K> {
+    pub(crate) fn new_keyed(
         config: HomeStoreConfig,
         pins: Arc<dyn PinSource>,
         io: Arc<dyn HomeIo>,
@@ -607,6 +717,8 @@ impl HomeVersionStore {
             config,
             shards: (0..SHARDS).map(|_| RwLock::new(ShardState::default())).collect(),
             generation: (0..SHARDS).map(|_| AtomicU64::new(0)).collect(),
+            identities: RwLock::new(HashMap::new()),
+            any_generation: AtomicU64::new(0),
             pins,
             io,
             counters: HomeStoreCounters::default(),
@@ -665,13 +777,13 @@ impl HomeVersionStore {
 
     // -- locking helpers
 
-    fn read_shard(&self, index: usize) -> RwLockReadGuard<'_, ShardState> {
+    fn read_shard(&self, index: usize) -> RwLockReadGuard<'_, ShardState<K>> {
         self.shards[index]
             .read()
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn write_shard(&self, index: usize) -> RwLockWriteGuard<'_, ShardState> {
+    fn write_shard(&self, index: usize) -> RwLockWriteGuard<'_, ShardState<K>> {
         self.shards[index]
             .write()
             .unwrap_or_else(PoisonError::into_inner)
@@ -679,20 +791,91 @@ impl HomeVersionStore {
 
     fn bump_generation(&self, shard: usize) {
         self.generation[shard].fetch_add(1, Ordering::Release);
+        if !K::IDENTITY {
+            self.any_generation.fetch_add(1, Ordering::Release);
+        }
+    }
+
+    // -- keys
+
+    /// The key of `id`'s chain: the identity itself, or the indexed key of an
+    /// existing chain (`None`: no chain).
+    #[inline]
+    fn key_of(&self, id: ObjectId) -> Option<K> {
+        if K::IDENTITY {
+            K::from_identity(id)
+        } else {
+            self.identities
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&id)
+                .copied()
+        }
+    }
+
+    /// The key a registration files `id`'s home under. A key that is not the
+    /// identity names the home's location, so a chain cannot follow a home
+    /// that moved: that is refused (offset homes never move while a chain
+    /// exists; out-of-place publications of a chained object are object-table
+    /// only).
+    fn registration_key(&self, id: ObjectId, home: &HomeLoc) -> Result<K, HomeStoreError> {
+        let key = K::for_home(id, home);
+        if !K::IDENTITY {
+            if let Some(existing) = self.key_of(id) {
+                if existing != key {
+                    return Err(HomeStoreError::Invariant(
+                        "a home keyed by its location cannot move while it has a chain",
+                    ));
+                }
+            }
+        }
+        Ok(key)
+    }
+
+    /// Index a new chain (keys that are not the identity). Called under the
+    /// chain's shard write lock.
+    fn index_chain(&self, id: ObjectId, key: K) {
+        if !K::IDENTITY {
+            self.identities
+                .write()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(id, key);
+        }
+    }
+
+    /// Drop a released chain from the index. Called under its shard lock.
+    fn unindex_chain(&self, id: ObjectId) {
+        if !K::IDENTITY {
+            self.identities
+                .write()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&id);
+        }
     }
 
     // -- seqlock
 
+    /// The counter that validates a home read of `id`: the shard generation
+    /// of its key, or, for keys that are not the identity, the store-wide
+    /// counter (the shard is unknown while the object has no chain).
+    #[inline]
+    fn generation_cell(&self, id: ObjectId) -> &AtomicU64 {
+        match K::from_identity(id) {
+            Some(key) if K::IDENTITY => &self.generation[key.shard()],
+            _ => &self.any_generation,
+        }
+    }
+
     /// The generation of the shard of `id`. Load it before probing.
     pub(crate) fn generation(&self, id: ObjectId) -> u64 {
-        self.generation[shard_of(id)].load(Ordering::Acquire)
+        self.generation_cell(id).load(Ordering::Acquire)
     }
 
     /// True when nothing in the shard changed since `before`. Call after the
     /// unlocked home read.
     pub(crate) fn validate_generation(&self, id: ObjectId, before: u64) -> bool {
         fence(Ordering::Acquire);
-        self.generation[shard_of(id)].load(Ordering::Relaxed) == before
+        self.generation_cell(id).load(Ordering::Relaxed) == before
     }
 
     /// Resolve `id` at `snapshot`, reading the home (through `read_home`)
@@ -832,10 +1015,11 @@ impl HomeVersionStore {
             return Err(HomeStoreError::WrongMode("register_pre_image needs PreImage"));
         }
         let len = before.len() as u64;
-        let index = shard_of(id);
+        let key = self.registration_key(id, &home)?;
+        let index = key.shard();
         let mut shard = self.write_shard(index);
         let mut bytes_entry = true;
-        let created = match shard.chains.get_mut(&id) {
+        let created = match shard.chains.get_mut(&key) {
             Some(object) => {
                 let head = match object.chain.iter().next() {
                     Some(head) => match (is_committed(&head.commit), &head.value) {
@@ -875,7 +1059,8 @@ impl HomeVersionStore {
                 let mut chain = VersionChain::new_baseline(base, HomeBody::Bytes(before))?;
                 self.try_reserve(len)?;
                 chain.push_newest(commit.clone(), HomeBody::InHome);
-                shard.chains.insert(id, ObjChain::new(chain, home));
+                shard.chains.insert(key, ObjChain::new(id, chain, home));
+                self.index_chain(id, key);
                 true
             }
         };
@@ -912,11 +1097,12 @@ impl HomeVersionStore {
         id: ObjectId,
         home: HomeLoc,
     ) -> Result<bool, HomeStoreError> {
-        let index = shard_of(id);
+        let key = self.registration_key(id, &home)?;
+        let index = key.shard();
         let mut shard = self.write_shard(index);
         let object = shard
             .chains
-            .get_mut(&id)
+            .get_mut(&key)
             .ok_or(HomeStoreError::Invariant("relocation without a chain"))?;
         let head_is_commit = object
             .chain
@@ -939,9 +1125,12 @@ impl HomeVersionStore {
         commit: &Arc<CommitRecord>,
         id: ObjectId,
     ) -> Result<(), HomeStoreError> {
-        let index = shard_of(id);
+        let key = self
+            .key_of(id)
+            .ok_or(HomeStoreError::Invariant("abort without a chain"))?;
+        let index = key.shard();
         let mut shard = self.write_shard(index);
-        self.abort_pre_image_locked(&mut shard, index, commit, id)
+        self.abort_pre_image_locked(&mut shard, index, commit, key)
     }
 
     /// Undo abort that restores the home itself, from the RAM pre-image, under
@@ -952,12 +1141,15 @@ impl HomeVersionStore {
         commit: &Arc<CommitRecord>,
         id: ObjectId,
     ) -> Result<(), HomeStoreError> {
-        let index = shard_of(id);
+        let key = self
+            .key_of(id)
+            .ok_or(HomeStoreError::Invariant("abort without a chain"))?;
+        let index = key.shard();
         let mut shard = self.write_shard(index);
         let (home, before) = {
             let object = shard
                 .chains
-                .get(&id)
+                .get(&key)
                 .ok_or(HomeStoreError::Invariant("abort without a chain"))?;
             let mut versions = object.chain.iter();
             let head = versions.next();
@@ -978,19 +1170,19 @@ impl HomeVersionStore {
             }
         };
         self.io.write_home(&home, &before)?;
-        self.abort_pre_image_locked(&mut shard, index, commit, id)
+        self.abort_pre_image_locked(&mut shard, index, commit, key)
     }
 
     fn abort_pre_image_locked(
         &self,
-        shard: &mut ShardState,
+        shard: &mut ShardState<K>,
         index: usize,
         commit: &Arc<CommitRecord>,
-        id: ObjectId,
+        key: K,
     ) -> Result<(), HomeStoreError> {
         let object = shard
             .chains
-            .get_mut(&id)
+            .get_mut(&key)
             .ok_or(HomeStoreError::Invariant("abort without a chain"))?;
         if !object.chain.remove_newest_for_commit(commit) {
             return Err(HomeStoreError::Invariant("abort: head is not this commit"));
@@ -1053,10 +1245,11 @@ impl HomeVersionStore {
             ));
         }
         let len = after.len() as u64;
+        let key = self.registration_key(id, &home)?;
         self.try_reserve(len)?;
-        let index = shard_of(id);
+        let index = key.shard();
         let mut shard = self.write_shard(index);
-        let created = match shard.chains.get_mut(&id) {
+        let created = match shard.chains.get_mut(&key) {
             Some(object) => {
                 if object
                     .chain
@@ -1089,10 +1282,11 @@ impl HomeVersionStore {
                     }
                 };
                 chain.push_newest(commit.clone(), HomeBody::Bytes(after));
-                let mut object = ObjChain::new(chain, home);
+                let mut object = ObjChain::new(id, chain, home);
                 object.groups = group.map(|g| (commit.clone(), g)).into_iter().collect();
                 object.published = vec![(commit.clone(), None)];
-                shard.chains.insert(id, object);
+                shard.chains.insert(key, object);
+                self.index_chain(id, key);
                 true
             }
         };
@@ -1174,11 +1368,12 @@ impl HomeVersionStore {
         if self.config.mode == HomeVersionMode::PreImage {
             return self.register_pre_image_at(commit, id, home, before, predecessor);
         }
-        let index = shard_of(id);
+        let key = self.registration_key(id, &home)?;
+        let index = key.shard();
         let mut shard = self.write_shard(index);
         let object = shard
             .chains
-            .get_mut(&id)
+            .get_mut(&key)
             .ok_or(HomeStoreError::Invariant("out-of-place registration without a chain"))?;
         if object
             .chain
@@ -1232,11 +1427,14 @@ impl HomeVersionStore {
         if self.config.mode == HomeVersionMode::PreImage {
             return self.abort_pre_image(commit, id);
         }
-        let index = shard_of(id);
+        let key = self
+            .key_of(id)
+            .ok_or(HomeStoreError::Invariant("abort without a chain"))?;
+        let index = key.shard();
         let mut shard = self.write_shard(index);
         let object = shard
             .chains
-            .get_mut(&id)
+            .get_mut(&key)
             .ok_or(HomeStoreError::Invariant("abort without a chain"))?;
         let at = object
             .frozen
@@ -1274,11 +1472,14 @@ impl HomeVersionStore {
         commit: &Arc<CommitRecord>,
         id: ObjectId,
     ) -> Result<(), HomeStoreError> {
-        let index = shard_of(id);
+        let key = self
+            .key_of(id)
+            .ok_or(HomeStoreError::Invariant("abort without a chain"))?;
+        let index = key.shard();
         let mut shard = self.write_shard(index);
         let object = shard
             .chains
-            .get_mut(&id)
+            .get_mut(&key)
             .ok_or(HomeStoreError::Invariant("abort without a chain"))?;
         let released = match object.chain.iter().next() {
             Some(head) if Arc::ptr_eq(&head.commit, commit) => body_len(&head.value),
@@ -1378,16 +1579,16 @@ impl HomeVersionStore {
         let start = self.rotate.fetch_add(1, Ordering::Relaxed);
         for step in 0..SHARDS {
             let index = (start + step) % SHARDS;
-            let candidates: Vec<ObjectId> = {
+            let candidates: Vec<K> = {
                 let shard = self.read_shard(index);
                 shard
                     .chains
                     .iter()
                     .filter(|(_, object)| object.chain.len() > 1)
-                    .map(|(id, _)| *id)
+                    .map(|(key, _)| *key)
                     .collect()
             };
-            for id in candidates {
+            for key in candidates {
                 if report.objects_visited >= budget {
                     report.more = true;
                     return Ok(report);
@@ -1399,7 +1600,7 @@ impl HomeVersionStore {
                 };
                 report
                     .installed
-                    .extend(self.advance_inner(id, false, 1, reborrowed)?);
+                    .extend(self.advance_key(key, false, 1, reborrowed)?);
             }
         }
         Ok(report)
@@ -1412,11 +1613,25 @@ impl HomeVersionStore {
         min_batch: usize,
         writer: Option<HomeWriteFn<'_>>,
     ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
-        let index = shard_of(id);
+        match self.key_of(id) {
+            Some(key) => self.advance_key(key, at_publish, min_batch, writer),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    fn advance_key(
+        &self,
+        key: K,
+        at_publish: bool,
+        min_batch: usize,
+        writer: Option<HomeWriteFn<'_>>,
+    ) -> Result<Vec<InstalledVersion>, HomeStoreError> {
+        let index = key.shard();
         let mut shard = self.write_shard(index);
-        let Some(object) = shard.chains.get_mut(&id) else {
+        let Some(object) = shard.chains.get_mut(&key) else {
             return Ok(Vec::new());
         };
+        let id = object.object;
         debug_assert!(
             stamps_strictly_decrease(&object.chain),
             "per-object committed stamps must strictly increase (R10)"
@@ -1898,6 +2113,12 @@ impl HomeVersionStore {
             shard.chains.clear();
             self.bump_generation(index);
         }
+        if !K::IDENTITY {
+            self.identities
+                .write()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clear();
+        }
         self.release(bytes);
         self.entries_removed(entries);
         self.counters
@@ -1919,8 +2140,12 @@ impl HomeVersionStore {
         self.counters
             .current_read_store_probes
             .fetch_add(1, Ordering::Relaxed);
-        let shard = self.read_shard(shard_of(id));
-        let Some(object) = shard.chains.get(&id) else {
+        let Some(key) = self.key_of(id) else {
+            self.counters.fast_path_hits.fetch_add(1, Ordering::Relaxed);
+            return ReadOutcome::NoChain;
+        };
+        let shard = self.read_shard(key.shard());
+        let Some(object) = shard.chains.get(&key) else {
             self.counters.fast_path_hits.fetch_add(1, Ordering::Relaxed);
             return ReadOutcome::NoChain;
         };
@@ -1949,8 +2174,11 @@ impl HomeVersionStore {
         id: ObjectId,
         snapshot: Stamp,
     ) -> Result<BytesRead, HomeStoreError> {
-        let shard = self.read_shard(shard_of(id));
-        let Some(object) = shard.chains.get(&id) else {
+        let Some(key) = self.key_of(id) else {
+            return Ok(BytesRead::NoChain);
+        };
+        let shard = self.read_shard(key.shard());
+        let Some(object) = shard.chains.get(&key) else {
             return Ok(BytesRead::NoChain);
         };
         match self.locate(object, snapshot) {
@@ -2000,8 +2228,9 @@ impl HomeVersionStore {
         if self.counters.chains_resident.load(Ordering::Acquire) == 0 {
             return None;
         }
-        let shard = self.read_shard(shard_of(id));
-        let object = shard.chains.get(&id)?;
+        let key = self.key_of(id)?;
+        let shard = self.read_shard(key.shard());
+        let object = shard.chains.get(&key)?;
         if object.home.data_record_offset != data_record_offset {
             // A record handle for another copy of the object (GC moved it).
             return None;
@@ -2058,8 +2287,12 @@ impl HomeVersionStore {
         self.counters
             .current_read_store_probes
             .fetch_add(1, Ordering::Relaxed);
-        let shard = self.read_shard(shard_of(id));
-        let Some(object) = shard.chains.get(&id) else {
+        let Some(key) = self.key_of(id) else {
+            self.counters.fast_path_hits.fetch_add(1, Ordering::Relaxed);
+            return StoreVisible::NoChain;
+        };
+        let shard = self.read_shard(key.shard());
+        let Some(object) = shard.chains.get(&key) else {
             self.counters.fast_path_hits.fetch_add(1, Ordering::Relaxed);
             return StoreVisible::NoChain;
         };
@@ -2093,8 +2326,12 @@ impl HomeVersionStore {
         self.counters
             .current_read_store_probes
             .fetch_add(1, Ordering::Relaxed);
-        let shard = self.read_shard(shard_of(id));
-        let Some(object) = shard.chains.get(&id) else {
+        let Some(key) = self.key_of(id) else {
+            self.counters.fast_path_hits.fetch_add(1, Ordering::Relaxed);
+            return Ok(StoreVisible::NoChain);
+        };
+        let shard = self.read_shard(key.shard());
+        let Some(object) = shard.chains.get(&key) else {
             self.counters.fast_path_hits.fetch_add(1, Ordering::Relaxed);
             return Ok(StoreVisible::NoChain);
         };
@@ -2145,23 +2382,28 @@ impl HomeVersionStore {
     /// Newest committed stamp of the chain, for certification
     /// (`latest_committed_timestamp`). `None` when the store has no chain.
     pub(crate) fn latest_committed_stamp(&self, id: ObjectId) -> Option<Stamp> {
-        let shard = self.read_shard(shard_of(id));
+        let key = self.key_of(id)?;
+        let shard = self.read_shard(key.shard());
         shard
             .chains
-            .get(&id)
+            .get(&key)
             .and_then(|object| object.chain.newest_committed_timestamp())
     }
 
     /// The record the chain of `id` stands for (its `InHome` entry), if the
     /// store has a chain.
     pub(crate) fn home_location(&self, id: ObjectId) -> Option<HomeLoc> {
-        let shard = self.read_shard(shard_of(id));
-        shard.chains.get(&id).map(|object| object.home)
+        let key = self.key_of(id)?;
+        let shard = self.read_shard(key.shard());
+        shard.chains.get(&key).map(|object| object.home)
     }
 
     pub(crate) fn chain_len(&self, id: ObjectId) -> usize {
-        let shard = self.read_shard(shard_of(id));
-        shard.chains.get(&id).map_or(0, |object| object.chain.len())
+        let Some(key) = self.key_of(id) else {
+            return 0;
+        };
+        let shard = self.read_shard(key.shard());
+        shard.chains.get(&key).map_or(0, |object| object.chain.len())
     }
 
     /// `release_collapsed_chains` for one object: drop its chain when it was
@@ -2170,9 +2412,12 @@ impl HomeVersionStore {
     /// after `publish_object` so that, without pins, the store holds nothing.
     /// Returns whether a chain was released.
     pub(crate) fn release_collapsed_object(&self, id: ObjectId) -> bool {
-        let index = shard_of(id);
+        let Some(key) = self.key_of(id) else {
+            return false;
+        };
+        let index = key.shard();
         let mut shard = self.write_shard(index);
-        let collapsed = shard.chains.get(&id).is_some_and(|object| {
+        let collapsed = shard.chains.get(&key).is_some_and(|object| {
             object.chain.len() == 1
                 && object.groups.is_empty()
                 && object.chain.iter().all(|version| {
@@ -2181,7 +2426,8 @@ impl HomeVersionStore {
                 })
         });
         if collapsed {
-            shard.chains.remove(&id);
+            shard.chains.remove(&key);
+            self.unindex_chain(id);
             self.bump_generation(index);
             self.counters
                 .chains_resident
@@ -2210,20 +2456,28 @@ impl HomeVersionStore {
         let mut released = 0;
         for index in 0..SHARDS {
             let mut shard = self.write_shard(index);
-            let before = shard.chains.len();
-            shard.chains.retain(|id, object| {
-                let collapsed_stamp = if object.chain.len() == 1 && object.groups.is_empty() {
-                    object.chain.iter().next().and_then(|version| {
-                        matches!(version.value, HomeBody::InHome)
-                            .then(|| is_committed(&version.commit))
-                            .flatten()
-                    })
-                } else {
-                    None
-                };
-                !collapsed_stamp.is_some_and(|stamp| releasable(*id, stamp))
-            });
-            let gone = before - shard.chains.len();
+            let doomed: Vec<(K, ObjectId)> = shard
+                .chains
+                .iter()
+                .filter(|(_, object)| {
+                    let collapsed_stamp = if object.chain.len() == 1 && object.groups.is_empty() {
+                        object.chain.iter().next().and_then(|version| {
+                            matches!(version.value, HomeBody::InHome)
+                                .then(|| is_committed(&version.commit))
+                                .flatten()
+                        })
+                    } else {
+                        None
+                    };
+                    collapsed_stamp.is_some_and(|stamp| releasable(object.object, stamp))
+                })
+                .map(|(key, object)| (*key, object.object))
+                .collect();
+            for (key, id) in &doomed {
+                shard.chains.remove(key);
+                self.unindex_chain(*id);
+            }
+            let gone = doomed.len();
             if gone != 0 {
                 self.bump_generation(index);
                 released += gone;
@@ -3244,6 +3498,186 @@ mod tests {
     #[test]
     fn stress_readers_against_a_redo_installer() {
         run_stress(redo_env(), true);
+    }
+
+    // ---- the store over both home keys
+
+    /// A store filed under `K`, with the fake I/O and snapshot pins of `Env`.
+    fn keyed_env<K: HomeKey>(
+        mode: HomeVersionMode,
+    ) -> (HomeVersionStore<K>, Arc<FakeIo>, Arc<TestSnapshots>) {
+        let io = Arc::new(FakeIo::default());
+        io.set(0);
+        let snapshots = Arc::new(TestSnapshots::default());
+        let pins = Arc::new(PinSet::new(Some(snapshots.clone())));
+        let store = HomeVersionStore::<K>::new_keyed(HomeStoreConfig::new(mode), pins, io.clone());
+        (store, io, snapshots)
+    }
+
+    fn checked_seq<K: HomeKey>(
+        store: &HomeVersionStore<K>,
+        io: &FakeIo,
+        snapshot: Stamp,
+    ) -> Option<u64> {
+        match store
+            .read_home_checked(ID, snapshot, || io.read_home(&HOME))
+            .unwrap()
+        {
+            CheckedRead::Overlay(bytes) => Some(seq_of(&bytes).unwrap()),
+            CheckedRead::Home(bytes) => Some(seq_of(&bytes).unwrap()),
+            CheckedRead::NotVisible => None,
+        }
+    }
+
+    /// Undo over any key: a pinned snapshot reads the pre-image, a current
+    /// reader the home; once the pin ends the pre-image drops and the
+    /// collapsed chain is released (and unindexed).
+    fn undo_round_trip<K: HomeKey>() {
+        let (store, io, snapshots) = keyed_env::<K>(HomeVersionMode::PreImage);
+        snapshots.pin(0);
+        let before = store.generation(ID);
+        let commit = Arc::new(CommitRecord::pending());
+        store
+            .register_pre_image(&commit, ID, HOME, arc(0))
+            .unwrap();
+        assert!(
+            !store.validate_generation(ID, before),
+            "registration must invalidate an identity reader's home read"
+        );
+        io.set(1);
+        commit.commit(1).unwrap();
+        store.publish_object(ID).unwrap();
+        assert_eq!(checked_seq(&store, &io, 0), Some(0));
+        assert_eq!(checked_seq(&store, &io, 1), Some(1));
+        assert_eq!(store.latest_committed_stamp(ID), Some(1));
+        assert_eq!(store.home_location(ID), Some(HOME));
+        assert_eq!(store.chain_len(ID), 2);
+        snapshots.unpin(0);
+        store.advance_object(ID).unwrap();
+        assert_eq!(store.chain_len(ID), 1);
+        assert!(store.release_collapsed_object(ID));
+        assert_eq!(store.chain_len(ID), 0);
+        assert!(matches!(store.read(ID, 1), ReadOutcome::NoChain));
+        assert!(store.is_drained());
+    }
+
+    /// Redo over any key: the image waits for the snapshot older than it,
+    /// a current reader sees it from the store, and the install writes it.
+    fn redo_round_trip<K: HomeKey>() {
+        let (store, io, snapshots) = keyed_env::<K>(HomeVersionMode::DelayedInstall);
+        snapshots.pin(0);
+        let commit = Arc::new(CommitRecord::pending());
+        store
+            .register_after_image(&commit, ID, HOME, arc(1), None)
+            .unwrap();
+        commit.commit(1).unwrap();
+        assert!(store.publish_object(ID).unwrap().is_empty());
+        assert_eq!(io.home_seq(), 0);
+        assert_eq!(
+            store
+                .current_uninstalled_image(ID, HOME.data_record_offset)
+                .as_deref()
+                .and_then(seq_of),
+            Some(1)
+        );
+        assert_eq!(checked_seq(&store, &io, 0), Some(0));
+        snapshots.unpin(0);
+        let installed = store.advance_object(ID).unwrap();
+        assert_eq!(installed.len(), 1);
+        assert_eq!(installed[0].id, ID);
+        assert_eq!(io.home_seq(), 1);
+        assert!(store.current_uninstalled_image(ID, HOME.data_record_offset).is_none());
+        // An aborted image leaves the home and the chain's head alone.
+        let aborted = Arc::new(CommitRecord::pending());
+        store
+            .register_after_image(&aborted, ID, HOME, arc(2), None)
+            .unwrap();
+        store.abort_after_image(&aborted, ID).unwrap();
+        assert_eq!(checked_seq(&store, &io, u64::MAX - 2), Some(1));
+        store.reset();
+        assert_eq!(store.chain_len(ID), 0);
+        assert!(store.home_location(ID).is_none());
+    }
+
+    #[test]
+    fn identity_keys_round_trip() {
+        undo_round_trip::<ObjectId>();
+        redo_round_trip::<ObjectId>();
+    }
+
+    #[test]
+    fn location_keys_round_trip() {
+        undo_round_trip::<DirectHomeKey>();
+        redo_round_trip::<DirectHomeKey>();
+    }
+
+    /// A location-keyed chain cannot follow its home to another record (an
+    /// out-of-place publication, a relocation); an identity-keyed one can.
+    #[test]
+    fn a_location_keyed_home_cannot_move() {
+        const NEW: HomeLoc = HomeLoc {
+            data_record_offset: 8192,
+            ..HOME
+        };
+        let (store, _io, snapshots) = keyed_env::<DirectHomeKey>(HomeVersionMode::PreImage);
+        snapshots.pin(0);
+        let first = Arc::new(CommitRecord::pending());
+        store
+            .register_pre_image(&first, ID, HOME, arc(0))
+            .unwrap();
+        first.commit(1).unwrap();
+        let second = Arc::new(CommitRecord::pending());
+        assert!(matches!(
+            store.register_pre_image_at(&second, ID, NEW, arc(1), 1),
+            Err(HomeStoreError::Invariant(_))
+        ));
+        assert!(matches!(
+            store.relocate_home(&first, ID, NEW),
+            Err(HomeStoreError::Invariant(_))
+        ));
+        assert_eq!(store.home_location(ID), Some(HOME));
+        let (store, _io, snapshots) = keyed_env::<ObjectId>(HomeVersionMode::PreImage);
+        snapshots.pin(0);
+        let first = Arc::new(CommitRecord::pending());
+        store
+            .register_pre_image(&first, ID, HOME, arc(0))
+            .unwrap();
+        assert!(store.relocate_home(&first, ID, NEW).unwrap());
+    }
+
+    /// Two objects whose homes lie in different records keep separate
+    /// location-keyed chains, and releasing one leaves the other indexed.
+    #[test]
+    fn location_keys_index_each_object() {
+        const OTHER: ObjectId = ObjectId { object_index: 8 };
+        const OTHER_HOME: HomeLoc = HomeLoc {
+            data_record_offset: 4096 + RECORD_LEN as u64,
+            logical_id: 8,
+            ..HOME
+        };
+        assert_ne!(
+            DirectHomeKey::for_home(ID, &HOME).shard(),
+            DirectHomeKey::for_home(OTHER, &OTHER_HOME).shard()
+        );
+        let (store, io, _snapshots) = keyed_env::<DirectHomeKey>(HomeVersionMode::PreImage);
+        io.homes
+            .lock()
+            .unwrap()
+            .insert(OTHER_HOME.data_record_offset, rec(5));
+        for (id, home, before) in [(ID, HOME, 0), (OTHER, OTHER_HOME, 5)] {
+            let commit = Arc::new(CommitRecord::pending());
+            store
+                .register_pre_image(&commit, id, home, arc(before))
+                .unwrap();
+            commit.commit(1).unwrap();
+        }
+        assert_eq!(store.home_location(OTHER), Some(OTHER_HOME));
+        store.advance_all(16).unwrap();
+        assert!(store.release_collapsed_object(ID));
+        assert_eq!(store.chain_len(ID), 0);
+        assert_eq!(store.chain_len(OTHER), 1);
+        assert_eq!(store.release_collapsed_chains_where(|id, _| id == OTHER), 1);
+        assert!(store.is_drained());
     }
 }
 

@@ -79,7 +79,19 @@ are one step under the shard write lock; a pending entry counts as +∞ for
 retention; the collector reads through `read_bytes` at E, never the home
 directly.
 
-**Locking.** One `RwLock` per shard (`object_index % 64`); order
+**Keys.** `HomeVersionStore<K: HomeKey>` files chains under the
+addressing's home key (`Addressing::HomeKey`; `SelectedHomeStore` is the
+region's store): `ObjectId` under the object table, `DirectHomeKey` (the home
+record's data record offset) under offsets. The public methods take the
+object identity; an identity key needs nothing more, a location key is
+derived at registration (`HomeKey::for_home`) and found again through an
+identity index that lists only objects with a chain. A location-keyed chain
+cannot follow a home that moves (registration and `relocate_home` refuse it):
+offset homes move only in the quiescent moving epoch. For location keys the
+seqlock token of an identity-only reader is a store-wide counter bumped with
+every shard generation.
+
+**Locking.** One `RwLock` per shard (`HomeKey::shard`, 64 shards); order
 `gc_state → MVCC coordinator → MVCC domains → store shard → pin source`. The
 snapshot pin is the coordinator's published horizon (an atomic), so a shard
 lock never waits for the coordinator mutex. A reader that finds no chain or
@@ -166,8 +178,9 @@ Counters: `gc_e_overlay_hits`, `gc_e_home_reads`, `gc_pin_duration_ns`.
 | `Reclaim`: forgetting, whole-dead retirement, copying, control retirement | no snapshot older than E | an older snapshot can reach what is garbage at E; under Redo images are installed first (`prepare_gc_reclaim`) |
 | `Quiescent`: in-place compaction that moves a home, maintenance replay | full barrier | compaction needs the store drained, which needs the rebase |
 
-`RECLAIM_NEEDS_QUIESCENCE = MULTIVERSION && Addressing::SNAPSHOT_HISTORY_IN_RECORDS`:
-under offset addressing a snapshot reads superseded durable records, so
+`RECLAIM_NEEDS_QUIESCENCE = MULTIVERSION && SNAPSHOT_HISTORY_IN_RECORDS`
+(`components::derived`: `Addressing::OUT_OF_PLACE_HISTORY_IN_RECORDS && !LoggingScheme::IN_PLACE_OBJECTS`):
+under Zero offset addressing a snapshot reads superseded durable records, so
 reclamation waits for no snapshot at all. Collected objects take their MVCC
 history with them (`Visibility::forget_collected_object`). No full rebase
 runs while a GC E pin is held. A step that may not run defers the call, with

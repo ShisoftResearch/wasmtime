@@ -1,7 +1,7 @@
 //! Immutable committed graph reads for one retained application cut.
 
 use super::ObjectKind;
-use super::home_versions::{BytesRead, HomeVersionStore, Stamp};
+use super::home_versions::{BytesRead, SelectedHomeStore, Stamp};
 use super::ids::ObjectId;
 use super::version_store::{SelectedVersionStore, VersionStore};
 use super::durable_gc::{ReadBudget, ScanRead};
@@ -85,7 +85,7 @@ pub(crate) struct RetainedGraphView {
 /// in-place home while the pin is held.
 #[derive(Clone)]
 struct EHomeReader {
-    store: Arc<HomeVersionStore>,
+    store: Arc<SelectedHomeStore>,
     e: Stamp,
     /// Test hook: read the home directly, as the view did before the store.
     /// Shared with parallel worker clones so a test can flip it mid-cycle.
@@ -145,7 +145,7 @@ impl MappedRegionSource for RecordBytesSource {
 impl RetainedGraphView {
     /// Read this view's object bodies at E through the home version store.
     /// Call once at the E cut, with the stamp pinned for the cycle.
-    pub(crate) fn attach_home_store(&mut self, store: Arc<HomeVersionStore>, e: Stamp) {
+    pub(crate) fn attach_home_store(&mut self, store: Arc<SelectedHomeStore>, e: Stamp) {
         self.e_home = Some(EHomeReader {
             store,
             e,

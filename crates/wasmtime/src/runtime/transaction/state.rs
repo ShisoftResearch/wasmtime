@@ -6112,7 +6112,13 @@ impl TransactionState {
                 volatile.push((object_id, payload));
                 continue;
             }
-            if in_place && persistent && !pending && pending_in_place.is_empty() {
+            if in_place
+                && persistent
+                && !pending
+                && <SelectedAddressing as addressing::HomeAddressing>::writes_home_in_place(
+                    !pending_in_place.is_empty(),
+                )
+            {
                 if let Some(update) = object_table.object_home_update(object_id, &payload)? {
                     home_updates.push(update);
                     continue;
@@ -8074,11 +8080,13 @@ impl TransactionState {
         let mut blocked = false;
         // In-place object homes (Undo/Redo logging) must never be copied:
         // a copy certificate checksums the bytes later in-place writes change.
-        // Their stores reclaim whole dead chunks only, so control capture,
-        // which copies survivors, never starts.
+        // Object-table stores with in-place homes reclaim whole dead chunks
+        // only, so control capture, which copies survivors there, never
+        // starts (`CONTROL_CAPTURE_RUNS`: it does run where survivors are
+        // witnessed in place, offsets).
         let in_place = !<super::SelectedLoggingScheme as super::LoggingScheme>::CERTIFIED_COPY_ALLOWED;
         if cycle.control.is_none()
-            && !in_place
+            && components::derived::CONTROL_CAPTURE_RUNS
             && !matches!(
                 cycle.postmark,
                 PagedPostmark::ControlRetire
@@ -8179,7 +8187,9 @@ impl TransactionState {
                         drop((marks, authority));
                         cycle.postmark = if !in_place {
                             PagedPostmark::Mixed
-                        } else if cycle.reclamation.moves_survivors() {
+                        } else if components::derived::IN_PLACE_COMPACTION
+                            && cycle.reclamation.moves_survivors()
+                        {
                             PagedPostmark::InPlaceCompact
                         } else {
                             // NonMoving: no object moves, so the cycle ends
@@ -9465,7 +9475,12 @@ impl TransactionState {
             BTreeMap::new()
         };
         for (object_id, payload, persistent, pending) in updates {
-            if persistent && !pending && pending_in_place.is_empty() {
+            if persistent
+                && !pending
+                && <SelectedAddressing as addressing::HomeAddressing>::writes_home_in_place(
+                    !pending_in_place.is_empty(),
+                )
+            {
                 if let Some(homes) = home_updates.as_deref_mut() {
                     if let Some(update) = object_table.object_home_update(object_id, &payload)? {
                         homes.push(update);

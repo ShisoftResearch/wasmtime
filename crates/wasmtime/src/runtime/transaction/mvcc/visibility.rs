@@ -249,7 +249,7 @@ impl Visibility for MvccVisibility {
 
     fn attach_home_version_store(
         &self,
-        store: Arc<crate::runtime::transaction::home_versions::HomeVersionStore>,
+        store: Arc<crate::runtime::transaction::home_versions::SelectedHomeStore>,
     ) -> Result<()> {
         self.0.attach_in_place_store(store)
     }
@@ -275,7 +275,7 @@ impl Visibility for MvccVisibility {
 
     fn release_collapsed_home_chains(
         &self,
-        store: &crate::runtime::transaction::home_versions::HomeVersionStore,
+        store: &crate::runtime::transaction::home_versions::SelectedHomeStore,
     ) -> usize {
         // A poisoned lock releases nothing: the chains are only memory and
         // the next drain or the recovery reset retries.

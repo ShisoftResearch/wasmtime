@@ -20,7 +20,7 @@ use std::time::Duration;
 #[path = "recovered_install.rs"]
 mod recovered_install;
 
-use crate::runtime::transaction::home_versions::{HomeLoc, HomeVersionStore, InstallGroup};
+use crate::runtime::transaction::home_versions::{HomeLoc, SelectedHomeStore, InstallGroup};
 
 #[path = "in_place.rs"]
 mod in_place;
@@ -1047,7 +1047,7 @@ impl MvccPrepareGuard<'_> {
     /// On failure nothing this commit registered or appended stays behind.
     pub(crate) fn register_in_place_homes(
         &mut self,
-        store: &HomeVersionStore,
+        store: &SelectedHomeStore,
         homes: &[InPlaceRegistration],
         group: Option<&Arc<InstallGroup>>,
     ) -> Result<()> {

@@ -10,6 +10,7 @@
 //! | [`ReferenceAddressing`] | decode and encode reference words; resolve identities; the Store's extern bridge |
 //! | [`MutatorAddressing`] | the per-Store mutator's segment and workspace epoch |
 //! | [`RecoveryAddressing`] | durable root slots; staged install from a recovered region |
+//! | [`HomeAddressing`] | in-place object homes: which committed writes overwrite a home, and the mode's own check of a home overwrite |
 //! | `MvccAddressing` (`addressing/mvcc.rs`, MVCC builds) | the native graph and committed targets of an MVCC commit, explicit durable extern bindings |
 //!
 //! `SelectedAddressing` picks the build's mode; dispatch is static.
@@ -60,12 +61,25 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// so no reference records which version it saw. Offsets name records
     /// physically and keep version chains, so their records are immutable.
     const MUTABLE_HOMES: bool;
-    /// An MVCC snapshot older than an object's newest version reads that
-    /// version from a superseded durable record (offsets: the direct chain
-    /// names physical records). Object-table builds keep MVCC history in RAM
-    /// (payload chains, the in-place version store), so reclaiming or moving
-    /// a record never takes a version from a snapshot.
-    const SNAPSHOT_HISTORY_IN_RECORDS: bool;
+    /// An object version published *out of place* keeps the version it
+    /// replaces as a superseded durable record, which MVCC snapshots older
+    /// than the new version read (offsets: the direct chain names physical
+    /// records). Object-table builds keep MVCC history in RAM (payload
+    /// chains, the in-place version store), so reclaiming or moving a record
+    /// never takes a version from a snapshot. Whether a build's snapshots
+    /// actually read records also needs out-of-place versions: the derived
+    /// `components::derived::SNAPSHOT_HISTORY_IN_RECORDS`.
+    const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool;
+    /// An in-place home can move (in-place compaction) without rewriting the
+    /// references that name it: references are identities the object table
+    /// resolves. Offsets name a home by its location, so only the offset
+    /// moving epoch, which rewrites every reference, moves one.
+    const HOMES_RELOCATE_BY_IDENTITY: bool;
+    /// In-place homes must not silently fall back to out-of-place
+    /// publications on a log that cannot overwrite in place: an out-of-place
+    /// version of an existing object would become a version-chain successor
+    /// (offsets), which in-place homes never create.
+    const HOMES_NEED_IN_PLACE_LOG: bool;
     /// Durable seal-record magic (gc_control).
     const GC_SELECTION_MAGIC: &'static [u8; 8];
     /// Durable carrier-record magic (gc_control).
@@ -109,6 +123,9 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// Recovery work staged inside scan recovery, before the Store takes its
     /// runtime locks (the physical chain rebuild in offset addressing).
     type RecoveredInstall: Send;
+    /// What names an in-place home in the version store: the object identity
+    /// (object table) or the home record's location (offsets).
+    type HomeKey: super::home_versions::HomeKey;
 }
 
 /// The commit side of an addressing mode: classify, admit and validate a
@@ -328,6 +345,28 @@ pub(crate) trait RecoveryAddressing: Addressing {
     ) -> Result<()>;
 }
 
+/// The in-place home side of an addressing mode (logging schemes with
+/// in-place object homes, `LoggingScheme::IN_PLACE_OBJECTS`). Zero logging
+/// never reaches these hooks with a home.
+pub(crate) trait HomeAddressing: Addressing {
+    /// Whether the committed write of a persistent, already published object
+    /// overwrites its home in place (`true`) or publishes a new version out of
+    /// place. `commit_promotes` is whether the same commit promotes objects
+    /// to persistent storage.
+    fn writes_home_in_place(commit_promotes: bool) -> bool;
+    /// The mode's own check of an in-place overwrite of the home record at
+    /// `header_offset`, beyond the shared identity, length and object-header
+    /// checks; `read(offset, len)` reads the region. Runs before the write.
+    #[inline(always)]
+    fn validate_home_frame(
+        _read: &mut dyn FnMut(usize, usize) -> Result<Vec<u8>>,
+        _header_offset: usize,
+        _record_len: usize,
+    ) -> Result<()> {
+        Ok(())
+    }
+}
+
 /// Object-table addressing: stable object identities resolved through the
 /// object table.
 #[derive(Debug)]
@@ -337,7 +376,9 @@ impl Addressing for ObjectTableAddressing {
     const KIND: TransactionAddressingMode = TransactionAddressingMode::ObjectTable;
     const RELOCATION: bool = true;
     const MUTABLE_HOMES: bool = true;
-    const SNAPSHOT_HISTORY_IN_RECORDS: bool = false;
+    const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool = false;
+    const HOMES_RELOCATE_BY_IDENTITY: bool = true;
+    const HOMES_NEED_IN_PLACE_LOG: bool = false;
     const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0004";
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0004";
     const GC_CLOSURE_TAG: &'static [u8] = b"wasmtime-transaction-control-closure-v4\0";
@@ -355,6 +396,17 @@ impl Addressing for ObjectTableAddressing {
     type Targets = ();
     type PublicationPlan = ();
     type RecoveredInstall = ();
+    type HomeKey = ObjectId;
+}
+
+impl HomeAddressing for ObjectTableAddressing {
+    /// A commit that promotes objects publishes every written object out of
+    /// place: a home after-image cannot name an object that has no persistent
+    /// identity yet.
+    #[inline(always)]
+    fn writes_home_in_place(commit_promotes: bool) -> bool {
+        !commit_promotes
+    }
 }
 
 impl CommitAddressing for ObjectTableAddressing {
@@ -643,7 +695,9 @@ impl Addressing for PersistentOffset {
     const KIND: TransactionAddressingMode = TransactionAddressingMode::PersistentOffset;
     const RELOCATION: bool = cfg!(feature = "transaction-gc-offset-moving");
     const MUTABLE_HOMES: bool = false;
-    const SNAPSHOT_HISTORY_IN_RECORDS: bool = true;
+    const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool = true;
+    const HOMES_RELOCATE_BY_IDENTITY: bool = false;
+    const HOMES_NEED_IN_PLACE_LOG: bool = true;
     const GC_SELECTION_MAGIC: &'static [u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
         b"GCSL0009"
     } else {
@@ -674,6 +728,18 @@ impl Addressing for PersistentOffset {
     type Targets = alloc::collections::BTreeMap<super::ObjectId, u64>;
     type PublicationPlan = super::persist::DirectPublicationPlan;
     type RecoveredInstall = super::state::PreparedDirectChainInstall;
+    type HomeKey = super::home_versions::DirectHomeKey;
+}
+
+/// In-place homes on offsets are rejected by compatibility rule 2 until
+/// `MUTABLE_HOMES` is set (design `2026-11-20-inplace-offset-design.md`,
+/// phase 1); until then the object-table rule stands.
+#[cfg(feature = "transaction-address-offset")]
+impl HomeAddressing for PersistentOffset {
+    #[inline(always)]
+    fn writes_home_in_place(commit_promotes: bool) -> bool {
+        !commit_promotes
+    }
 }
 
 #[cfg(feature = "transaction-address-offset")]
@@ -1023,6 +1089,9 @@ pub(crate) type SelectedAddressing = PersistentOffset;
 #[cfg(not(feature = "transaction-address-offset"))]
 pub(crate) type SelectedAddressing = ObjectTableAddressing;
 
+/// The key the selected mode files in-place homes under.
+pub(crate) type SelectedHomeKey = <SelectedAddressing as Addressing>::HomeKey;
+
 // The selected addressing mode must be the one the build components report.
 const _: () = assert!(matches!(
     (
@@ -1045,8 +1114,16 @@ const _: () = assert!(
         == <SelectedAddressing as Addressing>::KIND.mutable_homes()
 );
 const _: () = assert!(
-    <SelectedAddressing as Addressing>::SNAPSHOT_HISTORY_IN_RECORDS
-        == <SelectedAddressing as Addressing>::KIND.snapshot_history_in_records()
+    <SelectedAddressing as Addressing>::OUT_OF_PLACE_HISTORY_IN_RECORDS
+        == <SelectedAddressing as Addressing>::KIND.out_of_place_history_in_records()
+);
+const _: () = assert!(
+    <SelectedAddressing as Addressing>::HOMES_RELOCATE_BY_IDENTITY
+        == <SelectedAddressing as Addressing>::KIND.homes_relocate_by_identity()
+);
+const _: () = assert!(
+    <SelectedAddressing as Addressing>::HOMES_NEED_IN_PLACE_LOG
+        == <SelectedAddressing as Addressing>::KIND.homes_need_in_place_log()
 );
 // Likewise for the GC facts of compatibility rule 5.
 const _: () = assert!(

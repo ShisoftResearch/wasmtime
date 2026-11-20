@@ -7,7 +7,7 @@ use super::super::*;
 use super::CommitSequence;
 use crate::runtime::transaction::logging::RedoLogging;
 use crate::runtime::transaction::{
-    HomeLoc, HomeVersionStore, InstallGroup, ObjectHomeUpdate, ObjectId,
+    HomeLoc, SelectedHomeStore, InstallGroup, ObjectHomeUpdate, ObjectId,
 };
 use alloc::sync::Arc;
 
@@ -27,7 +27,7 @@ pub(in crate::runtime::vm::libcalls) struct DelayedInstallCommit {
 /// The after-image entries one Redo commit registered in the region's home
 /// version store.
 struct AfterImageEntries {
-    store: Arc<HomeVersionStore>,
+    store: Arc<SelectedHomeStore>,
     commit: Arc<crate::runtime::transaction::commit_record::CommitRecord>,
     /// One group for all the transaction's images: its redo chunks retire
     /// when the last one is installed or superseded.

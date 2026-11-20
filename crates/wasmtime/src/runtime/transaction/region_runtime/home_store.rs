@@ -28,7 +28,7 @@ use super::{GcCoordinationState, TransactionRegionRuntime};
 use crate::prelude::*;
 use crate::runtime::transaction::home_versions::{
     GcPinRegistry, HomeIo, HomeLoc, HomeStoreConfig, HomeStoreCountersSnapshot, HomeVersionMode,
-    HomeVersionStore, PinSet, SnapshotPinSource, Stamp,
+    SelectedHomeStore, PinSet, SnapshotPinSource, Stamp,
 };
 use crate::runtime::transaction::logging::{LoggingScheme, SelectedLoggingScheme};
 use crate::runtime::transaction::version_store::{
@@ -98,7 +98,7 @@ impl HomeIo for RegionHomeIo {
 
 /// What the runtime owns for in-place homes.
 pub(crate) struct RegionHomeVersions {
-    pub(crate) store: Arc<HomeVersionStore>,
+    pub(crate) store: Arc<SelectedHomeStore>,
     pub(crate) pins: Arc<PinSet>,
     pub(crate) io: Arc<RegionHomeIo>,
 }
@@ -129,7 +129,7 @@ impl RegionHomeVersions {
             None
         };
         let pins = Arc::new(PinSet::new(snapshots));
-        let store = Arc::new(HomeVersionStore::new(
+        let store = Arc::new(SelectedHomeStore::new_keyed(
             HomeStoreConfig::new(mode),
             pins.clone(),
             io.clone(),
@@ -145,7 +145,7 @@ impl RegionHomeVersions {
 
 impl TransactionRegionRuntime {
     /// The in-place home version store, when the selected scheme has one.
-    pub(crate) fn home_versions(&self) -> Option<&Arc<HomeVersionStore>> {
+    pub(crate) fn home_versions(&self) -> Option<&Arc<SelectedHomeStore>> {
         self.0.home_versions.as_ref().map(|h| &h.store)
     }
 
@@ -171,7 +171,7 @@ impl TransactionRegionRuntime {
     /// abandoned without an exit hook is released first, so at most one pin is
     /// ever held. Returns the store and E for the marker's view, or `None`
     /// when the scheme keeps no store.
-    pub(crate) fn pin_gc_e_view(&self, epoch: u64) -> Result<Option<(Arc<HomeVersionStore>, Stamp)>> {
+    pub(crate) fn pin_gc_e_view(&self, epoch: u64) -> Result<Option<(Arc<SelectedHomeStore>, Stamp)>> {
         let Some(home) = self.0.home_versions.as_ref() else {
             return Ok(None);
         };

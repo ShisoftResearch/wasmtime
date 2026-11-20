@@ -19,7 +19,6 @@
 //! When snapshot reads resolve superseded records (offset addressing,
 //! [`RECLAIM_NEEDS_QUIESCENCE`]), reclamation is a quiescent step too.
 
-use super::addressing::{Addressing, SelectedAddressing};
 use super::visibility::{CommitTimestamp, SelectedVisibility, Visibility};
 
 /// One step of a persistent GC call, by its effect on what a snapshot reads.
@@ -51,17 +50,21 @@ pub(crate) enum GcVisibilityNeed {
 
 const MULTIVERSION: bool = <SelectedVisibility as Visibility>::MULTIVERSION;
 
-/// Derived fact (visibility x addressing): a snapshot reads old versions from
-/// superseded durable records, which reclamation retires, so under MVCC a
-/// reclaiming step waits for no snapshot at all.
+/// Derived fact (visibility x addressing x logging): a snapshot reads old
+/// versions from superseded durable records, which reclamation retires, so
+/// under MVCC a reclaiming step waits for no snapshot at all.
 pub(crate) const RECLAIM_NEEDS_QUIESCENCE: bool =
-    MULTIVERSION && <SelectedAddressing as Addressing>::SNAPSHOT_HISTORY_IN_RECORDS;
+    MULTIVERSION && super::components::derived::SNAPSHOT_HISTORY_IN_RECORDS;
 
 const _: () = assert!(
     RECLAIM_NEEDS_QUIESCENCE
         == cfg!(all(
             feature = "transaction-mvcc",
-            feature = "transaction-address-offset"
+            feature = "transaction-address-offset",
+            not(any(
+                feature = "transaction-logging-undo",
+                feature = "transaction-logging-redo"
+            ))
         ))
 );
 

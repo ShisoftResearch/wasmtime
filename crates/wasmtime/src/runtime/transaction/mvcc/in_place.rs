@@ -31,7 +31,7 @@
 use super::{MvccDomainState, MvccRuntime};
 use crate::prelude::*;
 use crate::runtime::transaction::home_versions::{
-    HomeVersionStore, SnapshotPinSource, Stamp, StoreVisible,
+    SelectedHomeStore, SnapshotPinSource, Stamp, StoreVisible,
 };
 use crate::runtime::transaction::version_store::{SelectedVersionStore, VersionStore};
 use crate::runtime::transaction::visibility::CommitTimestamp;
@@ -41,7 +41,7 @@ use std::sync::OnceLock;
 
 /// The attached store; empty until the region runtime attaches it.
 #[derive(Default)]
-pub(crate) struct InPlaceStore(OnceLock<Arc<HomeVersionStore>>);
+pub(crate) struct InPlaceStore(OnceLock<Arc<SelectedHomeStore>>);
 
 impl core::fmt::Debug for InPlaceStore {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -69,11 +69,11 @@ pub(crate) enum Selection {
 }
 
 impl InPlaceStore {
-    fn get(&self) -> Option<&Arc<HomeVersionStore>> {
+    fn get(&self) -> Option<&Arc<SelectedHomeStore>> {
         self.0.get()
     }
 
-    pub(crate) fn get_store(&self) -> Option<&Arc<HomeVersionStore>> {
+    pub(crate) fn get_store(&self) -> Option<&Arc<SelectedHomeStore>> {
         self.0.get()
     }
 
@@ -141,7 +141,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<ObjectPayload> {
 
 impl MvccRuntime {
     /// Attach the region's home version store. Once per runtime.
-    pub(crate) fn attach_in_place_store(&self, store: Arc<HomeVersionStore>) -> Result<()> {
+    pub(crate) fn attach_in_place_store(&self, store: Arc<SelectedHomeStore>) -> Result<()> {
         self.in_place
             .0
             .set(store)
@@ -160,7 +160,7 @@ impl MvccRuntime {
         Arc::new(CoordinatorHorizon(self.snapshot_horizon()))
     }
 
-    pub(crate) fn in_place_store(&self) -> Option<&Arc<HomeVersionStore>> {
+    pub(crate) fn in_place_store(&self) -> Option<&Arc<SelectedHomeStore>> {
         self.in_place.get()
     }
 
@@ -195,7 +195,7 @@ impl MvccRuntime {
     /// `release_collapsed_in_place_chains` over `store` (the attached one).
     pub(crate) fn release_collapsed_in_place_chains_of(
         &self,
-        store: &HomeVersionStore,
+        store: &SelectedHomeStore,
     ) -> Result<usize> {
         // Coordinator first and released, then domains, then shards.
         let horizon = self.coordinator.pruning_horizon()?;

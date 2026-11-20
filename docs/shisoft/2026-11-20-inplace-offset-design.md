@@ -706,3 +706,57 @@ as expected; R2 can add a week.
   (and by the image log while an image is live). This is inherent to mutable
   homes (the table build has the same property) and must be stated with the
   results.
+
+---
+
+## Phase 0 notes (implementation, 2026-11-20)
+
+Branch `feat/inplace-offset-p0-2026-11-20` from `7158d2109c`. Behaviour of
+every build that can open storage is unchanged; rule 2 still rejects in-place
+homes on offsets (`PersistentOffset::MUTABLE_HOMES = false` until phase 1).
+
+What landed, and where it departs from §5:
+
+- **`HomeKey` and the generic store.** `HomeVersionStore<K: HomeKey = ObjectId>`
+  (`T/home_versions.rs`); `SelectedHomeStore` is the region's store, keyed by
+  `SelectedHomeKey = <SelectedAddressing as Addressing>::HomeKey`. *Departure:*
+  the store's public methods keep taking the object identity, and the store
+  derives the key at registration (`HomeKey::for_home(object, &HomeLoc)`) and
+  keeps an identity index for keys that are not the identity (only objects with
+  a chain are listed). This keeps every call site and the item-C seqlock hooks
+  (`generation`, `validate_generation`, `read_home_checked`) signature-stable
+  (R6), and avoids an object-table lookup in the MVCC domains for
+  certification. Readers that hold only a reference word get key-taking
+  methods in phase 1. For identity keys the index is never touched (a
+  constant `HomeKey::IDENTITY` branch). For location keys an identity-only
+  reader validates against a store-wide counter bumped with every shard
+  generation (the chain's shard is unknown before the chain exists).
+- **`DirectHomeKey` is the home's data record offset, without the
+  generation.** The record locations the runtime holds
+  (`PersistentObjectRecordLocation`) carry no block generation. A stale key
+  is still harmless: a collected object's chain is forgotten
+  (`forget_collected_object`) before `ControlRetire` can retire its chunk, a
+  recovery resets the store, and every home write and read checks the record
+  identity (logical id, record version). A location-keyed chain refuses to
+  follow a moved home (`registration_key`, `relocate_home`): the offset
+  equivalent of D1 at the store level.
+- **Facts.** `Addressing::OUT_OF_PLACE_HISTORY_IN_RECORDS` (renamed from
+  `SNAPSHOT_HISTORY_IN_RECORDS`), `HOMES_RELOCATE_BY_IDENTITY`,
+  `HOMES_NEED_IN_PLACE_LOG`, `type HomeKey`, each with its
+  `TransactionAddressingMode` mirror and const assert.
+- **`HomeAddressing`** has the two hooks phase 0 can wire without changing
+  behaviour: `writes_home_in_place(commit_promotes)` (the classification in
+  `commit_object_payloads_with` and its MVCC twin; both modes keep the object
+  table rule until phase 1 implements D1 for offsets) and
+  `validate_home_frame` (called by the shared validated overwrite; no-op in
+  both modes until phase 1). `home_key_for_object` / `home_key_for_ref` of §5.2
+  are not needed with the store-side index; `home_key_for_ref` returns in
+  phase 1 as a key-taking store read.
+- **Derived constants** (`T/components/derived.rs`): `SNAPSHOT_HISTORY_IN_RECORDS`
+  (read by `RECLAIM_NEEDS_QUIESCENCE`), `IN_PLACE_COMPACTION` (gates
+  `InPlaceCompact`), `CONTROL_CAPTURE_RUNS` (replaces the `in_place` gate of the
+  control capture), `GC_CERTIFIES_PAYLOAD`, `OFFSET_CACHED_READS`,
+  `MOVE_NEEDS_DRAINED_HOMES` (defined and pinned; their readers come in
+  phases 1 and 4). Each is pinned to the feature expression it stands for.
+- **Not in phase 0:** rule 6 and the `HOMES_NEED_IN_PLACE_LOG` storage check
+  land with the rule-2 flip in phase 1, so the golden file is unchanged.

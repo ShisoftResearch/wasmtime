@@ -1,7 +1,7 @@
 use super::object_value::{ObjectRead, ObjectReadResult};
 use super::{GlobalSnapshot, GranuleId, ObjectId, ObjectPayload, TableGranuleSnapshot};
 use super::gc_step::GcVisibilityNeed;
-use super::home_versions::{HomeVersionStore, SnapshotPinSource};
+use super::home_versions::{SelectedHomeStore, SnapshotPinSource};
 use crate::prelude::*;
 use alloc::sync::Arc;
 
@@ -109,7 +109,7 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
 
     /// Let snapshot reads, certification and the full rebase see the store's
     /// versions. Once per runtime.
-    fn attach_home_version_store(&self, store: Arc<HomeVersionStore>) -> Result<()> {
+    fn attach_home_version_store(&self, store: Arc<SelectedHomeStore>) -> Result<()> {
         let _ = store;
         Ok(())
     }
@@ -119,7 +119,7 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// snapshots nothing reads a collapsed chain, so every one goes; MVCC
     /// keeps those certification or the domains still need. Returns how many
     /// were released.
-    fn release_collapsed_home_chains(&self, store: &HomeVersionStore) -> usize {
+    fn release_collapsed_home_chains(&self, store: &SelectedHomeStore) -> usize {
         store.release_collapsed_chains()
     }
 

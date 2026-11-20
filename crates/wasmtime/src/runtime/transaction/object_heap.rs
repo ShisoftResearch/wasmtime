@@ -462,7 +462,7 @@ pub(crate) struct ObjectHeap {
 }
 
 #[derive(Default)]
-struct HomeOverlay(Option<Arc<super::home_versions::HomeVersionStore>>);
+struct HomeOverlay(Option<Arc<super::home_versions::SelectedHomeStore>>);
 
 impl core::fmt::Debug for HomeOverlay {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -509,7 +509,7 @@ impl ObjectHeap {
     /// whose reads never consult the store (`HOME_OVERLAY` false) keep none.
     pub(crate) fn set_home_overlay(
         &mut self,
-        store: Option<Arc<super::home_versions::HomeVersionStore>>,
+        store: Option<Arc<super::home_versions::SelectedHomeStore>>,
     ) {
         self.home_overlay = HomeOverlay(store.filter(|_| super::version_store::HOME_OVERLAY));
     }

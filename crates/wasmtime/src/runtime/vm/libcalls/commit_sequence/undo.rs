@@ -6,7 +6,7 @@ use super::super::single_version_commit::CommitRollback;
 use super::super::*;
 use super::CommitSequence;
 use crate::runtime::transaction::logging::UndoLogging;
-use crate::runtime::transaction::{HomeLoc, HomeVersionStore, ObjectHomeUpdate, ObjectId};
+use crate::runtime::transaction::{HomeLoc, SelectedHomeStore, ObjectHomeUpdate, ObjectId};
 use alloc::sync::Arc;
 
 /// Undo's part of a commit's rollback state.
@@ -24,7 +24,7 @@ pub(in crate::runtime::vm::libcalls) struct PreImageCommit {
 /// The pre-image entries one Undo commit registered in the region's home
 /// version store.
 struct PreImageEntries {
-    store: Arc<HomeVersionStore>,
+    store: Arc<SelectedHomeStore>,
     commit: Arc<crate::runtime::transaction::commit_record::CommitRecord>,
     stream_id: u32,
     txid: u32,

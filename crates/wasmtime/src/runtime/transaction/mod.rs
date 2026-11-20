@@ -68,7 +68,7 @@ mod granule;
 mod home_versions;
 // The single-version commit sequence of every scheme (`vm/libcalls/commit_sequence`).
 #[cfg(not(feature = "transaction-mvcc"))]
-pub(crate) use home_versions::{HomeLoc, HomeVersionStore, InstallGroup};
+pub(crate) use home_versions::{HomeLoc, SelectedHomeStore, InstallGroup};
 mod ids;
 pub(crate) mod logging;
 #[cfg(feature = "transaction-mvcc")]
