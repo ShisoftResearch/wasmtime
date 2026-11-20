@@ -99,12 +99,12 @@ every recorded build).
 | 4 | interleaved marking over in-place homes needs a store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | `validate_gc`, per GC call (`validate_interleaving`) |
 | 5 | non-moving reclamation needs every survivor-moving step to be skippable: a control capture no cycle skips must be able to witness survivors where they lie | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | `validate_gc` (`validate_reclamation`) |
 | 6 | (until phase 4 of the in-place offset design) a GC call whose collector would end with the offset moving epoch is refused over in-place homes | logging `IN_PLACE_OBJECTS`; addressing `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION` | `validate_gc` (`validate_moving_epoch`) |
-| 7 | (phased) in-place homes on offsets (`OUT_OF_PLACE_HISTORY_IN_RECORDS`): Undo and Redo, single-version, reads that exclude a committer, until phase 3 (MVCC) | logging `IN_PLACE_OBJECTS`; addressing `OUT_OF_PLACE_HISTORY_IN_RECORDS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER` | `validate` |
+| 7 | (retired with phase 3 of the in-place offset design) in-place homes on offsets were staged by phase; every combination rules 1–6 admit is supported | – | – |
 
 What the rules admit today: Undo and Redo run with single-version or MVCC
-visibility (rule 1), with object-table addressing, and also with
-persistent offsets, single-version and with a lock-based policy (rules 2 and
-7; design `2026-11-20-inplace-offset-design.md`, phases 1 and 2), with every
+visibility (rule 1), with object-table and persistent-offset addressing
+(rule 2; on offsets each object keeps one home record and commits overwrite
+it in place, design `2026-11-20-inplace-offset-design.md`, phases 1–3), with every
 concurrency-control policy (rule 3: the lock-based policies exclude a committer
 from a home read; optimistic validation and timestamp ordering read homes
 through the version store's validated read, `VALIDATED_HOME_READS`; every
@@ -154,7 +154,10 @@ counter is named.
 | An object named only by a native exception payload is not a GC root at quiescent boundaries (both modes): held across `transaction_gc` or persistent GC it may be collected, and a later catch fails on use. Under offsets a catch of a persistent object outside a transaction resolves its record under source admission | M04 4.5, 4.9 item 16 | tests `exception_payload_is_not_a_*_gc_root_and_fails_closed`; `transaction_exception_payload_cost` (ignored) |
 | Under MVCC, offset reclamation waits for no snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`: snapshots read superseded records) | M06 6.6 | `steps_deferred` (`MvccGcSnapshotCounters`) |
 | In-place compaction under MVCC needs the full barrier (no snapshot, no pending commit): it moves homes the store names and needs the store drained (`GcStep::Quiescent`) | M06 6.6 | `steps_deferred` |
-| On offsets, in-place homes are Undo or Redo, single-version, lock-based only (rule 7); no GC call ends with the offset moving epoch (rule 6); the managed offset read caches are off (`OFFSET_CACHED_READS`); in-place compaction never runs (`IN_PLACE_COMPACTION`); GC proofs certify a home's frame, not its payload (`GC_CERTIFIES_PAYLOAD`) | 0.3, rules 6–7; design 2026-11-20 | – |
+| On offsets with in-place homes, no GC call ends with the offset moving epoch (rule 6); the managed offset read caches are off (`OFFSET_CACHED_READS`); in-place compaction never runs (`IN_PLACE_COMPACTION`); GC proofs certify a home's frame, not its payload (`GC_CERTIFIES_PAYLOAD`) | 0.3, rule 6; design 2026-11-20 | – |
+| On offsets under Redo, a control seal waits until every committed image is installed (recovery replays no image logged before the seal's cut); under MVCC an open snapshot older than a commit made during the cycle holds that image, so the cycle completes only after the snapshot ends, and no transaction enters meanwhile (post-mark steps are exclusive) | M03 3.4.7, M06 6.6 | `installs_blocked_by_snapshot`, `uninstalled_entries` |
+| On offsets under timestamp ordering, a writer can starve against readers that keep recording newer read timestamps (no aging); seen with a guest writer against three tight host reader loops (`in_place_occ_tests::concurrent_readers_never_commit_a_torn_or_uncommitted_home`, which now fails with "writer … starved" rather than hanging). Open | design 2026-11-20, Phase 3 notes | conflicts per round |
+| On offsets under MVCC, re-promoting an object whose earlier promotion failed after its durable publication (before the commit point) is refused in the same Store ("direct append predecessor is not the certified tail"; the Store then needs recovery). Pre-existing in Zero offsets; open | M02 2.3.6 | test `in_place_mvcc_redo_tests::out_of_place_publication_over_an_uninstalled_image_then_abort` (D1 branch) |
 | Undo/Redo under optimistic validation or timestamp ordering, single-version: every mapped home read is copied and validated (shard read lock, record copy, generation re-check) and no home is borrowed; not optimised | M06 6.4 | `generation_retries` (`HomeStoreCounters`) |
 | Installs need a Store's sink: images stay uninstalled after the last snapshot ends until the next Store call (or recovery replays them) | M06 6.4 | `uninstalled_entries` |
 

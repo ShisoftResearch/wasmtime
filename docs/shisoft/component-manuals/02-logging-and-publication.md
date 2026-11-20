@@ -214,7 +214,7 @@ component's own facts:
 | Rule | Rejected | Facts read |
 |---|---|---|
 | MVCC needs a version store that serves snapshots: **Undo (6a) and Redo (6b) accepted** | none of the compiled schemes (Zero needs no store) | visibility `MULTIVERSION`; version store `SERVES_SNAPSHOTS` |
-| Mutable homes (rule 2); on offsets Undo and Redo, single-version, lock-based only (rule 7, phased) | offsets with MVCC, or optimistic/timestamp policies | addressing `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER` |
+| Mutable homes (rule 2): **object table and offsets accepted** (offsets: one home record per object; the phased rule 7 is retired) | none of the compiled addressings | addressing `MUTABLE_HOMES` |
 | A home read excludes a committer or is validated by the store (single-version); the commit holds its write set through publish (MVCC, R10): **every policy accepted** (item C) | none today | CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH`; version store `VALIDATES_CURRENT_READS` |
 | Interleaved marking needs a store that reproduces E (per GC call) | none today | version store `SERVES_GC_E_VIEW` |
 | `NonMoving` reclamation needs every survivor-moving step to be skippable (per GC call, rule 5) | none today (Zero's control capture witnesses survivors in place in a `NonMoving` cycle, under both addressings) | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION` |
@@ -528,11 +528,21 @@ restores the written homes and flips their version-store entries where it
 can, and recovery rolls back any home it could not from the undo image. It is
 never a RAM-only abort.
 
-This is a documented property of Undo, in both addressing modes (object table
-and persistent offsets): after a failure before the commit point of a commit
-that wrote object homes, the Store refuses to enter Wasm ("transaction
+This is a documented property of single-version Undo, in both addressing
+modes (object table and persistent offsets; the MVCC terminal commit instead
+restores the homes it wrote and flips their entries back, 2.3.6 step 4, so
+its failure stays an in-process abort): after a failure before the commit
+point of a commit that wrote object homes, the Store refuses to enter Wasm ("transaction
 publication requires recovery"); the caller discards it and reopens, and
-recovery restores the homes from the undo images. Zero and Redo write no object
+recovery restores the homes from the undo images. On persistent offsets the
+quarantine is region-wide: a publication whose outcome needs recovery
+(`BoundPublication::mark_recovery_required`) closes user admission and the
+MVCC and optimistic certification authorities for every Store of the region
+(`quarantine_direct_chain_publications`), so other Stores' transactions,
+read-only ones included, fail ("durable persistent GC must be resumed before
+mutation", "optimistic certification recovery required") until a reopen
+recovers. Under the object table only the failing Store and new publications
+stop. Zero and Redo write no object
 home before the commit point, so their pre-LP failures stay in-process aborts
 and the Store keeps running. Test:
 `tests/transaction_offset_forward_chain.rs`
@@ -550,7 +560,13 @@ empty unless the build's snapshots read the version store
    a pending after-image) and every object with a store chain the commit
    publishes out of place;
 2. before the commit point, after the linear-memory images and the object
-   publications: log each object's image (`install_mvcc_home_values`), then
+   publications: turn the staged in-place updates into the addressing's
+   durable home images (`finalize_mvcc_home_images`, calling
+   `HomeAddressing::finalize_home_updates`; offsets encode the words of the
+   records this commit published, the object table has nothing to do; under
+   Redo the pending draft after-image registered at prepare is replaced,
+   `HomeVersionStore::replace_pending_after_image`, which no reader can have
+   seen), log each object's image (`install_mvcc_home_values`), then
    `MvccCommitSequence::write_homes_before_commit` (Undo writes the homes);
 3. commit point; out-of-place entries move to their new records
    (`note_mvcc_home_versions`); the coordinator stamps the MVCC commit record;
@@ -559,6 +575,16 @@ empty unless the build's snapshots read the version store
    the entries back (`rollback_mvcc_home_values`), remove the pending
    versions;
 5. commit point attempted, outcome unknown: quarantine; recovery decides.
+
+Known defect (offsets, open; it predates in-place homes and shows in Zero
+offsets too): after step 4 for a commit that durably published a promoted
+object, a later commit that promotes the *same* object again is refused in
+the same Store ("direct append predecessor is not the certified tail;
+durable publication outcome requires recovery"). The direct-chain registry
+keeps the aborted record as the object's tail, while the new publication of
+a still-volatile object names no predecessor. Promoting another object
+works; a reopen recovers. Found with phase 3 of the in-place offset design
+(a reproducer is in its Phase 3 notes).
 
 Linear memory under Redo logs its after-image before the commit point and is
 installed after it, before the record is stamped (`force_complete_mvcc_commit`).

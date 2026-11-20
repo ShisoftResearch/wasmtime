@@ -152,6 +152,22 @@ Certification (`latest_committed_timestamp`) takes the newest stamp over the
 domains and the store. Under Redo an uninstalled image is visible from its
 stamp on; the home's installed base is read under the shard lock.
 
+**Offsets** (design 2026-11-20 §2.9). The RAM domains hold no version of a
+persistent offset payload; the home record and the store are the only
+sources. A read of a word first checks the home's birth (its commit stamp,
+equal to the aux timestamp) against the snapshot, and only a home born at or
+before the snapshot asks the store (`Visibility::read_home_version`, under the
+domains lock: the store's version at the snapshot, else the home). The order
+matters: a chain's first pre-image is stamped with the coordinator baseline
+(the domains have no newer stamp), so it would answer a snapshot older than
+the object. A home born after the snapshot is read from the RAM history
+alone (`Visibility::read_object_history`), which holds only the object's
+volatile period before its first promotion. Certification is the same
+function; with no domains chain, a collapsed store chain is released as soon
+as its stamp is at or below the snapshot horizon
+(`release_collapsed_in_place_chains`), after which certification answers the
+baseline, the same "no conflict" for every snapshot at or above the horizon.
+
 **Cost.** Undo with a long snapshot keeps full pre-image records for every
 overwritten object. Redo with a long snapshot keeps the images it pins out of
 their homes, and their redo chunks and image-log blocks in the log, until it
@@ -218,13 +234,19 @@ Counters: `gc_e_overlay_hits`, `gc_e_home_reads`, `gc_pin_duration_ns`.
 | --- | --- | --- |
 | `Trace`: marking slices, closing, F seal and handoff | always | reads the retained E view; reclaims nothing |
 | `Capture`: the E cut, or a cycle recovered from its manifest | no commit pending | a durable but unstamped commit would be in E's inventory but not at E |
-| `Reclaim`: forgetting, whole-dead retirement, copying, control retirement | no snapshot older than E | an older snapshot can reach what is garbage at E; under Redo images are installed first (`prepare_gc_reclaim`) |
+| `Reclaim`: forgetting, whole-dead retirement, copying, control retirement | no snapshot older than E | an older snapshot can reach what is garbage at E; under Redo images are installed first (`prepare_gc_reclaim`); on offsets a control slice also waits until no image is uninstalled (install before the seal, M03 3.4.7) |
 | `Quiescent`: in-place compaction that moves a home, maintenance replay | full barrier | compaction needs the store drained, which needs the rebase |
 
 `RECLAIM_NEEDS_QUIESCENCE = MULTIVERSION && SNAPSHOT_HISTORY_IN_RECORDS`
 (`components::derived`: `Addressing::OUT_OF_PLACE_HISTORY_IN_RECORDS && !LoggingScheme::IN_PLACE_OBJECTS`):
 under Zero offset addressing a snapshot reads superseded durable records, so
-reclamation waits for no snapshot at all. Collected objects take their MVCC
+reclamation waits for no snapshot at all. Under Undo and Redo on offsets the
+history is in this store, so reclamation runs beside snapshots at or after E
+(test `in_place_offset_tests::mvcc::reclamation_runs_beside_a_snapshot_at_or_after_e`).
+Under Redo the control seal additionally needs every committed image
+installed, since recovery replays no log entry before the seal's cut: a
+snapshot older than a commit made during the cycle keeps the slice blocked
+until it ends (`in_place_offset_tests::mvcc::redo`). Collected objects take their MVCC
 history with them (`Visibility::forget_collected_object`). No full rebase
 runs while a GC E pin is held. A step that may not run defers the call, with
 the cycle intact.

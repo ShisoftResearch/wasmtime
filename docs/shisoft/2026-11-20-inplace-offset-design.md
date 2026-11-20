@@ -310,6 +310,30 @@ Control (in-place witnesses, frame only) → ControlRetire → ForgetControl →
   Step 7 rule 7 (install what the pins allow before the first reclaiming step)
   already installs every image stamped at or before E; images committed after
   the capture cut are outside the seal's coverage.
+- **Install before the control seal** (added in phase 2, extended to MVCC in
+  phase 3). Recovery replays only log entries after the selected seal's cut:
+  `control_activation` skips the streams the seal discharges and starts
+  replay at the plan cursor. A committed Redo image whose log entry lies
+  before the cut and whose home does not hold it yet would therefore be lost
+  by a crash after the seal is selected: recovery neither replays it nor
+  finds it in the home. So every `PagedPostmark::Control` slice of a
+  delayed-install build (`DEFERRED_INSTALLS`) first installs what the pins
+  allow and seals only when the store holds no uninstalled image. No commit
+  runs during a slice (the exclusive cleaner admission; under MVCC a trace
+  admission keeps commits out for the call), so no image entry can land
+  between that check and the seal's cut. Single-version: the cycle's E pin
+  ended at `Finalized` and nothing else holds an install, so an image left
+  is an error ("a control seal requires every committed in-place image
+  installed"). MVCC trace admission: an open snapshot older than a commit
+  holds that commit's image; the slice reports itself blocked, the call
+  returns incomplete, and a later call retries, so the seal waits until those
+  snapshots end. Liveness: no commit runs during the post-mark slices (they
+  are exclusive: no transaction enters in any Store, M03 3.9), so the wait
+  ends when the snapshots that hold the images end, which their holders can
+  always do. Cost: a commit made during marking under a snapshot that stays
+  open keeps the region closed to transactions from the control step until
+  that snapshot ends (test `in_place_offset_tests::mvcc::redo`). Undo writes
+  its homes before the commit point and has nothing to install.
 - **No in-place compaction**: moving a home needs every word naming it
   rewritten, which only the moving epoch does. New derived constant
   `IN_PLACE_COMPACTION = IN_PLACE_OBJECTS && HOMES_RELOCATE_BY_IDENTITY`
@@ -382,11 +406,59 @@ facts are build constants).
   the transaction's shared `CommitRecord`, as in the table build.
 - Registration happens in `MvccPrepareGuard::register_in_place_homes` (under
   the domains lock), keyed by `HomeAddressing::home_key_for_object`.
+  *As implemented (phase 3):* the store derives the location key at
+  registration and keeps its identity index (phase 0 notes), so the MVCC
+  code passes identities and needs no `home_key_for_object`.
 - No full rebase while a GC E pin is held (step 7 rule 6) and the
   `DRAINED_AT_FULL_REBASE` behaviour are unchanged.
 - The two-source composition of 6a/6b (domains vs store, baseline stamps)
   reduces to one source for persistent offset payloads; the domains-baseline
   rules are not exercised by offsets.
+- **Snapshot read order (phase 3).** A snapshot read of a word
+  (`direct_chain_read::read_selected_direct_request`) first selects the
+  record visible at the snapshot: for a singleton chain that is the home if
+  its birth (the home's commit outcome, which equals the aux timestamp) is
+  at or before the snapshot. Only then is the store asked
+  (`Visibility::read_home_version`, under the domains lock that registration
+  takes): its version at the snapshot, else the home. A home born after the
+  snapshot reads the RAM history only (`Visibility::read_object_history`),
+  which holds the object's volatile period before its first promotion, and is
+  otherwise "not visible". The birth must come first: the RAM domains hold no
+  version of a persistent offset payload, so the first pre-image a chain
+  registers is stamped with the coordinator baseline
+  (`register_in_place_homes`: the maximum of the baseline, the domains chain
+  and the store chain) and covers every snapshot down to the baseline,
+  including those older than the object's birth. Asking the store first would hand that pre-image to a snapshot
+  older than the object. Model: with that low lower stamp, asking the store
+  first violates `PinnedReadCorrect` (`bad_store_first_low_predecessor_undo`)
+  and checking the birth first is safe (`safe_low_predecessor_undo`); with an
+  exact lower stamp the order does not matter (`redundant_store_first_undo`
+  exhausts); a read that never checks the birth is wrong under both schemes
+  (`bad_no_birth_check_{undo,redo}`); `witness_invisible_read_*` reach the
+  read of a word born after the snapshot.
+- **Certification** reads `latest_committed_timestamp`: the newest stamp of
+  the domains (none for a persistent offset payload) and of the store's chain.
+  A collapsed chain (one committed entry in the home) is released once its
+  stamp is at or below the snapshot horizon and no domains chain describes the
+  object (`release_collapsed_in_place_chains`). On offsets the second
+  condition always holds, so a release (for example after a Redo install)
+  drops the chain at once, where the table build keeps it until a full rebase;
+  certification then answers the coordinator baseline, which every snapshot at
+  or above the horizon reads as "no conflict", the same answer as the
+  released stamp.
+- **Commit.** The MVCC terminal commit turns the staged in-place updates into
+  durable home images once the publications are appended and before any image
+  is logged (`finalize_mvcc_home_images`, calling the phase 1 hook
+  `HomeAddressing::finalize_home_updates`). Under Redo the draft after-image
+  registered at prepare is replaced while still pending
+  (`HomeVersionStore::replace_pending_after_image`, same length); no reader
+  sees a pending entry, so nothing read the draft.
+- **Current reads** of a single-version build that does not exclude a
+  committer (`VALIDATED_HOME_READS`, item C) take
+  `VersionStore::current_read` over a copy of the home frame, which the store
+  validates against its generation; Redo lock-based builds take the
+  uninstalled image (phase 2). `read_in_place_home` chooses among these by
+  derived constants; the store is consulted only where `HOME_OVERLAY` holds.
 
 ### 2.10 Simplifications chosen (correctness over speed)
 
@@ -1027,3 +1099,168 @@ What landed:
 - Feature-gate lines (`feature = "transaction-…"`): 2135 → 2137, both on test
   module declarations (`in_place_offset_tests` now `any(undo, redo)`, and
   `mod redo`); shared code +0.
+
+## Phase 3 notes (implementation, 2026-11-20): MVCC and validated reads on offsets
+
+Scope: Undo and Redo on persistent offsets under MVCC, and single-version
+under the policies whose reads do not exclude a committer (optimistic
+validation, timestamp ordering; item C's validated read). The moving epoch
+(phase 4) stays refused (rule 6).
+
+What landed:
+
+- **Rule 7 retired.** Offsets admit in-place homes under every visibility
+  and policy that rules 1–6 admit. The golden file records the changed
+  answers (below).
+- **Snapshot reads** (§2.9): `read_selected_direct_request` selects the
+  record visible at the snapshot (the home's birth is checked first), then
+  `read_in_place_home` (`T/state/direct_chain_read.rs`) asks the store where
+  `HOME_OVERLAY` holds: MVCC (`SNAPSHOT_PINS_VERSION_STORE`) through
+  `Visibility::read_home_version`; single-version reads that do not exclude a
+  committer (`VALIDATED_HOME_READS`) through `VersionStore::current_read` over
+  a frame copy (`DirectUserRecord::frame_bytes`); lock-based Redo through
+  `current_uninstalled_image` (phase 2). A home born after the snapshot reads
+  the RAM history only (`Visibility::read_object_history`). The fact-gated
+  accessor `current_image_store` now reads `HOME_OVERLAY` (was
+  `CURRENT_IN_STORE`), so Zero still keeps no store on its read path.
+- **New `Visibility` methods** (*departure*: not in §5): `read_home_version`
+  (MVCC: the store under the domains lock; single-version: the home) and
+  `read_object_history` (MVCC: the domains chain only; single-version:
+  none). The table build does not call them; its object heap keeps
+  `InPlaceStore::select`.
+- **MVCC commit.** `finalize_mvcc_home_images` (`vm/libcalls/mvcc_commit_sequence.rs`)
+  calls `HomeAddressing::finalize_home_updates` once, after the
+  publications and before any image is logged (`MvccInPlaceHomes::finalized`).
+  Redo replaces the draft after-image it registered at prepare
+  (`HomeVersionStore::replace_pending_after_image`: same commit, still
+  pending, same length).
+- **Install before the seal under MVCC** (`T/state.rs`, §2.7): under a trace
+  admission a control slice installs what the pins allow
+  (`prepare_gc_reclaim`) and returns blocked while an image is uninstalled;
+  single-version keeps the phase 2 error.
+- **No new derived constant, fact or hook in shared code**; the feature-gate
+  count rises by 2, both test `mod` lines.
+
+Departures and findings:
+
+- **D1 makes five table-build test premises impossible**, which take a fact
+  branch (`in_place_mvcc_tests::promotion_commits_stay_in_place`, i.e.
+  `HomeAddressing::writes_home_in_place(true)`) and assert the offset
+  property on the same schedule instead:
+  `a_full_rebase_after_an_out_of_place_commit_keeps_the_newest_version`,
+  `the_gc_marker_reads_the_e_version_after_an_out_of_place_commit`,
+  `a_new_domains_baseline_does_not_hide_an_older_in_place_version`,
+  `a_full_admission_under_a_gc_e_pin_does_not_lose_a_live_object` (the
+  promotion commit keeps the home; the newest version, the E version and the
+  snapshot's version are still the ones the test asserts);
+  `the_marker_reads_the_e_record_when_the_store_chain_starts_after_e` (a
+  store chain cannot start after E for an object live at E: its home was
+  born at or before E and every later version is in the store; the branch
+  asserts the store answers E with the seed).
+  `in_place_mvcc_redo_tests::out_of_place_publication_over_an_uninstalled_image_then_abort`
+  (no dead image exists under D1; see the defect below).
+- **The RAM domains hold no history of a persistent offset payload.** Three
+  assertions about it take an offset branch:
+  `a_snapshot_older_than_the_object_sees_no_version_after_an_in_place_update`
+  (the table helper `mvcc_read` asks the domains, which on offsets cannot
+  know the birth; on offsets the test returns, and the same schedule through
+  the Store's direct read, which checks the birth, is the new
+  `in_place_offset_tests::mvcc::a_snapshot_older_than_the_object_never_reads_its_pre_image`),
+  `pre_images_drop_when_the_snapshot_ends_and_chains_at_the_rebase`
+  (a collapsed chain is released at once, §2.9; the branch also checks a
+  certification conflict after the release) and
+  `snapshot_gc::interleaved_gc_completes_under_overlapping_snapshots` (the
+  collected garbage had no RAM history to drop, and no store chain).
+- **Offsets quarantine the whole region** after a publication whose outcome
+  needs recovery (`BoundPublication::mark_recovery_required`, pre-existing
+  offset behaviour), which an Undo failure after a home write is: other
+  Stores' transactions fail until a reopen. Two item C tests assumed only the
+  failing Store stops (`in_place_occ_tests::a_reader_of_a_failed_writer_commits_the_committed_version`,
+  `concurrent_readers_never_commit_a_torn_or_uncommitted_home`) and take a
+  `REGION_QUARANTINE` branch. The second one spun forever instead of failing
+  when a reader thread ended with an error; it now stops waiting and reports
+  the reader's error. M02 2.3.5 states the region-wide quarantine.
+- **The MVCC terminal commit restores Undo homes in-process.**
+  `tests/transaction_offset_forward_chain.rs`
+  `durable_aborted_member_can_be_traversed_by_a_later_live_commit` expected
+  every Undo failure after a home write to quarantine the Store; under MVCC
+  the terminal commit restores the homes and flips the entries (M02 2.3.6
+  step 4), so the failure is an in-process abort. `homes_before_commit` now
+  reads the compiled visibility (single-version only), and M02 2.3.5 says so.
+- **Defect found, not fixed (pre-existing, Zero offsets too).** Under MVCC
+  on offsets, after a commit that durably published a promoted object fails
+  before its commit point, promoting the *same* object again in the same
+  Store fails with "direct append predecessor is not the certified tail;
+  durable publication outcome requires recovery": the direct-chain registry
+  keeps the aborted record as the object's tail
+  (`DirectChain::register_object_members`, `T/direct_chain.rs`), while the new
+  publication of a still-volatile object names no predecessor
+  (`prepare_direct_chain_plan`). Reproduced on the checkpoint `3bd18d4429`
+  (no Zero commit-path change since `15cb77477d`) in Zero offsets + MVCC and
+  offsets + Redo + MVCC (a probe test: seed, make an
+  object volatile, fail `AfterDurablePublication` on a commit that promotes
+  it, promote it again); the object table build passes. A fix changes the
+  Zero commit path, so it is left for a separate decision; the Redo D1
+  branch of the test above promotes a fresh object, and M00 and M02 list the
+  defect.
+- **Open: timestamp ordering starves a guest writer on offsets.**
+  `in_place_occ_tests::concurrent_readers_never_commit_a_torn_or_uncommitted_home`
+  never finished under `transaction-cc-timestamp-ordering` with offsets and
+  Undo or Redo (no result after 25 minutes; the object-table rows finish in
+  under a second with about 20 conflicts per writer round). Instrumented
+  runs: writer A (a guest `set` in the main Store) took 1,642 and 2,700
+  attempts for its first rounds, or never committed round 1 in 200,000
+  attempts (mean attempt 137 µs, debug build), while the three host readers
+  cycled every 60–85 µs; with the readers paused it committed every round at
+  the first attempt. Each reader records a newer read timestamp on the object,
+  and a writer older than the newest reader is refused; timestamp ordering has
+  no aging, so a writer whose begin-to-write window is longer than the
+  readers' spacing can lose forever. Values stay correct (no torn or
+  uncommitted read was observed); this is liveness. The test now fails with
+  "writer … starved" after 100,000 conflicts in one round instead of
+  hanging. Not decided: throttle the readers in that row, shorten the offset
+  write window (the guest path resolves the word and refreshes the object
+  from the shared directory before the write is admitted), or accept the row
+  as a known liveness limit.
+- **Integration rows for non-default policies cannot be built at the root.**
+  The root crate's dev-dependency on `wasmtime` enables its default features,
+  which include `transaction-cc-lockbased`, so `--no-default-features` with
+  another policy fails with "select exactly one transaction
+  concurrency-control feature". The policy rows are covered by the lib
+  suites only.
+- **Install before the seal keeps the region closed.** Post-mark steps are
+  exclusive, so while a Redo seal waits for a snapshot that holds an image,
+  no transaction enters (§2.7).
+
+Tests added (`in_place_offset_tests::mvcc`, `#[cfg(feature =
+"transaction-mvcc")]` on its `mod` line; its `redo` submodule has
+`#[cfg(feature = "transaction-logging-redo")]`):
+
+- `every_alias_reads_the_snapshot_version_of_one_home`: snapshots of three
+  ages read a child through both parents' words after in-place commits; no
+  home moves, every record stays a singleton chain, a reopen agrees.
+- `a_snapshot_older_than_the_object_never_reads_its_pre_image`: before and
+  after an in-place update a snapshot older than the object sees nothing
+  (the update's pre-image is stamped with the baseline, so only the birth
+  check rules it out); snapshots at and after the creation read their
+  versions.
+- `a_promotion_commit_under_a_snapshot_keeps_the_home_and_hides_the_child`:
+  the older snapshot reads the root's pre-image; given the promoted child's
+  word it does not see the child (born after it), a newer snapshot does.
+- `reclamation_runs_beside_a_snapshot_at_or_after_e`: the cycle completes,
+  with no deferred step, beside a snapshot at or after E; the garbage goes;
+  the store keeps the snapshot's version across a later commit.
+- `redo::a_control_seal_waits_for_the_installs_a_snapshot_holds`: a commit
+  under a snapshot during marking keeps the cycle at `Control` (every call
+  incomplete, no transaction admitted) until the snapshot ends; then it
+  completes and a reopen keeps the value.
+
+Model (TLC 2.19, local; `evidence/checks.json`): 32 cases, all as expected.
+`safe_undo` 16,385,056 and `safe_redo` 47,513,922 distinct states;
+`safe_low_predecessor_undo` 18,392,044; `redundant_store_first_undo`
+16,385,056; `redundant_move_floor_only_redo` 66,953,563;
+`redundant_move_retire_only_redo` 47,513,922; the new controls
+`bad_no_birth_check_undo`/`_redo` and `bad_store_first_low_predecessor_undo`
+violate `PinnedReadCorrect` (8, 7 and 11 states); `witness_invisible_read_*`
+are reachable. §6 lists the phase-0 model (25 cases); the phase 3 model adds
+the birth stamps, the alias read action and the three bug flags.

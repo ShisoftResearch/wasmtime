@@ -700,9 +700,9 @@ interface audit's Appendix A script).
 - GC may move objects. Relocation updates the table, so references need no
   rewrite. All three collectors support moving in this mode
   (`collector.rs`).
-- Undo and Redo logging run in this mode with every visibility and policy;
-  under offsets only Undo, single-version, lock-based (rules 2 and 7 of
-  `transaction/components/compatibility.rs`).
+- Undo and Redo logging run in this mode, and under offsets, with every
+  visibility and policy (rule 2 of `transaction/components/compatibility.rs`;
+  rule 7, which staged offsets by phase, is retired).
 
 ### Persistent offsets (`transaction-address-offset`)
 
@@ -785,7 +785,8 @@ Implications:
 | Object metadata | table | table still kept for CC, visibility, identity, layout, inventory |
 | Moving GC | `Compacting` (default): yes (copying, GCRL2 certificates); `NonMoving`: no, Zero's control capture witnesses survivors in place (GCIP1) | nonmoving by default (GCIP1 in-place witness); moving only with `transaction-gc-offset-moving` + a collector with `OFFSET_RELOCATION` (`RetainedGraph`, `ParallelSnapshot`; `PersistentCollector::MOVING_EPOCH`, `collector.rs`) |
 | GC recovery format byte | 1 / 4 / 6 | 2 or 3 / 5 / 7 (`collector.rs`) |
-| Logging schemes | Zero, Undo, Redo | Zero; Undo and Redo single-version (one home record per object, design 2026-11-20 phases 1 and 2) |
+| Logging schemes | Zero, Undo, Redo | Zero, Undo, Redo (in-place: one home record per object, design 2026-11-20 phases 1–3) |
+| Snapshot history (MVCC) | Zero: RAM domains; Undo/Redo: domains and the home version store | Zero: superseded records (the forward chain); Undo/Redo: the home version store only, keyed by the home; a read checks the home's birth stamp before it asks the store |
 | Generation width | 30 bits (log entry) | 13 bits (reference word) |
 | Space | `Compacting`: old versions reclaimed by moving GC; `NonMoving`: a chunk holding a live record stays (chunks of only dead or superseded records retire) | nonmoving GC keeps any chunk holding a version of a live object |
 
@@ -794,6 +795,41 @@ The measured trade-off (offsets write about one third of the GC bytes, but end
 `docs/shisoft/2026-11-14-nonmoving-offset-vs-moving-table-gc.md`. Integration
 scope and restrictions are in
 `docs/shisoft/2026-11-10-offset-addressing-integration.md`.
+
+### In-place homes on offsets (Undo, Redo)
+
+Design: `docs/shisoft/2026-11-20-inplace-offset-design.md`.
+
+- **One home per object (D1).** Under Undo and Redo an existing persistent
+  object is never published out of place, not even by a commit that
+  promotes objects (`HomeAddressing::writes_home_in_place`). Its creation or
+  promotion record is its home: a singleton version chain whose aux metadata
+  keeps its birth stamp and whose forward cell stays null. Every committed
+  write overwrites the record's object frame in place; each overwrite checks
+  the singleton frame (`HomeAddressing::validate_home_frame`). Home images
+  are encoded with direct words once the commit's publications have theirs
+  (`HomeAddressing::finalize_home_updates`, single-version and MVCC commit
+  drivers alike).
+- **The version store is keyed by the home** (`DirectHomeKey`, the home's
+  record offset; M06 6.2).
+- **Reads.** The managed caches are off (`OFFSET_CACHED_READS`); every read
+  of a word takes the checked path, `read_selected_direct_request` in
+  `transaction/state/direct_chain_read.rs`. It selects the record visible at
+  the reader's snapshot (the home if born at or before it), then
+  `read_in_place_home` asks the home version store where the build's facts
+  say it may hold a version the home lacks (`HOME_OVERLAY`): an MVCC snapshot
+  takes the store's version at the snapshot, else the home
+  (`Visibility::read_home_version`); a single-version read that does not
+  exclude a committer takes the store's validated current read
+  (`VALIDATED_HOME_READS`); a lock-based Redo read takes an uninstalled image
+  (`CURRENT_IN_STORE`). A home born after the snapshot is read from the RAM
+  history only (`Visibility::read_object_history`: the volatile period before
+  the first promotion), never from the store. Zero builds keep no store
+  (`HOME_OVERLAY` false).
+- **GC.** The offset control path with frame witnesses
+  (`GC_CERTIFIES_PAYLOAD` false), no in-place compaction
+  (`IN_PLACE_COMPACTION` false), and under Redo every image installed before
+  a control seal (M03 3.4.7). No moving epoch yet (rule 6).
 
 ---
 
@@ -981,18 +1017,22 @@ WASMTIME_TEST_REAL_PMEM=1".
    TRG4 or older images, or of older manifests.
 10. Cross-process exclusion is the caller's job. Execution ownership is
     process-local.
-11. Offset addressing: 13-bit generations; Zero logging, or Undo or Redo
-    single-version with lock-based reads (rule 7); nonmoving GC
-    unless `transaction-gc-offset-moving`; words are not portable between images.
+11. Offset addressing: 13-bit generations; Zero, Undo or Redo logging (Undo
+    and Redo with one home record per object, not yet with the offset moving
+    epoch, rule 6); nonmoving GC unless `transaction-gc-offset-moving`; words
+    are not portable between images.
 12. Offset addressing relocates a publishing Store's live references at the
     commit only with exactly one attached Store: a second Store's object
     publication fails with "direct reference relocation requires exactly one
     attached Store" (`region_runtime.rs`; test
     `direct_reference_relocation_requires_one_store_and_excludes_another_guard`).
-13. Offset addressing under MVCC: snapshots read superseded durable records
-    (`components::derived::SNAPSHOT_HISTORY_IN_RECORDS`, true for Zero
-    offsets), so GC reclamation waits for no open
-    snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`, M06 6.6).
+13. Offset addressing under MVCC: Zero snapshots read superseded durable
+    records (`components::derived::SNAPSHOT_HISTORY_IN_RECORDS`, true for Zero
+    offsets), so GC reclamation waits for no open snapshot at all
+    (`RECLAIM_NEEDS_QUIESCENCE`, M06 6.6). Under Undo and Redo the history is
+    in the home version store (`SNAPSHOT_HISTORY_IN_RECORDS` false), so
+    reclamation waits only for snapshots older than E, as for the object
+    table.
 14. `ObjectIndexPersistencePolicy::PersistentIndex` is not implemented.
 15. `persistence_sim` cannot model resize.
 16. Fixed (2026-11-20): offset addressing used to reject modules whose
