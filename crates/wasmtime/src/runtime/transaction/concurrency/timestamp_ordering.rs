@@ -304,6 +304,9 @@ impl ConcurrencyControl for TimestampOrdering {
     const KIND: super::super::TransactionConcurrencyPolicy = super::super::TransactionConcurrencyPolicy::TimestampOrdering;
     const READS_EXCLUDE_COMMITTER: bool = false;
     const CERTIFIES_COMMITS: bool = true;
+    /// `record_read` raises the granule's read timestamp and
+    /// `acquire_write` refuses a writer older than it (no aging).
+    const READS_REFUSE_OLDER_WRITERS: bool = true;
 
     fn acquire_granule_read(
         &mut self,

@@ -46,6 +46,22 @@ const REGION_QUARANTINE: bool = super::addressing::SELECTED_IS_OFFSET && !REDO;
 /// as starved instead of retrying forever. The object-table builds need a
 /// few dozen per round (at most about 3,500 over a whole run).
 const STARVED_AFTER: usize = 100_000;
+/// Pause between two reads of one reader thread. Under a policy whose reads
+/// refuse an older writer (`READS_REFUSE_OLDER_WRITERS`, timestamp
+/// ordering) every read raises the object's read timestamp, and a writer
+/// that began before it is refused; the policy has no aging, so readers that
+/// read more often than a writer's begin-to-write window can starve it for
+/// ever (a known liveness limit, M03). On offsets that window (resolving the
+/// word, refreshing the object from the shared directory) is longer than a
+/// reader's cycle. Spacing the reads leaves the writers windows that fit;
+/// the reads themselves, and so the safety property, are unchanged, and
+/// [`STARVED_AFTER`] still bounds every writer round.
+const READER_SPACING: std::time::Duration =
+    if <super::concurrency::SelectedConcurrencyControl as super::concurrency::ConcurrencyControl>::READS_REFUSE_OLDER_WRITERS {
+        std::time::Duration::from_millis(1)
+    } else {
+        std::time::Duration::ZERO
+    };
 
 fn runtime(store: &Store<()>) -> TransactionRegionRuntime {
     store
@@ -424,7 +440,9 @@ fn fail_once(
 /// on reading after it (on offsets the region admits no transaction until
 /// recovery, [`REGION_QUARANTINE`]: the readers stop with that error, and a
 /// reopen reads a committed value). Under Redo every fifth commit of writer A
-/// fails.
+/// fails. Under timestamp ordering the readers pause between reads
+/// ([`READER_SPACING`]); the writers' starvation is a liveness limit of the
+/// policy, not what this test checks.
 #[test]
 fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
     // MVCC commits retain more region blocks between collections (the test
@@ -467,6 +485,9 @@ fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
                         return Ok((seen, conflicts, Some(format!("{error:#}"))));
                     }
                     Err(error) => return Err(error),
+                }
+                if !READER_SPACING.is_zero() {
+                    std::thread::sleep(READER_SPACING);
                 }
             }
             Ok((seen, conflicts, None))
@@ -547,8 +568,14 @@ fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
     for reader in readers {
         let (seen, conflicts, stopped) = reader.join().unwrap()?;
         if let Some(error) = stopped {
+            // The quarantine closes user admission: a reader sees it as
+            // recovery, or as closed admission at whichever check it
+            // reaches first (a new region permit, or the mutation check of
+            // a read already admitted; `region_runtime.rs`).
             ensure!(
-                error.contains("recovery required") || error.contains("must be resumed before mutation"),
+                error.contains("recovery required")
+                    || error.contains("must be resumed before mutation")
+                    || error.contains("must finish before mutation"),
                 "a reader stopped after the failure for another reason: {error}"
             );
         }

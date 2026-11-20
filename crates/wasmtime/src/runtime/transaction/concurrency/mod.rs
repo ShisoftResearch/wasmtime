@@ -261,6 +261,10 @@ const _: () = {
         <Selected as ConcurrencyControl>::VALIDATES_READ_VERSIONS
             == kind.validates_read_versions()
     );
+    assert!(
+        <Selected as ConcurrencyControl>::READS_REFUSE_OLDER_WRITERS
+            == kind.reads_refuse_older_writers()
+    );
 };
 
 const MULTIVERSION: bool = <super::visibility::SelectedVisibility as super::visibility::Visibility>::MULTIVERSION;
@@ -405,6 +409,14 @@ pub(crate) trait ConcurrencyControl {
     /// then comes from the region's shared counter and every committed granule
     /// bumps it; the lock-based policies leave tmemory to the local version.
     const VALIDATES_READ_VERSIONS: bool = !Self::READS_EXCLUDE_COMMITTER;
+    /// A read records a read timestamp on the granule, and a later write by
+    /// a transaction older than the newest reader is refused (basic
+    /// timestamp ordering's write rule). The policy has no aging: a writer
+    /// whose begin-to-write window is longer than the spacing of other
+    /// transactions' reads of the same granule can be refused on every
+    /// restart, i.e. writer starvation is a known liveness limit, never a
+    /// safety one (M03).
+    const READS_REFUSE_OLDER_WRITERS: bool = false;
 
     fn acquire_granule_read(
         &mut self,
@@ -712,6 +724,8 @@ impl ConcurrencyControl for ConcurrencyControlState {
         <SelectedConcurrencyControl as ConcurrencyControl>::HOLDS_WRITES_THROUGH_PUBLISH;
     const VALIDATES_READ_VERSIONS: bool =
         <SelectedConcurrencyControl as ConcurrencyControl>::VALIDATES_READ_VERSIONS;
+    const READS_REFUSE_OLDER_WRITERS: bool =
+        <SelectedConcurrencyControl as ConcurrencyControl>::READS_REFUSE_OLDER_WRITERS;
 
     fn acquire_granule_read(
         &mut self,

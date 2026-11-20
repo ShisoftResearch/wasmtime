@@ -297,6 +297,21 @@ impl TransactionConcurrencyPolicy {
         !self.reads_exclude_committer()
     }
 
+    /// `ConcurrencyControl::READS_REFUSE_OLDER_WRITERS` of this policy,
+    /// stated and checked like [`Self::reads_exclude_committer`]: only
+    /// timestamp ordering keeps read timestamps that refuse an older writer.
+    pub(crate) const fn reads_refuse_older_writers(self) -> bool {
+        match self {
+            Self::TimestampOrdering => true,
+            Self::LockBased
+            | Self::NoWaitAbort
+            | Self::StrictTwoPhaseLocking
+            | Self::WoundWait
+            | Self::WaitDie
+            | Self::OptimisticValidation => false,
+        }
+    }
+
     pub(crate) fn ensure_compiled_for_build(self) -> Result<()> {
         let selected = Self::default_for_build();
         ensure!(
