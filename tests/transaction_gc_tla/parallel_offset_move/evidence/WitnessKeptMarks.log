@@ -1,0 +1,366 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 124 and seed 7667754908300696267 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 776430] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/parallel-offset-moving-2026-11-20/tests/transaction_gc_tla/parallel_offset_move/ParallelOffsetMove.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module ParallelOffsetMove
+Starting... (2026-11-20 01:34:52)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-20 01:34:53.
+Error: Invariant NoKeptMarksWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ valid = (0 :> TRUE @@ 1 :> FALSE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "none"
+/\ bk = 0
+/\ moves = 0
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {}
+
+State 2: <Start line 86, col 5 to line 90, col 156 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> FALSE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "running"
+/\ bk = 0
+/\ moves = 0
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {1}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {1}
+
+State 3: <Claim line 93, col 5 to line 96, col 176 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> FALSE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "running"
+/\ bk = 0
+/\ moves = 0
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {1}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {1}
+
+State 4: <Scan line 100, col 5 to line 107, col 161 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> FALSE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "running"
+/\ bk = 0
+/\ moves = 0
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {2}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {1, 2}
+
+State 5: <Claim line 93, col 5 to line 96, col 176 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> FALSE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "running"
+/\ bk = 0
+/\ moves = 0
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {2}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {1, 2}
+
+State 6: <Scan line 100, col 5 to line 107, col 161 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> FALSE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "running"
+/\ bk = 0
+/\ moves = 0
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {3}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {1, 2, 3}
+
+State 7: <Claim line 93, col 5 to line 96, col 176 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> FALSE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "running"
+/\ bk = 0
+/\ moves = 0
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {3}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {1, 2, 3}
+
+State 8: <Scan line 100, col 5 to line 107, col 161 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> FALSE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "running"
+/\ bk = 0
+/\ moves = 0
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {1, 2, 3}
+
+State 9: <Finish line 110, col 5 to line 112, col 183 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> FALSE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "finished"
+/\ bk = 0
+/\ moves = 0
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {1, 2, 3}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {1, 2, 3}
+
+State 10: <Begin line 155, col 5 to line 167, col 137 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> TRUE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "finished"
+/\ bk = 0
+/\ moves = 0
+/\ moving = TRUE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {1, 2, 3}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {1, 2, 3}
+
+State 11: <Seal line 171, col 5 to line 178, col 141 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> TRUE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "finished"
+/\ bk = 1
+/\ moves = 1
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {1, 2, 3}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = TRUE
+/\ oldGen = 0
+/\ seen = {1, 2, 3}
+
+State 12: <Import line 115, col 5 to line 118, col 185 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> TRUE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {1}
+/\ badRead = FALSE
+/\ job = "finished"
+/\ bk = 1
+/\ moves = 1
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {1, 2, 3}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = TRUE
+/\ oldGen = 0
+/\ seen = {1, 2, 3}
+
+State 13: <Import line 115, col 5 to line 118, col 185 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> TRUE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {1, 2}
+/\ badRead = FALSE
+/\ job = "finished"
+/\ bk = 1
+/\ moves = 1
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {1, 2, 3}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = TRUE
+/\ oldGen = 0
+/\ seen = {1, 2, 3}
+
+State 14: <Import line 115, col 5 to line 118, col 185 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> TRUE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {1, 2, 3}
+/\ badRead = FALSE
+/\ job = "finished"
+/\ bk = 1
+/\ moves = 1
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {1, 2, 3}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = TRUE
+/\ oldGen = 0
+/\ seen = {1, 2, 3}
+
+State 15: <FinishImport line 122, col 5 to line 125, col 188 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> TRUE @@ 2 :> FALSE)
+/\ phase = "Marked"
+/\ imported = {1, 2, 3}
+/\ badRead = FALSE
+/\ job = "finished"
+/\ bk = 1
+/\ moves = 1
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {1, 2, 3}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = TRUE
+/\ oldGen = 0
+/\ seen = {1, 2, 3}
+
+125 states generated, 75 distinct states found, 6 states left on queue.
+The depth of the complete state graph search is 15.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 4 and the 95th percentile is 3).
+Finished in 00s at (2026-11-20 01:34:53)

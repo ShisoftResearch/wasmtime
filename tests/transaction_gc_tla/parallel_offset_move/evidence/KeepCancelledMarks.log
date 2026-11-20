@@ -1,0 +1,159 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 69 and seed 4731836281759145612 with 1 worker on 32 cores with 1857MB heap and 64MB offheap memory [pid: 776310] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/parallel-offset-moving-2026-11-20/tests/transaction_gc_tla/parallel_offset_move/ParallelOffsetMove.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module ParallelOffsetMove
+Starting... (2026-11-20 01:34:51)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-20 01:34:51.
+Error: Invariant MarksExact is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ valid = (0 :> TRUE @@ 1 :> FALSE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "none"
+/\ bk = 0
+/\ moves = 0
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {}
+
+State 2: <Start line 86, col 5 to line 90, col 156 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> FALSE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "running"
+/\ bk = 0
+/\ moves = 0
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {1}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {1}
+
+State 3: <Begin line 155, col 5 to line 167, col 137 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> TRUE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "finished"
+/\ bk = 0
+/\ moves = 0
+/\ moving = TRUE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {1}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = FALSE
+/\ oldGen = -1
+/\ seen = {1}
+
+State 4: <Seal line 171, col 5 to line 178, col 141 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> TRUE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {}
+/\ badRead = FALSE
+/\ job = "finished"
+/\ bk = 1
+/\ moves = 1
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {1}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = TRUE
+/\ oldGen = 0
+/\ seen = {1}
+
+State 5: <Import line 115, col 5 to line 118, col 185 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> TRUE @@ 2 :> FALSE)
+/\ phase = "Roots"
+/\ imported = {1}
+/\ badRead = FALSE
+/\ job = "finished"
+/\ bk = 1
+/\ moves = 1
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {1}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = TRUE
+/\ oldGen = 0
+/\ seen = {1}
+
+State 6: <FinishImport line 122, col 5 to line 125, col 188 of module ParallelOffsetMove>
+/\ valid = (0 :> TRUE @@ 1 :> TRUE @@ 2 :> FALSE)
+/\ phase = "Marked"
+/\ imported = {1}
+/\ badRead = FALSE
+/\ job = "finished"
+/\ bk = 1
+/\ moves = 1
+/\ moving = FALSE
+/\ copy = {}
+/\ pending = {}
+/\ inflight = {}
+/\ survivors = {}
+/\ onBacking = {}
+/\ late = {}
+/\ crashes = 0
+/\ marks = {1}
+/\ jobView = 0
+/\ published = {}
+/\ keptAcrossMove = TRUE
+/\ oldGen = 0
+/\ seen = {1}
+
+20 states generated, 18 distinct states found, 5 states left on queue.
+The depth of the complete state graph search is 6.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 2 and the 95th percentile is 2).
+Finished in 00s at (2026-11-20 01:34:51)
