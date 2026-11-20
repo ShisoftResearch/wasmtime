@@ -1,0 +1,207 @@
+{
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17\nOpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "ZeroWitness.tla": "db269af5f3854cdfc88f98b7227621a85318c4912af10ac8e9d90fdbd0572bea",
+    "check.py": "37a0e91063f62c7a58adb1868944b34cee3934fe2b930936ba8ce05f33c5acb8",
+    "bad_drop_carried.cfg": "3990452f25b18e962f43c3da1e5f30a7285f5932418991eb6707286678b711c9",
+    "bad_early_retire.cfg": "826c41a4063595afae8d96d9886c0e50fe15610a39f0d6fb7239f68ca7d3da37",
+    "bad_mutable_homes.cfg": "e8b9380fcdfffe934a917d6bafaf7410444702d75b86e2dcc609b7616990a458",
+    "bad_no_protect.cfg": "eb3f96c82bd511f323dadd9b0c86c6eaaa1c7ef48d8f7dd6afbc930fb44ff2bf",
+    "bad_reuse_witness.cfg": "13c069e093b6de4f3a00068c6687db83b12770807ca422d2a757f9d5a915d913",
+    "bad_stale_witness.cfg": "0fe21aff3ef0471d1947a1fff108e7baf801efb2aa395322577a083e8af635c3",
+    "safe_cc.cfg": "3941c1d54a33e5bfb86c707acdffb8393bb57a9fde917991cb221560c2a54caa",
+    "safe_cn.cfg": "c25aea7ffec94edf9907922f52b51b0c38176da95e1c7063063b7c4b9888149b",
+    "safe_nc.cfg": "9b68fc25210c807f9fe958cff500b2baa5e7f10e5eccb77b1060837af8626737",
+    "safe_nn.cfg": "ea3c63a562917d8fa9f9fcd581c9bb0cfa04aa6d51d21643e93dbd64fd08e1af",
+    "witness_crash_after_seal.cfg": "d1f9c7c7f6f673e3a74058226cdafba08e0f271c157cb3f78d0b1f950605f8e6",
+    "witness_keep_mixed.cfg": "bb36affe7d62db3b329d3e0463f9fb3edb6f2f81784b9c7bed8dd1495c87435f",
+    "witness_superseded_retired.cfg": "eee1a9c12a1477069fb1c2a3067b9d2a500f60e476132accfb04e44291560885"
+  },
+  "results": [
+    {
+      "case": "safe_nn",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 55919,
+        "distinct": 17246,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_nc",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 197523,
+        "distinct": 60443,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_cn",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 3037348,
+        "distinct": 570677,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_cc",
+      "expected": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 3060316,
+        "distinct": 579924,
+        "queued": 0
+      }
+    },
+    {
+      "case": "bad_no_protect",
+      "expected": [
+        "invariant",
+        "LiveRecoverable"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 9,
+      "counts": {
+        "generated": 972,
+        "distinct": 643,
+        "queued": 169
+      }
+    },
+    {
+      "case": "bad_drop_carried",
+      "expected": [
+        "invariant",
+        "LiveRecoverable"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 19,
+      "counts": {
+        "generated": 52070,
+        "distinct": 15338,
+        "queued": 333
+      }
+    },
+    {
+      "case": "bad_mutable_homes",
+      "expected": [
+        "invariant",
+        "CarriersMatchBytes"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 16,
+      "counts": {
+        "generated": 4547,
+        "distinct": 1861,
+        "queued": 366
+      }
+    },
+    {
+      "case": "bad_early_retire",
+      "expected": [
+        "invariant",
+        "LiveRecoverable"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 11,
+      "counts": {
+        "generated": 501,
+        "distinct": 375,
+        "queued": 159
+      }
+    },
+    {
+      "case": "bad_stale_witness",
+      "expected": [
+        "invariant",
+        "LiveRecoverable"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 10,
+      "counts": {
+        "generated": 1374,
+        "distinct": 827,
+        "queued": 300
+      }
+    },
+    {
+      "case": "bad_reuse_witness",
+      "expected": [
+        "invariant",
+        "CompactingMovesSurvivors"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 20,
+      "counts": {
+        "generated": 57131,
+        "distinct": 18608,
+        "queued": 1830
+      }
+    },
+    {
+      "case": "witness_superseded_retired",
+      "expected": [
+        "invariant",
+        "NeverRetireSuperseded"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 11,
+      "counts": {
+        "generated": 748,
+        "distinct": 504,
+        "queued": 87
+      }
+    },
+    {
+      "case": "witness_keep_mixed",
+      "expected": [
+        "invariant",
+        "NeverKeepMixed"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 20,
+      "counts": {
+        "generated": 55517,
+        "distinct": 17102,
+        "queued": 111
+      }
+    },
+    {
+      "case": "witness_crash_after_seal",
+      "expected": [
+        "invariant",
+        "NeverCrashAfterSeal"
+      ],
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 11,
+      "counts": {
+        "generated": 483,
+        "distinct": 358,
+        "queued": 72
+      }
+    }
+  ]
+}

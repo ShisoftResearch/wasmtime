@@ -1,0 +1,31 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 51 and seed -7964969663865994671 with 32 workers on 32 cores with 5461MB heap and 64MB offheap memory [pid: 783208] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/zero-nonmoving-2026-11-20/tests/transaction_gc_tla/zero_nonmoving_witness/ZeroWitness.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module ZeroWitness
+Starting... (2026-11-20 01:40:13)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-20 01:40:13.
+Checking temporal properties for the current state space with 81454 total distinct states at (2026-11-20 01:40:16)
+Finished checking temporal properties in 00s at 2026-11-20 01:40:16
+Progress(17) at 2026-11-20 01:40:16: 329,207 states generated (329,207 s/min), 81,454 distinct states found (81,454 ds/min), 28,261 states left on queue.
+Progress(36) at 2026-11-20 01:40:45: 3,037,348 states generated, 570,677 distinct states found, 0 states left on queue.
+Checking temporal properties for the complete state space with 570677 total distinct states at (2026-11-20 01:40:45)
+Finished checking temporal properties in 02s at 2026-11-20 01:40:48
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 7.6E-8
+  based on the actual fingerprints:  val = 4.7E-8
+3037348 states generated, 570677 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 36.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 12 and the 95th percentile is 4).
+Finished in 35s at (2026-11-20 01:40:48)
