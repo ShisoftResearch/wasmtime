@@ -1,0 +1,415 @@
+{
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17\nOpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "InPlaceOcc.tla": "760f5b9792a5b04ee4ea151f5d9e2b3512e3a9f75f2bb10b3a370eba058a5389",
+    "check.py": "ed036c6d08c6c03579d1e19dbf798e62ad3c3d476bac10ce0934d401ec3bb7c4",
+    "README.md": "12f7d058d8c1e85147d296ae667e1137b26da68b556c6dd7ecc370be8d5d05d9",
+    "bad_bump_after_release_redo.cfg": "69d4450e95629961e484b2334b730fa2bc6dcb15594b3c62c96c38d54ddfda1f",
+    "bad_bump_after_release_undo.cfg": "6edcb93837174f3a0acce3a470161c3e4b5ca6007b98b08d22da0a543fcd18f0",
+    "bad_install_ungated_redo_mvcc.cfg": "5cda598f5651081c491d69c20b16e8063a9b1fddce31d1039b22a211a9b79079",
+    "bad_no_recheck_redo.cfg": "e5d11ac5f36bdd323a704e587a2268be55ff21ea5b72b009ba10ff5b443e4040",
+    "bad_no_recheck_undo.cfg": "e84ca731ae5ab9f76d3a966b508d2ba9a525b31554a2a6be03272ad0aa2c656f",
+    "bad_no_write_latch_redo.cfg": "9b76f4f9a26ab945752603aaf12243b10f89551a5f6b1fe88b437f4d783d0853",
+    "bad_no_write_latch_redo_mvcc.cfg": "3b8877ce996210aff9c605706607c52684291896f46b289445896695b27342c7",
+    "bad_no_write_latch_redo_mvcc_r10.cfg": "ee0961f6d352572651e40fbf22897b0bf005f6e54853f3188f23aa64c6489cb5",
+    "bad_no_write_latch_undo.cfg": "f295d83b06002ed840f73c6b3087f459fa645362d782e4be77e63201753003cb",
+    "bad_no_write_latch_undo_mvcc.cfg": "ed4a41bddc4d44c5d725881467799aa049c8f429b39353575fecfe18f7d872f4",
+    "bad_no_write_latch_undo_mvcc_r10.cfg": "efcf80ca848b0dc532cb2400cf0d39da6e70a54e192cc1cbe50491104fe7debe",
+    "bad_read_pending_redo.cfg": "49d0ca08ef0fef3ca2fd00010a85346808528bafa511713390d32f9e787288b1",
+    "bad_read_pending_undo.cfg": "5b571bf75489fd909c1f8b74153a7b766647fc0056c061f8ef8bfc569cd7e5ec",
+    "bad_register_after_write.cfg": "45ee9f68c80c415953ef3397467e5878c8842e88f8208813cc9c959c4d51af61",
+    "bad_unvalidated_redo.cfg": "c18718550d74a9cf3a9ce6b44df7f1563ee79157ffc4c2c22e9988ddb4708c67",
+    "bad_unvalidated_undo.cfg": "4a1491a417f99365c01f26405271a67c8567eaac70312c917f66e13ee48d66fe",
+    "bad_version_after_read_redo.cfg": "93eae4fc1f6aa7083afc0eb80fe036f48b55045b2d99f2f47721fce2e1e97ca6",
+    "bad_version_after_read_undo.cfg": "9f389435ce8d50526deab86e86c5b5ea5f9bf7ecbc6b75b0c7b8f52344cb565a",
+    "safe_redo.cfg": "cdf83d6f41f67b78df37547686d00c91633f6d18b0bcf518774a996bec4512a1",
+    "safe_redo_mvcc.cfg": "7c58c3c4078599e38bcbf9d1fc1615374b9fe46f4a54962a493d1e57872fc004",
+    "safe_undo.cfg": "154c900c3042bba9ded569d34c56ea6b1926c7dfda425d423e20978be06e89c7",
+    "safe_undo_mvcc.cfg": "c4b1794fef0e4f00ed76cf1e9ebb7957e7bd8371af10cb9cd208aa45e755247f",
+    "witness_mvcc_old_snapshot_read_redo.cfg": "2e81009305a5002cb2c906f6abf043991e63463460a5880d1ecbfbb2b9f24ca3",
+    "witness_mvcc_old_snapshot_read_undo.cfg": "5dc26be0f3935aa37fe7595a3150363055e61741a4dc4a11890becc5bb954ea8",
+    "witness_mvcc_two_commits_redo.cfg": "f385617ecb568ebea9bfc37814e1c562a56f3b726d064823047fe6ec217ac822",
+    "witness_mvcc_two_commits_undo.cfg": "ec4e9c29a146280e1c5e9e6ea2237d5149de0167b10539b140239816c166527a",
+    "witness_pending_bypass_undo.cfg": "a0a6ed6bcf21a956d2de2fd14b33c96c152b5353a19cfdbdd0e4c62eec877b93",
+    "witness_redo_mvcc_install.cfg": "0d4240a65f68154226fd2f4be38df5b483400bbc33fb2c6bd55bf6f2776b6938",
+    "witness_retry_redo.cfg": "daa410237e2343e4a40c7b5e90eba9a27796598f613d213159bfa53d1ea20d95",
+    "witness_retry_undo.cfg": "52f96c732c76e4a2758a35f015ea571161da697f727f86d5bd83578528df1458",
+    "witness_undo_failure.cfg": "492403ddc9d7d7da976098932f9d6f1e132836d5df20ec78b960563931019df4"
+  },
+  "results": [
+    {
+      "case": "safe_undo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 165150693,
+        "distinct": 51333157,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_redo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 673935731,
+        "distinct": 167283793,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_undo_mvcc",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 14333,
+        "distinct": 5192,
+        "queued": 0
+      }
+    },
+    {
+      "case": "safe_redo_mvcc",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "trace_states": null,
+      "counts": {
+        "generated": 7113,
+        "distinct": 2684,
+        "queued": 0
+      }
+    },
+    {
+      "case": "bad_unvalidated_undo",
+      "expected_invariant": "NoTornRead",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 19,
+      "counts": {
+        "generated": 55804,
+        "distinct": 13417,
+        "queued": 2487
+      }
+    },
+    {
+      "case": "bad_unvalidated_redo",
+      "expected_invariant": "NoTornRead",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 20,
+      "counts": {
+        "generated": 74199,
+        "distinct": 17631,
+        "queued": 2865
+      }
+    },
+    {
+      "case": "bad_no_recheck_undo",
+      "expected_invariant": "NoTornRead",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 22,
+      "counts": {
+        "generated": 183845,
+        "distinct": 40650,
+        "queued": 5664
+      }
+    },
+    {
+      "case": "bad_no_recheck_redo",
+      "expected_invariant": "NoTornRead",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 23,
+      "counts": {
+        "generated": 209634,
+        "distinct": 47102,
+        "queued": 6934
+      }
+    },
+    {
+      "case": "bad_read_pending_undo",
+      "expected_invariant": "NoTornRead",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 22,
+      "counts": {
+        "generated": 177312,
+        "distinct": 39414,
+        "queued": 5704
+      }
+    },
+    {
+      "case": "bad_read_pending_redo",
+      "expected_invariant": "ReadsCommitted",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 19,
+      "counts": {
+        "generated": 107076,
+        "distinct": 24655,
+        "queued": 4794
+      }
+    },
+    {
+      "case": "bad_register_after_write",
+      "expected_invariant": "NoTornRead",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 21,
+      "counts": {
+        "generated": 150905,
+        "distinct": 33558,
+        "queued": 5195
+      }
+    },
+    {
+      "case": "bad_version_after_read_undo",
+      "expected_invariant": "Serializable",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 35,
+      "counts": {
+        "generated": 4004032,
+        "distinct": 1172587,
+        "queued": 365894
+      }
+    },
+    {
+      "case": "bad_version_after_read_redo",
+      "expected_invariant": "Serializable",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 33,
+      "counts": {
+        "generated": 3401994,
+        "distinct": 998702,
+        "queued": 357331
+      }
+    },
+    {
+      "case": "bad_bump_after_release_undo",
+      "expected_invariant": "Serializable",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 30,
+      "counts": {
+        "generated": 919453,
+        "distinct": 275971,
+        "queued": 85480
+      }
+    },
+    {
+      "case": "bad_bump_after_release_redo",
+      "expected_invariant": "Serializable",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 28,
+      "counts": {
+        "generated": 692947,
+        "distinct": 208032,
+        "queued": 71777
+      }
+    },
+    {
+      "case": "bad_no_write_latch_undo",
+      "expected_invariant": "Serializable",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 29,
+      "counts": {
+        "generated": 588733,
+        "distinct": 167947,
+        "queued": 48614
+      }
+    },
+    {
+      "case": "bad_no_write_latch_redo",
+      "expected_invariant": "Serializable",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 27,
+      "counts": {
+        "generated": 569463,
+        "distinct": 170450,
+        "queued": 60915
+      }
+    },
+    {
+      "case": "bad_no_write_latch_undo_mvcc",
+      "expected_invariant": "NoTornRead",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 18,
+      "counts": {
+        "generated": 11908,
+        "distinct": 4255,
+        "queued": 1003
+      }
+    },
+    {
+      "case": "bad_no_write_latch_undo_mvcc_r10",
+      "expected_invariant": "StampOrder",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 21,
+      "counts": {
+        "generated": 20698,
+        "distinct": 7489,
+        "queued": 1875
+      }
+    },
+    {
+      "case": "bad_no_write_latch_redo_mvcc",
+      "expected_invariant": "Serializable",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 15,
+      "counts": {
+        "generated": 2885,
+        "distinct": 1111,
+        "queued": 237
+      }
+    },
+    {
+      "case": "bad_no_write_latch_redo_mvcc_r10",
+      "expected_invariant": "StampOrder",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 15,
+      "counts": {
+        "generated": 3079,
+        "distinct": 1182,
+        "queued": 242
+      }
+    },
+    {
+      "case": "bad_install_ungated_redo_mvcc",
+      "expected_invariant": "ReadsCommitted",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 12,
+      "counts": {
+        "generated": 1581,
+        "distinct": 681,
+        "queued": 246
+      }
+    },
+    {
+      "case": "witness_retry_undo",
+      "expected_invariant": "NoRetry",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 21,
+      "counts": {
+        "generated": 155582,
+        "distinct": 34775,
+        "queued": 5429
+      }
+    },
+    {
+      "case": "witness_retry_redo",
+      "expected_invariant": "NoRetry",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 21,
+      "counts": {
+        "generated": 159512,
+        "distinct": 35666,
+        "queued": 5561
+      }
+    },
+    {
+      "case": "witness_pending_bypass_undo",
+      "expected_invariant": "NoPendingBypass",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 19,
+      "counts": {
+        "generated": 103360,
+        "distinct": 23979,
+        "queued": 4828
+      }
+    },
+    {
+      "case": "witness_undo_failure",
+      "expected_invariant": "NoUndoFailure",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 16,
+      "counts": {
+        "generated": 33979,
+        "distinct": 9185,
+        "queued": 2934
+      }
+    },
+    {
+      "case": "witness_mvcc_two_commits_undo",
+      "expected_invariant": "NoTwoCommits",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 23,
+      "counts": {
+        "generated": 13094,
+        "distinct": 4649,
+        "queued": 168
+      }
+    },
+    {
+      "case": "witness_mvcc_two_commits_redo",
+      "expected_invariant": "NoTwoCommits",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 17,
+      "counts": {
+        "generated": 3557,
+        "distinct": 1343,
+        "queued": 161
+      }
+    },
+    {
+      "case": "witness_mvcc_old_snapshot_read_undo",
+      "expected_invariant": "NoOldSnapshotRead",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 10,
+      "counts": {
+        "generated": 1012,
+        "distinct": 397,
+        "queued": 109
+      }
+    },
+    {
+      "case": "witness_mvcc_old_snapshot_read_redo",
+      "expected_invariant": "NoOldSnapshotRead",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 8,
+      "counts": {
+        "generated": 622,
+        "distinct": 247,
+        "queued": 61
+      }
+    },
+    {
+      "case": "witness_redo_mvcc_install",
+      "expected_invariant": "NoHomeWrite",
+      "exit_code": 12,
+      "passed": true,
+      "trace_states": 11,
+      "counts": {
+        "generated": 1187,
+        "distinct": 474,
+        "queued": 127
+      }
+    }
+  ]
+}

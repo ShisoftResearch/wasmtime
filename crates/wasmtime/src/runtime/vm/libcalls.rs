@@ -503,8 +503,11 @@ fn transaction_commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<(
 
 /// Commit the Store's active transaction (one a test began from the host with
 /// `begin_with_region_runtime`), as a `tfunc` return does.
-#[cfg(all(test, feature = "transaction-mvcc"))]
-#[allow(dead_code, reason = "only the in-place MVCC tests (Undo or Redo builds) use it")]
+#[cfg(test)]
+#[allow(
+    dead_code,
+    reason = "only the in-place MVCC and optimistic/timestamp tests (Undo or Redo builds) use it"
+)]
 pub(crate) fn transaction_commit_for_test(
     store: &mut dyn VMStore,
     instance: InstanceId,
@@ -1499,6 +1502,14 @@ fn transaction_commit_single_version_certified(
     )?;
     let mut lp_published = false;
     if let Some(marker) = final_marker {
+        #[cfg(test)]
+        if let Some(gate) = store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .take_pause_next_commit_before_lp_for_test()
+        {
+            gate.wait()?;
+        }
         if store
             .store_opaque_mut()
             .transaction_state_mut()

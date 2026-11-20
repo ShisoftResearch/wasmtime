@@ -458,6 +458,9 @@ pub(crate) struct ObjectHeap {
     /// value, not the mapped home, so every mapped read consults it first.
     /// Undo + MVCC: homes are overwritten under readers that hold no lock, so
     /// a borrowed home record is refused (see `mapped_home_is_current`).
+    /// Single-version reads that do not exclude a committer
+    /// (`VALIDATED_HOME_READS`): every mapped read is the store's validated
+    /// read, and no home is borrowed.
     home_overlay: HomeOverlay,
 }
 
@@ -549,7 +552,21 @@ impl ObjectHeap {
     /// commit may overwrite the home under a cached borrow, and there is no
     /// read witness to notice it. The owned read path selects the snapshot's
     /// version through the store instead.
+    ///
+    /// Validated home reads (`VALIDATED_HOME_READS`): false for every mapped
+    /// record while the store is attached. The reader excludes no committer,
+    /// so a borrow could see a later in-place write; the owned read path
+    /// validates every read instead.
     pub(crate) fn mapped_home_is_current(&self, handle: TxRecordHandle) -> Result<bool> {
+        if super::version_store::VALIDATED_HOME_READS
+            && self.home_overlay.0.is_some()
+            && matches!(
+                self.record(handle)?.storage,
+                ObjectRecordStorage::PersistentMapped { .. }
+            )
+        {
+            return Ok(false);
+        }
         if self.uninstalled_image(self.record(handle)?).is_some() {
             return Ok(false);
         }
@@ -1561,6 +1578,18 @@ impl ObjectHeap {
                     end <= usize::try_from(*record_len)?,
                     "mapped persistent object read range is out of bounds"
                 );
+                if super::version_store::VALIDATED_HOME_READS
+                    && let Some(store) = self.home_overlay.0.as_ref()
+                {
+                    return self.with_validated_home_range(
+                        store,
+                        record,
+                        source,
+                        payload_offset,
+                        offset..end,
+                        f,
+                    );
+                }
                 if let Some(image) = self.uninstalled_image(record) {
                     ensure!(
                         u64::try_from(image.len())? == *record_len,
@@ -1577,6 +1606,61 @@ impl ObjectHeap {
                 })?;
                 result.context("mapped persistent object record was not read")
             }
+        }
+    }
+
+    /// `with_record_range` for a mapped home when reads are validated
+    /// (`VALIDATED_HOME_READS`): the newest committed version from the home
+    /// version store, or a copy of the home that no chain mutation of its
+    /// shard overlapped (`HomeVersionStore::read_current_validated`). `range`
+    /// is relative to the record payload, as in `with_record_range`; the home
+    /// copy covers only that range.
+    fn with_validated_home_range<T>(
+        &self,
+        store: &super::home_versions::HomeVersionStore,
+        record: &ObjectRecord,
+        source: &Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
+        payload_offset: usize,
+        range: core::ops::Range<usize>,
+        f: impl FnOnce(&[u8]) -> Result<T>,
+    ) -> Result<T> {
+        use super::home_versions::CurrentRead;
+        use super::version_store::{SelectedVersionStore, VersionStore};
+        let ObjectRecordStorage::PersistentMapped {
+            data_record_offset,
+            record_len,
+            ..
+        } = &record.storage
+        else {
+            bail!("validated home read of a record that is not a mapped home");
+        };
+        let len = range.end - range.start;
+        let read = <SelectedVersionStore as VersionStore>::current_read(
+            store,
+            ObjectId {
+                object_index: record.header.object_id,
+            },
+            u64::try_from(*data_record_offset)?,
+            || {
+                let mut copy = Vec::with_capacity(len);
+                source.with_mapped_slice(payload_offset, len, &mut |bytes| {
+                    copy.clear();
+                    copy.extend_from_slice(bytes);
+                    Ok(())
+                })?;
+                ensure!(copy.len() == len, "mapped home read returned a short range");
+                Ok(copy)
+            },
+        )?;
+        match read {
+            CurrentRead::Overlay(image) => {
+                ensure!(
+                    u64::try_from(image.len())? == *record_len,
+                    "in-place object image length differs from its home"
+                );
+                f(&image[range])
+            }
+            CurrentRead::Home(copy) => f(&copy),
         }
     }
 

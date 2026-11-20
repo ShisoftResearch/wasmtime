@@ -95,14 +95,17 @@ every recorded build).
 | --- | --- | --- | --- |
 | 1 | in-place homes under MVCC need a version store that serves snapshots | logging `IN_PLACE_OBJECTS`; version store `SERVES_SNAPSHOTS`; visibility `MULTIVERSION` | `validate`, when checked storage is created or opened |
 | 2 | in-place homes need records that may be overwritten in place | logging `IN_PLACE_OBJECTS`; addressing `MUTABLE_HOMES` | `validate` |
-| 3 | in-place homes need a policy that orders a home's readers and writers: single-version reads exclude a committer; MVCC commits hold write ownership through publish (R10) | logging `IN_PLACE_OBJECTS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH` | `validate` |
+| 3 | in-place homes need a home's readers and writers ordered: a single-version read excludes a committer or is validated by the version store; an MVCC commit holds its write set through publish (R10) | logging `IN_PLACE_OBJECTS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH`; version store `VALIDATES_CURRENT_READS` | `validate` |
 | 4 | interleaved marking over in-place homes needs a store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | `validate_gc`, per GC call (`validate_interleaving`) |
 | 5 | non-moving reclamation needs every survivor-moving step to be skippable | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | `validate_gc` (`validate_reclamation`) |
 
 What the rules admit today: Undo and Redo run with single-version or MVCC
-visibility (rule 1), with object-table addressing only (rule 2), with the
-lock-based policies only (rule 3: lock-based, no-wait, strict 2PL, wait-die,
-wound-wait), and with every collector (rule 4; `default_collector` makes
+visibility (rule 1), with object-table addressing only (rule 2), with every
+concurrency-control policy (rule 3: the lock-based policies exclude a committer
+from a home read; optimistic validation and timestamp ordering read homes
+through the version store's validated read, `VALIDATED_HOME_READS`; every
+policy holds its write set through publish, by its write locks or the
+certification permit), and with every collector (rule 4; `default_collector` makes
 Reference the default for in-place schemes). `NonMoving` reclamation is
 admitted for Undo/Redo and for Zero with offsets, except the retained
 collector under `transaction-gc-offset-moving` (rule 5). Volatile storage skips
@@ -145,7 +148,8 @@ counter is named.
 | Offset addressing relocates references at a commit only with exactly one attached Store ("direct reference relocation requires exactly one attached Store") | M04 4.9 | test `direct_reference_relocation_requires_one_store_and_excludes_another_guard` |
 | Under MVCC, offset reclamation waits for no snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`: snapshots read superseded records) | M06 6.6 | `steps_deferred` (`MvccGcSnapshotCounters`) |
 | In-place compaction under MVCC needs the full barrier (no snapshot, no pending commit): it moves homes the store names and needs the store drained (`GcStep::Quiescent`) | M06 6.6 | `steps_deferred` |
-| Undo/Redo need object-table addressing and a lock-based policy | 0.3, rules 2–3 | – |
+| Undo/Redo need object-table addressing | 0.3, rule 2 | – |
+| Undo/Redo under optimistic validation or timestamp ordering, single-version: every mapped home read is copied and validated (shard read lock, record copy, generation re-check) and no home is borrowed; not optimised | M06 6.4 | `generation_retries` (`HomeStoreCounters`) |
 | Installs need a Store's sink: images stay uninstalled after the last snapshot ends until the next Store call (or recovery replays them) | M06 6.4 | `uninstalled_entries` |
 
 ## 0.6 Reading order

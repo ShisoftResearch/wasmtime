@@ -10,7 +10,7 @@
 //! |---|---|---|---|
 //! | 1 | in-place homes under MVCC need a version store that serves snapshots | logging `IN_PLACE_OBJECTS`; version store `SERVES_SNAPSHOTS`; visibility `MULTIVERSION` | "… requires single-version visibility …" |
 //! | 2 | in-place homes need an addressing whose records may be overwritten in place | logging `IN_PLACE_OBJECTS`; addressing `MUTABLE_HOMES` | "… requires object-table addressing" |
-//! | 3 | in-place homes need a policy that orders a home's readers and writers: single-version reads must exclude a committer; MVCC commits must hold write ownership through publish (R10) | logging `IN_PLACE_OBJECTS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH` | "… requires a lock-based concurrency control policy …" |
+//! | 3 | in-place homes need a home's readers and writers ordered: a single-version read must exclude a committer or be validated by the version store; MVCC commits must hold their write set through publish (R10) | logging `IN_PLACE_OBJECTS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH`; version store `VALIDATES_CURRENT_READS` | "… requires reads that exclude a committer or a version store that validates them …", "… requires a commit that holds its writes through publish …" |
 //! | 4 | interleaved marking over in-place homes needs a version store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | "… has no home version store that reproduces E …" |
 //! | 5 | a non-moving reclamation needs every survivor-moving step of a cycle to be skippable: no control capture that copies survivors, no offset moving epoch | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | "… copies every survivor in its control capture …", "… relocates the live … graph when a cycle completes …" |
 //! | – | collector × logging: every collector is admitted with every scheme | (rule 4 covers the concurrent markers) | – |
@@ -76,20 +76,28 @@ pub(crate) fn validate(
         build.addressing.mutable_homes(),
         "{scheme:?} logging requires object-table addressing"
     );
-    // Rule 3. Single-version reads of a home must not observe it mid-commit.
-    // Under MVCC persistent object reads do not enter the policy (they read
-    // their snapshot through the version store), but the per-object commit
-    // order must still equal the MVCC stamp order (R10).
+    // Rule 3. A single-version read of a home must not observe it
+    // mid-commit: either the policy's reads exclude a committer (lock-based
+    // policies), or the read is validated by the version store (newest
+    // committed version; a home copy is kept only if no chain mutation
+    // overlapped it), which `VALIDATED_HOME_READS` selects for the other
+    // policies. Under MVCC persistent object reads do not enter the policy
+    // (they read their snapshot through the version store), but the
+    // per-object commit order must still equal the MVCC stamp order (R10),
+    // so the commit must hold its write set through publish: by its write
+    // locks or by the certification permit.
     let policy = build.concurrency_control;
-    let orders_homes = if multiversion {
-        policy.holds_writes_through_publish()
+    if multiversion {
+        ensure!(
+            policy.holds_writes_through_publish(),
+            "{scheme:?} logging requires a commit that holds its writes through publish; {policy:?} does not"
+        );
     } else {
-        policy.reads_exclude_committer()
-    };
-    ensure!(
-        orders_homes,
-        "{scheme:?} logging requires a lock-based concurrency control policy, not {policy:?}"
-    );
+        ensure!(
+            policy.reads_exclude_committer() || scheme.version_store().validates_current_reads(),
+            "{scheme:?} logging requires reads that exclude a committer or a version store that validates them, not {policy:?}"
+        );
+    }
     Ok(())
 }
 

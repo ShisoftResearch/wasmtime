@@ -106,8 +106,10 @@ pub(crate) trait ConcurrencyControl {
     const KIND: TransactionConcurrencyPolicy;
     const WAITS: bool;                        // derived: wait-die, wound-wait
     const READS_EXCLUDE_COMMITTER: bool;      // read locks / ownership exclude a committer
-    const HOLDS_WRITES_THROUGH_PUBLISH: bool; // write ownership held until the permit is released after publish
     const CERTIFIES_COMMITS: bool;            // single-version commits take a certification permit (all but strict 2PL)
+    const HOLDS_WRITES_THROUGH_PUBLISH: bool; // default READS_EXCLUDE_COMMITTER || CERTIFIES_COMMITS:
+                                              // the write set is held exclusively (write locks or the
+                                              // certification permit) until after publish
     const VALIDATES_READ_VERSIONS: bool;      // default !READS_EXCLUDE_COMMITTER
 
     fn acquire_granule_read(&mut self, transaction: TransactionId, granule: GranuleId,
@@ -134,7 +136,7 @@ pub(crate) trait ConcurrencyControl {
 }
 ```
 
-Who reads the facts: `READS_EXCLUDE_COMMITTER` and `HOLDS_WRITES_THROUGH_PUBLISH` feed compatibility rule 3 (in-place homes); `CERTIFIES_COMMITS` decides single-version certification (1.3); `VALIDATES_READ_VERSIONS` makes every granule's version, linear memory included, come from the shared counter (below); `WAITS` enables blocking on `WouldWait` and timestamp carry-over. Derived with the visibility in `concurrency/mod.rs`: `SINGLE_VERSION_CERTIFICATION = !MULTIVERSION && CERTIFIES_COMMITS` and `CERTIFICATION_AUTHORITY = MULTIVERSION || CERTIFIES_COMMITS`, each pinned by a const assert to the feature expression it replaced.
+Who reads the facts: `READS_EXCLUDE_COMMITTER` and `HOLDS_WRITES_THROUGH_PUBLISH` feed compatibility rule 3 (in-place homes), and `READS_EXCLUDE_COMMITTER` with the version store's `VALIDATES_CURRENT_READS` derives `VALIDATED_HOME_READS` (`version_store.rs`: single-version reads of in-place homes go through the store's validated read, M06 6.4); `CERTIFIES_COMMITS` decides single-version certification (1.3); `VALIDATES_READ_VERSIONS` makes every granule's version, linear memory included, come from the shared counter (below); `WAITS` enables blocking on `WouldWait` and timestamp carry-over. Derived with the visibility in `concurrency/mod.rs`: `SINGLE_VERSION_CERTIFICATION = !MULTIVERSION && CERTIFIES_COMMITS` and `CERTIFICATION_AUTHORITY = MULTIVERSION || CERTIFIES_COMMITS`, each pinned by a const assert to the feature expression it replaced.
 
 Contracts, as the seven implementations and their callers use them:
 
@@ -439,8 +441,8 @@ A step that may not run under the trace admission defers the call with its cycle
 | `transaction` without CC | Compile error. | `config.rs` |
 | Requested CC/visibility ≠ compiled | Runtime error at setup. | `components.rs`, `config.rs` |
 | Undo or Redo logging + MVCC | **Accepted.** Undo (6a): snapshots read old versions of in-place objects from the pre-image store. Redo (6b): committed images wait in the store until no snapshot needs the installed base; the store answers every version it holds, the base too (read from the home under its shard lock). | `components/compatibility.rs`, rule 1; `in_place_mvcc_tests`, `in_place_mvcc_redo_tests` |
-| Undo or Redo + `OptimisticValidation` or `TimestampOrdering` | Rejected. Single-version: these policies read object bytes without excluding a committer (`READS_EXCLUDE_COMMITTER`), so a read could see a home mid-commit. MVCC: they do not hold write ownership through publish (`HOLDS_WRITES_THROUGH_PUBLISH`), which the stamp order (R10) relies on. | `components/compatibility.rs`, rule 3 |
-| Undo or Redo + `LockBased`, `NoWaitAbort`, `StrictTwoPhaseLocking`, `WoundWait`, `WaitDie` | Accepted. | `components/compatibility/tests.rs` |
+| Undo or Redo + `OptimisticValidation` or `TimestampOrdering` | **Accepted** (item C, 2026-11-20). Single-version: these policies read without excluding a committer (`READS_EXCLUDE_COMMITTER` false), so every read of a mapped home is the version store's validated read (`VALIDATES_CURRENT_READS`, selected by `VALIDATED_HOME_READS`): the newest committed version, an Undo pre-image while a writer is pending, a Redo image not yet installed, or a copy of the home kept only if the shard generation did not move; no home is borrowed. Conflicts are still found by version validation at commit. MVCC: the certification permit holds the write set exclusively from certification through the stamp (`HOLDS_WRITES_THROUGH_PUBLISH`, now derived), so R10 holds. Model `tests/transaction_gc_tla/inplace_occ`. | `components/compatibility.rs`, rule 3; `in_place_occ_tests` |
+| Undo or Redo + `LockBased`, `NoWaitAbort`, `StrictTwoPhaseLocking`, `WoundWait`, `WaitDie` | Accepted; home reads keep the unvalidated path (their reads exclude a committer). | `components/compatibility/tests.rs` |
 | Undo or Redo + persistent offsets | Rejected (not CC/visibility, listed for completeness). Every collector is accepted; Reference is only the default. | `components/compatibility.rs`, rule 2 |
 | Zero logging | Accepts every combination. | `components/compatibility.rs` |
 | Strict 2PL, single-version | No commit takes a certification permit (`CERTIFIES_COMMITS` false); the authority is compiled but unused. | `concurrency/mod.rs` (`SINGLE_VERSION_CERTIFICATION`) |
@@ -457,7 +459,7 @@ A step that may not run under the trace admission defers the call with its cycle
 4. **Module.** Create `concurrency/<name>.rs` with a `#[derive(Debug, Default)]` struct that implements `ConcurrencyControl`. Follow the existing pattern: a private `*ConflictKind` enum, `*_typed` functions, `map_conflict_result` with `bail!`.
 5. **Error text.** Start every refusal with `"transaction read conflict"` or `"transaction write conflict"`. Otherwise `transaction_error_is_conflict` (`mod.rs`) treats it as a hard failure, not a retryable conflict.
 6. **Register.** In `concurrency/mod.rs` add the `#[cfg] mod`, the `SelectedConcurrencyControl` alias, and test re-exports (lines 50-131). Add matching test imports in `mod.rs`.
-7. **Facts.** State `KIND`, `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH` and `CERTIFIES_COMMITS` on the impl, and add the variant to the matching `const fn` mirrors on `TransactionConcurrencyPolicy` (`config.rs`); the const asserts in `concurrency/mod.rs` check them. The facts decide shared versions for linear memory (`VALIDATES_READ_VERSIONS`), certification (`CERTIFIES_COMMITS`) and compatibility rule 3; no other file needs an edit. If the policy has no exclusive owner, add it to `transaction_cc_is_ownerless_multiwriter` (`tests.rs`).
+7. **Facts.** State `KIND`, `READS_EXCLUDE_COMMITTER` and `CERTIFIES_COMMITS` on the impl (`HOLDS_WRITES_THROUGH_PUBLISH` is derived from them; override it only for a policy that holds its writes some other way), and add the variant to the matching `const fn` mirrors on `TransactionConcurrencyPolicy` (`config.rs`); the const asserts in `concurrency/mod.rs` check them. The facts decide shared versions for linear memory (`VALIDATES_READ_VERSIONS`), certification (`CERTIFIES_COMMITS`) and compatibility rule 3; no other file needs an edit. If the policy has no exclusive owner, add it to `transaction_cc_is_ownerless_multiwriter` (`tests.rs`).
 8. **Waiting.** A policy that returns `WouldWait` should set `KIND` to a variant for which `WAITS` holds, or the runtime turns the wait into an abort.
 9. **Names.** Add a name to `single_version_policy_name` (`benchmark/config.rs`) and to `BASE_POLICIES` in `scripts/transaction-cc-bench.py`.
 10. **Verification.** Update the profile count in `scripts/transaction-component-modules-check.py` (`len(report["profiles"]) == 14` becomes 16). Add unit tests in `tests.rs` gated on the new feature. Run the module check script on the test server.
