@@ -301,6 +301,33 @@ fn real_tfunc_promotes_ordinary_array_root_and_recovers() -> Result<()> {
     Ok(())
 }
 
+// A native GC word in an ordinary reference global is not necessarily an
+// externref: with offset addressing and MVCC, an i31 keeps its word in the
+// MVCC history rather than an extern identity, as a promoted ordinary object
+// does (`real_tfunc_promotes_ordinary_array_root_and_recovers`).
+#[test]
+fn real_tfunc_commits_ordinary_i31_global_and_recovers() -> Result<()> {
+    let dir = tempdir()?;
+    let tmemory_path = dir.path().join("i31-global.tmemory");
+    let tx_log_path = dir.path().join("i31-global.txlog");
+    let engine = transaction_root_engine()?;
+    let module = Module::new(
+        &engine,
+        wat::parse_str(
+            r#"
+            (module
+              (pglobal $root (mut (ref null i31)) (ref.null i31))
+              (tfunc (export "publish")
+                (tglobal.set $root (ref.i31 (i32.const 5)))))
+            "#,
+        )?,
+    )?;
+
+    call_publish_root(&engine, &module, &tmemory_path, &tx_log_path, true, false)?;
+    reopen_and_recover_file_backed_region(&tx_log_path)?;
+    Ok(())
+}
+
 #[test]
 fn real_tfunc_promotes_ordinary_ref_array_with_i31_leaf_and_child_object() -> Result<()> {
     let dir = tempdir()?;
