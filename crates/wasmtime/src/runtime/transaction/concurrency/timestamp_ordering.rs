@@ -303,7 +303,6 @@ impl TimestampOrdering {
 impl ConcurrencyControl for TimestampOrdering {
     const KIND: super::super::TransactionConcurrencyPolicy = super::super::TransactionConcurrencyPolicy::TimestampOrdering;
     const READS_EXCLUDE_COMMITTER: bool = false;
-    const HOLDS_WRITES_THROUGH_PUBLISH: bool = false;
     const CERTIFIES_COMMITS: bool = true;
 
     fn acquire_granule_read(

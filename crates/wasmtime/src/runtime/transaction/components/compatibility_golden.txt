@@ -486,22 +486,22 @@ logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|Some(RetainedGraph)|
 logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|None|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|None|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|Some(Reference)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|Some(Reference)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|None|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|None|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
+logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|None|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|None|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|Some(Reference)|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|Some(Reference)|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|None|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|None|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|Some(Reference)|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|Some(Reference)|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|OptimisticValidation|SingleVersion|PersistentOffset|Zero|None|interleave=false => ok
 logging|OptimisticValidation|SingleVersion|PersistentOffset|Zero|None|interleave=true => ok
 logging|OptimisticValidation|SingleVersion|PersistentOffset|Zero|Some(Reference)|interleave=false => ok
@@ -534,22 +534,22 @@ logging|OptimisticValidation|Mvcc|ObjectTable|Zero|Some(RetainedGraph)|interleav
 logging|OptimisticValidation|Mvcc|ObjectTable|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|OptimisticValidation|Mvcc|ObjectTable|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|OptimisticValidation|Mvcc|ObjectTable|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|OptimisticValidation|Mvcc|ObjectTable|Undo|None|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Undo|None|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(Reference)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(Reference)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|None|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|None|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
-logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not OptimisticValidation
+logging|OptimisticValidation|Mvcc|ObjectTable|Undo|None|interleave=false => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Undo|None|interleave=true => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(Reference)|interleave=false => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(Reference)|interleave=true => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|None|interleave=false => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|None|interleave=true => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|OptimisticValidation|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|None|interleave=false => ok
 logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|None|interleave=true => ok
 logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|Some(Reference)|interleave=false => ok
@@ -582,22 +582,22 @@ logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|Some(RetainedGraph)|int
 logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|None|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|None|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|Some(Reference)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|Some(Reference)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|None|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|None|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
+logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|None|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|None|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|Some(Reference)|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|Some(Reference)|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|None|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|None|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|Some(Reference)|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|Some(Reference)|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|TimestampOrdering|SingleVersion|PersistentOffset|Zero|None|interleave=false => ok
 logging|TimestampOrdering|SingleVersion|PersistentOffset|Zero|None|interleave=true => ok
 logging|TimestampOrdering|SingleVersion|PersistentOffset|Zero|Some(Reference)|interleave=false => ok
@@ -630,22 +630,22 @@ logging|TimestampOrdering|Mvcc|ObjectTable|Zero|Some(RetainedGraph)|interleave=f
 logging|TimestampOrdering|Mvcc|ObjectTable|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|TimestampOrdering|Mvcc|ObjectTable|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|TimestampOrdering|Mvcc|ObjectTable|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|TimestampOrdering|Mvcc|ObjectTable|Undo|None|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Undo|None|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(Reference)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(Reference)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|None|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|None|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
-logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging requires a lock-based concurrency control policy, not TimestampOrdering
+logging|TimestampOrdering|Mvcc|ObjectTable|Undo|None|interleave=false => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Undo|None|interleave=true => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(Reference)|interleave=false => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(Reference)|interleave=true => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|None|interleave=false => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|None|interleave=true => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=false => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(Reference)|interleave=true => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|TimestampOrdering|Mvcc|ObjectTable|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|None|interleave=false => ok
 logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|None|interleave=true => ok
 logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|Some(Reference)|interleave=false => ok

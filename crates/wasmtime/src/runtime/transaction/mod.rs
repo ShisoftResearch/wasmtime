@@ -664,6 +664,22 @@ mod in_place_mvcc_tests;
     unix
 ))]
 mod in_place_mvcc_redo_tests;
+#[cfg(all(
+    test,
+    any(
+        feature = "transaction-logging-undo",
+        feature = "transaction-logging-redo"
+    ),
+    any(
+        feature = "transaction-cc-optimistic-validation",
+        feature = "transaction-cc-timestamp-ordering"
+    ),
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat",
+    unix
+))]
+mod in_place_occ_tests;
 
 #[cfg(all(
     test,

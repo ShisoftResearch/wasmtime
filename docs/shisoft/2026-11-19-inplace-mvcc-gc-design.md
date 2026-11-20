@@ -1095,3 +1095,161 @@ zero in every cell until a workload writes objects in place; the report shows th
 present and idle rather than its cost. The libcall MVCC state's set is `image_logged` too
 (renamed from `undo_published` in audit B3).
 
+
+## Item C: in-place homes with optimistic and timestamp-ordering policies (2026-11-20)
+
+Matrix rule 3 rejected Undo and Redo with `OptimisticValidation` and `TimestampOrdering`
+(`components/compatibility.rs`): single-version reads of these policies do not exclude a
+committer (`READS_EXCLUDE_COMMITTER`), and under MVCC they were said not to hold write ownership
+through publish (`HOLDS_WRITES_THROUGH_PUBLISH`, R10). This section shows what each half needs,
+which mechanism provides it and which facts change. Model:
+`tests/transaction_gc_tla/inplace_occ` (README there). The rule stays the safety condition; the
+facts it reads are made precise.
+
+### What goes wrong without a mechanism
+
+The homes are only written by the commit sequence, never during a transaction's body, so every
+hazard lies in the window between a committer's first home write and its CC version bump.
+
+| Window | Undo | Redo |
+|---|---|---|
+| home write | before the commit point (`install_homes_before_commit`), restored on a pre-commit failure | after it (`finish_after_commit`, or a later install service under a pin) |
+| store entry | pending `(c, InHome)` head registered before the write; pre-image `Bytes(before)` below it | pending `Bytes(after)` before the commit point; committed (uninstalled) after it; `InHome` after the install |
+| CC version bump | after the commit point (`complete_commit_*`), under the certification permit | same |
+
+A single-version OCC/TO reader records the granule version (`acquire_granule_read`), then copies
+the record bytes from the mapped home (`ObjectHeap::with_record_range`). Today nothing orders that
+copy with a committer:
+
+1. **Torn read** (both schemes). The copy overlaps an Undo home write or restore, or a Redo
+   install. A torn record is a mix of two well-formed records: every slot is still checked by the
+   ABI decoder, but slots of one record can be combined with slots of another (a reference next to
+   a scalar it was never written with). The doomed transaction computes on it until its commit
+   validation fails. This is the opacity hazard.
+2. **Dirty read committed** (Undo only). The reader copies the home after an Undo write and before
+   the writer fails before its commit point. The writer restores the home and its Store is
+   quarantined (`mark_irreversible_install`: recovery owns the homes; the region takes no new
+   publication until it runs), so the abort's usual version bump of its write granules never
+   happens, while read-only commits of other Stores go on. The reader's validation passes on
+   bytes that were never committed: a serializability violation. (A Redo writer, or any writer
+   that fails before writing a home, aborts normally and bumps the versions of what it would
+   have written, so its readers conflict.)
+3. Redo without a store would also let a reader record the old version and read the uninstalled
+   image's old home; that already cannot happen (`current_uninstalled_image`), and the version
+   bump comes after the commit point, so the reader aborts.
+
+Under MVCC no object read enters the policy: snapshot reads go through the version store under the
+domains lock (step 6a/6b), which every registration takes. The R10 question is therefore only
+about the writers.
+
+### The mechanism
+
+**Validated current reads (single-version).** A current read of an in-place home asks the
+region's home version store for the *newest committed* version, as the GC marker's E read does:
+
+```
+loop:
+  g = store.generation(id)                          // acquire
+  under the shard read lock: chain = chains[id]
+     no chain, or the chain's home is another record  -> read the home
+     newest committed entry is Bytes(b)               -> answer b (Undo pre-image of a pending
+                                                         writer; Redo uninstalled image)
+     newest committed entry is InHome                 -> read the home
+  read the home: copy the record range out of the mapped home (outside the lock)
+  fence(acquire); if store.generation(id) == g -> answer the copy, else retry
+```
+
+Writers already bump the shard generation at every chain mutation: Undo registers the pending
+head (bump) before the first home write and flips it (bump) only after the restore; a Redo
+install bumps before the write and after the flip; the release of a collapsed chain bumps. The
+store's `bump_generation` gains a release fence after the bump so that the later plain home stores
+cannot be reordered before it (the seqlock writer side; the reader side already had the acquire
+fence). A pending head is never answered: the read takes the committed entry below it, so it
+never blocks on and never aborts because of an uncommitted writer.
+
+This is a *validated* read, not an exclusion: a copy that overlapped any chain mutation of its
+shard is discarded. It is the protocol `read_home_checked` already gives the GC marker, with
+the snapshot set to "newest committed".
+
+**Borrowed table records** (R3). The table fast path keeps a borrowed mapped home for the rest of
+the transaction, which a later in-place commit could overwrite. Where reads are validated, a
+mapped home is never borrowed (`mapped_home_is_current` is false), and the owned read takes the
+validated path.
+
+**Why the CC version stays sound.** Let a read record version `v` at `t0` and return the newest
+committed content `k` at `t1 > t0`. Commits are stamped in the store before their version bump,
+so `k` is at least the commit that produced `v`. If `k` is newer, its committer's bump is still
+to come, and it happens while the committer holds the certification permit exclusively on the
+object; the reader's own validation takes the permit shared on it, so it runs after that bump and
+aborts (a false conflict, never a missed one). If `k` is the version `v` names, the reader's
+validation is the usual OCC/TO check. The two orderings that matter are exactly the model's
+negative controls: the version must be recorded before the bytes are read (`VersionFirst`), and
+the bump must precede the permit release (`BumpBeforeRelease`; it does: the single-version
+permit lives to the end of `transaction_commit_single_version_impl`).
+
+**R10 (MVCC, and per-object order in single-version).** The order of a granule's commits is fixed
+by the certification permit (`OptimisticCertificationAuthority`), not by the policy's locks: the
+permit is exclusive on the write set, taken before the commit registers its in-place entries
+(MVCC: before `begin_pending_commit` and the prepare guard; single-version: before
+`transaction_commit_single_version_certified`), and released after the stamp (MVCC:
+`terminal.certification.take()` after `publish_mvcc_homes`) or the version bump (single-version).
+Every MVCC commit takes it whatever the policy, and every single-version commit of a certifying
+policy (`CERTIFIES_COMMITS`, all but strict 2PL, which holds its write locks instead). Two
+committers of one object therefore register, stamp and publish one after the other, so stamps in
+a chain strictly decrease (the store's existing R10 check), for every policy. The design's R10
+paragraph already argued exactly this; the matrix rejected OCC/TO only because the fact was stated
+per policy as "the policy's locks", which OCC/TO do not have.
+
+### Fact and rule changes
+
+- **CC `HOLDS_WRITES_THROUGH_PUBLISH`** keeps its meaning ("a commit's write set is held exclusively
+  until after publish, so per-object commit order equals publish/stamp order") and becomes a
+  derived default: `READS_EXCLUDE_COMMITTER || CERTIFIES_COMMITS`. The lock-based policies hold
+  their write locks; the certifying policies hold the certification permit (and MVCC commits always
+  do). `OptimisticValidation` and `TimestampOrdering` now state `true`; the enum mirror
+  (`TransactionConcurrencyPolicy::holds_writes_through_publish`) follows.
+- **VersionStore `VALIDATES_CURRENT_READS`** (new): a current read through the store returns the
+  newest committed version and never a torn or pending one (`read_current_validated`). True for
+  `PreImageStore` and `DelayedInstallStore`, false for `NoVersionStore`; mirrored by
+  `VersionStoreKind::validates_current_reads`. New hook `VersionStore::current_read` (default:
+  `HomeVersionStore::read_current_validated`), which the object heap calls through
+  `SelectedVersionStore`.
+- **Derived `VALIDATED_HOME_READS`** (`version_store.rs`): single-version, the policy's reads do not
+  exclude a committer, and the store validates current reads. It widens `HOME_OVERLAY` (the
+  heap attaches the store) and selects the validated branch of the heap's mapped read and the
+  borrow refusal. False for Zero (no store) and for every lock-based build, so those builds compile
+  the same code as before.
+- **Rule 3** (single-version branch): `READS_EXCLUDE_COMMITTER || VALIDATES_CURRENT_READS` instead of
+  `READS_EXCLUDE_COMMITTER` alone: a home read must either exclude a committer or be validated by
+  the store. MVCC branch unchanged (`HOLDS_WRITES_THROUGH_PUBLISH`), now true for every policy. The
+  rule stays: a policy whose reads do not exclude a committer combined with a scheme whose store
+  cannot validate current reads, or a policy that holds no write set through publish, is still
+  rejected. With today's components it rejects nothing, so the eight
+  {OCC, TO} x {single-version, MVCC} x {Undo, Redo} rows become `ok`.
+
+### Failure and abort behaviour
+
+- A reader never waits for and is never aborted by an uncommitted writer: it reads the pre-image
+  (Undo) or the base (Redo) from the store. Retries happen only when a chain mutation of the same
+  shard overlaps the copy (bounded by the writers; no livelock in the model, but no fairness is
+  claimed: a reader can in principle retry while a shard keeps changing).
+- Conflicts are still decided at commit by the policy's validation, as for Zero: a reader whose
+  object was committed after it recorded the version aborts.
+- **Guarantee given (opacity).** Every value a transaction obtains from an in-place home is a
+  complete record of a committed version, never torn and never uncommitted, also in a transaction
+  that later aborts. Not given: that a doomed OCC/TO transaction's reads of *different* objects
+  are mutually consistent (no incremental validation across objects); the policies give the same
+  under Zero logging, and every slot is still checked by the ABI decoder, so an inconsistent
+  combination is a wrong value, not a host fault.
+
+### Crash recovery
+
+No change. The commit point, the log images, the order of home writes relative to the commit point
+and recovery's repair rules are unchanged; validated reads touch only RAM (the store and a copy).
+A reopen starts with an empty store, as before.
+
+### Cost (not optimised)
+
+Only builds that combine an in-place scheme with OCC/TO pay: one shard read lock, a record copy
+and two generation loads per mapped home read, and no borrowed table reads. Zero builds and
+lock-based in-place builds keep their code (the branch is behind a constant that is false there).

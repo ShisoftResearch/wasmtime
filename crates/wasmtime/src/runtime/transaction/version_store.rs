@@ -12,11 +12,11 @@
 //!
 //! The logging scheme selects the store (`LoggingScheme::VersionStore`):
 //!
-//! | Scheme | Store | `CURRENT_IN_STORE` | `SERVES_SNAPSHOTS` | `SERVES_GC_E_VIEW` |
-//! |---|---|---|---|---|
-//! | Zero | [`NoVersionStore`] | no | no | no |
-//! | Undo | [`PreImageStore`] | no | yes | yes |
-//! | Redo | [`DelayedInstallStore`] | yes | yes | yes |
+//! | Scheme | Store | `CURRENT_IN_STORE` | `SERVES_SNAPSHOTS` | `SERVES_GC_E_VIEW` | `VALIDATES_CURRENT_READS` |
+//! |---|---|---|---|---|---|
+//! | Zero | [`NoVersionStore`] | no | no | no | no |
+//! | Undo | [`PreImageStore`] | no | yes | yes | yes |
+//! | Redo | [`DelayedInstallStore`] | yes | yes | yes | yes |
 //!
 //! The hooks say what each store does where versions may be released but no
 //! Store's durable sink is at hand (a snapshot or GC pin ending, a collected
@@ -31,8 +31,11 @@
 //! replaces.
 
 use super::ObjectId;
-use super::home_versions::{HomeKey, HomeStoreError, HomeVersionStore, Stamp, StoreVisible};
+use super::home_versions::{
+    CurrentRead, HomeKey, HomeStoreError, HomeVersionStore, Stamp, StoreVisible,
+};
 use super::logging::{LoggingScheme, SelectedLoggingScheme};
+use super::concurrency::{ConcurrencyControl, SelectedConcurrencyControl};
 use super::visibility::{SelectedVisibility, Visibility};
 use alloc::sync::Arc;
 
@@ -68,6 +71,15 @@ pub(crate) trait VersionStore: 'static {
     /// The store reproduces the E version of every in-place home for a GC
     /// marker that runs while transactions commit (`read_bytes(id, E)`).
     const SERVES_GC_E_VIEW: bool = !matches!(Self::KIND, VersionStoreKind::None);
+    /// A current (single-version) read through the store returns the newest
+    /// committed version of a home, never a pending or torn one, without
+    /// excluding a committer: under the shard read lock it takes the newest
+    /// committed entry (an Undo pre-image while a writer is pending, a Redo
+    /// image not installed yet), or reads the home outside the lock and
+    /// validates the shard generation, retrying on a change
+    /// (`HomeVersionStore::read_current_validated`). This is what matrix rule
+    /// 3 asks of a store whose policy's reads do not exclude a committer.
+    const VALIDATES_CURRENT_READS: bool = !matches!(Self::KIND, VersionStoreKind::None);
     /// A full MVCC rebase (quiescent: no snapshot, no pending commit) drains
     /// the store right away (`MvccRuntime::drain_in_place`). Pre-images are
     /// dropped with no Store at hand. Draining delayed installs installs,
@@ -113,6 +125,21 @@ pub(crate) trait VersionStore: 'static {
         _data_record_offset: u64,
     ) -> Option<Arc<[u8]>> {
         None
+    }
+
+    /// A validated current read of `object`, whose home record is at
+    /// `data_record_offset` (`VALIDATES_CURRENT_READS`; the object heap's
+    /// mapped read under `VALIDATED_HOME_READS`). `read_home` copies the
+    /// mapped home. Both stores take the chain rule of
+    /// `HomeVersionStore::read_current_validated`; a store that keeps current
+    /// versions some other way overrides it.
+    fn current_read<K: HomeKey>(
+        store: &HomeVersionStore<K>,
+        object: ObjectId,
+        data_record_offset: u64,
+        read_home: impl FnMut() -> crate::Result<alloc::vec::Vec<u8>>,
+    ) -> crate::Result<CurrentRead> {
+        store.read_current_validated(object, data_record_offset, read_home)
     }
 
     /// The store's answer to an MVCC snapshot read of `object` at `snapshot`.
@@ -231,6 +258,15 @@ impl VersionStoreKind {
         }
     }
 
+    /// [`VersionStore::VALIDATES_CURRENT_READS`] of this store.
+    pub(crate) const fn validates_current_reads(self) -> bool {
+        match self {
+            Self::None => NoVersionStore::VALIDATES_CURRENT_READS,
+            Self::PreImage => PreImageStore::VALIDATES_CURRENT_READS,
+            Self::DelayedInstall => DelayedInstallStore::VALIDATES_CURRENT_READS,
+        }
+    }
+
     /// [`VersionStore::SERVES_GC_E_VIEW`] of this store.
     pub(crate) const fn serves_gc_e_view(self) -> bool {
         match self {
@@ -257,12 +293,25 @@ const MULTIVERSION: bool =
 pub(crate) const SNAPSHOT_PINS_VERSION_STORE: bool =
     MULTIVERSION && <SelectedVersionStore as VersionStore>::SERVES_SNAPSHOTS;
 
+/// Single-version current reads of an in-place home do not exclude a
+/// committer (the policy validates instead: optimistic validation, timestamp
+/// ordering), so the object heap reads every mapped home through the store's
+/// validated read (`VersionStore::VALIDATES_CURRENT_READS`) and never borrows
+/// one: a commit may overwrite the home under the reader (matrix rule 3).
+/// False for Zero (no store, homes are never overwritten) and for every
+/// lock-based build, whose heap reads keep their unvalidated path.
+pub(crate) const VALIDATED_HOME_READS: bool = !MULTIVERSION
+    && !<SelectedConcurrencyControl as ConcurrencyControl>::READS_EXCLUDE_COMMITTER
+    && <SelectedVersionStore as VersionStore>::VALIDATES_CURRENT_READS;
+
 /// The object heap reads an in-place object through the version store before
 /// its mapped home (`object_heap::HomeOverlay`): either the home may lag the
 /// newest committed version (delayed install), or a snapshot may need a
-/// version the home no longer holds.
-pub(crate) const HOME_OVERLAY: bool =
-    <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE || SNAPSHOT_PINS_VERSION_STORE;
+/// version the home no longer holds, or the read must be validated against
+/// a committer (`VALIDATED_HOME_READS`).
+pub(crate) const HOME_OVERLAY: bool = <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE
+    || SNAPSHOT_PINS_VERSION_STORE
+    || VALIDATED_HOME_READS;
 
 /// Committed images are installed into their homes after the commit point,
 /// possibly later than the commit (behind a GC pin or, with MVCC, the snapshot
@@ -300,16 +349,41 @@ const _: () = assert!(
         ))
 );
 const _: () = assert!(
+    VALIDATED_HOME_READS
+        == cfg!(all(
+            not(feature = "transaction-mvcc"),
+            any(
+                feature = "transaction-logging-undo",
+                feature = "transaction-logging-redo"
+            ),
+            any(
+                feature = "transaction-cc-optimistic-validation",
+                feature = "transaction-cc-timestamp-ordering"
+            )
+        ))
+);
+const _: () = assert!(
     HOME_OVERLAY
         == cfg!(any(
             feature = "transaction-logging-redo",
             all(
                 feature = "transaction-logging-undo",
-                feature = "transaction-mvcc"
+                any(
+                    feature = "transaction-mvcc",
+                    feature = "transaction-cc-optimistic-validation",
+                    feature = "transaction-cc-timestamp-ordering"
+                )
             )
         ))
 );
 const _: () = assert!(DEFERRED_INSTALLS == cfg!(feature = "transaction-logging-redo"));
+const _: () = assert!(
+    <SelectedVersionStore as VersionStore>::VALIDATES_CURRENT_READS
+        == cfg!(any(
+            feature = "transaction-logging-undo",
+            feature = "transaction-logging-redo"
+        ))
+);
 const _: () = assert!(
     <SelectedVersionStore as VersionStore>::DRAINED_AT_FULL_REBASE
         == cfg!(feature = "transaction-logging-undo")

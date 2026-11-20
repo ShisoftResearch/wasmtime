@@ -1001,7 +1001,12 @@ mod redo_home_store {
             done.install_delay_ns >= base.install_delay_ns,
             "the delayed install's wait is counted"
         );
-        assert!(store.transaction_object_table().borrow_current_table_record(id)?.is_some());
+        // Installed: the home may be borrowed again, unless reads are
+        // validated (optimistic and timestamp policies never borrow a home).
+        assert_eq!(
+            store.transaction_object_table().borrow_current_table_record(id)?.is_some(),
+            !crate::runtime::transaction::version_store::VALIDATED_HOME_READS
+        );
         assert_eq!(get(&mut store, &instance)?, (22, 22));
         Ok(())
     }

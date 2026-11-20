@@ -9,6 +9,15 @@ use crate::{
 };
 use std::path::Path;
 
+/// The table mutator borrows a current mapped record. Builds whose
+/// single-version reads are validated by the home version store (in-place
+/// homes under optimistic validation or timestamp ordering) never borrow a
+/// mapped home, so their table reads take the owned path: no warm cache to
+/// back off from and no mutator segment to hand off.
+#[cfg(not(feature = "transaction-address-offset"))]
+const BORROWS_MAPPED_HOMES: bool =
+    !crate::runtime::transaction::version_store::VALIDATED_HOME_READS;
+
 const GRAPH: &str = r#"
 (module
   (import "host" "probe" (func $probe (param i32)))
@@ -96,7 +105,7 @@ fn probe(mut caller: Caller<'_, Observations>, tag: i32) -> Result<()> {
             not(feature = "transaction-address-offset"),
             not(feature = "transaction-mvcc")
         ))]
-        if tag == 4 || tag == 5 {
+        if (tag == 4 || tag == 5) && BORROWS_MAPPED_HOMES {
             assert!(state.table_mutator_backed_off_for_test());
             assert_eq!(state.table_mutator_warm_hits_for_test(), 1);
         }
@@ -122,7 +131,7 @@ fn probe(mut caller: Caller<'_, Observations>, tag: i32) -> Result<()> {
             not(feature = "transaction-address-offset"),
             not(feature = "transaction-mvcc")
         ))]
-        if tag == 4 || tag == 5 {
+        if (tag == 4 || tag == 5) && BORROWS_MAPPED_HOMES {
             assert!(state.table_mutator_backed_off_for_test());
             assert_eq!(state.table_mutator_warm_hits_for_test(), 1);
         }
@@ -148,6 +157,9 @@ fn probe(mut caller: Caller<'_, Observations>, tag: i32) -> Result<()> {
     not(feature = "transaction-mvcc")
 ))]
 fn native_repeated_read_cast_backs_off_and_next_transaction_warms() -> Result<()> {
+    if !BORROWS_MAPPED_HOMES {
+        return Ok(());
+    }
     let (_directory, mut store, instance) = primed()?;
     let backoff = instance.get_typed_func::<(), (i32, i32, i32, i32)>(&mut store, "backoff")?;
     assert_eq!(
@@ -235,6 +247,12 @@ fn assert_outside(store: &Store<Observations>) -> Result<()> {
 
 #[test]
 fn native_integer_backedges_produce_repeated_real_segment_handoffs() -> Result<()> {
+    // Segments are granted for borrowed current records; a build that never
+    // borrows a mapped home (validated reads) has none to hand off.
+    #[cfg(not(feature = "transaction-address-offset"))]
+    if !BORROWS_MAPPED_HOMES {
+        return Ok(());
+    }
     let (_directory, mut store, instance) = primed()?;
     assert_outside(&store)?;
     let integers = instance.get_typed_func::<i32, (i32, i32, i32, i32)>(&mut store, "integers")?;

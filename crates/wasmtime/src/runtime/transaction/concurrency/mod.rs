@@ -376,14 +376,10 @@ pub(crate) trait ConcurrencyControl {
     /// A read of a granule is excluded by a committer's write ownership, so it
     /// never observes the granule between a commit's first and last write
     /// (the lock-based policies). Optimistic validation and timestamp ordering
-    /// read without excluding a committer and validate afterwards.
+    /// read without excluding a committer and validate afterwards; their
+    /// reads of an in-place home are validated by the home version store
+    /// instead (`version_store::VALIDATED_HOME_READS`, matrix rule 3).
     const READS_EXCLUDE_COMMITTER: bool;
-    /// Write ownership is held until the commit's certification permit is
-    /// released after publish, so the commit order of a granule equals its
-    /// publish order (under MVCC, its stamp order: R10). Shown for the
-    /// lock-based policies; the optimistic and timestamp policies hold no
-    /// write ownership across publish.
-    const HOLDS_WRITES_THROUGH_PUBLISH: bool;
     /// A single-version commit takes a certification permit over its whole
     /// read and write set (`OptimisticCertificationAuthority`) before it
     /// revalidates its versions, and holds it through publish, so two commits
@@ -392,6 +388,17 @@ pub(crate) trait ConcurrencyControl {
     /// the end of the transaction, so no other commit can change what it read.
     /// MVCC commits always certify, whatever the policy.
     const CERTIFIES_COMMITS: bool;
+    /// A commit's write set is held exclusively from before its first home
+    /// write (or in-place registration) until after it is published, so the
+    /// commit order of a granule equals its publish order (under MVCC, its
+    /// stamp order: R10). Either mechanism gives it: the policy's own write
+    /// locks, held to the release after publish (`READS_EXCLUDE_COMMITTER`
+    /// policies), or the certification permit, exclusive on the write set and
+    /// released after the version bump or the MVCC stamp
+    /// (`CERTIFIES_COMMITS`; every MVCC commit takes one too). Every policy
+    /// today states it; a policy with neither would fail matrix rule 3.
+    const HOLDS_WRITES_THROUGH_PUBLISH: bool =
+        Self::READS_EXCLUDE_COMMITTER || Self::CERTIFIES_COMMITS;
     /// A read does not exclude a committer (`!READS_EXCLUDE_COMMITTER`), so a
     /// conflicting commit is found only by comparing versions at commit. In a
     /// shared region every granule's version, a tmemory granule's included,
@@ -699,10 +706,10 @@ impl ConcurrencyControl for ConcurrencyControlState {
     const KIND: TransactionConcurrencyPolicy = <SelectedConcurrencyControl as ConcurrencyControl>::KIND;
     const READS_EXCLUDE_COMMITTER: bool =
         <SelectedConcurrencyControl as ConcurrencyControl>::READS_EXCLUDE_COMMITTER;
-    const HOLDS_WRITES_THROUGH_PUBLISH: bool =
-        <SelectedConcurrencyControl as ConcurrencyControl>::HOLDS_WRITES_THROUGH_PUBLISH;
     const CERTIFIES_COMMITS: bool =
         <SelectedConcurrencyControl as ConcurrencyControl>::CERTIFIES_COMMITS;
+    const HOLDS_WRITES_THROUGH_PUBLISH: bool =
+        <SelectedConcurrencyControl as ConcurrencyControl>::HOLDS_WRITES_THROUGH_PUBLISH;
     const VALIDATES_READ_VERSIONS: bool =
         <SelectedConcurrencyControl as ConcurrencyControl>::VALIDATES_READ_VERSIONS;
 

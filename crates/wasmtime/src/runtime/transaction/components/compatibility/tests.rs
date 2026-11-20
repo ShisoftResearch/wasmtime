@@ -51,17 +51,22 @@ fn in_place_schemes_reject_unsupported_components() {
         ] {
             validate(mvcc, Some(collector)).unwrap();
         }
-        // The remaining rules still apply under MVCC.
+        // Rule 3 under MVCC: every policy holds its write set through
+        // publish (write locks or the certification permit), so R10 holds
+        // for the optimistic and timestamp policies too (item C).
         for policy in [
             TransactionConcurrencyPolicy::OptimisticValidation,
             TransactionConcurrencyPolicy::TimestampOrdering,
         ] {
+            assert!(policy.holds_writes_through_publish());
             let build = TransactionBuildComponents {
                 concurrency_control: policy,
                 ..mvcc
             };
-            assert!(validate(build, reference).is_err());
+            validate(build, reference)
+                .unwrap_or_else(|error| panic!("{scheme:?} {policy:?} MVCC: {error}"));
         }
+        // The remaining rules still apply under MVCC.
         let offsets = TransactionBuildComponents {
             addressing: TransactionAddressingMode::PersistentOffset,
             ..mvcc
@@ -74,15 +79,20 @@ fn in_place_schemes_reject_unsupported_components() {
         };
         assert!(validate(offsets, reference).is_err());
 
+        // Rule 3, single-version: these policies' reads do not exclude a
+        // committer, and the scheme's store validates current reads instead.
+        assert!(scheme.version_store().validates_current_reads());
         for policy in [
             TransactionConcurrencyPolicy::OptimisticValidation,
             TransactionConcurrencyPolicy::TimestampOrdering,
         ] {
+            assert!(!policy.reads_exclude_committer());
             let build = TransactionBuildComponents {
                 concurrency_control: policy,
                 ..supported
             };
-            assert!(validate(build, reference).is_err());
+            validate(build, reference)
+                .unwrap_or_else(|error| panic!("{scheme:?} {policy:?}: {error}"));
         }
         for policy in [
             TransactionConcurrencyPolicy::NoWaitAbort,
