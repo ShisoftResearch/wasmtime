@@ -134,13 +134,16 @@ impl TransactionState {
         let metadata = visibility
             .runtime()
             .complete_full_rebase(mvcc_permit, validated)?;
-        // Undo: the domains are cleared and nothing is pending, so the home
-        // version store keeps only what a GC pin needs. The MVCC coordinator
-        // mutex is released; the barrier permit is held. A failure (a
-        // poisoned lock) fails the admission rather than leave chains a
-        // collection might expect to be gone.
-        #[cfg(feature = "transaction-logging-undo")]
-        visibility.runtime().drain_in_place()?;
+        // The domains are cleared and nothing is pending, so a store that
+        // drains without a sink (pre-images) keeps only what a GC pin needs.
+        // The MVCC coordinator mutex is released; the barrier permit is held.
+        // A failure (a poisoned lock) fails the admission rather than leave
+        // chains a collection might expect to be gone. Delayed installs are
+        // drained by the GC call after its collection.
+        use super::super::version_store::{SelectedVersionStore, VersionStore};
+        if <SelectedVersionStore as VersionStore>::DRAINED_AT_FULL_REBASE {
+            visibility.runtime().drain_in_place()?;
+        }
         Ok(metadata)
     }
 }

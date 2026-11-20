@@ -939,6 +939,20 @@ copies)
 - Tests: `in_place_mvcc_tests`, the MVCC unit suites against Undo.
 - cfg target: logging non-test about −24.
 - Effort: 1 d.
+- Done (branch `research/phase-b1-2026-11-19`, on `a26f610be9`):
+  - The logging gates were already gone (6a/6b branch on `HOMES_AFTER_COMMIT`), so B3 is
+    structure only: `vm/libcalls/mvcc_in_place.rs` became `vm/libcalls/mvcc_commit_sequence.rs`
+    with `MvccCommitSequence: LoggingScheme` and two hooks, `write_homes_before_commit` (Undo)
+    and `publish_homes` (Undo: drop pre-images; Redo: install, retire image chunks, also for a
+    memory-only commit). Impls in ungated `mvcc_commit_sequence/{undo,redo}.rs`; Zero takes the
+    defaults.
+  - `undo_published` is `image_logged` in the libcall MVCC state too.
+  - Not done, on purpose: `type MvccHomes`. Registration, image logging, relocation, version
+    notes and rollback are scheme-neutral over `MvccInPlaceHomes` (progress flags), so a
+    per-scheme type would only duplicate it. The benchmark MVCC commit is test-only and touches
+    linear memory only; it already follows `LoggingScheme::{prepare,publish}_tmemory_image` and
+    `HOMES_AFTER_COMMIT`, and the object-home hooks do not apply to it.
+  - Fault points unchanged. Gates unchanged (logging 10, mvcc 338, CC 27 non-test).
 
 **B4. `VersionStore` hooks** (AFTER 6b and 7)
 - Scope: `object_heap.rs` (overlay, `mapped_home_is_current`, `uninstalled_image`),
@@ -956,6 +970,27 @@ copies)
 - cfg target: logging non-test to ≤ 20, which leaves selection, module declarations and the
   scheme modules.
 - Effort: 1.5 d.
+- Done (branch `research/phase-b1-2026-11-19`):
+  - `VersionStore` hooks for the sites that release versions without a Store's sink, with the
+    store-specific bodies on `PreImageStore` / `DelayedInstallStore` (Zero: defaults, never
+    reached): `advance` (snapshot finish and `drain_in_place`), `advance_collected_object`
+    (`forget_collected_object`), `drain_after_gc_unpin` (replaces the runtime `HomeVersionMode`
+    match in `drain_home_versions_after_unpin`); plus `snapshot_visible` (MVCC snapshot
+    selection) and `current_uninstalled_image` (the object heap's Redo read). The wrapper
+    function names are unchanged, so the TLA+ README and design-doc mappings still hold.
+  - New fact `DRAINED_AT_FULL_REBASE` (Undo only: a delayed-install drain needs a sink, done
+    by the GC call after its collection) replaces the last logging gate in shared code,
+    `gc_admission_mvcc.rs` `#[cfg(undo)] drain_in_place()`; pinned to `cfg!(undo)`.
+    Design-doc table row 9 says the rebase drains for Redo too; the code (and `store/gc.rs`)
+    drains it in the GC call instead. Recorded, not changed.
+  - Deleted the dead `HomeWriter`, `RegionHomeIo::writer` and `install_writer`;
+    `RegionHomeIo::write_home` now fails directly.
+  - Not done, on purpose: hooks for the derived-fact reads `HOME_OVERLAY`,
+    `SNAPSHOT_PINS_VERSION_STORE`, `DEFERRED_INSTALLS`, `SERVES_GC_E_VIEW` (one body each:
+    whether a step happens, which the fact names), and associated overlay / MVCC side types
+    (an `Option<Arc<HomeVersionStore>>` gated by `HOME_OVERLAY` costs one word).
+  - Gates (non-test): logging 10 → 10 (the gate moved into the `version_store.rs` pins; no
+    logging gate is left in shared code: 4 selection, 6 pins); mvcc and CC unchanged.
 
 **B5. CC facts in shared code** (AFTER)
 - Scope: `state.rs`, `region_runtime.rs`, `region_runtime/{lock_authority,recovered_install}.rs`,

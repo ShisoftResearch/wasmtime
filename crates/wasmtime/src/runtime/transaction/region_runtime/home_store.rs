@@ -31,7 +31,9 @@ use crate::runtime::transaction::home_versions::{
     HomeVersionStore, PinSet, SnapshotPinSource, Stamp,
 };
 use crate::runtime::transaction::logging::{LoggingScheme, SelectedLoggingScheme};
-use crate::runtime::transaction::version_store::SNAPSHOT_PINS_VERSION_STORE;
+use crate::runtime::transaction::version_store::{
+    SNAPSHOT_PINS_VERSION_STORE, SelectedVersionStore, VersionStore,
+};
 use crate::runtime::transaction::visibility::TransactionVisibility;
 use crate::runtime::vm::block_region::{GcDataRecordHeader, MappedRegionSource};
 use std::sync::{Arc, RwLock};
@@ -42,21 +44,15 @@ use std::time::Instant;
 /// `read_home` reads the object record through the mapped region source a
 /// Store attaches (the same source the object heap reads homes from).
 ///
-/// `write_home` has no region handle of its own: the durable overwrite
+/// `write_home` always fails: the durable overwrite
 /// (`DurableSink::overwrite_object_home`: identity check, write, flush, fence)
-/// runs on the committing Store's log backend, which only that Store can reach.
-/// A Store-bound writer is installed with [`RegionHomeIo::install_writer`];
-/// step 3 installs none because the Undo path restores through the Store's own
-/// sink and then calls `abort_pre_image`. Step 5 (Redo install) provides it.
+/// runs on the committing Store's log backend, which only that Store can
+/// reach. Every home write passes that Store's sink to the store's `*_with`
+/// methods (`HomeWriteFn`): the Undo restore, the Redo install and the
+/// install service.
 #[derive(Default)]
 pub(crate) struct RegionHomeIo {
     reader: RwLock<Option<Arc<dyn MappedRegionSource>>>,
-    writer: RwLock<Option<Arc<dyn HomeWriter>>>,
-}
-
-/// A durable, flushed overwrite of one home record.
-pub(crate) trait HomeWriter: Send + Sync {
-    fn write_home(&self, home: &HomeLoc, bytes: &[u8]) -> Result<()>;
 }
 
 impl RegionHomeIo {
@@ -70,11 +66,6 @@ impl RegionHomeIo {
 
     pub(crate) fn clear_reader(&self) {
         *self.reader.write().unwrap_or_else(|e| e.into_inner()) = None;
-    }
-
-    #[allow(dead_code, reason = "installed by the Redo install in step 5")]
-    pub(crate) fn install_writer(&self, writer: Arc<dyn HomeWriter>) {
-        *self.writer.write().unwrap_or_else(|e| e.into_inner()) = Some(writer);
     }
 }
 
@@ -100,14 +91,8 @@ impl HomeIo for RegionHomeIo {
         Ok(out)
     }
 
-    fn write_home(&self, home: &HomeLoc, bytes: &[u8]) -> Result<()> {
-        let writer = self
-            .writer
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .context("no home writer is installed: homes are written through a Store's sink")?;
-        writer.write_home(home, bytes)
+    fn write_home(&self, _home: &HomeLoc, _bytes: &[u8]) -> Result<()> {
+        bail!("the region has no home writer: homes are written through a Store's sink")
     }
 }
 
@@ -278,13 +263,8 @@ impl TransactionRegionRuntime {
     pub(super) fn drain_home_versions_after_unpin(&self, unpinned: bool) {
         if unpinned {
             if let Some(home) = self.0.home_versions.as_ref() {
-                match home.store.mode() {
-                    HomeVersionMode::PreImage => {
-                        if home.store.drain_pre_images().is_ok() {
-                            self.0.visibility.release_collapsed_home_chains(&home.store);
-                        }
-                    }
-                    HomeVersionMode::DelayedInstall => home.store.request_install_service(),
+                if <SelectedVersionStore as VersionStore>::drain_after_gc_unpin(&home.store) {
+                    self.0.visibility.release_collapsed_home_chains(&home.store);
                 }
             }
         }

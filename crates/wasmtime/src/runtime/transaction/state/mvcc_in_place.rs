@@ -3,9 +3,11 @@
 //! Compiled in every MVCC build; empty unless MVCC snapshots read the home
 //! version store (`SNAPSHOT_PINS_VERSION_STORE`: Undo and Redo).
 //!
-//! The commit sequence, driven from `vm/libcalls` (`mvcc_in_place`). The
-//! steps that differ by scheme follow the logging scheme's facts
-//! (`LoggingScheme::HOMES_AFTER_COMMIT`), not features:
+//! The commit sequence, driven from `vm/libcalls` (`mvcc_commit_sequence`).
+//! Which image an entry registers follows `LoggingScheme::HOMES_AFTER_COMMIT`;
+//! the two steps whose effect differs by scheme (writing homes before the
+//! commit point, publishing after the record) are the hooks of the scheme's
+//! `MvccCommitSequence` impl:
 //!
 //! 1. prepare, inside the domains-lock window that appends the commit's
 //!    pending MVCC versions: register every object written in place (Undo:

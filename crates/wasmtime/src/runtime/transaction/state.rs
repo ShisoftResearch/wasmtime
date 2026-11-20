@@ -1223,14 +1223,17 @@ pub(crate) struct MvccTerminalCommitState<A: Addressing> {
     pub(crate) user_region_permit: Option<region_runtime::UserTransactionRegionPermit>,
     pub(crate) prepared: PreparedDomainValues,
     pub(crate) installed: InstalledDomainKeys,
-    pub(crate) undo_published: BTreeSet<GranuleId>,
+    /// Granules whose logging-scheme image is durable in the log: an undo
+    /// before-image (Zero, Undo) or a redo after-image (Redo).
+    pub(crate) image_logged: BTreeSet<GranuleId>,
     pub(crate) durable_publications: Vec<persist::PendingPublication>,
     pub(crate) durable_publication_markers: Vec<PendingCommitLogEntry>,
     pub(crate) durable_publications_installed: BTreeSet<usize>,
     pub(crate) root_delta: PersistentRootDelta,
     pub(crate) persistent_gc_delta: PersistentGcCommitDelta,
     pub(crate) volatile_objects: Vec<(ObjectId, ObjectPayload)>,
-    /// Undo: the objects this commit overwrites in place.
+    /// The objects this commit registers in the home version store (written
+    /// in place, or published out of place over a store chain).
     pub(crate) homes: MvccTerminalHomes,
     pub(crate) final_marker: Option<PendingCommitLogEntry>,
     pub(crate) lp_published: bool,

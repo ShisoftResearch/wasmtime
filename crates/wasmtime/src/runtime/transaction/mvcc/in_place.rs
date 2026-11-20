@@ -104,13 +104,9 @@ impl InPlaceStore {
             .and_then(|chain| chain.read_visible_stamped(snapshot))
             .map(|(stamp, _)| stamp);
         let newer_in_domains = |stamp: Stamp| domains.is_some_and(|d| d > stamp);
-        let visible = if <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE {
-            store
-                .visible_entry_reading_home(object, snapshot)
-                .map_err(|error| crate::format_err!("home version store read failed: {error}"))?
-        } else {
-            store.visible_entry(object, snapshot)
-        };
+        let visible =
+            <SelectedVersionStore as VersionStore>::snapshot_visible(store, object, snapshot)
+                .map_err(|error| crate::format_err!("home version store read failed: {error}"))?;
         Ok(match visible {
             StoreVisible::NoChain => Selection::Unowned,
             StoreVisible::NotVisible if domains.is_some() => Selection::Domains,
@@ -179,13 +175,7 @@ impl MvccRuntime {
     /// what the pins now allow.
     pub(crate) fn advance_in_place(&self, budget: usize) {
         if let Some(store) = self.in_place.get() {
-            if <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE {
-                if store.uninstalled_entries() != 0 {
-                    store.request_install_service();
-                }
-            } else {
-                let _ = store.advance_all(budget);
-            }
+            let _ = <SelectedVersionStore as VersionStore>::advance(store, Some(budget));
         }
     }
 
@@ -227,15 +217,8 @@ impl MvccRuntime {
         let Some(store) = self.in_place.get() else {
             return Ok(0);
         };
-        if <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE {
-            if store.uninstalled_entries() != 0 {
-                store.request_install_service();
-            }
-        } else {
-            store
-                .drain_pre_images()
-                .map_err(|error| crate::format_err!("home version store drain failed: {error}"))?;
-        }
+        <SelectedVersionStore as VersionStore>::advance(store, None)
+            .map_err(|error| crate::format_err!("home version store drain failed: {error}"))?;
         self.release_collapsed_in_place_chains()
     }
 }
