@@ -97,6 +97,7 @@ class TransactionCcBenchTests(unittest.TestCase):
                 "debug",
                 "compile-time-builtins",
                 "wit-parser",
+                "transaction-gc-retained",
             ),
             bench.BASE_FEATURES,
         )
