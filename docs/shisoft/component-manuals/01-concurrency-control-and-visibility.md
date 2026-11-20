@@ -111,6 +111,8 @@ pub(crate) trait ConcurrencyControl {
                                               // the write set is held exclusively (write locks or the
                                               // certification permit) until after publish
     const VALIDATES_READ_VERSIONS: bool;      // default !READS_EXCLUDE_COMMITTER
+    const READS_REFUSE_OLDER_WRITERS: bool;   // default false; timestamp ordering: a read raises the
+                                              // granule's read timestamp and an older writer is refused
 
     fn acquire_granule_read(&mut self, transaction: TransactionId, granule: GranuleId,
         current_version: u64) -> Result<TransactionConflictAction>;
@@ -136,7 +138,7 @@ pub(crate) trait ConcurrencyControl {
 }
 ```
 
-Who reads the facts: `READS_EXCLUDE_COMMITTER` and `HOLDS_WRITES_THROUGH_PUBLISH` feed compatibility rule 3 (in-place homes), and `READS_EXCLUDE_COMMITTER` with the version store's `VALIDATES_CURRENT_READS` derives `VALIDATED_HOME_READS` (`version_store.rs`: single-version reads of in-place homes go through the store's validated read, M06 6.4); `CERTIFIES_COMMITS` decides single-version certification (1.3); `VALIDATES_READ_VERSIONS` makes every granule's version, linear memory included, come from the shared counter (below); `WAITS` enables blocking on `WouldWait` and timestamp carry-over. Derived with the visibility in `concurrency/mod.rs`: `SINGLE_VERSION_CERTIFICATION = !MULTIVERSION && CERTIFIES_COMMITS` and `CERTIFICATION_AUTHORITY = MULTIVERSION || CERTIFIES_COMMITS`, each pinned by a const assert to the feature expression it replaced.
+Who reads the facts: `READS_EXCLUDE_COMMITTER` and `HOLDS_WRITES_THROUGH_PUBLISH` feed compatibility rule 3 (in-place homes), and `READS_EXCLUDE_COMMITTER` with the version store's `VALIDATES_CURRENT_READS` derives `VALIDATED_HOME_READS` (`version_store.rs`: single-version reads of in-place homes go through the store's validated read, M06 6.4); `CERTIFIES_COMMITS` decides single-version certification (1.3); `VALIDATES_READ_VERSIONS` makes every granule's version, linear memory included, come from the shared counter (below); `WAITS` enables blocking on `WouldWait` and timestamp carry-over; `READS_REFUSE_OLDER_WRITERS` states the writer-starvation limit of timestamp ordering (1.11 item 12) and is read only by tests, which space their reader loops by it. Derived with the visibility in `concurrency/mod.rs`: `SINGLE_VERSION_CERTIFICATION = !MULTIVERSION && CERTIFIES_COMMITS` and `CERTIFICATION_AUTHORITY = MULTIVERSION || CERTIFIES_COMMITS`, each pinned by a const assert to the feature expression it replaced.
 
 Contracts, as the seven implementations and their callers use them:
 
@@ -501,6 +503,7 @@ No TLA+ model in `tests/transaction_gc_tla/` covers the seven policies' decision
 9. **MVCC timestamps** stop at `u64::MAX - 1` (`mvcc/coordinator.rs`).
 10. **Per-shard policy instances.** A policy instance sees only the granules of its shard. Policies that need a global view of a transaction cannot be written against one instance.
 11. **Wound cleanup is partial on remote victims.** `discard_conflict_aborted_transaction` (`state.rs`) bumps versions only for a victim suspended in the same `TransactionState`. Other victims clean up at their own next terminal step.
+12. **Timestamp ordering can starve a writer (accepted).** Every read raises the granule's read timestamp, and a writer older than the newest reader is refused (`READS_REFUSE_OLDER_WRITERS`). Basic timestamp ordering has no aging, and a restarted writer keeps no priority (it is not a waiting policy), so a writer whose begin-to-write window is longer than the spacing of other transactions' reads of the same granule can be refused on every restart. This is a liveness limit, never a safety one: no torn or uncommitted value is read. Seen on persistent offsets with in-place homes (Undo, Redo), where a guest write resolves the word and refreshes the object from the shared directory before the write is admitted: a writer against three host readers that re-read the object every 60–85 µs took thousands of restarts per commit or never committed (design 2026-11-20, Phase 3 notes). The object-table builds, with a shorter window, need a few dozen. Applications that need writer progress under read-heavy contention choose another policy; `in_place_occ_tests::concurrent_readers_never_commit_a_torn_or_uncommitted_home` spaces its readers by 1 ms under this fact and still bounds each writer round at 100,000 conflicts.
 
 ---
 

@@ -1203,7 +1203,8 @@ Departures and findings:
   Zero commit path, so it is left for a separate decision; the Redo D1
   branch of the test above promotes a fresh object, and M00 and M02 list the
   defect.
-- **Open: timestamp ordering starves a guest writer on offsets.**
+- **Timestamp ordering starves a guest writer on offsets (decided in
+  phase 3b: accepted as a known liveness limit).**
   `in_place_occ_tests::concurrent_readers_never_commit_a_torn_or_uncommitted_home`
   never finished under `transaction-cc-timestamp-ordering` with offsets and
   Undo or Redo (no result after 25 minutes; the object-table rows finish in
@@ -1218,10 +1219,14 @@ Departures and findings:
   readers' spacing can lose forever. Values stay correct (no torn or
   uncommitted read was observed); this is liveness. The test now fails with
   "writer … starved" after 100,000 conflicts in one round instead of
-  hanging. Not decided: throttle the readers in that row, shorten the offset
-  write window (the guest path resolves the word and refreshes the object
-  from the shared directory before the write is admitted), or accept the row
-  as a known liveness limit.
+  hanging. Decision (phase 3b): basic timestamp ordering keeps no aging, and
+  writer starvation is accepted as its liveness limit (M01 1.11 item 12).
+  The new fact `ConcurrencyControl::READS_REFUSE_OLDER_WRITERS` (true only
+  for timestamp ordering, mirrored on `TransactionConcurrencyPolicy` and
+  pinned by a const assert) states it, and the test spaces each reader's
+  reads by 1 ms under it; the 100,000-conflict bound stays as the guard, and
+  the safety assertions (untorn, committed, never a failed commit's value)
+  are unchanged.
 - **Integration rows for non-default policies cannot be built at the root.**
   The root crate's dev-dependency on `wasmtime` enables its default features,
   which include `transaction-cc-lockbased`, so `--no-default-features` with
@@ -1315,3 +1320,122 @@ Base `03bb07d55c` (main line), work `2874dda07a` (the code commit of phase 3).
 - Feature-gate lines: 2137 → 2139, both test `mod` lines
   (`in_place_offset_tests::mvcc`, `in_place_offset_tests::mvcc::redo`);
   shared code +0.
+
+## Phase 3b notes (2026-11-20): timestamp-ordering starvation, re-promotion defect
+
+**Timestamp ordering: writer starvation accepted.** Basic timestamp ordering
+keeps no aging, so a writer whose begin-to-write window is longer than the
+spacing of other transactions' reads of the same granule can be refused on
+every restart (Phase 3 notes). This is now a stated liveness limit (M01 1.11
+item 12, M00 0.5), carried by a new fact:
+
+- `ConcurrencyControl::READS_REFUSE_OLDER_WRITERS` (default `false`;
+  `TimestampOrdering` states `true`), forwarded by `ConcurrencyControlState`,
+  mirrored on `TransactionConcurrencyPolicy::reads_refuse_older_writers` and
+  pinned to the selected type by the const assert block of
+  `concurrency/mod.rs` (no feature gate). Only tests read it; no runtime
+  path, so no machine code changes.
+- `in_place_occ_tests::concurrent_readers_never_commit_a_torn_or_uncommitted_home`
+  spaces each reader's reads by `READER_SPACING` (1 ms under the fact, zero
+  otherwise). The 100,000-conflict bound per writer round and every safety
+  assertion stay. With the readers spaced the timestamp-ordering rows reach
+  the failure phase, and under Undo on offsets (`REGION_QUARANTINE`) a reader
+  can then stop at the mutation check of a read it was already admitted to,
+  whose message is "durable persistent GC must finish before mutation"
+  (`ensure_durable_gc_mutation_allowed`; the same closed user admission as
+  "must be resumed before mutation"). The test accepts both.
+
+**Re-promotion after a failed promotion (MVCC on offsets): root cause; fix
+blocked on a design decision.** Probe (seed a root; make an object volatile;
+fail `AfterDurablePublication` on a commit that writes the root and promotes
+the object; promote it again; reopen), on `b933c52ef2`:
+
+| Build | second promotion | reopen after the first failure only | reopen after the second attempt |
+|---|---|---|---|
+| offset + MVCC (Zero) | refused, "not the certified tail" | ok | "forked chain: multiple physical roots for one object" |
+| offset + Undo + MVCC | same | ok | same |
+| offset + Redo + MVCC | same | ok | same |
+| MVCC (object table) | commits | ok | ok |
+
+Cause, in three parts:
+
+1. The failed commit's birth record `R1` of object `X` is durable and
+   registered (`register_object_members`, ordinal 1); the MVCC terminal
+   commit aborts its outcome in-process, and the registry keeps `R1` as
+   `X`'s tail (aborted members stay: snapshot walks and later appends of an
+   existing object pass through them).
+2. `X` is still volatile, so the next promotion finds no record source and
+   names no predecessor (`prepare_direct_chain_plan`); its birth record `R2`
+   is written durably and only then refused by the registry's tail check
+   (`install_direct_chain_members` runs after the publication), which
+   quarantines the Store.
+3. Recovery keeps uncommitted application bodies as current chain members
+   (`uncovered_application_body`: unsealed, not committed), so `R1` and `R2`
+   are two roots of `X` and `direct_chain_recovery` refuses the region.
+
+Single-version builds do not reach it: a failure after a durable publication
+requires recovery there before anything else commits.
+
+Options (each needs a decision; none is taken):
+
+- **A. Chain the new birth after the aborted one.** The Store remembers the
+  aborted births of its own volatile objects (abort branch of
+  `finish_direct_chain_outcome`) and `prepare_direct_chain_plan` names `R1`
+  as `R2`'s predecessor. This is how an existing object already appends
+  after an aborted version, and recovery accepts it (one root, aborted
+  prefix). Zero commit path: one lookup in an (almost always empty) map per
+  promoted object. **Breaks D1 for Undo/Redo:** `R2` is a home with a
+  predecessor and `R1` gets a forward cell, which
+  `validate_direct_home_frame` refuses; in-place GC runs no control capture,
+  so it could not retire `R1` without leaving `R2`'s predecessor dangling.
+  So A alone fixes Zero only; homes would need D1 relaxed ("a home's
+  predecessors are uncommitted") plus GC and model work.
+- **B. An aborted birth is garbage, not history.** On the in-process abort
+  the registry forgets the aborted births whose object has no committed
+  member (the abort branch only), the re-promotion is a new root again, and
+  recovery drops an uncommitted root without successor when its object has
+  another root (`direct_chain_recovery.rs` and
+  `DirectChain::prepare_recovered_state`), with the checkpoint paths
+  (`prepare_checkpoint`) checked against it. Uniform across Zero, Undo and
+  Redo; D1 holds; the Zero commit path is unchanged (abort branch only), but
+  it changes a recovery invariant ("one physical root per object") and wants
+  an aborted-promotion action in the TLA+ model (§3) before code.
+- **C. Fail closed early (stopgap).** The Store remembers its aborted
+  births (abort branch, as in A) and `prepare_direct_chain_plan` refuses a
+  promotion of such an object before anything is written, with an error
+  that leaves the Store and the region usable, so the log never holds two
+  roots. The object stays volatile and cannot be promoted in this Store
+  (after a reopen it no longer exists). Smallest change; it removes the
+  unrecoverable region but keeps the liveness defect; the Zero commit path
+  gains one check of an almost always empty Store-local map per promoted
+  object, to be measured.
+
+Recommendation: C now (it closes the durability hole with a small, measured
+change), B after the freeze if the thesis needs re-promotion to work.
+
+### Phase 3b verification (2026-11-20)
+
+Code commit of phase 3b against `01daa1c902`; the re-promotion fix is not
+in it.
+
+- Lib suites (Genoa, `cargo test -p wasmtime --lib`), passed / failed:
+  none 2470/0, mvcc 2619/0, offset 2712/0, offset+mvcc 2887/0, offset+undo
+  2716/0, offset+redo 2722/0, offset+undo+mvcc 2918/0, offset+redo+mvcc
+  2917/0, timestamp-ordering+offset+undo 2691/0,
+  timestamp-ordering+offset+redo 2697/0, optimistic-validation+offset+undo
+  2693/0, optimistic-validation+offset+redo 2699/0.
+- `concurrent_readers_never_commit_a_torn_or_uncommitted_home` alone, 20
+  runs in each of the four policy rows (timestamp ordering and optimistic
+  validation, offsets, Undo and Redo): 80/80 passed. Before the reader
+  stop message was widened, 8 of 15 timestamp-ordering + Undo runs failed on
+  it ("must finish before mutation"); the timestamp-ordering rows now take
+  about 1,000 writer conflicts per run of 150 writer rounds.
+- Root integration, every `tests/transaction_*.rs` with Kotlin (Selene):
+  offset 112 passed, offset+mvcc 115, offset+redo+mvcc 115, 0 failed
+  (`--features transaction-address-offset[,wasmtime/transaction-logging-redo][,transaction-mvcc]`;
+  the root feature `transaction-mvcc` is needed: with `wasmtime/transaction-mvcc`
+  the three root-gated MVCC tests compile out and a row passes 112).
+- Machine code: no runtime path changed (the new fact is read only by a
+  test; the mirror `const fn` is called only by a const assert), so no
+  disassembly diff or benchmark was run.
+- Feature-gate lines: 2139 → 2139.

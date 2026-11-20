@@ -583,8 +583,13 @@ the same Store ("direct append predecessor is not the certified tail;
 durable publication outcome requires recovery"). The direct-chain registry
 keeps the aborted record as the object's tail, while the new publication of
 a still-volatile object names no predecessor. Promoting another object
-works; a reopen recovers. Found with phase 3 of the in-place offset design
-(a reproducer is in its Phase 3 notes).
+works, and a reopen after the first failure alone recovers. The refused
+attempt, however, has already made its own birth record durable: the log
+then holds two uncommitted roots of one object, and recovery refuses the
+region ("forked chain: multiple physical roots for one object"). Every
+offsets + MVCC build shows it (Zero, Undo, Redo); the object table does
+not. Found with phase 3 of the in-place offset design; root cause and fix
+options are in its Phase 3b notes (fix pending a design decision).
 
 Linear memory under Redo logs its after-image before the commit point and is
 installed after it, before the record is stamped (`force_complete_mvcc_commit`).
