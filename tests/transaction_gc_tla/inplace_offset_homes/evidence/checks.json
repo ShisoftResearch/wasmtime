@@ -3,34 +3,41 @@
   "jar": "/home/shisoft/.local/lib/tla2tools.jar",
   "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "source_sha256": {
-    "InPlaceOffsetHomes.tla": "d6b16cec4dc2a76cf694531d0f0f2ae33b75b9bc76c4be56db1d830815df07a4",
-    "check.py": "4eb6b8e6ddc1ccb55011edb6f484c73cbd60fe53d757f1e85f5fd04f23686b3f",
-    "README.md": "981b3c13d4d3c742eab07f94df9f0558c069203382d74e1588c93714f5adcc59",
-    "bad_cache_validates_by_cell_redo.cfg": "fb8022afc6d80896c8c9b7c343da9b03b03eee476f7e07f62208b7b464a73817",
-    "bad_cache_validates_by_cell_undo.cfg": "5845f429afd6ec256adb7449ec7484221eccefa4d88e53dcbf164f1530e7ee9d",
-    "bad_lp_before_publish_redo.cfg": "f56fda0fe647516009028e146ff2cc007730c17a551634e693226e3ce6bdd529",
-    "bad_lp_before_publish_undo.cfg": "5a0248ebd3dd066558ac4316aa71fa2c0a230a6693ff35435f9737fbfe205024",
-    "bad_move_replays_old_image_redo.cfg": "2791c5cc86ce8d793a375789bcc7080c0ff752d58f91b993bf4302e5c2905304",
-    "bad_move_undrained_redo.cfg": "6a9ac871688b26d928dd45332aa296969898f907782408d62367ba05fc1e5ffb",
-    "bad_move_undrained_undo.cfg": "211e0be8c9886f6e9abd9b29e2f47b23b5d2a1bde4dcaf0869d3d799007882e2",
-    "bad_move_with_pin_redo.cfg": "03fd4a31d9955745defd87ad5d5c8b11b813a3c76daaada80437c3ab3a7e70ac",
-    "bad_move_with_pin_undo.cfg": "b37bc5f388e2f1791ab1235031963c6872b01cb6c244575f43bebb96395bc018",
-    "bad_reclaim_ignores_pins_redo.cfg": "6a7d4b6727ff9fe11e956af5468d4a028d95e0eb9cf9c365885779fe4f9d0d0d",
-    "bad_reclaim_ignores_pins_undo.cfg": "8b4e384e726f0e99f9824b5adbc130906861f831ae0552bc4a0579ab5b212374",
-    "redundant_move_floor_only_redo.cfg": "78370a62c08cc8c1bec0b53f434d75eadaaeaaf7773cf24614c3a7bc205b4388",
-    "redundant_move_retire_only_redo.cfg": "3098724b970142a416146b7a4429d075b59cfb5955040138cc8da0f834bace61",
-    "safe_redo.cfg": "20789e2732d523713cadf001f7a2910c27f1c84372754138f3ac4a8e29e0ad17",
-    "safe_undo.cfg": "992dc8a3bfe294fc43644f4faed738b4bcc820a6a0f45408bf1574756807913c",
-    "witness_crash_after_move_redo.cfg": "3b76694662f54f99c5dc6b2078702ef78d90b4816e2a187758b75ba4e4e494a2",
-    "witness_crash_after_move_undo.cfg": "7844618bbe8acfb31007520270cec933602b3f489a233728d0c305dab4ca07f0",
-    "witness_location_reuse_redo.cfg": "e03ed2ad508a8050ddd73b91b4fb2a7b16c0ebf8a88c69e84fab4e8709d65825",
-    "witness_location_reuse_undo.cfg": "b41610651a81de959592460ea6a6399f75ea11ac8f4f973b9e3373eefe5a2bff",
-    "witness_promote_in_place_redo.cfg": "b1e1b10c9bee248e4d66efbc539795dcffe83e705d3ee9a52f89e9832bc971d0",
-    "witness_promote_in_place_undo.cfg": "7ac1b958fbeb54c34b47411c589639c2706de5b364735bdd8f63ebba2dca0ea6",
-    "witness_reclaim_with_pin_redo.cfg": "315b55733fffd5a65044c68c4cd1bd1d3deaf22389ba87e821156659219a0580",
-    "witness_reclaim_with_pin_undo.cfg": "45e0023e13ea597ab6d4498eb1ea028a8bbeed310dfd213aa1f9dc19411c392a",
-    "witness_store_read_redo.cfg": "c3d56aebc820a5a3341b23fec6749a02504eec8a924ff4faa9b312e6f4b8b728",
-    "witness_store_read_undo.cfg": "01a5020da42b186050582294296eb913cbec9e48838649501fae774791964786"
+    "InPlaceOffsetHomes.tla": "7ad4a097238aad6dc4ef261ebb9cfcfa8f2de4b75768c7b746b424c9a64decac",
+    "check.py": "b556716c6175d716583c034afcbd14e67c7e1c8f31d1796d033895e3c25d8763",
+    "README.md": "dfe63e9a412403769ea952bd92ecec5699f8085eb252e0644e99a0f70a91d158",
+    "bad_cache_validates_by_cell_redo.cfg": "7c8f731437af43a1ffa7fc4107e5a0850c66097722ae0f24ad756a42dfc01f29",
+    "bad_cache_validates_by_cell_undo.cfg": "70ea88b2c959b4917d7b1438bbd0653b03419c71a57b4d25a71951110c0d2c16",
+    "bad_lp_before_publish_redo.cfg": "4ad85e6c5463edfdf0101fff9e632c49fc3ce067a9f9dad5e25a45450a9c3904",
+    "bad_lp_before_publish_undo.cfg": "103a2a8f82da5c34bee0da3fa387b9cbbfb13d6f44f949eefae77edd3d9f6209",
+    "bad_move_replays_old_image_redo.cfg": "123e7331eef0afbfe365085b8d88143ffc52e030bb4b48fb51c1645e1e67425a",
+    "bad_move_undrained_redo.cfg": "cfe592181e5d9722db58afd37d6beb4fe5f5387ff2206310e50426e86267ef0c",
+    "bad_move_undrained_undo.cfg": "44e6dc49d1d745538c28c8e7192a8617d4ce614e2ffb7e08bdf7ff4b6b8041e0",
+    "bad_move_with_pin_redo.cfg": "127b0917e83b7c449c822846d41f56abf3beca487d62a34eb8f75d056952c4ae",
+    "bad_move_with_pin_undo.cfg": "fa37623a0e64489075fd90b48e20edba55f655ca093ea7704a5d13c9b6cb5dca",
+    "bad_no_birth_check_redo.cfg": "928ab55caa0fc4c40c68353f62e074990aaf802101d19971968098f7e1c84293",
+    "bad_no_birth_check_undo.cfg": "1db506c12c8a97c90d03e11fa46dc36788b48034e2fe0770473b13777eae696b",
+    "bad_reclaim_ignores_pins_redo.cfg": "03adb3c05b8306c0ad3603063ee7cd0451a0d2c55ae8b9087fbaae227a883303",
+    "bad_reclaim_ignores_pins_undo.cfg": "1a046eac1fb4bca6a82be83a5df880f7c2a065a0294675420488e5fbb0168ae9",
+    "bad_store_first_low_predecessor_undo.cfg": "4a2fe2fa332774c8c06e0192fcb449a7ba8b037aeb53628f4cc4cd3df3c55a57",
+    "redundant_move_floor_only_redo.cfg": "1e07857e672eb705ac809f1d5441b9c8c3c487aed5a0aca6d1e724fc3c1a0882",
+    "redundant_move_retire_only_redo.cfg": "71e85c0e84ab0856397eba42d458a67c1e393d7e5341252b9373a6ca620fb3e7",
+    "redundant_store_first_undo.cfg": "0ccf2dcbba22e8e46b32b2632fd34d8122c3979da2eb7dbbda7df86be45a3c84",
+    "safe_low_predecessor_undo.cfg": "398b54185e96e56db07ddfcf7beacacd002bb0cf37b2d4e0481c22364ec44c4e",
+    "safe_redo.cfg": "f7f416a990169735702e346669bdf65bd8072ae4c2aaa00d9181567cb6cb12fe",
+    "safe_undo.cfg": "5c431827ec0f5581d8890573252b61e693e1ca36d33faae1c942e7c66f0f5fa2",
+    "witness_crash_after_move_redo.cfg": "d0e1f946b2b8add94d3d100603a8fe9a37e1cc69ab2764d52f73923f5cec0466",
+    "witness_crash_after_move_undo.cfg": "0d7460985ecce7b1e42db1707b76b72239baa861c36a2397a6f98144c8577575",
+    "witness_invisible_read_redo.cfg": "4af4247537d915227da904f76a23c76781f6f274601dcf157f89ba7353525e3a",
+    "witness_invisible_read_undo.cfg": "59fa103b3ed94ba489f1c3139ccfa12549c2574fc92c41e50d79a92331408245",
+    "witness_location_reuse_redo.cfg": "bdee78ac9beb02938f40fcda6c7eae264c0a60a3cee9db11bf42299e475b0e6b",
+    "witness_location_reuse_undo.cfg": "f7bb4ac5782cb458c04c7b74ecaf0f3329487a65de92d1c768e4fba4ed8d0136",
+    "witness_promote_in_place_redo.cfg": "1d48b51e420d2e0b81a0831fe363f18238b7a9d19cd4e779dfab509835a08f4c",
+    "witness_promote_in_place_undo.cfg": "ff79eb0ccb19d3f13c27f66d18d122ee3785f9d5e802e0c9f8d7c30aac72d4ff",
+    "witness_reclaim_with_pin_redo.cfg": "a0aed179dde9728225c932cad0999bd13f144ebacd31a8619a344188e5b4015f",
+    "witness_reclaim_with_pin_undo.cfg": "2aabb6f62750afedfa8bed30dede72ae466debacbaa6a5d0b0094079bde8763b",
+    "witness_store_read_redo.cfg": "386ca684bdcf40c96e45453e901b15195e73e6e1ffb0b5572054209323fc9bf4",
+    "witness_store_read_undo.cfg": "f90c288c81bcbe0e54804621b8f7a132f64ea0742311fcbbe60551cc4a12b557"
   },
   "results": [
     {
@@ -39,11 +46,11 @@
       "exit_code": 0,
       "passed": true,
       "counts": {
-        "generated": 56942106,
-        "distinct": 10985800,
+        "generated": 82583844,
+        "distinct": 16385056,
         "queued": 0
       },
-      "depth": 27,
+      "depth": 28,
       "trace_states": null
     },
     {
@@ -52,11 +59,11 @@
       "exit_code": 0,
       "passed": true,
       "counts": {
-        "generated": 633009928,
-        "distinct": 36829244,
+        "generated": 805328186,
+        "distinct": 47513922,
         "queued": 0
       },
-      "depth": 28,
+      "depth": 29,
       "trace_states": null
     },
     {
@@ -65,11 +72,11 @@
       "exit_code": 0,
       "passed": true,
       "counts": {
-        "generated": 1015472898,
-        "distinct": 52469783,
+        "generated": 1275881473,
+        "distinct": 66953563,
         "queued": 0
       },
-      "depth": 28,
+      "depth": 29,
       "trace_states": null
     },
     {
@@ -78,11 +85,11 @@
       "exit_code": 0,
       "passed": true,
       "counts": {
-        "generated": 633009928,
-        "distinct": 36829244,
+        "generated": 805328186,
+        "distinct": 47513922,
         "queued": 0
       },
-      "depth": 28,
+      "depth": 29,
       "trace_states": null
     },
     {
@@ -91,9 +98,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 770,
-        "distinct": 528,
-        "queued": 381
+        "generated": 592,
+        "distinct": 423,
+        "queued": 306
       },
       "depth": 8,
       "trace_states": 6
@@ -104,11 +111,11 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 463,
-        "distinct": 311,
-        "queued": 238
+        "generated": 636,
+        "distinct": 430,
+        "queued": 326
       },
-      "depth": 7,
+      "depth": 8,
       "trace_states": 5
     },
     {
@@ -117,11 +124,11 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 57124,
-        "distinct": 27747,
-        "queued": 12939
+        "generated": 66922,
+        "distinct": 33951,
+        "queued": 16363
       },
-      "depth": 13,
+      "depth": 15,
       "trace_states": 8
     },
     {
@@ -130,11 +137,11 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 60505,
-        "distinct": 15410,
-        "queued": 9070
+        "generated": 106469,
+        "distinct": 26006,
+        "queued": 15725
       },
-      "depth": 11,
+      "depth": 12,
       "trace_states": 7
     },
     {
@@ -143,9 +150,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 4285,
-        "distinct": 1891,
-        "queued": 1324
+        "generated": 4477,
+        "distinct": 2119,
+        "queued": 1533
       },
       "depth": 10,
       "trace_states": 8
@@ -156,9 +163,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 865,
-        "distinct": 515,
-        "queued": 381
+        "generated": 1313,
+        "distinct": 742,
+        "queued": 541
       },
       "depth": 8,
       "trace_states": 6
@@ -169,9 +176,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 925,
-        "distinct": 614,
-        "queued": 435
+        "generated": 1130,
+        "distinct": 772,
+        "queued": 535
       },
       "depth": 10,
       "trace_states": 7
@@ -182,12 +189,12 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 2509,
-        "distinct": 1519,
-        "queued": 1009
+        "generated": 4049,
+        "distinct": 2531,
+        "queued": 1654
       },
-      "depth": 10,
-      "trace_states": 7
+      "depth": 12,
+      "trace_states": 4
     },
     {
       "case": "bad_move_with_pin_redo",
@@ -195,12 +202,12 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 4357,
-        "distinct": 1909,
-        "queued": 1355
+        "generated": 7135,
+        "distinct": 2974,
+        "queued": 2094
       },
       "depth": 10,
-      "trace_states": 6
+      "trace_states": 4
     },
     {
       "case": "bad_reclaim_ignores_pins_undo",
@@ -208,9 +215,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 111938,
-        "distinct": 54478,
-        "queued": 26056
+        "generated": 102070,
+        "distinct": 50767,
+        "queued": 24075
       },
       "depth": 15,
       "trace_states": 15
@@ -221,9 +228,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 555135,
-        "distinct": 115513,
-        "queued": 66289
+        "generated": 649467,
+        "distinct": 132697,
+        "queued": 76030
       },
       "depth": 14,
       "trace_states": 14
@@ -234,11 +241,11 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 90160,
-        "distinct": 43776,
-        "queued": 21142
+        "generated": 85426,
+        "distinct": 43427,
+        "queued": 21307
       },
-      "depth": 16,
+      "depth": 15,
       "trace_states": 14
     },
     {
@@ -247,9 +254,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 57461,
-        "distinct": 14525,
-        "queued": 8674
+        "generated": 70268,
+        "distinct": 18096,
+        "queued": 11089
       },
       "depth": 12,
       "trace_states": 12
@@ -260,11 +267,11 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 286,
-        "distinct": 210,
-        "queued": 153
+        "generated": 390,
+        "distinct": 300,
+        "queued": 220
       },
-      "depth": 8,
+      "depth": 10,
       "trace_states": 6
     },
     {
@@ -273,9 +280,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 251,
-        "distinct": 168,
-        "queued": 126
+        "generated": 326,
+        "distinct": 226,
+        "queued": 160
       },
       "depth": 8,
       "trace_states": 5
@@ -286,11 +293,11 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 392,
-        "distinct": 269,
-        "queued": 179
+        "generated": 537,
+        "distinct": 392,
+        "queued": 280
       },
-      "depth": 8,
+      "depth": 9,
       "trace_states": 4
     },
     {
@@ -299,11 +306,11 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 410,
-        "distinct": 255,
-        "queued": 173
+        "generated": 608,
+        "distinct": 375,
+        "queued": 274
       },
-      "depth": 8,
+      "depth": 9,
       "trace_states": 4
     },
     {
@@ -312,12 +319,12 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 322,
-        "distinct": 238,
-        "queued": 167
+        "generated": 307,
+        "distinct": 252,
+        "queued": 182
       },
-      "depth": 8,
-      "trace_states": 6
+      "depth": 9,
+      "trace_states": 5
     },
     {
       "case": "witness_store_read_redo",
@@ -325,9 +332,9 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 735,
-        "distinct": 478,
-        "queued": 353
+        "generated": 1203,
+        "distinct": 708,
+        "queued": 530
       },
       "depth": 8,
       "trace_states": 6
@@ -338,11 +345,11 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 1387,
-        "distinct": 907,
-        "queued": 631
+        "generated": 2109,
+        "distinct": 1393,
+        "queued": 969
       },
-      "depth": 9,
+      "depth": 11,
       "trace_states": 3
     },
     {
@@ -351,12 +358,103 @@
       "exit_code": 12,
       "passed": true,
       "counts": {
-        "generated": 1791,
-        "distinct": 971,
-        "queued": 723
+        "generated": 2149,
+        "distinct": 1143,
+        "queued": 844
+      },
+      "depth": 10,
+      "trace_states": 3
+    },
+    {
+      "case": "bad_no_birth_check_undo",
+      "expected_invariant": "PinnedReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1051,
+        "distinct": 741,
+        "queued": 514
       },
       "depth": 9,
-      "trace_states": 3
+      "trace_states": 8
+    },
+    {
+      "case": "bad_no_birth_check_redo",
+      "expected_invariant": "PinnedReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1096,
+        "distinct": 625,
+        "queued": 453
+      },
+      "depth": 8,
+      "trace_states": 7
+    },
+    {
+      "case": "witness_invisible_read_undo",
+      "expected_invariant": "NoInvisibleRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1099,
+        "distinct": 768,
+        "queued": 548
+      },
+      "depth": 10,
+      "trace_states": 8
+    },
+    {
+      "case": "witness_invisible_read_redo",
+      "expected_invariant": "NoInvisibleRead",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1563,
+        "distinct": 896,
+        "queued": 653
+      },
+      "depth": 9,
+      "trace_states": 7
+    },
+    {
+      "case": "safe_low_predecessor_undo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 91677256,
+        "distinct": 18392044,
+        "queued": 0
+      },
+      "depth": 28,
+      "trace_states": null
+    },
+    {
+      "case": "redundant_store_first_undo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 82583844,
+        "distinct": 16385056,
+        "queued": 0
+      },
+      "depth": 28,
+      "trace_states": null
+    },
+    {
+      "case": "bad_store_first_low_predecessor_undo",
+      "expected_invariant": "PinnedReadCorrect",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 11296,
+        "distinct": 6561,
+        "queued": 3856
+      },
+      "depth": 12,
+      "trace_states": 11
     }
   ]
 }

@@ -20,7 +20,13 @@ CONSTANTS Scheme, Objs, Locs, MaxGen, MaxCommits, MaxCrashes, MaxMoves,
           BugNoImageFloor,      \* recovery replays images older than the moving seal
           BugMoveUndrained,     \* moving epoch admitted with entries in the version store
           BugMoveWithPin,       \* moving epoch admitted while a snapshot / E pin is open
-          BugReclaimIgnoresPins \* reclamation ignores pins older than E
+          BugReclaimIgnoresPins, \* reclamation ignores pins older than E
+          BugNoBirthCheck,      \* a snapshot read never checks the record's aux
+                                \* birth stamp
+          BugStoreFirst,        \* a snapshot read asks the store before the birth stamp
+          BugLowPredecessor     \* Undo: a fresh store chain's first pre-image is stamped
+                                \* below the home's birth (its predecessor is taken from
+                                \* RAM history only, which holds no physical version)
 
 ASSUME Scheme \in {"Undo", "Redo"}
 
@@ -32,7 +38,8 @@ Gens == 0..(MaxGen + 1)
 Words == {Null} \cup [l : Locs, g : Gens]
 
 VARIABLES
-  rec,        \* durable records: [Locs -> [st, g, obj, pay, dur]]
+  rec,        \* durable records: [Locs -> [st, g, obj, pay, dur, bst]];
+              \* bst: the aux metadata birth stamp (the promoting commit's stamp)
   log,        \* durable image log entries
   committed,  \* durable commit points (transaction ids)
   moveFloor,  \* durable: transactions <= moveFloor precede the selected moving seal
@@ -48,11 +55,12 @@ VARIABLES
   cache,      \* one cached current read of a home
   badPinRead, staleUse,                       \* violation flags
   wReclaimWithPin, wPromoteInPlace, wReuse,   \* witness flags
-  wStoreRead, wCrashAfterMove
+  wStoreRead, wCrashAfterMove, wInvisible
 
 vars == <<rec, log, committed, moveFloor, clock, hist, homeOf, born, vs, shardGen,
           wtx, txCount, crashes, moves, gcs, pins, pin, cache, badPinRead, staleUse,
-          wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove>>
+          wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove,
+          wInvisible>>
 
 Word(l) == [l |-> l, g |-> rec[l].g]
 
@@ -94,6 +102,17 @@ ReadAt(w, s) ==
   IF StoreHit(w, s) # {} THEN MaxBy(StoreHit(w, s), LAMBDA e : e.lo).pay
   ELSE IF Resolves(w) THEN rec[w.l].pay
   ELSE [ref |-> Null, val |-> 100]          \* the home is gone: a wrong read
+\* The snapshot read at the object level (design 2.4, as implemented): a
+\* record born after s is not visible at s (no version: ValueAt's [NoObj, 0]);
+\* else the store's version at s, else the home. BugStoreFirst asks the store
+\* before the birth stamp.
+Invisible == [ref |-> NoObj, val |-> 0]
+BornAfter(w, s) == ~BugNoBirthCheck /\ rec[w.l].bst > s
+SnapshotRead(w, s) ==
+  IF ~Resolves(w) THEN Decode(ReadAt(w, s))
+  ELSE IF BugStoreFirst /\ StoreHit(w, s) # {} THEN Decode(ReadAt(w, s))
+  ELSE IF BornAfter(w, s) THEN Invisible
+  ELSE Decode(ReadAt(w, s))
 
 \* Pin predicates. Undo: a pre-image valid on [lo, hi) is needed iff the pin
 \* lies inside it. Redo: an image may be installed iff no pin is older.
@@ -111,9 +130,9 @@ NoCache == [on |-> FALSE, o |-> NoObj, w |-> Null, pay |-> [ref |-> Null, val |-
 Init ==
   /\ rec = [l \in Locs |->
         IF l = 1 THEN [st |-> "live", g |-> 0, obj |-> Root,
-                       pay |-> [ref |-> Null, val |-> 0], dur |-> TRUE]
+                       pay |-> [ref |-> Null, val |-> 0], dur |-> TRUE, bst |-> 0]
         ELSE [st |-> "free", g |-> 0, obj |-> NoObj,
-              pay |-> [ref |-> Null, val |-> 0], dur |-> TRUE]]
+              pay |-> [ref |-> Null, val |-> 0], dur |-> TRUE, bst |-> 0]]
   /\ log = {} /\ committed = {} /\ moveFloor = 0 /\ clock = 0
   /\ hist = [o \in Objs |-> IF o = Root THEN {[st |-> 0, ref |-> "null", val |-> 0]} ELSE {}]
   /\ homeOf = [o \in Objs |-> IF o = Root THEN [l |-> 1, g |-> 0] ELSE Null]
@@ -123,7 +142,7 @@ Init ==
   /\ gcs = 0 /\ pins = 0 /\ pin = NoPin /\ cache = NoCache
   /\ badPinRead = FALSE /\ staleUse = FALSE
   /\ wReclaimWithPin = FALSE /\ wPromoteInPlace = FALSE /\ wReuse = FALSE
-  /\ wStoreRead = FALSE /\ wCrashAfterMove = FALSE
+  /\ wStoreRead = FALSE /\ wCrashAfterMove = FALSE /\ wInvisible = FALSE
 
 \* ------------------------------------------------------------ the writer
 NewPay == [ref |-> IF wtx.tgt = "null" THEN Null
@@ -146,13 +165,16 @@ Begin(o, tgt) ==
         /\ \E l \in FreeLocs :
              /\ wtx' = [ph |-> "begun", o |-> o, tgt |-> tgt, promo |-> tgt, lp |-> l,
                         tx |-> txCount + 1]
+             \* The record's aux birth stamp is the stamp the commit reserved
+             \* before its durable publication (one writer: clock + 1).
              /\ rec' = [rec EXCEPT ![l] = [st |-> "live", g |-> rec[l].g, obj |-> tgt,
-                          pay |-> [ref |-> Null, val |-> txCount + 1], dur |-> FALSE]]
+                          pay |-> [ref |-> Null, val |-> txCount + 1], dur |-> FALSE,
+                          bst |-> clock + 1]]
              /\ wReuse' = (wReuse \/ rec[l].g > 0)
   /\ txCount' = txCount + 1
   /\ UNCHANGED <<log, committed, moveFloor, clock, hist, homeOf, born, vs, shardGen,
                  crashes, moves, gcs, pins, pin, cache, badPinRead, staleUse,
-                 wReclaimWithPin, wPromoteInPlace, wStoreRead, wCrashAfterMove>>
+                 wReclaimWithPin, wPromoteInPlace, wStoreRead, wCrashAfterMove, wInvisible>>
 
 \* The promoted record's publication becomes durable.
 Publish ==
@@ -161,7 +183,7 @@ Publish ==
   /\ UNCHANGED <<log, committed, moveFloor, clock, hist, homeOf, born, vs, shardGen,
                  wtx, txCount, crashes, moves, gcs, pins, pin, cache, badPinRead,
                  staleUse, wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead,
-                 wCrashAfterMove>>
+                 wCrashAfterMove, wInvisible>>
 
 \* Register the version-store entry (bumping the shard generation) and log the
 \* durable image: Undo the before-image, Redo the after-image.
@@ -169,7 +191,8 @@ LogImage ==
   /\ wtx.ph = "begun" /\ PromoReady
   /\ LET pay == IF Scheme = "Undo" THEN rec[Home.l].pay ELSE NewPay
          e == IF Scheme = "Undo"
-              THEN [lo |-> LatestSt(wtx.o), hi |-> Inf, pay |-> pay, tx |-> wtx.tx]
+              THEN [lo |-> IF BugLowPredecessor /\ vs[Home] = {} THEN 0 ELSE LatestSt(wtx.o),
+                    hi |-> Inf, pay |-> pay, tx |-> wtx.tx]
               ELSE [lo |-> Inf, hi |-> Inf, pay |-> pay, tx |-> wtx.tx]
      IN /\ vs' = [vs EXCEPT ![Home] = @ \cup {e}]
         /\ log' = log \cup {[tx |-> wtx.tx, o |-> wtx.o, w |-> Home, pay |-> pay,
@@ -179,7 +202,7 @@ LogImage ==
   /\ wtx' = [wtx EXCEPT !.ph = IF Scheme = "Undo" THEN "logged" ELSE "ready"]
   /\ UNCHANGED <<rec, committed, moveFloor, clock, hist, homeOf, born, txCount, crashes,
                  moves, gcs, pins, pin, cache, badPinRead, staleUse, wReclaimWithPin,
-                 wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove>>
+                 wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove, wInvisible>>
 
 \* Undo: overwrite the home before the commit point (entry already registered).
 WriteHome ==
@@ -188,7 +211,7 @@ WriteHome ==
   /\ wtx' = [wtx EXCEPT !.ph = "ready"]
   /\ UNCHANGED <<log, committed, moveFloor, clock, hist, homeOf, born, vs, shardGen,
                  txCount, crashes, moves, gcs, pins, pin, cache, badPinRead, staleUse,
-                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove>>
+                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove, wInvisible>>
 
 \* The commit point: durable commit bit, then the stamp is published.
 Lp ==
@@ -210,7 +233,7 @@ Lp ==
   /\ wPromoteInPlace' = (wPromoteInPlace \/ wtx.promo # NoObj)
   /\ UNCHANGED <<rec, log, moveFloor, shardGen, txCount, crashes, moves, gcs,
                  pins, pin, cache, badPinRead, staleUse, wReclaimWithPin, wReuse,
-                 wStoreRead, wCrashAfterMove>>
+                 wStoreRead, wCrashAfterMove, wInvisible>>
 
 \* End of the commit: Undo retires its image body; the lock is released.
 Finish ==
@@ -221,7 +244,7 @@ Finish ==
   /\ wtx' = NoTx
   /\ UNCHANGED <<rec, committed, moveFloor, clock, hist, homeOf, born, vs, shardGen,
                  txCount, crashes, moves, gcs, pins, pin, cache, badPinRead, staleUse,
-                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove>>
+                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove, wInvisible>>
 
 \* ------------------------------------------------------------ version store
 \* Undo: drop pre-images no pin needs.
@@ -232,7 +255,7 @@ Advance ==
   /\ UNCHANGED <<rec, log, committed, moveFloor, clock, hist, homeOf, born, shardGen,
                  wtx, txCount, crashes, moves, gcs, pins, pin, cache, badPinRead,
                  staleUse, wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead,
-                 wCrashAfterMove>>
+                 wCrashAfterMove, wInvisible>>
 
 \* Redo: install the oldest committed image the pins allow; the home write
 \* and the flip are one step under the shard write lock (generation bump).
@@ -248,7 +271,7 @@ Install(k) ==
   /\ shardGen' = shardGen + 1
   /\ UNCHANGED <<log, committed, moveFloor, clock, hist, homeOf, born, wtx, txCount,
                  crashes, moves, gcs, pins, pin, cache, badPinRead, staleUse,
-                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove>>
+                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove, wInvisible>>
 
 \* Redo: the owner retires an installed image's body (InstallGroup done).
 RetireImage ==
@@ -260,7 +283,7 @@ RetireImage ==
   /\ UNCHANGED <<rec, committed, moveFloor, clock, hist, homeOf, born, vs, shardGen,
                  wtx, txCount, crashes, moves, gcs, pins, pin, cache, badPinRead,
                  staleUse, wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead,
-                 wCrashAfterMove>>
+                 wCrashAfterMove, wInvisible>>
 
 \* ------------------------------------------------------------ readers
 \* A pinned reader (MVCC snapshot, or the GC marker at E) begins at the visible
@@ -272,21 +295,32 @@ PinBegin ==
   /\ pins' = pins + 1
   /\ UNCHANGED <<rec, log, committed, moveFloor, clock, hist, homeOf, born, vs, shardGen,
                  wtx, txCount, crashes, moves, gcs, cache, badPinRead, staleUse,
-                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove>>
+                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove, wInvisible>>
 
 PinRead(o) ==
   /\ pin.on /\ pin.w[o] # Null
-  /\ badPinRead' = (badPinRead \/ Decode(ReadAt(pin.w[o], pin.s)) # ValueAt(o, pin.s))
+  /\ badPinRead' = (badPinRead \/ SnapshotRead(pin.w[o], pin.s) # ValueAt(o, pin.s))
   /\ wStoreRead' = (wStoreRead \/ StoreHit(pin.w[o], pin.s) # {})
   /\ UNCHANGED <<rec, log, committed, moveFloor, clock, hist, homeOf, born, vs, shardGen,
                  wtx, txCount, crashes, moves, gcs, pins, pin, cache, staleUse,
-                 wReclaimWithPin, wPromoteInPlace, wReuse, wCrashAfterMove>>
+                 wReclaimWithPin, wPromoteInPlace, wReuse, wCrashAfterMove, wInvisible>>
+
+\* The pinned reader is handed the current home word of any live object (a
+\* host alias from a later transaction), possibly one promoted after its
+\* stamp: the read returns the object's value at the stamp, or "not visible".
+PinReadAlias(o) ==
+  /\ pin.on /\ o \in Live
+  /\ badPinRead' = (badPinRead \/ SnapshotRead(homeOf[o], pin.s) # ValueAt(o, pin.s))
+  /\ wInvisible' = (wInvisible \/ SnapshotRead(homeOf[o], pin.s) = Invisible)
+  /\ UNCHANGED <<rec, log, committed, moveFloor, clock, hist, homeOf, born, vs, shardGen,
+                 wtx, txCount, crashes, moves, gcs, pins, pin, cache, staleUse,
+                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove>>
 
 PinEnd ==
   /\ pin.on /\ pin' = NoPin
   /\ UNCHANGED <<rec, log, committed, moveFloor, clock, hist, homeOf, born, vs, shardGen,
                  wtx, txCount, crashes, moves, gcs, pins, cache, badPinRead, staleUse,
-                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove>>
+                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove, wInvisible>>
 
 \* A current reader (no writer holds the lock) caches o's home read with the
 \* shard generation as its validation token, and later reuses it.
@@ -296,7 +330,7 @@ CacheRead(o) ==
                tok |-> shardGen]
   /\ UNCHANGED <<rec, log, committed, moveFloor, clock, hist, homeOf, born, vs, shardGen,
                  wtx, txCount, crashes, moves, gcs, pins, pin, badPinRead, staleUse,
-                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove>>
+                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove, wInvisible>>
 
 CacheValid ==
   /\ Resolves(cache.w)
@@ -312,7 +346,7 @@ UseCache ==
           /\ UNCHANGED staleUse
   /\ UNCHANGED <<rec, log, committed, moveFloor, clock, hist, homeOf, born, vs, shardGen,
                  wtx, txCount, crashes, moves, gcs, pins, pin, badPinRead,
-                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove>>
+                 wReclaimWithPin, wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove, wInvisible>>
 
 \* ------------------------------------------------------------ GC
 \* Whole-dead reclamation at a cut E = clock (no commit pending). Safe rule
@@ -335,7 +369,7 @@ Reclaim ==
   /\ wReclaimWithPin' = (wReclaimWithPin \/ pin.on)
   /\ UNCHANGED <<log, committed, moveFloor, clock, hist, born, shardGen, wtx, txCount,
                  crashes, moves, pins, pin, cache, badPinRead, staleUse, wPromoteInPlace,
-                 wReuse, wStoreRead, wCrashAfterMove>>
+                 wReuse, wStoreRead, wCrashAfterMove, wInvisible>>
 
 \* The moving epoch (offset relocation): quiescent. Safe admission: no commit
 \* in flight, no pin, the store drained, every redo image body retired. It
@@ -359,7 +393,8 @@ Move ==
            IF \E o \in Live : f[o] = l
            THEN LET o == CHOOSE o \in Live : f[o] = l IN
                 [st |-> "live", g |-> rec[l].g, obj |-> o,
-                 pay |-> Rewrite(rec[homeOf[o].l].pay, f), dur |-> TRUE]
+                 pay |-> Rewrite(rec[homeOf[o].l].pay, f), dur |-> TRUE,
+                 bst |-> rec[homeOf[o].l].bst]
            ELSE IF \E o \in Live : homeOf[o].l = l
            THEN [rec[l] EXCEPT !.st = "free", !.g = @ + 1, !.obj = NoObj]
            ELSE rec[l]]
@@ -370,7 +405,7 @@ Move ==
   /\ moves' = moves + 1
   /\ UNCHANGED <<log, committed, clock, hist, born, vs, shardGen, wtx, txCount, crashes,
                  gcs, pins, pin, cache, badPinRead, staleUse, wReclaimWithPin,
-                 wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove>>
+                 wPromoteInPlace, wReuse, wStoreRead, wCrashAfterMove, wInvisible>>
 
 \* ------------------------------------------------------------ crash + recovery
 \* RAM is lost (store, pin, cache, writer). Recovery:
@@ -414,14 +449,14 @@ Crash ==
   /\ wCrashAfterMove' = (wCrashAfterMove \/ moves > 0)
   /\ UNCHANGED <<committed, moveFloor, clock, hist, homeOf, born, shardGen, txCount,
                  moves, gcs, pins, badPinRead, staleUse, wReclaimWithPin,
-                 wPromoteInPlace, wReuse, wStoreRead>>
+                 wPromoteInPlace, wReuse, wStoreRead, wInvisible>>
 
 \* ------------------------------------------------------------ spec
 Next ==
   \/ \E o \in Objs, t \in Objs \cup {"null"} : Begin(o, t)
   \/ Publish \/ LogImage \/ WriteHome \/ Lp \/ Finish
   \/ Advance \/ \E k \in Words : Install(k) \/ RetireImage
-  \/ PinBegin \/ \E o \in Objs : PinRead(o) \/ PinEnd
+  \/ PinBegin \/ (\E o \in Objs : PinRead(o)) \/ (\E o \in Objs : PinReadAlias(o)) \/ PinEnd
   \/ \E o \in Objs : CacheRead(o) \/ UseCache
   \/ Reclaim \/ Move \/ Crash
 
@@ -459,4 +494,5 @@ NoPromoteInPlace == ~wPromoteInPlace
 NoLocationReuse == ~wReuse
 NoStoreRead == ~wStoreRead
 NoCrashAfterMove == ~wCrashAfterMove
+NoInvisibleRead == ~wInvisible
 =============================================================================

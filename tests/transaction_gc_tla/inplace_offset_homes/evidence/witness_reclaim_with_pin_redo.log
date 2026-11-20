@@ -1,6 +1,6 @@
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 12 and seed 4939979650487710735 with 16 workers on 32 cores with 10923MB heap and 64MB offheap memory [pid: 1022225] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-offset-2026-11-20/tests/transaction_gc_tla/inplace_offset_homes/InPlaceOffsetHomes.tla
+Running breadth-first search Model-Checking with fp 84 and seed -1803066670092937996 with 24 workers on 32 cores with 10923MB heap and 64MB offheap memory [pid: 1507057] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-offset-p0-2026-11-20/tests/transaction_gc_tla/inplace_offset_homes/InPlaceOffsetHomes.tla
 Parsing file /tmp/Integers.tla
 Parsing file /tmp/FiniteSets.tla
 Parsing file /tmp/Naturals.tla
@@ -10,9 +10,9 @@ Semantic processing of module Integers
 Semantic processing of module Sequences
 Semantic processing of module FiniteSets
 Semantic processing of module InPlaceOffsetHomes
-Starting... (2026-11-20 02:20:32)
+Starting... (2026-11-20 13:49:17)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-11-20 02:20:32.
+Finished computing initial states: 1 distinct state generated at 2026-11-20 13:49:17.
 Error: Invariant NoReclaimWithPin is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -36,22 +36,27 @@ State 1: <Initial predicate>
      st |-> "live",
      obj |-> "a",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "free",
      obj |-> "none",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "free",
      obj |-> "none",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "free",
      obj |-> "none",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ] >>
+/\ wInvisible = FALSE
 /\ hist = [a |-> {[st |-> 0, ref |-> "null", val |-> 0]}, b |-> {}, c |-> {}]
 /\ wStoreRead = FALSE
 /\ wReuse = FALSE
@@ -87,13 +92,13 @@ State 1: <Initial predicate>
   on |-> FALSE,
   tok |-> 0 ]
 
-State 2: <Begin line 140, col 3 to line 155, col 80 of module InPlaceOffsetHomes>
+State 2: <Begin line 159, col 3 to line 177, col 92 of module InPlaceOffsetHomes>
 /\ badPinRead = FALSE
 /\ moves = 0
 /\ log = {}
 /\ wCrashAfterMove = FALSE
 /\ wReclaimWithPin = FALSE
-/\ wtx = [o |-> "a", ph |-> "begun", tgt |-> "b", promo |-> "b", lp |-> 2, tx |-> 1]
+/\ wtx = [o |-> "a", ph |-> "begun", tgt |-> "b", promo |-> "b", lp |-> 4, tx |-> 1]
 /\ txCount = 1
 /\ clock = 0
 /\ wPromoteInPlace = FALSE
@@ -103,22 +108,27 @@ State 2: <Begin line 140, col 3 to line 155, col 80 of module InPlaceOffsetHomes
      st |-> "live",
      obj |-> "a",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "live",
      obj |-> "b",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 1],
-     dur |-> FALSE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
-     dur |-> TRUE ] >>
+     bst |-> 1,
+     dur |-> FALSE ] >>
+/\ wInvisible = FALSE
 /\ hist = [a |-> {[st |-> 0, ref |-> "null", val |-> 0]}, b |-> {}, c |-> {}]
 /\ wStoreRead = FALSE
 /\ wReuse = FALSE
@@ -154,13 +164,13 @@ State 2: <Begin line 140, col 3 to line 155, col 80 of module InPlaceOffsetHomes
   on |-> FALSE,
   tok |-> 0 ]
 
-State 3: <Publish line 159, col 3 to line 164, col 34 of module InPlaceOffsetHomes>
+State 3: <Publish line 181, col 3 to line 186, col 46 of module InPlaceOffsetHomes>
 /\ badPinRead = FALSE
 /\ moves = 0
 /\ log = {}
 /\ wCrashAfterMove = FALSE
 /\ wReclaimWithPin = FALSE
-/\ wtx = [o |-> "a", ph |-> "begun", tgt |-> "b", promo |-> "b", lp |-> 2, tx |-> 1]
+/\ wtx = [o |-> "a", ph |-> "begun", tgt |-> "b", promo |-> "b", lp |-> 4, tx |-> 1]
 /\ txCount = 1
 /\ clock = 0
 /\ wPromoteInPlace = FALSE
@@ -170,22 +180,27 @@ State 3: <Publish line 159, col 3 to line 164, col 34 of module InPlaceOffsetHom
      st |-> "live",
      obj |-> "a",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "live",
      obj |-> "b",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 1],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 1,
      dur |-> TRUE ] >>
+/\ wInvisible = FALSE
 /\ hist = [a |-> {[st |-> 0, ref |-> "null", val |-> 0]}, b |-> {}, c |-> {}]
 /\ wStoreRead = FALSE
 /\ wReuse = FALSE
@@ -221,18 +236,18 @@ State 3: <Publish line 159, col 3 to line 164, col 34 of module InPlaceOffsetHom
   on |-> FALSE,
   tok |-> 0 ]
 
-State 4: <LogImage line 169, col 3 to line 182, col 71 of module InPlaceOffsetHomes>
+State 4: <LogImage line 191, col 3 to line 205, col 83 of module InPlaceOffsetHomes>
 /\ badPinRead = FALSE
 /\ moves = 0
 /\ log = { [ o |-> "a",
     w |-> [l |-> 1, g |-> 0],
-    pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+    pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
     kind |-> "redo",
     live |-> TRUE,
     tx |-> 1 ] }
 /\ wCrashAfterMove = FALSE
 /\ wReclaimWithPin = FALSE
-/\ wtx = [o |-> "a", ph |-> "ready", tgt |-> "b", promo |-> "b", lp |-> 2, tx |-> 1]
+/\ wtx = [o |-> "a", ph |-> "ready", tgt |-> "b", promo |-> "b", lp |-> 4, tx |-> 1]
 /\ txCount = 1
 /\ clock = 0
 /\ wPromoteInPlace = FALSE
@@ -242,22 +257,27 @@ State 4: <LogImage line 169, col 3 to line 182, col 71 of module InPlaceOffsetHo
      st |-> "live",
      obj |-> "a",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "live",
      obj |-> "b",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 1],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 1,
      dur |-> TRUE ] >>
+/\ wInvisible = FALSE
 /\ hist = [a |-> {[st |-> 0, ref |-> "null", val |-> 0]}, b |-> {}, c |-> {}]
 /\ wStoreRead = FALSE
 /\ wReuse = FALSE
@@ -275,7 +295,7 @@ State 4: <LogImage line 169, col 3 to line 182, col 71 of module InPlaceOffsetHo
 /\ vs = ( [l |-> 0, g |-> 0] :> {} @@
   [l |-> 1, g |-> 0] :>
       { [ lo |-> 99,
-          pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+          pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
           hi |-> 99,
           tx |-> 1 ] } @@
   [l |-> 1, g |-> 1] :> {} @@
@@ -297,18 +317,18 @@ State 4: <LogImage line 169, col 3 to line 182, col 71 of module InPlaceOffsetHo
   on |-> FALSE,
   tok |-> 0 ]
 
-State 5: <Lp line 195, col 3 to line 213, col 46 of module InPlaceOffsetHomes>
+State 5: <Lp line 218, col 3 to line 236, col 58 of module InPlaceOffsetHomes>
 /\ badPinRead = FALSE
 /\ moves = 0
 /\ log = { [ o |-> "a",
     w |-> [l |-> 1, g |-> 0],
-    pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+    pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
     kind |-> "redo",
     live |-> TRUE,
     tx |-> 1 ] }
 /\ wCrashAfterMove = FALSE
 /\ wReclaimWithPin = FALSE
-/\ wtx = [o |-> "a", ph |-> "lp", tgt |-> "b", promo |-> "b", lp |-> 2, tx |-> 1]
+/\ wtx = [o |-> "a", ph |-> "lp", tgt |-> "b", promo |-> "b", lp |-> 4, tx |-> 1]
 /\ txCount = 1
 /\ clock = 1
 /\ wPromoteInPlace = TRUE
@@ -318,22 +338,27 @@ State 5: <Lp line 195, col 3 to line 213, col 46 of module InPlaceOffsetHomes>
      st |-> "live",
      obj |-> "a",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "live",
      obj |-> "b",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 1],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 1,
      dur |-> TRUE ] >>
+/\ wInvisible = FALSE
 /\ hist = [ a |->
       { [st |-> 0, ref |-> "null", val |-> 0],
         [st |-> 1, ref |-> "b", val |-> 1] },
@@ -355,7 +380,7 @@ State 5: <Lp line 195, col 3 to line 213, col 46 of module InPlaceOffsetHomes>
 /\ vs = ( [l |-> 0, g |-> 0] :> {} @@
   [l |-> 1, g |-> 0] :>
       { [ lo |-> 1,
-          pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+          pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
           hi |-> 99,
           tx |-> 1 ] } @@
   [l |-> 1, g |-> 1] :> {} @@
@@ -370,19 +395,19 @@ State 5: <Lp line 195, col 3 to line 213, col 46 of module InPlaceOffsetHomes>
   [l |-> 4, g |-> 1] :> {} @@
   [l |-> 4, g |-> 2] :> {} )
 /\ moveFloor = 0
-/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0], c |-> [l |-> 0, g |-> 0]]
+/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 4, g |-> 0], c |-> [l |-> 0, g |-> 0]]
 /\ cache = [ o |-> "none",
   w |-> [l |-> 0, g |-> 0],
   pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
   on |-> FALSE,
   tok |-> 0 ]
 
-State 6: <Finish line 217, col 3 to line 224, col 88 of module InPlaceOffsetHomes>
+State 6: <Finish line 240, col 3 to line 247, col 100 of module InPlaceOffsetHomes>
 /\ badPinRead = FALSE
 /\ moves = 0
 /\ log = { [ o |-> "a",
     w |-> [l |-> 1, g |-> 0],
-    pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+    pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
     kind |-> "redo",
     live |-> TRUE,
     tx |-> 1 ] }
@@ -403,22 +428,27 @@ State 6: <Finish line 217, col 3 to line 224, col 88 of module InPlaceOffsetHome
      st |-> "live",
      obj |-> "a",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "live",
      obj |-> "b",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 1],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 1,
      dur |-> TRUE ] >>
+/\ wInvisible = FALSE
 /\ hist = [ a |->
       { [st |-> 0, ref |-> "null", val |-> 0],
         [st |-> 1, ref |-> "b", val |-> 1] },
@@ -440,7 +470,7 @@ State 6: <Finish line 217, col 3 to line 224, col 88 of module InPlaceOffsetHome
 /\ vs = ( [l |-> 0, g |-> 0] :> {} @@
   [l |-> 1, g |-> 0] :>
       { [ lo |-> 1,
-          pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+          pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
           hi |-> 99,
           tx |-> 1 ] } @@
   [l |-> 1, g |-> 1] :> {} @@
@@ -455,19 +485,19 @@ State 6: <Finish line 217, col 3 to line 224, col 88 of module InPlaceOffsetHome
   [l |-> 4, g |-> 1] :> {} @@
   [l |-> 4, g |-> 2] :> {} )
 /\ moveFloor = 0
-/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0], c |-> [l |-> 0, g |-> 0]]
+/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 4, g |-> 0], c |-> [l |-> 0, g |-> 0]]
 /\ cache = [ o |-> "none",
   w |-> [l |-> 0, g |-> 0],
   pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
   on |-> FALSE,
   tok |-> 0 ]
 
-State 7: <Begin line 140, col 3 to line 155, col 80 of module InPlaceOffsetHomes>
+State 7: <Begin line 159, col 3 to line 177, col 92 of module InPlaceOffsetHomes>
 /\ badPinRead = FALSE
 /\ moves = 0
 /\ log = { [ o |-> "a",
     w |-> [l |-> 1, g |-> 0],
-    pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+    pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
     kind |-> "redo",
     live |-> TRUE,
     tx |-> 1 ] }
@@ -483,22 +513,27 @@ State 7: <Begin line 140, col 3 to line 155, col 80 of module InPlaceOffsetHomes
      st |-> "live",
      obj |-> "a",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "live",
      obj |-> "b",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 1],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 1,
      dur |-> TRUE ] >>
+/\ wInvisible = FALSE
 /\ hist = [ a |->
       { [st |-> 0, ref |-> "null", val |-> 0],
         [st |-> 1, ref |-> "b", val |-> 1] },
@@ -520,7 +555,7 @@ State 7: <Begin line 140, col 3 to line 155, col 80 of module InPlaceOffsetHomes
 /\ vs = ( [l |-> 0, g |-> 0] :> {} @@
   [l |-> 1, g |-> 0] :>
       { [ lo |-> 1,
-          pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+          pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
           hi |-> 99,
           tx |-> 1 ] } @@
   [l |-> 1, g |-> 1] :> {} @@
@@ -535,14 +570,14 @@ State 7: <Begin line 140, col 3 to line 155, col 80 of module InPlaceOffsetHomes
   [l |-> 4, g |-> 1] :> {} @@
   [l |-> 4, g |-> 2] :> {} )
 /\ moveFloor = 0
-/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0], c |-> [l |-> 0, g |-> 0]]
+/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 4, g |-> 0], c |-> [l |-> 0, g |-> 0]]
 /\ cache = [ o |-> "none",
   w |-> [l |-> 0, g |-> 0],
   pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
   on |-> FALSE,
   tok |-> 0 ]
 
-State 8: <LogImage line 169, col 3 to line 182, col 71 of module InPlaceOffsetHomes>
+State 8: <LogImage line 191, col 3 to line 205, col 83 of module InPlaceOffsetHomes>
 /\ badPinRead = FALSE
 /\ moves = 0
 /\ log = { [ o |-> "a",
@@ -553,7 +588,7 @@ State 8: <LogImage line 169, col 3 to line 182, col 71 of module InPlaceOffsetHo
     tx |-> 2 ],
   [ o |-> "a",
     w |-> [l |-> 1, g |-> 0],
-    pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+    pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
     kind |-> "redo",
     live |-> TRUE,
     tx |-> 1 ] }
@@ -569,22 +604,27 @@ State 8: <LogImage line 169, col 3 to line 182, col 71 of module InPlaceOffsetHo
      st |-> "live",
      obj |-> "a",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "live",
      obj |-> "b",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 1],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 1,
      dur |-> TRUE ] >>
+/\ wInvisible = FALSE
 /\ hist = [ a |->
       { [st |-> 0, ref |-> "null", val |-> 0],
         [st |-> 1, ref |-> "b", val |-> 1] },
@@ -606,7 +646,7 @@ State 8: <LogImage line 169, col 3 to line 182, col 71 of module InPlaceOffsetHo
 /\ vs = ( [l |-> 0, g |-> 0] :> {} @@
   [l |-> 1, g |-> 0] :>
       { [ lo |-> 1,
-          pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+          pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
           hi |-> 99,
           tx |-> 1 ],
         [ lo |-> 99,
@@ -625,14 +665,14 @@ State 8: <LogImage line 169, col 3 to line 182, col 71 of module InPlaceOffsetHo
   [l |-> 4, g |-> 1] :> {} @@
   [l |-> 4, g |-> 2] :> {} )
 /\ moveFloor = 0
-/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0], c |-> [l |-> 0, g |-> 0]]
+/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 4, g |-> 0], c |-> [l |-> 0, g |-> 0]]
 /\ cache = [ o |-> "none",
   w |-> [l |-> 0, g |-> 0],
   pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
   on |-> FALSE,
   tok |-> 0 ]
 
-State 9: <Lp line 195, col 3 to line 213, col 46 of module InPlaceOffsetHomes>
+State 9: <Lp line 218, col 3 to line 236, col 58 of module InPlaceOffsetHomes>
 /\ badPinRead = FALSE
 /\ moves = 0
 /\ log = { [ o |-> "a",
@@ -643,7 +683,7 @@ State 9: <Lp line 195, col 3 to line 213, col 46 of module InPlaceOffsetHomes>
     tx |-> 2 ],
   [ o |-> "a",
     w |-> [l |-> 1, g |-> 0],
-    pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+    pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
     kind |-> "redo",
     live |-> TRUE,
     tx |-> 1 ] }
@@ -659,22 +699,27 @@ State 9: <Lp line 195, col 3 to line 213, col 46 of module InPlaceOffsetHomes>
      st |-> "live",
      obj |-> "a",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "live",
      obj |-> "b",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 1],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 1,
      dur |-> TRUE ] >>
+/\ wInvisible = FALSE
 /\ hist = [ a |->
       { [st |-> 0, ref |-> "null", val |-> 0],
         [st |-> 1, ref |-> "b", val |-> 1],
@@ -697,7 +742,7 @@ State 9: <Lp line 195, col 3 to line 213, col 46 of module InPlaceOffsetHomes>
 /\ vs = ( [l |-> 0, g |-> 0] :> {} @@
   [l |-> 1, g |-> 0] :>
       { [ lo |-> 1,
-          pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+          pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
           hi |-> 99,
           tx |-> 1 ],
         [ lo |-> 2,
@@ -716,14 +761,14 @@ State 9: <Lp line 195, col 3 to line 213, col 46 of module InPlaceOffsetHomes>
   [l |-> 4, g |-> 1] :> {} @@
   [l |-> 4, g |-> 2] :> {} )
 /\ moveFloor = 0
-/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0], c |-> [l |-> 0, g |-> 0]]
+/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 4, g |-> 0], c |-> [l |-> 0, g |-> 0]]
 /\ cache = [ o |-> "none",
   w |-> [l |-> 0, g |-> 0],
   pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
   on |-> FALSE,
   tok |-> 0 ]
 
-State 10: <Crash line 407, col 3 to line 417, col 54 of module InPlaceOffsetHomes>
+State 10: <Crash line 442, col 3 to line 452, col 66 of module InPlaceOffsetHomes>
 /\ badPinRead = FALSE
 /\ moves = 0
 /\ log = { [ o |-> "a",
@@ -734,7 +779,7 @@ State 10: <Crash line 407, col 3 to line 417, col 54 of module InPlaceOffsetHome
     tx |-> 2 ],
   [ o |-> "a",
     w |-> [l |-> 1, g |-> 0],
-    pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+    pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
     kind |-> "redo",
     live |-> TRUE,
     tx |-> 1 ] }
@@ -755,22 +800,27 @@ State 10: <Crash line 407, col 3 to line 417, col 54 of module InPlaceOffsetHome
      st |-> "live",
      obj |-> "a",
      pay |-> [ref |-> [l |-> 1, g |-> 0], val |-> 2],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "live",
      obj |-> "b",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 1],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 1,
      dur |-> TRUE ] >>
+/\ wInvisible = FALSE
 /\ hist = [ a |->
       { [st |-> 0, ref |-> "null", val |-> 0],
         [st |-> 1, ref |-> "b", val |-> 1],
@@ -804,14 +854,14 @@ State 10: <Crash line 407, col 3 to line 417, col 54 of module InPlaceOffsetHome
   [l |-> 4, g |-> 1] :> {} @@
   [l |-> 4, g |-> 2] :> {} )
 /\ moveFloor = 0
-/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0], c |-> [l |-> 0, g |-> 0]]
+/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 4, g |-> 0], c |-> [l |-> 0, g |-> 0]]
 /\ cache = [ o |-> "none",
   w |-> [l |-> 0, g |-> 0],
   pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
   on |-> FALSE,
   tok |-> 0 ]
 
-State 11: <PinBegin line 269, col 3 to line 275, col 88 of module InPlaceOffsetHomes>
+State 11: <PinBegin line 292, col 3 to line 298, col 100 of module InPlaceOffsetHomes>
 /\ badPinRead = FALSE
 /\ moves = 0
 /\ log = { [ o |-> "a",
@@ -822,7 +872,7 @@ State 11: <PinBegin line 269, col 3 to line 275, col 88 of module InPlaceOffsetH
     tx |-> 2 ],
   [ o |-> "a",
     w |-> [l |-> 1, g |-> 0],
-    pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+    pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
     kind |-> "redo",
     live |-> TRUE,
     tx |-> 1 ] }
@@ -843,22 +893,27 @@ State 11: <PinBegin line 269, col 3 to line 275, col 88 of module InPlaceOffsetH
      st |-> "live",
      obj |-> "a",
      pay |-> [ref |-> [l |-> 1, g |-> 0], val |-> 2],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 0,
      st |-> "live",
      obj |-> "b",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 1],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 1,
      dur |-> TRUE ] >>
+/\ wInvisible = FALSE
 /\ hist = [ a |->
       { [st |-> 0, ref |-> "null", val |-> 0],
         [st |-> 1, ref |-> "b", val |-> 1],
@@ -892,14 +947,14 @@ State 11: <PinBegin line 269, col 3 to line 275, col 88 of module InPlaceOffsetH
   [l |-> 4, g |-> 1] :> {} @@
   [l |-> 4, g |-> 2] :> {} )
 /\ moveFloor = 0
-/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 2, g |-> 0], c |-> [l |-> 0, g |-> 0]]
+/\ homeOf = [a |-> [l |-> 1, g |-> 0], b |-> [l |-> 4, g |-> 0], c |-> [l |-> 0, g |-> 0]]
 /\ cache = [ o |-> "none",
   w |-> [l |-> 0, g |-> 0],
   pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
   on |-> FALSE,
   tok |-> 0 ]
 
-State 12: <Reclaim line 323, col 3 to line 338, col 54 of module InPlaceOffsetHomes>
+State 12: <Reclaim line 357, col 3 to line 372, col 66 of module InPlaceOffsetHomes>
 /\ badPinRead = FALSE
 /\ moves = 0
 /\ log = { [ o |-> "a",
@@ -910,7 +965,7 @@ State 12: <Reclaim line 323, col 3 to line 338, col 54 of module InPlaceOffsetHo
     tx |-> 2 ],
   [ o |-> "a",
     w |-> [l |-> 1, g |-> 0],
-    pay |-> [ref |-> [l |-> 2, g |-> 0], val |-> 1],
+    pay |-> [ref |-> [l |-> 4, g |-> 0], val |-> 1],
     kind |-> "redo",
     live |-> TRUE,
     tx |-> 1 ] }
@@ -931,22 +986,27 @@ State 12: <Reclaim line 323, col 3 to line 338, col 54 of module InPlaceOffsetHo
      st |-> "live",
      obj |-> "a",
      pay |-> [ref |-> [l |-> 1, g |-> 0], val |-> 2],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
+     dur |-> TRUE ],
+   [ g |-> 0,
+     st |-> "free",
+     obj |-> "none",
+     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 0,
      dur |-> TRUE ],
    [ g |-> 1,
      st |-> "free",
      obj |-> "none",
      pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 1],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
-     dur |-> TRUE ],
-   [ g |-> 0,
-     st |-> "free",
-     obj |-> "none",
-     pay |-> [ref |-> [l |-> 0, g |-> 0], val |-> 0],
+     bst |-> 1,
      dur |-> TRUE ] >>
+/\ wInvisible = FALSE
 /\ hist = [ a |->
       { [st |-> 0, ref |-> "null", val |-> 0],
         [st |-> 1, ref |-> "b", val |-> 1],
@@ -987,7 +1047,7 @@ State 12: <Reclaim line 323, col 3 to line 338, col 54 of module InPlaceOffsetHo
   on |-> FALSE,
   tok |-> 0 ]
 
-57461 states generated, 14525 distinct states found, 8674 states left on queue.
+70268 states generated, 18096 distinct states found, 11089 states left on queue.
 The depth of the complete state graph search is 12.
-The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 15 and the 95th percentile is 10).
-Finished in 00s at (2026-11-20 02:20:33)
+The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 15 and the 95th percentile is 10).
+Finished in 00s at (2026-11-20 13:49:17)

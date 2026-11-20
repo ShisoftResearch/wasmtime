@@ -1,0 +1,26 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 86 and seed 5301659106662512618 with 24 workers on 32 cores with 10923MB heap and 64MB offheap memory [pid: 1508634] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-offset-p0-2026-11-20/tests/transaction_gc_tla/inplace_offset_homes/InPlaceOffsetHomes.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module InPlaceOffsetHomes
+Starting... (2026-11-20 13:50:47)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-20 13:50:47.
+Progress(19) at 2026-11-20 13:50:50: 2,555,035 states generated (2,555,035 s/min), 1,022,322 distinct states found (1,022,322 ds/min), 444,273 states left on queue.
+Progress(28) at 2026-11-20 13:51:50: 73,768,904 states generated (71,213,869 s/min), 15,484,478 distinct states found (14,462,156 ds/min), 832,578 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 5.9E-5
+  based on the actual fingerprints:  val = 8.2E-5
+82583844 states generated, 16385056 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 28.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 16 and the 95th percentile is 3).
+Finished in 01min 10s at (2026-11-20 13:51:58)

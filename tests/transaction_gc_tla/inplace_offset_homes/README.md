@@ -40,6 +40,7 @@ higher generation, the moving epoch, and crashes around each of them.
 | `Install(k)` | Redo: install the oldest committed image the pin allows; write and flip in one step under the shard lock (generation bump) |
 | `RetireImage` | Redo: retire an installed image's body |
 | `PinBegin` / `PinRead(o)` / `PinEnd` | an MVCC snapshot or the GC E pin at the visible stamp, holding the words of the objects reachable at it; reads go through the store, then the home |
+| `PinReadAlias(o)` | a pinned reader handed the current word of `o` (an alias it did not reach at its stamp, e.g. a promoted object): the read checks the record's birth stamp `bst` (aux metadata) before it asks the store (phase 3) |
 | `CacheRead(o)` / `UseCache` | a current read cached with the shard generation as validation token, reused only while valid |
 | `Reclaim` | whole-dead reclamation at E = now: needs no commit in flight, every pin at or after E (step 7), Redo installs the pins allow done (step 7 rule 7); frees dead homes at generation + 1 and forgets their store chains |
 | `Move` | the moving epoch, one step: needs no commit in flight, no pin, an empty store, no live redo image body; copies live homes to free locations, rewrites words, retires the old locations, records `moveFloor` |
@@ -75,6 +76,11 @@ Constants: objects `a` (root), `b`, `c`; locations 1–4; allocatable generation
 | `witness_location_reuse_*` | none | `NoLocationReuse` violated: a location is reused at a higher generation |
 | `witness_store_read_*` | none | `NoStoreRead` violated: a pinned read is served from the store |
 | `witness_crash_after_move_*` | none | `NoCrashAfterMove` violated: recovery after a moving epoch |
+| `bad_no_birth_check_{undo,redo}` | a snapshot read never checks the birth stamp | `PinnedReadCorrect` (a reader older than the object sees a version) |
+| `witness_invisible_read_*` | none | `NoInvisibleRead` violated: a pinned reader reads a word born after its stamp |
+| `safe_low_predecessor_undo` | `BugLowPredecessor` (a fresh chain's first pre-image is stamped below the home's birth, as the implementation does: the RAM domains hold no stamp) | holds: the birth is checked first |
+| `redundant_store_first_undo` | `BugStoreFirst` (the store is asked before the birth) | holds: with an exact lower stamp the order does not matter |
+| `bad_store_first_low_predecessor_undo` | `BugStoreFirst` and `BugLowPredecessor` | `PinnedReadCorrect`: the implementation's low stamp needs the birth check first |
 
 Counts and counterexample lengths: `evidence/checks.json`; full TLC output:
 `evidence/<case>.log`.

@@ -44,6 +44,13 @@ CASES = {
     'witness_store_read_redo': 'NoStoreRead',
     'witness_crash_after_move_undo': 'NoCrashAfterMove',
     'witness_crash_after_move_redo': 'NoCrashAfterMove',
+    'bad_no_birth_check_undo': 'PinnedReadCorrect',
+    'bad_no_birth_check_redo': 'PinnedReadCorrect',
+    'witness_invisible_read_undo': 'NoInvisibleRead',
+    'witness_invisible_read_redo': 'NoInvisibleRead',
+    'safe_low_predecessor_undo': None,
+    'redundant_store_first_undo': None,
+    'bad_store_first_low_predecessor_undo': 'PinnedReadCorrect',
 }
 
 
