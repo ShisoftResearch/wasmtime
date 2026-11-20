@@ -71,13 +71,20 @@ impl TransactionAddressingMode {
     }
 }
 
+impl TransactionAddressingMode {
+    /// The reference ABI that generated code targets for this mode.
+    pub(crate) const fn reference_abi(self) -> wasmtime_environ::TransactionAddressing {
+        match self {
+            Self::ObjectTable => wasmtime_environ::TransactionAddressing::ObjectTable,
+            Self::PersistentOffset => wasmtime_environ::TransactionAddressing::PersistentOffset,
+        }
+    }
+}
+
 impl From<TransactionAddressingMode> for wasmtime_environ::TransactionAddressing {
     /// The reference ABI that generated code targets for an addressing mode.
     fn from(mode: TransactionAddressingMode) -> Self {
-        match mode {
-            TransactionAddressingMode::ObjectTable => Self::ObjectTable,
-            TransactionAddressingMode::PersistentOffset => Self::PersistentOffset,
-        }
+        mode.reference_abi()
     }
 }
 

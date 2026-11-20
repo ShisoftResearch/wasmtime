@@ -108,6 +108,15 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     const GC_MOVING_EPOCH: bool;
     /// Width of one root slot in a durable root publication payload.
     const ROOT_SLOT_BYTES: usize;
+    /// A reference word is converted when it enters or leaves a native
+    /// exception payload (see `ReferenceAddressing::exception_payload_word`).
+    /// A payload field holds the 32-bit object-table name of the reference,
+    /// which no commit, promotion or relocation rewrites, so the commit's root
+    /// inventory never needs to see inside an exception object. The object
+    /// table's word is that name (false); an offset word is a physical alias
+    /// (true). Codegen reads the mirror
+    /// `wasmtime_environ::TransactionAddressing::exception_payload_converts`.
+    const EXCEPTION_PAYLOAD_CONVERTS: bool;
 
     /// Machine word of a transactional reference in Wasm and libcalls.
     type RefBits: Copy + Eq + core::fmt::Debug + Into<u64>;
@@ -285,6 +294,18 @@ pub(crate) trait ReferenceAddressing: Addressing {
         raw_gc_ref: u32,
         identity: DurableExternIdentity,
     ) -> Result<()>;
+    /// The name a native exception payload field stores for `raw` at `throw`:
+    /// null, an i31 immediate, a Store extern bridge handle, or the object's
+    /// transaction ref handle. Identity for the object table
+    /// (`EXCEPTION_PAYLOAD_CONVERTS` false); generated code calls it only
+    /// when the fact is true. The escape mark of a transaction-local object a
+    /// payload names is taken for every mode by the `throw_ref` libcall.
+    fn exception_payload_word(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32>;
+    /// The current reference word for a payload name at catch. A name whose
+    /// object is gone (an aborted transaction's object, or one collected while
+    /// the exception was held across a quiescent boundary) yields a stale
+    /// handle that fails on use, as any stale volatile word does.
+    fn exception_payload_ref(store: &mut StoreOpaque, word: u32) -> Result<TransactionRefBits>;
 }
 
 /// The per-Store mutator of an addressing mode (`Addressing::Mutator`):
@@ -424,6 +445,7 @@ impl Addressing for ObjectTableAddressing {
     const GC_CHAIN_MEMBERS: bool = false;
     const GC_MOVING_EPOCH: bool = false;
     const ROOT_SLOT_BYTES: usize = 8;
+    const EXCEPTION_PAYLOAD_CONVERTS: bool = false;
 
     type RefBits = wasmtime_environ::TransactionRefBits;
     type Mutator = super::state::TableMutatorState;
@@ -648,6 +670,14 @@ impl ReferenceAddressing for ObjectTableAddressing {
         let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
         durable_refs.register_extern_ref(raw_gc_ref, identity)
     }
+    #[inline(always)]
+    fn exception_payload_word(_store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32> {
+        Ok(u32::try_from(raw)?)
+    }
+    #[inline(always)]
+    fn exception_payload_ref(_store: &mut StoreOpaque, word: u32) -> Result<TransactionRefBits> {
+        Ok(TransactionRefBits::from(word))
+    }
 }
 
 impl MutatorAddressing for ObjectTableAddressing {
@@ -756,6 +786,7 @@ impl Addressing for PersistentOffset {
     const GC_CHAIN_MEMBERS: bool = true;
     const GC_MOVING_EPOCH: bool = Self::RELOCATION;
     const ROOT_SLOT_BYTES: usize = 16;
+    const EXCEPTION_PAYLOAD_CONVERTS: bool = true;
 
     type RefBits = wasmtime_environ::TransactionRefBits;
     type Mutator = super::state::DirectMutatorState;
@@ -1041,6 +1072,20 @@ impl ReferenceAddressing for PersistentOffset {
     ) -> Result<()> {
         store.register_direct_durable_extern_ref(raw_gc_ref, identity)
     }
+    fn exception_payload_word(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<u32> {
+        let (durable_refs, state, objects) =
+            store.transaction_durable_refs_state_and_object_table_mut();
+        state.direct_exception_payload_word(objects, raw, |raw| {
+            durable_refs.names_registered_live_ref(raw)
+        })
+    }
+    fn exception_payload_ref(store: &mut StoreOpaque, word: u32) -> Result<TransactionRefBits> {
+        let (durable_refs, state, objects) =
+            store.transaction_durable_refs_state_and_object_table_mut();
+        state.direct_exception_payload_ref(objects, word, |raw| {
+            durable_refs.names_registered_live_ref(raw)
+        })
+    }
 }
 
 #[cfg(feature = "transaction-address-offset")]
@@ -1184,6 +1229,20 @@ const _: () = assert!(
 const _: () = assert!(
     <SelectedAddressing as Addressing>::GC_WITNESSES_SURVIVORS
         || <SelectedAddressing as Addressing>::GC_COPIES_SURVIVORS
+);
+// Codegen converts exception payload words exactly when the selected mode's
+// fact says so: the generated-code mirror reads the same mode.
+const _: () = assert!(
+    <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS
+        == <SelectedAddressing as Addressing>::KIND
+            .reference_abi()
+            .exception_payload_converts()
+);
+const _: () = assert!(
+    <ObjectTableAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS
+        == TransactionAddressingMode::ObjectTable
+            .reference_abi()
+            .exception_payload_converts()
 );
 
 /// The selected build addresses persistent records by physical offset. Runtime

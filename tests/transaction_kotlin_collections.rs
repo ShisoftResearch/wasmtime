@@ -43,14 +43,7 @@ fn kotlin_collections_execute_and_recover_object_graph() -> Result<()> {
         .wasm_tail_call(true)
         .retain_wasm_bytecode(true);
     let engine = Engine::new(&config)?;
-    let Some(module) = compile_kotlin_module(
-        &engine,
-        &rewritten,
-        "kotlin_collections_execute_and_recover_object_graph",
-    )?
-    else {
-        return Ok(());
-    };
+    let module = Module::new(&engine, &rewritten)?;
     let mut linker = Linker::new(&engine);
     wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |ctx| ctx)?;
     let mut store = Store::new(&engine, wasmtime_wasi::WasiCtxBuilder::new().build_p1());
@@ -133,6 +126,18 @@ fn recovered_object_ref_field(
             .try_into()
             .unwrap(),
     );
+    // Direct-offset slots carry the physical address in `low` and the
+    // identity plus one in `high`; a null slot is all zero.
+    if TransactionBuildComponents::compiled().addressing
+        == TransactionAddressingMode::PersistentOffset
+    {
+        const OBJECT_VALUE_ABI_TAG_DIRECT_REF: u32 = 9;
+        ensure!(
+            tag == OBJECT_VALUE_ABI_TAG_DIRECT_REF && (low != 0 || high == 0),
+            "expected persistent direct ref slot, got tag={tag} low={low} high={high}"
+        );
+        return Ok(high.checked_sub(1));
+    }
     ensure!(
         tag == OBJECT_VALUE_ABI_TAG_REF && high == 0,
         "expected persistent object ref slot, got tag={tag} low={low} high={high}"
@@ -217,35 +222,4 @@ fn collect_wasm_files(dir: &Path, wasm_files: &mut Vec<PathBuf>) -> Result<()> {
         }
     }
     Ok(())
-}
-
-/// The documented persistent-offset limit Kotlin guests hit (M04 4.9 limit 16,
-/// M05 5.8): a module whose exception tag carries a transactional reference is
-/// rejected at compile time, since the commit's root inventory cannot see an
-/// in-flight exception payload. Rewritten Kotlin modules have such a tag (the
-/// `Throwable` payload becomes a transactional reference).
-const OFFSET_EXCEPTION_PAYLOAD_LIMIT: &str = "direct-offset transactional references in native exception payloads require heap root disclosure and are not supported";
-
-/// Compile a rewritten Kotlin module, or, in a persistent-offset build, check
-/// that it is refused with exactly the documented limit and report the skip.
-/// The build reports its own addressing mode, so this follows the selected
-/// component, not a Cargo feature.
-fn compile_kotlin_module(engine: &Engine, bytes: &[u8], test: &str) -> Result<Option<Module>> {
-    let module = Module::new(engine, bytes);
-    if TransactionBuildComponents::compiled().addressing
-        != TransactionAddressingMode::PersistentOffset
-    {
-        return Ok(Some(module?));
-    }
-    match module {
-        Ok(module) => Ok(Some(module)),
-        Err(error) if format!("{error:#}").contains(OFFSET_EXCEPTION_PAYLOAD_LIMIT) => {
-            println!(
-                "{test}: skipped; persistent-offset addressing rejects transactional references \
-                 in exception payloads (Kotlin's exception tag), a documented limit"
-            );
-            Ok(None)
-        }
-        Err(error) => Err(error.into()),
-    }
 }

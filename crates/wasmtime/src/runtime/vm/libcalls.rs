@@ -84,6 +84,28 @@ fn transaction_ref_eq(
     transaction_identity::transaction_ref_eq(store.store_opaque_mut(), lhs, rhs)
 }
 
+/// The name a native exception payload field stores for a transactional
+/// reference at `throw` (`ReferenceAddressing::exception_payload_word`).
+/// Emitted only when `Addressing::EXCEPTION_PAYLOAD_CONVERTS` holds.
+fn transaction_exception_payload_word(
+    store: &mut dyn VMStore,
+    _instance: InstanceId,
+    raw_ref: TransactionRefBits,
+) -> Result<u32> {
+    SelectedAddressing::exception_payload_word(store.store_opaque_mut(), raw_ref)
+}
+
+/// The current transactional reference for a native exception payload name at
+/// catch (`ReferenceAddressing::exception_payload_ref`).
+fn transaction_exception_payload_ref(
+    store: &mut dyn VMStore,
+    _instance: InstanceId,
+    word: u32,
+) -> Result<NullableTransactionRef> {
+    SelectedAddressing::exception_payload_ref(store.store_opaque_mut(), word)
+        .map(NullableTransactionRef)
+}
+
 /// Nullable transactional reference transported with an excluded unwind word.
 struct NullableTransactionRef(TransactionRefBits);
 unsafe impl super::HostResultHasUnwindSentinel for NullableTransactionRef {
@@ -7410,8 +7432,7 @@ fn live_transaction_abi_from_object_value(
 }
 
 fn live_ref_raw_is_registered(durable_refs: &DurableReferenceRegistry, raw: u32) -> bool {
-    durable_refs.resolve_extern_ref(raw).is_some()
-        || durable_refs.resolve_func_ref(raw as usize).is_some()
+    durable_refs.names_registered_live_ref(raw)
 }
 
 fn ensure_live_ref_raw_does_not_collide_with_transaction_handle(
@@ -9478,7 +9499,57 @@ fn get_instance_id(_store: &mut dyn VMStore, instance: InstanceId) -> u32 {
 #[cfg(feature = "gc")]
 fn throw_ref(store: &mut dyn VMStore, _instance: InstanceId, exnref: u32) -> Result<()> {
     let exnref = VMGcRef::from_raw_u32(exnref).ok_or_else(|| Trap::NullReference)?;
+    preserve_exception_payload_objects(store.store_opaque_mut(), &exnref)?;
     Err(store.set_pending_exception(&exnref))
+}
+
+/// Mark the transaction-local objects an exception's payload names as
+/// escaping, before it unwinds. An exception can outlive the transaction that
+/// threw it (`catch_all_ref` keeps it in a local or global across the commit,
+/// as Kotlin's `finally` does), and a commit retains a local object only when
+/// something marks it. Every addressing mode stores the object's transaction
+/// ref handle in the payload field (`Addressing::EXCEPTION_PAYLOAD_CONVERTS`),
+/// so the mark is the same for all of them. Without a local object nothing can
+/// need it, which keeps a throw outside a transaction at one check.
+#[cfg(feature = "gc")]
+fn preserve_exception_payload_objects(store: &mut StoreOpaque, exnref: &VMGcRef) -> Result<()> {
+    if !store.transaction_state().has_transaction_local_objects() {
+        return Ok(());
+    }
+    let index = store
+        .require_gc_store()?
+        .header(exnref)?
+        .ty()
+        .context("exception object has no type")?;
+    let ty = crate::ExnType::from_shared_type_index(store.engine(), index);
+    let layout = match store.engine().signatures().layout(index) {
+        Some(wasmtime_environ::GcLayout::Struct(layout)) => layout,
+        _ => bail!("exception type has no struct layout"),
+    };
+    let mut handles = Vec::new();
+    for (field, offset) in ty.fields().zip(layout.fields.iter().map(|f| f.offset)) {
+        let crate::StorageType::ValType(crate::ValType::Ref(reference)) = field.element_type()
+        else {
+            continue;
+        };
+        // Transactional externrefs are native externrefs, never handles.
+        if !reference.is_transactional_ref()
+            || reference.heap_type().top() == crate::HeapTopType::Extern
+        {
+            continue;
+        }
+        handles.push(
+            store
+                .require_gc_store_mut()?
+                .gc_object_data(exnref)?
+                .read_u32(offset)?,
+        );
+    }
+    let state = store.transaction_state_mut();
+    for handle in handles {
+        state.preserve_local_object_for_handle(handle);
+    }
+    Ok(())
 }
 
 fn breakpoint(store: &mut dyn VMStore, _instance: InstanceId) -> Result<()> {

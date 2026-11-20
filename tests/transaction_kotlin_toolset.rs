@@ -14,8 +14,7 @@ use wasmtime::_internal::transaction_persistence::{
 };
 use wasmtime::anyhow::{Context, Result, bail, ensure};
 use wasmtime::{
-    Collector, Config, Engine, Instance, Linker, Module, Store, TransactionAddressingMode,
-    TransactionBuildComponents, TransactionModuleNamespace,
+    Collector, Config, Engine, Instance, Linker, Module, Store, TransactionModuleNamespace,
 };
 use wasmtime_transaction_tools::kotlin_inspect::{KotlinTableShapeReport, inspect_wasm_shape};
 use wasmtime_transaction_tools::kotlin_metadata::parse_kotlin_sidecar;
@@ -309,37 +308,6 @@ fn kotlin_native_bulk_arrays_keep_distinct_source_and_destination() -> Result<()
     Ok(())
 }
 
-/// The documented persistent-offset limit Kotlin guests hit (M04 4.9 limit 16,
-/// M05 5.8): a module whose exception tag carries a transactional reference is
-/// rejected at compile time, since the commit's root inventory cannot see an
-/// in-flight exception payload. Rewritten Kotlin modules have such a tag (the
-/// `Throwable` payload becomes a transactional reference).
-const OFFSET_EXCEPTION_PAYLOAD_LIMIT: &str = "direct-offset transactional references in native exception payloads require heap root disclosure and are not supported";
-
-/// Compile a rewritten Kotlin module, or, in a persistent-offset build, check
-/// that it is refused with exactly the documented limit and report the skip.
-/// The build reports its own addressing mode, so this follows the selected
-/// component, not a Cargo feature.
-fn compile_kotlin_module(engine: &Engine, bytes: &[u8], test: &str) -> Result<Option<Module>> {
-    let module = Module::new(engine, bytes);
-    if TransactionBuildComponents::compiled().addressing
-        != TransactionAddressingMode::PersistentOffset
-    {
-        return Ok(Some(module?));
-    }
-    match module {
-        Ok(module) => Ok(Some(module)),
-        Err(error) if format!("{error:#}").contains(OFFSET_EXCEPTION_PAYLOAD_LIMIT) => {
-            println!(
-                "{test}: skipped; persistent-offset addressing rejects transactional references \
-                 in exception payloads (Kotlin's exception tag), a documented limit"
-            );
-            Ok(None)
-        }
-        Err(error) => Err(error.into()),
-    }
-}
-
 fn gradle_available() -> bool {
     Command::new("gradle")
         .arg("--version")
@@ -424,14 +392,7 @@ fn kotlin_annotated_global_initialization_is_atomic_and_idempotent() -> Result<(
         .wasm_function_references(true)
         .wasm_tail_call(true);
     let engine = Engine::new(&config)?;
-    let Some(module) = compile_kotlin_module(
-        &engine,
-        &rewritten,
-        "kotlin_annotated_global_initialization_is_atomic_and_idempotent",
-    )?
-    else {
-        return Ok(());
-    };
+    let module = Module::new(&engine, &rewritten)?;
     for abort in [true, false] {
         let temp = tempfile::tempdir()?;
         let log = temp.path().join("initialization.txlog");
@@ -672,11 +633,7 @@ fn kotlin_rewrite_output_must_contain_real_transaction_object_ops() -> Result<()
         .wasm_function_references(true)
         .wasm_tail_call(true);
     let engine = Engine::new(&config)?;
-    compile_kotlin_module(
-        &engine,
-        &rewritten_bytes,
-        "kotlin_rewrite_output_must_contain_real_transaction_object_ops",
-    )?;
+    Module::new(&engine, &rewritten_bytes)?;
     Ok(())
 }
 
@@ -709,14 +666,7 @@ fn kotlin_bank_reopens_live_roots_and_continues_transactions() -> Result<()> {
             .retain_wasm_bytecode(true);
         let engine = Engine::new(&config)?;
         let _unrelated = Module::new(&engine, "(module (type (struct (field f64))))")?;
-        let Some(module) = compile_kotlin_module(
-            &engine,
-            &rewritten,
-            "kotlin_bank_reopens_live_roots_and_continues_transactions",
-        )?
-        else {
-            return Ok(());
-        };
+        let module = Module::new(&engine, &rewritten)?;
         let mut linker = Linker::new(&engine);
         wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |ctx| ctx)?;
         let mut store = Store::new(&engine, wasmtime_wasi::WasiCtxBuilder::new().build_p1());
@@ -818,14 +768,7 @@ fn kotlin_rewritten_bank_executes_and_recovers_file_backed_roots() -> Result<()>
         .wasm_function_references(true)
         .wasm_tail_call(true);
     let engine = Engine::new(&config)?;
-    let Some(module) = compile_kotlin_module(
-        &engine,
-        &rewritten,
-        "kotlin_rewritten_bank_executes_and_recovers_file_backed_roots",
-    )?
-    else {
-        return Ok(());
-    };
+    let module = Module::new(&engine, &rewritten)?;
     let mut linker = Linker::new(&engine);
     wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |ctx| ctx)?;
     let mut store = Store::new(&engine, wasmtime_wasi::WasiCtxBuilder::new().build_p1());
@@ -1021,14 +964,7 @@ fn kotlin_successful_detach_preserves_identity_and_scalar_readout() -> Result<()
                 .collector(collector)
                 .retain_wasm_bytecode(true);
             let engine = Engine::new(&config)?;
-            let Some(module) = compile_kotlin_module(
-                &engine,
-                &rewritten,
-                "kotlin_successful_detach_preserves_identity_and_scalar_readout",
-            )?
-            else {
-                return Ok(());
-            };
+            let module = Module::new(&engine, &rewritten)?;
             let mut linker = Linker::new(&engine);
             wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |ctx| ctx)?;
             let mut store = Store::new(&engine, wasmtime_wasi::WasiCtxBuilder::new().build_p1());

@@ -110,6 +110,12 @@ impl DurableReferenceRegistry {
         self.externs_by_raw_gc_ref.get(&raw_gc_ref).copied()
     }
 
+    /// The raw word names a registered live extern or function reference, so
+    /// a new transaction ref handle must avoid it.
+    pub(crate) fn names_registered_live_ref(&self, raw: u32) -> bool {
+        self.resolve_extern_ref(raw).is_some() || self.resolve_func_ref(raw as usize).is_some()
+    }
+
     /// Refresh addresses disclosed by the same Store-owned native roots.
     /// This is relocation of existing bindings, never arbitrary rebinding.
     #[cfg(feature = "transaction-address-offset")]

@@ -37162,27 +37162,16 @@ fn transaction_native_exception_payloads_are_not_gc_pointers() {
                   (then (tref.is_null (local.get $caught)))
                   (else (tref.eq (local.get $caught) (global.get $value))))))
         "#;
-        #[cfg(feature = "transaction-address-offset")]
-        {
-            let error = crate::Module::new(&engine, source).unwrap_err();
-            assert!(
-                format!("{error:#}")
-                    .contains("native exception payloads require heap root disclosure")
-            );
-            continue;
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
+        // Payload fields hold object-table names, so offset words are
+        // converted at the throw and the catch (see `exception_payload_tests`).
         let module = transaction_test_module(&engine, source);
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            let mut store = crate::Store::new(&engine, ());
-            let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
-            let run = instance
-                .get_typed_func::<i32, i32>(&mut store, "run")
-                .unwrap();
-            assert_eq!(run.call(&mut store, 0).unwrap(), 1);
-            assert_eq!(run.call(&mut store, 1).unwrap(), 1);
-        }
+        let mut store = crate::Store::new(&engine, ());
+        let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
+        let run = instance
+            .get_typed_func::<i32, i32>(&mut store, "run")
+            .unwrap();
+        assert_eq!(run.call(&mut store, 0).unwrap(), 1);
+        assert_eq!(run.call(&mut store, 1).unwrap(), 1);
     }
 }
 
