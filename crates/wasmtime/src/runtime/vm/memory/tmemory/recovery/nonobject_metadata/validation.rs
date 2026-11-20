@@ -4,7 +4,9 @@
 //! and at exclusive handoff. Completion is not a durable omission receipt.
 use super::super::resident_winners::ResidentWinnerBuilder;
 use super::*;
-use crate::runtime::transaction::addressing::{Addressing, SELECTED_IS_OFFSET, SelectedAddressing};
+use crate::runtime::transaction::addressing::{
+    RecoveryAddressing, SELECTED_IS_OFFSET, SelectedAddressing,
+};
 use crate::runtime::transaction::{SourcePreparation, durable_gc::ReadBudget};
 mod record;
 pub(crate) use record::{RecordCursor as FramedRecordCursor, RecordFrame as FramedRecordHeader};

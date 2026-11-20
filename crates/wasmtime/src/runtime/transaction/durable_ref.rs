@@ -1,5 +1,5 @@
 use super::type_layout::TypeLayoutId;
-use super::{Addressing, SelectedAddressing};
+use super::{ReferenceAddressing, SelectedAddressing};
 use crate::prelude::*;
 use alloc::collections::BTreeMap;
 

@@ -97,7 +97,12 @@ unsafe impl super::HostResultHasUnwindSentinel for NullableTransactionRef {
 use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
 use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
-use crate::runtime::transaction::{Addressing, RefClass, SelectedAddressing, TransactionAddressingMode};
+use crate::runtime::transaction::{
+    Addressing, CommitAddressing, RefClass, ReferenceAddressing, SelectedAddressing,
+    TransactionAddressingMode,
+};
+#[cfg(feature = "transaction-mvcc")]
+use crate::runtime::transaction::MvccAddressing;
 use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
 #[cfg(feature = "gc")]
 use crate::runtime::transaction::DurableExternRefHostData;

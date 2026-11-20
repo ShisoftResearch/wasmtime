@@ -1,7 +1,7 @@
 //! Shared execution boundaries for compile-selected transactional readers.
 use super::*;
 
-impl<A: Addressing> TransactionStateG<A> {
+impl<A: super::super::MutatorAddressing> TransactionStateG<A> {
     #[inline]
     pub(crate) fn set_mutator_enabled(&self, enabled: bool) -> bool {
         crate::runtime::transaction::read_cost_event!(MutatorEnable, u64::from(enabled));

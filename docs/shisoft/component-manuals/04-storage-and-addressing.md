@@ -558,19 +558,36 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     type PreparedCommit; type CommitAdmission; type Targets;
     type PublicationPlan; type RecoveredInstall;
 
-    // Hooks, statically dispatched. Some of them, grouped by phase (the trait
-    // has more; 7 exist only under `transaction-mvcc`):
-    // commit:      prepare_commit, acquire_commit_admission, validate_commit,
-    //              after_commit_lp, finish_outcome, abort_outcome
-    // publication: prepare_publication_plan, publish_object_publications,
-    //              settle_publication, publish_relocated, relocation_targets
-    // references:  classify_ref, is_persistent_ref, names_no_object,
-    //              object_id_for_ref, persistent_reference_for_object,
-    //              encode_volatile / encode_extern, extern_* bridges
-    // mutator:     set_mutator_enabled, suspend/resume/retain segment,
-    //              invalidate / reset / bump workspace, read backoff
-    // recovery:    decode_root_slot, prepare_recovered_install,
-    //              install_recovered_staging
+}
+// The hooks, statically dispatched, are grouped into sub-traits that every
+// mode implements (audit B6):
+pub(crate) trait CommitAddressing: Addressing {
+    // prepare_commit, acquire_commit_admission, validate_pending_commit,
+    // validate_commit, retain_quarantined_admission, relocation_targets,
+    // publish_relocated (closure over TransactionStateG<Self>),
+    // prepare_publication_plan, publish_object_publications,
+    // settle_publication, after_commit_lp, finish_outcome, abort_outcome,
+    // preserve_commit_stack_roots
+}
+pub(crate) trait ReferenceAddressing: Addressing {
+    // classify_ref, is_persistent_ref, names_no_object, encode_volatile,
+    // encode_extern, extern_bridge_handle, cached_identity,
+    // persistent_reference_for_object, object_id_for_ref,
+    // detached_volatile_handle, live_ref_value, extern_* bridges
+}
+pub(crate) trait MutatorAddressing: Addressing {
+    // set_mutator_enabled, suspend/resume/retain segment,
+    // invalidate / reset / bump workspace, read backoff
+}
+pub(crate) trait RecoveryAddressing: Addressing {
+    // decode_root_slot, prepare_recovered_install, install_recovered_staging
+}
+// transaction-mvcc only (addressing/mvcc.rs):
+pub(crate) trait MvccAddressing: CommitAddressing + ReferenceAddressing {
+    // publishes_native_graph, committed_targets,
+    // rewrite_committed_table_value, quarantined_owner,
+    // extern_durable_identity_for_native, extern_native_for_durable_identity,
+    // stage_native_commit_history
 }
 pub(crate) struct ObjectTableAddressing;  // stable ObjectId names
 pub(crate) struct PersistentOffset;       // DirectRef words

@@ -1,22 +1,33 @@
 //! Persistent addressing modes. A mode names what a persistent reference word
-//! denotes and how a read resolves it. Only the items needed by the first
-//! generic-addressing steps live here; later steps extend the trait.
+//! denotes and how a read resolves it.
+//!
+//! [`Addressing`] holds a mode's facts and associated types. Its hooks are
+//! grouped by concern into sub-traits, each implemented by every mode:
+//!
+//! | Trait | Hooks |
+//! |---|---|
+//! | [`CommitAddressing`] | classify, admit and validate a commit; relocate at the commit point; publish; settle the outcome |
+//! | [`ReferenceAddressing`] | decode and encode reference words; resolve identities; the Store's extern bridge |
+//! | [`MutatorAddressing`] | the per-Store mutator's segment and workspace epoch |
+//! | [`RecoveryAddressing`] | durable root slots; staged install from a recovered region |
+//! | `MvccAddressing` (`addressing/mvcc.rs`, MVCC builds) | the native graph and committed targets of an MVCC commit, explicit durable extern bindings |
+//!
+//! `SelectedAddressing` picks the build's mode; dispatch is static.
 
 use super::persist::{DurableSink, PendingCommitLogEntry, PendingPublication, StreamPublisher};
 use super::region_runtime::{PersistentGcRegionPermit, TransactionRegionRuntime};
-use super::state::{PersistentRootDelta, TransactionState, TransactionStateG};
-#[cfg(feature = "transaction-mvcc")]
-use super::TableGranuleSnapshot;
+use super::state::{PersistentRootDelta, TransactionStateG};
 use super::{ObjectId, ObjectTable, TransactionAddressingMode, TransactionBuildComponents};
 use super::{ObjectValue, durable_ref::DurableExternIdentity};
-use wasmtime_environ::TransactionRefBits;
-#[cfg(feature = "transaction-mvcc")]
-use super::mvcc::{CommitRecord, PendingCommitRegistration, PreparedDomainValues};
-#[cfg(feature = "transaction-mvcc")]
-use alloc::sync::Arc;
 use crate::prelude::*;
 use crate::runtime::store::StoreOpaque;
 use crate::runtime::vm::RecoveredRegion;
+use wasmtime_environ::TransactionRefBits;
+
+#[cfg(feature = "transaction-mvcc")]
+mod mvcc;
+#[cfg(feature = "transaction-mvcc")]
+pub(crate) use mvcc::MvccAddressing;
 
 /// What a transactional reference word is, decoded without touching a store.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -100,7 +111,12 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// Recovery work staged inside scan recovery, before the Store takes its
     /// runtime locks (the physical chain rebuild in offset addressing).
     type RecoveredInstall: Send;
+}
 
+/// The commit side of an addressing mode: classify, admit and validate a
+/// commit, relocate the references its commit point rewrites, publish its
+/// records, and settle the outcome.
+pub(crate) trait CommitAddressing: Addressing {
     /// Classify the commit before any effect; must not mutate durable state.
     fn prepare_commit(
         state: &mut TransactionStateG<Self>,
@@ -130,9 +146,6 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
         state: &mut TransactionStateG<Self>,
         admission: Option<Self::CommitAdmission>,
     );
-    /// The commit publishes a physical graph (a resumed partial batch cannot).
-    #[cfg(feature = "transaction-mvcc")]
-    fn publishes_native_graph(prepared: &Self::PreparedCommit) -> bool;
     /// Targets the commit point must relocate references to, when it has any.
     fn relocation_targets(
         prepared: &Self::PreparedCommit,
@@ -144,21 +157,8 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     fn publish_relocated<R>(
         store: &mut StoreOpaque,
         targets: &Self::Targets,
-        publish: impl FnOnce(&mut TransactionState, &mut ObjectTable) -> Result<R>,
+        publish: impl FnOnce(&mut TransactionStateG<Self>, &mut ObjectTable) -> Result<R>,
     ) -> Result<R>;
-    /// Destinations of an accepted publication.
-    #[cfg(feature = "transaction-mvcc")]
-    fn committed_targets(
-        state: &TransactionStateG<Self>,
-        publications: &[PendingPublication],
-        markers: &[PendingCommitLogEntry],
-    ) -> Result<Self::Targets>;
-    /// Point a committed table granule's elements at their destinations.
-    #[cfg(feature = "transaction-mvcc")]
-    fn rewrite_committed_table_value(
-        targets: &Self::Targets,
-        value: TableGranuleSnapshot,
-    ) -> Result<TableGranuleSnapshot>;
     /// Plan the durable chain of a publication batch, if the mode has one.
     fn prepare_publication_plan(
         state: &mut TransactionStateG<Self>,
@@ -187,15 +187,13 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     fn finish_outcome(state: &mut TransactionStateG<Self>) -> Result<()>;
     /// Retire the publication outcome of an aborted transaction.
     fn abort_outcome(state: &mut TransactionStateG<Self>) -> Result<()>;
-    /// A quarantined commit point owner may keep driving its terminal commit.
-    #[cfg(feature = "transaction-mvcc")]
-    fn quarantined_owner(
-        state: &TransactionStateG<Self>,
-        thread_transaction: Option<super::TransactionId>,
-        stream_id: u32,
-        txid: u32,
-    ) -> bool;
+    /// Retain escaping volatile objects as roots before commit promotion.
+    fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()>;
+}
 
+/// The reference side of an addressing mode: what a reference word is, how it
+/// resolves to an object identity, and the Store's extern bridge words.
+pub(crate) trait ReferenceAddressing: Addressing {
     /// Decode a reference word. The object table has no persistent words:
     /// every object handle is `Volatile`.
     fn classify_ref(raw: u64) -> Result<RefClass>;
@@ -267,33 +265,11 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
         raw_gc_ref: u32,
         identity: DurableExternIdentity,
     ) -> Result<()>;
-    /// The durable identity bound to a native extern slot.
-    #[cfg(feature = "transaction-mvcc")]
-    fn extern_durable_identity_for_native(
-        store: &mut StoreOpaque,
-        raw: u32,
-    ) -> Result<DurableExternIdentity>;
-    /// The native extern slot of an explicitly bound durable identity.
-    #[cfg(feature = "transaction-mvcc")]
-    fn extern_native_for_durable_identity(
-        store: &mut StoreOpaque,
-        identity: DurableExternIdentity,
-    ) -> Result<u32>;
-    /// Retain escaping volatile objects as roots before commit promotion.
-    fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()>;
-    /// Stage the native chain publication of a durable MVCC commit and keep
-    /// RAM history only for objects the physical chain does not hold.
-    #[cfg(feature = "transaction-mvcc")]
-    fn stage_native_commit_history(
-        state: &mut TransactionStateG<Self>,
-        pending: &mut PendingCommitRegistration,
-        stream_id: u32,
-        txid: u32,
-        commit: &Arc<CommitRecord>,
-        durable_publications: &[PendingPublication],
-        physical_values: &mut PreparedDomainValues,
-    ) -> Result<()>;
+}
 
+/// The per-Store mutator of an addressing mode (`Addressing::Mutator`):
+/// its admitted segment and workspace epoch, around safepoints and polls.
+pub(crate) trait MutatorAddressing: Addressing {
     /// Enable or disable the mutator for the current Store thread; returns
     /// whether an admitted segment was dropped.
     fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool;
@@ -326,7 +302,11 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     fn mutator_segment_active_for_test(state: &TransactionStateG<Self>) -> bool;
     #[cfg(test)]
     fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64;
+}
 
+/// The recovery side of an addressing mode: durable root slots and the
+/// mode's staged install from a recovered region.
+pub(crate) trait RecoveryAddressing: Addressing {
     /// Decode one durable root slot. `Some` names the physical record the slot
     /// points at and the object identity cached beside it; `None` is a slot
     /// that references no object.
@@ -377,7 +357,9 @@ impl Addressing for ObjectTableAddressing {
     type Targets = ();
     type PublicationPlan = ();
     type RecoveredInstall = ();
+}
 
+impl CommitAddressing for ObjectTableAddressing {
     #[inline(always)]
     fn prepare_commit(_state: &mut TransactionStateG<Self>, _objects: &ObjectTable) -> Result<()> {
         Ok(())
@@ -409,11 +391,6 @@ impl Addressing for ObjectTableAddressing {
     }
     #[inline(always)]
     fn retain_quarantined_admission(_state: &mut TransactionStateG<Self>, _admission: Option<()>) {}
-    #[cfg(feature = "transaction-mvcc")]
-    #[inline(always)]
-    fn publishes_native_graph(_prepared: &()) -> bool {
-        false
-    }
     #[inline(always)]
     fn relocation_targets(
         _prepared: &(),
@@ -427,27 +404,12 @@ impl Addressing for ObjectTableAddressing {
     fn publish_relocated<R>(
         store: &mut StoreOpaque,
         _targets: &(),
-        publish: impl FnOnce(&mut TransactionState, &mut ObjectTable) -> Result<R>,
+        publish: impl FnOnce(&mut TransactionStateG<Self>, &mut ObjectTable) -> Result<R>,
     ) -> Result<R> {
-        let (state, objects) = store.transaction_state_and_object_table_mut();
+        let (state, objects) = store
+            .transaction_state_for_mode_and_object_table_mut::<Self>()
+            .context("object-table addressing is not this build's addressing mode")?;
         publish(state, objects)
-    }
-    #[cfg(feature = "transaction-mvcc")]
-    #[inline(always)]
-    fn committed_targets(
-        _state: &TransactionStateG<Self>,
-        _publications: &[PendingPublication],
-        _markers: &[PendingCommitLogEntry],
-    ) -> Result<()> {
-        Ok(())
-    }
-    #[cfg(feature = "transaction-mvcc")]
-    #[inline(always)]
-    fn rewrite_committed_table_value(
-        _targets: &(),
-        value: TableGranuleSnapshot,
-    ) -> Result<TableGranuleSnapshot> {
-        Ok(value)
     }
     #[inline(always)]
     fn prepare_publication_plan(
@@ -490,17 +452,13 @@ impl Addressing for ObjectTableAddressing {
     fn abort_outcome(_state: &mut TransactionStateG<Self>) -> Result<()> {
         Ok(())
     }
-    #[cfg(feature = "transaction-mvcc")]
     #[inline(always)]
-    fn quarantined_owner(
-        _state: &TransactionStateG<Self>,
-        _thread_transaction: Option<super::TransactionId>,
-        _stream_id: u32,
-        _txid: u32,
-    ) -> bool {
-        false
+    fn preserve_commit_stack_roots(_store: &mut StoreOpaque) -> Result<()> {
+        Ok(())
     }
+}
 
+impl ReferenceAddressing for ObjectTableAddressing {
     #[inline]
     fn classify_ref(raw: u64) -> Result<RefClass> {
         if raw == 0 {
@@ -602,38 +560,9 @@ impl Addressing for ObjectTableAddressing {
         let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
         durable_refs.register_extern_ref(raw_gc_ref, identity)
     }
-    #[cfg(feature = "transaction-mvcc")]
-    fn extern_durable_identity_for_native(
-        _store: &mut StoreOpaque,
-        _raw: u32,
-    ) -> Result<DurableExternIdentity> {
-        bail!("object-table references have no explicit durable extern bindings")
-    }
-    #[cfg(feature = "transaction-mvcc")]
-    fn extern_native_for_durable_identity(
-        _store: &mut StoreOpaque,
-        _identity: DurableExternIdentity,
-    ) -> Result<u32> {
-        bail!("object-table references have no explicit durable extern bindings")
-    }
-    #[inline(always)]
-    fn preserve_commit_stack_roots(_store: &mut StoreOpaque) -> Result<()> {
-        Ok(())
-    }
-    #[cfg(feature = "transaction-mvcc")]
-    #[inline(always)]
-    fn stage_native_commit_history(
-        _state: &mut TransactionStateG<Self>,
-        _pending: &mut PendingCommitRegistration,
-        _stream_id: u32,
-        _txid: u32,
-        _commit: &Arc<CommitRecord>,
-        _durable_publications: &[PendingPublication],
-        _physical_values: &mut PreparedDomainValues,
-    ) -> Result<()> {
-        Ok(())
-    }
+}
 
+impl MutatorAddressing for ObjectTableAddressing {
     #[inline]
     fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool {
         state.table_set_mutator_enabled(enabled)
@@ -680,7 +609,9 @@ impl Addressing for ObjectTableAddressing {
     fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64 {
         state.table_mutator_handoffs_for_test()
     }
+}
 
+impl RecoveryAddressing for ObjectTableAddressing {
     fn decode_root_slot(
         _slot: &[u8],
     ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>> {
@@ -720,12 +651,12 @@ impl Addressing for PersistentOffset {
     } else {
         b"GCSL0008"
     };
-    const GC_CERTIFICATE_MAGIC: &'static [u8; 8] =
-        if cfg!(feature = "transaction-gc-offset-moving") {
-            b"GCCR0009"
-        } else {
-            b"GCCR0008"
-        };
+    const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = if cfg!(feature = "transaction-gc-offset-moving")
+    {
+        b"GCCR0009"
+    } else {
+        b"GCCR0008"
+    };
     const GC_CLOSURE_TAG: &'static [u8] = if cfg!(feature = "transaction-gc-offset-moving") {
         b"wasmtime-transaction-control-closure-v9-normalized-members\0"
     } else {
@@ -745,7 +676,10 @@ impl Addressing for PersistentOffset {
     type Targets = alloc::collections::BTreeMap<super::ObjectId, u64>;
     type PublicationPlan = super::persist::DirectPublicationPlan;
     type RecoveredInstall = super::state::PreparedDirectChainInstall;
+}
 
+#[cfg(feature = "transaction-address-offset")]
+impl CommitAddressing for PersistentOffset {
     #[inline]
     fn prepare_commit(
         state: &mut TransactionStateG<Self>,
@@ -785,11 +719,6 @@ impl Addressing for PersistentOffset {
     ) {
         state.retain_quarantined_direct_commit_admission(admission)
     }
-    #[cfg(feature = "transaction-mvcc")]
-    #[inline]
-    fn publishes_native_graph(prepared: &Self::PreparedCommit) -> bool {
-        prepared.publishes_native_graph()
-    }
     fn relocation_targets(
         prepared: &Self::PreparedCommit,
         state: &TransactionStateG<Self>,
@@ -803,39 +732,9 @@ impl Addressing for PersistentOffset {
     fn publish_relocated<R>(
         store: &mut StoreOpaque,
         targets: &Self::Targets,
-        publish: impl FnOnce(&mut TransactionState, &mut ObjectTable) -> Result<R>,
+        publish: impl FnOnce(&mut TransactionStateG<Self>, &mut ObjectTable) -> Result<R>,
     ) -> Result<R> {
         store.publish_direct_reference_relocation_admitted(targets, publish)
-    }
-    #[cfg(feature = "transaction-mvcc")]
-    #[inline]
-    fn committed_targets(
-        state: &TransactionStateG<Self>,
-        publications: &[PendingPublication],
-        markers: &[PendingCommitLogEntry],
-    ) -> Result<Self::Targets> {
-        state.direct_publication_targets(publications, markers)
-    }
-    #[cfg(feature = "transaction-mvcc")]
-    fn rewrite_committed_table_value(
-        targets: &Self::Targets,
-        value: TableGranuleSnapshot,
-    ) -> Result<TableGranuleSnapshot> {
-        use super::TableElementSnapshot;
-        TableGranuleSnapshot::new(
-            value
-                .into_elements()
-                .into_iter()
-                .map(|element| match element {
-                    TableElementSnapshot::PersistentObjectRef(object) => targets
-                        .get(&object)
-                        .copied()
-                        .map(TableElementSnapshot::TxnRef)
-                        .unwrap_or(element),
-                    other => other,
-                })
-                .collect(),
-        )
     }
     fn prepare_publication_plan(
         state: &mut TransactionStateG<Self>,
@@ -888,17 +787,43 @@ impl Addressing for PersistentOffset {
     fn abort_outcome(state: &mut TransactionStateG<Self>) -> Result<()> {
         state.abort_direct_chain_outcome()
     }
-    #[cfg(feature = "transaction-mvcc")]
-    #[inline]
-    fn quarantined_owner(
-        state: &TransactionStateG<Self>,
-        thread_transaction: Option<super::TransactionId>,
-        stream_id: u32,
-        txid: u32,
-    ) -> bool {
-        state.quarantined_direct_owner(thread_transaction, stream_id, txid)
+    fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()> {
+        if !store.transaction_state().has_transaction_local_objects() {
+            // The visitor below never rewrites a slot, and with no transaction-
+            // local object its escape marks cannot retain anything (see
+            // `finalize_transaction_local_objects_after_promotion`). Keep the
+            // walk's configuration preconditions so unsupported Stores still fail.
+            store.ensure_transaction_stack_root_capability()?;
+            ensure!(
+                !store.gc_roots().transaction_raw_callbacks_are_borrowed(),
+                "transaction relocation deferred: unchecked callback borrows its raw buffer"
+            );
+        } else {
+            let roots = store.transaction_stack_roots()?;
+            // Escaping volatile objects are roots too, even when not reachable from
+            // a persistent global. The identity visitor prepares no changed slots.
+            let inventory = roots.prepare_fixups(|state, objects, raw| {
+                // A persistent word already names a persistent object, which
+                // finalization never retains or traverses; resolving it would only
+                // take a source lease and mark an inert escape. Every other word
+                // (volatile, local, extern) keeps the identity lookup.
+                if Self::is_persistent_ref(u64::from(raw)) {
+                    return Ok(raw);
+                }
+                if let Some(object) = state.known_object_id_for_transaction_ref_handle(objects, raw)
+                {
+                    state.preserve_transaction_object(object)?;
+                }
+                Ok(raw)
+            })?;
+            drop(inventory);
+        }
+        Ok(())
     }
+}
 
+#[cfg(feature = "transaction-address-offset")]
+impl ReferenceAddressing for PersistentOffset {
     #[inline]
     fn classify_ref(raw: u64) -> Result<RefClass> {
         use super::direct_address::DirectRef;
@@ -963,7 +888,9 @@ impl Addressing for PersistentOffset {
             RefClass::Persistent => {
                 let state = state
                     .context("direct persistent reference requires attached transaction state")?;
-                ObjectValue::Ref(Some(state.object_id_for_transaction_ref_handle(objects, raw)?))
+                ObjectValue::Ref(Some(
+                    state.object_id_for_transaction_ref_handle(objects, raw)?,
+                ))
             }
             RefClass::Volatile(handle) => ObjectValue::Ref(Some(match state {
                 Some(state) => state.object_id_for_transaction_ref_handle(objects, raw)?,
@@ -1012,88 +939,10 @@ impl Addressing for PersistentOffset {
     ) -> Result<()> {
         store.register_direct_durable_extern_ref(raw_gc_ref, identity)
     }
-    #[cfg(feature = "transaction-mvcc")]
-    fn extern_durable_identity_for_native(
-        store: &mut StoreOpaque,
-        raw: u32,
-    ) -> Result<DurableExternIdentity> {
-        store.direct_extern_durable_identity_for_native(raw)
-    }
-    #[cfg(feature = "transaction-mvcc")]
-    fn extern_native_for_durable_identity(
-        store: &mut StoreOpaque,
-        identity: DurableExternIdentity,
-    ) -> Result<u32> {
-        store.direct_extern_native_for_durable_identity(identity)
-    }
-    fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()> {
-        if !store.transaction_state().has_transaction_local_objects() {
-            // The visitor below never rewrites a slot, and with no transaction-
-            // local object its escape marks cannot retain anything (see
-            // `finalize_transaction_local_objects_after_promotion`). Keep the
-            // walk's configuration preconditions so unsupported Stores still fail.
-            store.ensure_transaction_stack_root_capability()?;
-            ensure!(
-                !store.gc_roots().transaction_raw_callbacks_are_borrowed(),
-                "transaction relocation deferred: unchecked callback borrows its raw buffer"
-            );
-        } else {
-            let roots = store.transaction_stack_roots()?;
-            // Escaping volatile objects are roots too, even when not reachable from
-            // a persistent global. The identity visitor prepares no changed slots.
-            let inventory = roots.prepare_fixups(|state, objects, raw| {
-                // A persistent word already names a persistent object, which
-                // finalization never retains or traverses; resolving it would only
-                // take a source lease and mark an inert escape. Every other word
-                // (volatile, local, extern) keeps the identity lookup.
-                if Self::is_persistent_ref(u64::from(raw)) {
-                    return Ok(raw);
-                }
-                if let Some(object) = state.known_object_id_for_transaction_ref_handle(objects, raw)
-                {
-                    state.preserve_transaction_object(object)?;
-                }
-                Ok(raw)
-            })?;
-            drop(inventory);
-        }
-        Ok(())
-    }
-    #[cfg(feature = "transaction-mvcc")]
-    fn stage_native_commit_history(
-        state: &mut TransactionStateG<Self>,
-        pending: &mut PendingCommitRegistration,
-        stream_id: u32,
-        txid: u32,
-        commit: &Arc<CommitRecord>,
-        durable_publications: &[PendingPublication],
-        physical_values: &mut PreparedDomainValues,
-    ) -> Result<()> {
-        if !state.has_native_direct_storage() {
-            return Ok(());
-        }
-        if durable_publications
-            .iter()
-            .any(super::persist::direct_graph::is_object)
-        {
-            let timestamp = pending.reserve_timestamp()?;
-            state.set_direct_chain_publication(stream_id, txid, timestamp, commit.clone())?;
-        }
-        // Durable object versions live in the physical chain. Keep RAM history
-        // only for volatile objects and the other MVCC domains.
-        let persisted = durable_publications
-            .iter()
-            .filter_map(|publication| {
-                crate::runtime::vm::unpack_object_granule_id(publication.logical_id).ok()
-            })
-            .map(|(_, object_index)| ObjectId { object_index })
-            .collect::<alloc::collections::BTreeSet<_>>();
-        physical_values
-            .objects
-            .retain(|object, _| !persisted.contains(object));
-        Ok(())
-    }
+}
 
+#[cfg(feature = "transaction-address-offset")]
+impl MutatorAddressing for PersistentOffset {
     #[inline]
     fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool {
         state.set_direct_mutator_enabled(enabled)
@@ -1134,7 +983,10 @@ impl Addressing for PersistentOffset {
     fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64 {
         state.direct_mutator_handoffs_for_test()
     }
+}
 
+#[cfg(feature = "transaction-address-offset")]
+impl RecoveryAddressing for PersistentOffset {
     fn decode_root_slot(
         slot: &[u8],
     ) -> Result<Option<(super::direct_address::PersistentDirectRef, super::ObjectId)>> {

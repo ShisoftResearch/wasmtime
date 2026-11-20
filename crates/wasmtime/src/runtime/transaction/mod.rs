@@ -96,7 +96,12 @@ mod object_heap;
 mod object_table;
 mod object_value;
 #[cfg(feature = "transaction")]
-pub(crate) use addressing::{Addressing, RefClass, SelectedAddressing};
+pub(crate) use addressing::{
+    Addressing, CommitAddressing, MutatorAddressing, RecoveryAddressing, ReferenceAddressing,
+    RefClass, SelectedAddressing,
+};
+#[cfg(feature = "transaction-mvcc")]
+pub(crate) use addressing::MvccAddressing;
 pub(crate) use object_value::ObjectRead;
 pub(crate) mod persist;
 pub(crate) use persist::{
@@ -264,6 +269,7 @@ pub(crate) use state::PersistentRootKey;
 pub(crate) use state::{DirectMovingAdmission, moving_test_crash};
 pub(crate) use state::{
     GlobalSnapshot, StagedObjectRecord, StagedRecord, TableElementSnapshot, TransactionState,
+    TransactionStateG,
 };
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use state::{MvccInPlaceHomes, MvccTerminalDecision, SelectedMvccTerminalCommitState};

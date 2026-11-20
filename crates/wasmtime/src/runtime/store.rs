@@ -2379,7 +2379,7 @@ impl StoreOpaque {
         } else {
             None
         };
-        use crate::runtime::transaction::addressing::{Addressing, SelectedAddressing};
+        use crate::runtime::transaction::{RecoveryAddressing, SelectedAddressing};
         let mut tmemory_version_floor = 0;
         let mut pending_undo_images = false;
         runtime.transition_to_recovered_persistent_storage(
@@ -2591,6 +2591,25 @@ impl StoreOpaque {
         )
     }
 
+    /// The transaction state typed for addressing mode `A`, with the object
+    /// table. A Store holds the selected mode's state only, so this is `None`
+    /// for another mode; it lets the hooks of every compiled mode be written
+    /// over `TransactionStateG<Self>`.
+    pub(crate) fn transaction_state_for_mode_and_object_table_mut<
+        A: crate::runtime::transaction::Addressing,
+    >(
+        &mut self,
+    ) -> Option<(
+        &mut crate::runtime::transaction::TransactionStateG<A>,
+        &mut ObjectTable,
+    )> {
+        let state: &mut dyn core::any::Any = &mut self.transaction_state;
+        Some((
+            state.downcast_mut::<crate::runtime::transaction::TransactionStateG<A>>()?,
+            &mut self.transaction_object_table,
+        ))
+    }
+
     pub(crate) fn transaction_durable_refs_and_object_table_mut(
         &mut self,
     ) -> (&mut DurableReferenceRegistry, &mut ObjectTable) {
@@ -2632,7 +2651,7 @@ impl StoreOpaque {
         reference: Rooted<ExternRef>,
     ) -> Result<wasmtime_environ::TransactionRefBits> {
         fn encode(handle: u32) -> Result<wasmtime_environ::TransactionRefBits> {
-            use crate::runtime::transaction::{Addressing, SelectedAddressing};
+            use crate::runtime::transaction::{ReferenceAddressing, SelectedAddressing};
             SelectedAddressing::encode_extern(handle)
         }
         for (&handle, rooted) in &self.transaction_extern_roots_by_handle {
@@ -2675,7 +2694,7 @@ impl StoreOpaque {
         handle: wasmtime_environ::TransactionRefBits,
     ) -> Option<Rooted<ExternRef>> {
         let handle = {
-            use crate::runtime::transaction::{Addressing, SelectedAddressing};
+            use crate::runtime::transaction::{ReferenceAddressing, SelectedAddressing};
             SelectedAddressing::extern_bridge_handle(handle)?
         };
         let owned = self
@@ -2729,7 +2748,7 @@ impl StoreOpaque {
         raw_gc_ref: u32,
         identity: crate::runtime::transaction::DurableExternIdentity,
     ) -> Result<()> {
-        use crate::runtime::transaction::{Addressing, SelectedAddressing};
+        use crate::runtime::transaction::{ReferenceAddressing, SelectedAddressing};
         SelectedAddressing::register_durable_extern(self, raw_gc_ref, identity)
     }
 

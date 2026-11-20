@@ -14,7 +14,9 @@ use super::{
 use crate::prelude::*;
 #[cfg(test)]
 use crate::runtime::transaction::PersistentObjectRefRaw;
-use crate::runtime::transaction::addressing::{Addressing, SELECTED_IS_OFFSET, SelectedAddressing};
+use crate::runtime::transaction::addressing::{
+    Addressing, RecoveryAddressing, SELECTED_IS_OFFSET, SelectedAddressing,
+};
 use crate::runtime::transaction::{
     GcPageRef, ObjectKind, TxObjectHeader,
     type_layout::{TypeLayoutId, TypeLayoutRegistry},
