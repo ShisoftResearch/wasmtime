@@ -543,6 +543,7 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     const CONTROL_CLASS_COUNT: usize;  // 7 table, 12 offset
     const GC_WITNESSES_SURVIVORS: bool; // survivors certified by a witness where they lie (offset)
     const ROOT_SLOT_BYTES: usize;      // 8 table, 16 offset
+    const EXCEPTION_PAYLOAD_CONVERTS: bool; // false table, true offset (below)
 
     type RefBits;
     type Mutator;                      // per-Store mutator state (offset: direct mutator)
@@ -565,7 +566,8 @@ pub(crate) trait ReferenceAddressing: Addressing {
     // classify_ref, is_persistent_ref, names_no_object, encode_volatile,
     // encode_extern, extern_bridge_handle, cached_identity,
     // persistent_reference_for_object, object_id_for_ref,
-    // detached_volatile_handle, live_ref_value, extern_* bridges
+    // detached_volatile_handle, live_ref_value, extern_* bridges,
+    // exception_payload_word, exception_payload_ref
 }
 pub(crate) trait MutatorAddressing: Addressing {
     // set_mutator_enabled, suspend/resume/retain segment,
@@ -596,7 +598,11 @@ These go through `A::...`:
 - the compatibility matrix (`MUTABLE_HOMES`, rule 2; `GC_WITNESSES_SURVIVORS`
   and `GC_MOVING_EPOCH`, rule 5), through the `TransactionAddressingMode`
   mirrors;
-- step 7 (`SNAPSHOT_HISTORY_IN_RECORDS`, in `RECLAIM_NEEDS_QUIESCENCE`).
+- step 7 (`SNAPSHOT_HISTORY_IN_RECORDS`, in `RECLAIM_NEEDS_QUIESCENCE`);
+- the native exception payload conversion (`EXCEPTION_PAYLOAD_CONVERTS`, the
+  two `exception_payload_*` hooks); codegen reads the mirror
+  `wasmtime_environ::TransactionAddressing::exception_payload_converts`, and
+  a const assertion in `addressing.rs` ties both to `KIND`.
 
 Not everything mode-specific does yet: shared state code still has
 `cfg(feature = "transaction-address-offset")` gates and `SELECTED_IS_OFFSET`
@@ -712,6 +718,28 @@ Contracts:
   root can therefore return different words. `tref.eq` compares identities
   (`transaction_ref_eq`), so Wasm cannot tell them apart
   (`native_wasm_cyclic_direct_graph_survives_updates_and_cold_recovery`).
+- A native exception payload field never holds an offset word. The commit's
+  reference inventory (frame stack maps, host roots, workspaces) does not see
+  into exception objects on the ordinary GC heap, so a word stored there would
+  go stale at the next promoting commit or moving epoch. A payload field holds
+  the reference's object-table name instead: the 32-bit transaction ref handle
+  (or null, an i31 immediate, a Store extern bridge handle). That is exactly
+  the object-table build's payload word, so `EXCEPTION_PAYLOAD_CONVERTS` is
+  false there and its hooks are the identity. Offset codegen calls
+  `transaction_exception_payload_word` per transactional `any`-hierarchy field
+  at `throw` and `transaction_exception_payload_ref` per field in a `catch` /
+  `catch_ref` landing pad (`func_environ/gc.rs`); the latter materialises the
+  object's current word as MVCC pglobal reads do
+  (`transaction_ref_handle_for_object_id_avoiding`). `throw_ref` passes the
+  exception object unchanged. The handle, not the `ObjectId`, is the name
+  because a transaction-local object gets a new `ObjectId` when its commit
+  retains it, while finalization re-associates its handle; handles are never
+  reused once retired. In every mode the `throw_ref` libcall marks the
+  transaction-local objects a payload names as escaping, so a commit retains
+  an object that only a held exception names
+  (`preserve_exception_payload_objects`, `vm/libcalls.rs`). Design and
+  measurements: `docs/shisoft/2026-11-20-offset-exception-payload-disclosure.md`;
+  tests `transaction/exception_payload_tests.rs`.
 
 Implications:
 
@@ -929,18 +957,21 @@ WASMTIME_TEST_REAL_PMEM=1".
     snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`, M06 6.6).
 14. `ObjectIndexPersistencePolicy::PersistentIndex` is not implemented.
 15. `persistence_sim` cannot model resize.
-16. Offset addressing rejects a module whose exception tag carries a
-    transactional reference: "direct-offset transactional references in native
-    exception payloads require heap root disclosure and are not supported"
-    (`environ/src/compile/module_environ.rs`, imported and defined tags;
-    `ExnType::new` in `types.rs`; test
-    `transaction_native_exception_payloads_are_not_gc_pointers`). The commit's
-    reference inventory (stack maps, host roots, workspaces) cannot see a word
-    stored in an exception object on the ordinary GC heap. Rewritten Kotlin
-    modules have such a tag (the `Throwable` payload), so Kotlin guests do not
-    load under offset addressing; the Kotlin integration tests check this error
-    and skip. What supporting it would take:
-    `docs/shisoft/2026-11-20-offset-exception-payload-disclosure.md`.
+16. Fixed (2026-11-20): offset addressing used to reject modules whose
+    exception tags carry transactional references ("... require heap root
+    disclosure ..."). Payload fields now hold object-table names (4.5), and
+    Kotlin guests load and run under offset addressing. What remains, in
+    both modes: a payload name is not a root for the collectors that run at
+    quiescent boundaries, so an object named only by an exception held across
+    `transaction_gc` or persistent GC may be collected, after which a catch
+    yields a stale handle that fails on use ("unknown transaction object ref
+    handle") and names no other object (tests
+    `exception_payload_is_not_a_*_gc_root_and_fails_closed`); `textern`
+    payload fields are untraced native externrefs (pre-existing); the host
+    cannot read transactional payload fields. Under offsets, a catch of a
+    persistent object outside a transaction resolves its newest record under
+    source admission (about 0.6 µs per field, measured in the design note
+    `docs/shisoft/2026-11-20-offset-exception-payload-disclosure.md`).
 
 ---
 
