@@ -104,10 +104,21 @@ impl DirectTraceRebind {
                 && self.manifest.epoch == self.tracing_epoch,
             "trace anchor identity mismatch"
         );
+        // Bytes 252..260: interleave flag, no final view, the collector
+        // marker, Compacting reclamation, four zero bytes. Any collector
+        // that supports offset relocation (`PersistentCollector::
+        // OFFSET_RELOCATION`) may be bound; recovery checks the carrier
+        // against the actual collector (`validate_collector`).
+        let collector = self.context.get(254).copied().and_then(
+            crate::runtime::transaction::TransactionPersistentCollector::from_context_marker,
+        );
         ensure!(
             self.context.len() == 340
                 && self.context.starts_with(b"RGC6")
-                && u64::from_le_bytes(self.context[252..260].try_into().unwrap()) <= 1
+                && self.context[252] <= 1
+                && self.context[253] == 0
+                && collector.is_some_and(|c| c.supports_offset_relocation())
+                && self.context[255..260] == [0; 5]
                 && self.context[260..340] == [0; 80],
             "trace rebinding requires exact exclusive unfinished-E runtime context"
         );
