@@ -998,3 +998,32 @@ What landed:
   under a selected append policy return early where the image log is the
   Redo stream (that build never writes an undo record; its append policy
   refuses the role).
+
+### Phase 2 verification (2026-11-20)
+
+- Check rows (Genoa, `cargo check -p wasmtime --lib --tests`, all 31 rows):
+  rc=0 for base `f15382354e` and for phase 2, with identical warning sets.
+- Lib suites (Genoa): none 2470, mvcc 2619, offset 2712, offset+mvcc 2887,
+  undo 2466, redo 2468, undo+mvcc 2638, redo+mvcc 2632, parallel 2474,
+  gcmoving 2748, offset+undo 2716, offset+redo 2722, offset+undo+parallel
+  2724, offset+redo+parallel 2731 passed; 0 failed in every row.
+- Root integration, every `tests/transaction_*.rs` with Kotlin (Selene,
+  default toolchain, `--features transaction-address-offset,wasmtime/<scheme>`):
+  offset+undo 112 passed, offset+redo 112 passed, 0 failed. The phase 1 fix
+  `2ab415cd05` alone: offset+undo 112 passed (before it, 109 passed and 3
+  failed). The Genoa integration script passed the root `transaction-address-offset`
+  feature with a `wasmtime/` prefix, so the offset-gated root test binaries
+  held no tests there; that is why phase 1 missed the three failures, and
+  the Selene full set is now the integration check.
+- Zero machine code (CGU=1 harness builds, normalized disassembly of every
+  `transaction` function): offset harness 2904 functions, 2 differ:
+  `compatibility::validate` (rule 7, setup only) and
+  `direct_chain_read::read_selected_direct_request` (the checked offset read
+  that the managed path falls back to). Its diff is a reordering of the same
+  stack moves plus padding: no added branch, call or load, and no store
+  access (`current_image_store` is `None` by a constant). Table harness 2443
+  functions, only `compatibility::validate` differs. The managed and borrowed
+  offset reads, the commit and the GC paths are unchanged.
+- Feature-gate lines (`feature = "transaction-…"`): 2135 → 2137, both on test
+  module declarations (`in_place_offset_tests` now `any(undo, redo)`, and
+  `mod redo`); shared code +0.
