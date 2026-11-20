@@ -892,6 +892,12 @@ impl DirectUserRecord<'_> {
         })
     }
 
+    /// A copy of the record's whole object frame (what an in-place image of
+    /// it holds), for a validated read (`VersionStore::current_read`).
+    pub(crate) fn frame_bytes(&self) -> Result<Vec<u8>> {
+        self.read_range(0, usize::try_from(self.header.record_len)?)
+    }
+
     /// [`Self::read`] answered from `image` instead of the mapped home: the
     /// object frame of this record's newest committed version when the home
     /// lags it (delayed install, `VersionStore::CURRENT_IN_STORE`). The image

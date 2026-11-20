@@ -1565,6 +1565,51 @@ impl<K: HomeKey> HomeVersionStore<K> {
         Ok(())
     }
 
+    /// Delayed install, before the commit point: replace the pending
+    /// after-image `commit` registered for `id` with `image`, of the same
+    /// length. An addressing whose home images name records the same commit
+    /// publishes (offsets) registers the draft at prepare and its durable
+    /// encoding once the publications have their words
+    /// (`HomeAddressing::finalize_home_updates`). No reader sees a pending
+    /// entry, so nothing read the draft.
+    pub(crate) fn replace_pending_after_image(
+        &self,
+        commit: &Arc<CommitRecord>,
+        id: ObjectId,
+        image: Arc<[u8]>,
+    ) -> Result<(), HomeStoreError> {
+        let key = self
+            .key_of(id)
+            .ok_or(HomeStoreError::Invariant("replace without a chain"))?;
+        let index = key.shard();
+        let mut shard = self.write_shard(index);
+        let object = shard
+            .chains
+            .get_mut(&key)
+            .ok_or(HomeStoreError::Invariant("replace without a chain"))?;
+        let head = object
+            .chain
+            .iter_mut()
+            .next()
+            .filter(|head| Arc::ptr_eq(&head.commit, commit))
+            .ok_or(HomeStoreError::Invariant("replace: head is not this commit"))?;
+        match &mut head.value {
+            HomeBody::Bytes(bytes)
+                if matches!(head.commit.state(), CommitState::Pending)
+                    && bytes.len() == image.len() =>
+            {
+                *bytes = image;
+            }
+            _ => {
+                return Err(HomeStoreError::Invariant(
+                    "replace: not a pending after-image of the same length",
+                ));
+            }
+        }
+        self.bump_generation(index);
+        Ok(())
+    }
+
     // -- retirement and install
 
     /// Call right after the commit record was committed. Undo: drop the

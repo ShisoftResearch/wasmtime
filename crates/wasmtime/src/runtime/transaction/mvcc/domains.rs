@@ -525,6 +525,54 @@ impl MvccRuntime {
         }
     }
 
+    /// [`crate::runtime::transaction::visibility::Visibility::read_object_history`]:
+    /// the domains chain only.
+    pub(crate) fn read_object_history(
+        &self,
+        snapshot: CommitTimestamp,
+        object: ObjectId,
+        request: ObjectRead,
+    ) -> Result<Option<ObjectReadResult>> {
+        let state = self.domains.lock()?;
+        state
+            .objects
+            .chains
+            .get(&object)
+            .and_then(|chain| chain.read_visible(snapshot))
+            .map(|payload| request.project(payload))
+            .transpose()
+    }
+
+    /// [`crate::runtime::transaction::visibility::Visibility::read_home_version`]:
+    /// the store only, never the domains (whose RAM history of the object
+    /// ends before its home record), under the domains lock that in-place
+    /// registration takes.
+    pub(crate) fn read_home_version<T>(
+        &self,
+        snapshot: CommitTimestamp,
+        object: ObjectId,
+        image: impl FnOnce(&[u8]) -> Result<T>,
+        current: impl FnOnce() -> Result<T>,
+    ) -> Result<Option<T>> {
+        use crate::runtime::transaction::home_versions::StoreVisible;
+        use crate::runtime::transaction::version_store::{SelectedVersionStore, VersionStore};
+        let _state = self.domains.lock()?;
+        let Some(store) = self.in_place.get_store() else {
+            return current().map(Some);
+        };
+        let visible =
+            <SelectedVersionStore as VersionStore>::snapshot_visible(store, object, snapshot)
+                .map_err(|error| crate::format_err!("home version store read failed: {error}"))?;
+        match visible {
+            StoreVisible::NoChain | StoreVisible::Home { .. } => current().map(Some),
+            StoreVisible::NotVisible => Ok(None),
+            StoreVisible::Bytes { bytes, .. } => {
+                store.note_snapshot_read_from_store();
+                image(&bytes).map(Some)
+            }
+        }
+    }
+
     /// Keep absent-chain selection and the current-record capture under one
     /// domains lock. A concurrent publication cannot slip between them.
     pub(crate) fn select_object_for_table<T>(

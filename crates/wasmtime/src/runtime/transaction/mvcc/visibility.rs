@@ -241,6 +241,25 @@ impl Visibility for MvccVisibility {
             .read_object_request(snapshot, object, request, current)
     }
 
+    fn read_object_history(
+        &self,
+        snapshot: CommitTimestamp,
+        object: ObjectId,
+        request: ObjectRead,
+    ) -> Result<Option<ObjectReadResult>> {
+        self.0.read_object_history(snapshot, object, request)
+    }
+
+    fn read_home_version<T>(
+        &self,
+        snapshot: CommitTimestamp,
+        object: ObjectId,
+        image: impl FnOnce(&[u8]) -> Result<T>,
+        current: impl FnOnce() -> Result<T>,
+    ) -> Result<Option<T>> {
+        self.0.read_home_version(snapshot, object, image, current)
+    }
+
     fn home_version_snapshot_pin(
         &self,
     ) -> Option<Arc<dyn crate::runtime::transaction::home_versions::SnapshotPinSource>> {

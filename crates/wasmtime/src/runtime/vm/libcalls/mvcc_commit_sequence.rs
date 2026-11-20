@@ -78,6 +78,12 @@ pub(super) fn install_mvcc_home_values(
         homes.registered,
         "in-place homes must be registered before they are written"
     );
+    if !homes.finalized {
+        finalize_mvcc_home_images(store, terminal)?;
+    }
+    let Some(homes) = terminal.homes.homes.as_mut() else {
+        return Ok(());
+    };
     // Out-of-place entries have no home write: their new record is a
     // publication, installed after the commit point.
     for entry in homes.entries.iter_mut().filter(|entry| !entry.logged) {
@@ -96,6 +102,71 @@ pub(super) fn install_mvcc_home_values(
     <SelectedLoggingScheme as MvccCommitSequence>::write_homes_before_commit(
         store, visibility, stream_id, txid, homes,
     )
+}
+
+/// Before any image is logged, once the publications are durable: turn the
+/// in-place updates into the addressing's durable home images
+/// (`HomeAddressing::finalize_home_updates`; offsets name the records this
+/// commit published, which have words only now). A delayed-install entry
+/// registered its draft after-image at prepare; it is replaced by the final
+/// one while still pending, so no reader saw the draft. The object table's
+/// images need nothing.
+fn finalize_mvcc_home_images(
+    store: &mut dyn VMStore,
+    terminal: &mut SelectedMvccTerminalCommitState,
+) -> Result<()> {
+    use crate::runtime::transaction::addressing::HomeAddressing;
+    let commit = &terminal.commit;
+    let publications = &terminal.durable_publications;
+    let markers = &terminal.durable_publication_markers;
+    let Some(homes) = terminal.homes.homes.as_mut() else {
+        return Ok(());
+    };
+    let in_place: Vec<usize> = homes
+        .entries
+        .iter()
+        .enumerate()
+        .filter_map(|(index, entry)| entry.update.is_some().then_some(index))
+        .collect();
+    let mut updates: Vec<_> = in_place
+        .iter()
+        .map(|&index| homes.entries[index].update.take().expect("an in-place entry"))
+        .collect();
+    let finalized = {
+        let (state, objects) = store
+            .store_opaque_mut()
+            .transaction_state_and_object_table_mut();
+        <SelectedAddressing as HomeAddressing>::finalize_home_updates(
+            state,
+            objects,
+            publications,
+            markers,
+            &mut updates,
+        )
+    };
+    for (&index, update) in in_place.iter().zip(updates) {
+        homes.entries[index].update = Some(update);
+    }
+    finalized?;
+    if <SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT {
+        for entry in &mut homes.entries {
+            let Some(update) = entry.update.as_ref() else {
+                continue;
+            };
+            if *entry.image != *update.after {
+                let image: Arc<[u8]> = Arc::from(update.after.as_slice());
+                homes
+                    .store
+                    .replace_pending_after_image(commit, entry.id, image.clone())
+                    .map_err(|error| {
+                        crate::format_err!("in-place after-image replacement failed: {error}")
+                    })?;
+                entry.image = image;
+            }
+        }
+    }
+    homes.finalized = true;
+    Ok(())
 }
 
 /// After the commit point, once the publications are installed and before

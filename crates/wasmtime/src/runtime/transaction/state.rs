@@ -8157,13 +8157,21 @@ impl TransactionState {
         // and recovery replays no image logged before its cut, so every
         // committed image is installed before a control slice (no commit runs
         // during the slice). The cycle's E pin ended at `Finalized`; nothing
-        // else holds an install back in a single-version build.
+        // else holds an install back in a single-version build, so an image
+        // left is an error. Under an MVCC trace admission an open snapshot
+        // may still hold one: the slice waits (blocked) and a later call
+        // retries.
         if super::version_store::DEFERRED_INSTALLS
             && matches!(cycle.postmark, PagedPostmark::Control)
-            && !self.gc_call_traced
         {
-            self.service_installs_after_finalized()?;
-            self.ensure_no_uninstalled_home_images()?;
+            if self.gc_call_traced {
+                if !self.prepare_gc_reclaim()? || self.has_uninstalled_home_images() {
+                    return Ok(true);
+                }
+            } else {
+                self.service_installs_after_finalized()?;
+                self.ensure_no_uninstalled_home_images()?;
+            }
         }
         let runtime = self
             .shared_region_runtime
@@ -8612,6 +8620,15 @@ impl TransactionState {
             }
         }
         self.service_home_installs()
+    }
+
+    /// The home version store holds a committed or pending image its home
+    /// lacks.
+    fn has_uninstalled_home_images(&self) -> bool {
+        self.shared_region_runtime
+            .as_ref()
+            .and_then(|runtime| runtime.home_versions())
+            .is_some_and(|store| store.uninstalled_entries() != 0)
     }
 
     /// The home version store holds no committed image its home lacks.

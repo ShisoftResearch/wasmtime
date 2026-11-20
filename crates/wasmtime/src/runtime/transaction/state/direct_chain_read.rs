@@ -84,6 +84,10 @@ impl TransactionState {
             .clone();
         let permit = runtime.begin_user_transaction_region()?;
         let homes = current_image_store(&runtime);
+        if homes.is_some() {
+            // Delayed install under MVCC reads homes through the store.
+            self.attach_home_store_source();
+        }
         let space = self.durable_log.direct_user_address_space(runtime)?;
         let scope = space.scope(&permit)?;
         let pinned = scope.resolve(reference)?;
@@ -148,6 +152,10 @@ impl TransactionState {
             .clone();
         let permit = runtime.begin_user_transaction_region()?;
         let homes = current_image_store(&runtime);
+        if homes.is_some() {
+            // Delayed install under MVCC reads homes through the store.
+            self.attach_home_store_source();
+        }
         let space = self.durable_log.direct_user_address_space(runtime)?;
         let scope = space.scope(&permit)?;
         let record = scope.resolve(reference)?;
@@ -201,6 +209,10 @@ impl TransactionState {
             .clone();
         let permit = runtime.begin_user_transaction_region()?;
         let homes = current_image_store(&runtime);
+        if homes.is_some() {
+            // Delayed install under MVCC reads homes through the store.
+            self.attach_home_store_source();
+        }
         let space = self.durable_log.direct_user_address_space(runtime)?;
         let scope = space.scope(&permit)?;
         let record = scope.resolve(reference)?;
@@ -559,27 +571,26 @@ impl TransactionState {
     }
 }
 
-/// The home version store a current read consults first: only where the
-/// home may lag the newest committed version (`CURRENT_IN_STORE`, delayed
-/// install); `None` in every other build, so their reads keep no store.
+/// The home version store an offset read consults besides the home: only
+/// where it may hold a version the home lacks (`HOME_OVERLAY`: delayed
+/// install, MVCC snapshots of in-place homes, validated current reads);
+/// `None` in every other build, so their reads keep no store.
 #[inline(always)]
 fn current_image_store(
     runtime: &crate::runtime::transaction::region_runtime::TransactionRegionRuntime,
 ) -> Option<std::sync::Arc<crate::runtime::transaction::home_versions::SelectedHomeStore>> {
-    use crate::runtime::transaction::version_store::{SelectedVersionStore, VersionStore};
-    if <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE {
+    if crate::runtime::transaction::version_store::HOME_OVERLAY {
         runtime.home_versions().cloned()
     } else {
         None
     }
 }
 
-/// `homes` is the region's home version store (`None` without one). Where the
-/// home may lag the newest committed version (`CURRENT_IN_STORE`, delayed
-/// install), a current read takes that version's uninstalled image from the
-/// store, keyed by the selected home, before the mapped home. The reader
-/// holds the object's read lock, so no image of it is registered or committed
-/// meanwhile, and an install writes the home before it drops the image.
+/// `homes` is the region's home version store, where an offset read
+/// consults it (`current_image_store`). A selected record is the object's
+/// home, born at or before the snapshot (design D1: a singleton chain whose
+/// aux birth stamp `select_version_from` checks); `read_in_place_home`
+/// answers from it and the store.
 fn read_selected_direct_request<'a>(
     scope: &DirectUserReadScope<'a>,
     initial: DirectUserRecord<'a>,
@@ -588,7 +599,6 @@ fn read_selected_direct_request<'a>(
     request: ObjectRead,
     homes: Option<&crate::runtime::transaction::home_versions::SelectedHomeStore>,
 ) -> Result<(ObjectReadResult, Option<ObjectValueAbi>)> {
-    use crate::runtime::transaction::version_store::{SelectedVersionStore, VersionStore};
     #[cfg(feature = "transaction-mvcc")]
     let snapshot = context.snapshot;
     #[cfg(not(feature = "transaction-mvcc"))]
@@ -596,23 +606,17 @@ fn read_selected_direct_request<'a>(
         let _ = context;
         u64::MAX
     };
+    use crate::runtime::transaction::version_store::HOME_OVERLAY;
+    // Every store branch reads the build constant first, so builds without
+    // a home overlay (Zero) compile none of it.
     if let Some(record) = scope.select_version_from(initial, snapshot)? {
         ensure!(
             record.identity() == object,
             "direct version identity mismatch"
         );
-        // Single-version only: MVCC over in-place offset homes is refused
-        // (matrix rule 7) until its snapshot reads go through the store.
-        if <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE {
-            if let Some(image) = homes.and_then(|homes| {
-                <SelectedVersionStore as VersionStore>::current_uninstalled_image(
-                    homes,
-                    object,
-                    record.reference().file_offset(),
-                )
-            }) {
-                let read = record.read_image(&image, request)?;
-                return project_direct_chain_read(scope, &record, read);
+        if HOME_OVERLAY {
+            if let Some(homes) = homes {
+                return read_in_place_home(scope, &record, context, object, request, homes);
             }
         }
         return project_direct_chain_record(scope, &record, request);
@@ -622,11 +626,80 @@ fn read_selected_direct_request<'a>(
     // before first promotion. It may satisfy an older snapshot when no physical
     // version is eligible, but must never shadow a selected physical version.
     // No current heap body may supply a fallback for an invisible new object.
+    // Over in-place homes the home version store is not asked here: its
+    // versions are all of the home, born after the snapshot.
+    if HOME_OVERLAY && homes.is_some() {
+        if let Some(value) = context
+            .visibility
+            .read_object_history(context.snapshot, object, request)?
+        {
+            return Ok((value, None));
+        }
+        bail!("direct object is not visible at transaction snapshot")
+    }
     #[cfg(feature = "transaction-mvcc")]
     if let Some(value) = context.read_object_request(object, request, || Ok(None))? {
         return Ok((value, None));
     }
     bail!("direct object is not visible at transaction snapshot")
+}
+
+/// A read of an in-place home (design 2.6), whose record `record` is born at
+/// or before the reader's snapshot:
+///
+/// - MVCC snapshot (`SNAPSHOT_PINS_VERSION_STORE`): the store's version at the
+///   snapshot, else the home, under the lock in-place registration takes
+///   (`Visibility::read_home_version`);
+/// - validated current read (`VALIDATED_HOME_READS`: the reader excludes no
+///   committer): the store's newest committed version, else a copy of the
+///   home no chain mutation overlapped (`VersionStore::current_read`);
+/// - delayed install (`CURRENT_IN_STORE`, lock-based): the newest committed
+///   image not yet installed, else the home. The reader holds the object's
+///   read lock, so no image of it is registered or committed meanwhile, and
+///   an install writes the home before it drops the image;
+/// - otherwise the home.
+///
+/// Every version the store holds is a complete home frame in the durable
+/// encoding (`DirectUserRecord::read_image`).
+fn read_in_place_home(
+    scope: &DirectUserReadScope<'_>,
+    record: &DirectUserRecord<'_>,
+    context: &VisibilityReadContext,
+    object: ObjectId,
+    request: ObjectRead,
+    homes: &crate::runtime::transaction::home_versions::SelectedHomeStore,
+) -> Result<(ObjectReadResult, Option<ObjectValueAbi>)> {
+    use crate::runtime::transaction::home_versions::CurrentRead;
+    use crate::runtime::transaction::version_store::{
+        SNAPSHOT_PINS_VERSION_STORE, SelectedVersionStore, VALIDATED_HOME_READS, VersionStore,
+    };
+    let image =
+        |bytes: &[u8]| project_direct_chain_read(scope, record, record.read_image(bytes, request)?);
+    if SNAPSHOT_PINS_VERSION_STORE {
+        return context
+            .visibility
+            .read_home_version(context.snapshot, object, image, || {
+                project_direct_chain_record(scope, record, request)
+            })?
+            .context("direct object is not visible at transaction snapshot");
+    }
+    let offset = record.reference().file_offset();
+    if VALIDATED_HOME_READS {
+        return match <SelectedVersionStore as VersionStore>::current_read(homes, object, offset, || {
+            record.frame_bytes()
+        })? {
+            CurrentRead::Overlay(bytes) => image(&bytes),
+            CurrentRead::Home(bytes) => image(&bytes),
+        };
+    }
+    if <SelectedVersionStore as VersionStore>::CURRENT_IN_STORE {
+        if let Some(bytes) =
+            <SelectedVersionStore as VersionStore>::current_uninstalled_image(homes, object, offset)
+        {
+            return image(&bytes);
+        }
+    }
+    project_direct_chain_record(scope, record, request)
 }
 
 fn project_direct_chain_record(

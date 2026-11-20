@@ -35,6 +35,17 @@ const MVCC: bool = <SelectedVisibility as Visibility>::MULTIVERSION;
 const REDO: bool = <SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT;
 /// Header (32 bytes, padded) plus two 20-byte value slots of the test object.
 const RECORD_LEN: u32 = 32 + 2 * 20;
+/// A failure before the commit point of a commit whose outcome needs
+/// recovery closes the whole region, not only the failing Store and new
+/// publications: on offsets `BoundPublication::mark_recovery_required`
+/// quarantines user admission and the certification authorities of every
+/// Store (`quarantine_direct_chain_publications`). Under Undo a failure after
+/// a home write is such a commit (M02 2.3.5); Redo writes no home first.
+const REGION_QUARANTINE: bool = super::addressing::SELECTED_IS_OFFSET && !REDO;
+/// Conflicts one writer round may take before the test reports the writer
+/// as starved instead of retrying forever. The object-table builds need a
+/// few dozen per round (at most about 3,500 over a whole run).
+const STARVED_AFTER: usize = 100_000;
 
 fn runtime(store: &Store<()>) -> TransactionRegionRuntime {
     store
@@ -289,10 +300,16 @@ fn paused_writer_case(writer_fails: bool) -> Result<()> {
         // the homes), which bumps nothing.
         if let Err(error) = committed {
             let error = format!("{error:#}");
-            assert!(REDO && is_conflict(&error), "{error}");
+            assert!(
+                (REDO && is_conflict(&error))
+                    || (REGION_QUARANTINE && error.contains("must be resumed before mutation")),
+                "{error}"
+            );
         }
         assert_eq!(home_pair()?, (8, 8), "the home was not restored");
-        assert_eq!(read_committed(&mut reader, &reader_instance, object)?, (8, 8));
+        if !REGION_QUARANTINE {
+            assert_eq!(read_committed(&mut reader, &reader_instance, object)?, (8, 8));
+        }
         // Undo: the failure came after a home write, so the writer's Store
         // is quarantined and the region takes no new publication until
         // recovery; a reopen recovers it. Redo: the same reopen.
@@ -404,7 +421,10 @@ fn fail_once(
 ///
 /// Under Undo such a failure quarantines its Store and the region takes no
 /// new publication until recovery, so it is the last write: the readers go
-/// on reading after it. Under Redo every fifth commit of writer A fails.
+/// on reading after it (on offsets the region admits no transaction until
+/// recovery, [`REGION_QUARANTINE`]: the readers stop with that error, and a
+/// reopen reads a committed value). Under Redo every fifth commit of writer A
+/// fails.
 #[test]
 fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
     // MVCC commits retain more region blocks between collections (the test
@@ -428,7 +448,7 @@ fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
         let (mut other, other_instance) = attach(&engine, &module, &store)?;
         let (done, after_failure, failure_phase) =
             (done.clone(), after_failure.clone(), failure_phase.clone());
-        readers.push(std::thread::spawn(move || -> Result<(Vec<i32>, usize)> {
+        readers.push(std::thread::spawn(move || -> Result<(Vec<i32>, usize, Option<String>)> {
             let _clear = clear_current_thread_transaction_on_drop_for_test();
             let mut seen = Vec::new();
             let mut conflicts = 0;
@@ -443,10 +463,13 @@ fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
                         }
                     }
                     Err(error) if is_conflict(&format!("{error:#}")) => conflicts += 1,
+                    Err(error) if REGION_QUARANTINE && late => {
+                        return Ok((seen, conflicts, Some(format!("{error:#}"))));
+                    }
                     Err(error) => return Err(error),
                 }
             }
-            Ok((seen, conflicts))
+            Ok((seen, conflicts, None))
         }));
     }
     // Writer A: the main Store, odd values; every fifth commit fails after
@@ -460,6 +483,7 @@ fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
             let mut conflicts = 0;
             for round in 1..=WRITES {
                 let value = 2 * round;
+                let mut tries = 0;
                 loop {
                     match write_committed(&mut second, &second_instance, object, value) {
                         Ok(()) => {
@@ -469,6 +493,8 @@ fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
                         Err(error) if is_conflict(&format!("{error:#}")) => conflicts += 1,
                         Err(error) => return Err(error),
                     }
+                    tries += 1;
+                    ensure!(tries < STARVED_AFTER, "writer B starved in round {round}");
                 }
             }
             Ok(conflicts)
@@ -481,6 +507,7 @@ fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
             fail_once(&engine, &module, &store, object, value, &failed, &mut conflicts_a)?;
             continue;
         }
+        let mut tries = 0;
         loop {
             match call(&mut store, &instance, "set", value) {
                 Ok(()) => {
@@ -490,6 +517,12 @@ fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
                 Err(error) if is_conflict(&format!("{error:#}")) => conflicts_a += 1,
                 Err(error) => return Err(error),
             }
+            tries += 1;
+            if tries >= STARVED_AFTER {
+                // Stop the readers so the test ends with this error.
+                done.store(true, Ordering::Release);
+                bail!("writer A starved in round {round} ({tries} conflicts)");
+            }
         }
     }
     let conflicts_b = writer_b.join().unwrap()?;
@@ -498,7 +531,11 @@ fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
     failure_phase.store(true, Ordering::Release);
     fail_once(&engine, &module, &store, object, 2 * WRITES + 1, &failed, &mut conflicts_a)?;
     let start = after_failure.load(Ordering::Acquire);
-    while after_failure.load(Ordering::Acquire) < start + READERS * 10 {
+    // A reader that ended (with an error) reads no more: stop waiting and
+    // report its error below instead of spinning.
+    while after_failure.load(Ordering::Acquire) < start + READERS * 10
+        && !readers.iter().any(|reader| reader.is_finished())
+    {
         std::thread::yield_now();
     }
     done.store(true, Ordering::Release);
@@ -508,7 +545,13 @@ fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
     let mut reads = 0;
     let mut reader_conflicts = 0;
     for reader in readers {
-        let (seen, conflicts) = reader.join().unwrap()?;
+        let (seen, conflicts, stopped) = reader.join().unwrap()?;
+        if let Some(error) = stopped {
+            ensure!(
+                error.contains("recovery required") || error.contains("must be resumed before mutation"),
+                "a reader stopped after the failure for another reason: {error}"
+            );
+        }
         reader_conflicts += conflicts;
         for value in seen {
             ensure!(
@@ -522,13 +565,19 @@ fn concurrent_readers_never_commit_a_torn_or_uncommitted_home() -> Result<()> {
             reads += 1;
         }
     }
-    let (a, b) = get(&mut store, &instance)?;
-    assert_eq!(a, b);
-    assert!(committed.contains(&a));
     let retries = runtime(&store)
         .home_store_counters()
         .map(|c| c.generation_retries)
         .unwrap_or(0);
+    let (a, b) = if REGION_QUARANTINE {
+        drop((store, instance));
+        let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
+        get(&mut store, &instance)?
+    } else {
+        get(&mut store, &instance)?
+    };
+    assert_eq!(a, b);
+    assert!(committed.contains(&a));
     eprintln!(
         "in-place {:?} readers: {reads} committed reads, {reader_conflicts} reader conflicts, \
          writer conflicts {conflicts_a}/{conflicts_b}, {} failed commits, {retries} validated-read retries",

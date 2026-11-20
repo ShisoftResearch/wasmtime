@@ -66,32 +66,28 @@ fn in_place_schemes_reject_unsupported_components() {
             validate(build, reference)
                 .unwrap_or_else(|error| panic!("{scheme:?} {policy:?} MVCC: {error}"));
         }
-        // The remaining rules still apply under MVCC.
-        let offsets = TransactionBuildComponents {
-            addressing: TransactionAddressingMode::PersistentOffset,
-            ..mvcc
-        };
-        assert!(validate(offsets, reference).is_err());
-
-        // Rule 2 admits offsets (singleton-chain homes, design D1); rule 7
-        // stages them: Undo and Redo, single-version, reads that exclude a
-        // committer (MVCC above is phase 3). Rule 6 (per GC call) refuses
-        // the moving epoch until phase 4.
-        let offsets = TransactionBuildComponents {
-            addressing: TransactionAddressingMode::PersistentOffset,
-            ..supported
-        };
-        validate(offsets, reference)
-            .unwrap_or_else(|error| panic!("{scheme:?} on offsets: {error}"));
-        for policy in [
-            TransactionConcurrencyPolicy::OptimisticValidation,
-            TransactionConcurrencyPolicy::TimestampOrdering,
+        // Rule 2 admits offsets (singleton-chain homes, design D1) under
+        // every visibility and policy (rule 7 retired with phase 3). Rule 6
+        // (per GC call) refuses the moving epoch until phase 4.
+        for visibility in [
+            TransactionVisibilityMode::SingleVersion,
+            TransactionVisibilityMode::Mvcc,
         ] {
-            let build = TransactionBuildComponents {
-                concurrency_control: policy,
-                ..offsets
-            };
-            assert!(validate(build, reference).is_err(), "{scheme:?} {policy:?} on offsets");
+            for policy in [
+                TransactionConcurrencyPolicy::LockBased,
+                TransactionConcurrencyPolicy::OptimisticValidation,
+                TransactionConcurrencyPolicy::TimestampOrdering,
+            ] {
+                let build = TransactionBuildComponents {
+                    addressing: TransactionAddressingMode::PersistentOffset,
+                    visibility,
+                    concurrency_control: policy,
+                    ..supported
+                };
+                validate(build, reference).unwrap_or_else(|error| {
+                    panic!("{scheme:?} {visibility:?} {policy:?} on offsets: {error}")
+                });
+            }
         }
 
         // Rule 3, single-version: these policies' reads do not exclude a

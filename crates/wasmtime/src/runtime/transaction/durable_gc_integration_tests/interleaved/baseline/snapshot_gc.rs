@@ -173,6 +173,11 @@ fn interleaved_gc_completes_under_overlapping_snapshots() -> Result<()> {
         call(&mut f.store, &f.instance, "extra")?;
         let dead = find_struct(&mut f.store, 123)?;
         call(&mut f.store, &f.instance, "clear_extra")?;
+        // The garbage's MVCC history in the RAM domains. Offsets keep none
+        // of a persistent payload (in-place homes, design 2026-11-20 §2.9):
+        // its versions are its home and the home version store's chain,
+        // which it lacks too (it was never overwritten).
+        let dead_history = runtime.object_version_count_for_test(dead)?;
         let baseline = runtime.coordinator_metadata_for_test()?.baseline_timestamp;
         let before = visibility.gc_snapshot_counters()?;
 
@@ -251,9 +256,16 @@ fn interleaved_gc_completes_under_overlapping_snapshots() -> Result<()> {
         assert!(counters.trace_admissions_with_snapshots > before.trace_admissions_with_snapshots);
         assert!(counters.trace_slices > before.trace_slices);
         assert!(!present(&mut f.store, dead)?, "{collector:?}: garbage survived");
-        if !RECLAIM_NEEDS_QUIESCENCE {
-            // Collected under the trace admission, without a rebase. (Offset:
-            // collected under the full barrier, whose rebase cleared it.)
+        if !RECLAIM_NEEDS_QUIESCENCE && OFFSET {
+            // In-place offsets (Zero offsets need quiescence): collected
+            // under the trace admission with no history to drop.
+            assert_eq!(dead_history, 0, "{collector:?}: RAM history of a persistent offset payload");
+            let homes = f.store.as_context_mut().0.transaction_region_runtime().home_versions().cloned();
+            assert_eq!(homes.map_or(0, |homes| homes.chain_len(dead)), 0, "{collector:?}");
+        } else if !RECLAIM_NEEDS_QUIESCENCE {
+            // Collected under the trace admission, without a rebase. (Zero
+            // offsets: collected under the full barrier, whose rebase
+            // cleared it.)
             assert!(
                 counters.collected_histories_dropped > before.collected_histories_dropped,
                 "{collector:?}: {counters:?}"

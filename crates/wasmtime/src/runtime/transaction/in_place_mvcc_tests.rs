@@ -118,6 +118,25 @@ pub(super) fn mvcc_read(
         .transpose()
 }
 
+/// Design D1 (`docs/shisoft/2026-11-20-inplace-offset-design.md` §2.2): the
+/// addressing writes an existing object in place even in a commit that
+/// promotes objects (offsets: an out-of-place version would be a chain
+/// successor). The object table publishes such a commit's writes out of
+/// place, which the out-of-place schedules below rely on.
+pub(super) fn promotion_commits_stay_in_place() -> bool {
+    <super::addressing::SelectedAddressing as super::addressing::HomeAddressing>::writes_home_in_place(true)
+}
+
+/// The home of `id` after a commit that promoted objects: a new record in
+/// the object table build, the same home under D1.
+pub(super) fn assert_promotion_placement(before: u64, after: u64, what: &str) {
+    if promotion_commits_stay_in_place() {
+        assert_eq!(after, before, "{what}: D1 keeps the home of a promotion commit's writes");
+    } else {
+        assert_ne!(after, before, "{what}: the fixture must publish out of place");
+    }
+}
+
 pub(super) fn visible(store: &Store<()>) -> Result<CommitTimestamp> {
     runtime(store).visibility().visible_timestamp()
 }
@@ -464,6 +483,16 @@ fn a_snapshot_older_than_the_object_sees_no_version_after_an_in_place_update() -
     let created = visible(&store)?;
     let runtime = runtime(&store);
     let id = root_id(&store)?;
+    if promotion_commits_stay_in_place() {
+        // Offsets: the MVCC runtime's object read below (`mvcc_read`) is the
+        // object table's path, whose RAM history holds the object from its
+        // creation; on offsets that history holds no persistent payload and
+        // the Store's read checks the home's birth instead. The same schedule
+        // through that read is
+        // `in_place_offset_tests::mvcc::a_snapshot_older_than_the_object_never_reads_its_pre_image`.
+        finish(&mut store, ancient)?;
+        return Ok(());
+    }
     let home = home_loc(&store, id)?;
     store.transaction_state().attach_home_store_source();
     assert_eq!(mvcc_read(&runtime, home, ancient_snapshot, id)?, None);
@@ -602,6 +631,15 @@ fn write_skew_over_in_place_objects_is_rejected() -> Result<()> {
 
 /// Retention: pre-images held for a snapshot drop when it ends; the chain
 /// itself stays for certification until a full GC rebase releases it.
+///
+/// Offsets (D1): the RAM domains hold no chain for a persistent payload,
+/// so the release rule (`MvccRuntime::release_collapsed_in_place_chains`:
+/// the only entry is committed, in the home and at or below the snapshot
+/// horizon, and no domains chain describes the object) lets a collapsed
+/// chain go as soon as a release runs, which a Redo install does;
+/// certification then answers from the coordinator baseline, which every
+/// snapshot at or above the horizon reads as "no conflict" just as it
+/// would the released stamp.
 #[test]
 fn pre_images_drop_when_the_snapshot_ends_and_chains_at_the_rebase() -> Result<()> {
     let _clear = clear_current_thread_transaction_on_drop_for_test();
@@ -619,7 +657,14 @@ fn pre_images_drop_when_the_snapshot_ends_and_chains_at_the_rebase() -> Result<(
     } else {
         assert_eq!(c.preimage_dropped, 1, "{c:?}");
     }
-    assert_eq!(c.chains_resident, 1, "the chain stays for certification: {c:?}");
+    let id = root_id(&store)?;
+    let chain_len = |store: &Store<()>| runtime(store).home_versions().unwrap().chain_len(id);
+    if promotion_commits_stay_in_place() {
+        assert!(c.chains_resident <= 1, "{c:?}");
+        assert_eq!(c.chains_resident, chain_len(&store) as u64, "{c:?}");
+    } else {
+        assert_eq!(c.chains_resident, 1, "the chain stays for certification: {c:?}");
+    }
 
     let old = begin_suspended(&mut store)?;
     call(&mut store, &instance, "set", 3)?;
@@ -633,9 +678,13 @@ fn pre_images_drop_when_the_snapshot_ends_and_chains_at_the_rebase() -> Result<(
     let released = counters(&store);
     assert_eq!(released.preimage_entries, 0, "{released:?}");
     assert_eq!(released.preimage_bytes_held, 0, "{released:?}");
-    assert_eq!(released.chains_resident, 1, "{released:?}");
-    let id = root_id(&store)?;
-    assert_eq!(runtime(&store).home_versions().unwrap().chain_len(id), 1);
+    if promotion_commits_stay_in_place() {
+        assert!(released.chains_resident <= 1, "{released:?}");
+        assert_eq!(chain_len(&store) as u64, released.chains_resident, "{released:?}");
+    } else {
+        assert_eq!(released.chains_resident, 1, "{released:?}");
+        assert_eq!(chain_len(&store), 1);
+    }
 
     // A full collection rebases MVCC history and releases the chain.
     let report = store.transaction_persistent_gc(Default::default())?;
@@ -646,6 +695,23 @@ fn pre_images_drop_when_the_snapshot_ends_and_chains_at_the_rebase() -> Result<(
     assert_eq!(get(&mut store, &instance)?, (4, 4));
     call(&mut store, &instance, "set", 5)?;
     assert_eq!(get(&mut store, &instance)?, (5, 5));
+    if promotion_commits_stay_in_place() {
+        // After a release the next in-place commit starts a new chain, whose
+        // stamp certification reads: a snapshot older than it still loses.
+        let late = begin_suspended(&mut store)?;
+        assert_eq!(read_in(&mut store, &instance, late)?, (5, 5));
+        call(&mut store, &instance, "set", 6)?;
+        let result = within(&mut store, late, |store| call(store, &instance, "set", 9))
+            .and_then(|()| commit(&mut store, &instance, late));
+        let error = format!("{:#}", result.unwrap_err());
+        assert!(is_conflict(&error), "{error}");
+        if store.transaction_state().active_transaction().is_some()
+            || store.transaction_state().transaction_is_open(late)
+        {
+            let _ = finish(&mut store, late);
+        }
+        assert_eq!(get(&mut store, &instance)?, (6, 6), "the lost update committed");
+    }
     Ok(())
 }
 
@@ -1315,6 +1381,10 @@ pub(super) fn root_offset(store: &Store<()>, id: ObjectId) -> Result<u64> {
 
 /// An aborted in-place prepare leaves a store chain `[(c, InHome)]`; then the
 /// root is published out of place at stamp `t`. Returns the root and `t`.
+/// Under D1 (offsets) no out-of-place version exists: the promotion commit
+/// writes the root in place at `t`, over the same store chain, and the
+/// tests that use this fixture check that their property holds for that
+/// in-place commit.
 fn abort_in_place_then_publish_out_of_place(
     store: &mut Store<()>,
     instance: &Instance,
@@ -1332,11 +1402,7 @@ fn abort_in_place_then_publish_out_of_place(
     call(store, instance, "make_volatile", 9)?;
     let before = root_offset(store, id)?;
     call(store, instance, "set_and_promote", 3)?;
-    assert_ne!(
-        root_offset(store, id)?,
-        before,
-        "the fixture must publish the root out of place"
-    );
+    assert_promotion_placement(before, root_offset(store, id)?, "the root");
     Ok((id, visible(store)?))
 }
 
@@ -1459,7 +1525,9 @@ fn a_new_domains_baseline_does_not_hide_an_older_in_place_version() -> Result<()
     call(&mut store, &instance, "set", 5)?;
     let before = root_offset(&store, id)?;
     call(&mut store, &instance, "set_and_promote", 6)?;
-    assert_ne!(root_offset(&store, id)?, before, "the root went out of place");
+    // Under D1 (offsets) no domains chain is created for the root: the
+    // snapshot's version is the store's pre-image of the in-place commits.
+    assert_promotion_placement(before, root_offset(&store, id)?, "the root");
     let read = within(&mut store, snapshot, |s| call_get(s, &instance))?;
     finish(&mut store, snapshot)?;
     assert!(runtime.home_gc_pins().unwrap().release(7));
@@ -1508,16 +1576,36 @@ fn the_marker_reads_the_e_record_when_the_store_chain_starts_after_e() -> Result
     assert_eq!(home_store.chain_len(id), 0);
     let before = root_offset(&store, id)?;
     call(&mut store, &instance, "set_and_promote", 3)?;
-    assert_ne!(root_offset(&store, id)?, before, "the root went out of place");
+    assert_promotion_placement(before, root_offset(&store, id)?, "the root");
     call(&mut store, &instance, "set", 4)?;
     assert!(home_store.chain_len(id) >= 2, "the in-place write started a chain");
-    assert!(
-        matches!(
-            home_store.read_bytes(id, e).map_err(|e| format_err!("{e}"))?,
-            super::home_versions::BytesRead::NotVisible
-        ),
-        "the schedule needs a store chain that starts after E"
-    );
+    let at_e = home_store.read_bytes(id, e).map_err(|e| format_err!("{e}"))?;
+    if promotion_commits_stay_in_place() {
+        // D1: the promotion commit wrote the root in place, so the chain
+        // starts with the pre-image of the root's version at E; a chain
+        // that starts after E cannot exist for an object live at E (its
+        // home was born at or before E, and every version since is in the
+        // store). The marker's E read is that pre-image (Undo) or the
+        // installed base the E pin holds (Redo).
+        use super::home_versions::BytesRead;
+        let value = |bytes: &[u8]| -> Result<Option<ObjectValue>> {
+            let ObjectPayload::Struct(values) = decode_record_bytes(bytes)? else {
+                bail!("a struct");
+            };
+            Ok(values.first().cloned())
+        };
+        let first = match &at_e {
+            BytesRead::Overlay(bytes) => value(bytes)?,
+            BytesRead::Home(bytes) => value(bytes)?,
+            other => bail!("D1: the store does not answer E: {other:?}"),
+        };
+        assert_eq!(first, Some(ObjectValue::I32(1)), "the store's E version is not the seed");
+    } else {
+        assert!(
+            matches!(at_e, super::home_versions::BytesRead::NotVisible),
+            "the schedule needs a store chain that starts after E"
+        );
+    }
     let mut completed = false;
     for _ in 0..100_000 {
         let report = store.transaction_persistent_gc(stepping())?;
@@ -1690,7 +1778,9 @@ fn a_full_admission_under_a_gc_e_pin_does_not_lose_a_live_object() -> Result<()>
     call0(&mut race.store, &instance, "cut_a")?;
     let before = root_offset(&race.store, race.a)?;
     call0(&mut race.store, &instance, "touch_a_and_promote")?;
-    assert_ne!(root_offset(&race.store, race.a)?, before, "a went out of place");
+    // Under D1 (offsets) `a` stays in its home: the marker's E read of `a`
+    // is the store's pre-image (the edge to `b` before the cut).
+    assert_promotion_placement(before, root_offset(&race.store, race.a)?, "a");
     assert_eq!(call_i(&mut race.store, &instance, "b")?, 7);
 
     let mut completed = false;

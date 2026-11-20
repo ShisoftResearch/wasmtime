@@ -95,6 +95,40 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     where
         F: FnOnce() -> Result<Option<ObjectReadResult>>;
 
+    /// A snapshot read of an object whose versions are its home record and
+    /// the region's home version store only (in-place homes on persistent
+    /// offsets: the RAM history holds no version of a persistent payload).
+    /// The store's version at `snapshot`, decoded by `image` (the caller's
+    /// encoding of a home); else the home, read by `current`; `None` when the
+    /// store's chain has no version at `snapshot`. Taken under the lock
+    /// in-place registration takes, so a commit's pre-image is registered
+    /// before or after the whole read. The caller has checked that the home
+    /// record was born at or before `snapshot`. Single-version: `current`.
+    fn read_home_version<T>(
+        &self,
+        snapshot: CommitTimestamp,
+        object: ObjectId,
+        image: impl FnOnce(&[u8]) -> Result<T>,
+        current: impl FnOnce() -> Result<T>,
+    ) -> Result<Option<T>> {
+        let _ = (snapshot, object, image);
+        current().map(Some)
+    }
+
+    /// The RAM history's version of `object` at `snapshot`, never the home
+    /// version store's: under in-place homes on offsets it holds only the
+    /// volatile period before the object's first promotion, which a snapshot
+    /// older than the home record reads. Single-version: none.
+    fn read_object_history(
+        &self,
+        snapshot: CommitTimestamp,
+        object: ObjectId,
+        request: ObjectRead,
+    ) -> Result<Option<ObjectReadResult>> {
+        let _ = (snapshot, object, request);
+        Ok(None)
+    }
+
     // ---- The region's in-place home version store (`version_store.rs`) ----
     //
     // The region runtime calls these only where the build's derived facts

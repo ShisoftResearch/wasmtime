@@ -74,6 +74,9 @@ pub(crate) struct MvccInPlaceHomes {
     pub(crate) group: Option<Arc<InstallGroup>>,
     /// The entries are registered (prepare done).
     pub(crate) registered: bool,
+    /// The in-place updates carry the addressing's durable home images
+    /// (`HomeAddressing::finalize_home_updates`, after the publications).
+    pub(crate) finalized: bool,
     /// The objects were published in the store after the commit record was.
     pub(crate) published: bool,
     /// The slots' local versions were bumped after the commit point.
@@ -86,6 +89,7 @@ impl core::fmt::Debug for MvccInPlaceHomes {
             .field("entries", &self.entries)
             .field("group", &self.group)
             .field("registered", &self.registered)
+            .field("finalized", &self.finalized)
             .field("published", &self.published)
             .field("versions_noted", &self.versions_noted)
             .finish_non_exhaustive()
@@ -257,6 +261,7 @@ impl TransactionState {
                 entries,
                 group,
                 registered: false,
+                finalized: false,
                 published: false,
                 versions_noted: false,
             }),

@@ -155,8 +155,23 @@ fn out_of_place_publication_over_an_uninstalled_image_then_abort() -> Result<()>
     assert_eq!(within(&mut store, base, |s| call_get(s, &instance))?, 2);
 
     // Committed out-of-place publication over the uninstalled image 3.
+    //
+    // Under D1 (offsets) the promotion commit writes the root in place over
+    // image 3 instead: no out-of-place version and no dead image exist, the
+    // base still answers the old snapshot and image 5 supersedes image 3.
+    // The aborted commit's record of the volatile object stays a durable
+    // aborted member, and re-promoting that same object in this Store is
+    // refused by an offset defect that predates in-place homes (Zero
+    // offsets + MVCC too: the direct-chain registry keeps the aborted member
+    // as the object's tail, "direct append predecessor is not the certified
+    // tail"; reported with the phase 3 notes). This branch promotes a fresh
+    // volatile object.
+    let d1 = super::in_place_mvcc_tests::promotion_commits_stay_in_place();
+    if d1 {
+        call(&mut store, &instance, "make_volatile", 10)?;
+    }
     call(&mut store, &instance, "set_and_promote", 5)?;
-    assert_ne!(root_offset(&store, id)?, record, "the fixture must publish out of place");
+    super::in_place_mvcc_tests::assert_promotion_placement(record, root_offset(&store, id)?, "the root");
     assert_eq!(call_get(&mut store, &instance)?, 5);
     assert_eq!(
         within(&mut store, base, |s| call_get(s, &instance))?,
@@ -165,8 +180,9 @@ fn out_of_place_publication_over_an_uninstalled_image_then_abort() -> Result<()>
     );
     let published = counters(&store);
     assert_eq!(
-        published.images_dead_after_out_of_place, 1,
-        "image 3 is dead for install and recovery: {published:?}"
+        published.images_dead_after_out_of_place,
+        u64::from(!d1),
+        "image 3 is dead for install and recovery (out of place only): {published:?}"
     );
     finish(&mut store, base)?;
     assert_eq!(call_get(&mut store, &instance)?, 5, "an old image was installed over the new record");

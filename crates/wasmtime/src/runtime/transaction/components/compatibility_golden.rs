@@ -38,7 +38,10 @@
 //! phase 1 of in-place homes on offsets (2026-11-20): Undo, single-version,
 //! is admitted there; the others record the phase gates of rule 7. Phase 2
 //! admits Redo, single-version, and added its `transaction-gc-parallel`
-//! section.
+//! section. Phase 3 retired rule 7: the 144 `logging|` lines of offsets with
+//! Undo or Redo under MVCC, optimistic validation or timestamp ordering, and
+//! the 28 rule-7 answers of the two offset MVCC sections, now record what the
+//! other rules answer.
 //!
 //! Regenerate a section with
 //! `cargo test -p wasmtime --lib --features <row> -- --ignored --nocapture print_compatibility_golden`.

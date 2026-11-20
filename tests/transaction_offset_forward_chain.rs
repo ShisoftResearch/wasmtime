@@ -9,9 +9,9 @@ use wasmtime::_internal::transaction_persistence::{
 };
 use wasmtime::{
     Collector, Config, Engine, Instance, Module, OwnedTransactionAnyRef, RootScope, Store,
-    TransactionAnyRef, TransactionComponentConfig, TransactionLoggingScheme,
-    TransactionPersistentCollector, TransactionPersistentGcConfig, TransactionStorageConfig,
-    TransactionStorageMode,
+    TransactionAnyRef, TransactionBuildComponents, TransactionComponentConfig,
+    TransactionLoggingScheme, TransactionPersistentCollector, TransactionPersistentGcConfig,
+    TransactionStorageConfig, TransactionStorageMode, TransactionVisibilityMode,
 };
 
 const GRAPH: &str = include_str!("transaction_offset_forward_chain/graph.wat");
@@ -32,11 +32,17 @@ fn in_place_homes() -> bool {
     TransactionLoggingScheme::compiled() != TransactionLoggingScheme::Zero
 }
 
-/// Homes are overwritten before the commit point (Undo). A commit that fails
-/// after that point quarantines its Store: recovery restores the homes from
-/// the undo images (`CommitRollback::mark_irreversible_install`).
+/// Homes are overwritten before the commit point (Undo). A single-version
+/// commit that fails after that point quarantines its Store: recovery
+/// restores the homes from the undo images
+/// (`CommitRollback::mark_irreversible_install`). The MVCC terminal commit
+/// restores the homes it wrote itself and flips their version-store entries
+/// back (M02 2.3.6, step 4), so its pre-commit-point failure stays an
+/// in-process abort.
 fn homes_before_commit() -> bool {
     TransactionLoggingScheme::compiled() == TransactionLoggingScheme::Undo
+        && TransactionBuildComponents::compiled().visibility
+            == TransactionVisibilityMode::SingleVersion
 }
 
 fn collector() -> wasmtime::Result<TransactionPersistentCollector> {

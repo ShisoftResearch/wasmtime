@@ -78,22 +78,22 @@ logging|LockBased|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=fals
 logging|LockBased|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|LockBased|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|LockBased|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|LockBased|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|LockBased|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|LockBased|Mvcc|PersistentOffset|Undo|None|interleave=false => ok
+logging|LockBased|Mvcc|PersistentOffset|Undo|None|interleave=true => ok
+logging|LockBased|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|LockBased|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|LockBased|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|LockBased|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|LockBased|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|LockBased|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|LockBased|Mvcc|PersistentOffset|Redo|None|interleave=false => ok
+logging|LockBased|Mvcc|PersistentOffset|Redo|None|interleave=true => ok
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => ok
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => ok
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|LockBased|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|NoWaitAbort|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|NoWaitAbort|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|NoWaitAbort|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -174,22 +174,22 @@ logging|NoWaitAbort|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=fa
 logging|NoWaitAbort|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|NoWaitAbort|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|NoWaitAbort|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|None|interleave=false => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|None|interleave=true => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|None|interleave=false => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|None|interleave=true => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|NoWaitAbort|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|StrictTwoPhaseLocking|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -270,22 +270,22 @@ logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|int
 logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|None|interleave=false => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|None|interleave=true => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|None|interleave=false => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|None|interleave=true => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|StrictTwoPhaseLocking|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|WoundWait|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|WoundWait|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|WoundWait|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -366,22 +366,22 @@ logging|WoundWait|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=fals
 logging|WoundWait|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|WoundWait|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|WoundWait|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|WoundWait|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WoundWait|Mvcc|PersistentOffset|Undo|None|interleave=false => ok
+logging|WoundWait|Mvcc|PersistentOffset|Undo|None|interleave=true => ok
+logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|WoundWait|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|WoundWait|Mvcc|PersistentOffset|Redo|None|interleave=false => ok
+logging|WoundWait|Mvcc|PersistentOffset|Redo|None|interleave=true => ok
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => ok
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => ok
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|WoundWait|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|WaitDie|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|WaitDie|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|WaitDie|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -462,22 +462,22 @@ logging|WaitDie|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=false 
 logging|WaitDie|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|WaitDie|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|WaitDie|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|WaitDie|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|WaitDie|Mvcc|PersistentOffset|Undo|None|interleave=false => ok
+logging|WaitDie|Mvcc|PersistentOffset|Undo|None|interleave=true => ok
+logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|WaitDie|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|WaitDie|Mvcc|PersistentOffset|Redo|None|interleave=false => ok
+logging|WaitDie|Mvcc|PersistentOffset|Redo|None|interleave=true => ok
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => ok
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => ok
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|WaitDie|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|OptimisticValidation|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -510,22 +510,22 @@ logging|OptimisticValidation|SingleVersion|PersistentOffset|Zero|Some(RetainedGr
 logging|OptimisticValidation|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|OptimisticValidation|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|OptimisticValidation|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
-logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (OptimisticValidation)
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|None|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|None|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|None|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|None|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|OptimisticValidation|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|OptimisticValidation|Mvcc|ObjectTable|Zero|None|interleave=false => ok
 logging|OptimisticValidation|Mvcc|ObjectTable|Zero|None|interleave=true => ok
 logging|OptimisticValidation|Mvcc|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -558,22 +558,22 @@ logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|inte
 logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|OptimisticValidation|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|None|interleave=false => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|None|interleave=true => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|None|interleave=false => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|None|interleave=true => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|OptimisticValidation|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|None|interleave=false => ok
 logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|None|interleave=true => ok
 logging|TimestampOrdering|SingleVersion|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -606,22 +606,22 @@ logging|TimestampOrdering|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph
 logging|TimestampOrdering|SingleVersion|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|TimestampOrdering|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|TimestampOrdering|SingleVersion|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
-logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: reads that do not exclude a committer (TimestampOrdering)
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|None|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|None|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|None|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|None|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(Reference)|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|TimestampOrdering|SingleVersion|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => ok
 logging|TimestampOrdering|Mvcc|ObjectTable|Zero|None|interleave=false => ok
 logging|TimestampOrdering|Mvcc|ObjectTable|Zero|None|interleave=true => ok
 logging|TimestampOrdering|Mvcc|ObjectTable|Zero|Some(Reference)|interleave=false => ok
@@ -654,22 +654,22 @@ logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interle
 logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|Some(RetainedGraph)|interleave=true => ok
 logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=false => ok
 logging|TimestampOrdering|Mvcc|PersistentOffset|Zero|Some(ParallelSnapshot)|interleave=true => ok
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|None|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|None|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|None|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|None|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|None|interleave=false => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|None|interleave=true => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=false => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(Reference)|interleave=true => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=false => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(RetainedGraph)|interleave=true => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=false => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Undo|Some(ParallelSnapshot)|interleave=true => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|None|interleave=false => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|None|interleave=true => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=false => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(Reference)|interleave=true => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=false => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(RetainedGraph)|interleave=true => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=false => ok
+logging|TimestampOrdering|Mvcc|PersistentOffset|Redo|Some(ParallelSnapshot)|interleave=true => ok
 
 [build LockBased|SingleVersion|ObjectTable|Zero|gc-reference=false gc-retained=true gc-parallel=false gc-offset-moving=false]
 validate|LockBased|SingleVersion|ObjectTable|Zero => ok
@@ -3331,17 +3331,17 @@ validate|TimestampOrdering|Mvcc|PersistentOffset|Zero => err: transaction concur
 validate|TimestampOrdering|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
 validate|TimestampOrdering|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
 collector|Reference => ok
-config|Reference|auto=none => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|Reference|auto=interleave=false max_slices=None => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|Reference|auto=interleave=false max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|Reference|auto=interleave=true max_slices=None => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|Reference|auto=interleave=true max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|Reference|auto=none => ok
+config|Reference|auto=interleave=false max_slices=None => ok
+config|Reference|auto=interleave=false max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+config|Reference|auto=interleave=true max_slices=None => err: selected persistent collector does not support interleaved marking
+config|Reference|auto=interleave=true max_slices=Some(8) => err: selected persistent collector does not support interleaved marking
 collector|RetainedGraph => ok
-config|RetainedGraph|auto=none => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|RetainedGraph|auto=interleave=false max_slices=None => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|RetainedGraph|auto=interleave=false max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|RetainedGraph|auto=interleave=true max_slices=None => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|RetainedGraph|auto=interleave=true max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|RetainedGraph|auto=none => ok
+config|RetainedGraph|auto=interleave=false max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=false max_slices=Some(8) => ok
+config|RetainedGraph|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=true max_slices=Some(8) => ok
 collector|ParallelSnapshot => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=none => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=interleave=false max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
@@ -3350,13 +3350,13 @@ config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent 
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
 gc|Reference|reclamation=Compacting => ok
-config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
 gc|Reference|reclamation=NonMoving => ok
-config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
 gc|RetainedGraph|reclamation=Compacting => ok
-config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
 gc|RetainedGraph|reclamation=NonMoving => ok
-config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => err: Undo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
 gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
@@ -3448,17 +3448,17 @@ validate|TimestampOrdering|Mvcc|PersistentOffset|Zero => err: transaction concur
 validate|TimestampOrdering|Mvcc|PersistentOffset|Undo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
 validate|TimestampOrdering|Mvcc|PersistentOffset|Redo => err: transaction concurrency-control policy TimestampOrdering is not compiled into this build; selected policy is LockBased
 collector|Reference => ok
-config|Reference|auto=none => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|Reference|auto=interleave=false max_slices=None => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|Reference|auto=interleave=false max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|Reference|auto=interleave=true max_slices=None => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|Reference|auto=interleave=true max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|Reference|auto=none => ok
+config|Reference|auto=interleave=false max_slices=None => ok
+config|Reference|auto=interleave=false max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
+config|Reference|auto=interleave=true max_slices=None => err: selected persistent collector does not support interleaved marking
+config|Reference|auto=interleave=true max_slices=Some(8) => err: selected persistent collector does not support interleaved marking
 collector|RetainedGraph => ok
-config|RetainedGraph|auto=none => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|RetainedGraph|auto=interleave=false max_slices=None => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|RetainedGraph|auto=interleave=false max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|RetainedGraph|auto=interleave=true max_slices=None => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
-config|RetainedGraph|auto=interleave=true max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|RetainedGraph|auto=none => ok
+config|RetainedGraph|auto=interleave=false max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=false max_slices=Some(8) => ok
+config|RetainedGraph|auto=interleave=true max_slices=None => err: automatic persistent GC requires a positive max_slices limit
+config|RetainedGraph|auto=interleave=true max_slices=Some(8) => ok
 collector|ParallelSnapshot => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=none => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=interleave=false max_slices=None => err: persistent collector ParallelSnapshot is unavailable in this build
@@ -3467,13 +3467,13 @@ config|ParallelSnapshot|auto=interleave=true max_slices=None => err: persistent 
 config|ParallelSnapshot|auto=interleave=true max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 config|volatile|auto=default => err: automatic persistent GC requires checked persistent storage
 gc|Reference|reclamation=Compacting => ok
-config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|Reference|auto=reclamation=Compacting max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
 gc|Reference|reclamation=NonMoving => ok
-config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|Reference|auto=reclamation=NonMoving max_slices=Some(8) => err: reference collection is synchronous and requires max_slices = None
 gc|RetainedGraph|reclamation=Compacting => ok
-config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|RetainedGraph|auto=reclamation=Compacting max_slices=Some(8) => ok
 gc|RetainedGraph|reclamation=NonMoving => ok
-config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => err: Redo logging on PersistentOffset addressing is not supported yet: MVCC over in-place homes (phase 3)
+config|RetainedGraph|auto=reclamation=NonMoving max_slices=Some(8) => ok
 gc|ParallelSnapshot|reclamation=Compacting => err: persistent collector ParallelSnapshot is unavailable in this build
 config|ParallelSnapshot|auto=reclamation=Compacting max_slices=Some(8) => err: persistent collector ParallelSnapshot is unavailable in this build
 gc|ParallelSnapshot|reclamation=NonMoving => err: persistent collector ParallelSnapshot is unavailable in this build
