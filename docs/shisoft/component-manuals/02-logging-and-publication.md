@@ -1,9 +1,8 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `51100ce5e6`; passages marked **changing** are affected by the freeze changes listed in the overview (0.5).
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`.
 
 # 2. Durability logging schemes and transaction publication
 
-Commit `51100ce5e6` (worktree `.worktrees/logging-schemes-2026-11-14`). Paths
-are relative to `crates/wasmtime/src/runtime/` unless they start with
+Paths are relative to `crates/wasmtime/src/runtime/` unless they start with
 `crates/`, `docs/` or `tests/`. Everything below was read from the code. Where
 a design note disagrees, the code is described and the difference is listed
 under 2.10.
@@ -49,12 +48,14 @@ reports and errors; its methods delegate to the scheme types.
 | `trait LoggingScheme` | `transaction/logging/mod.rs` |
 | `ZeroLogging`, `UndoLogging`, `RedoLogging` | `transaction/logging/mod.rs` |
 | `type SelectedLoggingScheme` (one per feature) | `transaction/logging/mod.rs` |
-| `trait CommitSequence: LoggingScheme` (install and finish hooks; needs VM types; single-version builds only, `not(transaction-mvcc)`) | `vm/libcalls.rs`, beside `transaction_commit_single_version_certified` |
+| `trait CommitSequence: LoggingScheme` (the scheme's steps of the single-version commit; single-version builds) | `vm/libcalls/commit_sequence.rs`; impls `commit_sequence/{undo,redo}.rs` |
+| `CommitRollback<S>` (the commit's RAM rollback journal, holding `S::HomeCommit`) | `vm/libcalls/single_version_commit.rs` |
+| `trait MvccCommitSequence: LoggingScheme` (the scheme's steps of the MVCC terminal commit; MVCC builds) | `vm/libcalls/mvcc_commit_sequence.rs`; impls `mvcc_commit_sequence/{undo,redo}.rs` |
 | Version store facts (`type VersionStore`) | `transaction/version_store.rs` |
 | Cross-component rules | `transaction/components/compatibility.rs` |
 | `enum TransactionLoggingScheme { Zero, Undo, Redo }` (public identity) | `transaction/logging/mod.rs` |
 | Mutual-exclusion `compile_error!` | `transaction/logging/mod.rs` |
-| Cargo features | `crates/wasmtime/Cargo.toml:187-188` |
+| Cargo features | `crates/wasmtime/Cargo.toml` |
 | Re-exports | `transaction/mod.rs` (`TransactionLoggingScheme` public; `LoggingScheme`, `SelectedLoggingScheme` crate-private) |
 | `TransactionBuildComponents::logging` | `transaction/components.rs`, filled from `SelectedLoggingScheme::KIND` |
 | Manifest encode / check | `transaction/reopen.rs` |
@@ -84,6 +85,7 @@ pub(crate) trait LoggingScheme: 'static {
     const ACCEPTS_REDO_RECORDS: bool;          // Redo
     const IMAGE_RETIREMENT_NEEDS_FLOORS: bool = !Self::HOMES_AFTER_COMMIT;
     const CERTIFIED_COPY_ALLOWED: bool = !Self::IN_PLACE_OBJECTS;
+    const GC_CONTROL_CAPTURE: bool = Self::CERTIFIED_COPY_ALLOWED; // rule 5
     type VersionStore: VersionStore;           // NoVersionStore | PreImageStore | DelayedInstallStore
     const VERSION_STORE: VersionStoreKind = <Self::VersionStore as VersionStore>::KIND;
 
@@ -96,20 +98,37 @@ pub(crate) trait LoggingScheme: 'static {
     type TMemoryImage;                         // PendingGranuleUndo (Zero, Undo) | PendingGranuleRedo (Redo)
     fn prepare_tmemory_image(tmemory: &TMemory, owner_instance: Option<u32>, memory_index: u32,
                              granule_index: u64, bytes: &[u8]) -> Result<Self::TMemoryImage>;
+    #[cfg(feature = "transaction-mvcc")]                     // a granule beyond the old size
+    fn prepare_tmemory_image_within_capacity(/* same */) -> Result<Self::TMemoryImage>;
     fn publish_tmemory_image(state: &mut TransactionState, stream_id: u32, txid: u32,
                              image: &Self::TMemoryImage) -> Result<PendingCommitLogEntry>;
 }
 
-// vm/libcalls.rs: steps that need the VM store and the commit's undo guard
-#[cfg(not(feature = "transaction-mvcc"))]
-trait CommitSequence: LoggingScheme {
+// vm/libcalls/commit_sequence.rs (single-version builds): steps that need the
+// VM store and the commit's rollback journal. Zero takes every default.
+trait CommitSequence: LoggingScheme + Sized {
+    type HomeCommit: Default;   // () | PreImageCommit (Undo) | DelayedInstallCommit (Redo)
     fn install_homes_before_commit(store: &mut dyn VMStore, stream_id: u32, txid: u32,
-                                   home_updates: &[ObjectHomeUpdate],
-                                   undo: &mut CommitUndo) -> Result<()>;   // Undo; default no-op
+        home_updates: &[ObjectHomeUpdate], rollback: &mut CommitRollback<Self>) -> Result<()>;
+                                // Undo: register pre-images, write homes; Redo: register after-images
+    fn before_commit_point(homes: &mut Self::HomeCommit);              // mark the commit point attempted
+    fn at_commit_point(homes: &mut Self::HomeCommit) -> Result<()>;    // stamp the version store
     fn finish_after_commit(store: &mut dyn VMStore, stream_id: u32, txid: u32,
-                           redo_installs: RedoTMemoryInstalls,
-                           home_updates: &[ObjectHomeUpdate],
-                           undo: &mut CommitUndo) -> Result<()>;   // default: tmemory installs; Redo: homes too
+        redo_installs: RedoTMemoryInstalls, home_updates: &[ObjectHomeUpdate],
+        homes: &mut Self::HomeCommit) -> Result<()>;                   // Redo: install homes and memory
+    fn abort_homes(store: &mut dyn VMStore, homes: &mut Self::HomeCommit); // before the commit point
+}
+
+// vm/libcalls/mvcc_commit_sequence.rs (MVCC builds). The in-place state,
+// MvccInPlaceHomes, is shared; registration, image logging, relocation,
+// version notes and rollback act on it the same way for every scheme.
+trait MvccCommitSequence: LoggingScheme {
+    fn write_homes_before_commit(store: &mut dyn VMStore, visibility: &Arc<MvccRuntime>,
+        stream_id: u32, txid: u32, homes: &mut MvccInPlaceHomes) -> Result<()>; // Undo
+    fn publish_homes(store: &mut dyn VMStore, stream_id: u32, durable: bool,
+        homes: Option<&mut MvccInPlaceHomes>) -> Result<()>;
+                                // after the record is stamped. Undo: drop pre-images;
+                                // Redo: install, retire image chunks
 }
 ```
 
@@ -122,12 +141,11 @@ Contracts:
   (`IMAGE_RETIREMENT_NEEDS_FLOORS`), the Redo record-format switch
   (`ACCEPTS_REDO_RECORDS`, as `REDO_FORMAT` in `vm/memory/tmemory/durable_log.rs`),
   the manifest bits, the build report (`KIND`) and the benchmark label (`NAME`).
-  They are not yet the only place: shared code still selects scheme-specific
-  steps with `cfg(feature = "transaction-logging-undo" / "-redo")`, about 110
-  non-test sites at the consolidation (interface audit, Appendix A), mostly the
-  commit sequence in `vm/libcalls.rs` and the version-store wiring in the
-  region runtime and object heap. New shared code should branch on the
-  version-store constants (`version_store.rs`) instead.
+  No shared code branches on the logging features: the 10 remaining non-test
+  gates are the selection (alias and `compile_error!`) and the const-assert
+  pins of `version_store.rs` (audit Appendix A count). Scheme-specific steps
+  are hooks (`CommitSequence`, `MvccCommitSequence`, `VersionStore`); shared
+  code otherwise reads the constants above and the version-store facts.
 - `stage_object_payloads` produces new-version publications (Zero) or home
   updates (Undo, Redo). For in-place schemes it calls
   `commit_object_payloads_into_with_homes`, which still falls back to
@@ -137,11 +155,21 @@ Contracts:
   Zero has no in-place object homes, so its `publish_object_image` is never
   reached; it shares the undo path its linear memory uses.
 - `install_homes_before_commit` runs after every image is durable and before
-  the commit point. Undo writes the homes and marks the install irreversible
-  in `CommitUndo`.
-- `finish_after_commit` runs only after a durable commit point. It installs
-  committed linear memory (empty except under Redo) and, for Redo, the object
-  homes. A failure quarantines the publication for recovery.
+  the commit point. Undo registers each pre-image in the version store first,
+  marks the install irreversible in `CommitRollback`, then writes the homes;
+  Redo registers its after-images (pending, invisible).
+- `before_commit_point` and `at_commit_point` run around the commit-point
+  publication: from `before_commit_point` on, recovery, not this process,
+  decides the homes; `at_commit_point` stamps the commit in the version store
+  (Undo also drops the pre-images no pin needs).
+- `finish_after_commit` runs only after a durable commit point. Redo installs
+  the object homes through the version store (as the pins allow) and the
+  linear memory, then retires or parks the image chunks; the others have
+  nothing left. A failure quarantines the publication for recovery.
+- `abort_homes` runs when the commit fails before its commit point was
+  attempted: Undo restores each written home and flips its entry; Redo drops
+  its pending entries.
+- `MvccCommitSequence`: see 2.3.6.
 
 ### Enum methods
 
@@ -173,7 +201,7 @@ then compared with the scheme bits masked out.
 Redo formats also fail closed at the record level. `REDO_FORMAT` is
 `SelectedLoggingScheme::ACCEPTS_REDO_RECORDS`, true only in Redo builds
 (`vm/memory/tmemory/durable_log.rs`). Other builds reject
-block kind 5 (`:67`), log role 3 (`:479`) and data role 4 (`:775`).
+block kind 5, log role 3 and data role 4.
 
 ### Restrictions (the compatibility matrix)
 
@@ -188,6 +216,7 @@ component's own facts:
 | Object-table addressing | `TransactionAddressingMode::PersistentOffset` | addressing `MUTABLE_HOMES` (direct offsets keep version chains) |
 | Lock-based concurrency control | `OptimisticValidation`, `TimestampOrdering` | CC `READS_EXCLUDE_COMMITTER` (single-version), `HOLDS_WRITES_THROUGH_PUBLISH` (MVCC, R10) |
 | Interleaved marking needs a store that reproduces E (per GC call) | none today | version store `SERVES_GC_E_VIEW` |
+| `NonMoving` reclamation needs every survivor-moving step to be skippable (per GC call, rule 5) | Zero with object-table addressing (its control capture copies every survivor) | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION` |
 
 Every collector is accepted with every scheme: the concurrent markers read E
 through the version store. Reference is only the default
@@ -204,12 +233,12 @@ for the requested build), `CheckedModule::with_storage_backend`
 
 ### Fallback for logs without in-place homes
 
-`TxDurableLog::supports_in_place_object_homes()` (`transaction/persist.rs:1496`)
+`TxDurableLog::supports_in_place_object_homes()` (`transaction/persist.rs`)
 is true only for a non-volatile backend whose `TxDurableLogBackend` says so.
 `DurableRegionLog<R>` (single-region native log, file-backed or DAX) returns
-true (`transaction/persist.rs:3784`). The trait default is false
-(`:831`). When it is false, `commit_object_payloads_into_with_homes`
-(`transaction/state.rs:5613`) produces no home updates, and objects are
+true (`transaction/persist.rs`). The trait default is false
+(). When it is false, `commit_object_payloads_into_with_homes`
+(`transaction/state.rs`) produces no home updates, and objects are
 published as new versions, as in Zero. Tmemory still uses the compiled scheme.
 This is a silent fallback, not a setup error.
 
@@ -217,22 +246,19 @@ This is a silent fallback, not a setup error.
 
 ### Where it is defined
 
-The scheme-specific steps are the hooks of `LoggingScheme` and
-`CommitSequence` (2.2). The drivers call them through `SelectedLoggingScheme`.
-They are not yet free of scheme branches: the commit-point steps
-(`mark_lp_attempted` for Undo and Redo, `publish_homes` for Undo,
-`commit_redo_homes` for Redo), the per-scheme fields of `CommitUndo` and the
-Redo tmemory install (`install_redo_tmemory_after_commit_point`) are still
-selected with `cfg` in `vm/libcalls.rs` and `vm/libcalls/single_version_commit.rs`
-(planned: commit-point hooks on `CommitSequence`, audit B2).
+The scheme-specific steps are the hooks of `LoggingScheme`, `CommitSequence`
+and `MvccCommitSequence` (2.2). The drivers call them through
+`SelectedLoggingScheme`; they contain no scheme branches.
 
 - `transaction_commit_single_version_certified` (`vm/libcalls.rs`): the
   single-version commit. Order: tmemory images
   (`commit_staged_tmemory_records`, using `prepare_tmemory_image` /
   `publish_tmemory_image`); `stage_object_payloads`; new-version
   publications; one `publish_object_image` per home update;
-  `install_homes_before_commit`; **the shared commit point**
-  (`publish_transaction_commit_authority`); `finish_after_commit`.
+  `install_homes_before_commit`; `before_commit_point`; **the shared commit
+  point** (`publish_transaction_commit_authority`); `at_commit_point`;
+  `finish_after_commit`. On an error, `CommitRollback::finish_on_error` calls
+  `abort_homes` and then restores the RAM state.
 - `commit_tmemory_owned_inner` (`transaction/state.rs`, used by tests and
   benchmark kernels): a linear-memory-only commit. It uses the tmemory hooks
   and orders the home writes by `HOMES_AFTER_COMMIT`.
@@ -262,14 +288,14 @@ acts on the record roles it finds in the log.
 
 ### 2.3.1 Publication owner: `ActivePublication`
 
-`ActivePublication` (`transaction/state.rs:762`) is the one publication route
+`ActivePublication` (`transaction/state.rs`) is the one publication route
 of a transaction. It holds the transaction id, an optional stream lease, a
 `BoundPublication` binding, a phase, and two flags:
 
 - `image_logged`: an undo or redo image was logged;
 - `records_published`: object, root or size records were published.
 
-`PublicationPhase` (`transaction/state.rs:776`):
+`PublicationPhase` (`transaction/state.rs`):
 
 | Phase | Entered by | Meaning |
 |---|---|---|
@@ -281,21 +307,21 @@ of a transaction. It holds the transaction id, an optional stream lease, a
 
 `CommitAttempted` and `RecoveryRequired` are sticky. In those phases every
 further publication call fails, `release` fails, and `Drop` marks the binding
-recovery-required (`transaction/state.rs:839-850`). The unwind checkpoint
+recovery-required (`transaction/state.rs`). The unwind checkpoint
 treats `CommitAttempted`, `CommitAcknowledged` and `RecoveryRequired` as
-protected (`transaction/state/unwind.rs:15`).
+protected (`transaction/state/unwind.rs`).
 
 ### 2.3.2 Steps and their contracts
 
 All publish methods require that `(stream_id, txid)` equal the prepared
 binding, that the binding belongs to the current thread's active transaction,
 and that the phase is not `CommitAttempted` or `RecoveryRequired`
-(`publication_binding`, `transaction/state.rs:2074`).
+(`publication_binding`, `transaction/state.rs`).
 
 ```rust
-// transaction/state.rs:2000
+// transaction/state.rs
 pub(crate) fn prepare_active_publication(&mut self) -> Result<()>
-pub(crate) fn durable_publication_ids(&mut self) -> Result<(u32, u32)>   // :2068
+pub(crate) fn durable_publication_ids(&mut self) -> Result<(u32, u32)>
 ```
 Prepare once per transaction, before any durable write. It takes the held
 lease or a fresh one, binds it (2.5.3), and stores `ActivePublication` in
@@ -303,7 +329,7 @@ lease or a fresh one, binds it (2.5.3), and stores `ActivePublication` in
 prepares a volatile publication with no lease.
 
 ```rust
-// transaction/state.rs:2408
+// transaction/state.rs
 pub(crate) fn publish_tmemory_undo_before_in_place_write(
     &mut self, stream_id: u32, txid: u32, undo: &PendingGranuleUndo,
 ) -> Result<PendingCommitLogEntry>
@@ -311,29 +337,29 @@ pub(crate) fn publish_tmemory_undo_before_in_place_write(
 Log one before-image. Marks the publication uncommitted and `image_logged`,
 adds the stream to `uncommitted_publication_streams`, and records the image's
 chunk in `pending_linear_undo_chunks`. Durable order
-(`transaction/persist.rs:4110`): data record in the `TMemoryUndo` data stream
+(`transaction/persist.rs`): data record in the `TMemoryUndo` data stream
 (a `LinearUndo` chunk), `flush_data`, `fence`, log entry with role
 `TMemoryUndo`, `flush_log`, `fence`. Contract: on return the image is durable,
 so the caller may overwrite the home.
 
 ```rust
-// transaction/state.rs:2436
+// transaction/state.rs
 pub(crate) fn publish_tmemory_redo_before_commit(
     &mut self, stream_id: u32, txid: u32, redo: &persist::PendingGranuleRedo,
 ) -> Result<PendingCommitLogEntry>
 ```
 Log one after-image. Same flags, but the chunk goes to `pending_redo_chunks`,
 which stay needed past the commit point. Durable order
-(`transaction/persist.rs:4157`): data record in the `RedoImage` data stream
+(`transaction/persist.rs`): data record in the `RedoImage` data stream
 (tag `0xC000_0000`, a `RedoLog` chunk), `flush_data`, `fence`, log entry with
 role `RedoImage`, `flush_log`, `fence`. The home is not touched.
 
 ```rust
-// transaction/state.rs:2465
+// transaction/state.rs
 pub(crate) fn publish_object_image_before_commit(
     &mut self, stream_id: u32, txid: u32, update: &ObjectHomeUpdate,
 ) -> Result<PendingCommitLogEntry>
-// transaction/state.rs:2500
+// transaction/state.rs
 pub(crate) fn write_object_home(
     &mut self, stream_id: u32, txid: u32, update: &ObjectHomeUpdate,
 ) -> Result<()>
@@ -341,20 +367,20 @@ pub(crate) fn write_object_home(
 Object images reuse the two tmemory paths with the object's packed id and
 domain (`TStruct`/`TArray`). The image version comes from
 `TransactionRegionRuntime::next_object_image_version()`
-(`transaction/region_runtime.rs:2271`), a clock seeded above every image
+(`transaction/region_runtime.rs`), a clock seeded above every image
 version in the log. Under Redo the after-bytes are logged, otherwise the
 before-bytes. `write_object_home` calls `overwrite_object_home_in_region`
-(`transaction/persist.rs:2489`). It checks that the target header has the
+(`transaction/persist.rs`). It checks that the target header has the
 same logical id, home version, role `TObjectPub` and length; that the block is
 a live `ObjectData` chunk; and that the object header bytes are unchanged.
 Then it writes only the record, flushes it and fences. `ObjectHomeUpdate`
-(`transaction/object_table.rs:149`) is built by `object_home_update`
-(`:2348`). It re-encodes the new values with the home's own version, so the
+(`transaction/object_table.rs`) is built by `object_home_update`
+(). It re-encodes the new values with the home's own version, so the
 header, length and original log entry stay valid, and it requires the record
 size to stay the same.
 
 ```rust
-// transaction/state.rs:2550
+// transaction/state.rs
 pub(crate) fn publish_object_publications_before_commit_with_markers(
     &mut self, stream_id: u32, txid: u32,
     object_table: &ObjectTable, publications: &[persist::PendingPublication],
@@ -363,32 +389,30 @@ pub(crate) fn publish_object_publications_before_commit_with_markers(
 Zero-style publication of objects, roots and size records (in every scheme,
 new objects, roots and sizes are publications). Marks the publication
 uncommitted and `records_published`, persists needed type layouts, then
-(`transaction/persist.rs:4269`): append all data records, `flush_data`,
+(`transaction/persist.rs`): append all data records, `flush_data`,
 `fence`, append one `TObjectPub` log entry per record, `flush_log`. Returns a
 marker per record. Under offset addressing a failure quarantines the
 publication.
 
 ```rust
-// transaction/state.rs:2683
+// transaction/state.rs
 pub(crate) fn publish_commit_lp(
     &mut self, stream_id: u32, txid: u32, marker: PendingCommitLogEntry,
 ) -> Result<()>
-// :2697
 pub(crate) fn publish_commit_lp_authority(&mut self, stream_id: u32, txid: u32,
     marker: PendingCommitLogEntry) -> Result<()>
-// :2744
 pub(crate) fn finish_commit_lp_cleanup(&mut self, stream_id: u32)
 ```
 `publish_commit_lp` = authority, then cleanup. Offset addressing calls the two
-halves separately around reference relocation (`vm/libcalls.rs:1260-1301`).
+halves separately around reference relocation (`vm/libcalls.rs`).
 
 `publish_commit_lp_authority` is the commit point. It computes
 `has_pending_cleanup` (non-empty `pending_linear_undo_chunks` for the stream),
 sets `CommitAttempted`, and calls
 `StreamPublisher::publish_commit_lp_deferred_retirement`
-(`transaction/persist.rs:4429`): `mark_last_log_entry_committed` (sets bit 0
+(`transaction/persist.rs`): `mark_last_log_entry_committed` (sets bit 0
 of `tx_meta` on the stream's last entry and rewrites it,
-`vm/memory/tmemory/block_region.rs:5919`), `flush_log_for`, `fence_for`. On
+`vm/memory/tmemory/block_region.rs`), `flush_log_for`, `fence_for`. On
 error the sink quarantines the uncertain commit, the phase becomes
 `RecoveryRequired`, and image-log retirement is blocked. On success the lease
 is marked `PendingCleanup` or `Reusable`, the phase becomes
@@ -403,7 +427,7 @@ releases the claim so other Stores may retry, then calls
 `retire_committed_image_logs` (2.5.4). Chunk retirement is best effort.
 
 ```rust
-// transaction/state.rs:2522
+// transaction/state.rs
 pub(crate) fn finish_tmemory_redo_install(&mut self, stream_id: u32)
 ```
 Redo only. Call after every home of the transaction is installed and flushed.
@@ -411,7 +435,7 @@ It moves the stream's redo chunks into `pending_linear_undo_chunks` and runs
 `finish_commit_lp_cleanup`, so they retire on the undo-chunk path.
 
 ```rust
-// transaction/state.rs:2121
+// transaction/state.rs
 pub(crate) fn quarantine_active_publication_for_recovery(&mut self) -> Result<()>
 ```
 Sets `publication_recovery_required`, blocks image-log retirement, sets
@@ -420,42 +444,45 @@ transaction. Used for any failure whose outcome RAM rollback cannot express.
 
 ### 2.3.3 Driver order (single-version commit)
 
-`transaction_commit_single_version_certified` (`vm/libcalls.rs:1381`):
+`transaction_commit_single_version_certified` (`vm/libcalls.rs`):
 
 1. Validate reads and writes. A commit with nothing durable ends without a
-   publication (`:1418-1428`).
-2. `durable_publication_ids()` prepares the publication (`:1433`).
-3. `undo.mark_install_started()` (`:1441`); apply memory sizes.
-4. `commit_staged_tmemory_records` (`:1448`, body `:7837`). Zero/Undo: log
+   publication.
+2. `durable_publication_ids()` prepares the publication.
+3. `rollback.mark_install_started()`; apply memory sizes.
+4. `commit_staged_tmemory_records` (, body). Zero/Undo: log
    every undo image, then write every home with `commit_range` (write, flush,
-   fence per granule; durable backend at `vm/memory/tmemory.rs:1314`). Redo:
+   fence per granule; durable backend at `vm/memory/tmemory.rs`). Redo:
    log every redo image; homes are returned as `RedoTMemoryInstalls`. Volatile
    memories are written directly.
 5. Apply other staged records (globals, tables) in RAM.
 6. Collect object work. Undo/Redo: `commit_object_payloads_into_with_homes`
    splits committed persistent objects into `home_updates` and new objects
    into publications. Zero: all become publications. Roots and tmemory sizes
-   are appended as publications (`:1458-1482`).
-7. `publish_object_publications_before_commit_with_markers` (`:1488`).
-8. One object image per home update (`:1503-1508`). These come after the
+   are appended as publications.
+7. `publish_object_publications_before_commit_with_markers`.
+8. One object image per home update. These come after the
    publications, so the last image carries the commit point.
-9. Undo only: `undo.mark_irreversible_install()`, then `write_object_home` for
-   every update (`:1510-1518`).
-10. LP: `publish_transaction_commit_authority` (`:1529`). Test crash hooks sit
-    just before and after (`:1528`, `:1541`).
-11. Redo only: `install_redo_tmemory_after_commit_point` (`:1546`, body
-    `:7946`): object homes first, then tmemory homes, then
-    `finish_tmemory_redo_install`. A failure quarantines ("transaction committed
+9. `install_homes_before_commit`. Undo: register the pre-images in the
+   version store, `mark_irreversible_install()`, then `write_object_home` for
+   every update. Redo: register the after-images, pending.
+10. `before_commit_point`; LP: `publish_transaction_commit_authority`;
+    `at_commit_point` (stamp the version store's commit record). Test crash
+    hooks sit just before and after the LP.
+11. `finish_after_commit`. Redo: object homes through the version store (or
+    directly without one), then tmemory homes, then
+    `finish_tmemory_redo_install` or, while a pin holds an image,
+    `defer_redo_retirement`. A failure quarantines ("transaction committed
     durably; redo installation requires recovery").
-12. `note_home_updated` per update (`:1579`).
+12. `note_home_updated` per update.
 13. `install_committed_mapped_object_publications` (Zero-style object-table
     install). A failure after the LP quarantines.
-14. `complete_commit_with_persistent_root_delta` (`:1624`), then best-effort GC
-    observation. `clear_active` (`transaction/state.rs:9303`) ends the
+14. `complete_commit_with_persistent_root_delta`, then best-effort GC
+    observation. `clear_active` (`transaction/state.rs`) ends the
     publication and decides the lease (2.5.2).
 
 If no image or record was logged, there is no LP, and the driver asserts that
-no image was logged without a commit point (`:1569-1572`).
+no image was logged without a commit point.
 
 ### 2.3.4 Durable write and fence order per scheme
 
@@ -473,15 +500,18 @@ Flushes write back only dirty 64-byte lines per backing file
 (`block_region/dirty_lines.rs`, per `docs/shisoft/2026-11-15-logging-schemes-results.md`,
 "Fixes" item 2).
 
-### 2.3.5 RAM rollback: `CommitUndo`
+### 2.3.5 RAM rollback: `CommitRollback`
 
-`CommitUndo` (`vm/libcalls/single_version_commit.rs:6`) is a RAM journal
-captured before the commit (`vm/libcalls.rs:1358`). It saves the old values of
-staged globals, tables, tmemory granules (`read_committed`) and volatile
-objects, and notes growth.
+`CommitRollback<S = SelectedLoggingScheme>` (`vm/libcalls/single_version_commit.rs`)
+is a RAM journal captured before the commit (`vm/libcalls.rs`). It saves the
+old values of staged globals, tables, tmemory granules (`read_committed`) and
+volatile objects, notes growth, and holds the scheme's `S::HomeCommit` (the
+version-store entries the commit registered, and whether the commit point was
+attempted).
 
-`finish_on_error` (`single_version_commit.rs:179`) decides the outcome of a
-failed commit:
+`finish_on_error` (`single_version_commit.rs`) first calls the scheme's
+`abort_homes` (a no-op once the commit point was attempted), then decides the
+outcome of a failed commit:
 
 | Condition | Result |
 |---|---|
@@ -490,10 +520,37 @@ failed commit:
 | Install not started | Plain error; the transaction aborts. |
 | Install started, reversible | Restore RAM (and tmemory homes by rewriting old bytes); quarantine if that fails. |
 
-`mark_irreversible_install` (`:174`) is set by Undo before writing object
-homes. The journal cannot restore homes, so a pre-LP failure after that point
-quarantines the Store and recovery rolls the homes back from their undo
-images. It is never a RAM-only abort.
+`mark_irreversible_install` is set by Undo before writing object
+homes. A pre-LP failure after that point quarantines the Store: `abort_homes`
+restores the written homes and flips their version-store entries where it
+can, and recovery rolls back any home it could not from the undo image. It is
+never a RAM-only abort.
+
+### 2.3.6 The MVCC terminal commit
+
+`drive_mvcc_terminal_commit` (`vm/libcalls.rs`) runs under every scheme. The
+in-place part, `MvccInPlaceHomes` (`transaction/state/mvcc_in_place.rs`), is
+empty unless the build's snapshots read the version store
+(`SNAPSHOT_PINS_VERSION_STORE`) and the commit registers an object. Steps:
+
+1. prepare, in the domains-lock window that appends the commit's pending MVCC
+   versions: register every object written in place (Undo: a pre-image; Redo:
+   a pending after-image) and every object with a store chain the commit
+   publishes out of place;
+2. before the commit point, after the linear-memory images and the object
+   publications: log each object's image (`install_mvcc_home_values`), then
+   `MvccCommitSequence::write_homes_before_commit` (Undo writes the homes);
+3. commit point; out-of-place entries move to their new records
+   (`note_mvcc_home_versions`); the coordinator stamps the MVCC commit record;
+   `MvccCommitSequence::publish_homes`;
+4. abort before the commit point: restore every home whose write began, flip
+   the entries back (`rollback_mvcc_home_values`), remove the pending
+   versions;
+5. commit point attempted, outcome unknown: quarantine; recovery decides.
+
+Linear memory under Redo logs its after-image before the commit point and is
+installed after it, before the record is stamped (`force_complete_mvcc_commit`).
+Fault points (`MvccCommitFaultPoint`) mark each step for tests.
 
 ## 2.4 Recovery entry points
 
@@ -501,39 +558,39 @@ images. It is never a RAM-only abort.
 
 Recovery groups each stream's entries into runs with one txid. A run is
 committed only if its last entry has the commit bit
-(`vm/memory/tmemory/recovery.rs:2260-2300`). Undo images of uncommitted runs
+(`vm/memory/tmemory/recovery.rs`). Undo images of uncommitted runs
 become *loose* undo entries; committed ones become committed undo entries
 (they set a per-granule *committed floor*). Redo images likewise
-(`:2266`, `:2298`). They feed `UndoMetadata`
-(`vm/memory/tmemory/recovery/undo_recovery.rs:8`) through `note_pending`,
+(). They feed `UndoMetadata`
+(`vm/memory/tmemory/recovery/undo_recovery.rs`) through `note_pending`,
 `note_committed`, `note_redo_pending`, `note_redo_committed`
-(`recovery.rs:525-536`; control activation at
-`recovery/control_activation.rs:322`, `:387-389`). Object images
+(`recovery.rs`; control activation at
+`recovery/control_activation.rs`). Object images
 (`TStruct`/`TArray` domain) are kept apart from tmemory images.
 
 ### What each scheme's recovery guarantees
 
 | Entry point | Location | Guarantee |
 |---|---|---|
-| Undo rollback (tmemory, Zero and Undo) | `UndoMetadata::materialize_region` / `materialize_backends`, `undo_recovery.rs:248`, `:272` | For each loose undo image above its granule's committed floor, restore the before-image. A required image whose body is missing is an error. Committed undo bodies that are still live are validated. |
-| Redo replay (tmemory) | `tmemory_redo_replays`, `recovery.rs:2544`; `materialize_redo_region` / `materialize_redo_backends`, `undo_recovery.rs:164`, `:179` | For each granule, take the newest committed redo image. Replay it only if its body is still live. A retired newest body means it was already installed; an older image is never replayed over it. Two committed images with one version is an error. |
-| Object home repair (Undo and Redo) | `UndoMetadata::object_home_repairs`, `undo_recovery.rs:86`; `RecoveredRegion::object_home_repairs`, `recovery.rs:1174`; `repair_object_homes`, `transaction/persist.rs:2533` | Undo: per object, write the oldest uncommitted image above the committed floor over the home. Redo: write the newest committed image if its body is live. Both kinds in one store is an error. Each repair uses the same validated overwrite as a commit. |
+| Undo rollback (tmemory, Zero and Undo) | `UndoMetadata::materialize_region` / `materialize_backends`, `undo_recovery.rs` | For each loose undo image above its granule's committed floor, restore the before-image. A required image whose body is missing is an error. Committed undo bodies that are still live are validated. |
+| Redo replay (tmemory) | `tmemory_redo_replays`, `recovery.rs`; `materialize_redo_region` / `materialize_redo_backends`, `undo_recovery.rs` | For each granule, take the newest committed redo image. Replay it only if its body is still live. A retired newest body means it was already installed; an older image is never replayed over it. Two committed images with one version is an error. |
+| Object home repair (Undo and Redo) | `UndoMetadata::object_home_repairs`, `undo_recovery.rs`; `RecoveredRegion::object_home_repairs`, `recovery.rs`; `repair_object_homes`, `transaction/persist.rs` | Undo: per object, write the oldest uncommitted image above the committed floor over the home. Redo: write the newest committed image if its body is live. Both kinds in one store is an error. Each repair uses the same validated overwrite as a commit. |
 
 Home repair runs before any object body is read, on every reopen path:
-file-backed store (`transaction/persist.rs:1996`), native PMEM
-(`:1840`), pending recovery (`transaction/persist/pending_recovery.rs:101`)
-and the test opener (`transaction/region_runtime.rs:3960`).
+file-backed store (`transaction/persist.rs`), native PMEM
+(), pending recovery (`transaction/persist/pending_recovery.rs`)
+and the test opener (`transaction/region_runtime.rs`).
 
 Reopen also:
 - seeds granule versions and the object image clock above every logged undo
   or redo version (`RecoveredRegion::tmemory_version_floor`,
-  `recovery.rs:1189`), so new images never fall below a committed floor;
+  `recovery.rs`), so new images never fall below a committed floor;
 - blocks image-log retirement if a loose undo image exists
-  (`has_pending_undo_images`, `recovery.rs:1183`; `store.rs:2539`,
-  `transaction/region_runtime.rs:3980`);
+  (`has_pending_undo_images`, `recovery.rs`; `store.rs`,
+  `transaction/region_runtime.rs`);
 - notes leftover image chunks if any `LinearUndo` or `RedoLog` chunk is live
-  (`has_live_image_chunks`, `vm/memory/tmemory/block_region.rs:1341`;
-  `note_leftover_image_chunks`, `transaction/region_runtime.rs:2537`).
+  (`has_live_image_chunks`, `vm/memory/tmemory/block_region.rs`;
+  `note_leftover_image_chunks`, `transaction/region_runtime.rs`).
 
 ### Cut before or after the commit point
 
@@ -549,27 +606,27 @@ Reopen also:
 ### 2.5.1 Types
 
 ```rust
-// transaction/state.rs:753
+// transaction/state.rs
 pub(super) struct DurableLogSegmentLease {
     runtime: TransactionRegionRuntime,
     segment: Option<region_runtime::DurableLogSegment>,
     release: DurableLogSegmentRelease,
 }
-// transaction/state.rs:853
+// transaction/state.rs
 enum DurableLogSegmentRelease { Reusable, PendingCleanup, Uncommitted }
-// transaction/region_runtime.rs:600
+// transaction/region_runtime.rs
 pub(super) enum LogSegmentRelease { Reusable, PendingCleanup, Uncommitted }
 ```
 
 A lease starts `Reusable`. The first durable write makes it `Uncommitted`
-(`mark_uncommitted`, `:868`). A durable LP makes it `PendingCleanup` if the
-stream has undo chunks to clean up, else `Reusable` (`mark_commit_lp`, `:872`).
-Dropping a lease releases it (`:900`).
+(`mark_uncommitted`). A durable LP makes it `PendingCleanup` if the
+stream has undo chunks to clean up, else `Reusable` (`mark_commit_lp`).
+Dropping a lease releases it.
 
 Release kinds map to the region runtime (`release_log_segment_reusable`,
 `retire_log_segment_pending_cleanup`, `retire_log_segment`,
-`transaction/region_runtime.rs:3046-3059`) and then to
-`StreamShard::release` (`transaction/region_runtime/log_streams.rs:150`):
+`transaction/region_runtime.rs`) and then to
+`StreamShard::release` (`transaction/region_runtime/log_streams.rs`):
 
 | Kind | Effect on the stream name |
 |---|---|
@@ -578,30 +635,31 @@ Release kinds map to the region runtime (`release_log_segment_reusable`,
 | `Uncommitted` | Leaves the assignment and becomes a retired cleanup candidate. |
 
 Fresh names come from a monotonic issuer and are never reused
-(`acquire_log_segment_for_permit`, `transaction/region_runtime.rs:2592`).
+(`acquire_log_segment_for_permit`, `transaction/region_runtime.rs`).
 
 ### 2.5.2 `held_log_segment`: one stream per Store
 
 `TransactionState::held_log_segment: Option<DurableLogSegmentLease>`
-(`transaction/state.rs:671`) keeps a clean lease for the Store's next
+(`transaction/state.rs`) keeps a clean lease for the Store's next
 transaction. The next publication takes it in `held_or_fresh_log_segment`
-(`:2052`) if it belongs to the same runtime, and binds it like a fresh name.
+() if it belongs to the same runtime, and binds it like a fresh name.
 This keeps successive transactions in one stream and one data chunk instead of
 a fresh 512 KiB chunk and log block each (fix `f97a44e03f`).
 
-`ActivePublication::release_keeping_clean_lease` (`transaction/state.rs:815`),
-called from `clear_active` (`:9336`), decides:
+`ActivePublication::release_keeping_clean_lease` (`transaction/state.rs`),
+called from `clear_active`, decides:
 
 1. Phase `CommitAttempted` or `RecoveryRequired`: mark recovery required and
    fail.
-2. Phase `Prepared` or `CommitAcknowledged`, lease `Reusable`, and not
+2. A committed `PendingCleanup` lease whose undo-chunk cleanup already
+   finished (`take_completed_cleanup`) becomes `Reusable`.
+3. Phase `Prepared` or `CommitAcknowledged`, lease `Reusable`, and not
    image-only (`image_logged && !records_published`): keep the lease in
    `held_log_segment`.
-3. Otherwise release it with its kind.
+4. Otherwise release it with its kind.
 
-Suspended aborts always release (`release_log_segment_after_last_suspended_abort`,
-`:1761`). Changing the shared region runtime drops a held lease
-(`set_shared_region_runtime`, `:2220`). Dropping the Store drops it.
+Suspended aborts always release (`release_log_segment_after_last_suspended_abort`). Changing the shared region runtime drops a held lease
+(`set_shared_region_runtime`). Dropping the Store drops it.
 
 Resulting behaviour per outcome:
 
@@ -610,8 +668,8 @@ Resulting behaviour per outcome:
 | Abort before any durable effect | kept | kept | kept |
 | Abort after a durable effect | released (`Uncommitted`) | same | same |
 | Commit with object/root/size records only | kept | kept (new objects only) | kept |
-| Commit that updates committed objects | n/a (records) → kept | released (`PendingCleanup`: undo chunks) | kept if it also published records; released if image-only |
-| Commit with tmemory images | released (`PendingCleanup`) | released (`PendingCleanup`) | released if image-only; kept if records too |
+| Commit that updates committed objects | n/a (records) → kept | kept if its undo cleanup finished and it published records; else released (`PendingCleanup`, or image-only) | kept if it also published records; released if image-only |
+| Commit with tmemory images | kept if cleanup finished and records were published; else released | same as Zero | released if image-only; kept if records too |
 | Crash, quarantine | lease ends | same | same |
 
 Image-only commits release on purpose. Their log block can be retired only
@@ -622,8 +680,8 @@ streams.
 
 `prepare_active_publication` calls `prepare_publication_target`, then
 `target.bind`, which reaches `bind_log_segment_for_permit` /
-`bind_log_segment_admitted` (`transaction/region_runtime.rs:2984`, `:2999`).
-The result is a `DurableStreamBinding` (`:161`):
+`bind_log_segment_admitted` (`transaction/region_runtime.rs`).
+The result is a `DurableStreamBinding`:
 
 - **Known**: the selected control seal captured this name in this scope; the
   stream continues.
@@ -638,11 +696,11 @@ starts a new chunk if GC retired or reused it (per the model README).
 ### 2.5.4 Image-log retirement: `retire_committed_image_logs`
 
 ```rust
-// transaction/state.rs:2785
+// transaction/state.rs
 fn retire_committed_image_logs(&mut self, stream_id: u32)
-// transaction/persist.rs:1479
+// transaction/persist.rs
 pub(crate) fn retire_committed_image_log_block(&mut self, block: u32, stream: u32) -> Result<bool>
-// vm/memory/tmemory/block_region.rs:1358 (region implementation)
+// vm/memory/tmemory/block_region.rs (region implementation)
 ```
 
 Runs at the end of `finish_commit_lp_cleanup`, in every scheme. Steps:
@@ -654,14 +712,14 @@ Runs at the end of `finish_commit_lp_cleanup`, in every scheme. Steps:
 3. Add `(stream, block)` to `retirable_image_logs`.
 4. Wait (return) if any undo chunk is pending or post-commit in this state, or
    the runtime has deferred or leftover image chunks
-   (`image_chunks_outstanding`, `transaction/region_runtime.rs:2545`).
+   (`image_chunks_outstanding`, `transaction/region_runtime.rs`).
 5. Wait if a control capture is in progress (`image_log_retirement_window`
-   returns `None`, `:2553`).
+   returns `None`).
 6. Keep the newest stream. For every older one: skip it if it is below the
    seal's birth floor (persistent GC owns it), else call
    `retire_committed_image_log_block`, best effort.
 
-The region retires the block only if (`block_region.rs:1358-1425`): it is a
+The region retires the block only if (`block_region.rs`): it is a
 live one-block `Log` chunk owned by the stream; its header has
 `block_seq == 0` and no next block; its last entry has the commit bit; every
 entry has a valid CRC and role `TMemoryUndo` or `RedoImage`; and no entry's
@@ -673,7 +731,7 @@ Guards, each required by `docs/shisoft/logging-retirement-model/README.md`:
 | Guard | Applies to | Code |
 |---|---|---|
 | Keep newest committed stream (names never reissued) | all | step 6 |
-| Block once an uncommitted undo image may exist | Zero, Undo | step 2; `block_image_log_retirement`, set at LP failure, quarantine, `clear_active` with uncommitted streams (`state.rs:9314`), reopen with loose undo images |
+| Block once an uncommitted undo image may exist | Zero, Undo | step 2; `block_image_log_retirement`, set at LP failure, quarantine, `clear_active` with uncommitted streams (`state.rs`), reopen with loose undo images |
 | Wait for outstanding image chunks | all (needed by Redo) | step 4 |
 | Leave seal-captured streams to GC; pause during capture | Zero | steps 5-6 |
 
@@ -686,7 +744,7 @@ The current block is the newest and is kept.
 
 `WorkerStreamLease.tla` models workers that hold a lease across transactions.
 Actions: `Begin`, `Effect`, `Commit(w, cleanup)`, `Abort`, `Capture`, `Crash`
-(`WorkerStreamLease.tla:72-172`). `Commit(w, TRUE)` stands for every commit
+(`WorkerStreamLease.tla`). `Commit(w, TRUE)` stands for every commit
 that releases its lease (pending cleanup or image-only). Bounds: two workers,
 two regions, names 1-8, five transactions, one capture and seal, one crash.
 
@@ -722,7 +780,7 @@ not model log or chunk retirement inside a held stream.
 | Cleanup | object table install; retire undo chunks; GC reclaims records | retire undo chunks | install, then retire redo chunks |
 | Log blocks retired at commit | image-only blocks | image-only blocks | image-only blocks |
 | Retirement guards | newest, block, seal, outstanding | newest, block, outstanding | newest, outstanding |
-| Lease kept after object commit | yes | only without home updates | yes unless image-only |
+| Lease kept after object commit | yes | yes once undo cleanup finished, unless image-only | yes unless image-only |
 | Visibility | single-version, MVCC | single-version, MVCC (6a) | single-version, MVCC (6b) |
 | Addressing | object table, offset | object table | object table |
 | Concurrency control | all | lock-based | lock-based |
@@ -732,8 +790,9 @@ not model log or chunk retirement inside a held stream.
 
 ## 2.7 Adding a new scheme
 
-1. **Type, feature, alias.** Add a unit type implementing `LoggingScheme` and
-   `CommitSequence`, a Cargo feature, a `SelectedLoggingScheme` alias for it,
+1. **Type, feature, alias.** Add a unit type implementing `LoggingScheme`,
+   `CommitSequence` and `MvccCommitSequence` (in its own module under
+   `vm/libcalls/commit_sequence/` and `mvcc_commit_sequence/`), a Cargo feature, a `SelectedLoggingScheme` alias for it,
    and extend the `compile_error!`. Decide whether the feature enables the
    reference collector.
 2. **Identity.** Add a `TransactionLoggingScheme` variant; map it in the enum
@@ -743,8 +802,9 @@ not model log or chunk retirement inside a held stream.
    `MANIFEST_BITS`, extend `from_manifest_bits` and the round-trip test.
 4. **Constants.** Choose `IN_PLACE_OBJECTS`, `HOMES_AFTER_COMMIT`,
    `ACCEPTS_REDO_RECORDS` and the `VersionStore` type, and override the derived
-   ones (`IMAGE_RETIREMENT_NEEDS_FLOORS`, `CERTIFIED_COPY_ALLOWED`) if needed.
-   The consumers listed in 2.2 read them; the `cfg` sites listed there do not.
+   ones (`IMAGE_RETIREMENT_NEEDS_FLOORS`, `CERTIFIED_COPY_ALLOWED`,
+   `GC_CONTROL_CAPTURE`) if needed. The consumers listed in 2.2 read them. A
+   new `VersionStore` type states its facts and hooks (M06 6.1).
 5. **Restrictions.** State the scheme's facts; if a new rule combines them
    with another component, add it to `components/compatibility.rs` with its
    reason and extend `components/compatibility/tests.rs` and the golden table.
@@ -753,10 +813,11 @@ not model log or chunk retirement inside a held stream.
    codes so other builds fail closed, as `ACCEPTS_REDO_RECORDS` does.
 7. **Hooks.** Implement the prepare hooks (`stage_object_payloads`,
    `publish_object_image`, `TMemoryImage`, `prepare_tmemory_image`,
-   `publish_tmemory_image`) and the `CommitSequence` hooks. Keep the shared
-   commit point as the single durable decision; mark irreversible pre-commit
-   installs in `CommitUndo`.
-8. **Recovery.** Classify the new entries in `recovery.rs:2260-2300` and
+   `publish_tmemory_image`), the `CommitSequence` hooks with a `HomeCommit`
+   type, and the `MvccCommitSequence` hooks. Keep the shared commit point as
+   the single durable decision; mark irreversible pre-commit installs with
+   `CommitRollback::mark_irreversible_install`.
+8. **Recovery.** Classify the new entries in `recovery.rs` and
    `control_activation.rs`, add a materializer in `UndoMetadata`, and make home
    repair run on every reopen path. Seed version floors.
 9. **Cleanup and retirement.** Decide how image chunks retire and which
@@ -773,26 +834,26 @@ not model log or chunk retirement inside a held stream.
 |---|---|---|
 | Manifest round trip | `transaction/logging/tests.rs` | bits |
 | Component rules | `transaction/components/compatibility/tests.rs`, `compatibility_golden.rs` | Zero accepts all, in-place rejections, the recorded table |
-| Component matrix | `transaction/components/tests.rs:25-56` | scheme × collector |
-| Manifest tag swap | `transaction/durable_gc_integration_tests/reference.rs:371-421` | stored scheme bits |
-| In-place vs versioned update | `transaction/in_place_home_tests.rs:75` | home use per scheme |
-| Object update under every cut | `in_place_home_tests.rs:182`, `:197` | two-field atomicity, with and without restart |
-| Persistent GC around homes | `in_place_home_tests.rs:239` | homes not copied, repaired on reopen |
-| Object + memory under every cut | `in_place_home_tests.rs:316` | one commit point for both |
-| Tmemory restart rollback | `transaction/restart_undo_tests.rs:238-261` | version floors after restart |
-| Tmemory cuts | `restart_undo_tests.rs:495`, `:500` | two-granule atomicity |
-| Crash right after the LP | `restart_undo_tests.rs:508` | Redo replay |
-| Cuts while retiring logs | `restart_undo_tests.rs:558` | log retirement under cuts |
-| Optane crash before/after LP | `transaction/optane_home_recovery_tests.rs:112`, `:123` | real fsdax home repair and replay |
-| Post-LP undo retirement failure | `transaction/persist.rs:5602` | LP success stands |
-| Pre-LP failure retires the segment | `transaction/tests.rs:10082`, `:10154`, `:18103` | `Uncommitted` release |
-| Same stream across transactions | `transaction/tests.rs:27075` | held lease |
+| Component matrix | `transaction/components/tests.rs` | scheme × collector |
+| Manifest tag swap | `transaction/durable_gc_integration_tests/reference.rs` | stored scheme bits |
+| In-place vs versioned update | `transaction/in_place_home_tests.rs` | home use per scheme |
+| Object update under every cut | `in_place_home_tests.rs` | two-field atomicity, with and without restart |
+| Persistent GC around homes | `in_place_home_tests.rs` | homes not copied, repaired on reopen |
+| Object + memory under every cut | `in_place_home_tests.rs` | one commit point for both |
+| Tmemory restart rollback | `transaction/restart_undo_tests.rs` | version floors after restart |
+| Tmemory cuts | `restart_undo_tests.rs` | two-granule atomicity |
+| Crash right after the LP | `restart_undo_tests.rs` | Redo replay |
+| Cuts while retiring logs | `restart_undo_tests.rs` | log retirement under cuts |
+| Optane crash before/after LP | `transaction/optane_home_recovery_tests.rs` | real fsdax home repair and replay |
+| Post-LP undo retirement failure | `transaction/persist.rs` | LP success stands |
+| Pre-LP failure retires the segment | `transaction/tests.rs` | `Uncommitted` release |
+| Same stream across transactions | `transaction/tests.rs` | held lease |
 | Stream allocator | `transaction/region_runtime/stream_allocator_tests.rs` | names, Known/BornUntrimmed, rebind |
 | Retirement guards | `docs/shisoft/logging-retirement-model/` | placement and guards per scheme |
 | Lease lifecycle | `tests/transaction_gc_tla/worker_stream_lease/` | 2.5.5 |
 
 Crash tests use the hooks `WASMTIME_TX_CRASH_BEFORE_COMMIT_LP` and
-`WASMTIME_TX_CRASH_AFTER_COMMIT_LP` (`vm/libcalls.rs:1225`, `:1244`). Recorded
+`WASMTIME_TX_CRASH_AFTER_COMMIT_LP` (`vm/libcalls.rs`). Recorded
 results: `docs/shisoft/2026-11-15-logging-schemes-results.md`.
 
 ## 2.9 Known limits
@@ -802,61 +863,48 @@ results: `docs/shisoft/2026-11-15-logging-schemes-results.md`.
 - **In-place restrictions.** Undo and Redo need object-table addressing and
   lock-based concurrency control. Both accept MVCC (Undo 6a, Redo 6b; under
   Redo a long snapshot keeps committed images out of their homes and their
-  redo chunks in the log). Every collector is accepted.
+  redo chunks in the log, M06 6.4). Every collector is accepted.
 - **Silent fallback.** Under Undo or Redo, volatile and multi-region logs
   publish object versions as Zero does; tmemory still follows the scheme.
 - **Fixed record size.** An in-place update must keep the record length.
-- **GC.** In-place stores reclaim whole dead chunks, then run one quiescent
-  mixed-chunk compaction (`PagedPostmark::InPlaceCompact`) under a single
-  attached Store. No control capture, so GC history is not trimmed by the
-  control path.
+- **GC.** In-place stores reclaim whole dead chunks, then (`Compacting`) run
+  one quiescent mixed-chunk compaction (`PagedPostmark::InPlaceCompact`) under
+  a single attached Store, or (`NonMoving`) leave mixed chunks. They run no
+  control capture, so a chunk holding a committed root record is never
+  retired (`chunk_contains_retained_records`, M03 3.6).
 - **Image-only commits take a fresh stream each, by design.** Their blocks
   retire once a later stream commits.
-- **Undo object updates take a fresh stream each.** Pending undo-chunk cleanup
-  releases the lease (`PendingCleanup`). The Kotlin app tests keep a
-  4096-block log for this (commit `f97a44e03f` message).
+- **Undo commits whose cleanup is still pending take a fresh stream.** A
+  commit keeps its lease once its undo-chunk cleanup finished
+  (`take_completed_cleanup`); a pending cleanup releases it (`PendingCleanup`).
 - **Retirement switches off for the rest of the runtime** after any possible
   uncommitted undo image, and waits forever after a leftover image chunk.
   Neither flag is ever cleared in a runtime
-  (`transaction/region_runtime.rs:2524`). Recovery resolves those images but
+  (`transaction/region_runtime.rs`). Recovery resolves those images but
   does not retire them.
 - **Tmemory on native object storage.** `CheckedModule` rejects modules with
-  tmemory on native (Optane/CXL) object storage (`transaction/reopen.rs:84-88`);
+  tmemory on native (Optane/CXL) object storage (`transaction/reopen.rs`);
   this is not scheme-specific.
-- **No scheme measurements yet.** On Optane all three schemes cost about
-  2.1 ms per commit, dominated by region-wide allocator work (results doc).
+- **Commit cost.** On Optane all three schemes cost about 2.1 ms per commit,
+  dominated by region-wide allocator work
+  (`docs/shisoft/2026-11-15-logging-schemes-results.md`).
 
 ## 2.10 Open questions
 
-1. **No fence before the LP on the object-publication path.**
-   `publish_object_publications_before_commit_with_markers` ends with
-   `flush_log` and no `fence` (`transaction/persist.rs:4413`), and
-   `mark_last_log_entry_committed` does not fence before writing the bit
-   (`block_region.rs:5919-5972`). The image paths do fence. The cut tests pass,
-   but I did not confirm whether DAX ordering makes this safe, or whether a
-   torn non-final entry would only fail recovery's CRC check
-   (`recovery.rs:2254`).
-2. **Redo retirement timing.** Under Redo, `retire_committed_image_logs` runs at
+1. **Redo retirement timing.** Under Redo, `retire_committed_image_logs` runs at
    the LP, before installs, and its `outstanding` check ignores
    `pending_redo_chunks`. It looks safe because the current block is the
    newest and is kept. The model orders retirement after install; confirm the
    two agree.
-3. **Pending undo images on every reopen path.** `store.rs:2539` and the test
+2. **Pending undo images on every reopen path.** `store.rs` and the test
    opener block retirement when recovery finds loose undo images. The native
-   PMEM path at `transaction/persist.rs:1830-1843` notes leftover chunks but I
-   did not trace whether it also blocks retirement for loose images.
-4. **Stale documentation.** `transaction/region_runtime/log_streams.rs:3`
-   ("Every transaction leases a fresh stream") and the design doc's "Log
-   retirement" paragraph predate `f97a44e03f`. The design doc lists "file-backed
-   or DAX single-region logs for in-place homes" under restrictions "rejected
-   at setup"; the code falls back instead (2.2).
-5. **No `LoggingScheme` trait.** The design doc's §2-§4 trait
-   (`LoggingScheme`, `LoggedDomain`, `HomeDomain`) does not exist; its
-   Implementation section supersedes it. Confirm this is final for the manual.
-6. **Lease rule for Undo may change.** The primary checkout (branch
-   `research/undo-lease-hold-2026-11-18`) has uncommitted edits to the
-   `worker_stream_lease` model (a `hold_pending` case) and to `state.rs`. This
-   section documents `51100ce5e6` only.
-7. **No direct unit test** asserts that image-only or `PendingCleanup` commits
-   release the lease. Only the model and `tests.rs:27075` (lease kept) cover
-   the rule.
+   PMEM path in `transaction/persist.rs` notes leftover chunks; whether it
+   also blocks retirement for loose images is not traced.
+3. **No direct unit test** asserts that image-only or `PendingCleanup` commits
+   release the lease. Only the model (`release_after_cleanup`, `hold_pending`
+   controls) and `tests.rs` (lease kept) cover the rule.
+
+Resolved since the first edition: the object-publication path fences its log
+entries before the commit LP where a flush does not order writes
+(`flush_orders_writes`); Undo keeps its lease when commit cleanup already
+finished (`take_completed_cleanup`); the `LoggingScheme` trait exists (2.2).

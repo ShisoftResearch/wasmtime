@@ -1,8 +1,7 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `51100ce5e6`; passages marked **changing** are affected by the freeze changes listed in the overview (0.5).
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`.
 
 # 1. Concurrency control and visibility
 
-Source: commit `51100ce5e6` (worktree `logging-schemes-2026-11-14`).
 Paths without a prefix are relative to `crates/wasmtime/src/runtime/transaction/`.
 Paths that start with `crates/`, `scripts/`, `tests/` or `docs/` are relative to the repository root.
 
@@ -19,7 +18,7 @@ Both components are chosen by Cargo features. They are not runtime switches. A c
 
 ### `GranuleId` — the unit of conflict
 
-`granule.rs:8-48`
+`granule.rs`
 
 ```rust
 pub(crate) enum GranuleId {
@@ -35,15 +34,15 @@ pub(crate) enum GranuleId {
 }
 ```
 
-- A `TMemory` granule is 64 bytes (`TMEMORY_GRANULE_SHIFT = 6`, `granule.rs:315`).
-- A `TTable` granule is 16 elements (`TTABLE_GRANULE_SIZE`, `granule.rs:318`).
-- Persistent objects use one `Object` key for the whole object. The durable log still separates struct and array record domains (`granule.rs:60-62`).
-- `Ord` is implemented by hand (`granule.rs:68`). Variants are ordered by `domain_order()` (`granule.rs:51`), then by their fields. All `BTreeMap`/`BTreeSet` policy state and the certification reservation order depend on this order.
-- `granule_hash()` (`concurrency/mod.rs:43`) mixes the derived `Hash`. Both the lock authority (`region_runtime/lock_authority.rs:129`) and the certification authority (`concurrency/optimistic_certification.rs:71`) shard on its top 6 bits (64 shards).
+- A `TMemory` granule is 64 bytes (`TMEMORY_GRANULE_SHIFT = 6`, `granule.rs`).
+- A `TTable` granule is 16 elements (`TTABLE_GRANULE_SIZE`, `granule.rs`).
+- Persistent objects use one `Object` key for the whole object. The durable log still separates struct and array record domains (`granule.rs`).
+- `Ord` is implemented by hand (`granule.rs`). Variants are ordered by `domain_order()` (`granule.rs`), then by their fields. All `BTreeMap`/`BTreeSet` policy state and the certification reservation order depend on this order.
+- `granule_hash()` (`concurrency/mod.rs`) mixes the derived `Hash`. Both the lock authority (`region_runtime/lock_authority.rs`) and the certification authority (`concurrency/optimistic_certification.rs`) shard on its top 6 bits (64 shards).
 
 ### `TransactionId` as timestamp
 
-`concurrency/mod.rs:133-145`
+`concurrency/mod.rs`
 
 ```rust
 type TransactionTimestamp = TransactionId;
@@ -52,11 +51,11 @@ fn is_older(requester: TransactionId, owner: TransactionId) -> bool;   // reques
 fn is_younger(requester: TransactionId, owner: TransactionId) -> bool; // requester > owner
 ```
 
-The transaction id *is* the timestamp. Ids come from a monotonic counter. In the shared region runtime the counter starts at 10 001 (`region_runtime.rs:815`, `allocate_transaction_id` at `region_runtime.rs:1128`). A smaller id is an older transaction.
+Ids come from a monotonic counter; in the shared region runtime it starts at 10 001 (`allocate_transaction_id`, `region_runtime.rs`). A smaller id is an older transaction. The waiting policies use a separate priority timestamp, `TransactionTimestamps` (`concurrency/mod.rs`): a first attempt's timestamp is its id, and an attempt that aborted on a conflict restarts with its original timestamp (`TransactionState::note_conflict_restart`), so it ages until it is the oldest. One registry is shared by every shard of a concurrency-control domain.
 
 ### `TransactionConflictAction`
 
-`concurrency/mod.rs:164-192`
+`concurrency/mod.rs`
 
 ```rust
 pub(crate) enum TransactionConflictAction {
@@ -73,8 +72,8 @@ impl TransactionConflictAction {
 | Variant | Meaning | What the runtime does |
 | --- | --- | --- |
 | `Continue` | Access granted. | Nothing more. |
-| `AbortOther(t)` | Access granted. The policy has already released `t`'s policy state ("wounded" it). | Marks `t` conflict-aborted in every shard (`region_runtime.rs:3194-3236`). Refreshes the caller's read version (`state.rs:2893-2898`). `t` fails at its next terminal step with `"transaction was conflict-aborted by another transaction"` (`state.rs:3335-3347`). |
-| `WouldWait(owner)` | Access not granted. The policy would block on `owner`. | **Does not block.** `handle_conflict_action` (`state.rs:3398`) turns it into the error `"transaction conflict would wait for transaction N"`. The requester aborts. |
+| `AbortOther(t)` | Access granted. The policy has already released `t`'s policy state ("wounded" it). | Marks `t` conflict-aborted in every shard (`region_runtime.rs`). Refreshes the caller's read version (`state.rs`). `t` fails at its next terminal step with `"transaction was conflict-aborted by another transaction"` (`state.rs`). |
+| `WouldWait(owner)` | Access not granted. The policy would block on `owner`. | With a waiting policy (`WAITS`: wait-die, wound-wait) on a shared runtime, `TransactionState::acquire_granule_authority_waiting` (`state.rs`) blocks in `TransactionRegionRuntime::wait_for_conflict_holder` until a release, wound or end of a terminal commit bumps the release epoch, then retries (safety timeout 30 s, `CONFLICT_WAIT_TIMEOUT`). A waiter that shares its thread with another live transaction aborts instead. Otherwise `handle_conflict_action` (`state.rs`) turns it into the error `"transaction conflict would wait for transaction N"`. Design: `docs/shisoft/2026-11-18-textbook-wait-die-wound-wait.md`. |
 
 A refusal is not an action. It is an `Err` whose message starts with `"transaction read conflict"` or `"transaction write conflict"`.
 
@@ -90,18 +89,27 @@ The per-granule admission and validation policy. It owns no data values. It only
 
 | Item | Location |
 | --- | --- |
-| Trait | `concurrency/mod.rs:194-268` |
-| Selected type alias `SelectedConcurrencyControl` | `concurrency/mod.rs:118-131` |
-| Facade `ConcurrencyControlState` | `concurrency/mod.rs:270-451` |
+| Trait | `concurrency/mod.rs` |
+| Selected type alias `SelectedConcurrencyControl` | `concurrency/mod.rs` |
+| Facade `ConcurrencyControlState` | `concurrency/mod.rs` |
 | Commit certification authority | `concurrency/optimistic_certification.rs` |
 | Seven policies | `concurrency/{lock_based,no_wait_abort,optimistic_validation,strict_2pl,timestamp_ordering,wait_die,wound_wait}.rs` |
-| Sharded host of the policy (shared runtime) | `region_runtime/lock_authority.rs`, `region_runtime.rs:3194-3400` |
-| Callers | `state.rs:2868-2940` (acquire), `state.rs:2966` (commit), `crates/wasmtime/src/runtime/vm/libcalls.rs:1303`, `:1662` (commit libcalls) |
+| Sharded host of the policy (shared runtime) | `region_runtime/lock_authority.rs`, `region_runtime.rs` |
+| Callers | `state.rs` (acquire), `state.rs` (commit), `crates/wasmtime/src/runtime/vm/libcalls.rs` (commit libcalls) |
 
 ### Methods
 
 ```rust
 pub(crate) trait ConcurrencyControl {
+    // Facts (stated per policy, mirrored on `TransactionConcurrencyPolicy`,
+    // checked by const asserts in `concurrency/mod.rs`):
+    const KIND: TransactionConcurrencyPolicy;
+    const WAITS: bool;                        // derived: wait-die, wound-wait
+    const READS_EXCLUDE_COMMITTER: bool;      // read locks / ownership exclude a committer
+    const HOLDS_WRITES_THROUGH_PUBLISH: bool; // write ownership held until the permit is released after publish
+    const CERTIFIES_COMMITS: bool;            // single-version commits take a certification permit (all but strict 2PL)
+    const VALIDATES_READ_VERSIONS: bool;      // default !READS_EXCLUDE_COMMITTER
+
     fn acquire_granule_read(&mut self, transaction: TransactionId, granule: GranuleId,
         current_version: u64) -> Result<TransactionConflictAction>;
     fn acquire_granule_write(&mut self, transaction: TransactionId, granule: GranuleId,
@@ -115,6 +123,9 @@ pub(crate) trait ConcurrencyControl {
     fn release_transaction(&mut self, transaction: TransactionId);
     fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()>; // default: release, Ok
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId>;
+    fn conflicting_holders(&self, transaction: TransactionId, granule: GranuleId,
+        is_write: bool) -> Vec<TransactionId>;            // default: the foreign owner
+    fn attach_transaction_timestamps(&mut self, timestamps: Arc<TransactionTimestamps>); // default: ignore
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
     fn commit_transaction_result(&mut self, _transaction: TransactionId) -> Result<()>; // default: Ok
@@ -122,6 +133,8 @@ pub(crate) trait ConcurrencyControl {
     // committed_transactions_for_test, fail_commit_transaction_once_for_test
 }
 ```
+
+Who reads the facts: `READS_EXCLUDE_COMMITTER` and `HOLDS_WRITES_THROUGH_PUBLISH` feed compatibility rule 3 (in-place homes); `CERTIFIES_COMMITS` decides single-version certification (1.3); `VALIDATES_READ_VERSIONS` makes every granule's version, linear memory included, come from the shared counter (below); `WAITS` enables blocking on `WouldWait` and timestamp carry-over. Derived with the visibility in `concurrency/mod.rs`: `SINGLE_VERSION_CERTIFICATION = !MULTIVERSION && CERTIFIES_COMMITS` and `CERTIFICATION_AUTHORITY = MULTIVERSION || CERTIFIES_COMMITS`, each pinned by a const assert to the feature expression it replaced.
 
 Contracts, as the seven implementations and their callers use them:
 
@@ -133,52 +146,51 @@ Contracts, as the seven implementations and their callers use them:
 | `validate_write` | Same, read-only. | Called at commit for each written granule. Owner-based policies require ownership. Ownerless policies require the recorded write version to equal `current_version`. |
 | `refresh_read_version` | No result. | Overwrites an *existing* recorded read version. Never creates one. Called after a wound so the requester's record matches the version after the victim's cleanup. |
 | `release_transaction[_result]` | — | Drops every owner, reader and version entry of the transaction. Called on commit, abort and wound. Must be idempotent. |
-| `owner_for_granule` | Current exclusive owner, if any. | Ownerless policies return `None`. The shared runtime uses this to take a one-shard fast path when there is no foreign owner (`region_runtime.rs:3194-3224`). |
+| `owner_for_granule` | Current exclusive owner, if any. | Ownerless policies return `None`. The shared runtime uses this to take a one-shard fast path when there is no foreign owner (`region_runtime.rs`). |
 | `read_/write_granules_for_transaction` | Footprint. | Used by the local (non-shared) path. The shared runtime keeps footprints in `TransactionState::read_granules`/`write_granules` instead, because each shard has its own policy instance. |
-| `commit_transaction_result` | — | Called once per touched shard after the commit is applied (`region_runtime.rs:3346-3366`, `state.rs:3252-3261`). Only `TimestampOrdering` uses it. |
+| `commit_transaction_result` | — | Called once per touched shard after the commit is applied (`region_runtime.rs`, `state.rs`). Only `TimestampOrdering` uses it. |
 
-All conflict errors are created with `bail!(kind.message())`. Each policy has a private `*ConflictKind` enum with a test alias (for example `concurrency/lock_based.rs:21-49`).
+All conflict errors are created with `bail!(kind.message())`. Each policy has a private `*ConflictKind` enum with a test alias (for example `concurrency/lock_based.rs`).
 
 ### Where `current_version` comes from
 
 The caller computes it. The policy never reads storage.
 
-1. The libcall computes a backend version (`crates/wasmtime/src/runtime/vm/libcalls.rs:8643`, `current_granule_version`):
+1. The libcall computes a backend version (`crates/wasmtime/src/runtime/vm/libcalls.rs`, `current_granule_version`):
    - `TMemory`: the tmemory sidecar's per-granule version.
-   - `Object` / `VolatileObject`: `TransactionState::current_object_version_for_granule` (`state.rs:3133`). With a shared runtime this is the shared semantic write version. Under MVCC, persistent objects use the directory version instead (`region_runtime.rs:1481`).
-   - All other kinds: `TransactionState::versioned_granule_version` (`state.rs:3098`).
-2. `TransactionState::current_version_for_granule` (`state.rs:3102-3131`) may replace it:
-   - Single-version, not strict 2PL, shared runtime: use the shared `granule_versions` map (`region_runtime.rs:3478`) for every granule except `TMemory`. Use it for `TMemory` too when the policy is optimistic validation or timestamp ordering, or when storage is shared file-backed.
-   - Otherwise, kinds that pass `granule_uses_transaction_state_version` (`mod.rs:374`: memory size, globals, tables, table size, data, elem) use the state or shared-runtime version map. Other kinds keep the backend version.
-3. Versions advance by `bump_versioned_granules` (`state.rs:3469`, shared form `region_runtime.rs:3488`). It runs over a commit's or a conflict-aborted transaction's write set. The shared form locks all affected shards and adds 1 to each version.
+   - `Object` / `VolatileObject`: `TransactionState::current_object_version_for_granule` (`state.rs`). With a shared runtime this is the shared semantic write version. Under MVCC, persistent objects use the directory version instead (`region_runtime.rs`).
+   - All other kinds: `TransactionState::versioned_granule_version` (`state.rs`).
+2. `TransactionState::current_version_for_granule` (`state.rs`) may replace it:
+   - Under `SINGLE_VERSION_CERTIFICATION` with a shared runtime: use the shared `granule_versions` map (`region_runtime.rs`) for every granule except `TMemory`; for `TMemory` too when the policy `VALIDATES_READ_VERSIONS` (its reads do not exclude a committer, so only the version comparison at commit finds one) or storage is shared file-backed.
+   - Otherwise, kinds that pass `granule_uses_transaction_state_version` (`mod.rs`: memory size, globals, tables, table size, data, elem) use the state or shared-runtime version map. Other kinds keep the backend version.
+3. Versions advance by `bump_versioned_granules` (`state.rs`, shared form `region_runtime.rs`). It runs over a commit's or a conflict-aborted transaction's write set. The shared form locks all affected shards and adds 1 to each version.
 
 ### `ConcurrencyControlState` (the facade)
 
-`concurrency/mod.rs:270-451`
+`concurrency/mod.rs`
 
 ```rust
 pub(crate) struct ConcurrencyControlState {
     policy: SelectedConcurrencyControl,
-    #[cfg(any(not(feature = "transaction-cc-strict-2pl"), feature = "transaction-mvcc"))]
-    commit_certification: Arc<OptimisticCertificationAuthority>,
+    timestamps: Arc<TransactionTimestamps>,
+    commit_certification: Arc<OptimisticCertificationAuthority>, // every build
 }
 impl ConcurrencyControlState {
-    pub(crate) fn for_config(policy: TransactionConcurrencyPolicy) -> Result<Self>;          // :281
-    pub(crate) fn sharing_certification(&self) -> Self;                             // :288
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn acquire_mvcc_granule_write(..) -> Result<TransactionConflictAction>; // :320
-    #[cfg(not(feature = "transaction-cc-strict-2pl"))]
+    pub(crate) fn for_config(policy: TransactionConcurrencyPolicy) -> Result<Self>;
+    pub(crate) fn sharing_certification(&self) -> Self;
     pub(crate) fn acquire_optimistic_certification(&self, transaction: TransactionId,
         reads: &BTreeSet<GranuleId>, writes: &BTreeSet<GranuleId>)
-        -> Result<OptimisticCertificationPermit>;                                   // :391
+        -> Result<OptimisticCertificationPermit>;
     #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn acquire_mvcc_certification(..) -> Result<MvccCertificationPermit>; // :409
+    pub(crate) fn acquire_mvcc_granule_write(..) -> Result<TransactionConflictAction>;
+    #[cfg(feature = "transaction-mvcc")]
+    pub(crate) fn acquire_mvcc_certification(..) -> Result<MvccCertificationPermit>;
 }
 ```
 
 - `for_config` calls `ensure_compiled_for_build` and returns the default state.
-- `sharing_certification` returns an empty policy that shares the same certification authority. The lock authority builds its 64 granule shards this way (`region_runtime/lock_authority.rs:90-105`). So policy state is **per shard**, and certification is **per runtime**.
-- The facade also implements the trait by delegation (`concurrency/mod.rs:453-527`).
+- `sharing_certification` returns an empty policy that shares the same certification authority. The lock authority builds its 64 granule shards this way (`region_runtime/lock_authority.rs`). So policy state is **per shard**, and certification is **per runtime**.
+- The facade also implements the trait by delegation (`concurrency/mod.rs`).
 - `acquire_mvcc_granule_write` currently calls the same `acquire_granule_write` as the single-version path.
 
 ---
@@ -194,25 +206,25 @@ It makes "validate, then apply" atomic for overlapping commits. Without it, an o
 ### Types and methods
 
 ```rust
-pub(crate) enum CertificationMode { Shared, Exclusive }                      // :17
-pub(crate) struct OptimisticCertificationAuthority { shards: [Shard; 64], .. } // :108
+pub(crate) enum CertificationMode { Shared, Exclusive }
+pub(crate) struct OptimisticCertificationAuthority { shards: [Shard; 64], .. }
 impl OptimisticCertificationAuthority {
     pub(crate) fn acquire(self: &Arc<Self>, transaction: TransactionId,
         reads: &BTreeSet<GranuleId>, writes: &BTreeSet<GranuleId>)
-        -> Result<OptimisticCertificationPermit>;                             // :198
+        -> Result<OptimisticCertificationPermit>;
     #[cfg(feature = "transaction-address-offset")]
-    pub(crate) fn quarantine_for_recovery(&self) -> Result<()>;              // :166
+    pub(crate) fn quarantine_for_recovery(&self) -> Result<()>;
     #[cfg(feature = "transaction-address-offset")]
-    pub(crate) fn reset_after_validated_recovery(&self) -> Result<()>;       // :180
+    pub(crate) fn reset_after_validated_recovery(&self) -> Result<()>;
 }
-pub(crate) struct OptimisticCertificationPermit { .. }                       // :401
-impl Drop for OptimisticCertificationPermit { .. }                           // :421
+pub(crate) struct OptimisticCertificationPermit { .. }
+impl Drop for OptimisticCertificationPermit { .. }
 ```
 
 `acquire` contract:
 
-- Reads become `Shared` latches. Writes become `Exclusive` latches. A write subsumes a read of the same granule (`sorted_reservations`, `:386`).
-- Reservations are sorted by shard (`sharded_reservations`, `:374`). Shards are locked in ascending order.
+- Reads become `Shared` latches. Writes become `Exclusive` latches. A write subsumes a read of the same granule (`sorted_reservations`).
+- Reservations are sorted by shard (`sharded_reservations`). Shards are locked in ascending order.
 - All or nothing. If every latch is compatible, it reserves all of them and returns a permit.
 - If one shard blocks, it releases the others, keeps the blocking shard, rechecks, and then waits on that shard's `Condvar`. After waking it starts over. **This is the only blocking wait in the CC layer.**
 - Errors: lock poisoning; and, in address-offset builds, `"optimistic certification recovery required"` after `quarantine_for_recovery`.
@@ -224,9 +236,9 @@ Wait time is recorded under the `w_cc_certify` and `w_cc_certify_release` wait t
 
 | Build | Certification at commit |
 | --- | --- |
-| Single-version, any policy except strict 2PL | `acquire_active_optimistic_certification` (`state.rs:1815`) around read/write validation and apply (`state.rs:2982`, `crates/wasmtime/src/runtime/vm/libcalls.rs:1352-1356`). |
-| Single-version, strict 2PL | None. The held 2PL locks already exclude conflicting commits. |
-| MVCC, any policy | `acquire_active_mvcc_certification` (`state.rs:1829`, shared form `region_runtime.rs:3391`). After latching, each granule in `reads ∪ writes` must have `latest_committed_timestamp(granule) <= snapshot`. Otherwise `"transaction MVCC certification conflict on …"`. |
+| Single-version, `CERTIFIES_COMMITS` (every policy but strict 2PL) | `TransactionState::acquire_single_version_certification` (`state.rs`), which returns `None` when `SINGLE_VERSION_CERTIFICATION` is false, around read/write validation and apply (`state.rs`, `crates/wasmtime/src/runtime/vm/libcalls.rs`). |
+| Single-version, strict 2PL | None. The held 2PL locks already exclude conflicting commits. The authority is compiled but unused. |
+| MVCC, any policy | `acquire_active_mvcc_certification` (`state.rs`, shared form `region_runtime.rs`). After latching, each granule in `reads ∪ writes` must have `latest_committed_timestamp(granule) <= snapshot`. Otherwise `"transaction MVCC certification conflict on …"`. |
 
 ---
 
@@ -236,42 +248,42 @@ Wait time is recorded under the `w_cc_certify` and `w_cc_certify_release` wait t
 
 Exactly one policy is compiled.
 
-- Cargo features: `crates/wasmtime/Cargo.toml:210-216` (`transaction-cc-lockbased`, `-nowait-abort`, `-optimistic-validation`, `-strict-2pl`, `-timestamp-ordering`, `-wait-die`, `-wound-wait`). Each enables `transaction`.
-- `transaction-cc-lockbased` is in the default feature set (`crates/wasmtime/Cargo.toml:163`). To pick another policy you need `--no-default-features` plus the other features you need (see `docs/shisoft/2026-11-10-wasmtime-component-modules.md`).
-- `config.rs:7-102`: `compile_error!` for every pair of CC features ("select exactly one transaction concurrency-control feature").
-- `config.rs:104-124`: `compile_error!` when `transaction` is on and no CC feature is ("transaction requires one transaction concurrency-control feature").
-- `concurrency/mod.rs:50-68` compiles only the selected module. `lock_based.rs` is also compiled when `transaction` is off.
-- `TransactionConcurrencyPolicy` (`config.rs:237`, public as `wasmtime::TransactionConcurrencyPolicy`) names the policies. `default_for_build()` (`config.rs:255`) returns the compiled one. `ensure_compiled_for_build()` (`config.rs:305`) fails with "transaction concurrency-control policy X is not compiled into this build; selected policy is Y".
-- Checks run in `TransactionConfig::set_concurrency_control` (`config.rs:618`), `ConcurrencyControlState::for_config`, and `TransactionBuildComponents::validate` (`components.rs:62`), which `Store::configure_transaction_components` calls through `TransactionComponentConfig::validate` (`components.rs:205`, `crates/wasmtime/src/runtime/store.rs:974`).
+- Cargo features: `crates/wasmtime/Cargo.toml` (`transaction-cc-lockbased`, `-nowait-abort`, `-optimistic-validation`, `-strict-2pl`, `-timestamp-ordering`, `-wait-die`, `-wound-wait`). Each enables `transaction`.
+- `transaction-cc-lockbased` is in the default feature set (`crates/wasmtime/Cargo.toml`). To pick another policy you need `--no-default-features` plus the other features you need (see `docs/shisoft/2026-11-10-wasmtime-component-modules.md`).
+- `config.rs`: `compile_error!` for every pair of CC features ("select exactly one transaction concurrency-control feature").
+- `config.rs`: `compile_error!` when `transaction` is on and no CC feature is ("transaction requires one transaction concurrency-control feature").
+- `concurrency/mod.rs` compiles only the selected module. `lock_based.rs` is also compiled when `transaction` is off.
+- `TransactionConcurrencyPolicy` (`config.rs`, public as `wasmtime::TransactionConcurrencyPolicy`) names the policies. `default_for_build()` (`config.rs`) returns the compiled one. `ensure_compiled_for_build()` (`config.rs`) fails with "transaction concurrency-control policy X is not compiled into this build; selected policy is Y".
+- Checks run in `TransactionConfig::set_concurrency_control` (`config.rs`), `ConcurrencyControlState::for_config`, and `TransactionBuildComponents::validate` (`components.rs`), which `Store::configure_transaction_components` calls through `TransactionComponentConfig::validate` (`components.rs`, `crates/wasmtime/src/runtime/store.rs`).
 
 ### Behaviour
 
 | Policy (file) | State kept | Read rule | Write rule | Conflict outcome | Blocks? |
 | --- | --- | --- | --- | --- | --- |
-| `LockBased` (`lock_based.rs:12`) | `owners: granule→tx`, `read_versions: (tx,granule)→u64` | Foreign owner: if requester is older, wound the owner (`AbortOther`); else fail. Record version. | Same resolution, then become owner. | Older wins by wounding; younger fails. | No |
-| `NoWaitAbort` (`no_wait_abort.rs:10`) | `owners`, `read_versions` | Any foreign owner → fail. | Any foreign owner → fail. | Requester always fails. | No |
-| `StrictTwoPhaseLocking` (`strict_2pl.rs:8`) | `readers: granule→{tx}`, `writers: granule→tx`, `read_versions` | Foreign writer → fail. Add to readers. | Foreign writer → fail. Any other reader → fail (`WriteReadLockedByOther`). Upgrade only for the sole reader. | Requester fails (no-wait 2PL). | No |
-| `WoundWait` (`wound_wait.rs:11`) | `owners`, `read_versions` | Older requester wounds the younger owner; younger requester fails. | Same. | Older wins. | No |
-| `WaitDie` (`wait_die.rs:8`) | `owners`, `read_versions` | Older requester → `WouldWait(owner)`, no state change; younger → fail. | Same. | Runtime converts `WouldWait` to an abort of the requester. | No (see limits) |
-| `OptimisticValidation` (`optimistic_validation.rs:8`) | `read_versions`, `write_versions` | Record version; mismatch with own record → fail. | Record version; mismatch → fail. No owner. | Detected at commit by version validation under certification latches. | Only at certification |
-| `TimestampOrdering` (`timestamp_ordering.rs:11`) | `read_timestamps: granule→ts`, `write_timestamps: granule→ts`, `read_versions`, `write_versions` | Fail if `ts < write_ts(g)`. Raise `read_ts(g)` to `max`. Record version. | Fail if `ts < read_ts(g)` or `ts < write_ts(g)`. Record version. No owner. | Requester fails. `write_ts` advances only in `commit_transaction_result` (`:111`). | Only at certification |
+| `LockBased` (`lock_based.rs`) | `owners: granule→tx`, `read_versions: (tx,granule)→u64` | Foreign owner: if requester is older, wound the owner (`AbortOther`); else fail. Record version. | Same resolution, then become owner. | Older wins by wounding; younger fails. | No |
+| `NoWaitAbort` (`no_wait_abort.rs`) | `owners`, `read_versions` | Any foreign owner → fail. | Any foreign owner → fail. | Requester always fails. | No |
+| `StrictTwoPhaseLocking` (`strict_2pl.rs`) | `readers: granule→{tx}`, `writers: granule→tx`, `read_versions` | Foreign writer → fail. Add to readers. | Foreign writer → fail. Any other reader → fail (`WriteReadLockedByOther`). Upgrade only for the sole reader. | Requester fails (no-wait 2PL). | No |
+| `WoundWait` (`wound_wait.rs`) | shared read and exclusive write locks (`LockTable`, `lock_table.rs`), read versions | Requester older than a conflicting holder wounds it (`AbortOther`); younger → `WouldWait`. | Same, against the writer and every reader. | Older wins; younger waits. | Yes (`WAITS`) |
+| `WaitDie` (`wait_die.rs`) | `LockTable`, read versions | Requester older than every conflicting holder → `WouldWait`; younger → fail ("dies", restarts with its timestamp). | Same. | Older waits; younger dies. | Yes (`WAITS`) |
+| `OptimisticValidation` (`optimistic_validation.rs`) | `read_versions`, `write_versions` | Record version; mismatch with own record → fail. | Record version; mismatch → fail. No owner. | Detected at commit by version validation under certification latches. | Only at certification |
+| `TimestampOrdering` (`timestamp_ordering.rs`) | `read_timestamps: granule→ts`, `write_timestamps: granule→ts`, `read_versions`, `write_versions` | Fail if `ts < write_ts(g)`. Raise `read_ts(g)` to `max`. Record version. | Fail if `ts < read_ts(g)` or `ts < write_ts(g)`. Record version. No owner. | Requester fails. `write_ts` advances only in `commit_transaction_result`. | Only at certification |
 
 Notes on the table:
 
 - Every policy except the two ownerless ones (`OptimisticValidation`, `TimestampOrdering`) validates at commit that it still owns its writes. All policies validate recorded read versions at commit.
-- `LockBased` and `WoundWait` have the same decision logic in this commit. `LockBased` compares ids directly (`transaction < owner`, `lock_based.rs:228`). `WoundWait` uses `is_older` (`wound_wait.rs:204`), which is the same comparison. `LockBased` differs only in its test hooks (`committed_transactions_for_test`, `fail_commit_transaction_once_for_test`).
-- In the shared runtime an older requester never wounds an owner that has started its terminal commit. `check_terminal_owner_conflict` (`region_runtime.rs:3908`) fails the requester instead. Ownerless policies return `Continue` in that case (test `shared_region_runtime_terminal_owner_cannot_be_preempted`, `tests.rs:10874`).
+- `LockBased` keeps owners only and never waits: an older requester wounds the younger owner, a younger one fails. Wound-wait instead waits when younger and holds read locks.
+- In the shared runtime an older requester never wounds an owner that has started its terminal commit. `check_terminal_owner_conflict` (`region_runtime.rs`) fails the requester instead. Ownerless policies return `Continue` in that case (test `shared_region_runtime_terminal_owner_cannot_be_preempted`, `tests.rs`).
 
 ### How conflicts surface
 
 | Where | What the guest or host sees |
 | --- | --- |
-| Structured commit (`transaction_commit_structured`, `crates/wasmtime/src/runtime/vm/libcalls.rs:687`) | The transaction is aborted. The builtin returns `1` instead of `0`. |
-| `tref.cast_read` / `tref.cast_write` (`libcalls.rs:3448`, `:3480`) | The transaction is aborted and a structured failure is set (`fail_allocated_objects`, code 0). Later `ttry`/`tfunc` entry builtins see `structured_failure_pending()` and return `2` (`libcalls.rs:357`, `:371`). Guests read the code with `transaction_failure_code`. |
-| Other transactional accesses (for example `transaction_tmemory_load`, `libcalls.rs:4600`; `transaction_tglobal_get`, `:3512`) | `abort_active_transaction_on_error` (`libcalls.rs:7696`) aborts the transaction. The error propagates as a trap. |
-| Host boundary | A structured failure still pending when Wasm returns becomes the error `"uncaught transaction failure with code N"` (`crates/wasmtime/src/runtime/func.rs:1780-1786`). |
+| Structured commit (`transaction_commit_structured`, `crates/wasmtime/src/runtime/vm/libcalls.rs`) | The transaction is aborted. The builtin returns `1` instead of `0`. |
+| `tref.cast_read` / `tref.cast_write` (`libcalls.rs`) | The transaction is aborted and a structured failure is set (`fail_allocated_objects`, code 0). Later `ttry`/`tfunc` entry builtins see `structured_failure_pending()` and return `2` (`libcalls.rs`). Guests read the code with `transaction_failure_code`. |
+| Other transactional accesses (for example `transaction_tmemory_load`, `libcalls.rs`; `transaction_tglobal_get`) | `abort_active_transaction_on_error` (`libcalls.rs`) aborts the transaction. The error propagates as a trap. |
+| Host boundary | A structured failure still pending when Wasm returns becomes the error `"uncaught transaction failure with code N"` (`crates/wasmtime/src/runtime/func.rs`). |
 
-Classification is by message text. `transaction_error_is_conflict` (`libcalls.rs:665`) matches `"transaction read conflict"`, `"transaction write conflict"`, `"transaction conflict would wait"`, `"transaction was conflict-aborted"` and `"transaction MVCC certification conflict"`. It returns false if any cause contains `"failed to abort"`.
+Classification is by message text. `transaction_error_is_conflict` (`mod.rs`) matches `"transaction read conflict"`, `"transaction write conflict"`, `"transaction conflict would wait"`, `"transaction was conflict-aborted"` and `"transaction MVCC certification conflict"`. It returns false if any cause contains `"failed to abort"`.
 
 **The runtime never retries.** Retry belongs to the guest (re-enter the transaction after commit returns 1 or after a structured failure) or to the host.
 
@@ -287,18 +299,20 @@ It chooses the value a transactional read returns. Single-version returns the cu
 
 | Item | Location |
 | --- | --- |
-| Trait | `visibility.rs:14-84` |
-| `CommitTimestamp = u64`, `BASELINE_TIMESTAMP = 0` | `visibility.rs:87`, `:90` |
-| `SelectedVisibility`, `SelectedVisibilitySnapshot` | `visibility.rs:92-99` |
-| `VisibilityReadContext { visibility, snapshot }` | `visibility.rs:103` |
-| `SingleVersionVisibility` | `visibility/single_version.rs:9`, impl `:17` |
-| `MvccVisibility(Arc<MvccRuntime>)` | `mvcc/visibility.rs:11`, impl `:108` |
-| `TransactionVisibilityMode { SingleVersion, Mvcc }` (public) | `components.rs:11` |
+| Trait | `visibility.rs` |
+| `CommitTimestamp = u64`, `BASELINE_TIMESTAMP = 0` | `visibility.rs` |
+| `SelectedVisibility`, `SelectedVisibilitySnapshot` | `visibility.rs` |
+| `VisibilityReadContext { visibility, snapshot }` | `visibility.rs` |
+| `SingleVersionVisibility` | `visibility/single_version.rs`, impl |
+| `MvccVisibility(Arc<MvccRuntime>)` | `mvcc/visibility.rs`, impl |
+| `TransactionVisibilityMode { SingleVersion, Mvcc }` (public) | `components.rs` |
 
 ### Methods
 
 ```rust
 pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
+    const KIND: TransactionVisibilityMode;
+    const MULTIVERSION: bool;                 // derived: KIND == Mvcc (rules 1 and 3)
     type Snapshot: core::fmt::Debug;
     fn begin_snapshot(&self) -> Result<Self::Snapshot>;
     fn snapshot_timestamp(snapshot: &Self::Snapshot) -> CommitTimestamp;
@@ -318,33 +332,48 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     fn read_object_request<F: FnOnce() -> Result<Option<ObjectReadResult>>>(&self,
         snapshot: CommitTimestamp, object: ObjectId, request: ObjectRead, current: F)
         -> Result<Option<ObjectReadResult>>;
+
+    // Home version store (M06), single-version defaults:
+    fn home_version_snapshot_pin(&self) -> Option<Arc<dyn SnapshotPinSource>>;  // None
+    fn attach_home_version_store(&self, store: Arc<HomeVersionStore>) -> Result<()>; // no-op
+    fn release_collapsed_home_chains(&self, store: &HomeVersionStore) -> usize;  // release all
+    // Persistent GC beside snapshots (step 7, `gc_step.rs`), full-barrier defaults:
+    fn gc_cut_timestamp(&self) -> Result<CommitTimestamp>;                      // BASELINE_TIMESTAMP
+    fn gc_need_met(&self, need: GcVisibilityNeed) -> Result<bool>;              // true
+    fn forget_collected_object(&self, object: ObjectId) -> Result<()>;           // no-op
+    fn note_gc_trace_slices(&self, slices: u64);                                 // no-op
 }
 ```
 
+The visibility trait covers reads, snapshots, the version store's pins and GC
+admission. The MVCC commit side (prepare, certification, publish) is a
+build-time driver in `vm/libcalls.rs` and `state.rs`, not a hook of this
+trait: recorded future work (a commit-driver interface).
+
 | Method | Contract |
 | --- | --- |
-| `begin_snapshot` | Called at transaction begin, **before** the id is allocated (`state.rs:1481-1495`, `:1497-1515`). If id allocation fails, the snapshot is finished. MVCC registers the snapshot. It fails if persistent GC holds the MVCC barrier (`"persistent GC is active"`) or, in offset builds, if recovery is required. |
+| `begin_snapshot` | Called at transaction begin, **before** the id is allocated (`state.rs`). If id allocation fails, the snapshot is finished. MVCC registers the snapshot. It fails if persistent GC holds the MVCC barrier (`"persistent GC is active"`) or, in offset builds, if recovery is required. |
 | `snapshot_timestamp` | Associated function. Single-version returns 0. MVCC returns the visible timestamp captured at begin. |
-| `finish_snapshot` | Called exactly once at commit or abort. MVCC unregisters the snapshot and then prunes up to 8 chains (`mvcc/visibility.rs:119-131`). Pruning errors are ignored. |
-| `read_*` | `current` reads the live value. Single-version always calls it. MVCC calls it only when the granule has no version chain. If a chain exists but has no visible version, typed reads fail (`"MVCC chain has no visible value"`, `mvcc/domains.rs:793-806`) and object reads return `None` (`mvcc/domains.rs:452-470`). |
+| `finish_snapshot` | Called exactly once at commit or abort. MVCC unregisters the snapshot and then prunes up to 8 chains (`mvcc/visibility.rs`). Pruning errors are ignored. |
+| `read_*` | `current` reads the live value. Single-version always calls it. MVCC calls it only when the granule has no version chain. If a chain exists but has no visible version, typed reads fail (`"MVCC chain has no visible value"`, `mvcc/domains.rs`) and object reads return `None` (`mvcc/domains.rs`). |
 
 `read_*` must not call `current` while holding a lock that `current` needs. MVCC calls `current` under the domains mutex. So `current` must not take the MVCC domains lock.
 
 ### Selection
 
-- `transaction-mvcc` (`crates/wasmtime/Cargo.toml:182`) selects MVCC. Its absence selects single-version. It does not choose a CC policy.
-- `visibility.rs:7-11`: normal MVCC libraries do not compile `single_version.rs`. MVCC unit-test builds do, to keep its typed-read test.
-- `TransactionBuildComponents::compiled().visibility` (`components.rs:47-51`) reports the choice. `validate()` rejects a mismatched request.
+- `transaction-mvcc` (`crates/wasmtime/Cargo.toml`) selects MVCC. Its absence selects single-version. It does not choose a CC policy.
+- `visibility.rs`: normal MVCC libraries do not compile `single_version.rs`. MVCC unit-test builds do, to keep its typed-read test.
+- `TransactionBuildComponents::compiled().visibility` (`components.rs`) reports the choice. `validate()` rejects a mismatched request.
 
 ### Implementations compared
 
 | Aspect | Single-version | MVCC |
 | --- | --- | --- |
-| Snapshot type | `()` | `SnapshotRegistration` (`mvcc/coordinator.rs:379`) |
-| Reads enter CC? | Yes, every first read (`state.rs:2884-2900`). | Only `VolatileObject`, `TData`, `TElem`. Other reads just join `read_granules` (`state.rs:2873-2880`). |
-| Writes enter CC? | Yes. | Yes, via `acquire_mvcc_granule_write` (`state.rs:2907-2926`). |
-| Commit check | Policy `validate_read`/`validate_write` under certification latches (or 2PL locks). | Policy `validate_write`; unversioned reads re-validated (`libcalls.rs:1639`); then certification with first-committer-wins on `reads ∪ writes`. |
-| Read-only commit | Normal path. | Skips certification and publication (`libcalls.rs:1742-1747`). |
+| Snapshot type | `()` | `SnapshotRegistration` (`mvcc/coordinator.rs`) |
+| Reads enter CC? | Yes, every first read (`state.rs`). | Only `VolatileObject`, `TData`, `TElem`. Other reads just join `read_granules` (`state.rs`). |
+| Writes enter CC? | Yes. | Yes, via `acquire_mvcc_granule_write` (`state.rs`). |
+| Commit check | Policy `validate_read`/`validate_write` under certification latches (or 2PL locks). | Policy `validate_write`; unversioned reads re-validated (`libcalls.rs`); then certification with first-committer-wins on `reads ∪ writes`. |
+| Read-only commit | Normal path. | Skips certification and publication (`libcalls.rs`). |
 | Extra state | None. | Version chains, coordinator clock, snapshot registry. |
 
 ---
@@ -353,53 +382,52 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
 
 ### Version chains
 
-- `Version<T> { commit: Arc<CommitRecord>, value: T }` and `VersionChain<T>` (`mvcc/version_chain.rs:9`, `:16`). A chain is a `VecDeque`, newest first.
-- `CommitRecord` (`commit_record.rs:18`) is one atomic `u64`: 0 = pending, `u64::MAX` = aborted, otherwise the commit timestamp. Every version written by one commit shares one record. Publishing the record makes all of them visible at once.
-- `read_visible(snapshot)` (`:41`) returns the newest version with `Committed(ts)` and `ts <= snapshot`.
-- `MvccDomainState` (`mvcc/domains.rs:85`) has one table per domain: memories, memory sizes, globals, tables, table sizes, objects. `TData`, `TElem` and `VolatileObject` have no chains.
-- A chain is created lazily on first write. `begin_prepare` (`mvcc/domains.rs:284`) captures the committed predecessor as a baseline version, so older snapshots still see it. `append_prepared_values` (`:829`) appends the pending versions, and removes them all if any step fails.
+- `Version<T> { commit: Arc<CommitRecord>, value: T }` and `VersionChain<T>` (`version_chain.rs`). A chain is a `VecDeque`, newest first.
+- `CommitRecord` (`commit_record.rs`) is one atomic `u64`: 0 = pending, `u64::MAX` = aborted, otherwise the commit timestamp. Every version written by one commit shares one record. Publishing the record makes all of them visible at once.
+- `read_visible(snapshot)` returns the newest version with `Committed(ts)` and `ts <= snapshot`.
+- `MvccDomainState` (`mvcc/domains.rs`) has one table per domain: memories, memory sizes, globals, tables, table sizes, objects. `TData`, `TElem` and `VolatileObject` have no chains.
+- A chain is created lazily on first write. `begin_prepare` (`mvcc/domains.rs`) captures the committed predecessor as a baseline version, so older snapshots still see it. `append_prepared_values` appends the pending versions, and removes them all if any step fails.
 
 ### Snapshots and the clock
 
-`MvccCoordinator` (`mvcc/coordinator.rs:70`) holds `CoordinatorState` (`:12`): `visible_timestamp`, `baseline_timestamp`, `active_snapshots` (timestamp → count), `pending_commits`, `gc_active` and, in offset builds, `reserved_timestamp` and `recovery_required`.
+`MvccCoordinator` (`mvcc/coordinator.rs`) holds `CoordinatorState`: `visible_timestamp`, `baseline_timestamp`, `active_snapshots` (timestamp → count), `pending_commits`, `gc_active` and, in offset builds, `reserved_timestamp` and `recovery_required`.
 
 | Operation | Location | Effect |
 | --- | --- | --- |
-| `begin_snapshot` | `:168` | Captures `visible_timestamp`, counts it. |
-| `register_pending_commit` | `:186` | Counts a pending commit. Fails while GC is active. |
-| `reserve_timestamp` (offset builds) | `:455` | Reserves `visible + 1` for the durable seal. Other reservations and publications wait. |
-| `publish` | `:478` | Commits the record at the reserved or next timestamp. Sets `visible_timestamp`. Timestamps are consecutive. |
-| `abort` | `:551` | Aborts the record. The caller removes its versions with `remove_aborted_commit_versions` (`mvcc/domains.rs:194`). |
-| `pruning_horizon` | `:232` | Oldest active snapshot, or `visible_timestamp`. |
+| `begin_snapshot` | | Captures `visible_timestamp`, counts it. |
+| `register_pending_commit` | | Counts a pending commit. Fails while GC is active. |
+| `reserve_timestamp` (offset builds) | | Reserves `visible + 1` for the durable seal. Other reservations and publications wait. |
+| `publish` | | Commits the record at the reserved or next timestamp. Sets `visible_timestamp`. Timestamps are consecutive. |
+| `abort` | | Aborts the record. The caller removes its versions with `remove_aborted_commit_versions` (`mvcc/domains.rs`). |
+| `pruning_horizon` | | Oldest active snapshot, or `visible_timestamp`. |
 
-`latest_committed_timestamp(granule)` (`mvcc/domains.rs:489`) returns the newest committed timestamp in the chain, or `baseline_timestamp` if no chain exists. Certification compares it with the snapshot.
+`latest_committed_timestamp(granule)` (`mvcc/domains.rs`) returns the newest committed timestamp in the chain, or `baseline_timestamp` if no chain exists. Certification compares it with the snapshot.
 
 ### Pruning and rebase
 
-- `prune_versions(budget)` (`mvcc/gc.rs:76`) visits up to `budget` chains in round-robin over the six tables. `prune_for_horizon` (`mvcc/version_chain.rs:105`) keeps all versions newer than the horizon plus one committed predecessor. It keeps pending and aborted versions.
-- A full rebase (`prepare_full_rebase`, `mvcc/gc.rs:154`; `complete_full_rebase`, `:170`) runs only under the GC barrier. It validates current objects, clears **all** chains and sets `baseline_timestamp = visible_timestamp` (`mvcc/coordinator.rs:275-299`).
+- `prune_versions(budget)` (`mvcc/gc.rs`) visits up to `budget` chains in round-robin over the six tables. `prune_for_horizon` (`version_chain.rs`) keeps all versions newer than the horizon plus one committed predecessor. It keeps pending and aborted versions.
+- A full rebase (`prepare_full_rebase`, `mvcc/gc.rs`; `complete_full_rebase`) runs only under the GC barrier. It validates current objects, clears **all** chains and sets `baseline_timestamp = visible_timestamp` (`mvcc/coordinator.rs`).
 
 ### Certification
 
-See 1.3. MVCC uses the same `OptimisticCertificationAuthority` (`MvccCertificationAuthority` is a type alias, `concurrency/mod.rs:89-92`). It exists even with strict 2PL when MVCC is on.
+See 1.3. MVCC uses the same `OptimisticCertificationAuthority` (`MvccCertificationAuthority` is a type alias, `concurrency/mod.rs`). It exists even with strict 2PL when MVCC is on.
 
-The reference model is `SerializableMvccModel` (`mvcc/model.rs:53`, test-only). Its `commit` (`:90`) applies the same rule: any granule in reads or writes newer than the snapshot is a conflict.
+The reference model is `SerializableMvccModel` (`mvcc/model.rs`, test-only). Its `commit` applies the same rule: any granule in reads or writes newer than the snapshot is a conflict.
 
 ---
 
 ## 1.7 GC admission per visibility
 
-Both files define `TransactionState::with_persistent_gc_admission(objects, mode, operation)`. Exactly one is compiled (`state.rs:62-64`).
+Both files define `TransactionState::with_persistent_gc_admission(objects, mode, operation)`; exactly one is compiled.
 
-| Step | `state/gc_admission_single_version.rs:6` | `state/gc_admission_mvcc.rs:6` |
+| Step | `state/gc_admission_single_version.rs` | `state/gc_admission_mvcc.rs` |
 | --- | --- | --- |
-| MVCC barrier | None. | `visibility.begin_gc_barrier()` first (`:28`). It fails unless there are no active snapshots and no pending commits (`mvcc/coordinator.rs:209-229`). It does not wait. |
-| Shared admission | `begin_persistent_gc_with_policy` (exclusive) or `begin_durable_gc_with_policy`. | Same, after the barrier. Declaration order makes the shared admission drop before the MVCC permit. |
+| MVCC admission | None. | `visibility.begin_gc_admission(allow_trace)`, with `allow_trace` for every mode but `GcAdmissionMode::Exclusive`. With no snapshot open and no commit pending it returns the full barrier (`MvccGcAdmission::Full`): new snapshots and commit registrations are refused ("persistent GC is active"). Otherwise, if allowed, a trace admission (`MvccGcAdmission::Trace`): snapshots begin and end, new commit registrations are refused, and each step of the cycle checks its need (`gc_step_admits`, M06 6.6). Exclusive calls still need the full barrier. |
+| Shared admission | `begin_persistent_gc_with_policy` (exclusive) or `begin_durable_gc_with_policy`. | Same, after the MVCC admission; declaration order drops it before the MVCC permit. |
 | Undo cleanup | `retry_post_commit_linear_undo_retirement()` | Same. |
-| Policy | Shared admission's policy, else local policy. | Same. |
-| MVCC view | Always `None`. | For full modes: full rebase, then `Some(metadata)` if the collector is `GcMvccMode::MvccCompliant`. `RetainedTrace` and `RetainedPreparation` get `None` and no rebase. |
+| MVCC view and rebase | Always `None`. | Full barrier: full rebase (`rebase_mvcc_history`; skipped while a GC E pin is held), then `Some(metadata)` for a `GcMvccMode::MvccCompliant` collector; the store is drained where `DRAINED_AT_FULL_REBASE` (Undo). Trace admission: no rebase, no view (`TransactionState::gc_call_traced`). |
 
-While the MVCC barrier is held, `begin_snapshot` and `register_pending_commit` fail. So new transactions cannot begin during an MVCC GC interval.
+A step that may not run under the trace admission defers the call with its cycle intact; a later call continues.
 
 ---
 
@@ -407,15 +435,15 @@ While the MVCC barrier is held, `begin_snapshot` and `register_pending_commit` f
 
 | Combination | Rule | Where |
 | --- | --- | --- |
-| Two CC features | Compile error. | `config.rs:7-102` |
-| `transaction` without CC | Compile error. | `config.rs:104-124` |
-| Requested CC/visibility ≠ compiled | Runtime error at setup. | `components.rs:62-83`, `config.rs:305` |
+| Two CC features | Compile error. | `config.rs` |
+| `transaction` without CC | Compile error. | `config.rs` |
+| Requested CC/visibility ≠ compiled | Runtime error at setup. | `components.rs`, `config.rs` |
 | Undo or Redo logging + MVCC | **Accepted.** Undo (6a): snapshots read old versions of in-place objects from the pre-image store. Redo (6b): committed images wait in the store until no snapshot needs the installed base; the store answers every version it holds, the base too (read from the home under its shard lock). | `components/compatibility.rs`, rule 1; `in_place_mvcc_tests`, `in_place_mvcc_redo_tests` |
 | Undo or Redo + `OptimisticValidation` or `TimestampOrdering` | Rejected. Single-version: these policies read object bytes without excluding a committer (`READS_EXCLUDE_COMMITTER`), so a read could see a home mid-commit. MVCC: they do not hold write ownership through publish (`HOLDS_WRITES_THROUGH_PUBLISH`), which the stamp order (R10) relies on. | `components/compatibility.rs`, rule 3 |
-| Undo or Redo + `LockBased`, `NoWaitAbort`, `StrictTwoPhaseLocking`, `WoundWait`, `WaitDie` | Accepted. | `components/compatibility/tests.rs` (`in_place_schemes_reject_unsupported_components`) |
+| Undo or Redo + `LockBased`, `NoWaitAbort`, `StrictTwoPhaseLocking`, `WoundWait`, `WaitDie` | Accepted. | `components/compatibility/tests.rs` |
 | Undo or Redo + persistent offsets | Rejected (not CC/visibility, listed for completeness). Every collector is accepted; Reference is only the default. | `components/compatibility.rs`, rule 2 |
 | Zero logging | Accepts every combination. | `components/compatibility.rs` |
-| Strict 2PL, single-version | No certification authority is compiled. | `cfg` gates in `concurrency/mod.rs:3-7`, `state.rs:1811-1814`, `libcalls.rs:1352-1356` |
+| Strict 2PL, single-version | No commit takes a certification permit (`CERTIFIES_COMMITS` false); the authority is compiled but unused. | `concurrency/mod.rs` (`SINGLE_VERSION_CERTIFICATION`) |
 
 `compatibility::validate` runs when persistent storage is configured, created or reopened (`components.rs`, `reopen.rs`).
 
@@ -424,18 +452,15 @@ While the MVCC barrier is held, `begin_snapshot` and `register_pending_commit` f
 ## 1.9 Adding a new concurrency-control policy
 
 1. **Feature.** Add `transaction-cc-<name> = ["transaction"]` to `crates/wasmtime/Cargo.toml` next to lines 210-216.
-2. **Build guards.** Add every new pair to the `compile_error!` list in `config.rs:7-102`. Add the feature to the "none selected" list in `config.rs:104-124`.
-3. **Config enum.** Add a variant to `TransactionConcurrencyPolicy` (`config.rs:237`). Add a `#[cfg]` arm to `default_for_build` (`config.rs:255`) and to its final `not(any(...))` list.
+2. **Build guards.** Add every new pair to the `compile_error!` list in `config.rs`. Add the feature to the "none selected" list in `config.rs`.
+3. **Config enum.** Add a variant to `TransactionConcurrencyPolicy` (`config.rs`). Add a `#[cfg]` arm to `default_for_build` (`config.rs`) and to its final `not(any(...))` list.
 4. **Module.** Create `concurrency/<name>.rs` with a `#[derive(Debug, Default)]` struct that implements `ConcurrencyControl`. Follow the existing pattern: a private `*ConflictKind` enum, `*_typed` functions, `map_conflict_result` with `bail!`.
-5. **Error text.** Start every refusal with `"transaction read conflict"` or `"transaction write conflict"`. Otherwise `transaction_error_is_conflict` (`libcalls.rs:665`) treats it as a hard failure, not a retryable conflict.
-6. **Register.** In `concurrency/mod.rs` add the `#[cfg] mod`, the `SelectedConcurrencyControl` alias, and test re-exports (lines 50-131). Add matching test imports in `mod.rs:124-146`.
-7. **Ownership class.** If the policy has no exclusive owner, also add it to:
-   - the shared-version lists in `state.rs:3108-3121` and `region_runtime.rs:3492-3500`;
-   - `transaction_cc_is_ownerless_multiwriter` (`tests.rs:1861`);
-   - the Undo/Redo rejection in `logging/mod.rs:136-143`, if it reads without excluding committers.
-8. **Certification.** A new policy gets the certification authority automatically (it is not strict 2PL). To opt out, you must change the `transaction-cc-strict-2pl` cfg gates in `concurrency/mod.rs`, `state.rs`, `region_runtime.rs`, `region_runtime/lock_authority.rs` and `libcalls.rs`.
-9. **Names.** Add a name to `single_version_policy_name` (`benchmark/config.rs:249`) and to `BASE_POLICIES` in `scripts/transaction-cc-bench.py:59`.
-10. **Verification.** Update the profile count in `scripts/transaction-component-modules-check.py:118` (`len(report["profiles"]) == 14` becomes 16). Add unit tests in `tests.rs` gated on the new feature. Run the module check script on the test server.
+5. **Error text.** Start every refusal with `"transaction read conflict"` or `"transaction write conflict"`. Otherwise `transaction_error_is_conflict` (`mod.rs`) treats it as a hard failure, not a retryable conflict.
+6. **Register.** In `concurrency/mod.rs` add the `#[cfg] mod`, the `SelectedConcurrencyControl` alias, and test re-exports (lines 50-131). Add matching test imports in `mod.rs`.
+7. **Facts.** State `KIND`, `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH` and `CERTIFIES_COMMITS` on the impl, and add the variant to the matching `const fn` mirrors on `TransactionConcurrencyPolicy` (`config.rs`); the const asserts in `concurrency/mod.rs` check them. The facts decide shared versions for linear memory (`VALIDATES_READ_VERSIONS`), certification (`CERTIFIES_COMMITS`) and compatibility rule 3; no other file needs an edit. If the policy has no exclusive owner, add it to `transaction_cc_is_ownerless_multiwriter` (`tests.rs`).
+8. **Waiting.** A policy that returns `WouldWait` should set `KIND` to a variant for which `WAITS` holds, or the runtime turns the wait into an abort.
+9. **Names.** Add a name to `single_version_policy_name` (`benchmark/config.rs`) and to `BASE_POLICIES` in `scripts/transaction-cc-bench.py`.
+10. **Verification.** Update the profile count in `scripts/transaction-component-modules-check.py` (`len(report["profiles"]) == 14` becomes 16). Add unit tests in `tests.rs` gated on the new feature. Run the module check script on the test server.
 
 Adding a new visibility is harder. `TransactionVisibilityMode` has two variants, `transaction-mvcc` is a boolean feature, and `#[cfg(feature = "transaction-mvcc")]` branches are spread across `state.rs`, `libcalls.rs` and `region_runtime.rs`. A third mode needs a new feature, its own `gc_admission_*.rs`, and a review of every one of those branches.
 
@@ -445,14 +470,14 @@ Adding a new visibility is harder. `TransactionVisibilityMode` has two variants,
 
 | Coverage | Location |
 | --- | --- |
-| Per-policy unit tests | `tests.rs:32040-32870` (for example `lock_based_*`, `no_wait_abort_*`, `wound_wait_older_writer_wounds_younger_owner`, `wait_die_older_requester_would_wait_for_younger_owner`, `strict_2pl_upgrades_only_for_sole_reader`, `timestamp_ordering_aborted_write_does_not_advance_write_timestamp`) |
-| Certification | `optimistic_certification_disjoint_permits_coexist` (`tests.rs:32695`), `optimistic_certification_write_skew_sets_block_atomically` (`:32720`), `optimistic_validation_disjoint_tfunc_commits_overlap_certification` (`:5194`); quarantine tests in `concurrency/optimistic_certification.rs:467` |
-| Shared-runtime CC | `shared_runtime_wait_die_would_wait_does_not_conflict_abort_owner` (`tests.rs:10845`), `shared_region_runtime_terminal_owner_cannot_be_preempted` (`:10874`) |
-| MVCC × CC | `mvcc_snapshot_read_does_not_enter_selected_cc` (`tests.rs:443`) to `mvcc_selected_policy_write_validation_rejects_changed_version` (`:652`) |
-| MVCC GC admission | `mvcc_gc_policy_*` (`tests.rs:666-1181`), `transaction_gc_mvcc_snapshots_and_pending_commits_pin_versions` (`:333`) |
-| MVCC model | `SerializableMvccModel` and `generate_model_schedules` (`mvcc/model.rs`), driven from `tests.rs:6625` |
-| Coordinator | `mvcc/coordinator.rs:632-1202` |
-| Lock-based reference model | `model_lock_based_*` (`tests.rs:22408-22464`) |
+| Per-policy unit tests | `tests.rs` (for example `lock_based_*`, `no_wait_abort_*`, `wound_wait_older_writer_wounds_younger_owner`, `wait_die_older_requester_would_wait_for_younger_owner`, `strict_2pl_upgrades_only_for_sole_reader`, `timestamp_ordering_aborted_write_does_not_advance_write_timestamp`) |
+| Certification | `optimistic_certification_disjoint_permits_coexist` (`tests.rs`), `optimistic_certification_write_skew_sets_block_atomically`, `optimistic_validation_disjoint_tfunc_commits_overlap_certification`; quarantine tests in `concurrency/optimistic_certification.rs` |
+| Shared-runtime CC | `shared_runtime_wait_die_would_wait_does_not_conflict_abort_owner` (`tests.rs`), `shared_region_runtime_terminal_owner_cannot_be_preempted` |
+| MVCC × CC | `mvcc_snapshot_read_does_not_enter_selected_cc` (`tests.rs`) to `mvcc_selected_policy_write_validation_rejects_changed_version` |
+| MVCC GC admission | `mvcc_gc_policy_*` (`tests.rs`), `transaction_gc_mvcc_snapshots_and_pending_commits_pin_versions` |
+| MVCC model | `SerializableMvccModel` and `generate_model_schedules` (`mvcc/model.rs`), driven from `tests.rs` |
+| Coordinator | `mvcc/coordinator.rs` |
+| Lock-based reference model | `model_lock_based_*` (`tests.rs`) |
 | Logging combinations | `logging/tests.rs` |
 | TLA+ | `tests/transaction_gc_tla/certification_shards/` (`CertificationShards.tla`, `check.py`, `evidence/`). It checks `LatchesExclusive`, `HeldReserved`, `NoStrandedWaiter`, `WaitersCounted`, with three negative controls and two witnesses. Safety only; quarantine and poisoning are not modelled. |
 | Build matrix | `scripts/transaction-component-modules-check.py`: 7 policies × 2 visibilities = 14 profiles. Checks dependency files so only the selected policy and visibility files are linked, runs `runtime::transaction::` tests per profile, and checks the two `compile_error!` messages. |
@@ -463,26 +488,25 @@ No TLA+ model in `tests/transaction_gc_tla/` covers the seven policies' decision
 
 ## 1.11 Known limits
 
-1. **Timestamp ordering never prunes.** `read_timestamps` and `write_timestamps` (`timestamp_ordering.rs:12-13`) are never cleared. `release_transaction` (`:100`) removes only per-transaction versions. Memory grows with the number of distinct granules touched, in each of the 64 shards.
-2. **`WouldWait` never waits.** Wait-die therefore aborts the older requester too. It differs from no-wait only in the error text and in which side is refused.
-3. **`LockBased` equals `WoundWait`** in decision logic in this commit.
+1. **Timestamp ordering never prunes.** `read_timestamps` and `write_timestamps` (`timestamp_ordering.rs`) are never cleared. `release_transaction` removes only per-transaction versions. Memory grows with the number of distinct granules touched, in each of the 64 shards.
+2. **Waits are bounded and thread-aware.** A wait gives up after 30 s as a conflict, and a waiter that shares its thread with another live transaction aborts instead of blocking; a local (unshared) authority never waits.
+3. **Restart priority is per `TransactionState`.** The next transaction begun on a state after a conflict abort inherits the old timestamp, whichever transaction it is.
 4. **Strict 2PL is no-wait.** A refused lock is an immediate abort. Readers also refuse writers.
 5. **No automatic retry.** Conflicts end the transaction. The guest or host must retry.
-6. **String-based conflict classification** (`libcalls.rs:665`). A changed message can turn a retryable conflict into a trap.
+6. **String-based conflict classification** (`libcalls.rs`). A changed message can turn a retryable conflict into a trap.
 7. **Most access conflicts trap.** Only structured commit and `tref.cast_*` produce structured outcomes.
-8. **MVCC GC needs quiescence.** The barrier fails, not waits, if any snapshot or pending commit exists. New snapshots fail while GC runs.
-9. **MVCC timestamps** stop at `u64::MAX - 1` (`mvcc/coordinator.rs:605`).
+8. **MVCC GC beside snapshots is partial.** Marking runs beside open snapshots (trace admission), but reclamation waits for no snapshot older than E, offset reclamation and in-place compaction wait for none at all, and exclusive (synchronous) collections still need the full barrier, which refuses new snapshots while it is held (M06 6.6).
+9. **MVCC timestamps** stop at `u64::MAX - 1` (`mvcc/coordinator.rs`).
 10. **Per-shard policy instances.** A policy instance sees only the granules of its shard. Policies that need a global view of a transaction cannot be written against one instance.
-11. **Wound cleanup is partial on remote victims.** `discard_conflict_aborted_transaction` (`state.rs:3408`) bumps versions only for a victim suspended in the same `TransactionState`. Other victims clean up at their own next terminal step.
+11. **Wound cleanup is partial on remote victims.** `discard_conflict_aborted_transaction` (`state.rs`) bumps versions only for a victim suspended in the same `TransactionState`. Other victims clean up at their own next terminal step.
 
 ---
 
 ## Open questions
 
-1. Is the transaction-id counter persisted across restart? `TransactionTimestamp` is the id, and the shared runtime starts at 10 001 (`region_runtime.rs:815`). For in-memory policy state this is harmless. It matters only if a policy ever persists timestamps.
-2. Is `WouldWait` meant to block later? Nothing in the runtime parks a thread on it. The design notes do not say whether wait-die is "abort both" by intent.
-3. Is the `LockBased`/`WoundWait` equivalence intended? `docs/shisoft/2026-06-19-five-concurrency-controls-implementation-plan.md` may describe a different baseline. I did not reconcile it.
-4. Why are `OptimisticValidation` and `TimestampOrdering` the only policies that use shared versions for `TMemory` (`state.rs:3108-3121`)? The code does it. No comment explains why owner-based policies may use the sidecar version.
+1. Is the transaction-id counter persisted across restart? `TransactionTimestamp` is the id, and the shared runtime starts at 10 001 (`region_runtime.rs`). For in-memory policy state this is harmless. It matters only if a policy ever persists timestamps.
+2. Resolved: `WouldWait` blocks for the waiting policies (`WAITS`), and lock-based differs from wound-wait (2026-11-18 design note).
+3. Resolved: the policies whose reads do not exclude a committer use shared versions for linear memory (`VALIDATES_READ_VERSIONS`): only the commit-time version comparison can find a conflicting committer.
 5. Should timestamp ordering apply the Thomas write rule? It does not. A write older than `write_ts` always fails.
-6. `prune_for_horizon` keeps aborted versions. They are removed by `remove_aborted_commit_versions`, which is called from `crates/wasmtime/src/runtime/vm/libcalls.rs:2327` and `state.rs:10311`. I did not confirm that every MVCC abort path reaches one of these.
-7. Is every `WouldWait` caller covered? Only `state.rs:3398` inspects it. Test-only and benchmark entry points that call the policy directly may ignore it.
+6. `prune_for_horizon` keeps aborted versions. They are removed by `remove_aborted_commit_versions`, which is called from `crates/wasmtime/src/runtime/vm/libcalls.rs` and `state.rs`. I did not confirm that every MVCC abort path reaches one of these.
+7. Is every `WouldWait` caller covered? `state.rs` waits or aborts; the benchmark runs accesses under `with_deferred_conflict_waits`. Test entry points that call the policy directly may ignore it.

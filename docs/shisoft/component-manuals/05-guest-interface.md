@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `51100ce5e6`; passages marked **changing** are affected by the freeze changes listed in the overview (0.5).
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`.
 
 # 5. Guest-facing interface: Wasm extensions, guest SDK, rewriters, and the host API
 
@@ -11,7 +11,7 @@ It covers five interfaces, from the lowest level up:
 4. the Kotlin toolchain (`twasm-kotlin`);
 5. the host (embedder) API on `Store`, `Instance` and `Linker`.
 
-All paths are relative to the repository root at commit `51100ce5e6`, unless
+All paths are relative to the repository root, unless
 they start with `wasm-tools-transaction/` (the parser fork, a sibling of the
 repository root, commit `048b5f89b`) or `wasm-persistence/` (the reference
 proposal and OCaml interpreter, also a sibling).
@@ -38,23 +38,23 @@ it in the parser fork and lowers it in Cranelift.
 
 | Concern | Location |
 | --- | --- |
-| Operator list (`@transaction` group) | `wasm-tools-transaction/crates/wasmparser/src/lib.rs:247-344` |
-| Binary decoding, `0xFA` prefix | `wasm-tools-transaction/crates/wasmparser/src/binary_reader.rs:1156,1172-1272,1274-1404` |
-| Transactional composite types | `wasm-tools-transaction/crates/wasmparser/src/readers/core/types.rs:2526-2548` |
-| `tref` value type and permission byte | `wasm-tools-transaction/crates/wasmparser/src/readers/core/types.rs:2157-2183`, `TransactionRefPermission` at `:1062-1100` |
-| Import/export kinds `0x41/0x42/0x43/0x53` | `wasm-tools-transaction/crates/wasmparser/src/binary_reader.rs:266-269` |
-| Memory namespace bit | `wasm-tools-transaction/crates/wasmparser/src/readers/core/memories.rs:21-30` |
+| Operator list (`@transaction` group) | `wasm-tools-transaction/crates/wasmparser/src/lib.rs` |
+| Binary decoding, `0xFA` prefix | `wasm-tools-transaction/crates/wasmparser/src/binary_reader.rs` |
+| Transactional composite types | `wasm-tools-transaction/crates/wasmparser/src/readers/core/types.rs` |
+| `tref` value type and permission byte | `wasm-tools-transaction/crates/wasmparser/src/readers/core/types.rs`, `TransactionRefPermission` at |
+| Import/export kinds `0x41/0x42/0x43/0x53` | `wasm-tools-transaction/crates/wasmparser/src/binary_reader.rs` |
+| Memory namespace bit | `wasm-tools-transaction/crates/wasmparser/src/readers/core/memories.rs` |
 | Validator rules | `wasm-tools-transaction/crates/wasmparser/src/validator/operators.rs` (lines cited below) |
-| Cranelift lowering of `tblock`/`ttry`/`tfail` | `crates/cranelift/src/translate/code_translator.rs:376-417` |
-| Module environment (`tmemories`, `tglobals`, `persistent`) | `crates/environ/src/module.rs:315,343,349`; `crates/environ/src/types.rs:2038` |
+| Cranelift lowering of `tblock`/`ttry`/`tfail` | `crates/cranelift/src/translate/code_translator.rs` |
+| Module environment (`tmemories`, `tglobals`, `persistent`) | `crates/environ/src/module.rs`; `crates/environ/src/types.rs` |
 | Global flags, `pglobal` | `docs/shisoft/transactional-globals.md` |
-| Permissions, identity | `docs/shisoft/transaction-object-identity-and-lifetimes.md`, `docs/shisoft/transactional-wasm-runtime-core-design.md:1125-1190` |
+| Permissions, identity | `docs/shisoft/transaction-object-identity-and-lifetimes.md`, `docs/shisoft/transactional-wasm-runtime-core-design.md` |
 
 ### Encoding namespace
 
 All transactional instructions use the one-byte prefix `0xFA`, followed by a
 LEB128 sub-opcode. The proposal writes this prefix as `PP` because it is
-provisional (`MVP.md:995-1000`). The sub-opcode reuses the ordinary opcode of
+provisional (`MVP.md`). The sub-opcode reuses the ordinary opcode of
 the counterpart instruction where one exists.
 
 | Family | Encoding | Examples |
@@ -86,26 +86,26 @@ share one index space and the same `tglobal.get`/`tglobal.set` opcodes.
 
 | Construct | Stack type | Validation rule | Runtime semantics |
 | --- | --- | --- | --- |
-| `tfunc` | as its type | body is a transactional context (`operators.rs:443-444`) | Called from the host or ordinary code: starts a transaction; normal return commits; trap or uncaught `tfail` aborts. Called from a tfunc: joins the caller's transaction (flat nesting). |
-| `call` / `return_call` | as callee | callee must not be a tfunc: `"call must target a normal function"` (`operators.rs:3314-3329`) | ordinary call |
-| `tcall` / `return_tcall` | as callee | callee must be a tfunc: `"tcall must target a transactional function"` (`:3330-3345`) | allowed in ordinary code, where it starts a transaction. `return_tcall` stays in the same transaction. |
-| `tcall_ref`, `tcall_indirect` and return forms | as callee | type must be a tfunc type (`:3382`, `:3400`); ordinary table requires `flags=0` (`:3445`, `:3485`) | as `tcall`, through a reference or table |
-| `tblock bt ... else ... end` | `bt` | sets transactional context (`:2479-2487`). `else` is mandatory in binary: `"transaction control requires an \`else\` handler"` (`:3240-3248`). Handler receives `bt` params plus `i32` code (`:3115-3135`). | Starts a transaction if none is running. Exit commits. On failure control enters `else` with the abort code; Wasmtime restores the entry local snapshots. |
-| `ttry bt ... else ... end` | `bt` | does not set transactional context (`:2488-2494`) | Does not start a transaction. Its `else` catches failures of transactional calls made inside it (`MVP.md:900-909`). |
-| `tfail` | `[i32] -> []` (unreachable after) | transactional context only (`:2495-2500`) | Fails the current transaction with the code. Uncaught at the host boundary it becomes an error (see 5.5). |
-| `tglobal.get` | `[] -> [t]` | mutable globals need a transactional context (`:2501-2508`) | reads staged/committed value; joins the read set |
-| `tglobal.set` | `[t] -> []` | transactional context only (`:2509-2514`) | staged; published on commit; `pglobal` publishes the reachable object graph as a persistent root |
-| `*.tload`, `*.tstore`, `tmemory.*` | as ordinary | transactional context; memory operand indexes `tmemory` space | byte ranges join read/write sets at granule size (64 B in the Rust allocator's assumption, `crates/transaction-sdk/src/alloc.rs:12`) |
+| `tfunc` | as its type | body is a transactional context (`operators.rs`) | Called from the host or ordinary code: starts a transaction; normal return commits; trap or uncaught `tfail` aborts. Called from a tfunc: joins the caller's transaction (flat nesting). |
+| `call` / `return_call` | as callee | callee must not be a tfunc: `"call must target a normal function"` (`operators.rs`) | ordinary call |
+| `tcall` / `return_tcall` | as callee | callee must be a tfunc: `"tcall must target a transactional function"` | allowed in ordinary code, where it starts a transaction. `return_tcall` stays in the same transaction. |
+| `tcall_ref`, `tcall_indirect` and return forms | as callee | type must be a tfunc type; ordinary table requires `flags=0` | as `tcall`, through a reference or table |
+| `tblock bt ... else ... end` | `bt` | sets transactional context. `else` is mandatory in binary: `"transaction control requires an \`else\` handler"`. Handler receives `bt` params plus `i32` code. | Starts a transaction if none is running. Exit commits. On failure control enters `else` with the abort code; Wasmtime restores the entry local snapshots. |
+| `ttry bt ... else ... end` | `bt` | does not set transactional context | Does not start a transaction. Its `else` catches failures of transactional calls made inside it (`MVP.md`). |
+| `tfail` | `[i32] -> []` (unreachable after) | transactional context only | Fails the current transaction with the code. Uncaught at the host boundary it becomes an error (see 5.5). |
+| `tglobal.get` | `[] -> [t]` | mutable globals need a transactional context | reads staged/committed value; joins the read set |
+| `tglobal.set` | `[t] -> []` | transactional context only | staged; published on commit; `pglobal` publishes the reachable object graph as a persistent root |
+| `*.tload`, `*.tstore`, `tmemory.*` | as ordinary | transactional context; memory operand indexes `tmemory` space | byte ranges join read/write sets at granule size (64 B in the Rust allocator's assumption, `crates/transaction-sdk/src/alloc.rs`) |
 | `tstruct.*`, `tarray.*` | as GC counterparts | operand `tref` must carry `read` (gets) or `write` (sets) permission | object-granule access |
-| `tref.cast_read` / `tref.cast_write` | `[tref] -> [tref]` | transactional context only (`:2937-2944`) | dynamic acquisition point; same identity, upgraded permission type-state |
+| `tref.cast_read` / `tref.cast_write` | `[tref] -> [tref]` | transactional context only | dynamic acquisition point; same identity, upgraded permission type-state |
 | `tref.eq` | `[tref tref] -> [i32]` | | identity comparison of transactional references |
 
-Permission rules (`transactional-wasm-runtime-core-design.md:1125-1190`):
+Permission rules (`transactional-wasm-runtime-core-design.md`):
 
 - A fresh `tref` read from a global or field has permission `none`.
 - Field access needs a permissioned type; `tarray.len` is the one exception.
 - Permissions are transaction-scoped. A `tblock` handler that starts its own
-  transaction strips permissions from its results (`operators.rs:3120-3126`).
+  transaction strips permissions from its results (`operators.rs`).
 - Returning a reference to ordinary code never exports write authority.
   Scalars returned from a transaction are plain copies.
 
@@ -113,7 +113,7 @@ Persistence roots: only committed `pglobal` values are durable roots. A
 committed `tglobal` keeps its graph alive in the volatile transactional heap
 and resets to its initializer on reopen. Checked storage accepts only
 transactional any-hierarchy object references (and nullable `textern`) as
-persistent roots (`crates/wasmtime/src/runtime/transaction/reopen.rs:106-121`).
+persistent roots (`crates/wasmtime/src/runtime/transaction/reopen.rs`).
 
 ### Worked example
 
@@ -145,24 +145,23 @@ rewritten module has no `twasm_intrinsics` imports left.
 
 ### Files
 
-- Declarations: `crates/transaction-sdk/src/marker.rs:8-21` (wasm32 only; host
+- Declarations: `crates/transaction-sdk/src/marker.rs` (wasm32 only; host
   builds get stubs that panic or do nothing).
-- Recognition and lowering: `crates/transaction-tools/src/rust/rewrite.rs:13-17`
-  (names), `:53-59` (`IntrinsicKind`), `:2555-2570` (`intrinsic_kind`),
-  `:686-712` (lowering), `:2195-2215` (taint analysis).
+- Recognition and lowering: `crates/transaction-tools/src/rust/rewrite.rs`
+  (names) (`IntrinsicKind`) (`intrinsic_kind`) (lowering) (taint analysis).
 
 ### Import table
 
 | Import | Wasm signature | SDK wrapper | Lowered to | Status |
 | --- | --- | --- | --- | --- |
-| `__twasm_persistent_addr_mut` | `(i64) -> i32` | `marker::persistent_addr_mut(PersistentId) -> *mut u8` (`marker.rs:24`) | `i64.const 0x0fff_ffff_ffff_ffff; i64.and; i32.wrap_i64; i32.const 0x8000_0000; i32.or`. The result is a tagged persistent pointer. | stable |
-| `__twasm_mark_transaction_func` | `() -> ()` | `marker::mark_transaction_func()` (`marker.rs:38`) | deleted. The enclosing function becomes a tfunc. | stable |
-| `__twasm_mark_persistent_arg` | `(i32) -> ()` | `marker::mark_persistent_arg(index)` (`marker.rs:46`) | deleted. Parameter `index` is treated as a persistent pointer. The argument must be an `i32.const` directly before the call, or a local last set from an `i32.const`. | stable |
-| `__twasm_abort` | `(i32) -> ()` | `marker::abort(code) -> !` (`marker.rs:60`), `Tx::abort` | `tfail` | stable |
-| `__twasm_chunk_hint_get` | `() -> i32` | `marker::chunk_hint()` | `tglobal.get $hint` in transactional code; `i32.const 0` elsewhere | stable (landed after `51100ce5e6`) |
-| `__twasm_chunk_hint_set` | `(i32) -> ()` | `marker::set_chunk_hint(base)` | `tglobal.set $hint` in transactional code; `drop` elsewhere | stable (landed after `51100ce5e6`) |
-| `__twasm_tx_depth_get` | `() -> i32` | `marker::transaction_depth()` | `tglobal.get $depth` in transactional code; `i32.const 0` elsewhere | stable (landed after `51100ce5e6`) |
-| `__twasm_tx_depth_set` | `(i32) -> ()` | `marker::set_transaction_depth(depth)` | `tglobal.set $depth` in transactional code; `drop` elsewhere | stable (landed after `51100ce5e6`) |
+| `__twasm_persistent_addr_mut` | `(i64) -> i32` | `marker::persistent_addr_mut(PersistentId) -> *mut u8` (`marker.rs`) | `i64.const 0x0fff_ffff_ffff_ffff; i64.and; i32.wrap_i64; i32.const 0x8000_0000; i32.or`. The result is a tagged persistent pointer. | stable |
+| `__twasm_mark_transaction_func` | `() -> ()` | `marker::mark_transaction_func()` (`marker.rs`) | deleted. The enclosing function becomes a tfunc. | stable |
+| `__twasm_mark_persistent_arg` | `(i32) -> ()` | `marker::mark_persistent_arg(index)` (`marker.rs`) | deleted. Parameter `index` is treated as a persistent pointer. The argument must be an `i32.const` directly before the call, or a local last set from an `i32.const`. | stable |
+| `__twasm_abort` | `(i32) -> ()` | `marker::abort(code) -> !` (`marker.rs`), `Tx::abort` | `tfail` | stable |
+| `__twasm_chunk_hint_get` | `() -> i32` | `marker::chunk_hint()` | `tglobal.get $hint` in transactional code; `i32.const 0` elsewhere | stable |
+| `__twasm_chunk_hint_set` | `(i32) -> ()` | `marker::set_chunk_hint(base)` | `tglobal.set $hint` in transactional code; `drop` elsewhere | stable |
+| `__twasm_tx_depth_get` | `() -> i32` | `marker::transaction_depth()` | `tglobal.get $depth` in transactional code; `i32.const 0` elsewhere | stable |
+| `__twasm_tx_depth_set` | `(i32) -> ()` | `marker::set_transaction_depth(depth)` | `tglobal.set $depth` in transactional code; `drop` elsewhere | stable |
 
 The chunk-hint and transaction-depth intrinsics are guest slots
 (`GuestSlot` in `crates/transaction-tools/src/rust/rewrite.rs`): the rewriter
@@ -174,7 +173,7 @@ global section. On wasm32 the SDK keeps no ordinary-memory copy of either
 (`crates/transaction-sdk/src/alloc.rs`); host builds keep a static depth.
 
 Any other function import from `twasm_intrinsics` is rejected:
-`"unsupported twasm_intrinsics function import {name}"` (`rewrite.rs:468`).
+`"unsupported twasm_intrinsics function import {name}"` (`rewrite.rs`).
 
 ### How to add an intrinsic
 
@@ -211,15 +210,15 @@ special collection types.
 
 | Item | Location | Notes |
 | --- | --- | --- |
-| `transaction!` | `crates/transaction-sdk/src/lib.rs:30-38` | enters allocation mode, marks the function, binds a `Tx` |
-| global allocator | `lib.rs:21-23` | `TxAllocator`, wasm32 only |
-| `Tx<'tx>` | `src/tx.rs:6-68` | `root_ref`, `root_mut`, `abort`, `write_root` |
-| `StaticRoot<T>`, `Root<T>`, `PersistentRoot<T>` (sealed) | `src/root.rs:12,43,70` | root identity |
-| `PRef<'tx,T>`, `PMut<'tx,T>` | `src/root.rs:94,113` | `as_ref()`, `as_mut()` |
-| `Persist` trait, `PersistField` | `src/persist.rs:1-65` | unsafe marker with layout metadata |
+| `transaction!` | `crates/transaction-sdk/src/lib.rs` | enters allocation mode, marks the function, binds a `Tx` |
+| global allocator | `lib.rs` | `TxAllocator`, wasm32 only |
+| `Tx<'tx>` | `src/tx.rs` | `root_ref`, `root_mut`, `abort`, `write_root` |
+| `StaticRoot<T>`, `Root<T>`, `PersistentRoot<T>` (sealed) | `src/root.rs` | root identity |
+| `PRef<'tx,T>`, `PMut<'tx,T>` | `src/root.rs` | `as_ref()`, `as_mut()` |
+| `Persist` trait, `PersistField` | `src/persist.rs` | unsafe marker with layout metadata |
 | `PersistentId`, `PersistentIdKind` | `src/id.rs` | 4-bit kind, 60-bit payload |
-| `TxAllocator`, `enter_transaction`, `CHUNK_BYTES`, `current_chunk` | `src/alloc.rs:85,101,16,436` | |
-| `#[derive(Persist)]`, `#[txn_func]` | `crates/transaction-sdk-macros/src/lib.rs:14,22` | |
+| `TxAllocator`, `enter_transaction`, `CHUNK_BYTES`, `current_chunk` | `src/alloc.rs` | |
+| `#[derive(Persist)]`, `#[txn_func]` | `crates/transaction-sdk-macros/src/lib.rs` | |
 
 ### Signatures
 
@@ -265,7 +264,7 @@ pub fn marker::abort(code: u32) -> !;
   (`docs/shisoft/transactional-rust-heap-allocator-design.md`, "Allocator
   Metadata").
 - **Borrowing.** `PRef`/`PMut` borrow the `Tx`. A doc-test checks that a
-  `PMut` cannot escape the macro (`tx.rs:24-38`, `compile_fail`).
+  `PMut` cannot escape the macro (`tx.rs`, `compile_fail`).
 - **`write_root`** copies a fresh value byte by byte and `forget`s it. It
   never drops the old value.
 - **Allocation.** `TxAllocator` routes to the persistent heap while the
@@ -329,17 +328,17 @@ transactional copy of linear memory, and routes persistent accesses to it.
 
 | Item | Location |
 | --- | --- |
-| CLI `twasm-rust {inspect, rewrite, build}` | `crates/transaction-tools/src/rust/cli.rs:10-40` |
-| `build` driver | `cli.rs:80-124` |
-| `pub fn rewrite_module(&[u8]) -> Result<(Vec<u8>, RewriteReport)>` | `src/rust/rewrite.rs:155` |
-| `RewriteReport` (serialised as JSON) | `rewrite.rs:30-51` |
-| Module analysis | `analyze_module`, `rewrite.rs:432` |
-| Per-function rewrite | `rewrite_function_body`, `rewrite.rs:561` |
-| Clone set | `transactional_clones`, `rewrite.rs:1447` |
-| Call routing | `call_target`, `rewrite.rs:1409` |
-| Memory cap | `capped_memory_type`, `rewrite.rs:1500` |
-| `pub fn inspect_module` (reads `twasm.persist`) | `src/rust/metadata.rs:16` |
-| Library re-exports | `crates/transaction-tools/src/lib.rs:35-39` |
+| CLI `twasm-rust {inspect, rewrite, build}` | `crates/transaction-tools/src/rust/cli.rs` |
+| `build` driver | `cli.rs` |
+| `pub fn rewrite_module(&[u8]) -> Result<(Vec<u8>, RewriteReport)>` | `src/rust/rewrite.rs` |
+| `RewriteReport` (serialised as JSON) | `rewrite.rs` |
+| Module analysis | `analyze_module`, `rewrite.rs` |
+| Per-function rewrite | `rewrite_function_body`, `rewrite.rs` |
+| Clone set | `transactional_clones`, `rewrite.rs` |
+| Call routing | `call_target`, `rewrite.rs` |
+| Memory cap | `capped_memory_type`, `rewrite.rs` |
+| `pub fn inspect_module` (reads `twasm.persist`) | `src/rust/metadata.rs` |
+| Library re-exports | `crates/transaction-tools/src/lib.rs` |
 
 ```text
 twasm-rust inspect <input.wasm>                        # prints MetadataReport JSON
@@ -417,7 +416,7 @@ cargo run -p wasmtime-transaction-tools --bin twasm-rust -- \
 ```
 
 Then load it with the host API in 5.6. The tests do exactly this
-(`tests/transaction_rust_toolset.rs:36-72`, `:85-112`).
+(`tests/transaction_rust_toolset.rs`).
 
 ### Tests
 
@@ -458,13 +457,13 @@ packaged so that it can be built outside this repository.
 | Kotlin SDK (common) | `tools/transactional-kotlin/kotlin/sdk/src/commonMain/kotlin/twasm/Transaction.kt` |
 | Kotlin SDK (marker imports) | `.../sdk/src/wasmWasiMain/kotlin/twasm/TransactionMarkers.kt` |
 | Global frontend (Gradle `buildSrc`) | `tools/transactional-kotlin/kotlin/buildSrc/src/main/kotlin/TxnGlobalFrontend.kt` |
-| CLI | `tools/transactional-kotlin/src/kotlin/cli.rs:17-90` |
-| Build driver | `src/kotlin/driver.rs:87` (`build_project`) |
-| Sidecar schema | `src/kotlin/metadata.rs:11-171` (`KotlinSidecar`, version 1) |
-| Rewriter | `src/kotlin/rewrite.rs:1035` (`rewrite_kotlin_module`) |
-| Marker recognition | `src/kotlin/rewrite.rs:41-91` |
+| CLI | `tools/transactional-kotlin/src/kotlin/cli.rs` |
+| Build driver | `src/kotlin/driver.rs` (`build_project`) |
+| Sidecar schema | `src/kotlin/metadata.rs` (`KotlinSidecar`, version 1) |
+| Rewriter | `src/kotlin/rewrite.rs` (`rewrite_kotlin_module`) |
+| Marker recognition | `src/kotlin/rewrite.rs` |
 | Reference-profile adapter | `src/kotlin/reference.rs`, `reference_host.rs` |
-| In-tree forwarding | `crates/transaction-tools/src/lib.rs:1-4`, `src/kotlin/main.rs` |
+| In-tree forwarding | `crates/transaction-tools/src/lib.rs`, `src/kotlin/main.rs` |
 
 ### Guest API
 
@@ -475,7 +474,7 @@ annotation class TxnPersistent     // top-level var -> pglobal (durable root)
 annotation class TxnGlobal         // top-level var -> tglobal (volatile)
 annotation class TxCopyable
 class TransactionAbortedException(val code: Int = 1) : IllegalStateException
-inline fun <T> transaction(block: () -> T): T
+inline fun <T> transaction(block: -> T): T
 inline fun abortTransaction(code: Int = 1)
 inline fun <reified T> root(name: String): T              // lowered marker
 inline fun <reified T> setRoot(name: String, value: T)    // lowered marker
@@ -523,14 +522,14 @@ twasm-kotlin run-reference out.wasm --interpreter wasm.exe [--script a.wast]
 
 The in-tree tests call the library directly:
 `parse_kotlin_sidecar` and then `rewrite_kotlin_module(&input, &sidecar)`
-(`tests/transaction_kotlin_apps.rs:46-95`).
+(`tests/transaction_kotlin_apps.rs`).
 
 ### Rejections and limits
 
 - **Binaryen-optimised output cannot be rewritten.** Binaryen strips the GC
   type names that the rewriter maps by. The production build is supported
-  only before Binaryen (`tests/transaction_kotlin_apps.rs:38-41`;
-  `docs/shisoft/2026-09-08-transactional-kotlin-wasmtime-conceptual-design.md:1051-1054`).
+  only before Binaryen (`tests/transaction_kotlin_apps.rs`;
+  `docs/shisoft/2026-09-08-transactional-kotlin-wasmtime-conceptual-design.md`).
 - `exception handling inside Kotlin transaction blocks is not supported yet`;
   `native Kotlin rewrite cannot encode transactional operator throw`.
 - `Kotlin return cannot bypass transaction end`; `Kotlin branch cannot bypass
@@ -573,17 +572,17 @@ transaction.
 
 | API | Location |
 | --- | --- |
-| Cargo feature `transaction` (plus `transaction-mvcc`, `transaction-cc-*`, `transaction-logging-{undo,redo}`, `transaction-address-offset`, `transaction-storage-{optane,cxl}`, `transaction-gc-*`) | `crates/wasmtime/Cargo.toml:173-216` |
-| `Store::create_transaction_storage` | `crates/wasmtime/src/runtime/store.rs:1052` |
-| `Store::open_transaction_storage` | `store.rs:1158` |
-| `Store::configure_transaction_components` | `store.rs:974` |
-| `TransactionComponentConfig`, `TransactionStorageConfig`, `TransactionStorageMode`, `TransactionBuildComponents` | `crates/wasmtime/src/runtime/transaction/components.rs:31,88,103,179` |
-| `TransactionModuleNamespace`, `Instance::new_with_transaction_module_namespace` | `crates/wasmtime/src/runtime/instance.rs:50,158` |
-| `Linker::instantiate_with_transaction_module_namespace` | `crates/wasmtime/src/runtime/linker.rs:1110` |
-| Uncaught failure conversion | `crates/wasmtime/src/runtime/func.rs:1777-1786` |
-| `Store::transaction_gc` | `crates/wasmtime/src/runtime/store/gc.rs:83` |
-| `Store::transaction_persistent_gc`, `TransactionPersistentGcConfig` | `store/gc.rs:157`; `transaction/state.rs:86` |
-| Automatic GC: `set_…_schedule`, `request_…`, `…_status`, `poll_…` | `store/transaction_gc_schedule.rs:181,218,233,241` |
+| Cargo feature `transaction` (plus `transaction-mvcc`, `transaction-cc-*`, `transaction-logging-{undo,redo}`, `transaction-address-offset`, `transaction-storage-{optane,cxl}`, `transaction-gc-*`) | `crates/wasmtime/Cargo.toml` |
+| `Store::create_transaction_storage` | `crates/wasmtime/src/runtime/store.rs` |
+| `Store::open_transaction_storage` | `store.rs` |
+| `Store::configure_transaction_components` | `store.rs` |
+| `TransactionComponentConfig`, `TransactionStorageConfig`, `TransactionStorageMode`, `TransactionBuildComponents` | `crates/wasmtime/src/runtime/transaction/components.rs` |
+| `TransactionModuleNamespace`, `Instance::new_with_transaction_module_namespace` | `crates/wasmtime/src/runtime/instance.rs` |
+| `Linker::instantiate_with_transaction_module_namespace` | `crates/wasmtime/src/runtime/linker.rs` |
+| Uncaught failure conversion | `crates/wasmtime/src/runtime/func.rs` |
+| `Store::transaction_gc` | `crates/wasmtime/src/runtime/store/gc.rs` |
+| `Store::transaction_persistent_gc`, `TransactionPersistentGcConfig` | `store/gc.rs`; `transaction/state.rs` |
+| Automatic GC: `set_…_schedule`, `request_…`, `…_status`, `poll_…` | `store/transaction_gc_schedule.rs` |
 
 ```rust
 impl<T> Store<T> {
@@ -620,14 +619,14 @@ impl<T> Store<T> {
   directories.
 - Rejected modules: cross-engine modules, transactional tables, imported
   `tglobal`s, and persistent roots that are not transactional object
-  references (`reopen.rs:84-121`). Optane and CXL backends also reject
+  references (`reopen.rs`). Optane and CXL backends also reject
   modules that contain a `tmemory`.
 - The checked recovery contract covers `pglobal` object roots only. The file
   backend accepts `tmemory` modules, but persistent linear memory is not
-  covered by this API (doc comment at `store.rs:1031-1033`). The Rust
+  covered by this API (doc comment at `store.rs`). The Rust
   file-backed tests use the test-only helpers
   `wasmtime::_internal::transaction_persistence::{create,open}_file_backed_storage_for_test`
-  (`crates/wasmtime/src/lib.rs:628-647`).
+  (`crates/wasmtime/src/lib.rs`).
 - A Store with no storage call runs transactions on volatile, process-local
   storage.
 - One module instance per Store. The caller must give the Store exclusive
@@ -646,18 +645,18 @@ impl<T> Store<T> {
   `Err` with the message `uncaught transaction failure with code {code}`.
   Staged state and new allocations are discarded. The error is a formatted
   `wasmtime::Error`, not a typed variant, so hosts match on the text
-  (`tests/transaction_rust_toolset.rs:271-285`).
+  (`tests/transaction_rust_toolset.rs`).
 - **Trap.** A trap aborts the transaction and returns the trap as usual.
 - **Conflict.** Under concurrency the call returns `Err` whose text contains
   one of `transaction read conflict`, `transaction write conflict`,
   `transaction conflict would wait`, `transaction was conflict-aborted` or
   `transaction MVCC certification conflict`
-  (`tests/transaction_rust_toolset.rs:512-523`). The runtime does not retry.
+  (`tests/transaction_rust_toolset.rs`). The runtime does not retry.
   The caller retries, usually with backoff, as the lanes test does
-  (`:597-623`).
+ .
 - **Poisoned publication.** After an uncertain commit publication, every
   entry fails with `transaction publication requires recovery; discard the
-  Store before entering Wasm` (`func.rs:1731-1734`).
+  Store before entering Wasm` (`func.rs`).
 - **Kotlin exports** usually catch the abort inside the guest, because Wasm
   exports cannot throw to the host. The examples return a sentinel
   (`Long.MIN_VALUE`) and expose `lastAbortCode()`.
@@ -699,10 +698,10 @@ create <dir>` and then `-- open <dir>`.
 Engine features by guest:
 
 - Rust guests: bulk memory, GC, reference types, function references and tail
-  calls (`tests/transaction_rust_toolset.rs:74-83`).
+  calls (`tests/transaction_rust_toolset.rs`).
 - Kotlin guests: the same plus exceptions, and WASI preview 1 linked. After
   instantiation, call `_start` and then `__txn_global_initialize_<n>`
-  (`tests/transaction_kotlin_apps.rs:97-138`).
+  (`tests/transaction_kotlin_apps.rs`).
 
 ### Tests
 
@@ -747,7 +746,7 @@ Both toolchains follow the same pattern. A new language should too.
 
 | Area | Limit |
 | --- | --- |
-| Wasm | `0xFA` and the type bytes are provisional, branch-local allocations. Exceptions inside transactions are not designed (`MVP.md:378-410`). |
+| Wasm | `0xFA` and the type bytes are provisional, branch-local allocations. Exceptions inside transactions are not designed (`MVP.md`). |
 | Rust SDK | The allocator is append-only: dealloc is a no-op. It does not grow `tmemory`, and allocation past the end traps. Chunk claims serialise on one cursor. The chunk hint is a rolled-back `tglobal`, so an aborted claim no longer leaves two workers sharing a chunk. |
 | Rust SDK | Static-root layout is part of the persistence ABI and there is no migration. Images written before pointer tagging are incompatible. |
 | Rust rewriter | One unshared 32-bit memory, at most 2 GiB. Indirect calls and `call_ref` from tfuncs reach ordinary originals, so a persistent pointer argument traps or is rejected. Volatile accesses in tfuncs still pay a dispatch check. No persistent pointer may be passed to a host import. |
@@ -765,14 +764,14 @@ Both toolchains follow the same pattern. A new language should too.
    the runtime.
 3. **`ttry` in the toolchains.** The validator and Cranelift implement `ttry`.
    Neither rewriter emits it, and its runtime contract is only described in
-   `MVP.md:900-909` and the WAST ledger.
+   `MVP.md` and the WAST ledger.
 4. **Persistent `tmemory` through the public API.** Public
    `create_transaction_storage` accepts `tmemory` modules on the file backend,
    but its doc comment excludes linear memory from the recovery contract.
    Rust recovery is tested only through the `_internal` helpers. Is a public
    path planned?
 5. **Rules for plain memory in tfuncs.** The MVP forbids access to mutable
-   non-transactional state in transactional code (`MVP.md:323-328`). The Rust
+   non-transactional state in transactional code (`MVP.md`). The Rust
    rewriter emits plain loads and stores in tfuncs (the dispatch branch), and
    these validate and run. Which validator rule applies in this fork is not
    documented.

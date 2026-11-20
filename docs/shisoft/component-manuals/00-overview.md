@@ -5,160 +5,162 @@ persistent WebAssembly runtime in this fork of Wasmtime. It is written for two
 readers: someone who wants to build, configure or extend a component, and the
 thesis, which cites the interfaces and their guarantees.
 
-Sections 1–5 describe the code at commit `51100ce5e6` (2026-11-18), the tested
-base of the thesis freeze. Section 0.5 lists the changes landing before the
-freeze tag and the sections they affect; each such passage is marked
-**changing**. Paths are relative to the repository root unless they start with
-a crate name. A `path:line` reference points into `51100ce5e6`.
-
-Correction of 2026-11-19 (interface audit A1, after the component-interface
-consolidation A2–A8): statements that had become false were corrected to the
-code at that point; corrected passages cite files without line numbers. The full
-rewrite to the consolidated interfaces follows later (audit B8).
+The manuals describe the code at `9da5ed8d16` (2026-11-20), after the
+component-interface consolidation (`docs/shisoft/2026-11-19-interface-audit.md`,
+phases A and B). They cite files and item names rather than line numbers. Paths
+are relative to `crates/wasmtime/src/runtime/` unless they start with a crate
+or a top-level directory; `transaction/` is the runtime's transaction module.
 
 ## 0.1 Component map
 
-The runtime is assembled from six component families, plus the in-place version
-store, which the logging scheme selects. Each has one interface and several
-implementations. All are chosen at build time: one Cargo feature
-per family selects the implementation, and the runtime refuses at
-initialization to substitute a different one
-(`crates/wasmtime/src/runtime/transaction/components.rs`,
-`TransactionBuildComponents::validate`).
+Each component is one trait (or a trait with sub-traits) with a set of
+implementations. One implementation per component is compiled into a build and
+named by a `Selected*` type alias; calls go through that alias, so dispatch is
+static. Each trait states an identity constant `KIND`, mirrored by a public or
+crate-public enum, and the facts other components may read (0.3).
+`TransactionBuildComponents::compiled()` (`transaction/components.rs`) reports
+the compiled identities, and `TransactionBuildComponents::validate` refuses a
+configuration that asks for a component the build does not contain.
 
-| Family | Interface | Implementations | Selected by | Section |
-| --- | --- | --- | --- | --- |
-| Concurrency control | `ConcurrencyControl` trait (`transaction/concurrency/mod.rs`) | lock-based, no-wait, optimistic validation, strict 2PL, timestamp ordering, wait-die, wound-wait | exactly one `transaction-cc-*` feature (default `transaction-cc-lockbased`) | 1 |
-| Visibility | `Visibility` (`transaction/visibility.rs`) | single-version, MVCC | `transaction-mvcc` | 1 |
-| Durability logging | `LoggingScheme` trait (+ `CommitSequence` in `vm/libcalls.rs`) and `SelectedLoggingScheme` alias; public identity `TransactionLoggingScheme` | `ZeroLogging` (out-of-place versions), `UndoLogging`, `RedoLogging` (in-place homes) | `transaction-logging-undo`, `transaction-logging-redo`; neither means Zero | 2 |
-| In-place version store | `VersionStore` facts and `SelectedVersionStore` alias (`transaction/version_store.rs`); the data structure is `HomeVersionStore` (`transaction/home_versions.rs`) | `NoVersionStore` (Zero), `PreImageStore` (Undo), `DelayedInstallStore` (Redo) | the logging scheme (`LoggingScheme::VersionStore`) | 2, 3 (not yet described in detail) |
-| Persistent GC | `PersistentCollector` + `CollectorTrace` traits, selected per store from the `TransactionPersistentCollector` enum via `dispatch_collector!`; `Store::transaction_persistent_gc` | Reference, RetainedGraph (default), ParallelSnapshot | `transaction-gc-reference`, `-retained`, `-parallel` (the build compiles a set; each store binds one) | 3 |
-| Storage backend and addressing | `DurableMappedBytes` → block-region backend → durable log; `TransactionAddressingMode` | volatile, file-backed, DAX PMEM (fsdax), Optane, CXL; object table or persistent offsets | `TransactionStorageConfig` at run time; `transaction-storage-optane`, `-cxl`, `transaction-address-offset` at build time | 4 |
-| Guest interface | Wasm extensions (`tfunc`, `tglobal`, `pglobal`, `tmemory`, `tstruct`/`tarray`/`tref`, `tfail`), the `twasm_intrinsics` ABI, the host `Store` API | Rust SDK + `twasm-rust` rewriter; Kotlin SDK + `twasm-kotlin` | the guest's toolchain | 5 |
+| Component | Trait(s) | `KIND` enum | Selected alias | Implementations | Chosen by | Manual |
+| --- | --- | --- | --- | --- | --- | --- |
+| Concurrency control | `ConcurrencyControl` (`transaction/concurrency/mod.rs`) | `TransactionConcurrencyPolicy` (public) | `SelectedConcurrencyControl` | `LockBased` (default), `NoWaitAbort`, `StrictTwoPhaseLocking`, `WoundWait`, `WaitDie`, `OptimisticValidation`, `TimestampOrdering` | exactly one `transaction-cc-*` feature | 1 |
+| Visibility | `Visibility` (`transaction/visibility.rs`) | `TransactionVisibilityMode` (public) | `SelectedVisibility` | `SingleVersionVisibility`, `MvccVisibility` | `transaction-mvcc` | 1 |
+| Logging scheme | `LoggingScheme` (`transaction/logging/mod.rs`); commit hooks `CommitSequence` (single-version) and `MvccCommitSequence` (MVCC) in `vm/libcalls/` | `TransactionLoggingScheme` (public) | `SelectedLoggingScheme` | `ZeroLogging` (default), `UndoLogging`, `RedoLogging` | `transaction-logging-undo` / `-redo`; neither is Zero | 2 |
+| Version store | `VersionStore` (`transaction/version_store.rs`); data structure `HomeVersionStore` (`transaction/home_versions.rs`) | `VersionStoreKind` (crate) | `SelectedVersionStore` | `NoVersionStore` (Zero), `PreImageStore` (Undo), `DelayedInstallStore` (Redo) | the logging scheme (`LoggingScheme::VersionStore`) | 6 |
+| Persistent collector | `PersistentCollector` (`transaction/collector.rs`), tracing side `CollectorTrace` (`transaction/state.rs`) | `TransactionPersistentCollector` (public) | none: each checked store binds one, dispatched by `dispatch_collector!` | `Reference`, `RetainedGraph` (default), `ParallelSnapshot` | `transaction-gc-reference` / `-retained` / `-parallel` compile a set; the store's config picks one | 3 |
+| Addressing | `Addressing` + `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`, `RecoveryAddressing`, `MvccAddressing` (`transaction/addressing.rs`, `addressing/mvcc.rs`) | `TransactionAddressingMode` (public) | `SelectedAddressing` | `ObjectTableAddressing` (default), `PersistentOffset` | `transaction-address-offset` | 4 |
+| Storage backend | `DurableMappedBytes` (`vm/memory/tmemory/block_region.rs`) under the block-region backend | `TransactionStorageConfig` (public, run time) | none (chosen at run time) | volatile, file-backed, DAX PMEM (fsdax), Optane, CXL | `TransactionStorageConfig`; `transaction-storage-optane` / `-cxl` compile the native media | 4 |
+| Guest interface | Wasm extensions, the `twasm_intrinsics` ABI, the host `Store` API | – | – | Rust SDK + `twasm-rust`; Kotlin SDK + `twasm-kotlin` | the guest toolchain | 5 |
 
-The interfaces are deliberately narrow. A policy, scheme or collector sees only
-granule identities, versions, and the persistence primitives of the storage
-layer. No component reaches into another's state. The rules that combine two
-components live in one matrix, `transaction/components/compatibility.rs`
-(0.3); the few that need the module or the engine stay at the storage setup
-boundary and are listed there.
+Two runtime options sit beside the build choices: the collector of a checked
+store, and the GC call's `TransactionPersistentGcConfig` (`interleave_transactions`,
+`reclamation`). The matrix (0.3) checks them too.
 
-## 0.2 Selecting a build
-
-A build is one point in the product of the families. Cargo features fix it:
+## 0.2 Selecting a build, and the cfg policy
 
 ```sh
 # Default: lock-based CC, single-version, Zero logging, RetainedGraph GC,
 # object-table addressing.
 cargo build -p wasmtime
 
-# MVCC with optimistic validation
+# MVCC with optimistic validation (exactly one CC feature: drop the default)
 cargo build -p wasmtime --no-default-features \
-  --features "<default features>,transaction-gc-retained,transaction-cc-optimistic-validation,transaction-mvcc"
+  --features "<default features without transaction-cc-lockbased>,transaction-cc-optimistic-validation,transaction-mvcc"
 
-# Undo logging (in-place object homes)
-cargo build -p wasmtime --features transaction-logging-undo
+# Undo logging (in-place object homes), with MVCC
+cargo build -p wasmtime --features transaction-logging-undo,transaction-mvcc
 ```
 
-`scripts/transaction-cc-bench.py` holds the canonical default feature list
-(`BASE_FEATURES`); `scripts/transaction-component-modules-check.py` builds all
-14 concurrency-control × visibility profiles and checks from the compiler's
-dependency info that only the selected policy and visibility modules are
-linked.
+`scripts/transaction-cc-bench.py` holds the default feature list
+(`BASE_FEATURES`); `scripts/transaction-component-modules-check.py` builds the
+concurrency-control × visibility profiles and checks that only the selected
+modules are linked.
 
-These mechanisms keep a build honest:
+**What keeps a build honest.**
 
-- `compile_error!` in `transaction/config.rs` rejects zero or two
-  concurrency-control features, and `compile_error!` in
-  `transaction/logging/mod.rs` rejects both logging features.
-- Const asserts tie each selected type to its public identity and to the
-  enum mirrors of its facts (`addressing.rs`, `visibility.rs`,
-  `concurrency/mod.rs`, `version_store.rs`).
-- `TransactionBuildComponents::validate` rejects a configuration that asks for
-  a component the build does not contain, instead of silently substituting
-  the compiled one.
+- `compile_error!` rejects zero or two concurrency-control features
+  (`transaction/config.rs`) and both logging features (`transaction/logging/mod.rs`).
+- Const asserts tie each selected type to its `KIND` and to the enum mirrors
+  of its facts (`concurrency/mod.rs`, `visibility.rs`, `addressing.rs`,
+  `version_store.rs`), and pin each derived constant to the feature
+  expression it replaced.
+- `TransactionBuildComponents::validate` refuses a substitution at run time.
 
-## 0.3 Combination rules
+**cfg policy.** A component feature should appear only in a `Selected*`
+alias, an `AVAILABLE` constant, the `mod` declaration of a mode-private
+module, a `compile_error!`, or a const-assert pin; shared code reads trait
+constants and calls hooks. Remaining non-test gates at `9da5ed8d16`, counted
+with the audit's Appendix A script:
 
-Not every point in the product is supported. The rules that combine two
-components live in `transaction/components/compatibility.rs`
-(`compatibility::validate` when checked storage is configured or opened,
-`compatibility::validate_gc` for each persistent GC call). Each component
-states only facts about itself; the matrix combines them. Volatile storage
-skips the matrix. The rules are part of the design and should be stated with
-any result:
+| Feature group | Non-test gates | What remains |
+| --- | --- | --- |
+| logging (`-undo`, `-redo`) | 10 | 4 selection, 6 const-assert pins in `version_store.rs`; none in shared code |
+| concurrency control (`transaction-cc-*`) | 27 | 21 selection, 2 `compile_error!`, 4 pins; none in shared code |
+| `transaction-mvcc` | 319 | MVCC-only state and its commit driver inline in `state.rs` and `vm/libcalls.rs` (recorded future work: a commit-driver interface) |
+| `transaction-address-offset` | 207 | offset-only state code (recorded future work, M04 4.9) |
+| collector (`transaction-gc-*`) | 310 | parallel-snapshot and offset-moving code in shared GC files (recorded future work) |
 
-| Rule | Reason |
-| --- | --- |
-| Undo/Redo with MVCC need a version store that serves snapshots: **both accepted (Undo 6a, Redo 6b)** | An MVCC snapshot reads the versions an in-place home does not hold from the version store: Undo's pre-images (older versions), Redo's committed images that are not installed yet, whose installs wait for the snapshot horizon. |
-| Undo/Redo require object-table addressing | Direct offsets name physical versions; an in-place home has one location. |
-| Undo/Redo require a lock-based policy (not optimistic validation or timestamp ordering) | Single-version: those policies read object bytes without excluding a committer and could observe a home mid-commit. MVCC: the per-object commit order must equal the stamp order (R10), shown only for policies that hold write ownership through publish. Supporting them needs a per-home sequence word or latched reads. |
-| Interleaved marking over in-place homes needs a version store that reproduces E | Both Undo and Redo have one, so every collector is admitted with every scheme; the concurrent markers read E through the store. The Reference collector is only the default for Undo/Redo. |
-| Offset-moving GC requires offset addressing and the retained collector | `transaction-gc-offset-moving` implies both (Cargo). |
-| Native Optane/CXL storage rejects transactional linear memory | Their recovery contract covers object roots only (`reopen.rs`, at setup). DAX linear memory is reachable through the internal tmemory configuration. |
+## 0.3 Combination rules: the compatibility matrix
+
+Every rule that combines two components is in one file,
+`transaction/components/compatibility.rs`. Each component states facts about
+itself; the matrix combines them; no trait names another component's
+variants. Each fact is a trait constant mirrored by a `const fn` on the public
+enum, so combinations not compiled into the library are validated too (and
+the golden file `components/compatibility_golden.txt` records the decisions of
+every recorded build).
+
+| # | Rule | Facts combined | Checked |
+| --- | --- | --- | --- |
+| 1 | in-place homes under MVCC need a version store that serves snapshots | logging `IN_PLACE_OBJECTS`; version store `SERVES_SNAPSHOTS`; visibility `MULTIVERSION` | `validate`, when checked storage is created or opened |
+| 2 | in-place homes need records that may be overwritten in place | logging `IN_PLACE_OBJECTS`; addressing `MUTABLE_HOMES` | `validate` |
+| 3 | in-place homes need a policy that orders a home's readers and writers: single-version reads exclude a committer; MVCC commits hold write ownership through publish (R10) | logging `IN_PLACE_OBJECTS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH` | `validate` |
+| 4 | interleaved marking over in-place homes needs a store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | `validate_gc`, per GC call (`validate_interleaving`) |
+| 5 | non-moving reclamation needs every survivor-moving step to be skippable | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | `validate_gc` (`validate_reclamation`) |
+
+What the rules admit today: Undo and Redo run with single-version or MVCC
+visibility (rule 1), with object-table addressing only (rule 2), with the
+lock-based policies only (rule 3: lock-based, no-wait, strict 2PL, wait-die,
+wound-wait), and with every collector (rule 4; `default_collector` makes
+Reference the default for in-place schemes). `NonMoving` reclamation is
+admitted for Undo/Redo and for Zero with offsets, except the retained
+collector under `transaction-gc-offset-moving` (rule 5). Volatile storage skips
+the matrix: a volatile log falls back to publications, so no home is
+overwritten in place.
+
+Rules kept elsewhere, because they need more than the components:
+
+- storage × module: native PMEM backends reject transactional linear memory,
+  and persistent-offset storage rejects `Config::guest_debug` (`transaction/reopen.rs`);
+- automatic GC × storage: an automatic schedule needs checked persistent
+  storage (`TransactionComponentConfig::validate`);
+- `ParallelSnapshot::AVAILABLE` is false under `transaction-gc-offset-moving`;
+- Cargo implications: `transaction-logging-undo`/`-redo` enable
+  `transaction-gc-reference`; `transaction-gc-offset-moving` enables
+  `transaction-address-offset` and `transaction-gc-retained`.
 
 ## 0.4 Format identifiers
 
-Durable images carry the identifiers recovery checks before it trusts
-anything:
+- `REGION_MAGIC` = `TRG5` (`vm/memory/tmemory/durable_log.rs`); earlier images
+  are rejected.
+- The manifest byte records the logging scheme (`LoggingScheme::MANIFEST_BITS`,
+  bits 4–5: Zero 0, Undo 1, Redo 2) and the collector's recovery format
+  (`PersistentCollector::RECOVERY_FORMAT`, from `manifest_code`). A store is
+  reopened only by a build with the same scheme and format.
+- Redo records are accepted only by Redo builds (`ACCEPTS_REDO_RECORDS`).
+- The GC runtime context records the cycle's reclamation mode (byte 255,
+  0 = `Compacting`), so a recovered cycle keeps its mode.
 
-- `REGION_MAGIC` = `TRG5` (`vm/memory/tmemory/durable_log.rs`). TRG5 introduced
-  the 8-byte atomic metadata gate; earlier images are rejected.
-- The manifest byte records the logging scheme (bits 4–5: Zero 0, Undo 1, Redo
-  2) and the collector's recovery format. A store created by one build is
-  reopened only by a build with the same scheme.
-- Redo record formats are accepted only by Redo builds.
+## 0.5 Trade-offs and limits a result must state
 
-## 0.5 Changes landing before the freeze
+Each is deliberate, documented at the cited place, and measurable where a
+counter is named.
 
-Each item is on its own branch, tested on its own, and merged before one final
-test matrix. This manual will be updated for each one when it merges.
+| Limit | Where | Measured by |
+| --- | --- | --- |
+| Under Redo, a long MVCC snapshot keeps the committed images it pins out of their homes, and their redo chunks (and image-log blocks) in the log, until the snapshot ends and a Store call installs them | M06 6.4 | `installs_deferred_by_snapshot`, `redo_groups_retained` (`HomeStoreCounters`) |
+| `NonMoving` reclamation never reclaims a mixed chunk (live and dead records); a later `Compacting` cycle does | M03 3.2.5, 3.4.7 | report `unreclaimed_mixed_chunks`, `unreclaimed_mixed_live_bytes`, `unreclaimed_mixed_dead_bytes` |
+| Under in-place compaction, a chunk that holds a committed root record (a persistent global's or table's) is never retired: in-place builds run no control capture that could relocate the record, so about one chunk per persistent global or table stays (`chunk_contains_retained_records`) | M03 3.4.7 | test `persistent_gc_compacts_mixed_chunks_with_in_place_homes` |
+| Offset addressing relocates references at a commit only with exactly one attached Store ("direct reference relocation requires exactly one attached Store") | M04 4.9 | test `direct_reference_relocation_requires_one_store_and_excludes_another_guard` |
+| Under MVCC, offset reclamation waits for no snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`: snapshots read superseded records) | M06 6.6 | `steps_deferred` (`MvccGcSnapshotCounters`) |
+| In-place compaction under MVCC needs the full barrier (no snapshot, no pending commit): it moves homes the store names and needs the store drained (`GcStep::Quiescent`) | M06 6.6 | `steps_deferred` |
+| Undo/Redo need object-table addressing and a lock-based policy | 0.3, rules 2–3 | – |
+| Installs need a Store's sink: images stay uninstalled after the last snapshot ends until the next Store call (or recovery replays them) | M06 6.4 | `uninstalled_entries` |
 
-| Change | Branch | Affects | Interface impact |
-| --- | --- | --- | --- |
-| Crash-safe live growth of DAX linear memory (five fenced steps; commit point is the first payload block's `chunk_blocks` word; open trusts the header over a longer file) | `research/dax-live-growth-2026-11-18` | 4.2, 4.3 | none; on-disk format unchanged |
-| Undo keeps its stream lease when commit cleanup already finished (`take_completed_cleanup`) | `research/undo-lease-hold-2026-11-18` | 2.5 | none (internal runtime query) |
-| Object publication fences its log entries before the commit LP (was flush only; on DAX/CXL the commit bit could persist first) | same branch | 2.3 | none |
-| Rust allocator chunk hint and SDK transaction depth kept in rewriter-provided `tglobal`s, so an abort rolls them back (fixes MVCC allocation starvation). **Landed.** | `research/rust-alloc-hint-2026-11-18` | 5.2, 5.3, 5.4 | **yes**: four new `twasm_intrinsics` imports, `__twasm_chunk_hint_get/set` and `__twasm_tx_depth_get/set` |
-| Mixed-chunk compaction for in-place homes (Undo/Redo), run once after the whole-dead pass under a single attached Store (`PagedPostmark::InPlaceCompact`). **Landed.** | `research/inplace-compaction-2026-11-18` | 3.4, 3.9 | none; new admission rule |
-
-Kept as a design trade-off, not changed: commits that log only images (Rust
-linear memory, pure in-place updates) take a fresh stream each, so their whole
-log block can be retired once a newer stream commits. Keeping the stream would
-need a new durable prefix-trim authority in recovery. The cost is one log
-block allocation (about four fences) per such commit; at most two log blocks
-per Store are live.
-
-## 0.6 What writing this manual found
-
-The section authors read the code against its documentation. Findings, and
-what was done:
-
-| Finding | Status |
-| --- | --- |
-| Object publication flushed its log entries without a fence before the commit bit (`persist.rs:4413`) | fixed (0.5) |
-| SDK `TRANSACTION_DEPTH` lives in ordinary memory and is decremented only by a destructor, which an abort skips | fixed: on wasm32 the depth is a rewriter-provided `tglobal` that rolls back with the transaction (`crates/transaction-sdk/src/alloc.rs`); the static is host-only |
-| `LockBased` and `WoundWait` make identical decisions (older wounds younger; younger aborts) | documented; see 1.4 |
-| `WouldWait` never blocks: `TransactionState::handle_conflict_action` turns it into an abort of the requester, so wait-die behaves like no-wait apart from the error. Retries get a fresh transaction id, so the classic age-priority guarantee of wait-die and wound-wait does not hold across retries | documented; open design question for the thesis |
-| Timestamp ordering never prunes `read_timestamps` / `write_timestamps` (volatile; grows by one entry per granule ever touched) | open: needs a low-watermark of issued-but-unreleased transaction ids |
-| Module comment in `region_runtime/log_streams.rs` said every transaction leases a fresh stream | fixed |
-| `docs/shisoft/2026-11-10-offset-addressing-integration.md` says interleaved marking is off in offset builds; the code allows it | doc to update |
-| The 2026-11-04 GC design note says default builds use exclusive GC; the default schedule interleaves when the collector is incremental | doc to update |
-| Ignored real-PMEM tests return early, and pass, when their environment variables are unset | listed in 4.8 with every variable |
-
-Each section ends with its own open questions.
-
-## 0.7 Reading order
+## 0.6 Reading order
 
 - To build and run a transactional guest: 5, then 0.2.
 - To add a concurrency-control policy: 1.2, 1.9, then 0.3.
 - To reason about crash consistency: 2.3–2.4, 4.2, 3.5.
+- In-place homes, MVCC and GC together: 2.2, 2.3.6, 6, 3.4.7.
 - To add a storage backend: 4.1, 4.7.
 
-## 0.8 Per-component manuals
+## 0.7 Per-component manuals
 
-- [Concurrency control and visibility](01-concurrency-control-and-visibility.md)
-- [Durability logging schemes and publication](02-logging-and-publication.md)
-- [Persistent garbage collection and collectors](03-persistent-gc.md)
-- [Storage backends, region layout and addressing](04-storage-and-addressing.md)
-- [Guest interface: Wasm extensions, SDKs, rewriters, host API](05-guest-interface.md)
+- [1. Concurrency control and visibility](01-concurrency-control-and-visibility.md)
+- [2. Durability logging schemes and publication](02-logging-and-publication.md)
+- [3. Persistent garbage collection and collectors](03-persistent-gc.md)
+- [4. Storage backends, region layout and addressing](04-storage-and-addressing.md)
+- [5. Guest interface: Wasm extensions, SDKs, rewriters, host API](05-guest-interface.md)
+- [6. Version store: in-place homes under MVCC and GC](06-version-store.md)

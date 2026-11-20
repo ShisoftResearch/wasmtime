@@ -1066,6 +1066,26 @@ copies)
 **B8. Manual rewrite to the consolidated interfaces** (AFTER; merges design step 9)
 - See §5.2.
 - Effort: 1 d.
+- Done (branch `research/phase-b8-2026-11-19`, at `9da5ed8d16`):
+  - M00 rewritten: one row per component (trait and sub-traits, `KIND` enum, `Selected*`
+    alias, implementations, selection), the cfg policy with the remaining gate counts, the
+    compatibility matrix as in `components/compatibility.rs` (rules 1–5, the facts each reads,
+    where it runs) and the rules kept elsewhere, format identifiers, and a table of the
+    deliberate limits with the counter or test that measures each.
+  - New M06 (version store): the `VersionStore` facts, hooks and derived constants;
+    `HomeVersionStore` (modes, rules, locking, pins, install service); the commit and MVCC
+    read sides; the E view; step 7 (`gc_step.rs`, admission, the rule table,
+    `RECLAIM_NEEDS_QUIESCENCE`, the `mvcc_snapshot_gc` model, counters); step 8 benchmark
+    counters; the three version-store/GC TLA+ suites.
+  - M01–M05 corrected to the code: CC facts and the visibility hooks; textbook
+    wait-die/wound-wait (waiting, timestamps); step 7 GC admission; `CommitSequence`,
+    `MvccCommitSequence`, `CommitRollback` and the MVCC terminal commit (new 2.3.6); the
+    current lease rule; rule 5 and NonMoving; in-place compaction (root-record chunks,
+    full barrier under MVCC); addressing sub-traits; crash-safe DAX live growth; the
+    offset one-Store relocation limit; intrinsics landed. Every §5.1 mismatch is resolved.
+  - Line numbers dropped (they drift); files and item names are cited instead. Every
+    backticked code name was checked against the tree by a script; the remaining
+    unmatched tokens are directory names, sibling-repository paths and placeholders.
 
 **Totals.**
 - Phase A is about 2.8 d.

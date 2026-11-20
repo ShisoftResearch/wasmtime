@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `51100ce5e6`; passages marked **changing** are affected by the freeze changes listed in the overview (0.5).
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`.
 
 # 4. Storage backends, durable region layout, and addressing
 
@@ -11,7 +11,6 @@ covers four interfaces:
 3. The **addressing** component: how a persistent reference names an object.
 4. The **public storage API** on `Store`.
 
-Source state: worktree `logging-schemes-2026-11-14`, commit `51100ce5e6`.
 Code is the authority. Design notes are cited only where they agree with code.
 
 Path convention. Unless a path starts with `crates/`, `docs/` or `tests/`, it is
@@ -38,36 +37,36 @@ The backend is not one trait. It is a stack of four layers.
 
 | Layer | Trait / type | Location | Role |
 |---|---|---|---|
-| Media policy | `PersistentStorageBackend` (enum) | `transaction/storage/mod.rs:19` | Selects FileBacked, OptanePmem or CxlPmem; qualifies paths; supplies the recovery identity and `PersistenceMode`. |
-| Mapped bytes | `DurableMappedBytes` (trait) | `br.rs:2273` | Byte-level persistence primitives over one mapping. |
-| Persist engine | `PersistEngine`, `PersistenceMode` | `br.rs:3967`, `br.rs:200` | CLWB/SFENCE, or no-op in research mode. |
-| Block region | `BlockRegionBackend` (trait) | `br.rs:4381` | Chunk allocation and block metadata over a region image. |
-| GC view | `PersistentGcRegion` (trait) | `br.rs:4645` | Block-metadata access and retirement for the persistent collector. |
-| Log storage | `DurableRegionStorage` (trait) | `transaction/persist.rs:1202` | Streams, appends, commit marking, recovery snapshot. |
-| Log backend | `TxDurableLogBackend` (trait) | `transaction/persist.rs:824` | What `TxDurableLog` calls; implemented by `DurableRegionLog<R>` for any `R: DurableRegionStorage`. |
-| Linear memory | `TMemoryBackendStorage` (trait) | `vm/memory/tmemory.rs:55` | Byte view for transactional linear memory (`tmemory`). |
+| Media policy | `PersistentStorageBackend` (enum) | `transaction/storage/mod.rs` | Selects FileBacked, OptanePmem or CxlPmem; qualifies paths; supplies the recovery identity and `PersistenceMode`. |
+| Mapped bytes | `DurableMappedBytes` (trait) | `br.rs` | Byte-level persistence primitives over one mapping. |
+| Persist engine | `PersistEngine`, `PersistenceMode` | `br.rs`, `br.rs` | CLWB/SFENCE, or no-op in research mode. |
+| Block region | `BlockRegionBackend` (trait) | `br.rs` | Chunk allocation and block metadata over a region image. |
+| GC view | `PersistentGcRegion` (trait) | `br.rs` | Block-metadata access and retirement for the persistent collector. |
+| Log storage | `DurableRegionStorage` (trait) | `transaction/persist.rs` | Streams, appends, commit marking, recovery snapshot. |
+| Log backend | `TxDurableLogBackend` (trait) | `transaction/persist.rs` | What `TxDurableLog` calls; implemented by `DurableRegionLog<R>` for any `R: DurableRegionStorage`. |
+| Linear memory | `TMemoryBackendStorage` (trait) | `vm/memory/tmemory.rs` | Byte view for transactional linear memory (`tmemory`). |
 
 Concrete implementations:
 
 | Type | Location | Implements |
 |---|---|---|
-| `FileBackedMapping` | `br.rs:332` | `DurableMappedBytes` (`br.rs:2292`), `MappedRegionSource` (`br.rs:2426`) |
-| `DaxPmemMapping` | `br.rs:2550` | `DurableMappedBytes` (`br.rs:2846`); wraps a `FileBackedMapping` plus a `PersistEngine` |
-| `VMemoryBlockRegion` | `br.rs:5504` | `BlockRegionBackend` (`br.rs:6421`); volatile |
-| `DaxPmemBlockRegion` | `br.rs:6488` | `BlockRegionBackend` (`br.rs:8611`), `PersistentGcRegion` (`br.rs:8565`), `DurableRegionStorage` (`persist.rs:2859`) |
-| `FileBackedMemoryBlockRegion` | `br.rs:8682` | `BlockRegionBackend` (`br.rs:10355`), `PersistentGcRegion` (`br.rs:10309`), `DurableRegionStorage` (`persist.rs:2568`) |
-| `InMemoryTxDurableLog` | `transaction/persist.rs:1374` | `TxDurableLogBackend` (`persist.rs:2209`); volatile |
-| `VMemory`, `DaxPmemMemory`, `FileBackedMemory` | `vm/memory/tmemory.rs:758`, `:1077`, `:1415` | `TMemoryBackendStorage` |
+| `FileBackedMapping` | `br.rs` | `DurableMappedBytes` (`br.rs`), `MappedRegionSource` (`br.rs`) |
+| `DaxPmemMapping` | `br.rs` | `DurableMappedBytes` (`br.rs`); wraps a `FileBackedMapping` plus a `PersistEngine` |
+| `VMemoryBlockRegion` | `br.rs` | `BlockRegionBackend` (`br.rs`); volatile |
+| `DaxPmemBlockRegion` | `br.rs` | `BlockRegionBackend` (`br.rs`), `PersistentGcRegion` (`br.rs`), `DurableRegionStorage` (`persist.rs`) |
+| `FileBackedMemoryBlockRegion` | `br.rs` | `BlockRegionBackend` (`br.rs`), `PersistentGcRegion` (`br.rs`), `DurableRegionStorage` (`persist.rs`) |
+| `InMemoryTxDurableLog` | `transaction/persist.rs` | `TxDurableLogBackend` (`persist.rs`); volatile |
+| `VMemory`, `DaxPmemMemory`, `FileBackedMemory` | `vm/memory/tmemory.rs` | `TMemoryBackendStorage` |
 
 The Optane and CXL backends are **not** separate region types. Both use
 `DaxPmemBlockRegion` with a `DaxPmemMapping`. Only the media policy, the
 `PersistenceMode`, the recovery identity and the cleanup identity differ
-(`transaction/persist.rs:1719`).
+(`transaction/persist.rs`).
 
 ### `DurableMappedBytes`: the persistence primitives
 
 ```rust
-// br.rs:2273
+// br.rs
 pub(crate) trait DurableMappedBytes: core::fmt::Debug {
     fn len(&self) -> usize;
     fn with_mapped_slice(&self, offset: usize, len: usize,
@@ -83,37 +82,37 @@ pub(crate) trait DurableMappedBytes: core::fmt::Debug {
 
 Contracts, as implemented:
 
-| Method | Contract | File-backed (`br.rs:1924`–`2260`) | DAX (`br.rs:2846`–`2914`) |
+| Method | Contract | File-backed (`br.rs`) | DAX (`br.rs`) |
 |---|---|---|---|
-| `write` | Copies bytes into the mapping. Visible to readers. **Not durable.** Marks the touched lines dirty. Bounds-checked. Takes the native mutation guard, which enforces execution ownership. | `copy_nonoverlapping` into the `MAP_SHARED` mapping (`br.rs:1928`). | Same copy, through the wrapped mapping, into a `MAP_SHARED_VALIDATE \| MAP_SYNC` mapping. |
-| `store_atomic_word` | One naturally aligned 8-byte `AtomicU64` store with `Release` ordering (`br.rs:1993`). Unaligned offsets are rejected. Used for the TRG5 metadata gate. Not durable until flushed and fenced. | Same. | Same. |
-| `flush` | Initiates write-back of `[offset, offset+len)`. Durable only after a later `fence`. | `msync(MS_SYNC)` over the page-aligned range (`br.rs:3764`). Dirty-line set is consumed; on error it is re-marked so a retry still writes back. | CLWB of every **dirty** 64-byte line in the range, not every line (`br.rs:2874`). Clean lines are skipped. |
-| `fence` | Orders and completes all earlier flushes. After it returns, flushed bytes are durable under the backend's persistence model. | `File::sync_data` (fdatasync) (`br.rs:2092`). | `SFENCE` (`br.rs:4070`). |
-| `remap_len` | Grows the backing file and remaps. Shrinking a fixed window is refused. Invalidates every handle's allocator image. | `set_len`, remap, unmap old, then `sync_all` (`br.rs:2154`). | Same, plus explicit zero-fill and `sync_data` of the new range (`prezero_sync_dax_range`, `br.rs:3334`), then re-check the DAX inode attribute (`br.rs:2910`). |
+| `write` | Copies bytes into the mapping. Visible to readers. **Not durable.** Marks the touched lines dirty. Bounds-checked. Takes the native mutation guard, which enforces execution ownership. | `copy_nonoverlapping` into the `MAP_SHARED` mapping (`br.rs`). | Same copy, through the wrapped mapping, into a `MAP_SHARED_VALIDATE \| MAP_SYNC` mapping. |
+| `store_atomic_word` | One naturally aligned 8-byte `AtomicU64` store with `Release` ordering (`br.rs`). Unaligned offsets are rejected. Used for the TRG5 metadata gate. Not durable until flushed and fenced. | Same. | Same. |
+| `flush` | Initiates write-back of `[offset, offset+len)`. Durable only after a later `fence`. | `msync(MS_SYNC)` over the page-aligned range (`br.rs`). Dirty-line set is consumed; on error it is re-marked so a retry still writes back. | CLWB of every **dirty** 64-byte line in the range, not every line (`br.rs`). Clean lines are skipped. |
+| `fence` | Orders and completes all earlier flushes. After it returns, flushed bytes are durable under the backend's persistence model. | `File::sync_data` (fdatasync) (`br.rs`). | `SFENCE` (`br.rs`). |
+| `remap_len` | Grows the backing file and remaps. Shrinking a fixed window is refused. Invalidates every handle's allocator image. | `set_len`, remap, unmap old, then `sync_all` (`br.rs`). | Same, plus explicit zero-fill and `sync_data` of the new range (`prezero_sync_dax_range`, `br.rs`), then re-check the DAX inode attribute (`br.rs`). |
 
-`FileBackedMapping` also has `fence_all` (`sync_all`, `br.rs:2123`). It is used
+`FileBackedMapping` also has `fence_all` (`sync_all`, `br.rs`). It is used
 after file creation and remap, where file-size metadata must be durable.
 
-`PersistEngine::for_mode` (`br.rs:3973`) maps a mode to a flush kind:
+`PersistEngine::for_mode` (`br.rs`) maps a mode to a flush kind:
 
-| `PersistenceMode` (`br.rs:200`) | Flush kind | `flush` | `fence` |
+| `PersistenceMode` (`br.rs`) | Flush kind | `flush` | `fence` |
 |---|---|---|---|
 | `ResearchPretendDaxPmem` | `NoopResearch` | no-op | no-op |
-| `RequireDaxPmem` | `X86Clwb` (needs CPUID.7.EBX bit 24) | `clwb` loop (`br.rs:4037`) | `sfence` |
+| `RequireDaxPmem` | `X86Clwb` (needs CPUID.7.EBX bit 24) | `clwb` loop (`br.rs`) | `sfence` |
 | `RequireCxlPmem` | `X86Clwb`; also needs feature `transaction-storage-cxl` | `clwb` loop | `sfence` |
 
 Non-x86_64 targets fail with "DAX PMEM is unsupported on this target"
-(`br.rs:4023`). There is no `clflushopt` or ARM fallback.
+(`br.rs`). There is no `clflushopt` or ARM fallback.
 
 Note the two "persistence mode" enums. `TMemoryPersistenceMode`
-(`transaction/config.rs:148`) has only `ResearchPretendDaxPmem` and
-`RequireDaxPmem`; it configures linear memory. `PersistenceMode` (`br.rs:200`)
+(`transaction/config.rs`) has only `ResearchPretendDaxPmem` and
+`RequireDaxPmem`; it configures linear memory. `PersistenceMode` (`br.rs`)
 adds `RequireCxlPmem`; it configures the mapping engine.
 
 ### `BlockRegionBackend`
 
 ```rust
-// br.rs:4381 (abridged)
+// br.rs (abridged)
 pub(crate) trait BlockRegionBackend: Sync {
     fn volatile_replay_incarnation(&self) -> Option<StorageIncarnation> { None }
     fn block_size(&self) -> usize;
@@ -140,7 +139,7 @@ pub(crate) trait BlockRegionBackend: Sync {
 Rules from the code:
 
 - A persistent backend must return `None` from `volatile_replay_incarnation`.
-  A corrupt header must not opt into volatile replay (`br.rs:4382`).
+  A corrupt header must not opt into volatile replay (`br.rs`).
 - `alloc_chunk` returns a contiguous run of blocks whose metadata is durably
   `Active` before it returns (see TRG5 below).
 - `grow_*` default to an error. Only regions that support growth override them.
@@ -148,7 +147,7 @@ Rules from the code:
 ### `PersistentGcRegion`
 
 ```rust
-// br.rs:4645 (required methods)
+// br.rs (required methods)
 fn gc_view(&self) -> BlockRegionBackendView<'_>;
 fn gc_num_blocks(&self) -> usize;
 fn gc_block_meta(&self, block: u32) -> Result<BlockMeta>;   // physical, not cached
@@ -160,7 +159,7 @@ fn gc_current_log_block(&self, stream: u32) -> Option<u32>;
 fn gc_current_data_chunk(&self, stream: u32) -> Option<u32>;
 ```
 
-Provided methods include `gc_retire_generation` (`br.rs:4672`). It retires a
+Provided methods include `gc_retire_generation` (`br.rs`). It retires a
 chunk only if the metadata is Active or Sealed, the generation and kind match,
 the block is the chunk start, and the chunk is not the current writable tail of
 its stream. Otherwise it returns `Ok(false)`. Retirement authority must come
@@ -171,58 +170,58 @@ from a durable replacement; callers must never match by address after reuse.
 `PersistentStorageBackend` methods (`transaction/storage/mod.rs`):
 
 ```rust
-pub(crate) fn tag(self) -> u8;                                   // :26  0/1/2
-pub(crate) fn validate_available(self) -> Result<()>;            // :33  feature + Linux
-pub(crate) fn preflight_path(self, path: &Path) -> Result<()>;   // :57  topology of nearest existing ancestor
-pub(crate) fn validate_mapping(self, file: &File, path: &Path) -> Result<()>; // :73 actual opened FD
-pub(crate) fn create_recovery_identity(self, path: &Path) -> Result<Vec<u8>>; // :84
-pub(crate) fn verify_recovery_identity(self, path: &Path, baseline: &[u8]) -> Result<()>; // :95
-pub(crate) fn persistence_mode(self) -> Result<PersistenceMode>; // :103 FileBacked => error
+pub(crate) fn tag(self) -> u8;                                   // 0/1/2
+pub(crate) fn validate_available(self) -> Result<()>;            // feature + Linux
+pub(crate) fn preflight_path(self, path: &Path) -> Result<()>;   // topology of nearest existing ancestor
+pub(crate) fn validate_mapping(self, file: &File, path: &Path) -> Result<()>; // actual opened FD
+pub(crate) fn create_recovery_identity(self, path: &Path) -> Result<Vec<u8>>;
+pub(crate) fn verify_recovery_identity(self, path: &Path, baseline: &[u8]) -> Result<()>;
+pub(crate) fn persistence_mode(self) -> Result<PersistenceMode>; // FileBacked => error
 ```
 
 What each policy checks:
 
 - **All native policies.** The opened file must carry the `STATX_ATTR_DAX`
-  attribute (`ensure_fsdax_file`, `br.rs:3795`; `statx`, `br.rs:3821`). The
+  attribute (`ensure_fsdax_file`, `br.rs`; `statx`, `br.rs`). The
   writable mapping must accept `MAP_SHARED_VALIDATE | MAP_SYNC`
-  (`FileMappingPolicy::SyncDax`, `br.rs:364`). There is no fallback to a plain
+  (`FileMappingPolicy::SyncDax`, `br.rs`). There is no fallback to a plain
   shared mapping. The policy survives clones and remaps.
 - **Optane** (`transaction/storage/optane.rs`). Sysfs topology for the FD's
   device must have provider `ACPI.NFIT`, persistence domain `memory_controller`
   or `cpu_cache`, and every DIMM must report NFIT vendor `0x8089` or `0x8086`
-  with no `cxl` child (`transaction/storage/cxl_topology.rs:141`). Recovery
+  with no `cxl` child (`transaction/storage/cxl_topology.rs`). Recovery
   identity is empty.
 - **CXL** (`transaction/storage/cxl.rs`). Sysfs topology must show a CXL NVDIMM
   region with a protected `memory_controller` domain
-  (`cxl_topology.rs:46`). The recovery identity binds the namespace UUID and,
+  (`cxl_topology.rs`). The recovery identity binds the namespace UUID and,
   per mapped device, its stable serial and dirty-shutdown counter
-  (`encode_identity`, `cxl.rs:33`). Missing UUID, missing or zero serial,
+  (`encode_identity`, `cxl.rs`). Missing UUID, missing or zero serial,
   missing counter, counter `>= u32::MAX`, or duplicate devices are errors. The
   identity is written into the module manifest at creation
-  (`transaction/reopen.rs:190`). On open, a changed identity refuses recovery
+  (`transaction/reopen.rs`). On open, a changed identity refuses recovery
   with "persistent storage identity or CXL dirty-shutdown count changed;
-  recovery is refused" (`storage/mod.rs:95`).
+  recovery is refused" (`storage/mod.rs`).
 
 ### Execution ownership
 
 Each actual backing file is owned by at most one execution runtime per process.
 
-- `StorageCoordinationKey` (`br.rs:215`) identifies a backing by
+- `StorageCoordinationKey` (`br.rs`) identifies a backing by
   `(device, inode)` on Unix. Paths are locators, not identities.
-- `StorageBackingPin` (`br.rs:282`) keeps a duplicated FD open as lifetime
+- `StorageBackingPin` (`br.rs`) keeps a duplicated FD open as lifetime
   evidence. It grants no mutation rights.
-- `StorageExecutionOwner` (`tm/block_region/execution_owner.rs:10`) holds pins.
-  `claim(pins)` (`:55`) publishes ownership of all pins atomically in a
+- `StorageExecutionOwner` (`tm/block_region/execution_owner.rs`) holds pins.
+  `claim(pins)` publishes ownership of all pins atomically in a
   process-global registry. It requires each backing's operation lock to be idle;
   claim before opening or recovery.
-- `check_storage_execution_owner` (`:34`) runs in the native mutation guard. If
+- `check_storage_execution_owner` runs in the native mutation guard. If
   another live owner holds the key, mutation fails with **"storage belongs to
   another execution runtime; use its shared runtime"**. Pure mapped reads need no
   ownership.
 
 The fix for this error is to share the runtime that already owns the storage,
-not to open the file a second time. Tests: `vm/memory/tmemory.rs:2269`–`2342`,
-`transaction/persist_region_set/tests/linear_execution_owner_tests.rs:76`.
+not to open the file a second time. Tests: `vm/memory/tmemory.rs`,
+`transaction/persist_region_set/tests/linear_execution_owner_tests.rs`.
 
 ---
 
@@ -233,46 +232,46 @@ not to open the file a second time. Tests: `vm/memory/tmemory.rs:2269`–`2342`,
 All persistent backends (FileBacked, DAX research, DAX fsdax, Optane, CXL) use
 one region image format for the transaction log. DAX linear memory uses the
 same format with one payload chunk. File-backed linear memory does **not**: it
-is a raw byte file (`FileBackedLinearRegion`, `tm/linear_region.rs:469`).
+is a raw byte file (`FileBackedLinearRegion`, `tm/linear_region.rs`).
 
 ### Version and magic
 
 ```rust
-// tm/durable_log.rs:15
+// tm/durable_log.rs
 pub(crate) const REGION_MAGIC: u32 = 0x5452_4735;   // "TRG5"
 pub(crate) const LOG_BLOCK_MAGIC: u32 = 0x544c_4f47;
 pub(crate) const DATA_CHUNK_MAGIC: u32 = 0x5444_4154;
 ```
 
-The magic is the format version. The comment at `durable_log.rs:8`–`14` states
+The magic is the format version. The comment at `durable_log.rs` states
 the rule: TRG5 images only. TRG4 assumed an atomic 32-byte metadata write; it and
 older images are rejected. There is no migration path.
 
-A second format switch is `REDO_FORMAT` (`durable_log.rs:43`). Log role 3, data
+A second format switch is `REDO_FORMAT` (`durable_log.rs`). Log role 3, data
 role 4 and `BlockKind::RedoLog = 5` are valid only in a build with
 `transaction-logging-redo`. Other builds fail closed on them.
 
 ### Image geometry
 
-`BLOCK_SIZE` is 512 KiB (`br.rs:153`). The image is an array of blocks.
+`BLOCK_SIZE` is 512 KiB (`br.rs`). The image is an array of blocks.
 
 | Block(s) | Content | Source |
 |---|---|---|
-| 0 | `RegionHeader` (48 bytes) | `tm/metadata.rs:11` `REGION_HEADER_BLOCK` |
-| 1 .. 1+T | Block metadata table, 32 bytes per block. `T = ceil(num_blocks*32 / 512 KiB)`, at least 1. | `metadata.rs:19` |
-| next 1 | Metadata descriptor table (one `MetaDataDesc`, 32 bytes) | `metadata.rs:27` |
-| next 1 | Type-layout metadata block (4-byte length + `TypeLayoutRegistry` encoding) | `metadata.rs:33`, `:39` |
+| 0 | `RegionHeader` (48 bytes) | `tm/metadata.rs` `REGION_HEADER_BLOCK` |
+| 1 .. 1+T | Block metadata table, 32 bytes per block. `T = ceil(num_blocks*32 / 512 KiB)`, at least 1. | `metadata.rs` |
+| next 1 | Metadata descriptor table (one `MetaDataDesc`, 32 bytes) | `metadata.rs` |
+| next 1 | Type-layout metadata block (4-byte length + `TypeLayoutRegistry` encoding) | `metadata.rs` |
 | rest | Payload: log blocks and data chunks | |
 
-`reserved_metadata_blocks(n)` (`metadata.rs:39`) returns the count of reserved
+`reserved_metadata_blocks(n)` (`metadata.rs`) returns the count of reserved
 blocks. With one table block, that is 4. One table block covers 16,384 blocks
 (8 GiB). A region with no blocks beyond the reserved ones is refused ("has no
-data capacity", `br.rs:6537`).
+data capacity", `br.rs`).
 
 ### `RegionHeader`
 
 ```rust
-// tm/durable_log.rs:245   (little-endian, 48 bytes)
+// tm/durable_log.rs   (little-endian, 48 bytes)
 pub(crate) struct RegionHeader {
     pub(crate) magic: u32,                       // REGION_MAGIC
     pub(crate) block_size: u32,                  // 512 KiB
@@ -286,16 +285,16 @@ pub(crate) struct RegionHeader {
 }
 ```
 
-`StorageIncarnation` (`durable_log.rs:306`) is a random 128-bit identity created
-at initialization (`fresh_storage_incarnation`, `br.rs:161`). Deferred cleanup
+`StorageIncarnation` (`durable_log.rs`) is a random 128-bit identity created
+at initialization (`fresh_storage_incarnation`, `br.rs`). Deferred cleanup
 and allocator coordination bind to it, not to the path. Validation on open
-(`validate_region_header`, `br.rs:8460`) checks magic, nonzero incarnation,
+(`validate_region_header`, `br.rs`) checks magic, nonzero incarnation,
 block size, canonical table geometry, `num_blocks` equal to the mapping
 length, and exactly one type-layout descriptor. In offset builds,
-`validate_direct_region_geometry` (`br.rs:4524`) applies the same canonical
+`validate_direct_region_geometry` (`br.rs`) applies the same canonical
 geometry for the direct user reader.
 
-`PWRegionHeader`, `BlockEntry`, `ChunkHeader` and `LineMark` (`br.rs:4086`–`4184`)
+`PWRegionHeader`, `BlockEntry`, `ChunkHeader` and `LineMark` (`br.rs`)
 are Wizard-style in-RAM allocator structures. `BlockEntry` and `LineMark` are
 kept per block and per 256-byte Immix line in RAM. They are not part of the
 TRG5 on-media header (see Open questions).
@@ -303,7 +302,7 @@ TRG5 on-media header (see Open questions).
 ### `BlockMeta`: the 32-byte descriptor
 
 ```rust
-// tm/durable_log.rs:75   (repr(C), little-endian on media)
+// tm/durable_log.rs   (repr(C), little-endian on media)
 pub(crate) struct BlockMeta {
     pub(crate) state: u8,          // byte 0      ┐
     pub(crate) kind: u8,           // byte 1      │ 8-byte atomic gate
@@ -316,17 +315,17 @@ pub(crate) struct BlockMeta {
 }
 ```
 
-`BlockState` (`durable_log.rs:21`): `Free = 0`, `Active = 1`, `Sealed = 2`,
+`BlockState` (`durable_log.rs`): `Free = 0`, `Active = 1`, `Sealed = 2`,
 `Retired = 3`.
 
-`BlockKind` (`durable_log.rs:47`): `Free = 0`, `Log = 1`, `ObjectData = 2`,
+`BlockKind` (`durable_log.rs`): `Free = 0`, `Log = 1`, `ObjectData = 2`,
 `LinearUndo = 3`, `Metadata = 4`, `RedoLog = 5` (Redo builds only).
 
 Every block of a chunk carries the same descriptor. `chunk_start` and
 `chunk_blocks` name the chunk. `owner_thread` holds the stream id for log and
-data chunks (`alloc_log_block` passes `stream_id`, `br.rs:7450`).
+data chunks (`alloc_log_block` passes `stream_id`, `br.rs`).
 
-Decoding rules (`BlockMeta::from_bytes`, `durable_log.rs:155`):
+Decoding rules (`BlockMeta::from_bytes`, `durable_log.rs`):
 
 - If the gate says `Free`, kind must be `Free`. The body is **ignored** and
   the result is `free()` with the gate's generation. The generation is never
@@ -336,18 +335,18 @@ Decoding rules (`BlockMeta::from_bytes`, `durable_log.rs:155`):
 
 ### TRG5 persistence rules
 
-The helpers are at `br.rs:5254`–`5339`. The first 8-byte word is the only
+The helpers are at `br.rs`. The first 8-byte word is the only
 authority gate. Bytes 8..32 may change only while the gate is durably `Free`.
 
 | Rule | Code | Statement |
 |---|---|---|
 | R1. Gate is atomic | `block_meta_gate`, `write_persistent_block_meta` | State changes are one `store_atomic_word` on bytes 0..8. A 32-byte write is never assumed atomic. |
 | R2. Free gate ignores body | `BlockMeta::from_bytes` | A Free gate makes any old/new mix of body bytes harmless. Moving to Free never clears the body. |
-| R3. Body before Active | `stage_block_meta_body` (`br.rs:5265`) | Write bytes 8..32 of every block, flush, fence. Only then store the Active gate. |
-| R4. Live body is immutable | `write_persistent_block_meta` (`br.rs:5314`) | Changing a body under a non-Free gate fails: "cannot change live metadata body; stage through durable Free first". Seal and retire change only the gate. |
-| R5. Retired reuse | `prepare_retired_reuse` (`br.rs:5282`) | A Retired block at generation g is first gated `Free` at g+1, flushed and fenced, **before** the old chunk header or body is touched. |
-| R6. Same geometry for reuse | `reusable_chunk_generation` (`br.rs:5341`) | A Retired span is reusable only as the identical chunk (same start and length). Mixed Free/Retired spans or mixed generations are not reused. |
-| R7. Empty framing before Active | `alloc_chunk_for_kind_with_initializer` (`br.rs:6973`) | The new empty log or data header is written, flushed and fenced before the Active gates. |
+| R3. Body before Active | `stage_block_meta_body` (`br.rs`) | Write bytes 8..32 of every block, flush, fence. Only then store the Active gate. |
+| R4. Live body is immutable | `write_persistent_block_meta` (`br.rs`) | Changing a body under a non-Free gate fails: "cannot change live metadata body; stage through durable Free first". Seal and retire change only the gate. |
+| R5. Retired reuse | `prepare_retired_reuse` (`br.rs`) | A Retired block at generation g is first gated `Free` at g+1, flushed and fenced, **before** the old chunk header or body is touched. |
+| R6. Same geometry for reuse | `reusable_chunk_generation` (`br.rs`) | A Retired span is reusable only as the identical chunk (same start and length). Mixed Free/Retired spans or mixed generations are not reused. |
+| R7. Empty framing before Active | `alloc_chunk_for_kind_with_initializer` (`br.rs`) | The new empty log or data header is written, flushed and fenced before the Active gates. |
 
 The full allocation order for a chunk is therefore:
 
@@ -362,17 +361,17 @@ A failure at any step invalidates the arenas involved so every handle re-reads
 them.
 
 Generation limits. `TxEntryMeta` stores a 30-bit data block generation
-(`MAX_DATA_BLOCK_GENERATION`, `durable_log.rs:431`). In offset builds the
+(`MAX_DATA_BLOCK_GENERATION`, `durable_log.rs`). In offset builds the
 limit is 13 bits (`MAX_DIRECT_GENERATION`). Exhaustion is permanent for that
-span: it is never wrapped or reset (`br.rs:5369`–`5380`).
+span: it is never wrapped or reset (`br.rs`).
 
 ### Log blocks, data chunks, and stream chains
 
 | Header | Location | Fields |
 |---|---|---|
-| `LogBlockHeader` (20 B) | `durable_log.rs:319` | `magic`, `stream_id`, `block_seq`, `next_block`, `entry_count` |
-| `DataChunkHeader` (28 B) | `durable_log.rs:358` | `magic`, `stream_id`, `chunk_seq`, `next_chunk`, `chunk_blocks`, `tail_block_delta`, `tail_in_block` |
-| `TxLogEntry` (32 B, align 32) | `durable_log.rs:406` | `logical_id`, `version`, `tx_meta`, `data_block`, `data_offset`, `crc32`, `entry_meta` |
+| `LogBlockHeader` (20 B) | `durable_log.rs` | `magic`, `stream_id`, `block_seq`, `next_block`, `entry_count` |
+| `DataChunkHeader` (28 B) | `durable_log.rs` | `magic`, `stream_id`, `chunk_seq`, `next_chunk`, `chunk_blocks`, `tail_block_delta`, `tail_in_block` |
+| `TxLogEntry` (32 B, align 32) | `durable_log.rs` | `logical_id`, `version`, `tx_meta`, `data_block`, `data_offset`, `crc32`, `entry_meta` |
 
 - A **log block** is a one-block chunk of kind `Log`. Fixed 32-byte
   `TxLogEntry` records follow the header. Two entries share one 64-byte cache
@@ -392,35 +391,28 @@ sections of this manual.
 
 ### Metadata tables (`tm/metadata.rs`)
 
-- `TYPE_LAYOUT_META_KIND = 0x5459_5045_4c41_594f` ("TYPELAYO", `:10`) is the
-  only descriptor kind written. `MetaDataDesc` (`br.rs:4098`) is 32 bytes:
+- `TYPE_LAYOUT_META_KIND = 0x5459_5045_4c41_594f` ("TYPELAYO") is the
+  only descriptor kind written. `MetaDataDesc` (`br.rs`) is 32 bytes:
   `kind`, `fixed_bytes`, `unit_size`, `bytes_per_unit`, zero padding, `offset`.
 - The type-layout block holds a 4-byte payload length and the encoded
-  registry. `append_type_layout_to_block` (`:73`) appends one layout, is a
+  registry. `append_type_layout_to_block` appends one layout, is a
   no-op if an equal layout exists, and fails when the block is full ("type
   layout metadata block is full").
-- `IMMIX_LINE_MARK_META_KIND` (`br.rs:4185`) exists but no such descriptor is
+- `IMMIX_LINE_MARK_META_KIND` (`br.rs`) exists but no such descriptor is
   written to the image in this commit.
 
 ---
 
-## 4.3 Growth (changing)
+## 4.3 Growth
 
-> **Changing.** A crash-safe live-growth protocol for DAX linear memory is being
-> added on a separate branch. This subsection describes commit `51100ce5e6`
-> only.
-
-| Operation | Location | Behavior in this commit |
+| Operation | Location | Behavior |
 |---|---|---|
-| Transaction log growth | `store.rs:1030` | Not automatic. Capacity is fixed by `tx_log_blocks` at creation. |
-| `DaxPmemBlockRegion::grow_to_blocks` | `br.rs:7752` | Remaps, writes Free gates for new blocks, rewrites the header, flushes, fences. Refused if the block table, descriptor or type-layout blocks would move. |
-| `FileBackedMemoryBlockRegion::grow_to_blocks` | `br.rs:9715` | Same steps on the file-backed region. |
-| `DaxPmemBlockRegion::grow_linear_payload_to_blocks` | `br.rs:7812` | From zero payload: initializes the image and allocates the payload chunk. Extending a **live** payload under `RequireDaxPmem` fails before any mutation with "durable DAX live payload growth requires a crash-safe growth protocol" (`br.rs:7871`). Under `ResearchPretendDaxPmem` it rewrites the live body and gate in place, which makes no power-loss claim. |
-| File-backed linear memory | `tm/linear_region.rs:609` | `remap_len` on the raw file; no region metadata. |
-
-The live-growth refusal is tested by
-`dax_pmem_fsdax_live_growth_is_refused_before_mutation`
-(`vm/memory/tmemory.rs:2875`, ignored, needs real PMEM).
+| Transaction log growth | `store.rs` | Not automatic. Capacity is fixed by `tx_log_blocks` at creation. |
+| `DaxPmemBlockRegion::grow_to_blocks` | `br.rs` | Remaps, writes Free gates for new blocks, rewrites the header, flushes, fences. Refused if the block table, descriptor or type-layout blocks would move. |
+| `FileBackedMemoryBlockRegion::grow_to_blocks` | `br.rs` | Same steps on the file-backed region. |
+| `DaxPmemBlockRegion::grow_linear_payload_to_blocks` | `br.rs` | Crash-safe live growth of a DAX linear payload from N to M blocks, each step ending with a fence: extend and zero the file; stage blocks `[N, M)` as Active payload blocks recording M; publish the header's block count (one atomic word); commit by storing the first payload block's `chunk_blocks` (one atomic word); then finish the old blocks' `chunk_blocks`. |
+| Recovery of an interrupted growth | `br.rs` (`repair_interrupted_linear_payload_growth`, `existing_image_block_count`) | Open trusts the header's block count over a longer file; the payload load completes a committed growth or undoes an uncommitted one. Design: `docs/shisoft/2026-11-18-dax-live-growth.md`. |
+| File-backed linear memory | `tm/linear_region.rs` | `remap_len` on the raw file; no region metadata. |
 
 ---
 
@@ -428,14 +420,14 @@ The live-growth refusal is tested by
 
 Selection happens at two levels.
 
-**Compile time (Cargo features, `crates/wasmtime/Cargo.toml:180`–`181`).**
+**Compile time (Cargo features, `crates/wasmtime/Cargo.toml`).**
 
 - `transaction-storage-optane` enables `OptanePmem`.
 - `transaction-storage-cxl` enables `CxlPmem` and `PersistenceMode::RequireCxlPmem`.
 - Both may be enabled. FileBacked and Volatile are always available.
 
 **Run time (public API).** The embedder chooses a variant of
-`TransactionStorageConfig` (`transaction/components.rs:103`):
+`TransactionStorageConfig` (`transaction/components.rs`):
 
 ```rust
 pub enum TransactionStorageConfig {
@@ -447,14 +439,14 @@ pub enum TransactionStorageConfig {
 pub enum TransactionStorageMode { Create { log_blocks: u32 }, Open }
 ```
 
-`persistent_parts()` (`components.rs:139`) maps it to the private
+`persistent_parts()` (`components.rs`) maps it to the private
 `PersistentStorageBackend`. If the feature is missing, `validate_available`
 fails; there is no silent substitution (test
 `native_storage_features_fail_explicitly_without_substitution`,
-`components/tests.rs:270`).
+`components/tests.rs`).
 
 Inside the store, the backend chooses the internal `TransactionConfig`
-(`store.rs:2216`, `:2269`):
+(`store.rs`):
 
 - FileBacked → `TransactionConfig::with_file_backed_tmemory_path` /
   `_existing_path`.
@@ -462,32 +454,32 @@ Inside the store, the backend chooses the internal `TransactionConfig`
   `with_dax_pmem_existing_fsdax_path`.
 
 The log itself is created by `TxDurableLog::create_persistent_for_execution`
-(`transaction/persist.rs:1696`). FileBacked builds a
+(`transaction/persist.rs`). FileBacked builds a
 `FileBackedMemoryBlockRegion`. Native policies build
-`DaxPmemBlockRegion::create_persistent_log_for_execution` (`br.rs:6530`) and
+`DaxPmemBlockRegion::create_persistent_log_for_execution` (`br.rs`) and
 tag the cleanup identity `DaxPmem` (Optane) or `CxlPmem` (CXL)
-(`persist.rs:1719`).
+(`persist.rs`).
 
 ### Internal `TransactionConfig` constructors (`transaction/config.rs`)
 
 These are `pub(crate)`. They configure transactional linear memory, not the log.
 
-| Constructor | Line | Backend | Persistence mode |
-|---|---|---|---|
-| `default()` | `:348` | `VMemory` | `ResearchPretendDaxPmem` (unused) |
-| `with_tmemory_backend(DaxPmem)` | `:364` | `DaxPmem` + `ResearchTemp` | `ResearchPretendDaxPmem` |
-| `with_file_backed_tmemory_temp()` | `:370` | `FileBackedMemory` temp file | n/a |
-| `with_dax_pmem_fsdax_path(path)` | `:376` | `DaxPmem` + `FsDaxPath` | `RequireDaxPmem` |
-| `with_dax_pmem_existing_fsdax_path(path)` | `:386` | `DaxPmem` + `ExistingFsDaxPath` | `RequireDaxPmem` |
-| `with_file_backed_tmemory_path(path)` / `_existing_path` | `:396`, `:406` | `FileBackedMemory` | n/a |
-| `with_dax_pmem_fsdax_regions(regions)` / `_existing_` | `:416`, `:427` | multi-region DAX, fixed address windows | `RequireDaxPmem` |
-| `with_file_backed_tmemory_regions(regions)` / `_existing_` | `:440`, `:453` | multi-region file | n/a |
+| Constructor | Backend | Persistence mode |
+|---|---|---|
+| `default()` | `VMemory` | `ResearchPretendDaxPmem` (unused) |
+| `with_tmemory_backend(DaxPmem)` | `DaxPmem` + `ResearchTemp` | `ResearchPretendDaxPmem` |
+| `with_file_backed_tmemory_temp()` | `FileBackedMemory` temp file | n/a |
+| `with_dax_pmem_fsdax_path(path)` | `DaxPmem` + `FsDaxPath` | `RequireDaxPmem` |
+| `with_dax_pmem_existing_fsdax_path(path)` | `DaxPmem` + `ExistingFsDaxPath` | `RequireDaxPmem` |
+| `with_file_backed_tmemory_path(path)` / `_existing_path` | `FileBackedMemory` | n/a |
+| `with_dax_pmem_fsdax_regions(regions)` / `_existing_` | multi-region DAX, fixed address windows | `RequireDaxPmem` |
+| `with_file_backed_tmemory_regions(regions)` / `_existing_` | multi-region file | n/a |
 
-`set_dax_pmem_backing` (`:602`) derives the mode: only `ResearchTemp` is
+`set_dax_pmem_backing` derives the mode: only `ResearchTemp` is
 research mode; every path-backed DAX backing is `RequireDaxPmem`.
-`DaxPmemMemory::new_with_execution_owner` (`vm/memory/tmemory.rs:1111`)
+`DaxPmemMemory::new_with_execution_owner` (`vm/memory/tmemory.rs`)
 rejects any other mode/backing pair. Multi-region configurations take a
-`TMemoryRegionConfig` (`config.rs:154`: path, address base, reserved length,
+`TMemoryRegionConfig` (`config.rs`: path, address base, reserved length,
 optional NUMA node) and are validated through `RegionSetDescriptor`
 (`tm/region.rs`).
 
@@ -508,7 +500,7 @@ optional NUMA node) and are validated through `RegionSetDescriptor`
 | Restart recovery | no | yes | no power-loss claim | yes | yes | yes |
 
 The rejection of linear memory for native backends is in
-`CheckedModule::with_storage_backend` (`transaction/reopen.rs:85`): "native
+`CheckedModule::with_storage_backend` (`transaction/reopen.rs`): "native
 persistent object storage does not support transactional linear memory".
 
 ---
@@ -522,18 +514,18 @@ read finds the object's bytes. A build selects one mode at compile time (the
 Cargo feature). Inside the runtime the mode is a type parameter.
 
 ```rust
-// transaction/components.rs:20
+// transaction/components.rs
 pub enum TransactionAddressingMode {
     ObjectTable,       // stable names resolved through the object table
     PersistentOffset,  // physical offsets + separate identity metadata
 }
 ```
 
-`TransactionBuildComponents::compiled()` (`components.rs:44`) reports
+`TransactionBuildComponents::compiled()` (`components.rs`) reports
 `PersistentOffset` exactly when `transaction-address-offset` is enabled.
-`validate()` (`:62`) rejects a request for the other mode. The feature also
+`validate()` rejects a request for the other mode. The feature also
 enables `wasmtime-environ` and `wasmtime-cranelift` support for the 64-bit
-reference ABI (`Cargo.toml:196`).
+reference ABI (`Cargo.toml`).
 
 ### Generic structure: the `Addressing` trait
 
@@ -598,8 +590,13 @@ pub(crate) type TransactionState = TransactionStateG<SelectedAddressing>; // sta
 These go through `A::...`:
 - the commit path, publication, recovery install, reference classification and
   the GC format bytes;
-- the collector contract (`collector.rs` reads `A::KIND` and `A::RELOCATION`,
-  and derives `MOVING` and the manifest code from them, `manifest_code`).
+- the collector contract (`collector.rs` reads `KIND` and `RELOCATION` of
+  `SelectedAddressing` and derives `MOVING` and the manifest code from them,
+  `manifest_code`);
+- the compatibility matrix (`MUTABLE_HOMES`, rule 2; `GC_WITNESSES_SURVIVORS`
+  and `GC_MOVING_EPOCH`, rule 5), through the `TransactionAddressingMode`
+  mirrors;
+- step 7 (`SNAPSHOT_HISTORY_IN_RECORDS`, in `RECLAIM_NEEDS_QUIESCENCE`).
 
 Not everything mode-specific does yet: shared state code still has
 `cfg(feature = "transaction-address-offset")` gates and `SELECTED_IS_OFFSET`
@@ -608,12 +605,12 @@ branches (below).
 The durable format bytes are pinned by golden tests in both builds.
 
 Codegen does not read the Cargo feature. `Tunables::transaction_addressing`
-(`environ/src/tunables.rs:465`) carries the mode:
-- `Config::validate` sets it from the build (`config.rs:2767`);
+(`environ/src/tunables.rs`) carries the mode:
+- `Config::validate` sets it from the build (`config.rs`);
 - a serialized module records it;
 - loading a module compiled for the other mode fails with "module was compiled
   for ... addressing (transaction reference ABI)"
-  (`engine/serialization.rs:289`).
+  (`engine/serialization.rs`).
 
 **Where the generic structure stops.** One build compiles one implementation as
 `SelectedAddressing`.
@@ -651,24 +648,24 @@ None of it changes behaviour or generated code. The libcall ABI unification
 (always-`u64` `txref`) is a separate, generated-code-changing step and is
 deliberately not done.
 
-About 595 `transaction-address-offset` cfg sites remain in `crates/wasmtime`,
-most of them in that alias-typed state code and in tests (attributes and
-`cfg!` sites, one multi-line attribute counted once; the interface audit's
-Appendix A script counted 603 at `1cac460b8e`, 206 of them outside tests).
+608 `transaction-address-offset` cfg sites remain in `crates/wasmtime` at
+`9da5ed8d16`, 207 of them outside tests, most in that alias-typed state code
+(attributes and `cfg!` sites, one multi-line attribute counted once, by the
+interface audit's Appendix A script).
 
 ### Object table (default)
 
 - A persistent reference is a stable `ObjectId`. The `ObjectTable`
-  (`transaction/object_table.rs:181`) maps it to an `ObjectTableSlot`
-  (`:49`): kind, version, type layout, persistence flags and the current record
+  (`transaction/object_table.rs`) maps it to an `ObjectTableSlot`:
+  kind, version, type layout, persistence flags and the current record
   handle.
 - A read resolves the slot, then the record.
 - Recovery rebuilds the table from recovered object winners
-  (`ObjectIndexPersistencePolicy::RebuildOnRecovery`, `config.rs:331`).
+  (`ObjectIndexPersistencePolicy::RebuildOnRecovery`, `config.rs`).
   `PersistentIndex` is declared but rejected as not implemented.
 - GC may move objects. Relocation updates the table, so references need no
   rewrite. All three collectors support moving in this mode
-  (`collector.rs:105`).
+  (`collector.rs`).
 - Undo and Redo logging **require** this mode (`Addressing::MUTABLE_HOMES`,
   rule 2 of `transaction/components/compatibility.rs`).
 
@@ -685,13 +682,13 @@ Null:       0
 ```
 
 ```rust
-pub(crate) const MAX_DIRECT_GENERATION: u32 = (1 << 13) - 1;   // :10
-pub(crate) const MAX_DIRECT_FILE_OFFSET: u64 = (1 << 51) - 4;  // :11
-impl PersistentDirectRef { pub(crate) fn new(file_offset: u64, generation: u32) -> Result<Self>; } // :24
+pub(crate) const MAX_DIRECT_GENERATION: u32 = (1 << 13) - 1;
+pub(crate) const MAX_DIRECT_FILE_OFFSET: u64 = (1 << 51) - 4;
+impl PersistentDirectRef { pub(crate) fn new(file_offset: u64, generation: u32) -> Result<Self>; }
 impl DirectRef {
     pub(crate) fn decode(raw: u64) -> Result<Self>;          // low bits classified first
     pub(crate) fn as_raw(self) -> Result<u64>;
-    pub(crate) fn decode_durable(raw: u64) -> Result<Self>;  // :116 rejects Volatile/Extern
+    pub(crate) fn decode_durable(raw: u64) -> Result<Self>;  // rejects Volatile/Extern
 }
 ```
 
@@ -705,7 +702,7 @@ Contracts:
   chunk reused at generation g+1 cannot satisfy a stale reference to g.
 - `decode_durable` refuses process-local handles inside persistent records.
 - The allocator never hands out a span whose generation would not fit 13 bits
-  (`br.rs:5373`). Exhaustion permanently removes that span.
+  (`br.rs`). Exhaustion permanently removes that span.
 
 Implications:
 
@@ -713,8 +710,8 @@ Implications:
 |---|---|---|
 | Read path | slot lookup, then record | direct mapped record; no table lookup for payload |
 | Object metadata | table | table still kept for CC, visibility, identity, layout, inventory |
-| Moving GC | yes (copying, GCRL2 certificates) | nonmoving by default (GCIP1 in-place witness); moving only with `transaction-gc-offset-moving` + `RetainedGraph` (`collector.rs:105`) |
-| GC recovery format byte | 1 / 4 / 6 | 2 or 3 / 5 / 7 (`collector.rs:60`) |
+| Moving GC | yes (copying, GCRL2 certificates) | nonmoving by default (GCIP1 in-place witness); moving only with `transaction-gc-offset-moving` + `RetainedGraph` (`collector.rs`) |
+| GC recovery format byte | 1 / 4 / 6 | 2 or 3 / 5 / 7 (`collector.rs`) |
 | Logging schemes | Zero, Undo, Redo | Zero only |
 | Generation width | 30 bits (log entry) | 13 bits (reference word) |
 | Space | old versions reclaimed by moving GC | nonmoving GC keeps any chunk holding a version of a live object |
@@ -732,20 +729,20 @@ scope and restrictions are in
 All are behind `feature = "transaction"`.
 
 ```rust
-// store.rs:1052
+// store.rs
 pub fn create_transaction_storage(
     &mut self, module: &Module,
     memory_path: impl AsRef<Path>, log_path: impl AsRef<Path>,
     tx_log_blocks: u32,
 ) -> Result<()>;
 
-// store.rs:1158
+// store.rs
 pub fn open_transaction_storage(
     &mut self, module: &Module,
     memory_path: impl AsRef<Path>, log_path: impl AsRef<Path>,
 ) -> Result<()>;
 
-// store.rs:974
+// store.rs
 pub fn configure_transaction_components(
     &mut self, module: &Module, config: &TransactionComponentConfig,
 ) -> Result<()>;
@@ -754,15 +751,15 @@ pub fn configure_transaction_components(
 `create_transaction_storage` and `open_transaction_storage` always use the
 FileBacked backend and the default collector. Use
 `configure_transaction_components` with `TransactionComponentConfig::new(storage)`
-(`components.rs:194`) to choose Optane, CXL or Volatile.
+(`components.rs`) to choose Optane, CXL or Volatile.
 
-Preconditions (`ensure_transaction_storage_unconfigured`, `store.rs:1227`):
+Preconditions (`ensure_transaction_storage_unconfigured`, `store.rs`):
 
 - storage not already configured on this store or its region runtime;
 - no instances created;
 - no active transaction.
 
-Create sequence (`store.rs:1088`):
+Create sequence (`store.rs`):
 
 1. Check module, collector, logging scheme and backend
    (`CheckedModule::with_storage_backend`).
@@ -771,13 +768,13 @@ Create sequence (`store.rs:1088`):
 4. `preflight_path` on the log path.
 5. Write `<log_path>.module` manifest: magic, backend tag, format byte
    (collector and logging bits), recovery identity, exact Wasm bytes; `fsync`
-   file and parent directory (`reopen.rs:190`).
+   file and parent directory (`reopen.rs`).
 6. Create the region image and claim execution ownership.
 
-Open sequence (`store.rs:1190`, `:2269`):
+Open sequence (`store.rs`):
 
 1. Verify the manifest **before** touching the log: backend tag, logging
-   scheme, collector, module bytes, recovery identity (`reopen.rs:216`).
+   scheme, collector, module bytes, recovery identity (`reopen.rs`).
 2. `preflight_path`.
 3. Compute `tx_log_blocks` from the file length.
 4. Detect and resume any pending publication cohort; it requires a fresh store
@@ -791,8 +788,8 @@ Error behavior:
 - Failures after preflight require discarding the store.
 - Creation is not atomic across files. Inspect partial files before retrying.
 - Wrong backend on open: "persistent storage backend mismatch"
-  (`reopen.rs:239`); test `manifest_backend_mismatch_rejected_before_log_recovery`
-  (`components/tests.rs:476`).
+  (`reopen.rs`); test `manifest_backend_mismatch_rejected_before_log_recovery`
+  (`components/tests.rs`).
 - Second runtime on the same files: "storage belongs to another execution
   runtime".
 
@@ -812,7 +809,7 @@ This is how CXL was added (`docs/shisoft/2026-11-13-cxl-native-backend.md`).
 
 1. Add a Cargo feature in `crates/wasmtime/Cargo.toml` next to
    `transaction-storage-cxl`.
-2. Add a variant to `PersistentStorageBackend` (`storage/mod.rs:19`) with a new
+2. Add a variant to `PersistentStorageBackend` (`storage/mod.rs`) with a new
    `tag()`. Never reuse a tag; the manifest stores it.
 3. Implement, in a new `storage/<name>.rs`, `preflight_path` (nearest existing
    ancestor) and `validate_mapping` (the actual opened FD). Extend
@@ -820,11 +817,11 @@ This is how CXL was added (`docs/shisoft/2026-11-13-cxl-native-backend.md`).
 4. If the medium has health or identity evidence, return it from
    `create_recovery_identity`. It is compared byte-for-byte on reopen.
 5. Return a `PersistenceMode` from `persistence_mode()`. Add a variant to
-   `PersistenceMode` (`br.rs:200`) and a flush kind to `PersistEngine::for_mode`
+   `PersistenceMode` (`br.rs`) and a flush kind to `PersistEngine::for_mode`
    if the flush or fence differs.
 6. Add a `TransactionStorageConfig` variant and map it in `persistent_parts`.
 7. Map the backend to a `DurableLogCleanupBackend` in `from_native_pmem_backend`
-   (`persist.rs:1719`). Add a new cleanup variant if reclaim authority must not
+   (`persist.rs`). Add a new cleanup variant if reclaim authority must not
    cross media.
 8. Extend `components/tests.rs` (feature-absent rejection, shared runtime
    retention, manifest mismatch) and add an ignored real-hardware test.
@@ -838,7 +835,7 @@ This is how CXL was added (`docs/shisoft/2026-11-13-cxl-native-backend.md`).
    route is to reuse `DaxPmemBlockRegion` by wrapping the new mapping.
 3. Otherwise implement `BlockRegionBackend`, `PersistentGcRegion` and
    `DurableRegionStorage`. `DurableRegionLog<R>` then provides
-   `TxDurableLogBackend` for free (`persist.rs:3365`).
+   `TxDurableLogBackend` for free (`persist.rs`).
 4. Pin the backing with `StorageBackingPin` and route every mutation through the
    native mutation guard so execution ownership is enforced.
 
@@ -850,13 +847,14 @@ This is how CXL was added (`docs/shisoft/2026-11-13-cxl-native-backend.md`).
 
 | Area | Test(s) | Location |
 |---|---|---|
-| Component selection | `requirements_reject_other_builds_without_silent_substitution`, `native_storage_features_fail_explicitly_without_substitution`, `shared_native_configuration_retains_backend_and_cohort_locks` | `transaction/components/tests.rs:4`, `:270`, `:322` |
-| Native embedding (skip when the backend is unavailable) | `native_linear_module_rejected_before_storage_creation`, `native_ordinary_filesystem_rejection_leaves_setup_retryable`, `manifest_backend_mismatch_rejected_before_log_recovery` | `components/tests.rs:430`, `:451`, `:476` |
-| CXL identity | `recovery_identity_binds_counter_device_and_namespace_not_sysfs_names`, `missing_or_untrustworthy_shutdown_health_is_not_clean` | `transaction/storage/cxl.rs:96` |
-| Non-DAX rejection | `dax_pmem_fsdax_path_rejects_non_dax_storage` | `vm/memory/tmemory.rs:2775` |
-| Execution ownership | owner tests | `vm/memory/tmemory.rs:2269`–`2342`; `persist_region_set/tests/linear_execution_owner_tests.rs` |
+| Component selection | `requirements_reject_other_builds_without_silent_substitution`, `native_storage_features_fail_explicitly_without_substitution`, `shared_native_configuration_retains_backend_and_cohort_locks` | `transaction/components/tests.rs` |
+| Native embedding (skip when the backend is unavailable) | `native_linear_module_rejected_before_storage_creation`, `native_ordinary_filesystem_rejection_leaves_setup_retryable`, `manifest_backend_mismatch_rejected_before_log_recovery` | `components/tests.rs` |
+| CXL identity | `recovery_identity_binds_counter_device_and_namespace_not_sysfs_names`, `missing_or_untrustworthy_shutdown_health_is_not_clean` | `transaction/storage/cxl.rs` |
+| Non-DAX rejection | `dax_pmem_fsdax_path_rejects_non_dax_storage` | `vm/memory/tmemory.rs` |
+| Execution ownership | owner tests | `vm/memory/tmemory.rs`; `persist_region_set/tests/linear_execution_owner_tests.rs` |
+| Live DAX growth cuts | growth cut before every durable store, then reopen | `tm/block_region/dax_growth_tests.rs` |
 | Crash cuts on file-backed log | production log/GC cut tests using `persistence_sim` | `transaction/cxl_failure_tests.rs`; simulator `tm/block_region/persistence_sim.rs` |
-| Direct reference codec | `persistent_generation_high_bits_are_not_handle_tags`, `canonical_words_round_trip_and_reject_truncation` | `transaction/direct_address.rs:127` |
+| Direct reference codec | `persistent_generation_high_bits_are_not_handle_tags`, `canonical_words_round_trip_and_reject_truncation` | `transaction/direct_address.rs` |
 
 `persistence_sim` is a test-only shadow of what survives a cut. It decides
 durability from flush and fence events only. It rejects `remap_len`.
@@ -865,15 +863,15 @@ durability from flush and fence events only. It rejects `remap_len`.
 
 | Test | Location | Environment |
 |---|---|---|
-| `dax_pmem_mapping_accepts_real_fsdax_path` | `br.rs:13427` | `WASMTIME_TEST_REAL_PMEM` set; `WASMTIME_TEST_DAX_PMEM_DIR` (default `/pmem0/wasmtime-dcpmm`) |
-| `dax_pmem_fsdax_commit_survives_reopen` | `vm/memory/tmemory.rs:2836` | same |
-| `dax_pmem_fsdax_live_growth_is_refused_before_mutation` | `vm/memory/tmemory.rs:2875` | same |
-| `dax_pmem_fsdax_zero_capacity_grows_after_reopen` | `vm/memory/tmemory.rs:2909` | same |
-| `dax_pmem_fsdax_durable_log_reuses_retired_object_chunk_after_reopen` | `transaction/persist.rs:7870` | same |
-| `dax_pmem_fsdax_persistent_data_stress` | `transaction/persist.rs:7988` | `WASMTIME_TEST_REAL_PMEM=1` (exactly `1`), `WASMTIME_DAX_STRESS_BYTES` (per-root budget); optional `WASMTIME_DAX_STRESS_DIRS` (comma list), `WASMTIME_DAX_STRESS_SEED`, `WASMTIME_DAX_STRESS_KEEP_FILES=1`, `WASMTIME_DAX_STRESS_OBJECT_ONLY=1` |
-| `optane_object_update_rolls_back_when_crashed_before_commit_point`, `optane_object_update_survives_crash_after_commit_point` | `transaction/optane_home_recovery_tests.rs:112`, `:123` | `WASMTIME_TX_PMEM_TEST_DIR` (a `dax=always` directory); feature `transaction-storage-optane`. Spawns the ignored child `optane_home_recovery_child`, which uses `WASMTIME_OPTANE_HOME_DIRECTORY`, `WASMTIME_OPTANE_HOME_MODE`, and `WASMTIME_TX_CRASH_BEFORE_COMMIT_LP` / `_AFTER_COMMIT_LP` (exit 77). |
-| `cxl_native_guest_fixture` | `transaction/cxl_failure_tests.rs:262` | `CXL_GUEST_STORE_DIR` (absolute), `CXL_GUEST_ACTION=seed\|update\|read\|gc`; optional `CXL_GUEST_BACKEND=cxl\|optane\|file`, `CXL_GUEST_TMEMORY=1` (file only), `CXL_GUEST_HOLD=1`, `WASMTIME_STORAGE_FIXTURE_WAIT_FOR_GO=1` |
-| `optane_pmem_commit_profile` (profiling) | `transaction/benchmark/storage.rs:596` | `WASMTIME_TRANSACTION_BENCH_PMEM_DIR`; optional `WASMTIME_TX_PROFILE_WAITS` |
+| `dax_pmem_mapping_accepts_real_fsdax_path` | `br.rs` | `WASMTIME_TEST_REAL_PMEM` set; `WASMTIME_TEST_DAX_PMEM_DIR` (default `/pmem0/wasmtime-dcpmm`) |
+| `dax_pmem_fsdax_commit_survives_reopen` | `vm/memory/tmemory.rs` | same |
+| `dax_pmem_fsdax_growth_survives_reopen` | `vm/memory/tmemory.rs` | same |
+| `dax_pmem_fsdax_zero_capacity_grows_after_reopen` | `vm/memory/tmemory.rs` | same |
+| `dax_pmem_fsdax_durable_log_reuses_retired_object_chunk_after_reopen` | `transaction/persist.rs` | same |
+| `dax_pmem_fsdax_persistent_data_stress` | `transaction/persist.rs` | `WASMTIME_TEST_REAL_PMEM=1` (exactly `1`), `WASMTIME_DAX_STRESS_BYTES` (per-root budget); optional `WASMTIME_DAX_STRESS_DIRS` (comma list), `WASMTIME_DAX_STRESS_SEED`, `WASMTIME_DAX_STRESS_KEEP_FILES=1`, `WASMTIME_DAX_STRESS_OBJECT_ONLY=1` |
+| `optane_object_update_rolls_back_when_crashed_before_commit_point`, `optane_object_update_survives_crash_after_commit_point` | `transaction/optane_home_recovery_tests.rs` | `WASMTIME_TX_PMEM_TEST_DIR` (a `dax=always` directory); feature `transaction-storage-optane`. Spawns the ignored child `optane_home_recovery_child`, which uses `WASMTIME_OPTANE_HOME_DIRECTORY`, `WASMTIME_OPTANE_HOME_MODE`, and `WASMTIME_TX_CRASH_BEFORE_COMMIT_LP` / `_AFTER_COMMIT_LP` (exit 77). |
+| `cxl_native_guest_fixture` | `transaction/cxl_failure_tests.rs` | `CXL_GUEST_STORE_DIR` (absolute), `CXL_GUEST_ACTION=seed\|update\|read\|gc`; optional `CXL_GUEST_BACKEND=cxl\|optane\|file`, `CXL_GUEST_TMEMORY=1` (file only), `CXL_GUEST_HOLD=1`, `WASMTIME_STORAGE_FIXTURE_WAIT_FOR_GO=1` |
+| `optane_pmem_commit_profile` (profiling) | `transaction/benchmark/storage.rs` | `WASMTIME_TRANSACTION_BENCH_PMEM_DIR`; optional `WASMTIME_TX_PROFILE_WAITS` |
 
 Most real-PMEM tests return early with a message when the variable is missing,
 so a run without it passes silently. Check the output for "set
@@ -896,8 +894,8 @@ WASMTIME_TEST_REAL_PMEM=1".
 1. The transaction log does not grow. Size it with `tx_log_blocks` at creation.
 2. Region growth cannot move the reserved metadata blocks. One block-table block
    covers 16,384 blocks (8 GiB); growth past that boundary is refused.
-3. Live DAX linear-memory growth under `RequireDaxPmem` is refused
-   (**changing**, §4.3).
+3. Live DAX linear-memory growth cannot move the reserved metadata blocks
+   (§4.3); the transaction log does not grow.
 4. Optane and CXL backends reject modules with transactional linear memory.
 5. Native PMEM needs Linux fsdax, `MAP_SYNC`, and x86_64 with CLWB. No other
    architecture is supported.
@@ -912,15 +910,23 @@ WASMTIME_TEST_REAL_PMEM=1".
     process-local.
 11. Offset addressing: 13-bit generations; Zero logging only; nonmoving GC
     unless `transaction-gc-offset-moving`; words are not portable between images.
-12. `ObjectIndexPersistencePolicy::PersistentIndex` is not implemented.
-13. `persistence_sim` cannot model resize.
+12. Offset addressing relocates a publishing Store's live references at the
+    commit only with exactly one attached Store: a second Store's object
+    publication fails with "direct reference relocation requires exactly one
+    attached Store" (`region_runtime.rs`; test
+    `direct_reference_relocation_requires_one_store_and_excludes_another_guard`).
+13. Offset addressing under MVCC: snapshots read superseded durable records
+    (`SNAPSHOT_HISTORY_IN_RECORDS`), so GC reclamation waits for no open
+    snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`, M06 6.6).
+14. `ObjectIndexPersistencePolicy::PersistentIndex` is not implemented.
+15. `persistence_sim` cannot model resize.
 
 ---
 
 ## Open questions
 
 1. **`PWRegionHeader` and friends.** `PWRegionHeader`, `ChunkHeader`, `BlockEntry`
-   and `ListKind` (`br.rs:4086`–`4171`) look like Wizard-era structures. The code
+   and `ListKind` (`br.rs`) look like Wizard-era structures. The code
    writes `RegionHeader` to block 0, not `PWRegionHeader`. Confirm whether
    `PWRegionHeader` is still read anywhere or is dead.
 2. **Tmemory mode for native backends.** Optane and CXL stores set the tmemory
@@ -930,20 +936,20 @@ WASMTIME_TEST_REAL_PMEM=1".
    allowed?
 3. **Interleaved GC with offsets.** The 2026-11-10 integration note says
    `supports_interleaved_marking()` is false in the offset build. In this commit
-   it equals `supports_incremental_collection()` (`collector.rs:99`), and the
+   it equals `supports_incremental_collection()` (`collector.rs`), and the
    `RetainedGraph` doc says interleaving works "with either addressing policy".
    The note appears stale; confirm.
 4. **Region header durability on creation.** `initialize_region_image`
-   (`br.rs:7978`) writes the header, table and type-layout block, then does one
+   (`br.rs`) writes the header, table and type-layout block, then does one
    flush and fence. A cut before that fence leaves a partial image. Is the
    expected recovery "reject and recreate", as the non-atomic creation docs
    imply?
-5. **`IMMIX_LINE_MARK_META_KIND`.** Declared (`br.rs:4185`) but the image has
+5. **`IMMIX_LINE_MARK_META_KIND`.** Declared (`br.rs`) but the image has
    exactly one descriptor (type layout). Is a line-mark table planned?
 6. **Multi-region logs and in-place homes.** `DurableRegionLog<R>` reports
    `supports_in_place_object_homes() == true` for both the FileBacked and DAX
-   regions (`transaction/persist.rs:3784`); the trait default is `false`
-   (`:831`), and `TxDurableLog` also requires non-volatile publication
-   (`:1496`). This section did not trace whether multi-region
+   regions (`transaction/persist.rs`); the trait default is `false`
+  , and `TxDurableLog` also requires non-volatile publication
+  . This section did not trace whether multi-region
    (`MultiRegionDurableLogBackend`) logs are reachable with Undo/Redo; see the
    logging section.
