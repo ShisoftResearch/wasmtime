@@ -5,9 +5,11 @@
 //! Enumerate the authoritative resident table after completed liveness cleanup,
 //! including host/bridge survivors and post-birth objects. Unlike the mixed
 //! chunk cleaner, this includes writable tails, mixed chunks and prior copies.
-//! Table-mode survivors get a raw copy, readback and committed GCRL2 record.
-//! Direct-mode survivors stay in place: GCIP1 is committed by the main seal,
-//! without moving bytes or publishing a standalone copy LP.
+//! A survivor still at its ordinary publication gets the proof
+//! `addressing::survivor_proof` names for the cycle: a raw copy, readback and
+//! committed GCRL2 record (object table, compacting cycles), or a GCIP1 witness
+//! where it lies, committed by the main seal without moving bytes or
+//! publishing a standalone copy LP (offsets; object table, NonMoving cycles).
 //! An already certified current source is ranged-validated and carries
 //! its exact committed certificate forward, without allocation or publication.
 //! Copy writes scale with sources that still need certification; validation
@@ -29,8 +31,8 @@ use crate::runtime::transaction::persist::{
 use crate::runtime::transaction::{Addressing, SelectedAddressing};
 use crate::runtime::vm::block_region::{CaptureBarrier, PreparationExclusion};
 
-/// Survivors are certified with a witness where they lie instead of being copied.
-const WITNESS_SURVIVORS: bool = <SelectedAddressing as Addressing>::GC_WITNESSES_SURVIVORS;
+/// The seal carries each survivor's physical version-chain members (offsets).
+const CHAIN_MEMBERS: bool = <SelectedAddressing as Addressing>::GC_CHAIN_MEMBERS;
 
 mod finalization;
 mod metadata;
@@ -122,6 +124,11 @@ pub(super) struct PreparedControlCapture {
     small: small_copy::SmallCopies,
     after: Option<ObjectId>,
     epoch: u64,
+    /// This cycle witnesses survivors where they lie instead of copying them
+    /// (`SurvivorProof::Witness`); it then never copies, and reuses a
+    /// committed witness. A copying cycle copies a survivor whose current
+    /// certificate is a witness: compaction moves every survivor.
+    witness: bool,
     preparation: PreparationExclusion,
 }
 
@@ -131,6 +138,7 @@ pub(super) struct CopyPreparationProgress {
     pub(super) copied_objects: u64,
     pub(super) copied_bytes: u64,
     pub(super) reused_certificates: u64,
+    pub(super) witnessed_objects: u64,
     pub(super) metadata_entries: u64,
     pub(super) ready: bool,
 }
@@ -166,7 +174,28 @@ impl PreparedControlCapture {
             epoch,
         ))
     }
+    /// A preparation for a compacting cycle (the proof the addressing gives
+    /// such a cycle: copies for the object table, witnesses for offsets).
     pub(super) fn from_initialized(initialized: InitializedControlCapture, epoch: u64) -> Self {
+        Self::for_reclamation(
+            initialized,
+            epoch,
+            crate::runtime::transaction::TransactionGcReclamation::Compacting,
+        )
+    }
+
+    /// A preparation for a cycle of `reclamation`.
+    pub(super) fn for_reclamation(
+        initialized: InitializedControlCapture,
+        epoch: u64,
+        reclamation: crate::runtime::transaction::TransactionGcReclamation,
+    ) -> Self {
+        let witness = matches!(
+            crate::runtime::transaction::addressing::survivor_proof::<SelectedAddressing>(
+                reclamation
+            ),
+            crate::runtime::transaction::addressing::SurvivorProof::Witness
+        );
         Self {
             phase: CopyPhase::Select,
             context: Some(initialized.context),
@@ -183,6 +212,7 @@ impl PreparedControlCapture {
             small: small_copy::SmallCopies::default(),
             after: None,
             epoch,
+            witness,
             preparation: initialized.preparation,
         }
     }
@@ -205,7 +235,7 @@ impl PreparedControlCapture {
         let bytes = byte_budget.min(MAX_GC_COPY_INCREMENT);
         let phase = core::mem::replace(&mut self.phase, CopyPhase::Poisoned);
         let mut progress = CopyPreparationProgress::default();
-        let phase = if WITNESS_SURVIVORS {
+        let phase = if self.witness {
             phase
         } else {
             self.small.before_phase(phase, bytes)
@@ -220,7 +250,7 @@ impl PreparedControlCapture {
                 .needs_flush_for(GcCopyScope::of(certificate.expected)),
             _ => false,
         };
-        let reserve_batch = !WITNESS_SURVIVORS
+        let reserve_batch = !self.witness
             && matches!(&phase, CopyPhase::SmallCopies)
             && self.small.needs_publication_before_reserve(&self.pending);
         if !self.pending.is_empty()
@@ -320,11 +350,14 @@ impl PreparedControlCapture {
                         .as_mut()
                         .unwrap()
                         .prepare_source(source.reference(), source.kind())?;
+                    // A copying cycle does not carry a witness forward: it
+                    // copies that survivor, with the witness as predecessor.
                     if let Some(certificate) = self
                         .context
                         .as_ref()
                         .unwrap()
                         .committed_current_copy(source.reference(), source.kind())?
+                        .filter(|certificate| self.witness || !certificate.is_witness())
                     {
                         CopyPhase::Reuse {
                             expected,
@@ -361,7 +394,7 @@ impl PreparedControlCapture {
                 CopyPhase::Select
             }
             CopyPhase::Allocate { expected, source } => {
-                if !WITNESS_SURVIVORS {
+                if !self.witness {
                     if small_copy::SmallCopies::eligible(&source, bytes) {
                         self.after = Some(expected.object_id);
                         progress.bytes = source.reference().len as usize;
@@ -396,6 +429,7 @@ impl PreparedControlCapture {
                     self.in_place_serials.insert(scope, serial);
                     self.certificates.push(witness.into_control_carrier());
                     self.after = Some(expected.object_id);
+                    progress.witnessed_objects = 1;
                     progress.metadata_entries = 1;
                     CopyPhase::Select
                 }
@@ -463,7 +497,7 @@ impl PreparedControlCapture {
                     replacement,
                 })?;
                 self.after = Some(expected.object_id);
-                if !WITNESS_SURVIVORS && self.small.is_draining() {
+                if !self.witness && self.small.is_draining() {
                     self.phase = CopyPhase::SmallCopies;
                     self.preparation.validate()?;
                     return Ok(progress);

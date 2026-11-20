@@ -66,7 +66,7 @@ pub(crate) fn capture_copy_certificates_from_cursor(
                     publication,
                 } => {
                     ensure!(
-                        !SELECTED_IS_OFFSET,
+                        <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_COPIES_SURVIVORS,
                         "direct survivor witnesses require a selected main control seal"
                     );
                     ensure!(
@@ -109,6 +109,10 @@ pub(crate) fn capture_copy_certificates_from_cursor(
                     ensure!(
                         record.epoch == group[0].epoch && record.sequence == group[0].serial,
                         "certificate envelope epoch or serial mismatch"
+                    );
+                    ensure!(
+                        group.iter().all(|certificate| !certificate.is_witness()),
+                        "direct survivor witnesses require a selected main control seal"
                     );
                     for certificate in &group {
                         for source in [

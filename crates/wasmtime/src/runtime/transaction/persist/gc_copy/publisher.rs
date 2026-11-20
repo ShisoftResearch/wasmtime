@@ -31,8 +31,11 @@ impl TxDurableLog {
     pub(crate) fn publish_gc_copy_group(&mut self, entries: &[GcCopyGroupEntry<'_>]) -> Result<()> {
         #[cfg(test)]
         let _timer = copy_measurement::enter(copy_measurement::Phase::Publish);
+        // A standalone relocation group commits copies only; a witness is
+        // committed by the selected main control seal alone.
         ensure!(
-            !SELECTED_IS_OFFSET,
+            <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_COPIES_SURVIVORS
+                && entries.iter().all(|entry| !entry.certificate.is_witness()),
             "GCIP1 witnesses require a selected main control seal"
         );
         let capacity = entries

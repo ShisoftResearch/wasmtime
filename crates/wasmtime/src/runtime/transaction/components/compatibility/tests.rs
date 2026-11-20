@@ -185,18 +185,14 @@ fn non_moving_reclamation_needs_every_moving_step_to_be_skippable() {
             )
             .unwrap_or_else(|error| panic!("{logging:?} {collector:?}: {error}"));
         }
-        // Zero over the object table copies every survivor in its control
-        // capture, which no cycle skips.
-        let error = validate_reclamation(
+        // Zero over the object table: its control capture, which no cycle
+        // skips, witnesses survivors where they lie in a NonMoving cycle.
+        validate_reclamation(
             build(table, TransactionLoggingScheme::Zero),
             collector,
             TransactionGcReclamation::NonMoving,
         )
-        .unwrap_err();
-        assert_eq!(
-            format!("{error}"),
-            "Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported"
-        );
+        .unwrap_or_else(|error| panic!("Zero object table {collector:?}: {error}"));
         // Zero over offsets certifies survivors in place: non-moving already,
         // unless the moving epoch of offset relocation follows the cycle.
         let zero_offsets = validate_reclamation(
@@ -216,10 +212,42 @@ fn non_moving_reclamation_needs_every_moving_step_to_be_skippable() {
             zero_offsets.unwrap_or_else(|error| panic!("{collector:?}: {error}"));
         }
     }
+    // Both addressing modes witness; only the object table also copies.
+    assert!(table.gc_witnesses_survivors() && offsets.gc_witnesses_survivors());
     // Only the retained-graph collector relocates offsets.
     assert!(TransactionPersistentCollector::RetainedGraph.supports_offset_relocation());
     assert!(!TransactionPersistentCollector::Reference.supports_offset_relocation());
     assert!(!TransactionPersistentCollector::ParallelSnapshot.supports_offset_relocation());
+}
+
+/// The proof a control capture gives a survivor at its ordinary publication:
+/// the object table copies in a compacting cycle and witnesses in a
+/// NonMoving one; offsets always witness.
+#[test]
+fn survivor_proof_follows_the_addressing_facts_and_the_cycle() {
+    use crate::runtime::transaction::addressing::{
+        ObjectTableAddressing, SurvivorProof, survivor_proof,
+    };
+    assert_eq!(
+        survivor_proof::<ObjectTableAddressing>(TransactionGcReclamation::Compacting),
+        SurvivorProof::Copy
+    );
+    assert_eq!(
+        survivor_proof::<ObjectTableAddressing>(TransactionGcReclamation::NonMoving),
+        SurvivorProof::Witness
+    );
+    #[cfg(feature = "transaction-address-offset")]
+    for reclamation in [
+        TransactionGcReclamation::Compacting,
+        TransactionGcReclamation::NonMoving,
+    ] {
+        assert_eq!(
+            survivor_proof::<crate::runtime::transaction::addressing::PersistentOffset>(
+                reclamation
+            ),
+            SurvivorProof::Witness
+        );
+    }
 }
 
 /// `validate_gc` applies rule 5 for this build, after the collector's own

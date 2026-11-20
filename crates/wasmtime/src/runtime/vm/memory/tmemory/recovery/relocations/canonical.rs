@@ -95,7 +95,8 @@ impl CanonicalCandidateCursor {
         if self.poisoned
             || self.phase != Phase::Collect
             || !self.snapshot
-            || SELECTED_IS_OFFSET
+            || !<crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_COPIES_SURVIVORS
+            || certificate.is_witness()
         {
             self.poisoned = true;
             bail!("committed copy suffix is not admissible here");

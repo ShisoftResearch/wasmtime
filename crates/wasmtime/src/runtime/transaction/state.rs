@@ -265,19 +265,27 @@ pub struct TransactionPersistentGcReport {
     /// Existing committed certificates carried forward after full ranged body
     /// validation. These are not newly copied objects or newly published LPs.
     pub reused_copy_certificates: u64,
+    /// Survivors certified where they lie by a new in-place witness (GCIP1)
+    /// that the control seal carries: no copy, no write, no standalone LP.
+    /// Offset builds, and object-table `NonMoving` cycles under Zero logging.
+    pub witnessed_objects: u64,
     /// Cleaner candidates retained because an object exceeds the copy size limit.
     pub retained_oversize_chunks: u64,
     /// The reclamation mode of the cycle this call advanced (the cycle's own,
     /// fixed when it started; it can differ from the call's config).
     pub reclamation: super::TransactionGcReclamation,
     /// `NonMoving` cycles: object-data chunks left unreclaimed because they
-    /// hold both a live and a dead selected object record (mixed chunks).
-    /// Counted once per cycle, after the whole-dead pass; zero otherwise.
+    /// hold both a live and a dead object record (mixed chunks). Counted once
+    /// per cycle: in-place builds after the whole-dead pass (selected records
+    /// only); builds with a control capture when control retirement keeps a
+    /// chunk below the floor only because a live record lies in it. Zero
+    /// otherwise.
     pub unreclaimed_mixed_chunks: u64,
-    /// Encoded bytes of the live selected records in those chunks.
+    /// Encoded bytes of the live records in those chunks.
     pub unreclaimed_mixed_live_bytes: u64,
-    /// Encoded bytes of the dead selected records in those chunks: storage a
-    /// compacting cycle would have reclaimed (the fragmentation cost).
+    /// Bytes in those chunks not held by a live record (dead records; with a
+    /// control capture also superseded versions and other records the seal
+    /// replaces): storage a compacting cycle would have reclaimed.
     pub unreclaimed_mixed_dead_bytes: u64,
     /// Whether opening this Store performed a fresh reachability trace.
     pub recovery_retraced: bool,
@@ -6961,7 +6969,10 @@ impl TransactionState {
             resident_cursor: None,
             resident_done: false,
             retirement: Default::default(),
-            cleaner: durable_gc::cleaner::MixedChunkCleaner::new(reference.epoch),
+            cleaner: durable_gc::cleaner::MixedChunkCleaner::for_reclamation(
+                reference.epoch,
+                reclamation,
+            ),
             control: None,
             retirement_control: None,
             forget_barrier: None,
@@ -7802,7 +7813,10 @@ impl TransactionState {
                     resident_cursor: None,
                     resident_done: false,
                     retirement: Default::default(),
-                    cleaner: durable_gc::cleaner::MixedChunkCleaner::new(capture.epoch),
+                    cleaner: durable_gc::cleaner::MixedChunkCleaner::for_reclamation(
+                        capture.epoch,
+                        capture.reclamation,
+                    ),
                     control: None,
                     retirement_control: None,
                     forget_barrier: None,
@@ -8134,9 +8148,10 @@ impl TransactionState {
                 let initialization_started = std::time::Instant::now();
                 let initialized = initializing.finish(&mut self.durable_log, permit)?;
                 cycle.control = Some(control_capture::ControlCaptureCycle::Preparing(
-                    control_capture::PreparedControlCapture::from_initialized(
+                    control_capture::PreparedControlCapture::for_reclamation(
                         initialized,
                         cycle.collector.epoch(),
+                        cycle.reclamation,
                     ),
                 ));
                 report.measurement_control_init_finish_nanos = report
@@ -8178,7 +8193,14 @@ impl TransactionState {
                     if retired.done {
                         drop((marks, authority));
                         cycle.postmark = if !in_place {
-                            PagedPostmark::Mixed
+                            // A witnessing (NonMoving) cycle copies nothing:
+                            // its cleaner starts done, and mixed chunks stay
+                            // (counted when control retirement keeps them).
+                            if cycle.cleaner.complete() {
+                                PagedPostmark::Control
+                            } else {
+                                PagedPostmark::Mixed
+                            }
                         } else if cycle.reclamation.moves_survivors() {
                             PagedPostmark::InPlaceCompact
                         } else {
@@ -8290,6 +8312,7 @@ impl TransactionState {
                         report.copied_objects += progress.copied_objects;
                         report.copied_bytes += progress.copied_bytes;
                         report.reused_copy_certificates += progress.reused_certificates;
+                        report.witnessed_objects += progress.witnessed_objects;
                         if progress.ready {
                             let finalizing = control_capture::FinalControlCapture::from_prepared(
                                 prepared, permit, &reader,
@@ -8347,10 +8370,18 @@ impl TransactionState {
             PagedPostmark::ControlRetire => {
                 let permit = permit.context("control retirement requires GC permit")?;
                 if cycle.retirement_control.is_none() {
-                    cycle.retirement_control = Some(
-                        self.durable_log
-                            .prepare_control_retirement(runtime, permit)?,
-                    );
+                    // A NonMoving cycle counts the chunks retirement keeps
+                    // only because they hold a live record (fragmentation).
+                    let retirement = self.durable_log.prepare_control_retirement_counting(
+                        runtime,
+                        permit,
+                        !cycle.reclamation.moves_survivors(),
+                    )?;
+                    let kept = retirement.kept_mixed_chunks();
+                    report.unreclaimed_mixed_chunks += kept.chunks;
+                    report.unreclaimed_mixed_live_bytes += kept.live_bytes;
+                    report.unreclaimed_mixed_dead_bytes += kept.dead_bytes;
+                    cycle.retirement_control = Some(retirement);
                 } else {
                     let retired = self.durable_log.retire_control_history_step(
                         cycle.retirement_control.as_mut().unwrap(),
@@ -10349,6 +10380,45 @@ impl TransactionState {
 
     /// The open cycle has finished its reclamation steps and only its last
     /// (`Complete`) bookkeeping step remains.
+    /// The step the open cycle is in: `mark` until marking, closing and
+    /// resident cleanup are done, then the postmark step (`control-init`,
+    /// `whole-dead`, `mixed`, `control-prepare`, `control-finalize`,
+    /// `control-retire`, `forget-control`, `complete`, ...).
+    pub(super) fn gc_postmark_phase_for_test(&self) -> Option<&'static str> {
+        let cycle = self.paged_gc.as_ref()?;
+        if cycle.cleanup_done {
+            return None;
+        }
+        if !cycle.collector.complete()
+            || !cycle.finalized
+            || !cycle.cleanup.done
+            || !cycle.resident_done
+        {
+            return Some("mark");
+        }
+        Some(match (&cycle.control, cycle.postmark) {
+            (Some(control_capture::ControlCaptureCycle::Initializing(_)), _) => "control-init",
+            (_, PagedPostmark::WholeDead) => "whole-dead",
+            (_, PagedPostmark::InPlaceCompact) => "in-place-compact",
+            (_, PagedPostmark::Mixed) => "mixed",
+            (Some(control_capture::ControlCaptureCycle::Finalizing(_)), PagedPostmark::Control) => {
+                "control-finalize"
+            }
+            (_, PagedPostmark::Control) => "control-prepare",
+            (_, PagedPostmark::ControlRetire) => "control-retire",
+            (_, PagedPostmark::ForgetControl) => "forget-control",
+            (_, PagedPostmark::PgcHistory) => "pgc-history",
+            (_, PagedPostmark::Complete) => "complete",
+        })
+    }
+
+    /// The shared runtime holds a durable cycle pending.
+    pub(super) fn durable_gc_pending_for_test(&self) -> bool {
+        self.shared_region_runtime
+            .as_ref()
+            .is_some_and(|runtime| runtime.durable_gc_pending_for_test().unwrap_or(true))
+    }
+
     pub(super) fn gc_postmark_complete_for_test(&self) -> bool {
         self.paged_gc
             .as_ref()
