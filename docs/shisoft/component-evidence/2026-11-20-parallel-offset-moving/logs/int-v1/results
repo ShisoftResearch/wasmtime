@@ -1,0 +1,7 @@
+transaction-gc-offset-moving root rc=0 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.28s test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s 
+transaction-gc-offset-moving refs rc=0 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.76s 
+transaction-gc-offset-moving+transaction-gc-parallel root rc=0 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.21s test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s 
+transaction-gc-offset-moving+transaction-gc-parallel refs rc=0 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.76s 
+transaction-gc-offset-moving+transaction-gc-parallel+transaction-mvcc root rc=0 test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.89s test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s 
+transaction-gc-offset-moving+transaction-gc-parallel+transaction-mvcc refs rc=101 test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.76s 
+done

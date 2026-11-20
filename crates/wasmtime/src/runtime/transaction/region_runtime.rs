@@ -1866,6 +1866,12 @@ impl TransactionRegionRuntime {
         Ok(self.begin_gc_with_policy(true)?._permit)
     }
 
+    /// A durable cycle holds user admission closed (recovered as pending).
+    #[cfg(test)]
+    pub(crate) fn durable_gc_pending_for_test(&self) -> Result<bool> {
+        Ok(self.lock_gc_state()?.durable_gc_pending)
+    }
+
     pub(crate) fn set_durable_gc_pending(&self, pending: bool) -> Result<()> {
         let mut admission = self.lock_gc_state()?;
         ensure!(

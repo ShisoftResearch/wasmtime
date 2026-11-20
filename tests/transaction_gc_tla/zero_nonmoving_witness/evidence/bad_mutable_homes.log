@@ -1,0 +1,413 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 31 and seed 3388929607175332831 with 32 workers on 32 cores with 5461MB heap and 64MB offheap memory [pid: 786994] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/zero-nonmoving-2026-11-20/tests/transaction_gc_tla/zero_nonmoving_witness/ZeroWitness.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module ZeroWitness
+Starting... (2026-11-20 01:41:55)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-20 01:41:55.
+Error: Invariant CarriersMatchBytes is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ phase = "idle"
+/\ recs = << [o |-> 1, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<1, 1, 1, 1>>
+/\ sealed = {}
+/\ writes = 0
+/\ cont = <<1, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 0
+/\ compacted = FALSE
+/\ lpRetired = {}
+/\ survivors = {}
+/\ sealCycle = 0
+/\ crashed = FALSE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {}
+
+State 2: <Write line 89, col 3 to line 102, col 63 of module ZeroWitness>
+/\ phase = "idle"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = {}
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 0
+/\ compacted = FALSE
+/\ lpRetired = {}
+/\ survivors = {}
+/\ sealCycle = 0
+/\ crashed = FALSE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {}
+
+State 3: <Crash line 229, col 3 to line 237, col 49 of module ZeroWitness>
+/\ phase = "idle"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = {}
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 0
+/\ compacted = FALSE
+/\ lpRetired = {}
+/\ survivors = {}
+/\ sealCycle = 0
+/\ crashed = TRUE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {}
+
+State 4: <StartMark line 117, col 3 to line 121, col 70 of module ZeroWitness>
+/\ phase = "mark"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = {}
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 0
+/\ compacted = FALSE
+/\ lpRetired = {}
+/\ survivors = {1, 2}
+/\ sealCycle = 0
+/\ crashed = TRUE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {}
+
+State 5: <EndMark line 125, col 3 to line 128, col 28 of module ZeroWitness>
+/\ phase = "wholeDead"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = {}
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 0
+/\ compacted = FALSE
+/\ lpRetired = {}
+/\ survivors = {1, 2}
+/\ sealCycle = 0
+/\ crashed = TRUE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {}
+
+State 6: <WholeDeadChunk line 133, col 3 to line 138, col 28 of module ZeroWitness>
+/\ phase = "wholeDead"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = {}
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 0
+/\ compacted = FALSE
+/\ lpRetired = {}
+/\ survivors = {1, 2}
+/\ sealCycle = 0
+/\ crashed = TRUE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {2}
+
+State 7: <EndWholeDead line 141, col 3 to line 145, col 82 of module ZeroWitness>
+/\ phase = "prepare"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = {}
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 0
+/\ compacted = FALSE
+/\ lpRetired = {}
+/\ survivors = {1, 2}
+/\ sealCycle = 0
+/\ crashed = TRUE
+/\ todo = {1, 2}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {2}
+
+State 8: <Prepare line 159, col 3 to line 179, col 65 of module ZeroWitness>
+/\ phase = "prepare"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = {}
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 0
+/\ compacted = FALSE
+/\ lpRetired = {}
+/\ survivors = {1, 2}
+/\ sealCycle = 0
+/\ crashed = TRUE
+/\ todo = {2}
+/\ proposed = {[o |-> 1, kind |-> "witness", r |-> 1, chk |-> 2]}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {2}
+
+State 9: <Prepare line 159, col 3 to line 179, col 65 of module ZeroWitness>
+/\ phase = "prepare"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = {}
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 0
+/\ compacted = FALSE
+/\ lpRetired = {}
+/\ survivors = {1, 2}
+/\ sealCycle = 0
+/\ crashed = TRUE
+/\ todo = {}
+/\ proposed = { [o |-> 1, kind |-> "witness", r |-> 1, chk |-> 2],
+  [o |-> 2, kind |-> "witness", r |-> 4, chk |-> 1] }
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {2}
+
+State 10: <Seal line 187, col 3 to line 192, col 58 of module ZeroWitness>
+/\ phase = "retire"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = { [o |-> 1, kind |-> "witness", r |-> 1, chk |-> 2],
+  [o |-> 2, kind |-> "witness", r |-> 4, chk |-> 1] }
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 4
+/\ compacted = FALSE
+/\ lpRetired = {}
+/\ survivors = {1, 2}
+/\ sealCycle = 1
+/\ crashed = TRUE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {2}
+
+State 11: <RetireLp line 204, col 3 to line 209, col 28 of module ZeroWitness>
+/\ phase = "retire"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = { [o |-> 1, kind |-> "witness", r |-> 1, chk |-> 2],
+  [o |-> 2, kind |-> "witness", r |-> 4, chk |-> 1] }
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 4
+/\ compacted = FALSE
+/\ lpRetired = {1}
+/\ survivors = {1, 2}
+/\ sealCycle = 1
+/\ crashed = TRUE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {2}
+
+State 12: <RetireLp line 204, col 3 to line 209, col 28 of module ZeroWitness>
+/\ phase = "retire"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = { [o |-> 1, kind |-> "witness", r |-> 1, chk |-> 2],
+  [o |-> 2, kind |-> "witness", r |-> 4, chk |-> 1] }
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 4
+/\ compacted = FALSE
+/\ lpRetired = {1, 4}
+/\ survivors = {1, 2}
+/\ sealCycle = 1
+/\ crashed = TRUE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {2}
+
+State 13: <RetireLp line 204, col 3 to line 209, col 28 of module ZeroWitness>
+/\ phase = "retire"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = { [o |-> 1, kind |-> "witness", r |-> 1, chk |-> 2],
+  [o |-> 2, kind |-> "witness", r |-> 4, chk |-> 1] }
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 4
+/\ compacted = FALSE
+/\ lpRetired = {1, 2, 4}
+/\ survivors = {1, 2}
+/\ sealCycle = 1
+/\ crashed = TRUE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {2}
+
+State 14: <RetireLp line 204, col 3 to line 209, col 28 of module ZeroWitness>
+/\ phase = "retire"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 1
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = { [o |-> 1, kind |-> "witness", r |-> 1, chk |-> 2],
+  [o |-> 2, kind |-> "witness", r |-> 4, chk |-> 1] }
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 4
+/\ compacted = FALSE
+/\ lpRetired = {1, 2, 3, 4}
+/\ survivors = {1, 2}
+/\ sealCycle = 1
+/\ crashed = TRUE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {2}
+
+State 15: <Finish line 219, col 3 to line 223, col 69 of module ZeroWitness>
+/\ phase = "idle"
+/\ recs = << [o |-> 1, v |-> 2, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 2
+/\ truth = <<2, 1, 1, 1>>
+/\ sealed = { [o |-> 1, kind |-> "witness", r |-> 1, chk |-> 2],
+  [o |-> 2, kind |-> "witness", r |-> 4, chk |-> 1] }
+/\ writes = 1
+/\ cont = <<2, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 4
+/\ compacted = FALSE
+/\ lpRetired = {1, 2, 3, 4}
+/\ survivors = {}
+/\ sealCycle = 1
+/\ crashed = TRUE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {2}
+
+State 16: <Write line 89, col 3 to line 102, col 63 of module ZeroWitness>
+/\ phase = "idle"
+/\ recs = << [o |-> 1, v |-> 3, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 3, v |-> 1, c |-> 1, gen |-> 0, src |-> 0],
+   [o |-> 4, v |-> 1, c |-> 2, gen |-> 0, src |-> 0],
+   [o |-> 2, v |-> 1, c |-> 3, gen |-> 0, src |-> 0] >>
+/\ cycle = 2
+/\ truth = <<3, 1, 1, 1>>
+/\ sealed = { [o |-> 1, kind |-> "witness", r |-> 1, chk |-> 2],
+  [o |-> 2, kind |-> "witness", r |-> 4, chk |-> 1] }
+/\ writes = 2
+/\ cont = <<3, 1, 1, 1>>
+/\ eRec = <<1, 4, 2, 3>>
+/\ sealCut = 4
+/\ compacted = FALSE
+/\ lpRetired = {2, 3, 4}
+/\ survivors = {}
+/\ sealCycle = 1
+/\ crashed = TRUE
+/\ todo = {}
+/\ proposed = {}
+/\ live = {1, 2}
+/\ resident = <<1, 4, 2, 3>>
+/\ retired = {2}
+
+4547 states generated, 1861 distinct states found, 366 states left on queue.
+The depth of the complete state graph search is 19.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 6 and the 95th percentile is 4).
+Finished in 00s at (2026-11-20 01:41:56)

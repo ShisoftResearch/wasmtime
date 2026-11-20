@@ -11,7 +11,8 @@ use wasmtime::_internal::transaction_persistence::{
     module_fingerprint_bytes_for_test, reopen_and_recover_file_backed_region,
 };
 use wasmtime::{
-    Config, Engine, Instance, Module, Result, Store, TransactionModuleNamespace, ValRaw,
+    Config, Engine, Instance, Module, Result, Store, TransactionBuildComponents,
+    TransactionModuleNamespace, TransactionVisibilityMode, ValRaw,
 };
 
 const GRAPH: &str = r#"
@@ -269,34 +270,52 @@ fn native_wasm_cyclic_direct_graph_survives_updates_and_cold_recovery() -> Resul
 
         assert_eq!(read(&mut store, &instance)?, (42, 99, 1, 3));
         updated_raw = raw_root(&mut store, &instance)?;
+        // Forward-chain publication appends a fresh physical record for the
+        // new version and never relocates a persistent word: the live operand
+        // and local keep the alias they held, which still addresses the root.
         assert_eq!(
             slots[0].get_transactionref(),
-            updated_raw,
-            "live operand was not rewritten at commit"
+            first_raw,
+            "live operand alias was rewritten at commit"
         );
         assert_eq!(
             slots[1].get_transactionref(),
-            updated_raw,
-            "live local was not rewritten at commit"
+            first_raw,
+            "live local alias was rewritten at commit"
         );
         assert_eq!(
             slots[2].get_i64() as u64,
             first_raw,
             "pointer-shaped scalar was rewritten"
         );
-        // Forward-chain publication: the new version is a fresh physical
-        // record, but unchanged roots and aliases keep their physical address.
-        assert_eq!(
-            updated_raw, first_raw,
-            "forward-chain publication moved the root alias"
-        );
         let image = std::fs::read(&log)?;
-        let old = addressed_record(&image, updated_raw, Some(stable_root_id));
+        let old = addressed_record(&image, first_raw, Some(stable_root_id));
         assert_eq!(
             u32_at(old, 36),
             10,
             "the superseded physical version was overwritten"
         );
+        let fresh = addressed_record(&image, updated_raw, Some(stable_root_id));
+        match TransactionBuildComponents::compiled().visibility {
+            // A single-version pglobal holds the guest's word, so the
+            // unchanged root keeps the alias it was published with.
+            TransactionVisibilityMode::SingleVersion => assert_eq!(
+                updated_raw, first_raw,
+                "forward-chain publication moved the root alias"
+            ),
+            // An MVCC pglobal version holds the object identity (snapshots
+            // are shared across Stores) and each read names the newest
+            // committed record of the chain. Both words are aliases of one
+            // identity; `tref.eq` compares identities (`read` checks it).
+            TransactionVisibilityMode::Mvcc => {
+                assert_ne!(updated_raw, first_raw);
+                assert_eq!(
+                    u32_at(fresh, 36),
+                    42,
+                    "MVCC root read missed the new version"
+                );
+            }
+        }
     }
     let root_ids = inspect_cold_file(&log, updated_raw)?;
     let final_raw;

@@ -1444,7 +1444,16 @@ fn mvcc_file_backed_restart_pre_lp_growth_tail_failure_recovers_predecessor() ->
     assert_eq!(recovered.winners.len(), 1);
     assert!(recovered.object_winners.is_empty());
     assert!(recovered.root_object_ids.is_empty());
-    assert_eq!(recovered.tmemory_undo_rollbacks.len(), 1);
+    // Zero and Undo overwrite the linear-memory home before the commit point
+    // and log a before-image, so recovery rolls the failed write back. Redo
+    // logs an after-image and installs the home only after the commit point:
+    // the home was never written and the uncommitted image is discarded.
+    use wasmtime::TransactionLoggingScheme;
+    let expected_rollbacks = match TransactionBuildComponents::compiled().logging {
+        TransactionLoggingScheme::Zero | TransactionLoggingScheme::Undo => 1,
+        TransactionLoggingScheme::Redo => 0,
+    };
+    assert_eq!(recovered.tmemory_undo_rollbacks.len(), expected_rollbacks);
     wasmtime::_internal::transaction_persistence::recover_file_backed_tmemory_for_test(
         &tx_log_path,
         &tmemory_path,

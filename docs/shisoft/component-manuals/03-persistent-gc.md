@@ -113,7 +113,7 @@ Recovery-format codes (`T/collector.rs`):
 | Collector | Table addressing | `transaction-address-offset` | `transaction-gc-offset-moving` |
 |---|---|---|---|
 | `RetainedGraph` | 1 | 2 | 3 |
-| `ParallelSnapshot` | 4 | 5 | n/a (unavailable) |
+| `ParallelSnapshot` | 4 | 5 | 8 |
 | `Reference` | 6 | 7 | 7 |
 
 The durable mark context also carries a collector byte (`T/state.rs`, decoded at `T/state.rs`): 0 = RetainedGraph, 1 = ParallelSnapshot, 2 = Reference. Recovery rejects a manifest whose byte differs from the bound collector (`T/state.rs`).
@@ -129,18 +129,19 @@ Copying under certificates stays unsafe for in-place homes, because a copy certi
 | Fact | Owner | Values |
 |---|---|---|
 | `GC_CONTROL_CAPTURE` | `LoggingScheme` (mirror `TransactionLoggingScheme::gc_control_capture`) | Zero true (every cycle ends with the control capture, the recovery baseline); Undo/Redo false (no capture; survivors move only in the skippable `InPlaceCompact` step) |
-| `GC_WITNESSES_SURVIVORS` | `Addressing` (mirror `TransactionAddressingMode::gc_witnesses_survivors`) | object table false (the capture copies each survivor, GCRL2); offsets true (GCIP1 witnesses, no copy) |
+| `GC_WITNESSES_SURVIVORS` | `Addressing` (mirror `TransactionAddressingMode::gc_witnesses_survivors`) | the seal can certify a survivor where it lies with a GCIP1 witness: object table **true** (since item D, 2026-11-20; was false), offsets true |
+| `GC_COPIES_SURVIVORS` (not read by the rule) | `Addressing` | a compacting cycle copies survivors (GCRL2): object table true, offsets false. With `GC_WITNESSES_SURVIVORS` and the cycle's reclamation it selects the capture's proof (`addressing::survivor_proof`): offsets always witness; the object table copies in a `Compacting` cycle and witnesses in a `NonMoving` one |
 | `GC_MOVING_EPOCH` | `Addressing` (mirror `gc_moving_epoch`) | object table false; offsets `RELOCATION` (true only with `transaction-gc-offset-moving`) |
-| `OFFSET_RELOCATION` | `PersistentCollector` (mirror `supports_offset_relocation`) | `RetainedGraph` true; `Reference`, `ParallelSnapshot` false |
+| `OFFSET_RELOCATION` | `PersistentCollector` (mirror `supports_offset_relocation`) | `RetainedGraph`, `ParallelSnapshot` true; `Reference` false |
 
-Rule: `NonMoving` is rejected if `GC_CONTROL_CAPTURE && !GC_WITNESSES_SURVIVORS` ("Zero logging with ObjectTable addressing copies every survivor in its control capture, the recovery baseline: NonMoving reclamation is unsupported"), or if `OFFSET_RELOCATION && GC_MOVING_EPOCH` ("RetainedGraph collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported"). Outcome:
+Rule: `NonMoving` is rejected if `GC_CONTROL_CAPTURE && !GC_WITNESSES_SURVIVORS` ("{scheme} logging with {addressing} addressing cannot witness survivors in its control capture, the recovery baseline, so it copies every survivor: NonMoving reclamation is unsupported"; no shipped addressing trips it since item D, it stays as the condition a new addressing must meet), or if `OFFSET_RELOCATION && GC_MOVING_EPOCH` ("{collector:?} collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported", for `RetainedGraph` and `ParallelSnapshot`). Outcome:
 
 | Build | `NonMoving` |
 |---|---|
 | Undo/Redo (object table), every collector, with or without MVCC | accepted; ends after `WholeDead` |
 | Zero + `transaction-address-offset` | accepted; the existing behaviour (offset GC already moves nothing) |
-| Zero + `transaction-gc-offset-moving` | `RetainedGraph` rejected (its moving epoch's control is bootstrapped before marking, `bootstrap_direct_moving_control`); `Reference` accepted (it never runs the epoch) |
-| Zero + object table | rejected: Zero's control capture copies every survivor and is its recovery baseline; skipping only `Mixed` would still move objects. Zero's capture is not redesigned. |
+| Zero + `transaction-gc-offset-moving` | `RetainedGraph` and `ParallelSnapshot` rejected (their moving epoch's control is bootstrapped before marking, `bootstrap_direct_moving_control`); `Reference` accepted (it never runs the epoch) |
+| Zero + object table, every collector, with or without MVCC | accepted (item D): `Mixed` is skipped and the control capture witnesses each survivor where it lies instead of copying it (3.4.7). Before item D it was rejected because the capture copied every survivor. |
 
 `Compacting` is accepted everywhere. The rule runs per GC call in `validate_gc`, after the collector contract and rule 4, so an automatic schedule (`TransactionPersistentGcSchedule::validate`) checks it too. `PersistentCollector::MOVING` keeps its meaning (this collector may move objects in this build); a `NonMoving` cycle never moves even when it is true.
 
@@ -156,12 +157,14 @@ pub(crate) trait PersistentCollector: 'static {
     const SYNCHRONOUS: bool;               // structural: Reference only
     const INCREMENTAL: bool;               // default: AVAILABLE && !SYNCHRONOUS
     const INTERLEAVED_MARKING: bool;       // default: INCREMENTAL
-    const MOVING: bool;                    // addressing-dependent
+    const OFFSET_RELOCATION: bool;         // moving epoch + transaction_persistent_gc_relocate
+    const MOVING_EPOCH: bool;              // default: AVAILABLE && OFFSET_RELOCATION
+                                           //   && Addressing::GC_MOVING_EPOCH; selects the Store entry
+    const MOVING: bool;                    // default: AVAILABLE && (object table
+                                           //   || OFFSET_RELOCATION && GC_MOVING_EPOCH)
     const RECOVERS_RETAINED_CURSOR: bool;  // RetainedGraph only
-    const RETAINED_GRAPH_ENTRY: bool;      // Store entry: retained capture vs in-place path
-    const OFFSET_RELOCATION: bool;         // transaction_persistent_gc_relocate
     const CONTEXT_MARKER: u8;              // durable context byte: 0 RG, 1 PS, 2 Ref
-    const RECOVERY_FORMAT: u8;             // manifest code 1-7, addressing-dependent
+    const RECOVERY_FORMAT: u8;             // manifest code 1-8, addressing-dependent
     fn validate_gc(config) -> Result<()>;  // provided: this collector's own contract only
 }
 pub(crate) struct Reference; pub(crate) struct RetainedGraph; pub(crate) struct ParallelSnapshot;
@@ -175,8 +178,18 @@ trait CollectorTrace: PersistentCollector {
     fn advance_trace(state: &mut TransactionState, cycle: &mut RuntimePagedGc,
                      config: TransactionPersistentGcConfig,
                      report: &mut TransactionPersistentGcReport) -> Result<TraceStep>;
+    // Provided (no-op). Called by the shared offset relocation step before
+    // moving admission; afterwards no marker state reads E's physical backing.
+    fn quiesce_for_relocation(cycle: &mut RuntimePagedGc) -> Result<()> { Ok(()) }
 }
 ```
+
+`ParallelSnapshot` overrides `quiesce_for_relocation`. Its workers read E
+between GC calls through cloned views of the physical inventory, so the hook
+joins them and keeps the completed mark set. Marks are logical identities and
+survive a move, so no re-marking pass follows. The retained marker runs only
+inside GC calls and has nothing to release. Design and TLA+ model:
+`docs/shisoft/2026-11-10-moving-offset-gc.md` (section "Item E").
 
 A build compiles in a set of collectors and each store binds one, so the enum
 stays the stored and configured identity. `dispatch_collector!(kind, C => …)`
@@ -203,7 +216,8 @@ pub fn transaction_persistent_gc(
     config: TransactionPersistentGcConfig,
 ) -> Result<TransactionPersistentGcReport>;
 
-// Only with transaction-gc-offset-moving, only for RetainedGraph.
+// Only with transaction-gc-offset-moving; collectors with OFFSET_RELOCATION
+// (RetainedGraph, ParallelSnapshot), on an unfinished exclusive trace.
 pub fn transaction_persistent_gc_relocate(&mut self)
     -> Result<TransactionPersistentGcReport>;
 
@@ -227,8 +241,8 @@ Dispatch (`S/gc.rs`):
 
 | Collector | Path |
 |---|---|
-| `Reference`, `ParallelSnapshot` | `collect_paged_cycle` (`S/gc.rs`) |
-| `RetainedGraph` | `collect_retained_graph` (`S/gc.rs`). Wraps the same path. With offset-moving it holds a relocation guard, resumes a pending move, bootstraps moving control, and compacts after completion. |
+| `MOVING_EPOCH` false (every collector without offset-moving; `Reference` always) | `collect_paged_cycle` (`S/gc.rs`) |
+| `MOVING_EPOCH` true (`RetainedGraph`, `ParallelSnapshot` with offset-moving) | `collect_with_moving_epoch` (`S/gc.rs`). Wraps the same path: holds a relocation guard, resumes a pending move, bootstraps moving control before marking, and runs the moving epoch after completion. |
 
 `collect_paged_cycle` enumerates roots only when needed (`T/state.rs`): registered handles, globals, tables and passive element segments. It then calls `TransactionState::durable_persistent_gc_with_collector` (`T/state.rs`).
 
@@ -264,10 +278,11 @@ Core fields:
 | `marked_objects: u64` | Identities marked in the current cycle so far. |
 | `reclaimed_chunks: Vec<u32>` | Whole object-data chunks retired by this call (from whole-dead, mixed cleaning and control retirement). |
 | `copied_objects`, `copied_bytes` | Objects (and encoded bytes) whose relocation committed *and* whose resident source was refreshed. |
-| `reused_copy_certificates` | Existing committed certificates carried forward after full validation. Not new copies. |
+| `reused_copy_certificates` | Existing committed certificates (copies or witnesses) carried forward after full validation. Not new copies. |
+| `witnessed_objects` | Survivors certified where they lie by a new GCIP1 witness the seal carries (offsets; Zero + object table `NonMoving`). No copy, no write, no standalone LP. |
 | `retained_oversize_chunks` | Cleaner candidates kept because an object exceeds the copy size limit. |
 | `reclamation` | The mode of the cycle this call advanced (the cycle's, not the call's). |
-| `unreclaimed_mixed_chunks`, `unreclaimed_mixed_live_bytes`, `unreclaimed_mixed_dead_bytes` | `NonMoving` cycles only, counted once after `WholeDead`: object-data chunks that hold both a live and a dead selected record, and the encoded bytes of each kind in them. The dead bytes are what a compacting cycle would have reclaimed. Selected records only (in-place homes overwrite their record). Zero otherwise. |
+| `unreclaimed_mixed_chunks`, `unreclaimed_mixed_live_bytes`, `unreclaimed_mixed_dead_bytes` | `NonMoving` cycles only, counted once. In-place builds count after `WholeDead`: object-data chunks that hold both a live and a dead selected record, and the encoded bytes of each kind (selected records only; in-place homes overwrite their record). Builds with a control capture count when `ControlRetire` is prepared (`prepare_control_retirement_counting`): below-floor chunks kept only because a live (resident) record lies in them and that hold other used bytes; live bytes are the resident records, dead bytes the rest of the used bytes (dead records, superseded versions, records the seal replaces). The dead bytes are what a compacting cycle would have reclaimed. Zero otherwise. |
 | `recovery_retraced: bool` | Opening this Store needed a fresh reachability trace (no usable manifest). |
 | `root_inventories`, `root_handles`, `root_enumeration_nanos` | Store root enumeration done by this call. |
 | `durable_batches`, `durable_metadata_bytes` | PGC manifest publications and their payload bytes (excluding 44-byte framing). |
@@ -445,6 +460,7 @@ Order by configuration:
 |---|---|
 | Table addressing, Zero logging | Control init → WholeDead → Mixed → Control (prepare, finalize, install) → ControlRetire → ForgetControl → Complete |
 | Table addressing, Undo/Redo (in-place homes) | WholeDead → InPlaceCompact (one quiescent mixed-chunk compaction) → Complete. InPlaceCompact services delayed installs, requires the version store drained (`ensure_home_versions_drained`), and under MVCC is a `GcStep::Quiescent` step: it needs the full barrier and defers the call under a trace admission. A chunk that holds a committed root record (persistent global or table) is never retired (`chunk_contains_retained_records`): in-place builds run no control capture that could relocate the record. |
+| Table addressing, Zero logging, `reclamation: NonMoving` | Control init → WholeDead → Control (GCIP1 witnesses; carried certificates reused) → ControlRetire (counts kept mixed chunks) → ForgetControl → Complete. `Mixed` is skipped: the cleaner starts `Done` (`MixedChunkCleaner::for_reclamation`). Nothing is copied; `ControlRetire` retires every below-floor chunk that holds no seal-named or resident record, which includes chunks of only superseded versions that `WholeDead` keeps. |
 | Table addressing, Undo/Redo, `reclamation: NonMoving` | WholeDead → Complete. At the end of WholeDead the cycle services delayed installs (`service_installs_after_finalized`, shared with InPlaceCompact) and counts the mixed chunks it leaves (`count_unreclaimed_mixed_chunks`). No home moves; mixed chunks stay until a compacting cycle. |
 | `transaction-address-offset` | Control init → Control (GCIP1 in-place witnesses) → ControlRetire → ForgetControl → Complete. WholeDead is skipped; dead bodies are retired under ControlRetire. Mixed cleaner starts `Done`. |
 | `+ transaction-gc-offset-moving` | As above, then `compact_direct_persistent_graph` (`S/transaction_direct_gc.rs`) |
@@ -478,13 +494,13 @@ Phases: `Select → Preflight → Scan → ValidateSource → Allocate → Copy 
 
 **Copy groups and certificates.**
 
-- `GcCopyCertificate` (`T/persist/gc_copy/certificate.rs`), 264 bytes. Fields: `serial`, `epoch`, `predecessor_serial`, `kind`, `origin: GcPublicationOrigin`, `expected`, `replacement`. `validate` requires the same object, version, layout, length and checksum on both sides. Table builds use magic `GCRL2` and require a physical copy (`expected != replacement`). Direct builds use `GCIP1`: original and replacement are identical, and only the selected main control seal commits it (`T/direct_gc.rs`).
+- `GcCopyCertificate` (`T/persist/gc_copy/certificate.rs`), 264 bytes. Fields: `serial`, `epoch`, `predecessor_serial`, `kind`, `origin: GcPublicationOrigin`, `expected`, `replacement`. `validate` requires the same object, version, layout, length and checksum on both sides. The proof kind is per certificate (`is_witness`, `expected == replacement`), and the magic follows it. `GCRL2` is a physical copy, admitted where the addressing copies (`GC_COPIES_SURVIVORS`: table). `GCIP1` is a witness: original, expected and replacement are identical with no predecessor, admitted where `GC_WITNESSES_SURVIVORS` holds (both modes), with mode framing from `RecoveryAddressing::validate_survivor_witness` (offsets: one region, a direct reference). Only the selected main control seal commits a witness (`T/direct_gc.rs`). Standalone GC-relocation groups and their recovery readers accept copies only. Table seals written by a `NonMoving` cycle contain GCIP1 frames; the seal magic is unchanged, and an older binary fails closed on them.
 - `GcCopyBatch` (`T/copy_batch.rs`): `stage(PendingGcCopy)` enforces one scope, one epoch, increasing serials and no repeated object. `publish(...)` marks itself poisoned, rechecks cleaner admission, rechecks each source's provenance and current directory entry, and calls `TxDurableLog::publish_gc_copy_group` (`T/persist/gc_copy/publisher.rs`). That writes one GC wrapper and one LP for the group. Only after commit does it install each relocation into the resident directory. Success clears the poison.
 - A copy is not a publication. Only a committed GCRL2 group redirects a source. Logical identity and record version never change.
 
 **Control capture, seal and deferred retirement.** `ControlCaptureCycle` (`T/state/control_capture.rs`): `Initializing(ControlInitializationCursor)`, `Preparing(PreparedControlCapture)`, `Finalizing(FinalControlCapture)`.
 
-- Preparing enumerates the whole resident table after cleanup. In table mode each survivor gets a raw copy, readback and committed GCRL2 record, unless an existing certificate validates and is reused. In direct mode survivors stay in place with GCIP1 witnesses.
+- Preparing enumerates the whole resident table after cleanup. A survivor whose current record has a committed certificate reuses it, unless it is a witness and the cycle copies. Any other survivor gets the proof `addressing::survivor_proof` names for the cycle: a raw copy, readback and committed GCRL2 record (table addressing, `Compacting`), or a GCIP1 witness where it lies (offsets; table addressing, `NonMoving`). A witness is committed only by the seal; retirement keeps every chunk a selected carrier names. A `Compacting` cycle copies a witnessed survivor with the witness as predecessor.
 - Finalizing encodes control carriers (`T/persist/gc_control.rs`), publishes the main control seal, verifies it, and installs it with `install_control_publication`. Only that installation consumes the session and moves to `ControlRetire`. It also raises `gc_epoch_floor`.
 - `ControlRetire` retires history and data chunks covered by the installed control authority (`report.control_retired_bytes`, `reclaimed_chunks`). Retirement is deferred until this point: no history goes before an installed seal names its replacement.
 - `ForgetControl` optionally installs a fact-preserving successor that forgets retired names. It may be deferred; the installed seal remains authoritative.
@@ -502,10 +518,10 @@ Phases: `Select → Preflight → Scan → ValidateSource → Allocate → Copy 
 | Interleaving | Rejected | Supported | Supported |
 | Recovery of unfinished mark | Restart; manifest must be at `Roots`, cursor 0 | Resume from durable frontier | Restart; same check as Reference |
 | Undo/Redo logging | Supported (default) | Supported (E read through the version store) | Supported (E read through the version store) |
-| Moving in table mode (Zero) | Yes (mixed cleaner, control copies) | Yes | Yes |
-| Direct offset | Nonmoving | Nonmoving, or moving with `-offset-moving` | Nonmoving; unavailable with `-offset-moving` |
-| `transaction_persistent_gc_relocate` | No | Yes (offset-moving) | No |
-| Recovery format | 6 / 7 | 1 / 2 / 3 | 4 / 5 |
+| Moving in table mode (Zero) | `Compacting`: yes (mixed cleaner, control copies); `NonMoving`: no (control witnesses) | Same | Same |
+| Direct offset | Nonmoving | Nonmoving, or moving with `-offset-moving` | Nonmoving, or moving with `-offset-moving` (workers joined before a rebind) |
+| `transaction_persistent_gc_relocate` | No | Yes (offset-moving) | Yes (offset-moving; waits for running workers) |
+| Recovery format | 6 / 7 | 1 / 2 / 3 | 4 / 5 / 8 |
 
 All three share capture, closing, resident cleanup, post-mark maintenance and recovery.
 
@@ -531,15 +547,18 @@ General rules:
 | GCRL2 copy group, in-process error or lost acknowledgement | Group may or may not be committed | `gc_maintenance_replay = true`. Next call recovers the manifest (must be complete and unchanged), refreshes allocator state, rematerializes reachable objects with all required roots, and reconciles resident sources with committed redirects | No source retires and no new copy starts until reconciliation |
 | GCRL2 copy group, process crash | Committed groups | Recovery validates committed redirect chains before decoding application publications | Identity and version preserved; uncommitted destinations are abandoned |
 | Control finalize/install, or ControlRetire/ForgetControl/Complete, error | Seal may be committed | Cycle stays installed; the error is returned; pending stays set. Only authenticated installation reopens admission. The offset-moving docs require reopening storage before reuse | Old authority stays valid until the new seal is installed |
+| Zero + object table `NonMoving`: during preparation (witnesses) or finalization, before the seal is selected | Nothing new: witnesses live in RAM until the seal; no copy group was published | The previous authority (retained LPs, previous seal) still names every survivor at its record; the next call restarts the capture (no relocation replay) | Nothing moved; only wholly dead chunks retired |
+| Zero + object table `NonMoving`: seal selected, during install, ControlRetire or ForgetControl | The seal with its GCIP1 carriers | Recovery names each survivor by its carried witness (and any later committed copy); restarted retirement protects every chunk a selected carrier names | Live records are never in a retired chunk (`zero_nonmoving_witness` model, `zero_nonmoving_gc_tests` crash tests) |
 | During retirement (whole-dead or ControlRetire) | Some blocks retired | Recovered backend authority governs; process-local leases do not survive | Only proven-dead or covered sources retire; live leases block retirement |
 | Offset-moving after move installation | Pending move completion | `resume_direct_move_retirement` (`S/transaction_direct_gc.rs`) finishes retirement; `can_service_persistent_gc` allows it | Application stays closed until done |
+| Offsets: commit interrupted after its object bodies, before its first log entry | Bodies in the stream's data chunks; no LP | Recovery registers an aborted direct publication. The next capture abandons the stream, but its transaction floor counts only logged transactions, so the publication is not covered. A nonmoving checkpoint keeps it (an aborted member can still route old aliases). The moving epoch's normalized checkpoint drops it only when it is aborted and its stream is abandoned in the selected bundle, whose retirement then discharges the bodies (`checkpoint_abandons_stream`, `T/region_runtime/direct_chain_install.rs`); any other uncovered publication still refuses the move | Never visible; no alias names it after the move |
 
 Tests that inject these failures include `T/durable_gc/cleaner.rs` (`fail_after_next_relocation_commit_for_test`, `fail_after_next_copy_increment_for_test`), `T/copy_batch.rs` (`fail_after_install_for_test`), `T/durable_gc_integration_tests/reference.rs` (`reference_gc_real_io_fault_process_exit_and_cold_recovery`), and `S/transaction_gc_schedule/tests/{crash.rs,reference_crash.rs}`.
 
 ## 3.6 How to add a collector
 
 1. Add a variant to `TransactionPersistentCollector` (`T/collector.rs`) and an arm to `dispatch_collector!` and `ALL`. Add a Cargo feature in `crates/wasmtime/Cargo.toml` and forward it in the root `Cargo.toml`. Decide where it sits in `Default`.
-2. Add a unit type implementing `PersistentCollector`: `AVAILABLE` from the feature, its structural constants (`SYNCHRONOUS`, `RECOVERS_RETAINED_CURSOR`, `RETAINED_GRAPH_ENTRY`, `OFFSET_RELOCATION`), `MOVING`, an unused `CONTEXT_MARKER`, and unused `RECOVERY_FORMAT` codes per addressing profile (bits 0–3; bits 4–5 are the logging scheme; 1–7 are taken). Override `validate_gc` only for extra rules.
+2. Add a unit type implementing `PersistentCollector`: `AVAILABLE` from the feature, its structural constants (`SYNCHRONOUS`, `RECOVERS_RETAINED_CURSOR`, `OFFSET_RELOCATION`), an unused `CONTEXT_MARKER`, and unused `RECOVERY_FORMAT` codes per addressing profile (bits 0–3; bits 4–5 are the logging scheme; 1–8 are taken). `MOVING` and `MOVING_EPOCH` are derived. Override `validate_gc` only for extra rules. With `OFFSET_RELOCATION`, override `CollectorTrace::quiesce_for_relocation` if the marker reads E outside GC calls.
 3. Implement `CollectorTrace` for it in `T/state.rs`: a marking step returning `TraceStep`, in its own `state/<name>.rs` module. Reuse `GcGraph` (`T/durable_gc.rs`) over `RetainedGraphView`. Publish marks only through `PagedDurableGc`: `slice` (`T/durable_gc/paged/retained.rs`) or `import_completed_mark` + `finish_completed_import` (`T/durable_gc/paged/completed_import.rs`). If compiled out, return "… collector is unavailable".
 4. If it needs per-cycle state (as ParallelSnapshot's worker threads do), add it to `RuntimePagedGc` behind its feature.
 5. If the collector has a restriction that involves another component, add it to `T/components/compatibility.rs` (and its tests and golden table), and check `TransactionPersistentGcSchedule::default` still validates.
@@ -559,8 +578,10 @@ Unit and integration tests (all under `crates/wasmtime/src/runtime/`):
 | `transaction/state/control_capture/retention_tests.rs` | Control capture retention |
 | `transaction/durable_gc_integration_tests/{reference,interleaved,pending_publication,native_extern_root_tests,moving_epoch_report_regression}.rs` | End-to-end cycles, interleaving, collector tag checks |
 | `transaction/in_place_home_tests.rs` (`persistent_gc_compacts_mixed_chunks_with_in_place_homes`, `mixed_chunk_compaction_recovers_under_every_cut`), `transaction/in_place_gc_tests.rs` | Undo/Redo: whole-dead reclamation, in-place compaction, concurrent markers reading E through the store |
+| `transaction/zero_nonmoving_gc_tests.rs` | Zero + object table `NonMoving` (item D), every available collector: witnesses, no copies, unmoved records, kept mixed chunk counted, carried witnesses, a later `Compacting` cycle copies the witnessed survivor; process crashes (subprocess exit) at every postmark step of a `NonMoving` cycle and inside a following `Compacting` cycle |
 | `store/transaction_gc_schedule/{tests,pressure_tests}.rs`, `tests/{crash,reference_crash}.rs` | Scheduler, pressure, crash |
 | `store/transaction_direct_gc/tests.rs`, `tests/overlap.rs` | Offset moving |
+| `transaction/cxl_failure_tests.rs`, `transaction/direct_chain/shortening_tests.rs` (`normalized_changed_topology_*`) | Serialized power-cut profile of a commit and a collection with cold recovery (in-process cuts only; cuts inside a capture preparation need process isolation); normalized checkpoint coverage |
 | `transaction/durable_gc_*measurement_tests*.rs` | Measurements (not correctness gates) |
 
 Root-level tests calling `transaction_persistent_gc`: `tests/transaction_offset_mutator.rs`, `tests/transaction_lifetime_stress.rs`, `tests/transaction_offset_forward_chain.rs`.
@@ -580,6 +601,7 @@ All under `TLA/`. Each suite has its own `check.py` (the root `TLA/check.py` run
 | `retained_cut/` | `RetainedCut.tla`, `RetainedProgress.tla`, `ReferenceClosure.tla`, `SingleVersionGc.tla` | Retained E view: `RetainedE`, `GraphReadsE`, `ApplicationReadsCurrent`, `ExclusiveClosing`, `LatestFinal`, `PrivateInvisible`, `RecoveredView` |
 | `retained_transactions/` | `RetainedTransactions.tla` | Transactions during retained marking: `DeltaEqualsPublications`, `EReadAvailable`, `CurrentReadAvailable` |
 | `parallel_mark_batching/` | `ParallelMarkBatching.tla` | `ParallelSnapshot` batching: exact mark set, `NoFalseCompletion`, `UniqueWork`, `NoExportOnError`, `PartialImportIncomplete` |
+| `parallel_offset_move/` | `ParallelOffsetMove.tla` | `ParallelSnapshot` under offset-moving: workers joined before a move (`NoRetiredRead`), kept logical marks (`MarksExact`), commits never inside a move (`PublishedBacked`), F closing (`SurvivorsCoverLive`) |
 | `relocation_packing/` | `RelocationPacking.tla` | Grouped GCRL2 publication under append error, lost ack, partial error and power loss: `VisibleContainsDurable`, `SourceRecoverable`, `ReplayBeforeResume`, `OpenOnlyInstalled` |
 | `carrier_packing/` | `CarrierPacking.tla` | Packing control-carrier frames into GC records; reader accepts only whole, contiguous groups |
 | `scan_recovery/` | `CopyCertificate.tla` | Certificates: `PublishedCopyComplete`, `PreviousSourceExact`, `CanonicalOriginalStable` |
@@ -593,6 +615,7 @@ All under `TLA/`. Each suite has its own `check.py` (the root `TLA/check.py` run
 | `inplace_gc_view/` | `InPlaceGcView.tla` | The marker's E view of in-place homes through the version store, GC E pins, resumed closing (Undo, Redo); M06 6.5 |
 | `inplace_version_store/` | `InPlaceVersions.tla`, `InPlaceMvcc.tla`, `InPlaceMvccRedo.tla`, `InPlaceMvccGuard.tla` | The version store: retention, install, MVCC registration, no rebase under an E pin; M06 6.8 |
 | `mvcc_snapshot_gc/` | `MvccSnapshotGc.tla` | GC beside MVCC snapshots (step 7): which steps run while snapshots are open and commits pending; M06 6.6 |
+| `zero_nonmoving_witness/` | `ZeroWitness.tla` | Zero control capture that witnesses (`NonMoving`) or copies (`Compacting`) survivors, seal-protected retirement, one crash anywhere: `LiveRecoverable`, `CarriersMatchBytes`, `NonMovingCopiesNothing`, `CompactingMovesSurvivors` (item D) |
 
 Not GC-specific (listed for completeness): `certification_shards`, `user_permit_stripes`, `worker_stream_lease`, `rust_alloc_chunks`, `stream_authority_cache`, `table_borrowed_*`, and the other `offset_*` read/barrier suites.
 
@@ -602,10 +625,10 @@ Not GC-specific (listed for completeness): `certification_shards`, `user_permit_
 - Undo/Redo also require object-table addressing and lock-based CC; both accept MVCC (Undo 6a, Redo 6b). All three collectors are accepted.
 - **Root records pin chunks under in-place compaction.** A chunk that holds a committed root record of a persistent global or table is never retired (`chunk_contains_retained_records`), so about one chunk per such global or table stays even after compaction moved every live object out (`persistent_gc_compacts_mixed_chunks_with_in_place_homes`).
 - **GC beside MVCC snapshots is partial (step 7).** Marking runs beside open snapshots; reclamation waits for no snapshot older than E; under offset addressing reclamation waits for no snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`); in-place compaction needs the full barrier. A deferred step leaves the cycle for a later call (`steps_deferred`).
-- **NonMoving reclamation fragments.** A `NonMoving` cycle never reclaims a chunk that holds any live object, so one live object can pin a chunk of garbage indefinitely. The GC report counts it per cycle (`unreclaimed_mixed_*`); a later `Compacting` cycle copies the survivors out and retires the chunk, unless retained metadata (for example type-layout records) still holds it, as for any compaction. Covered by `in_place_gc_tests::nonmoving` (all collectors, Undo and Redo, a reopen, a crash after the whole-dead pass, a mode change mid-cycle) and `compatibility::tests::non_moving_reclamation_needs_every_moving_step_to_be_skippable`.
+- **NonMoving reclamation fragments.** A `NonMoving` cycle never reclaims a chunk that holds any live object, so one live object can pin a chunk of garbage indefinitely. The GC report counts it per cycle (`unreclaimed_mixed_*`); a later `Compacting` cycle copies the survivors out and retires the chunk, unless retained metadata (for example type-layout records) still holds it, as for any compaction. Under Zero + object table, `ControlRetire` still retires chunks of only superseded versions and dead records, which `WholeDead` keeps; a chunk that holds a live record stays. Covered by `in_place_gc_tests::nonmoving` (all collectors, Undo and Redo, a reopen, a crash after the whole-dead pass, a mode change mid-cycle), `zero_nonmoving_gc_tests` (Zero + object table) and `compatibility::tests::non_moving_reclamation_needs_every_moving_step_to_be_skippable`.
 - **Direct-offset addressing is nonmoving** unless `transaction-gc-offset-moving` is compiled. Mixed chunks are not cleaned; dead bodies retire only under ControlRetire.
 - **Reference** keeps the whole live set in RAM and runs unbounded. It cannot interleave or be sliced.
-- **ParallelSnapshot** also keeps the whole live set in RAM. It is unavailable with offset-moving.
+- **ParallelSnapshot** also keeps the whole live set in RAM. Under offset-moving, an explicit rebind (`transaction_persistent_gc_relocate`) waits for running workers to finish marking.
 - Exactly one Store may be attached while a durable cycle runs. Persistent GC never runs inside a guest frame.
 - Copy and reclamation phases are always exclusive, even in interleaved cycles.
 - Objects that die during an interleaved cycle survive until a later cycle.

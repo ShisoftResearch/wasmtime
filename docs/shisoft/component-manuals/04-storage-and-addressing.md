@@ -538,14 +538,14 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     const MUTABLE_HOMES: bool;         // records may be overwritten in place (object table only);
                                        // read by the compatibility matrix for Undo/Redo
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool; // an out-of-place version keeps the old one as a
-                                       // superseded record snapshots read (offset)
-    const HOMES_RELOCATE_BY_IDENTITY: bool; // a home moves without rewriting references (table)
-    const HOMES_NEED_IN_PLACE_LOG: bool;    // in-place homes refuse the publication fallback (offset)
+                                       // superseded record snapshots read (offset; equals GC_CHAIN_MEMBERS)
     const GC_SELECTION_MAGIC: &'static [u8; 8]; // durable format bytes, per mode
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
     const GC_CLOSURE_TAG: &'static [u8];
     const CONTROL_CLASS_COUNT: usize;  // 7 table, 12 offset
-    const GC_WITNESSES_SURVIVORS: bool; // survivors certified by a witness where they lie (offset)
+    const GC_WITNESSES_SURVIVORS: bool; // the seal can certify a survivor where it lies (GCIP1): both modes
+    const GC_COPIES_SURVIVORS: bool;    // compacting cycles copy survivors (GCRL2): object table only
+    const GC_CHAIN_MEMBERS: bool;       // the seal carries physical version-chain members: offsets only
     const ROOT_SLOT_BYTES: usize;      // 8 table, 16 offset
 
     type RefBits;
@@ -577,12 +577,16 @@ pub(crate) trait MutatorAddressing: Addressing {
     // invalidate / reset / bump workspace, read backoff
 }
 pub(crate) trait RecoveryAddressing: Addressing {
-    // decode_root_slot, prepare_recovered_install, install_recovered_staging
+    // decode_root_slot, prepare_recovered_install, install_recovered_staging,
+    // validate_survivor_witness (default Ok; offsets: one region, a PersistentDirectRef)
 }
 pub(crate) trait HomeAddressing: Addressing {
     // writes_home_in_place (which committed writes overwrite a home),
     // validate_home_frame (the mode's own check of a home overwrite)
 }
+// Shared, generic over the facts above (no cfg, no mode branch):
+pub(crate) const fn survivor_proof<A: Addressing>(r: TransactionGcReclamation) -> SurvivorProof;
+//   Witness if GC_WITNESSES_SURVIVORS && (!GC_COPIES_SURVIVORS || r == NonMoving), else Copy
 // transaction-mvcc only (addressing/mvcc.rs):
 pub(crate) trait MvccAddressing: CommitAddressing + ReferenceAddressing {
     // publishes_native_graph, committed_targets,
@@ -600,19 +604,26 @@ pub(crate) type TransactionState = TransactionStateG<SelectedAddressing>; // sta
 These go through `A::...`:
 - the commit path, publication, recovery install, reference classification and
   the GC format bytes;
-- the collector contract (`collector.rs` reads `KIND` and `RELOCATION` of
-  `SelectedAddressing` and derives `MOVING` and the manifest code from them,
-  `manifest_code`);
+- the collector contract (`collector.rs` reads `KIND`, `RELOCATION` and
+  `GC_MOVING_EPOCH` of `SelectedAddressing` and derives `MOVING`,
+  `MOVING_EPOCH` and the manifest code from them, `manifest_code`);
 - the compatibility matrix (`MUTABLE_HOMES`, rule 2; `GC_WITNESSES_SURVIVORS`
   and `GC_MOVING_EPOCH`, rule 5), through the `TransactionAddressingMode`
   mirrors;
+- the survivor proofs of a GC cycle (`survivor_proof`): the control capture
+  (`state/control_capture.rs`), the mixed cleaner (`MixedChunkCleaner::for_reclamation`),
+  the certificate kinds (`GcCopyCertificate::validate`, GCRL2 only where
+  `GC_COPIES_SURVIVORS`, GCIP1 only where `GC_WITNESSES_SURVIVORS`), the standalone
+  relocation publisher and its recovery readers (copies only), and the seal's
+  chain-member class (`GC_CHAIN_MEMBERS`);
 - step 7 (`OUT_OF_PLACE_HISTORY_IN_RECORDS`, through the derived
   `components::derived::SNAPSHOT_HISTORY_IN_RECORDS`, in
   `RECLAIM_NEEDS_QUIESCENCE`);
 - the derived in-place facts of `transaction/components/derived.rs`
-  (`IN_PLACE_COMPACTION`, `CONTROL_CAPTURE_RUNS`, `GC_CERTIFIES_PAYLOAD`,
-  `OFFSET_CACHED_READS`, `MOVE_NEEDS_DRAINED_HOMES`), each pinned to a
-  feature expression; for Zero each is false or unchanged;
+  (`HOMES_NEED_IN_PLACE_LOG`, `IN_PLACE_COMPACTION` from `GC_COPIES_SURVIVORS`,
+  `CONTROL_CAPTURE_RUNS` from `GC_CONTROL_CAPTURE` and `GC_CHAIN_MEMBERS`,
+  `GC_CERTIFIES_PAYLOAD`, `OFFSET_CACHED_READS`, `MOVE_NEEDS_DRAINED_HOMES`),
+  each pinned to a feature expression; for Zero each is false or unchanged;
 - the version store's key (`HomeKey`, M06 6.2).
 
 Not everything mode-specific does yet: shared state code still has
@@ -718,8 +729,24 @@ Contracts:
   read validates framing, bounds and generation under source admission. A
   chunk reused at generation g+1 cannot satisfy a stale reference to g.
 - `decode_durable` refuses process-local handles inside persistent records.
+- An aborted direct publication (for example a commit cut after its object
+  bodies and before its first log entry) stays registered across nonmoving
+  checkpoints: an old member can still route an alias. The moving epoch's
+  normalized checkpoint rewrites every alias, so it drops an aborted
+  publication whose stream the selected bundle abandons; that bundle's
+  retirement discharges the bodies. Pending, committed or undischarged
+  uncovered publications still refuse the move.
 - The allocator never hands out a span whose generation would not fit 13 bits
   (`br.rs`). Exhaustion permanently removes that span.
+- A word is one alias of an object, not its name. Forward-chain publication
+  appends a new record and never relocates a persistent word, so existing
+  aliases stay valid. Single-version pglobals hold the guest's word. MVCC
+  pglobal and ttable versions hold the object identity (snapshots are shared
+  across Stores; `mvcc_snapshot_prepare_rejects_physical_object_words_before_history_install`),
+  and each read names the newest committed record. Two reads of an unchanged
+  root can therefore return different words. `tref.eq` compares identities
+  (`transaction_ref_eq`), so Wasm cannot tell them apart
+  (`native_wasm_cyclic_direct_graph_survives_updates_and_cold_recovery`).
 
 Implications:
 
@@ -727,11 +754,11 @@ Implications:
 |---|---|---|
 | Read path | slot lookup, then record | direct mapped record; no table lookup for payload |
 | Object metadata | table | table still kept for CC, visibility, identity, layout, inventory |
-| Moving GC | yes (copying, GCRL2 certificates) | nonmoving by default (GCIP1 in-place witness); moving only with `transaction-gc-offset-moving` + `RetainedGraph` (`collector.rs`) |
+| Moving GC | `Compacting` (default): yes (copying, GCRL2 certificates); `NonMoving`: no, Zero's control capture witnesses survivors in place (GCIP1) | nonmoving by default (GCIP1 in-place witness); moving only with `transaction-gc-offset-moving` + a collector with `OFFSET_RELOCATION` (`RetainedGraph`, `ParallelSnapshot`; `PersistentCollector::MOVING_EPOCH`, `collector.rs`) |
 | GC recovery format byte | 1 / 4 / 6 | 2 or 3 / 5 / 7 (`collector.rs`) |
 | Logging schemes | Zero, Undo, Redo | Zero only |
 | Generation width | 30 bits (log entry) | 13 bits (reference word) |
-| Space | old versions reclaimed by moving GC | nonmoving GC keeps any chunk holding a version of a live object |
+| Space | `Compacting`: old versions reclaimed by moving GC; `NonMoving`: a chunk holding a live record stays (chunks of only dead or superseded records retire) | nonmoving GC keeps any chunk holding a version of a live object |
 
 The measured trade-off (offsets write about one third of the GC bytes, but end
 2.56x more occupied after repeated updates) is in
@@ -870,7 +897,7 @@ This is how CXL was added (`docs/shisoft/2026-11-13-cxl-native-backend.md`).
 | Non-DAX rejection | `dax_pmem_fsdax_path_rejects_non_dax_storage` | `vm/memory/tmemory.rs` |
 | Execution ownership | owner tests | `vm/memory/tmemory.rs`; `persist_region_set/tests/linear_execution_owner_tests.rs` |
 | Live DAX growth cuts | growth cut before every durable store, then reopen | `tm/block_region/dax_growth_tests.rs` |
-| Crash cuts on file-backed log | production log/GC cut tests using `persistence_sim` | `transaction/cxl_failure_tests.rs`; simulator `tm/block_region/persistence_sim.rs` |
+| Crash cuts on file-backed log | production log/GC cut tests using `persistence_sim`. Cuts inside a capture preparation keep a registry pin past Store drop and are left to process-isolated tests; under offset-moving the GC profile therefore bootstraps the moving control during seeding | `transaction/cxl_failure_tests.rs`; simulator `tm/block_region/persistence_sim.rs` |
 | Direct reference codec | `persistent_generation_high_bits_are_not_handle_tags`, `canonical_words_round_trip_and_reject_truncation` | `transaction/direct_address.rs` |
 
 `persistence_sim` is a test-only shadow of what survives a cut. It decides
@@ -938,6 +965,18 @@ WASMTIME_TEST_REAL_PMEM=1".
     snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`, M06 6.6).
 14. `ObjectIndexPersistencePolicy::PersistentIndex` is not implemented.
 15. `persistence_sim` cannot model resize.
+16. Offset addressing rejects a module whose exception tag carries a
+    transactional reference: "direct-offset transactional references in native
+    exception payloads require heap root disclosure and are not supported"
+    (`environ/src/compile/module_environ.rs`, imported and defined tags;
+    `ExnType::new` in `types.rs`; test
+    `transaction_native_exception_payloads_are_not_gc_pointers`). The commit's
+    reference inventory (stack maps, host roots, workspaces) cannot see a word
+    stored in an exception object on the ordinary GC heap. Rewritten Kotlin
+    modules have such a tag (the `Throwable` payload), so Kotlin guests do not
+    load under offset addressing; the Kotlin integration tests check this error
+    and skip. What supporting it would take:
+    `docs/shisoft/2026-11-20-offset-exception-payload-disclosure.md`.
 
 ---
 

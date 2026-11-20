@@ -89,6 +89,20 @@ fn exercise(gc: bool, cut: Option<(usize, Failure)>, must_publish: bool) -> Resu
         instance
             .get_typed_func::<(), ()>(&mut store, "seed")?
             .call(&mut store, ())?;
+        if gc && cfg!(feature = "transaction-gc-offset-moving") {
+            // The moving epoch's first collection bootstraps a control
+            // capture before marking. Every cut inside it leaves an unresolved
+            // capture preparation, whose registry pin outlives the Store by
+            // design: the same process-isolated class as the middle cuts
+            // below. Bootstrap here, so the profiled collection is a
+            // steady-state cycle whose first and last events this in-process
+            // profile can claim, as in nonmoving builds.
+            assert!(
+                store
+                    .transaction_persistent_gc(TransactionPersistentGcConfig::default())?
+                    .complete
+            );
+        }
         instance
             .get_typed_func::<(), ()>(&mut store, "prune")?
             .call(&mut store, ())?;

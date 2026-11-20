@@ -51,24 +51,6 @@ impl TransactionAddressingMode {
         }
     }
 
-    /// `Addressing::HOMES_RELOCATE_BY_IDENTITY` of this mode (stated for the
-    /// offset type as above).
-    pub(crate) const fn homes_relocate_by_identity(self) -> bool {
-        match self {
-            Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::HOMES_RELOCATE_BY_IDENTITY,
-            Self::PersistentOffset => false,
-        }
-    }
-
-    /// `Addressing::HOMES_NEED_IN_PLACE_LOG` of this mode (stated for the
-    /// offset type as above).
-    pub(crate) const fn homes_need_in_place_log(self) -> bool {
-        match self {
-            Self::ObjectTable => <super::addressing::ObjectTableAddressing as super::Addressing>::HOMES_NEED_IN_PLACE_LOG,
-            Self::PersistentOffset => true,
-        }
-    }
-
     /// `Addressing::GC_WITNESSES_SURVIVORS` of this mode (stated for the offset
     /// type as above).
     pub(crate) const fn gc_witnesses_survivors(self) -> bool {

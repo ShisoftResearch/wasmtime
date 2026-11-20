@@ -1026,6 +1026,233 @@ adds one.
   installed what the pins allow, and open snapshots may pin the rest. So under
   Undo/Redo + MVCC a `NonMoving` cycle never needs the full barrier.
 
+## Item D: NonMoving reclamation for Zero + object table (2026-11-20)
+
+Until now rule 5 rejected `NonMoving` for Zero logging with object-table addressing (the
+default build). This section explains why, how witnessing removes the copies, and why
+recovery still finds every live object.
+
+### What the Zero capture does today, and why it copies
+
+A Zero object-table cycle runs `Control init -> WholeDead -> Mixed -> Control (prepare,
+finalize, install) -> ControlRetire -> ForgetControl -> Complete`. The control seal is the
+recovery baseline. Once it is installed, `ControlRetire` retires every log block the seal
+covers: the application LPs below each stream's closed cut. It also retires every
+object-data chunk below the stream's object floor unless a seal-named record or a resident
+directory source lies in it (`prepare_control_retirement`, `protected`). After that, the
+only durable name of a survivor whose LP is gone is the seal's carrier for it.
+
+In table builds a carrier has one proof kind, GCRL2: a committed *physical copy*
+(`expected != replacement`). The certificate format was chosen per build
+(`GcCopyCertificate::MAGIC`, `SELECTED_IS_OFFSET`). So preparation
+(`state/control_capture.rs`) gives every survivor still at its ordinary publication a raw
+copy, a readback and a committed GCRL2 group. A survivor that already has a committed copy
+reuses that certificate. The copies let `ControlRetire` retire the application chunks the
+survivors came from. In effect every cycle compacts everything below the floor. Skipping
+`Mixed` would still copy every ordinary survivor in the capture, and that is why rule 5
+rejected `NonMoving`.
+
+Offsets carry a second proof kind, GCIP1: a witness with
+`expected == replacement == origin.initial` and no predecessor. Only the selected seal commits
+it; it is never a standalone LP. `ControlRetire` protects the chunk a seal-named record lies in,
+so the record stays and its chunk is not retired.
+
+### The witness alternative
+
+Witnessing does not depend on offsets. It needs three things:
+
+1. **The witnessed bytes never change while a seal names them.** Zero writes every version
+   out of place (`LoggingScheme::CERTIFIED_COPY_ALLOWED`; the same fact allows copying). The
+   control capture runs only when `GC_CONTROL_CAPTURE` holds, which is `CERTIFIED_COPY_ALLOWED`.
+2. **The seal names the record with its full identity and checksum.** The carrier holds the
+   same 264-byte certificate; `expected` is the validated current record.
+3. **Retirement never retires a chunk a seal-named record lies in.** This is already shared code:
+   `protected` holds every carrier's `replacement` chunk and every resident source's chunk, both
+   in-process and when retirement is derived again from the selected seal after a restart.
+
+The table build lacked two things. The proof kind was fixed per build, and GCIP1 validation also
+checked direct-offset framing (one region, a `PersistentDirectRef`). The change makes the proof
+kind a property of each certificate, and each addressing states which kinds it can produce:
+
+| Trait item | Object table | Offsets | Meaning |
+|---|---|---|---|
+| `Addressing::GC_WITNESSES_SURVIVORS` | **true** (was false) | true | The control seal can certify a survivor where it lies (GCIP1). |
+| `Addressing::GC_COPIES_SURVIVORS` (new) | true | false | A compacting cycle copies survivors (mixed cleaner, control capture); GCRL2 is a proof kind of the mode. |
+| `Addressing::validate_survivor_witness` (new hook, default `Ok`) | default | one region, `PersistentDirectRef` | Mode-specific framing of a witnessed record. |
+
+- **Capture choice.** One shared function `survivor_proof::<A>(reclamation)` decides. It
+  witnesses when `GC_WITNESSES_SURVIVORS && (!GC_COPIES_SURVIVORS ||
+  !reclamation.moves_survivors())`; otherwise it copies. There is no cfg and no
+  object-table branch: offsets always witness, the table witnesses in a `NonMoving` cycle and
+  copies in a `Compacting` one.
+- **Certificates.** The magic follows the proof kind (`GCRL2` for a copy, `GCIP1` for a
+  witness). `validate` dispatches on the kind and admits only the kinds the selected addressing
+  produces. Standalone GC-relocation LPs carry copies only, in the publisher and in both
+  recovery readers of committed suffixes; a witness is committed only by the selected seal.
+- **Why two facts and not one.** The object table has both proofs and offsets have only the
+  witness. A single "witnesses" flag cannot say "copies when compacting". Rule 5 keeps its
+  condition, `GC_CONTROL_CAPTURE && !GC_WITNESSES_SURVIVORS` rejects, and now no shipped
+  addressing trips it. The second clause (the offset moving epoch) is unchanged.
+- **Format.** Table seals may now contain GCIP1 frames. The seal and carrier magics are
+  unchanged (GCSL0004/GCCR0004) because every old seal decodes unchanged. An older binary
+  that reads a seal written by a `NonMoving` cycle fails closed on the unknown frame.
+
+### The NonMoving Zero cycle
+
+`Control init -> WholeDead -> Control (witnessing) -> ControlRetire -> ForgetControl ->
+Complete`; `Mixed` is skipped. For each survivor, preparation does one of three things:
+
+- the current record has a committed certificate (a GCRL2 copy, or a witness from an earlier
+  `NonMoving` cycle): carry it forward unchanged (`Reuse`, ranged validation, as before);
+- the current record is an ordinary publication: validate its body (the same ranged checksum
+  read the copy path starts with), then witness it. No allocation, no write, no LP;
+- copies are never made, so the copy batch stays empty and the witness serials cannot collide
+  with copy serials.
+
+Finalization and installation are unchanged. `ControlRetire` retires the covered log blocks
+and every chunk below the floor that holds no seal-named record: dead objects, and also
+superseded versions of live objects. `WholeDead` could not retire the latter, because every
+physical version of a retained identity stays there. A chunk that holds a live record stays.
+
+**A later Compacting cycle** compacts as before. `Mixed` copies the live records out of sealed
+mixed chunks, with the witness serial as predecessor. The capture copies a survivor whose
+current certificate is a witness: it does not reuse a witness, because a compacting capture
+moves every survivor out of the application chunks. So a `Compacting` cycle after a
+`NonMoving` one leaves the placement a `Compacting` cycle alone would.
+
+### Recovery argument
+
+Invariant W: at every instant, every live object's current record R satisfies two conditions.
+(a) R is named either by a retained application LP, or by a carried certificate of the
+selected seal whose `replacement` is R (possibly followed by committed GCRL2 successors). (b)
+No chunk that holds an R is retired, and R's bytes match the named checksum.
+
+| Crash point | Durable state | Why W holds |
+|---|---|---|
+| During `WholeDead` | some wholly dead chunks retired | They held only dead records, and every version of a live identity stays. LPs and the previous seal are untouched. |
+| During preparation | nothing new: witnesses are in RAM only | The previous authority (LPs, previous seal) is intact. Unlike a copying capture, no copy group was published, so no relocation replay is needed. |
+| During finalization, before the seal is selected | carrier records, unselected | Unselected carriers are ignored; the old authority holds. |
+| Seal selected, before or during installation, `ControlRetire`, `ForgetControl` | new seal; some covered blocks retired | Before the seal, the `Check` phase proves the carriers name exactly the resident directory. LPs retire only when the seal covers them. Data retirement keeps every chunk a selected carrier names, and a restart derives that set from the selected seal again. |
+| The next cycle | | It reuses each carried witness verbatim. Dropping one would lose the object once its LP is gone, so `Check` refuses an inventory with an unproved survivor. |
+
+Commits never interleave with these steps: the postmark runs under the exclusive cleaner
+admission (`ensure_quiescent_cleaner_admission`), as in a `Compacting` cycle. A commit after
+the seal is an uncovered LP, and the next seal witnesses it.
+
+### Fragmentation counters
+
+The report fields are the same (`unreclaimed_mixed_chunks`, `_live_bytes`, `_dead_bytes`).
+In-place builds keep counting them after `WholeDead`. A Zero `NonMoving` cycle counts them in
+`ControlRetire` preparation, which already walks every resident source to protect its chunk.
+A chunk counts when it is below the floor and would have been retired but is kept because it
+holds a live record, and when it also holds dead bytes. Its live bytes are the resident
+records in it. Its dead bytes are its used bytes minus the live bytes, which includes
+superseded versions: the storage a compacting cycle would have reclaimed. This costs one map
+insert per survivor on a walk that already happens, plus one chunk-header read per kept chunk.
+A `Compacting` cycle does not compute it.
+
+### Step 7 (MVCC) and ParallelSnapshot
+
+- **Zero + object table + MVCC.** MVCC history is in RAM (`SNAPSHOT_HISTORY_IN_RECORDS` is
+  false), so every postmark step is a `GcStep::Reclaim`: it waits until each open snapshot is
+  at or after E (rule 4), as in a `Compacting` cycle. Zero has no `Quiescent` step, so a
+  `NonMoving` Zero cycle never needs the full barrier. Witnessing reads a body the way copying
+  starts. Rule 5 (collected history) is unchanged: resident cleanup still forgets each
+  collected object's history.
+- **ParallelSnapshot** only marks (workers over the immutable E, marks imported on the Store
+  thread). The postmark is shared, so witnessing is the same for every collector.
+
+### Cost
+
+Per ordinary survivor, a copying capture validates the body (a read), allocates, writes the
+copy, reads it back, and publishes a GCRL2 group LP. A witnessing capture only validates the
+body. Both pay 264 carrier bytes in the seal, the same as a reused certificate. Carried-forward
+witnesses cost what reused certificates cost. Witnessing work is therefore proportional to new
+survivors, like the offset witness path, and never more than the copy path's first step.
+
+### Model
+
+The capture/retirement models (`scan_capture_supersession`, `scan_recovery`) abstract survivors
+as a set of copied identities and retire object chunks wholesale, so neither covers a survivor
+left in a chunk below the floor. `tests/transaction_gc_tla/zero_nonmoving_witness/` adds that
+variant: records in chunks, two cycles, witness or copy per cycle, retirement with seal
+protection, one crash anywhere, and recovery from LPs or the selected seal.
+
+Results (TLC, exhaustive): `safe_nn`, `safe_nc`, `safe_cn` and `safe_cc` (the reclamation modes
+of the two cycles) hold `LiveRecoverable`, `CarriersMatchBytes`, `NonMovingCopiesNothing`,
+`CompactingMovesSurvivors` and `Progress`, at 17,246 to 579,924 distinct states. Each control
+violates its named invariant:
+
+- retirement that protects only copy destinations (`bad_no_protect`, 9-state trace);
+- a dropped carried witness (`bad_drop_carried`);
+- in-place homes, which shows why witnessing needs Zero's immutable records
+  (`bad_mutable_homes`, `CarriersMatchBytes`);
+- LP retirement before the seal (`bad_early_retire`);
+- witnessing the E record instead of the resident one (`bad_stale_witness`);
+- a compacting capture that reuses a witness (`bad_reuse_witness`, `CompactingMovesSurvivors`).
+
+Three reachability witnesses show that a `NonMoving` ControlRetire frees a chunk of superseded
+and dead records, that it keeps the mixed chunk, and that a crash after the seal resumes from it.
+The model needed no change to the implementation plan above.
+
+### Item D measurements (Genoa, 2026-11-20)
+
+**Setup.** Measured on Genoa (AMD EPYC 9654, ext4 on NVMe, not tmpfs), pinned to cores 0-15, with
+release test binaries built with `nightly-2026-07-03`. Base is `c5d3538062`; the candidate has
+the runtime code of `9d3996e30b` (later commits change only tests and docs). Each
+configuration ran 3 times, in a rotating order. Values are medians.
+
+**In-crate runner** (`durable_gc_measurement_tests`, `WASMTIME_GC_MEASURE_RECLAMATION`,
+3 rounds per case). "setup" is the first cycle, where every survivor is still at its ordinary
+publication. "rounds" are later cycles after the case's mutation. Bytes are the mapping
+writes and the expanded msync bytes of the GC calls. "blocks" is the number of occupied
+payload blocks after the cycle; "live chunks" is the number of distinct chunks that hold a
+live record.
+
+| Case (nodes) | Cycle | base Compacting | Compacting | NonMoving |
+|---|---|---|---|---|
+| unchanged_heap (4096) | setup | 6.84 s, 17.2 MB written, 588 MB flushed | 7.45 s, same bytes | 6.52 s, 15.7 MB, 566 MB |
+| unchanged_heap (4096) | rounds | 6.54 s, 15.7 MB, 566 MB | 6.60 s, same | 6.38 s, 15.7 MB, 566 MB |
+| few_updates (4096) | rounds | 6.36 s, 192 B copied | 7.24 s (min 6.34), same bytes | 6.39 s, 0 copied |
+| root_removal (4096) | rounds | 7.36 s, 82 KB copied, 6.3 MB written | 7.25 s, same | **2.43 s**, 0 copied, 5.8 MB |
+| churn (1024) | setup | 1.84 s | 1.95 s | 1.62 s |
+| churn (1024) | rounds | 4.74 s, 119 KB copied, 4.7 MB written, 205 MB flushed; 14 blocks, 2 live chunks | 4.66 s, same bytes and blocks | **1.72 s**, 0 copied, 3.9 MB, 144 MB; **48 blocks, 42 live chunks** |
+
+**gc-comparison** (one full-scheduling cycle after a seed, 8 churns and clearing the garbage;
+retained collector; `/proc/self/io` write bytes):
+
+| Shape (nodes) | base Compacting | Compacting | NonMoving |
+|---|---|---|---|
+| distinct (16384) | 51.5 s, 16385 copies (1.9 MB), 3.28 GB written; mixed cleaning 29.0 s | 53.3 s, same counts | **22.6 s**, 0 copies, 0.57 GB written; capture prep 0.21 s |
+| distinct (4096) | 5.71 s, 147 MB; capture prep 402 ms | 5.61 s, same | 5.32 s, 138 MB; capture prep 51 ms |
+| alias (4096) | 79 ms, 385 KB | 80 ms, same | 54 ms, 168 KB |
+
+**Reading.**
+
+- **Compacting is unchanged.** Copies, written, flushed, retired and control bytes are
+  identical to base in every cell. Times stay within the run-to-run spread (±4% on the medians
+  of the large cells; the few_updates median spread is noise, its minimum equals base).
+  The commit path is not touched by this item.
+- **NonMoving is never slower than Compacting**, and is much cheaper wherever compaction has
+  work. Churn rounds take -63%, root_removal rounds -67%, and the distinct 16384 cycle -56%
+  with -83% bytes written, because it skips the mixed cleaner and every survivor copy.
+- **Witnessing is cheap.** It replaces a copy with the ranged validation read the copy path
+  starts with: capture preparation goes from 402 ms to 51 ms at 4096 survivors. Its cost per
+  survivor is the offset witness path's.
+- **Where there is no copy work, the modes cost the same.** In the unchanged_heap and
+  few_updates rounds, a per-cycle cost independent of survivors dominates (about 566 MB of
+  expanded msync for a 4096-node heap). It predates this item and is shared by both modes.
+- **Fragmentation is the price.** In churn every replaced node commits in its own
+  transaction, and the commit path spreads those records over many chunks (about 6 per
+  512 KiB chunk). Compacting gathers the 1024 survivors into 2 chunks (14 blocks). NonMoving
+  keeps 42 live chunks (48 blocks, 3.4x), and 684 chunks for 4096 nodes in a one-off run.
+  The occupancy stays bounded from round to round: each cycle retires the chunks the previous
+  churn emptied. The report's `unreclaimed_mixed_*` counts it, and a `Compacting` cycle
+  reclaims it.
+
+Raw ledgers, JSON and binary hashes are kept on Genoa under
+`~/.cache/wasmtime-nmz-genoa-20261120/logs/{measure,exp}`.
+
 ## Step 8 notes: benchmark MVCC commit path and cost counters (2026-11-19)
 
 **What was wrong.** The benchmark-only MVCC terminal commit (`state.rs`,

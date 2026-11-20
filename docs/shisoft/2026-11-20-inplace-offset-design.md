@@ -813,3 +813,34 @@ generic over the key like every other hook, and finds the chain through
   same source moves by ±3% between partition counts. This is code placement,
   not new work, but it is the default profile's number and is reported as
   such.
+- **Decision (coordinator, 2026-11-20).** The 16-unit read delta is accepted
+  as code placement on this evidence. The same offset-read-cost A/B is re-run
+  on the final code after phase 5; if the default-profile delta is still
+  above 3% then, a fix is sought.
+
+### Phase 0 after merging consolidation `c211aad50b` (items D, E)
+
+Item D made the object table witness survivors too (`GC_WITNESSES_SURVIVORS`
+true for both modes) and added `GC_COPIES_SURVIVORS` and `GC_CHAIN_MEMBERS`.
+Two of phase 0's facts were the same properties and are folded into D's:
+
+- `HOMES_RELOCATE_BY_IDENTITY` is `GC_COPIES_SURVIVORS` (a mode can move a
+  survivor by copying while references stay valid): removed;
+  `IN_PLACE_COMPACTION = IN_PLACE_OBJECTS && GC_COPIES_SURVIVORS`.
+- `HOMES_NEED_IN_PLACE_LOG` follows from `OUT_OF_PLACE_HISTORY_IN_RECORDS`
+  (an out-of-place version would become a chain record): now a derived
+  constant, `IN_PLACE_OBJECTS && OUT_OF_PLACE_HISTORY_IN_RECORDS`.
+- `OUT_OF_PLACE_HISTORY_IN_RECORDS` stays (its reader is visibility, step
+  7), pinned equal to `GC_CHAIN_MEMBERS` (the same physical chains, read by
+  the GC format).
+- `CONTROL_CAPTURE_RUNS` was `GC_CONTROL_CAPTURE || GC_WITNESSES_SURVIVORS`;
+  with the table witnessing that would start a capture in object-table
+  Undo/Redo stores (its pin caught it). It is now
+  `GC_CONTROL_CAPTURE || GC_CHAIN_MEMBERS`: the capture is Zero's recovery
+  baseline, and offsets need its topology seal before dead bodies retire;
+  under in-place homes offsets witness only (`GC_COPIES_SURVIVORS` false), so
+  `survivor_proof` is a witness, whose payload coverage phase 1 narrows to
+  the frame (`GC_CERTIFIES_PAYLOAD`).
+- §5.1's `HOMES_RELOCATE_BY_IDENTITY` and `HOMES_NEED_IN_PLACE_LOG` rows, and
+  the phase 0 notes above that list them as addressing facts, are superseded
+  by this list.

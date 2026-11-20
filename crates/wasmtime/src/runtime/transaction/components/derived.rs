@@ -19,19 +19,30 @@ const IN_PLACE_OBJECTS: bool = <SelectedLoggingScheme as LoggingScheme>::IN_PLAC
 pub(crate) const SNAPSHOT_HISTORY_IN_RECORDS: bool =
     <SelectedAddressing as Addressing>::OUT_OF_PLACE_HISTORY_IN_RECORDS && !IN_PLACE_OBJECTS;
 
-/// The in-place postmark's compaction step may run: it moves homes, which
-/// only identity-resolved references can follow. Offsets move homes only in
-/// the moving epoch.
+/// In-place homes must not silently fall back to out-of-place publications on
+/// a log that cannot overwrite in place: under an addressing that keeps
+/// out-of-place versions as chain records (offsets), such a version would
+/// become a chain successor, which in-place homes never create (design D1).
+pub(crate) const HOMES_NEED_IN_PLACE_LOG: bool =
+    IN_PLACE_OBJECTS && <SelectedAddressing as Addressing>::OUT_OF_PLACE_HISTORY_IN_RECORDS;
+
+/// The in-place postmark's compaction step may run: it moves homes by copying
+/// them, which only a mode that can copy survivors while references stay valid
+/// (`GC_COPIES_SURVIVORS`, the object table: references are identities)
+/// allows. Offsets move homes only in the moving epoch.
 pub(crate) const IN_PLACE_COMPACTION: bool =
-    IN_PLACE_OBJECTS && <SelectedAddressing as Addressing>::HOMES_RELOCATE_BY_IDENTITY;
+    IN_PLACE_OBJECTS && <SelectedAddressing as Addressing>::GC_COPIES_SURVIVORS;
 
 /// The post-mark control capture runs: Zero's capture is its recovery
-/// baseline, and an addressing that witnesses survivors where they lie
-/// (offsets) needs the capture's topology seal before dead bodies retire.
-/// Only a copying capture (object table) is excluded for in-place homes.
+/// baseline (`GC_CONTROL_CAPTURE`), and a mode whose seal carries chain
+/// members (`GC_CHAIN_MEMBERS`, offsets) needs the capture's topology seal
+/// before dead bodies retire, so it runs there under in-place homes too (with
+/// in-place witnesses, never copies: offsets do not copy survivors). An
+/// object-table store with in-place homes runs no capture: it reclaims whole
+/// dead chunks and compacts in one quiescent step.
 pub(crate) const CONTROL_CAPTURE_RUNS: bool =
     <SelectedLoggingScheme as LoggingScheme>::GC_CONTROL_CAPTURE
-        || <SelectedAddressing as Addressing>::GC_WITNESSES_SURVIVORS;
+        || <SelectedAddressing as Addressing>::GC_CHAIN_MEMBERS;
 
 /// GC witnesses and moving carriers may certify a record's payload bytes:
 /// nothing overwrites a published record in place.
@@ -56,6 +67,7 @@ const IN_PLACE_FEATURES: bool = cfg!(any(
 const OFFSET_FEATURE: bool = cfg!(feature = "transaction-address-offset");
 const _: () = assert!(IN_PLACE_OBJECTS == IN_PLACE_FEATURES);
 const _: () = assert!(SNAPSHOT_HISTORY_IN_RECORDS == (OFFSET_FEATURE && !IN_PLACE_FEATURES));
+const _: () = assert!(HOMES_NEED_IN_PLACE_LOG == (OFFSET_FEATURE && IN_PLACE_FEATURES));
 const _: () = assert!(IN_PLACE_COMPACTION == (!OFFSET_FEATURE && IN_PLACE_FEATURES));
 const _: () = assert!(CONTROL_CAPTURE_RUNS == (OFFSET_FEATURE || !IN_PLACE_FEATURES));
 const _: () = assert!(GC_CERTIFIES_PAYLOAD == !IN_PLACE_FEATURES);

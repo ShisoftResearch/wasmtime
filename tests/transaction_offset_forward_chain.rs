@@ -382,10 +382,7 @@ fn retained_gc_aliases_source_retirement_and_recovery() -> wasmtime::Result<()> 
 }
 
 #[test]
-#[cfg(all(
-    feature = "transaction-gc-parallel",
-    not(feature = "transaction-gc-offset-moving")
-))]
+#[cfg(feature = "transaction-gc-parallel")]
 fn parallel_gc_aliases_source_retirement_and_recovery() -> wasmtime::Result<()> {
     gc_recovery(TransactionPersistentCollector::ParallelSnapshot)
 }

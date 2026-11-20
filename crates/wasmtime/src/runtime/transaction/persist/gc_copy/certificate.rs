@@ -1,8 +1,12 @@
-//! Compile-selected survivor authority framing. Table builds use GCRL2 copies;
-//! direct builds use GCIP1 original in-place sources and reject copy frames.
-//! Decoding is never commitment: copies need a GC LP, GCIP1 needs the selected
-//! main control seal, and both require complete physical body validation.
+//! Survivor authority framing. The proof kind is a property of each
+//! certificate: a GCRL2 physical copy or a GCIP1 in-place witness. The
+//! addressing states which kinds it produces (`GC_COPIES_SURVIVORS`,
+//! `GC_WITNESSES_SURVIVORS`): object-table builds both, offset builds only
+//! witnesses. Decoding is never commitment: copies need a GC LP, GCIP1 needs
+//! the selected main control seal, and both require complete physical body
+//! validation.
 use super::*;
+use crate::runtime::transaction::{Addressing, SelectedAddressing};
 
 /// Canonical ordinary publication, retained as identity after its bytes retire.
 /// Storage incarnation/region and initial content identity are in `initial`.
@@ -18,9 +22,10 @@ pub(crate) struct GcPublicationOrigin {
     pub(crate) initial: GcObjectRecordRef,
 }
 
-/// Shared control-carrier fields for the compile-selected proof kind. GCRL2
-/// describes a physical copy; GCIP1 has identical original/expected/replacement
-/// records and no predecessor. The wire tags and validators are disjoint.
+/// Shared control-carrier fields of both proof kinds. GCRL2 describes a
+/// physical copy; GCIP1 has identical original/expected/replacement records
+/// and no predecessor. The kind follows from `expected == replacement`; the
+/// wire tags and validators are disjoint.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GcCopyCertificate {
     pub(crate) serial: u64,
@@ -35,11 +40,20 @@ pub(crate) struct GcCopyCertificate {
 
 impl GcCopyCertificate {
     pub(crate) const ENCODED_LEN: usize = 264;
-    const MAGIC: &'static [u8; 5] = if SELECTED_IS_OFFSET {
-        crate::runtime::transaction::direct_gc::IN_PLACE_MAGIC
-    } else {
-        b"GCRL2"
-    };
+    const COPY_MAGIC: &'static [u8; 5] = b"GCRL2";
+
+    /// An in-place survivor witness (GCIP1), not a physical copy (GCRL2).
+    pub(crate) fn is_witness(&self) -> bool {
+        self.expected == self.replacement
+    }
+
+    fn magic(&self) -> &'static [u8; 5] {
+        if self.is_witness() {
+            crate::runtime::transaction::direct_gc::IN_PLACE_MAGIC
+        } else {
+            Self::COPY_MAGIC
+        }
+    }
 
     pub(crate) fn validate(&self) -> Result<()> {
         ensure!(
@@ -66,13 +80,14 @@ impl GcCopyCertificate {
                 && self.expected.checksum == self.replacement.checksum,
             "GC certificate changes logical object contents or identity"
         );
-        if SELECTED_IS_OFFSET {
-            crate::runtime::transaction::direct_gc::validate_in_place(self)?;
-        } else {
+        // A mode without copies validates every certificate as a witness, so
+        // a copy frame there fails with the witness rules.
+        if self.is_witness() || !<SelectedAddressing as Addressing>::GC_COPIES_SURVIVORS {
             ensure!(
-                self.expected != self.replacement,
-                "GCRL2 requires a physical copy"
+                <SelectedAddressing as Addressing>::GC_WITNESSES_SURVIVORS,
+                "GCIP1 witnesses are not a survivor proof of this addressing"
             );
+            crate::runtime::transaction::direct_gc::validate_in_place(self)?;
         }
         let original = self.origin.initial;
         let expected = self.expected;
@@ -97,7 +112,7 @@ impl GcCopyCertificate {
     pub(crate) fn encode(&self) -> Result<[u8; Self::ENCODED_LEN]> {
         self.validate()?;
         let mut bytes = [0; Self::ENCODED_LEN];
-        bytes[..5].copy_from_slice(Self::MAGIC);
+        bytes[..5].copy_from_slice(self.magic());
         for (offset, value) in [
             (8, self.serial),
             (16, self.epoch),
@@ -169,7 +184,8 @@ impl GcCopyCertificate {
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self> {
         ensure!(
             bytes.len() == Self::ENCODED_LEN
-                && &bytes[..5] == Self::MAGIC
+                && (&bytes[..5] == Self::COPY_MAGIC
+                    || &bytes[..5] == crate::runtime::transaction::direct_gc::IN_PLACE_MAGIC)
                 && bytes[5..8] == [0; 3]
                 && bytes[36..40] == [0; 4],
             "invalid GC copy certificate framing"
@@ -195,6 +211,10 @@ impl GcCopyCertificate {
             replacement: GcObjectRecordRef::decode(&bytes[200..264])?,
         };
         certificate.validate()?;
+        ensure!(
+            &bytes[..5] == certificate.magic(),
+            "GC certificate tag differs from its proof kind"
+        );
         Ok(certificate)
     }
 }
@@ -205,7 +225,7 @@ impl GcCopyCertificate {
 /// or a successor whose rejection is under test.
 #[cfg(test)]
 pub(crate) fn selected_certificate_for_test(mut copy: GcCopyCertificate) -> GcCopyCertificate {
-    if SELECTED_IS_OFFSET {
+    if !<SelectedAddressing as Addressing>::GC_COPIES_SURVIVORS {
         copy.predecessor_serial = 0;
         copy.expected = copy.origin.initial;
         copy.replacement = copy.origin.initial;
@@ -261,7 +281,10 @@ mod tests {
     fn gc_certificate_preserves_canonical_origin_across_moves() {
         let first = certificate();
         let first_bytes = first.encode().unwrap();
-        assert_eq!(&first_bytes[..5], GcCopyCertificate::MAGIC);
+        // The first certificate of a copying mode is a copy; a mode without
+        // copies has only witnesses.
+        assert_eq!(&first_bytes[..5], first.magic());
+        assert_eq!(first.is_witness(), SELECTED_IS_OFFSET);
         assert_eq!(&first_bytes[64..72], &11u64.to_le_bytes());
         assert_eq!(GcCopyCertificate::decode(&first_bytes).unwrap(), first);
         let second = GcCopyCertificate {
@@ -286,6 +309,45 @@ mod tests {
         assert_eq!(decoded.expected, first.replacement);
         // There is no backend or predecessor body needed to decode its identity.
         assert_ne!(decoded.origin.initial, decoded.expected);
+    }
+
+    /// Object-table builds have both proof kinds: an identity certificate at
+    /// the ordinary publication is a GCIP1 witness, tagged as one; the tag
+    /// must match the kind. Standalone groups never accept it.
+    #[test]
+    fn gc_certificate_proof_kind_follows_the_certificate() {
+        let copy = certificate();
+        let witness = GcCopyCertificate {
+            expected: copy.origin.initial,
+            replacement: copy.origin.initial,
+            predecessor_serial: 0,
+            ..copy
+        };
+        assert!(witness.is_witness());
+        let bytes = witness.encode().unwrap();
+        assert_eq!(&bytes[..5], b"GCIP1");
+        assert_eq!(GcCopyCertificate::decode(&bytes).unwrap(), witness);
+        let mut relabeled = bytes;
+        relabeled[..5].copy_from_slice(b"GCRL2");
+        assert!(GcCopyCertificate::decode(&relabeled).is_err());
+        if SELECTED_IS_OFFSET {
+            return;
+        }
+        assert!(!copy.is_witness());
+        let bytes = copy.encode().unwrap();
+        assert_eq!(&bytes[..5], b"GCRL2");
+        // A witness is never a copy successor or an intermediate step.
+        let late = GcCopyCertificate {
+            serial: 3,
+            predecessor_serial: 2,
+            ..witness
+        };
+        assert!(
+            late.validate()
+                .unwrap_err()
+                .to_string()
+                .contains("GCIP1 requires")
+        );
     }
 
     #[test]
@@ -355,6 +417,10 @@ mod tests {
                 ..v.expected
             }
         } else {
+            // An identity record with a predecessor: neither a copy nor a
+            // witness (a witness starts at the ordinary publication).
+            v.serial = 2;
+            v.predecessor_serial = 1;
             v.expected
         };
         variants.push(v);

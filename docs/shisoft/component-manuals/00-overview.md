@@ -97,7 +97,7 @@ every recorded build).
 | 2 | in-place homes need records that may be overwritten in place | logging `IN_PLACE_OBJECTS`; addressing `MUTABLE_HOMES` | `validate` |
 | 3 | in-place homes need a home's readers and writers ordered: a single-version read excludes a committer or is validated by the version store; an MVCC commit holds its write set through publish (R10) | logging `IN_PLACE_OBJECTS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH`; version store `VALIDATES_CURRENT_READS` | `validate` |
 | 4 | interleaved marking over in-place homes needs a store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | `validate_gc`, per GC call (`validate_interleaving`) |
-| 5 | non-moving reclamation needs every survivor-moving step to be skippable | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | `validate_gc` (`validate_reclamation`) |
+| 5 | non-moving reclamation needs every survivor-moving step to be skippable: a control capture no cycle skips must be able to witness survivors where they lie | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | `validate_gc` (`validate_reclamation`) |
 
 What the rules admit today: Undo and Redo run with single-version or MVCC
 visibility (rule 1), with object-table addressing only (rule 2), with every
@@ -107,8 +107,10 @@ through the version store's validated read, `VALIDATED_HOME_READS`; every
 policy holds its write set through publish, by its write locks or the
 certification permit), and with every collector (rule 4; `default_collector` makes
 Reference the default for in-place schemes). `NonMoving` reclamation is
-admitted for Undo/Redo and for Zero with offsets, except the retained
-collector under `transaction-gc-offset-moving` (rule 5). Volatile storage skips
+admitted for every scheme and addressing (Zero with the object table since item D,
+2026-11-20: its control capture witnesses survivors instead of copying them),
+except the collectors that run the offset moving epoch (`RetainedGraph`, `ParallelSnapshot`) under
+`transaction-gc-offset-moving` (rule 5). Volatile storage skips
 the matrix: a volatile log falls back to publications, so no home is
 overwritten in place.
 
@@ -118,7 +120,6 @@ Rules kept elsewhere, because they need more than the components:
   and persistent-offset storage rejects `Config::guest_debug` (`transaction/reopen.rs`);
 - automatic GC × storage: an automatic schedule needs checked persistent
   storage (`TransactionComponentConfig::validate`);
-- `ParallelSnapshot::AVAILABLE` is false under `transaction-gc-offset-moving`;
 - Cargo implications: `transaction-logging-undo`/`-redo` enable
   `transaction-gc-reference`; `transaction-gc-offset-moving` enables
   `transaction-address-offset` and `transaction-gc-retained`.
@@ -146,6 +147,7 @@ counter is named.
 | `NonMoving` reclamation never reclaims a mixed chunk (live and dead records); a later `Compacting` cycle does | M03 3.2.5, 3.4.7 | report `unreclaimed_mixed_chunks`, `unreclaimed_mixed_live_bytes`, `unreclaimed_mixed_dead_bytes` |
 | Under in-place compaction, a chunk that holds a committed root record (a persistent global's or table's) is never retired: in-place builds run no control capture that could relocate the record, so about one chunk per persistent global or table stays (`chunk_contains_retained_records`) | M03 3.4.7 | test `persistent_gc_compacts_mixed_chunks_with_in_place_homes` |
 | Offset addressing relocates references at a commit only with exactly one attached Store ("direct reference relocation requires exactly one attached Store") | M04 4.9 | test `direct_reference_relocation_requires_one_store_and_excludes_another_guard` |
+| Offset addressing rejects modules whose exception tags carry transactional references ("... native exception payloads require heap root disclosure ..."), so Kotlin guests run with object-table addressing only | M04 4.9 limit 16, M05 5.8 | test `transaction_native_exception_payloads_are_not_gc_pointers`; Kotlin tests skip under offset |
 | Under MVCC, offset reclamation waits for no snapshot at all (`RECLAIM_NEEDS_QUIESCENCE`: snapshots read superseded records) | M06 6.6 | `steps_deferred` (`MvccGcSnapshotCounters`) |
 | In-place compaction under MVCC needs the full barrier (no snapshot, no pending commit): it moves homes the store names and needs the store drained (`GcStep::Quiescent`) | M06 6.6 | `steps_deferred` |
 | Undo/Redo need object-table addressing | 0.3, rule 2 | – |

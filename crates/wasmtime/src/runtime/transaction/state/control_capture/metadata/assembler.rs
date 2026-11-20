@@ -150,7 +150,7 @@ impl MetadataSnapshotCursor {
                         assigned: Vec::new(),
                     },
                     regions: Vec::new(),
-                    type_layouts: if <SelectedAddressing as Addressing>::GC_WITNESSES_SURVIVORS {
+                    type_layouts: if <SelectedAddressing as Addressing>::GC_CHAIN_MEMBERS {
                         Some(runtime.recovered_type_layouts()?)
                     } else {
                         None

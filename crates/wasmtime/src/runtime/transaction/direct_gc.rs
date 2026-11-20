@@ -1,6 +1,8 @@
-//! Nonmoving direct-reference GC. GCIP1 carries the validated original record
-//! into the selected main control seal; it never claims a physical copy or
-//! authorizes retirement on its own. No Store root rewrite is needed.
+//! In-place survivor witnesses (GCIP1). A witness carries the validated
+//! original record into the selected main control seal; it never claims a
+//! physical copy or authorizes retirement on its own. No Store root rewrite is
+//! needed. Offsets witness every survivor; the object table witnesses in a
+//! `NonMoving` cycle (`addressing::survivor_proof`).
 use super::persist::{GcCopyCertificate, GcCopyContext, GcValidatedObject};
 use crate::prelude::*;
 
@@ -41,21 +43,17 @@ impl InPlaceSurvivorWitness {
 
 /// This is a distinct proof kind, not a source==destination GCRL2 copy. Compare
 /// complete record identity, framing, physical generation and validated CRC.
+/// The shared rules hold for every addressing; the addressing adds the framing
+/// of the record it names (`RecoveryAddressing::validate_survivor_witness`).
 pub(super) fn validate_in_place(certificate: &GcCopyCertificate) -> Result<()> {
+    use super::{RecoveryAddressing, SelectedAddressing};
     ensure!(
         certificate.predecessor_serial == 0
             && certificate.origin.initial == certificate.expected
             && certificate.expected == certificate.replacement,
         "GCIP1 requires the original in-place ordinary source"
     );
-    let source = certificate.expected;
-    ensure!(source.region == 0, "direct GC requires one native region");
-    super::direct_address::PersistentDirectRef::new(
-        u64::from(source.block) * crate::runtime::vm::block_region::BLOCK_SIZE as u64
-            + u64::from(source.offset),
-        source.generation,
-    )?;
-    Ok(())
+    <SelectedAddressing as RecoveryAddressing>::validate_survivor_witness(&certificate.expected)
 }
 
 #[cfg(all(
