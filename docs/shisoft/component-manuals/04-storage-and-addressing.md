@@ -743,6 +743,10 @@ Contracts:
   publication whose stream the selected bundle abandons; that bundle's
   retirement discharges the bodies. Pending, committed or undischarged
   uncovered publications still refuse the move.
+- An aborted *birth* (an uncommitted member with no predecessor and no
+  successor) is not kept: the in-process abort forgets it from the registry
+  and recovery drops it from the topology (rule B, M02 2.3.6), so the object
+  can be promoted again as a new root.
 - The allocator never hands out a span whose generation would not fit 13 bits
   (`br.rs`). Exhaustion permanently removes that span.
 - A word is one alias of an object, not its name. Forward-chain publication

@@ -1412,6 +1412,8 @@ Options (each needs a decision; none is taken):
 
 Recommendation: C now (it closes the durability hole with a small, measured
 change), B after the freeze if the thesis needs re-promotion to work.
+**Decision: B** (correctness first, and the freeze leaves time); see the
+Phase 3c notes.
 
 ### Phase 3b verification (2026-11-20)
 
@@ -1439,3 +1441,127 @@ in it.
   test; the mirror `const fn` is called only by a const assert), so no
   disassembly diff or benchmark was run.
 - Feature-gate lines: 2139 → 2139.
+
+## Phase 3c notes (2026-11-20): rule B, an aborted birth is garbage
+
+Decision (Phase 3b, option B): the durable birth record of a promotion that
+never reached its commit point is garbage, not history. No committed record
+names it (a parent version naming it is in the same aborted publication; an
+Undo home that named it is restored; a Redo image of it is dropped), and no
+alias routes through it (local handles are relocated only after a commit
+point, `publish_direct_reference_relocation_admitted`). Model first:
+`tests/transaction_gc_tla/aborted_births` (below).
+
+The rule, in three places:
+
+1. **In-process abort** (`DirectChain::forget_aborted_births`, called from
+   `abort_direct_chain_outcome`, `T/state/direct_refs.rs`, i.e. the
+   `Addressing::abort_outcome` hook, which the MVCC pre-decision failure
+   (`finish_mvcc_pre_decision_failure`) now calls instead of `finish_outcome`;
+   the commit path's `finish_direct_chain_outcome` is unchanged):
+   every member of the aborted publication that is its object's birth (rank
+   1, the object's tail, and the object never committed) leaves the registry,
+   with its object's state; a publication left without members is dropped;
+   the registry revision moves, so a checkpoint prepared before it is
+   refused. The call runs while the commit still holds its admission
+   (the terminal commit state's `commit_admission`), so no GC capture falls in
+   between. A promotion of the same object is then a new root (rank 1).
+   An aborted member with a predecessor (an aborted version of an existing
+   object) is untouched: it routes old aliases.
+2. **Recovery** (`direct_chain_recovery::finish`, and the same filter in
+   `DirectChain::prepare_recovered_state` for registries built from a
+   selected control): a current member that is not committed, names no
+   predecessor and is no member's predecessor is an *orphan birth* and is not
+   part of the topology; its publication loses it (and is dropped if empty).
+   This holds whether or not its object has another root. Before rule B,
+   recovery kept an object's lonely orphan as its registered tail; the
+   allocation frontier counts committed records only
+   (`committed_object_floors`), so after a reopen the id is allocated again,
+   and the new object's first promotion was refused exactly like the
+   in-process case. The orphan's forward cell stays null; the timestamp floor
+   still counts its stamp.
+3. **GC**: the capture's chain members come from the same recovery scan
+   (`ChainMember::capture` calls `direct_chain_recovery::plan`), so a cycle
+   never selects an orphan and the seal's retirement frees its body once
+   it covers it (a mixed chunk waits for compaction, as any dead record).
+
+Model (`aborted_births`, TLC 2.19, local; `evidence/checks.json`): one object
+promoted in place across attempts and a durable parent that names it; Zero,
+Undo and Redo; crashes at every step including between the two recovery
+steps; GC; snapshots. 33 cases, all as expected:
+`safe_zero` 86,596, `safe_undo` and `safe_redo` 90,034 distinct states hold
+`RecoveryNeverFails`, `NoRefusal`, `CommittedNeverDropped`,
+`CurrentReadCorrect`, `RegistryHoldsNoAbortedBirth`,
+`SnapshotNeverReadsAborted`; the pre-B code (`bad_pre_b_*`) fails recovery
+with two roots (10-state trace, the probe's failure); keeping the aborted
+tail refuses the re-promotion (`bad_keep_aborted_tail_*`); keeping a lonely
+orphan leaves an aborted birth registered after a reopen
+(`bad_lonely_orphan_kept_*`); dropping every root without a successor loses
+a committed record (`bad_drop_lonely_roots_*`); a reader that resolved the
+object through the registry tail would read an aborted birth
+(`bad_read_registry_tail_*`); the witnesses (re-promotion commits after an
+aborted durable birth, GC retires an orphan, recovery drops an orphan and a
+later promotion of the same id commits, recovery drops an object's only
+root) are reachable in every scheme.
+
+Tests (`T/offset_repromotion_tests.rs`, `#[cfg(all(test, unix,
+feature = "transaction-address-offset", feature = "transaction-mvcc"))]` on
+its `mod` line: Zero, Undo and Redo; a new module because
+`in_place_offset_tests` is compiled only with Undo or Redo):
+
+- `repromoting_after_a_failed_durable_promotion_commits_and_recovers`: two
+  failures after the durable publication, then the same object commits; the
+  registry holds one member of it; a reopen (two orphans on disk) recovers
+  the values, a GC cycle completes, a later commit and reopen agree.
+- `a_reopen_after_a_failed_durable_promotion_drops_the_orphan`: the lonely
+  orphan; after the reopen a new object is promoted and recovered, also
+  after a GC cycle.
+- `a_promotion_fault_at_every_point_then_a_crash_recovers`: twelve MVCC
+  fault points; where the Store stays usable the same object must be
+  promoted again in-process; then a reopen reads either the old or the
+  committed values, never a mix, and a second reopen keeps a new promotion.
+- `in_place_mvcc_redo_tests::out_of_place_publication_over_an_uninstalled_image_then_abort`
+  re-promotes the same object again (its phase 3 workaround is gone).
+
+Negative checks (Genoa, Zero offset + MVCC, not committed): with the recovery
+filter disabled all three tests fail ("forked chain: multiple physical roots
+for one object", and the lonely-orphan reopen refuses the new object's
+promotion); with the registry forget disabled the first fails ("transaction
+publication requires recovery").
+
+### Phase 3c verification (2026-11-20)
+
+Code commit `d20757b15f` against `01daa1c902` (the code is unchanged since
+the phase 3b commits except for rule B).
+
+- Lib suites (Genoa, `cargo test -p wasmtime --lib`), passed / failed: none
+  2470/0, mvcc 2619/0, offset 2712/0, offset+mvcc 2890/0, offset+undo
+  2716/0, offset+redo 2722/0, offset+undo+mvcc 2921/0, offset+redo+mvcc
+  2920/0, timestamp-ordering+offset+undo 2691/0,
+  timestamp-ordering+offset+redo 2697/0, optimistic-validation+offset+undo
+  2693/0, optimistic-validation+offset+redo 2699/0.
+- Root integration with Kotlin (Selene): offset 112, offset+mvcc 115,
+  offset+undo+mvcc 115, offset+redo+mvcc 115 passed, 0 failed (root feature
+  `transaction-mvcc`).
+- Zero machine code (CGU=1 harness builds, normalized disassembly of every
+  `transaction`/`vm::libcalls`/`vm::memory::tmemory`/`store` function, Zero
+  offset and Zero offset + MVCC): changed are `abort_direct_chain_outcome`
+  (abort path), `direct_chain_recovery::finish` and
+  `prepare_recovered_direct_chain_install` (recovery),
+  `prepare_checkpoint_direct_chain` (GC checkpoint preparation, once per
+  cycle: the inlined orphan filter of `prepare_recovered_state`), the new
+  `forget_aborted_births`, and the monomorphized collection helpers they use.
+  No commit or read path function differs. A first version that called the
+  forget from the `Aborted` arm of `finish_direct_chain_outcome` changed that
+  commit-path function; its Selene A/B showed Zero offset
+  `cold_transactions` +5.2%, so the call moved to the abort path.
+- A/B on Selene (offset-read-cost harness, release CGU 16, CPU 14, Optane,
+  6 ABBA rounds, median ns per call, base `01daa1c902`): Zero offset
+  `own_write` +0.9%, `cold_transactions` +2.7% (ranges overlap: base
+  7,010–7,127, work 7,029–7,622); Zero offset + MVCC `own_write` +1.2%,
+  `cold_transactions` +1.7%. All under 3%; no commit-path code changed, so
+  the deltas are layout.
+- Golden file: unchanged (no matrix answer changed).
+- Model: 33 TLC cases, all as expected (above).
+- Feature-gate lines: 2139 → 2140, the `offset_repromotion_tests` `mod`
+  line; shared code +0.

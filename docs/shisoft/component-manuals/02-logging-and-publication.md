@@ -576,20 +576,28 @@ empty unless the build's snapshots read the version store
    versions;
 5. commit point attempted, outcome unknown: quarantine; recovery decides.
 
-Known defect (offsets, open; it predates in-place homes and shows in Zero
-offsets too): after step 4 for a commit that durably published a promoted
-object, a later commit that promotes the *same* object again is refused in
-the same Store ("direct append predecessor is not the certified tail;
-durable publication outcome requires recovery"). The direct-chain registry
-keeps the aborted record as the object's tail, while the new publication of
-a still-volatile object names no predecessor. Promoting another object
-works, and a reopen after the first failure alone recovers. The refused
-attempt, however, has already made its own birth record durable: the log
-then holds two uncommitted roots of one object, and recovery refuses the
-region ("forked chain: multiple physical roots for one object"). Every
-offsets + MVCC build shows it (Zero, Undo, Redo); the object table does
-not. Found with phase 3 of the in-place offset design; root cause and fix
-options are in its Phase 3b notes (fix pending a design decision).
+Aborted births on offsets (rule B; design 2026-11-20, Phase 3c notes; model
+`tests/transaction_gc_tla/aborted_births`). After step 4 a commit that
+promoted an object may have left the object's birth record durable. That
+birth is garbage, not history: no committed record names it, and local
+handles are relocated only after a commit point, so no alias routes through
+it. The abort forgets it from the direct-chain registry
+(`DirectChain::forget_aborted_births`, called from the `abort_outcome` hook,
+`abort_direct_chain_outcome`, while the commit still holds its admission), so
+promoting the same object again is a new root and commits. Recovery drops
+every orphan birth, a current member that is not committed, names no
+predecessor and is no member's predecessor (`direct_chain_recovery`,
+`DirectChain::prepare_recovered_state`), whether or not its object has
+another root; the object's id may be allocated again after a reopen (the
+allocation frontier counts committed records only), and its next promotion
+is a root of its own. The GC capture scans the same topology, so a cycle
+never selects the body and its seal retires it. An aborted member with a
+predecessor (an aborted version of an existing object) is unchanged: it stays
+as routing history. Before rule B the re-promotion was refused ("direct
+append predecessor is not the certified tail") after writing a second durable
+root, and a reopen then failed ("forked chain: multiple physical roots for
+one object"). Tests: `offset_repromotion_tests` (Zero, Undo, Redo under
+MVCC).
 
 Linear memory under Redo logs its after-image before the commit point and is
 installed after it, before the record is stamped (`force_complete_mvcc_commit`).
