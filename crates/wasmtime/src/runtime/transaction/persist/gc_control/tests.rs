@@ -401,7 +401,14 @@ fn selected_certificate_shape_rejects_other_mode_and_legacy_conversion() {
     } else {
         c.expected
     };
-    assert!(c.encode().is_err());
+    if cfg!(feature = "transaction-address-offset") {
+        assert!(c.encode().is_err());
+    } else {
+        // Object-table builds have both proof kinds: an unchanged record at
+        // its ordinary publication is a GCIP1 witness, tagged as one. The
+        // same identity under the copy tag (below) is still rejected.
+        assert_eq!(&c.encode().unwrap()[..5], b"GCIP1");
+    }
     let mut same = certificate();
     same[200..264].copy_from_slice(&c.replacement.encode());
     assert!(
