@@ -1,0 +1,183 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 70 and seed 7415772798122346529 with 8 workers on 32 cores with 3641MB heap and 64MB offheap memory [pid: 1589104] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/inplace-offset-p0-2026-11-20/tests/transaction_gc_tla/aborted_births/AbortedBirths.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module AbortedBirths
+Starting... (2026-11-20 17:09:23)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-20 17:09:23.
+Error: Invariant SnapshotNeverReadsAborted is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ phase = "idle"
+/\ quarantined = FALSE
+/\ lp = <<FALSE, FALSE, FALSE, FALSE>>
+/\ xVol = TRUE
+/\ home = 0
+/\ badRead = FALSE
+/\ cur = 0
+/\ repaired = FALSE
+/\ outcome = <<"none", "none", "none", "none">>
+/\ wReclaimOrphan = FALSE
+/\ clock = 0
+/\ dropped = {}
+/\ pins = 0
+/\ rec = <<FALSE, FALSE, FALSE, FALSE>>
+/\ reg = {}
+/\ recovering = FALSE
+/\ abortedDurable = {}
+/\ next = 1
+/\ recFailed = FALSE
+/\ undoImg = [att |-> 0, val |-> 0]
+/\ crashes = 0
+/\ lpTs = <<0, 0, 0, 0>>
+/\ gcs = 0
+/\ pin = -1
+/\ redoImg = [att |-> 0, val |-> 0]
+
+State 2: <Begin line 95, col 3 to line 100, col 58 of module AbortedBirths>
+/\ phase = "staged"
+/\ quarantined = FALSE
+/\ lp = <<FALSE, FALSE, FALSE, FALSE>>
+/\ xVol = TRUE
+/\ home = 0
+/\ badRead = FALSE
+/\ cur = 1
+/\ repaired = FALSE
+/\ outcome = <<"pending", "none", "none", "none">>
+/\ wReclaimOrphan = FALSE
+/\ clock = 0
+/\ dropped = {}
+/\ pins = 0
+/\ rec = <<FALSE, FALSE, FALSE, FALSE>>
+/\ reg = {}
+/\ recovering = FALSE
+/\ abortedDurable = {}
+/\ next = 2
+/\ recFailed = FALSE
+/\ undoImg = [att |-> 0, val |-> 0]
+/\ crashes = 0
+/\ lpTs = <<0, 0, 0, 0>>
+/\ gcs = 0
+/\ pin = -1
+/\ redoImg = [att |-> 0, val |-> 0]
+
+State 3: <Publish line 104, col 3 to line 108, col 67 of module AbortedBirths>
+/\ phase = "published"
+/\ quarantined = FALSE
+/\ lp = <<FALSE, FALSE, FALSE, FALSE>>
+/\ xVol = TRUE
+/\ home = 0
+/\ badRead = FALSE
+/\ cur = 1
+/\ repaired = FALSE
+/\ outcome = <<"pending", "none", "none", "none">>
+/\ wReclaimOrphan = FALSE
+/\ clock = 0
+/\ dropped = {}
+/\ pins = 0
+/\ rec = <<TRUE, FALSE, FALSE, FALSE>>
+/\ reg = {}
+/\ recovering = FALSE
+/\ abortedDurable = {}
+/\ next = 2
+/\ recFailed = FALSE
+/\ undoImg = [att |-> 0, val |-> 0]
+/\ crashes = 0
+/\ lpTs = <<0, 0, 0, 0>>
+/\ gcs = 0
+/\ pin = -1
+/\ redoImg = [att |-> 0, val |-> 0]
+
+State 4: <Register line 114, col 3 to line 120, col 58 of module AbortedBirths>
+/\ phase = "registered"
+/\ quarantined = FALSE
+/\ lp = <<FALSE, FALSE, FALSE, FALSE>>
+/\ xVol = TRUE
+/\ home = 0
+/\ badRead = FALSE
+/\ cur = 1
+/\ repaired = FALSE
+/\ outcome = <<"pending", "none", "none", "none">>
+/\ wReclaimOrphan = FALSE
+/\ clock = 0
+/\ dropped = {}
+/\ pins = 0
+/\ rec = <<TRUE, FALSE, FALSE, FALSE>>
+/\ reg = {1}
+/\ recovering = FALSE
+/\ abortedDurable = {}
+/\ next = 2
+/\ recFailed = FALSE
+/\ undoImg = [att |-> 0, val |-> 0]
+/\ crashes = 0
+/\ lpTs = <<0, 0, 0, 0>>
+/\ gcs = 0
+/\ pin = -1
+/\ redoImg = [att |-> 0, val |-> 0]
+
+State 5: <PinBegin line 246, col 3 to line 250, col 67 of module AbortedBirths>
+/\ phase = "registered"
+/\ quarantined = FALSE
+/\ lp = <<FALSE, FALSE, FALSE, FALSE>>
+/\ xVol = TRUE
+/\ home = 0
+/\ badRead = FALSE
+/\ cur = 1
+/\ repaired = FALSE
+/\ outcome = <<"pending", "none", "none", "none">>
+/\ wReclaimOrphan = FALSE
+/\ clock = 0
+/\ dropped = {}
+/\ pins = 1
+/\ rec = <<TRUE, FALSE, FALSE, FALSE>>
+/\ reg = {1}
+/\ recovering = FALSE
+/\ abortedDurable = {}
+/\ next = 2
+/\ recFailed = FALSE
+/\ undoImg = [att |-> 0, val |-> 0]
+/\ crashes = 0
+/\ lpTs = <<0, 0, 0, 0>>
+/\ gcs = 0
+/\ pin = 0
+/\ redoImg = [att |-> 0, val |-> 0]
+
+State 6: <PinRead line 257, col 3 to line 264, col 69 of module AbortedBirths>
+/\ phase = "registered"
+/\ quarantined = FALSE
+/\ lp = <<FALSE, FALSE, FALSE, FALSE>>
+/\ xVol = TRUE
+/\ home = 0
+/\ badRead = TRUE
+/\ cur = 1
+/\ repaired = FALSE
+/\ outcome = <<"pending", "none", "none", "none">>
+/\ wReclaimOrphan = FALSE
+/\ clock = 0
+/\ dropped = {}
+/\ pins = 1
+/\ rec = <<TRUE, FALSE, FALSE, FALSE>>
+/\ reg = {1}
+/\ recovering = FALSE
+/\ abortedDurable = {}
+/\ next = 2
+/\ recFailed = FALSE
+/\ undoImg = [att |-> 0, val |-> 0]
+/\ crashes = 0
+/\ lpTs = <<0, 0, 0, 0>>
+/\ gcs = 0
+/\ pin = 0
+/\ redoImg = [att |-> 0, val |-> 0]
+
+264 states generated, 175 distinct states found, 82 states left on queue.
+The depth of the complete state graph search is 7.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 4 and the 95th percentile is 4).
+Finished in 00s at (2026-11-20 17:09:23)

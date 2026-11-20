@@ -1,0 +1,474 @@
+{
+  "java": "openjdk version \"25.0.5.1\" 2026-11-17\nOpenJDK Runtime Environment (build 25.0.5.1+2-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.1+2-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source_sha256": {
+    "AbortedBirths.tla": "f0be58672cbefedd852f9124385e0862555c41916760f2d28ec02e5f507ac9cb",
+    "check.py": "3db7faf57f5f156a718c725f5e7cdc43cb0062407db5c06d2478aa56a10433ce",
+    "README.md": "000f03ccb7d6d586edea1765f741e2d7160be605711ef635dfa1ea6fad0074a4",
+    "bad_drop_lonely_roots_redo.cfg": "7883495bbbb80fe2619ac770a5518f4f9b4d81f48ca38369fdc771e0744eab32",
+    "bad_drop_lonely_roots_undo.cfg": "65dc0667ffa015671b4c0051a9251ca4ddcdaf34b5c290b581b1dc2394516bbb",
+    "bad_drop_lonely_roots_zero.cfg": "20df553a8cfdc7c23f3f77bbba669718ce10b26bfcb94e3b2b9c4f6590e381c4",
+    "bad_keep_aborted_tail_redo.cfg": "f2c5229f6a7a9564be521e158abff0cad85c07be47f79e21cc49a5c6487d3ad3",
+    "bad_keep_aborted_tail_undo.cfg": "cfd0e680efe43a4421e30036705b17e5f8c40a0b49f9a7f1a0944ff7332af0d1",
+    "bad_keep_aborted_tail_zero.cfg": "a93d5ef4f7e9a41b55587d7f5ffd1cc08447d2e65eea0203e0174d83656b931b",
+    "bad_lonely_orphan_kept_redo.cfg": "72efe28997eeddb919bddba6c2dc6e62762dfc5d5af65e6604565169d3e62b14",
+    "bad_lonely_orphan_kept_undo.cfg": "8ba9126bd262dd336984f42b5039a99bea621b00a6633bdae416ccf83bf610fe",
+    "bad_lonely_orphan_kept_zero.cfg": "670013db1c95cb7b593c7c20145ce4ff5a509ffca07dc9f682f750e512535375",
+    "bad_pre_b_redo.cfg": "ea3ffae77a852fad443402f76e1ed6ed1e713b176e5a38a9c962954b02d5edd2",
+    "bad_pre_b_undo.cfg": "0c99b210c479f9e3dacb195f1b19e2a2504b2d24d3cea42461fbb81fa2634276",
+    "bad_pre_b_zero.cfg": "622be3bb8cc66b63c9dbb265d790c226997081aaf5e726a0eac6c9e015b19c04",
+    "bad_read_registry_tail_redo.cfg": "1a6ba7e1101b31948e92fdd5423f01123d341baec2912aa036f93f00a46825fc",
+    "bad_read_registry_tail_undo.cfg": "fcaa0ca72b2167a83632ddbbcbdb439af640f49ab7525118bef72e5032a08df6",
+    "bad_read_registry_tail_zero.cfg": "e35b61730c6b07661de59fbed260d56f15ffec9afd3ef3c9744cb7b87cb26d21",
+    "bad_recovery_keeps_orphans_redo.cfg": "23d8770427edc8221655261a11854fd219241477e97fbb6cc00e3f93e6c1007b",
+    "bad_recovery_keeps_orphans_undo.cfg": "8c4d63ad4d16704210e1298b4e8ed065551c603ac351c9e0392432e2e35d0574",
+    "bad_recovery_keeps_orphans_zero.cfg": "0378ccc3af76602c0efe4f3a8422fde30fe21a72aac33e461dbb3775afae4fce",
+    "safe_redo.cfg": "aa26bd1c9cec4746f9173d5bd02f72f825e6b2a956136487ffa1f6a9949642c1",
+    "safe_undo.cfg": "3aa245e023bf192a8a4427a6a7f81c38d818501c9a1fe75add47dbd4d0fa2730",
+    "safe_zero.cfg": "343806cfaab3e4916171beee460adee5f9ff579d7e4f2571335207c94a8601aa",
+    "witness_commit_after_drop_redo.cfg": "243ec24d6f2c5188096714cc8bc0b21b165ffff2c45e285b16f022e9a357a98b",
+    "witness_commit_after_drop_undo.cfg": "7540c0af8824eca475b151fe80812ef13b5fc3389d6b2d4a650fb2a8762c5110",
+    "witness_commit_after_drop_zero.cfg": "98766ba21791edb280c1b5825b8dcc7ac36f391dde23c44f30e2fb7f3e8417ba",
+    "witness_lonely_orphan_dropped_redo.cfg": "8b69dd50390735f0372578a139a375e3f2af3b7a9773195f6626fe82bc0f9d9f",
+    "witness_lonely_orphan_dropped_undo.cfg": "f6f390dfeede5ba1804376526552f3ae2709256718dbb6da316fe1ff0fbd48ef",
+    "witness_lonely_orphan_dropped_zero.cfg": "7a0f1cce39f4494afabb497dc273d306154758f0a7c974d3ebb104cdb08b8afe",
+    "witness_orphan_reclaim_redo.cfg": "653e2554ca56f6a0791b0155e3bc16c711ce674d49de996002b01609f643005d",
+    "witness_orphan_reclaim_undo.cfg": "210f5462e9b6f6b1f1768698ac259b638481c4aa7bb98601ea45309beece1401",
+    "witness_orphan_reclaim_zero.cfg": "281353dc1df627eb3881b5cd89dca8d92e0ba60f9b12006c5343468328ddaafe",
+    "witness_repromote_commit_redo.cfg": "4802453b8689616827e49b56ce8b0b41d0e8b79d70be2a8ce6b057b85c7219e1",
+    "witness_repromote_commit_undo.cfg": "52b307a5cdb1cc174e0783bde99b9538a405b03e8f1d9a051d578143010570fc",
+    "witness_repromote_commit_zero.cfg": "386d6be7e83a0f948bb0d9fcd4e5de1dc3f4114e6beb0cace31d4dfe69937028"
+  },
+  "results": [
+    {
+      "case": "safe_zero",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 218430,
+        "distinct": 86596,
+        "queued": 0
+      },
+      "depth": 30,
+      "trace_states": null
+    },
+    {
+      "case": "bad_keep_aborted_tail_zero",
+      "expected_invariant": "NoRefusal",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 800,
+        "distinct": 465,
+        "queued": 187
+      },
+      "depth": 10,
+      "trace_states": 8
+    },
+    {
+      "case": "bad_recovery_keeps_orphans_zero",
+      "expected_invariant": "RecoveryNeverFails",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1293,
+        "distinct": 713,
+        "queued": 279
+      },
+      "depth": 11,
+      "trace_states": 10
+    },
+    {
+      "case": "bad_lonely_orphan_kept_zero",
+      "expected_invariant": "RegistryHoldsNoAbortedBirth",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 263,
+        "distinct": 175,
+        "queued": 83
+      },
+      "depth": 8,
+      "trace_states": 6
+    },
+    {
+      "case": "bad_pre_b_zero",
+      "expected_invariant": "RecoveryNeverFails",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1100,
+        "distinct": 578,
+        "queued": 216
+      },
+      "depth": 10,
+      "trace_states": 10
+    },
+    {
+      "case": "bad_drop_lonely_roots_zero",
+      "expected_invariant": "CommittedNeverDropped",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1102,
+        "distinct": 635,
+        "queued": 266
+      },
+      "depth": 10,
+      "trace_states": 9
+    },
+    {
+      "case": "bad_read_registry_tail_zero",
+      "expected_invariant": "SnapshotNeverReadsAborted",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 264,
+        "distinct": 175,
+        "queued": 82
+      },
+      "depth": 7,
+      "trace_states": 6
+    },
+    {
+      "case": "witness_repromote_commit_zero",
+      "expected_invariant": "NoRepromoteCommit",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1079,
+        "distinct": 623,
+        "queued": 261
+      },
+      "depth": 10,
+      "trace_states": 10
+    },
+    {
+      "case": "witness_orphan_reclaim_zero",
+      "expected_invariant": "NoOrphanReclaim",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 270,
+        "distinct": 179,
+        "queued": 84
+      },
+      "depth": 7,
+      "trace_states": 6
+    },
+    {
+      "case": "witness_commit_after_drop_zero",
+      "expected_invariant": "NoCommitAfterDrop",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 5078,
+        "distinct": 2608,
+        "queued": 894
+      },
+      "depth": 13,
+      "trace_states": 11
+    },
+    {
+      "case": "witness_lonely_orphan_dropped_zero",
+      "expected_invariant": "NoLonelyOrphanDropped",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 367,
+        "distinct": 233,
+        "queued": 108
+      },
+      "depth": 8,
+      "trace_states": 6
+    },
+    {
+      "case": "safe_undo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 223020,
+        "distinct": 90034,
+        "queued": 0
+      },
+      "depth": 30,
+      "trace_states": null
+    },
+    {
+      "case": "bad_keep_aborted_tail_undo",
+      "expected_invariant": "NoRefusal",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 462,
+        "distinct": 292,
+        "queued": 135
+      },
+      "depth": 9,
+      "trace_states": 8
+    },
+    {
+      "case": "bad_recovery_keeps_orphans_undo",
+      "expected_invariant": "RecoveryNeverFails",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1252,
+        "distinct": 704,
+        "queued": 287
+      },
+      "depth": 10,
+      "trace_states": 10
+    },
+    {
+      "case": "bad_lonely_orphan_kept_undo",
+      "expected_invariant": "RegistryHoldsNoAbortedBirth",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 340,
+        "distinct": 221,
+        "queued": 102
+      },
+      "depth": 8,
+      "trace_states": 6
+    },
+    {
+      "case": "bad_pre_b_undo",
+      "expected_invariant": "RecoveryNeverFails",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 2002,
+        "distinct": 1000,
+        "queued": 325
+      },
+      "depth": 11,
+      "trace_states": 10
+    },
+    {
+      "case": "bad_drop_lonely_roots_undo",
+      "expected_invariant": "CommittedNeverDropped",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1134,
+        "distinct": 643,
+        "queued": 259
+      },
+      "depth": 10,
+      "trace_states": 9
+    },
+    {
+      "case": "bad_read_registry_tail_undo",
+      "expected_invariant": "SnapshotNeverReadsAborted",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 337,
+        "distinct": 228,
+        "queued": 110
+      },
+      "depth": 8,
+      "trace_states": 6
+    },
+    {
+      "case": "witness_repromote_commit_undo",
+      "expected_invariant": "NoRepromoteCommit",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1316,
+        "distinct": 748,
+        "queued": 304
+      },
+      "depth": 10,
+      "trace_states": 10
+    },
+    {
+      "case": "witness_orphan_reclaim_undo",
+      "expected_invariant": "NoOrphanReclaim",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 444,
+        "distinct": 280,
+        "queued": 119
+      },
+      "depth": 8,
+      "trace_states": 6
+    },
+    {
+      "case": "witness_commit_after_drop_undo",
+      "expected_invariant": "NoCommitAfterDrop",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 4107,
+        "distinct": 2173,
+        "queued": 762
+      },
+      "depth": 13,
+      "trace_states": 11
+    },
+    {
+      "case": "witness_lonely_orphan_dropped_undo",
+      "expected_invariant": "NoLonelyOrphanDropped",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 387,
+        "distinct": 244,
+        "queued": 110
+      },
+      "depth": 8,
+      "trace_states": 6
+    },
+    {
+      "case": "safe_redo",
+      "expected_invariant": null,
+      "exit_code": 0,
+      "passed": true,
+      "counts": {
+        "generated": 223020,
+        "distinct": 90034,
+        "queued": 0
+      },
+      "depth": 30,
+      "trace_states": null
+    },
+    {
+      "case": "bad_keep_aborted_tail_redo",
+      "expected_invariant": "NoRefusal",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 725,
+        "distinct": 432,
+        "queued": 182
+      },
+      "depth": 10,
+      "trace_states": 8
+    },
+    {
+      "case": "bad_recovery_keeps_orphans_redo",
+      "expected_invariant": "RecoveryNeverFails",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1123,
+        "distinct": 650,
+        "queued": 268
+      },
+      "depth": 11,
+      "trace_states": 10
+    },
+    {
+      "case": "bad_lonely_orphan_kept_redo",
+      "expected_invariant": "RegistryHoldsNoAbortedBirth",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 389,
+        "distinct": 247,
+        "queued": 112
+      },
+      "depth": 9,
+      "trace_states": 6
+    },
+    {
+      "case": "bad_pre_b_redo",
+      "expected_invariant": "RecoveryNeverFails",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1263,
+        "distinct": 671,
+        "queued": 241
+      },
+      "depth": 10,
+      "trace_states": 10
+    },
+    {
+      "case": "bad_drop_lonely_roots_redo",
+      "expected_invariant": "CommittedNeverDropped",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 687,
+        "distinct": 413,
+        "queued": 182
+      },
+      "depth": 9,
+      "trace_states": 9
+    },
+    {
+      "case": "bad_read_registry_tail_redo",
+      "expected_invariant": "SnapshotNeverReadsAborted",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 288,
+        "distinct": 199,
+        "queued": 97
+      },
+      "depth": 8,
+      "trace_states": 6
+    },
+    {
+      "case": "witness_repromote_commit_redo",
+      "expected_invariant": "NoRepromoteCommit",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 1171,
+        "distinct": 693,
+        "queued": 291
+      },
+      "depth": 11,
+      "trace_states": 10
+    },
+    {
+      "case": "witness_orphan_reclaim_redo",
+      "expected_invariant": "NoOrphanReclaim",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 191,
+        "distinct": 136,
+        "queued": 70
+      },
+      "depth": 7,
+      "trace_states": 6
+    },
+    {
+      "case": "witness_commit_after_drop_redo",
+      "expected_invariant": "NoCommitAfterDrop",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 2917,
+        "distinct": 1590,
+        "queued": 592
+      },
+      "depth": 13,
+      "trace_states": 11
+    },
+    {
+      "case": "witness_lonely_orphan_dropped_redo",
+      "expected_invariant": "NoLonelyOrphanDropped",
+      "exit_code": 12,
+      "passed": true,
+      "counts": {
+        "generated": 416,
+        "distinct": 266,
+        "queued": 120
+      },
+      "depth": 8,
+      "trace_states": 6
+    }
+  ]
+}
