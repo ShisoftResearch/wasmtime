@@ -609,19 +609,34 @@ fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> 
     let user = runtime.begin_user_transaction_region()?;
     let lease = runtime.acquire_source_lease(key, &user)?;
     drop(user);
+    // The moving epoch is the physical maintenance under test with moving
+    // offsets; elsewhere it is the cycle's own reclamation.
+    let moving = cfg!(feature = "transaction-gc-offset-moving");
     let expected = if cfg!(feature = "transaction-address-offset") {
-        // Updating the same identity leaves its old offset as a forwarding
-        // anchor. Detach that graph entirely so the lease, rather than a live
-        // reference, is what prevents retirement of the old physical source.
-        instance
-            .get_typed_func::<i32, ()>(&mut store, "replace_root")?
-            .call(&mut store, 57)?;
-        let (_, replacement_root) = runtime
-            .next_persistent_root(None)?
-            .context("replacement root missing")?;
-        assert_ne!(replacement_root, root);
+        let current = if moving {
+            // Updating the same identity leaves its old offset as a forwarding
+            // anchor, which the cycle's reclamation keeps. Only the moving
+            // epoch retires it, after rewriting every alias, so the lease is
+            // what holds the epoch's retirement.
+            instance
+                .get_typed_func::<i32, ()>(&mut store, "write")?
+                .call(&mut store, 57)?;
+            root
+        } else {
+            // Without movement the anchor is never retired. Detach the graph
+            // entirely so the lease, rather than a live reference, is what
+            // prevents retirement of the old physical source.
+            instance
+                .get_typed_func::<i32, ()>(&mut store, "replace_root")?
+                .call(&mut store, 57)?;
+            let (_, replacement_root) = runtime
+                .next_persistent_root(None)?
+                .context("replacement root missing")?;
+            assert_ne!(replacement_root, root);
+            replacement_root
+        };
         let current = runtime
-            .persistent_object_directory_entry(replacement_root)?
+            .persistent_object_directory_entry(current)?
             .context("replacement source missing")?;
         let current = store
             .transaction_state()
