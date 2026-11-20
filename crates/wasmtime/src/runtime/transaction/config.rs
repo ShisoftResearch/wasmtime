@@ -271,16 +271,10 @@ impl TransactionConcurrencyPolicy {
     }
 
     /// `ConcurrencyControl::HOLDS_WRITES_THROUGH_PUBLISH` of this
-    /// policy, stated and checked like [`Self::reads_exclude_committer`].
+    /// policy, derived like the trait's default: its write locks or its
+    /// certification permit hold the write set through publish.
     pub(crate) const fn holds_writes_through_publish(self) -> bool {
-        match self {
-            Self::LockBased
-            | Self::NoWaitAbort
-            | Self::StrictTwoPhaseLocking
-            | Self::WoundWait
-            | Self::WaitDie => true,
-            Self::OptimisticValidation | Self::TimestampOrdering => false,
-        }
+        self.reads_exclude_committer() || self.certifies_commits()
     }
 
     /// `ConcurrencyControl::CERTIFIES_COMMITS` of this policy,

@@ -526,6 +526,14 @@ pub(crate) enum BytesRead {
     NoChain,
 }
 
+/// [`HomeVersionStore::read_current_validated`]: the newest committed
+/// version of a home, from the store or a validated copy of the home.
+#[derive(Clone, Debug)]
+pub(crate) enum CurrentRead {
+    Overlay(Arc<[u8]>),
+    Home(Vec<u8>),
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum CheckedRead {
     Overlay(Arc<[u8]>),
@@ -677,8 +685,14 @@ impl HomeVersionStore {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Seqlock writer side. The release fence keeps the home stores a
+    /// caller makes after this call (the Undo home write after the
+    /// registration, the Redo install after the first bump) from being
+    /// reordered before the bump, so a reader whose copy saw any of those
+    /// bytes sees the bump at its re-check (`validate_generation`).
     fn bump_generation(&self, shard: usize) {
         self.generation[shard].fetch_add(1, Ordering::Release);
+        fence(Ordering::Release);
     }
 
     // -- seqlock
@@ -718,6 +732,59 @@ impl HomeVersionStore {
                         .fetch_add(1, Ordering::Relaxed);
                 }
             }
+        }
+    }
+
+    /// A validated current read: the newest committed version of `id`,
+    /// whose home record is at `data_record_offset`, for a reader that does
+    /// not exclude the object's committers (single-version optimistic or
+    /// timestamp-ordering policies, `version_store::VALIDATED_HOME_READS`).
+    ///
+    /// Under the shard read lock the newest committed entry decides: `Bytes`
+    /// (an Undo pre-image while a writer is pending, a Redo image not yet
+    /// installed) is the answer; `InHome`, no chain, or a chain whose home is
+    /// another record (the caller holds an older copy of the object) means
+    /// `read_home` is called outside the lock and its result is kept only if
+    /// the shard generation did not move (every chain mutation, and the
+    /// Redo install before and after its home write, bumps it; Undo registers
+    /// before its home write and flips after its restore). A pending entry is
+    /// never answered, so the reader neither waits for nor sees an
+    /// uncommitted writer. Model: `tests/transaction_gc_tla/inplace_occ`.
+    pub(crate) fn read_current_validated(
+        &self,
+        id: ObjectId,
+        data_record_offset: u64,
+        mut read_home: impl FnMut() -> crate::Result<Vec<u8>>,
+    ) -> crate::Result<CurrentRead> {
+        loop {
+            let before = self.generation(id);
+            let answer = {
+                let shard = self.read_shard(shard_of(id));
+                match shard.chains.get(&id) {
+                    Some(object) if object.home.data_record_offset == data_record_offset => {
+                        match self.locate(object, NO_PIN) {
+                            Some((HomeBody::Bytes(bytes), _, _)) => Some(bytes.clone()),
+                            Some((HomeBody::InHome, _, _)) => None,
+                            None => {
+                                return Err(crate::format_err!(
+                                    "in-place home of {id:?} has no committed version"
+                                ));
+                            }
+                        }
+                    }
+                    _ => None,
+                }
+            };
+            if let Some(bytes) = answer {
+                return Ok(CurrentRead::Overlay(bytes));
+            }
+            let bytes = read_home()?;
+            if self.validate_generation(id, before) {
+                return Ok(CurrentRead::Home(bytes));
+            }
+            self.counters
+                .generation_retries
+                .fetch_add(1, Ordering::Relaxed);
         }
     }
 
