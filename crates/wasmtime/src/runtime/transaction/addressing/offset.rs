@@ -396,6 +396,10 @@ impl MutatorAddressing for PersistentOffset {
     }
 }
 
+// The offset hooks stay `#[inline(always)]`, unlike the object table's
+// (`state/table_mutator.rs`): they reach the direct reads, the fast path of
+// every offset struct/array access, and inlining them into the builtins is
+// worth exporting the state functions they call.
 impl ObjectAccessAddressing for PersistentOffset {
     #[inline(always)]
     fn prepare_write_source(

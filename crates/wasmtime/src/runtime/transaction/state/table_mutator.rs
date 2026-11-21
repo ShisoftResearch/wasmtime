@@ -553,6 +553,13 @@ mod object_access {
         }
     }
 
+    // The reading hooks are not `#[inline]`: rustc keeps every trait-impl
+    // method reachable, so an inlinable body would export the record-cache
+    // reads it calls (`read_object_scalar_abi_or_value`,
+    // `read_table_object_request`, ...). Exported, they are called through
+    // the GOT, lose interprocedural optimisation and reshuffle the release
+    // codegen units of the whole transaction runtime. Out of line, they stay
+    // internal. Only the empty write hook stays inline.
     impl ObjectAccessAddressing for ObjectTableAddressing {
         #[inline(always)]
         fn prepare_write_source(
@@ -562,7 +569,6 @@ mod object_access {
         ) -> Result<()> {
             Ok(())
         }
-        #[inline(always)]
         fn read_field(
             state: &mut TransactionStateG<Self>,
             objects: &mut ObjectTable,
@@ -575,7 +581,6 @@ mod object_access {
                 TableObjectRead::Result(result) => Ok(ObjectFieldRead::Value(result.into_value()?)),
             }
         }
-        #[inline(always)]
         fn read_array_len(
             state: &mut TransactionStateG<Self>,
             objects: &mut ObjectTable,
@@ -584,7 +589,6 @@ mod object_access {
             let object = state.object_id_for_transaction_ref_handle(objects, raw)?;
             state.read_array_len(objects, object)
         }
-        #[inline(always)]
         fn copy_array_range(
             state: &mut TransactionStateG<Self>,
             objects: &mut ObjectTable,
@@ -598,7 +602,6 @@ mod object_access {
             let src_object = state.object_id_for_transaction_ref_handle(objects, src)?;
             state.copy_array_range(objects, dst_object, dst_index, src_object, src_index, len)
         }
-        #[inline(always)]
         fn read_cached_object(
             state: &mut TransactionStateG<Self>,
             objects: &mut ObjectTable,

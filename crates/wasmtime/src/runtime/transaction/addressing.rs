@@ -370,6 +370,10 @@ pub(crate) enum ObjectFieldRead {
 /// chain and copy the visible source into the write workspace before a write;
 /// the object table resolves every word to its identity and reads through the
 /// bounded record cache of its mutator.
+///
+/// Inlining is an implementation choice: an inlinable trait-impl body
+/// exports the state functions it calls, so each impl says why it does or
+/// does not inline.
 pub(crate) trait ObjectAccessAddressing: Addressing {
     /// Before a write through `raw`, make the written object's source part of
     /// the transaction's write workspace.
