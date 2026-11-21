@@ -5,11 +5,12 @@
 use super::*;
 
 pub(super) struct CxlPmem;
-impl CxlPmem {
-    pub(super) fn recovery_identity(path: &Path) -> Result<Vec<u8>> {
+impl PmemPolicy for CxlPmem {
+    const AVAILABLE: bool = true;
+    fn recovery_identity(path: &Path) -> Result<Vec<u8>> {
         encode_identity(super::cxl_topology::validate_cxl_path(path)?)
     }
-    pub(super) fn preflight_path(path: &Path) -> Result<()> {
+    fn preflight_path(path: &Path) -> Result<()> {
         let existing = if path.exists() {
             path
         } else {
@@ -21,7 +22,7 @@ impl CxlPmem {
         encode_identity(identity)?;
         Ok(())
     }
-    pub(super) fn validate_mapping(file: &File, path: &Path) -> Result<()> {
+    fn validate_mapping(file: &File, path: &Path) -> Result<()> {
         let identity = super::cxl_topology::validate_cxl_fsdax(file, path)?;
         encode_identity(identity)?;
         Ok(())

@@ -335,11 +335,7 @@ fn digest_covers_semantic_payloads_counts_and_all_envelope_identity() {
             ControlPayload::Floors(f) => f.next_object_id += 1,
             ControlPayload::CaptureContract(_) => unreachable!("fixture has no capture contract"),
             ControlPayload::ChainMember(_) => unreachable!("fixture has no chain member payloads"),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            ControlPayload::Move(_)
-            | ControlPayload::PhysicalRoot(_)
-            | ControlPayload::MovingEpoch(_)
-            | ControlPayload::TraceRebind(_) => unreachable!("fixture has no moving payloads"),
+            ControlPayload::Moving(_) => unreachable!("fixture has no moving payloads"),
         }
         assert!(accumulate(records).verify(&seal).is_err());
     }

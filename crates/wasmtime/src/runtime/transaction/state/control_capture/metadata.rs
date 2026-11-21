@@ -455,14 +455,14 @@ impl MetadataSnapshot {
                     object_floor > record.replacement.object,
                     "moving capture object floor omits survivor"
                 );
-                payloads.push(ControlPayload::Move(*record));
+                payloads.push(ControlPayload::moved(*record));
             }
             let nonobjects = nonobjects.into_payloads();
             let mut roots = Vec::new();
             for payload in nonobjects {
-                match payload {
-                    ControlPayload::PhysicalRoot(root) => roots.push(root),
-                    other => payloads.push(other),
+                match payload.into_physical_root() {
+                    Ok(root) => roots.push(root),
+                    Err(other) => payloads.push(other),
                 }
             }
             if let Some(rewritten) = physical_roots {
@@ -486,7 +486,7 @@ impl MetadataSnapshot {
                     .as_ref()
                     .is_some_and(|p| p.moving_epoch().is_some())
             {
-                payloads.push(ControlPayload::MovingEpoch(
+                payloads.push(ControlPayload::moving_epoch(
                     crate::runtime::transaction::persist::direct_move::DirectMoveEpoch {
                         epoch: moving.iter().map(|r| r.epoch).fold(epoch, u64::max),
                         predecessor: self
@@ -498,9 +498,9 @@ impl MetadataSnapshot {
                     },
                 ));
             }
-            payloads.extend(roots.into_iter().map(ControlPayload::PhysicalRoot));
+            payloads.extend(roots.into_iter().map(ControlPayload::physical_root));
             if let Some(trace) = trace {
-                payloads.push(ControlPayload::TraceRebind(trace.clone()));
+                payloads.push(ControlPayload::trace_rebind(trace.clone()));
             }
         }
         #[cfg(not(feature = "transaction-gc-offset-moving"))]

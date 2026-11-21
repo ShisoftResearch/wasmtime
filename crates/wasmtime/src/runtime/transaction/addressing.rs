@@ -150,6 +150,10 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// What names an in-place home in the version store: the object identity
     /// (object table) or the home record's location (offsets).
     type HomeKey: super::home_versions::HomeKey;
+    /// The GC moving epoch (`GC_MOVING_EPOCH`): its control records and the
+    /// survivor moves a control capture carries. `NoMovingEpoch` where the
+    /// epoch is not compiled in.
+    type MovingEpoch: super::moving_epoch::GcMovingEpoch;
 }
 
 /// The commit side of an addressing mode: classify, admit and validate a
@@ -546,6 +550,7 @@ impl Addressing for ObjectTableAddressing {
     type PublicationPlan = ();
     type RecoveredInstall = ();
     type HomeKey = ObjectId;
+    type MovingEpoch = super::moving_epoch::NoMovingEpoch;
 }
 
 impl HomeAddressing for ObjectTableAddressing {

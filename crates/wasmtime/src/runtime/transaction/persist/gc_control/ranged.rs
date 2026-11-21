@@ -18,12 +18,7 @@ fn fixed_payload_limit(class: ControlClass) -> Result<usize> {
         ControlClass::Size => 8 + 4 + 8,
         ControlClass::Cut => 20 + 4 + 16 + 4 + 8 + 8 + 4 + 16,
         ControlClass::Floors => 80,
-        #[cfg(feature = "transaction-gc-offset-moving")]
-        ControlClass::Move => super::super::direct_move::DirectMoveRecord::ENCODED_LEN,
-        #[cfg(feature = "transaction-gc-offset-moving")]
-        ControlClass::MovingEpoch => 8 + 8 + 20 + 8 + 8 + 8 + 8 + 4,
-        #[cfg(feature = "transaction-gc-offset-moving")]
-        ControlClass::TraceRebind => 188 + 340,
+        ControlClass::Moving(class) => MovingControl::fixed_payload_limit(class)?,
         _ => bail!("variable control payload requires staged decoding"),
     })
 }
@@ -59,13 +54,7 @@ enum DecodePhase {
         count: usize,
         streams: Vec<CapturedStream>,
     },
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    PhysicalRoot {
-        key: PersistentRootKey,
-        version: u32,
-        count: usize,
-        slots: Vec<[u8; 16]>,
-    },
+    Moving(<MovingControl as MovingControlRecords>::StagedDecode),
     Done,
 }
 
@@ -183,41 +172,16 @@ impl CarrierDecodeCursor {
                             regions,
                         };
                     }
-                    #[cfg(feature = "transaction-gc-offset-moving")]
-                    ControlClass::PhysicalRoot => {
-                        ensure!(r.take(8)? == b"GCPR0001", "unknown physical root format");
-                        let key = crate::runtime::transaction::persistent_root_key_from_logical_id(
-                            r.u64()?,
-                        )?
-                        .context("invalid physical root key")?;
-                        let version = r.u32()?;
-                        let count = r.u32()? as usize;
-                        ensure!(
-                            count.checked_mul(16) == Some(r.remaining()),
-                            "physical root slot framing mismatch"
-                        );
-                        ensure!(
-                            !matches!(key, PersistentRootKey::Recovered),
-                            "moving root must have a key"
-                        );
-                        crate::runtime::transaction::persistent_root_logical_id(key)?;
-                        ensure!(
-                            !matches!(key, PersistentRootKey::Global { .. }) || count == 1,
-                            "moving global requires one physical slot"
-                        );
-                        self.at = r.at;
-                        let mut slots = Vec::new();
-                        slots
-                            .try_reserve_exact(count)
-                            .context("physical root allocation failed")?;
-                        self.phase = DecodePhase::PhysicalRoot {
-                            key,
-                            version,
-                            count,
-                            slots,
-                        };
-                    }
                     _ => {
+                        // A variable-length moving record decodes in stages.
+                        if let ControlClass::Moving(moving) = class
+                            && let Some(staged) =
+                                MovingControl::staged_decode_start(moving, &mut r)?
+                        {
+                            self.at = r.at;
+                            self.phase = DecodePhase::Moving(staged);
+                            return Ok(false);
+                        }
                         // All remaining schemas have a fixed maximum. Reject
                         // oversized framing BEFORE old decoders copy anything.
                         ensure!(
@@ -363,37 +327,15 @@ impl CarrierDecodeCursor {
                     );
                 }
             }
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            DecodePhase::PhysicalRoot {
-                key,
-                version,
-                count,
-                mut slots,
-            } => {
-                if slots.len() == count {
-                    return self.complete(
-                        ControlPayload::PhysicalRoot(super::super::direct_move::DirectMoveRoot {
-                            key,
-                            version,
-                            slots,
-                        }),
-                        bytes.len(),
-                    );
+            DecodePhase::Moving(staged) => {
+                match MovingControl::staged_decode_unit(staged, bytes, &mut self.at)? {
+                    StagedMovingDecode::Complete(record) => {
+                        return self.complete(ControlPayload::Moving(record), bytes.len());
+                    }
+                    StagedMovingDecode::Continue(staged) => {
+                        self.phase = DecodePhase::Moving(staged);
+                    }
                 }
-                let mut r = Reader::new(&bytes[self.at..]);
-                let slot: [u8; 16] = r.take(16)?.try_into().unwrap();
-                super::super::direct_address::decode_direct_root_slot(&slot)?;
-                slots
-                    .try_reserve(1)
-                    .context("physical root allocation failed")?;
-                slots.push(slot);
-                self.at += r.at;
-                self.phase = DecodePhase::PhysicalRoot {
-                    key,
-                    version,
-                    count,
-                    slots,
-                };
             }
             DecodePhase::Done => {
                 self.phase = DecodePhase::Done;
@@ -430,7 +372,7 @@ impl CanonicalCarrier {
             put32(&mut out, u32::try_from(self.decoded.encoded_len)?);
             c.id.encode(&mut out);
             put64(&mut out, c.ordinal);
-            put32(&mut out, c.payload.class() as u32);
+            put32(&mut out, c.payload.class().wire());
             put32(
                 &mut out,
                 u32::try_from(self.decoded.encoded_len - CARRIER_BYTES)?,
@@ -514,21 +456,8 @@ impl CanonicalCarrier {
                     return Ok(None);
                 }
             }
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            ControlPayload::PhysicalRoot(root) => {
-                if self.phase == 1 {
-                    out.extend_from_slice(b"GCPR0001");
-                    put64(
-                        &mut out,
-                        crate::runtime::transaction::persistent_root_logical_id(root.key)?,
-                    );
-                    put32(&mut out, root.version);
-                    put32(&mut out, u32::try_from(root.slots.len())?);
-                    self.phase = 2;
-                } else if let Some(slot) = root.slots.get(self.at) {
-                    out.extend_from_slice(slot);
-                    self.at += 1;
-                } else {
+            ControlPayload::Moving(record) if record.encodes_staged() => {
+                if !record.staged_encode_unit(&mut self.phase, &mut self.at, &mut out)? {
                     return Ok(None);
                 }
             }
@@ -611,16 +540,7 @@ impl CarrierBatchVerifier {
         // Only the decoder can create DecodedCarrier; all variable payload
         // validation already completed. PhysicalRoot::key() would rewalk slots.
         let key = match &c.payload {
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            ControlPayload::PhysicalRoot(root) => PayloadKey::Root(
-                if matches!(root.key, PersistentRootKey::Global { .. }) {
-                    ControlClass::Global as u32
-                } else {
-                    ControlClass::Table as u32
-                },
-                crate::runtime::transaction::persistent_root_logical_id(root.key)?
-                    & ((1u64 << 60) - 1),
-            ),
+            ControlPayload::Moving(record) => record.decoded_key()?,
             _ => c.payload.key()?,
         };
         ensure!(
@@ -746,7 +666,7 @@ impl CarrierBatchVerifier {
                         .checked_add(1)
                         .context("control ordinal overflow")?;
                     ensure!(ordinal == self.total, "control batch has ordinal hole");
-                    self.counts[decoded.carrier.payload.class() as usize] += 1;
+                    self.counts[decoded.carrier.payload.class().wire() as usize] += 1;
                     self.encoding = Some(CanonicalCarrier {
                         decoded,
                         phase: 0,

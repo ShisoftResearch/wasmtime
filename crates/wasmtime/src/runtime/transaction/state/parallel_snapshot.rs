@@ -21,25 +21,62 @@ const DISCOVERY_EDGE_LIMIT: usize = 256;
 #[derive(Debug, Default)]
 struct MarkedSnapshot {
     marks: BTreeSet<u64>,
-    #[cfg(feature = "transaction-gc-batching-experiment")]
-    measurements: MarkMeasurements,
+    measurements: SelectedMarkMeter,
+}
+
+/// The counters of the mark-batching experiment
+/// (`transaction-gc-batching-experiment`, `parallel_snapshot/batching_experiment.rs`).
+/// Other builds count nothing: `()`, whose hooks are empty, and batch
+/// discovery.
+trait MarkMeter: Default + core::fmt::Debug + Send + 'static {
+    /// The start of a mark (the wall clock, when measured).
+    type Started;
+    /// A joined trace's counters, until a GC report takes them.
+    type Collected: Default + core::fmt::Debug + Send;
+    /// Whether workers batch their discoveries (the experiment can select the
+    /// unbatched baseline).
+    fn batched() -> Result<bool>;
+    fn start() -> Self::Started;
+    fn finish(&mut self, started: Self::Started);
+    /// One acquisition of the queue lock that publishes `published` of
+    /// `input` discovered ids.
+    fn publication_lock(&mut self, input: u64, published: u64);
+    fn collect(self) -> Self::Collected;
+    /// Move collected counters into the GC report, once.
+    fn report(collected: &mut Self::Collected, report: &mut TransactionPersistentGcReport);
+}
+
+impl MarkMeter for () {
+    type Started = ();
+    type Collected = ();
+    #[inline]
+    fn batched() -> Result<bool> {
+        Ok(true)
+    }
+    #[inline]
+    fn start() {}
+    #[inline]
+    fn finish(&mut self, _: ()) {}
+    #[inline]
+    fn publication_lock(&mut self, _: u64, _: u64) {}
+    #[inline]
+    fn collect(self) {}
+    #[inline]
+    fn report(_: &mut (), _: &mut TransactionPersistentGcReport) {}
 }
 
 #[cfg(feature = "transaction-gc-batching-experiment")]
-#[derive(Debug, Default)]
-struct MarkMeasurements {
-    wall_nanos: u64,
-    publication_locks: u64,
-    input_ids: u64,
-    published_ids: u64,
-}
+mod batching_experiment;
+#[cfg(feature = "transaction-gc-batching-experiment")]
+type SelectedMarkMeter = batching_experiment::MarkMeasurements;
+#[cfg(not(feature = "transaction-gc-batching-experiment"))]
+type SelectedMarkMeter = ();
 
 #[derive(Debug)]
 pub(super) struct ParallelTrace {
     job: Option<(Arc<MarkQueue>, JoinHandle<Result<MarkedSnapshot>>)>,
     marks: Option<BTreeSet<u64>>,
-    #[cfg(feature = "transaction-gc-batching-experiment")]
-    measurements: Option<MarkMeasurements>,
+    measurements: <SelectedMarkMeter as MarkMeter>::Collected,
     imported_through: Option<u64>,
     completed_e: Option<GcPageRef>,
 }
@@ -58,14 +95,7 @@ impl ParallelTrace {
         });
         let work = queue.clone();
         let view = view.for_parallel_worker();
-        #[cfg(feature = "transaction-gc-batching-experiment")]
-        let batched = match std::env::var("WASMTIME_GC_MARK_BATCHING").as_deref() {
-            Ok("baseline") => false,
-            Ok("batched") | Err(_) => true,
-            Ok(value) => bail!("invalid WASMTIME_GC_MARK_BATCHING: {value}"),
-        };
-        #[cfg(not(feature = "transaction-gc-batching-experiment"))]
-        let batched = true;
+        let batched = SelectedMarkMeter::batched()?;
         let job = thread::Builder::new()
             .name("wasmtime-persistent-gc".into())
             .spawn(move || {
@@ -78,8 +108,7 @@ impl ParallelTrace {
         Ok(Self {
             job: Some((queue, job)),
             marks: None,
-            #[cfg(feature = "transaction-gc-batching-experiment")]
-            measurements: None,
+            measurements: Default::default(),
             imported_through: None,
             completed_e: None,
         })
@@ -98,10 +127,7 @@ impl ParallelTrace {
                 .join()
                 .map_err(|_| crate::format_err!("parallel GC coordinator panicked"))??;
             self.marks = Some(result.marks);
-            #[cfg(feature = "transaction-gc-batching-experiment")]
-            {
-                self.measurements = Some(result.measurements);
-            }
+            self.measurements = result.measurements.collect();
         }
         Ok(true)
     }
@@ -152,8 +178,7 @@ struct QueueState {
     pending: VecDeque<u64>,
     seen: BTreeSet<u64>,
     active: usize,
-    #[cfg(feature = "transaction-gc-batching-experiment")]
-    measurements: MarkMeasurements,
+    measurements: SelectedMarkMeter,
 }
 
 impl MarkQueue {
@@ -170,12 +195,7 @@ impl MarkQueue {
 
     fn discover(&self, object: u64) {
         let mut state = self.state.lock().unwrap();
-        #[cfg(feature = "transaction-gc-batching-experiment")]
-        {
-            state.measurements.publication_locks += 1;
-            state.measurements.input_ids += 1;
-            state.measurements.published_ids += 1;
-        }
+        state.measurements.publication_lock(1, 1);
         if state.seen.insert(object) {
             state.pending.push_back(object);
             self.wake.notify_one();
@@ -185,17 +205,13 @@ impl MarkQueue {
     /// Sorting and local deduplication happen before acquiring the shared lock.
     /// Final publication and active-count decrement are one critical section.
     fn publish_batch(&self, pending: &mut Vec<u64>, finish: bool) {
-        #[cfg(feature = "transaction-gc-batching-experiment")]
         let input = pending.len() as u64;
         pending.sort_unstable();
         pending.dedup();
         let mut state = self.state.lock().unwrap();
-        #[cfg(feature = "transaction-gc-batching-experiment")]
-        {
-            state.measurements.publication_locks += 1;
-            state.measurements.input_ids += input;
-            state.measurements.published_ids += pending.len() as u64;
-        }
+        state
+            .measurements
+            .publication_lock(input, pending.len() as u64);
         let mut added = false;
         for object in pending.drain(..) {
             if state.seen.insert(object) {
@@ -232,10 +248,7 @@ impl MarkQueue {
 
     fn finish(&self) {
         let mut state = self.state.lock().unwrap();
-        #[cfg(feature = "transaction-gc-batching-experiment")]
-        {
-            state.measurements.publication_locks += 1;
-        }
+        state.measurements.publication_lock(0, 0);
         state.active -= 1;
         if state.active == 0 {
             self.wake.notify_all();
@@ -250,8 +263,7 @@ fn mark_snapshot<const BATCHED: bool>(
     roots: GcPageRef,
     count: u64,
 ) -> Result<MarkedSnapshot> {
-    #[cfg(feature = "transaction-gc-batching-experiment")]
-    let started = std::time::Instant::now();
+    let started = SelectedMarkMeter::start();
     let mut cursor = 0;
     let mut pending = Vec::with_capacity(if BATCHED { DISCOVERY_CAPACITY } else { 0 });
     while cursor < count && !queue.cancelled() {
@@ -315,13 +327,9 @@ fn mark_snapshot<const BATCHED: bool>(
         state.pending.is_empty() && state.active == 0,
         "parallel GC finished with outstanding work"
     );
-    #[cfg(feature = "transaction-gc-batching-experiment")]
-    {
-        state.measurements.wall_nanos = gc_measurement_nanos(started);
-    }
+    state.measurements.finish(started);
     Ok(MarkedSnapshot {
         marks: core::mem::take(&mut state.seen),
-        #[cfg(feature = "transaction-gc-batching-experiment")]
         measurements: core::mem::take(&mut state.measurements),
     })
 }
@@ -442,13 +450,7 @@ impl TransactionState {
         if !trace.collect_result(config.max_slices.is_none())? {
             return Ok(TraceStep::Waiting);
         }
-        #[cfg(feature = "transaction-gc-batching-experiment")]
-        if let Some(measured) = trace.measurements.take() {
-            report.parallel_mark_wall_nanos = measured.wall_nanos;
-            report.parallel_publication_locks = measured.publication_locks;
-            report.parallel_discovery_input_ids = measured.input_ids;
-            report.parallel_published_ids = measured.published_ids;
-        }
+        SelectedMarkMeter::report(&mut trace.measurements, report);
         let marks = trace.marks.as_ref().context("parallel GC result missing")?;
         let bound = trace.imported_through.map_or(Unbounded, Excluded);
         let mut remaining = marks.range((bound, Unbounded));

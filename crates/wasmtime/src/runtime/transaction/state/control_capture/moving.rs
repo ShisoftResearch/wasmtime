@@ -153,3 +153,127 @@ impl MovingControlPublication {
         log.install_control_publication(runtime, &mut self.verified, install_local)
     }
 }
+
+/// The survivor moves of an offset moving-epoch control capture.
+#[derive(Debug, Default)]
+pub(crate) struct OffsetCaptureMoves {
+    /// The predecessor's selected moves, keyed by replacement.
+    sources: BTreeMap<(u64, u32), persist::direct_move::DirectMoveRecord>,
+    /// The moves reused for proved resident survivors.
+    moving: Vec<persist::direct_move::DirectMoveRecord>,
+    /// Every validated survivor's reference, by object.
+    survivor_refs: BTreeMap<u64, GcObjectRecordRef>,
+}
+
+/// The predecessor's moves while control initialization loads them.
+#[derive(Debug, Default)]
+pub(crate) struct OffsetMoveSources {
+    sources: BTreeMap<(u64, u32), persist::direct_move::DirectMoveRecord>,
+    move_at: usize,
+}
+
+/// What a retired preparation still owns.
+#[derive(Debug, Default)]
+pub(crate) struct RetiredMoves {
+    sources: BTreeMap<(u64, u32), persist::direct_move::DirectMoveRecord>,
+    survivor_refs: BTreeMap<u64, GcObjectRecordRef>,
+}
+
+impl CaptureMoves for OffsetCaptureMoves {
+    type Sources = OffsetMoveSources;
+    type Retired = RetiredMoves;
+    type Captured = Vec<persist::direct_move::DirectMoveRecord>;
+
+    fn load_next_source(
+        sources: &mut OffsetMoveSources,
+        selection: &crate::runtime::vm::block_region::ControlSelection,
+    ) -> bool {
+        let Some(witness) = selection
+            .selected()
+            .and_then(|s| s.move_at(sources.move_at))
+        else {
+            return false;
+        };
+        let record = *witness.record();
+        sources.sources.insert(
+            (record.replacement.object, record.replacement.version),
+            record,
+        );
+        sources.move_at += 1;
+        true
+    }
+    fn new(sources: OffsetMoveSources) -> Self {
+        Self {
+            sources: sources.sources,
+            moving: Vec::new(),
+            survivor_refs: BTreeMap::new(),
+        }
+    }
+    fn reuse_validated(
+        &mut self,
+        source: &GcValidatedObject,
+        expected: &PersistentObjectDirectoryEntry,
+        log: &mut TxDurableLog,
+        runtime: &TransactionRegionRuntime,
+        objects: &mut ObjectTable,
+    ) -> Result<bool> {
+        self.survivor_refs
+            .insert(source.reference().object, source.reference());
+        let Some(mut record) = self
+            .sources
+            .get(&(source.reference().object, source.reference().version))
+            .copied()
+        else {
+            return Ok(false);
+        };
+        ensure!(
+            record.replacement == source.reference() && record.kind == source.kind(),
+            "moving survivor differs from selected authority"
+        );
+        check_resident_source(&log.gc_page_reader()?, expected, record.replacement)?;
+        let current = runtime
+            .persistent_object_directory_entry(expected.object_id)?
+            .context("moving survivor disappeared")?;
+        ensure!(
+            same_source(&current, expected),
+            "moving survivor changed before reuse"
+        );
+        objects.install_persistent_object_directory_entry(current)?;
+        ensure!(
+            record.roles & persist::direct_move::MOVE_CURRENT != 0,
+            "online current source has only detached E authority"
+        );
+        // This normal capture follows finalized tracing. E membership is not
+        // silently propagated into a new checkpoint without its exact rebind
+        // context.
+        record.roles = persist::direct_move::MOVE_CURRENT;
+        self.moving.push(record);
+        Ok(true)
+    }
+    fn survivor_reference(
+        &self,
+        object_index: u64,
+        _: &[GcCopyCertificate],
+        _: usize,
+    ) -> Result<GcObjectRecordRef> {
+        Ok(*self
+            .survivor_refs
+            .get(&object_index)
+            .context("control inventory has an unproved survivor")?)
+    }
+    fn moved(&self) -> usize {
+        self.moving.len()
+    }
+    fn retire(&mut self) -> RetiredMoves {
+        RetiredMoves {
+            sources: core::mem::take(&mut self.sources),
+            survivor_refs: core::mem::take(&mut self.survivor_refs),
+        }
+    }
+    fn discard_one(retired: &mut RetiredMoves) -> bool {
+        retired.sources.pop_first().is_some() || retired.survivor_refs.pop_first().is_some()
+    }
+    fn take_captured(&mut self) -> Vec<persist::direct_move::DirectMoveRecord> {
+        core::mem::take(&mut self.moving)
+    }
+}

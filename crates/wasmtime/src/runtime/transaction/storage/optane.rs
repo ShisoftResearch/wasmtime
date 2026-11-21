@@ -4,8 +4,9 @@
 use super::*;
 
 pub(super) struct OptanePmem;
-impl OptanePmem {
-    pub(super) fn preflight_path(path: &Path) -> Result<()> {
+impl PmemPolicy for OptanePmem {
+    const AVAILABLE: bool = true;
+    fn preflight_path(path: &Path) -> Result<()> {
         let existing = if path.exists() {
             path
         } else {
@@ -16,8 +17,12 @@ impl OptanePmem {
         super::cxl_topology::validate_optane_fsdax(&file, existing)?;
         Ok(())
     }
-    pub(super) fn validate_mapping(file: &File, path: &Path) -> Result<()> {
+    fn validate_mapping(file: &File, path: &Path) -> Result<()> {
         super::cxl_topology::validate_optane_fsdax(file, path)?;
         Ok(())
+    }
+    /// Direct-attached Optane has no recovery identity.
+    fn recovery_identity(_: &Path) -> Result<Vec<u8>> {
+        Ok(Vec::new())
     }
 }

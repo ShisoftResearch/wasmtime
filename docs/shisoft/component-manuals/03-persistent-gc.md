@@ -427,6 +427,8 @@ pub enum GcPhase { Roots, Marking, Marked, Complete }
 | `RetainedGraph` | `advance_retained_trace` (`T/state/retained_graph.rs`) | One bounded slice per step: either prepares (validates) one source object, or runs `PagedDurableGc::slice` over root/edge cursors. Progress is durable at each flush. |
 | `ParallelSnapshot` | `advance_parallel_trace` (`T/state/parallel_snapshot.rs`) | First call starts a coordinator thread (`wasmtime-persistent-gc`) with 2–4 workers over a read-only copy of E. Returns `Waiting` while it runs. When joined, the Store thread imports marks in `slice_work` chunks. |
 
+The mark-batching experiment's counters and its `WASMTIME_GC_MARK_BATCHING` switch live in `T/state/parallel_snapshot/batching_experiment.rs`, behind the private `MarkMeter` hooks; other builds select `()`, whose hooks are empty and whose counters are zero-sized.
+
 `parallel_trace_waiting_report` (`T/state/parallel_snapshot.rs`) returns early, with no admission, while workers run and `max_slices` is set. `ParallelTrace::drop` cancels and joins workers before the Store releases source admission.
 
 ### 3.4.5 Retained closing (interleaved cycles)

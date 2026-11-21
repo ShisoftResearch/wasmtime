@@ -429,7 +429,7 @@ fn typed_nonobject_carried_physical_slots_copy_one_per_work_including_nulls() {
     };
     let bundle = seal_values(
         &mut native,
-        vec![ControlPayload::PhysicalRoot(physical.clone())],
+        vec![ControlPayload::physical_root(physical.clone())],
         100,
     );
     let mut validation = NonobjectValidationCursor::new(Some(bundle.clone()));

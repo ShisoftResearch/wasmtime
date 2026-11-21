@@ -28,6 +28,7 @@ use crate::runtime::transaction::persist::{
     GcCopyScope, GcObjectChunkRef, GcObjectCopy, GcObjectRecordRef, GcObjectValidation,
     GcPageReader, GcValidatedObject, InitializedControlCapture, MAX_GC_COPY_INCREMENT,
 };
+use crate::runtime::transaction::moving_epoch::{CaptureMoves, SelectedCaptureMoves};
 use crate::runtime::transaction::{Addressing, SelectedAddressing};
 use crate::runtime::vm::block_region::{CaptureBarrier, PreparationExclusion};
 
@@ -112,13 +113,8 @@ pub(super) struct PreparedControlCapture {
     context: Option<GcCopyContext>,
     initialization_owners: Option<ControlInitializationOwners>,
     certificates: Vec<GcCopyCertificate>,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    moving_sources:
-        BTreeMap<(u64, u32), crate::runtime::transaction::persist::direct_move::DirectMoveRecord>,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    moving: Vec<crate::runtime::transaction::persist::direct_move::DirectMoveRecord>,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    survivor_refs: BTreeMap<u64, GcObjectRecordRef>,
+    /// The survivor moves of the GC moving epoch (none without one).
+    moving: SelectedCaptureMoves,
     in_place_serials: BTreeMap<GcCopyScope, u64>,
     pending: GcCopyBatch,
     small: small_copy::SmallCopies,
@@ -201,12 +197,7 @@ impl PreparedControlCapture {
             context: Some(initialized.context),
             initialization_owners: Some(initialized.owners),
             certificates: Vec::new(),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            moving_sources: initialized.moving_sources,
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            moving: Vec::new(),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            survivor_refs: BTreeMap::new(),
+            moving: SelectedCaptureMoves::new(initialized.moving_sources),
             in_place_serials: BTreeMap::new(),
             pending: GcCopyBatch::default(),
             small: small_copy::SmallCopies::default(),
@@ -303,48 +294,16 @@ impl PreparedControlCapture {
                         source.kind() == object_kind(expected.kind)?,
                         "control source kind mismatch"
                     );
-                    #[cfg(feature = "transaction-gc-offset-moving")]
+                    if self
+                        .moving
+                        .reuse_validated(&source, &expected, log, runtime, objects)?
                     {
-                        self.survivor_refs
-                            .insert(source.reference().object, source.reference());
-                        if let Some(mut record) = self
-                            .moving_sources
-                            .get(&(source.reference().object, source.reference().version))
-                            .copied()
-                        {
-                            ensure!(
-                                record.replacement == source.reference()
-                                    && record.kind == source.kind(),
-                                "moving survivor differs from selected authority"
-                            );
-                            check_resident_source(
-                                &log.gc_page_reader()?,
-                                &expected,
-                                record.replacement,
-                            )?;
-                            let current = runtime
-                                .persistent_object_directory_entry(expected.object_id)?
-                                .context("moving survivor disappeared")?;
-                            ensure!(
-                                same_source(&current, &expected),
-                                "moving survivor changed before reuse"
-                            );
-                            objects.install_persistent_object_directory_entry(current)?;
-                            ensure!(record.roles & crate::runtime::transaction::persist::direct_move::MOVE_CURRENT != 0,
-                                "online current source has only detached E authority");
-                            // This normal capture follows finalized tracing. E
-                            // membership is not silently propagated into a new
-                            // checkpoint without its exact rebind context.
-                            record.roles =
-                                crate::runtime::transaction::persist::direct_move::MOVE_CURRENT;
-                            self.moving.push(record);
-                            self.after = Some(expected.object_id);
-                            progress.reused_certificates = 1;
-                            progress.metadata_entries = 1;
-                            self.phase = CopyPhase::Select;
-                            self.preparation.validate()?;
-                            return Ok(progress);
-                        }
+                        self.after = Some(expected.object_id);
+                        progress.reused_certificates = 1;
+                        progress.metadata_entries = 1;
+                        self.phase = CopyPhase::Select;
+                        self.preparation.validate()?;
+                        return Ok(progress);
                     }
                     self.context
                         .as_mut()
@@ -506,18 +465,11 @@ impl PreparedControlCapture {
             }
             CopyPhase::Check { after, ordinal } => {
                 if let Some((id, entry)) = runtime.next_persistent_directory_candidate(after)? {
-                    #[cfg(feature = "transaction-gc-offset-moving")]
-                    let reference = *self
-                        .survivor_refs
-                        .get(&id.object_index)
-                        .context("control inventory has an unproved survivor")?;
-                    #[cfg(not(feature = "transaction-gc-offset-moving"))]
-                    let certificate = self
-                        .certificates
-                        .get(ordinal)
-                        .context("control final inventory has an uncopied survivor")?;
-                    #[cfg(not(feature = "transaction-gc-offset-moving"))]
-                    let reference = certificate.replacement;
+                    let reference = self.moving.survivor_reference(
+                        id.object_index,
+                        &self.certificates,
+                        ordinal,
+                    )?;
                     ensure!(
                         id.object_index == reference.object,
                         "control survivor inventory changed"
@@ -536,17 +488,7 @@ impl PreparedControlCapture {
                     }
                 } else {
                     ensure!(
-                        ordinal
-                            == self.certificates.len() + {
-                                #[cfg(feature = "transaction-gc-offset-moving")]
-                                {
-                                    self.moving.len()
-                                }
-                                #[cfg(not(feature = "transaction-gc-offset-moving"))]
-                                {
-                                    0
-                                }
-                            },
+                        ordinal == self.certificates.len() + self.moving.moved(),
                         "control copied survivor disappeared"
                     );
                     progress.ready = true;
@@ -602,10 +544,7 @@ impl PreparedControlCapture {
         ControlPreparationOwners {
             context: self.context.take(),
             initialization: self.initialization_owners.take(),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            moving_sources: core::mem::take(&mut self.moving_sources),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            survivor_refs: core::mem::take(&mut self.survivor_refs),
+            moving: self.moving.retire(),
             in_place_serials: core::mem::take(&mut self.in_place_serials),
         }
     }
@@ -635,10 +574,7 @@ impl PreparedControlCapture {
 struct ControlPreparationOwners {
     context: Option<GcCopyContext>,
     initialization: Option<ControlInitializationOwners>,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    moving_sources: BTreeMap<(u64, u32), persist::direct_move::DirectMoveRecord>,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    survivor_refs: BTreeMap<u64, GcObjectRecordRef>,
+    moving: <SelectedCaptureMoves as CaptureMoves>::Retired,
     in_place_serials: BTreeMap<GcCopyScope, u64>,
 }
 impl ControlPreparationOwners {
@@ -650,8 +586,7 @@ impl ControlPreparationOwners {
             self.context = None;
             return true;
         }
-        #[cfg(feature = "transaction-gc-offset-moving")]
-        if self.moving_sources.pop_first().is_some() || self.survivor_refs.pop_first().is_some() {
+        if SelectedCaptureMoves::discard_one(&mut self.moving) {
             return true;
         }
         if self.in_place_serials.pop_first().is_some() {
