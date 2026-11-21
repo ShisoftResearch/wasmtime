@@ -514,17 +514,22 @@ pub(crate) trait ConcurrencyControl {
     fn fail_commit_transaction_once_for_test(&mut self) {}
 }
 
+/// One local lock domain of policy `C`: the policy's lock state, the
+/// timestamps its shards share, and the commit certification authority.
 #[derive(Debug)]
-pub(crate) struct ConcurrencyControlState {
-    policy: SelectedConcurrencyControl,
+pub(crate) struct ConcurrencyControlStateG<C> {
+    policy: C,
     timestamps: Arc<TransactionTimestamps>,
     commit_certification: Arc<OptimisticCertificationAuthority>,
 }
 
-impl Default for ConcurrencyControlState {
+/// The lock domain of the policy selected for this build.
+pub(crate) type ConcurrencyControlState = ConcurrencyControlStateG<SelectedConcurrencyControl>;
+
+impl<C: ConcurrencyControl + Default> Default for ConcurrencyControlStateG<C> {
     fn default() -> Self {
         let timestamps = Arc::new(TransactionTimestamps::default());
-        let mut policy = SelectedConcurrencyControl::default();
+        let mut policy = C::default();
         policy.attach_transaction_timestamps(timestamps.clone());
         Self {
             policy,

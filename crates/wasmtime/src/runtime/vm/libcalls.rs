@@ -121,10 +121,9 @@ use crate::runtime::transaction::{
     ReferenceAddressing, SelectedAddressing, TransactionAddressingMode,
 };
 use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme, SelectedVisibility, Visibility};
-#[cfg(not(feature = "transaction-mvcc"))]
-use crate::runtime::transaction::collect_tmemory_access_versions;
+use crate::runtime::transaction::{TMemoryGranuleSnapshot, collect_tmemory_access_versions};
 #[cfg(feature = "transaction-mvcc")]
-use crate::runtime::transaction::{MvccAddressing, TMemoryGranuleSnapshot};
+use crate::runtime::transaction::MvccAddressing;
 #[cfg(feature = "gc")]
 use crate::runtime::transaction::DurableExternRefHostData;
 #[cfg(all(test, feature = "transaction-mvcc"))]
@@ -5991,8 +5990,9 @@ fn collect_tmemory_snapshot(
     addr: u64,
     len: usize,
 ) -> Result<TMemoryAccessSnapshot> {
-    #[cfg(not(feature = "transaction-mvcc"))]
-    {
+    // Single-version: the current bytes, with the versions read registered
+    // for validation. MVCC: the bytes visible at the transaction's snapshot.
+    if !<SelectedVisibility as Visibility>::MULTIVERSION {
         let committed_pages = current_tmemory_pages(store, instance, memory_index)?;
         let visible_pages = store
             .store_opaque_mut()
@@ -6097,7 +6097,6 @@ fn collect_tmemory_snapshot(
         return collect_tmemory_access_snapshot(tmemory, addr, len);
     }
 
-    #[cfg(feature = "transaction-mvcc")]
     {
         let snapshot_pages =
             snapshot_visible_tmemory_pages(store, instance, _owner_instance_key, memory_index)?;

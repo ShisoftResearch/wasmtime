@@ -17,8 +17,8 @@ use super::retained_view::RetainedGraphView;
 #[cfg(feature = "transaction-mvcc")]
 use super::visibility::CommitTimestamp;
 use super::visibility::{
-    SelectedVisibility, SelectedVisibilitySnapshot, TerminalCommitSlot, Visibility,
-    VisibilityReadContext,
+    ReadBackoff, ReadBackoffOf, SelectedVisibility, SelectedVisibilitySnapshot, Visibility,
+    VisibilityReadContext, VisibilityState, VisibilityStateOf,
 };
 use super::*;
 
@@ -71,10 +71,8 @@ mod gc_admission_mvcc;
 mod mvcc_commit;
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use mvcc_commit::{
-    MvccTerminalCommitState, MvccTerminalDecision, SelectedMvccTerminalCommitState,
+    MvccState, MvccTerminalDecision, SelectedMvccTerminalCommitState,
 };
-#[cfg(all(test, feature = "transaction-mvcc"))]
-use benchmark_mvcc::BenchmarkMvccTerminalCommitState;
 #[cfg(feature = "transaction-mvcc")]
 mod mvcc_in_place;
 #[cfg(all(test, feature = "transaction-mvcc"))]
@@ -793,12 +791,15 @@ pub(super) struct DeferredRedoRetirement {
     chunks: BTreeSet<persist::LinearUndoChunkId>,
 }
 
-/// Transaction state for one persistent addressing mode.
+/// Transaction state built from one component bundle
+/// (`components::bundle`): the addressing mode's mutator and state
+/// extension, the visibility's runtime, snapshot and per-variant state, and
+/// the concurrency-control policy's local lock domain come from `K`.
 #[derive(Debug)]
-pub(crate) struct TransactionStateG<A: Addressing> {
-    pub(super) addressing: core::marker::PhantomData<fn() -> A>,
+pub(crate) struct TransactionStateG<K: TransactionComponents> {
+    pub(super) components: core::marker::PhantomData<fn() -> K>,
     /// Per-Store mutator state of the addressing mode.
-    pub(super) mutator: std::sync::Mutex<A::Mutator>,
+    pub(super) mutator: std::sync::Mutex<<K::Addressing as Addressing>::Mutator>,
     pub(super) active: Option<TransactionId>,
     /// A tfunc tail target must either start or own the transaction.
     pub(super) pending_tfunc_tail_entry: Option<PendingTfuncTailEntry>,
@@ -842,17 +843,21 @@ pub(crate) struct TransactionStateG<A: Addressing> {
     pub(super) shared_region_runtime: Option<TransactionRegionRuntime>,
     /// Mode-specific state beyond the mutator (direct commit publication
     /// state in offset addressing).
-    pub(super) ext: A::StateExt,
+    pub(super) ext: <K::Addressing as Addressing>::StateExt,
     pub(super) region_store_attachment: Vec<region_runtime::RegionStoreAttachment>,
     pub(super) terminal_commit_active: bool,
     pub(super) active_conflict_aborted: bool,
-    pub(super) concurrency: ConcurrencyControlState,
+    pub(super) concurrency: ConcurrencyControlStateG<K::ConcurrencyControl>,
     /// Stable visibility runtime for local transactions owned by this state.
-    pub(super) visibility: SelectedVisibility,
+    pub(super) visibility: K::Visibility,
     /// Visibility runtime paired with the active workspace snapshot.
-    pub(super) selected_visibility: Option<SelectedVisibility>,
-    pub(super) visibility_snapshot: Option<SelectedVisibilitySnapshot>,
-    pub(super) suspended: BTreeMap<TransactionId, TransactionWorkspace>,
+    pub(super) selected_visibility: Option<K::Visibility>,
+    pub(super) visibility_snapshot: Option<<K::Visibility as Visibility>::Snapshot>,
+    /// What only this visibility keeps for the active transaction
+    /// (`Visibility::State`: the MVCC terminal commit in flight; nothing
+    /// under single-version visibility).
+    pub(super) visibility_state: VisibilityStateOf<K>,
+    pub(super) suspended: BTreeMap<TransactionId, TransactionWorkspace<K>>,
     pub(super) volatile_global_domain: u64,
     pub(super) nonpersistent_globals: BTreeSet<GranuleId>,
     pub(super) staged_globals: BTreeMap<GranuleId, GlobalSnapshot>,
@@ -928,23 +933,22 @@ pub(crate) struct TransactionStateG<A: Addressing> {
     pub(super) scratch: Vec<u8>,
     pub(super) pending_memory_store: Option<PendingMemoryStore>,
     pub(super) durable_log: TxDurableLog,
-    pub(super) mvcc_terminal_commit: <SelectedVisibility as Visibility>::TerminalCommit<A>,
     #[cfg(test)]
     pub(super) benchmark_cleanup_failed: bool,
-    #[cfg(all(test, feature = "transaction-mvcc"))]
-    pub(super) benchmark_committed_mvcc_versions_after_error: u64,
-    #[cfg(all(test, feature = "transaction-mvcc"))]
-    pub(super) benchmark_mvcc_terminal_commit: Option<BenchmarkMvccTerminalCommitState>,
 }
 
-/// The transaction state of the addressing mode selected for this build.
-pub(crate) type TransactionState = TransactionStateG<SelectedAddressing>;
+/// The transaction state of the components selected for this build.
+pub(crate) type TransactionState = TransactionStateG<SelectedComponents>;
 
+/// A suspended transaction's workspace.
 #[derive(Debug, Default)]
-pub(super) struct TransactionWorkspace {
-    read_backoff: bool,
-    visibility: Option<SelectedVisibility>,
-    visibility_snapshot: Option<SelectedVisibilitySnapshot>,
+pub(super) struct TransactionWorkspace<K: TransactionComponents = SelectedComponents> {
+    /// The table mutator's read back-off (`Visibility::ReadBackoff`;
+    /// zero-sized under MVCC, which keeps no read witnesses).
+    read_backoff: ReadBackoffOf<K>,
+    visibility: Option<K::Visibility>,
+    visibility_snapshot: Option<<K::Visibility as Visibility>::Snapshot>,
+    visibility_state: VisibilityStateOf<K>,
     staged_globals: BTreeMap<GranuleId, GlobalSnapshot>,
     staged_granules: BTreeMap<GranuleId, Vec<u8>>,
     staged_memory_sizes: BTreeMap<GranuleId, u64>,
@@ -968,9 +972,6 @@ pub(super) struct TransactionWorkspace {
     pending_redo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
     scratch: Vec<u8>,
     pending_memory_store: Option<PendingMemoryStore>,
-    mvcc_terminal_commit: <SelectedVisibility as Visibility>::TerminalCommit<SelectedAddressing>,
-    #[cfg(all(test, feature = "transaction-mvcc"))]
-    benchmark_mvcc_terminal_commit: Option<BenchmarkMvccTerminalCommitState>,
 }
 
 #[derive(Debug)]
@@ -1152,10 +1153,10 @@ impl Drop for DurableLogSegmentLease {
     }
 }
 
-impl<A: Addressing> Default for TransactionStateG<A> {
+impl<K: TransactionComponents> Default for TransactionStateG<K> {
     fn default() -> Self {
         Self {
-            addressing: core::marker::PhantomData,
+            components: core::marker::PhantomData,
             mutator: Default::default(),
             active: None,
             pending_tfunc_tail_entry: None,
@@ -1186,10 +1187,11 @@ impl<A: Addressing> Default for TransactionStateG<A> {
             region_store_attachment: Vec::new(),
             terminal_commit_active: false,
             active_conflict_aborted: false,
-            concurrency: ConcurrencyControlState::default(),
-            visibility: SelectedVisibility::default(),
+            concurrency: ConcurrencyControlStateG::default(),
+            visibility: K::Visibility::default(),
             selected_visibility: None,
             visibility_snapshot: None,
+            visibility_state: Default::default(),
             suspended: BTreeMap::new(),
             volatile_global_domain: NEXT_VOLATILE_GLOBAL_DOMAIN.fetch_add(1, Ordering::Relaxed),
             nonpersistent_globals: BTreeSet::new(),
@@ -1240,13 +1242,8 @@ impl<A: Addressing> Default for TransactionStateG<A> {
             scratch: Vec::new(),
             pending_memory_store: None,
             durable_log: TxDurableLog::default(),
-            mvcc_terminal_commit: Default::default(),
             #[cfg(test)]
             benchmark_cleanup_failed: false,
-            #[cfg(all(test, feature = "transaction-mvcc"))]
-            benchmark_committed_mvcc_versions_after_error: 0,
-            #[cfg(all(test, feature = "transaction-mvcc"))]
-            benchmark_mvcc_terminal_commit: None,
         }
     }
 }
@@ -5076,7 +5073,6 @@ impl TransactionState {
         )
     }
 
-    #[cfg(not(feature = "transaction-mvcc"))]
     pub(crate) fn register_tmemory_access_versions(
         &mut self,
         owner_instance: Option<InstanceId>,
@@ -9656,16 +9652,7 @@ impl TransactionState {
             current_thread_transaction() == self.active,
             "thread transaction state does not match active transaction"
         );
-        ensure!(
-            !self.mvcc_terminal_commit.is_pending(),
-            "MVCC terminal commit retry is pending"
-        );
-        #[cfg(all(test, feature = "transaction-mvcc"))]
-        ensure!(
-            self.benchmark_mvcc_terminal_commit.is_none(),
-            "benchmark MVCC terminal commit retry is pending"
-        );
-        Ok(())
+        self.visibility_state.ensure_no_terminal_commit()
     }
 
     pub(super) fn suspend_active_workspace(&mut self) -> Result<Option<TransactionId>> {
@@ -9709,9 +9696,7 @@ impl TransactionState {
             pending_redo_chunks: mem::take(&mut self.pending_redo_chunks),
             scratch: mem::take(&mut self.scratch),
             pending_memory_store: self.pending_memory_store.take(),
-            mvcc_terminal_commit: mem::take(&mut self.mvcc_terminal_commit),
-            #[cfg(all(test, feature = "transaction-mvcc"))]
-            benchmark_mvcc_terminal_commit: self.benchmark_mvcc_terminal_commit.take(),
+            visibility_state: self.visibility_state.take_workspace(),
         }
     }
 
@@ -9743,11 +9728,8 @@ impl TransactionState {
         self.pending_redo_chunks = workspace.pending_redo_chunks;
         self.scratch = workspace.scratch;
         self.pending_memory_store = workspace.pending_memory_store;
-        self.mvcc_terminal_commit = workspace.mvcc_terminal_commit;
-        #[cfg(all(test, feature = "transaction-mvcc"))]
-        {
-            self.benchmark_mvcc_terminal_commit = workspace.benchmark_mvcc_terminal_commit;
-        }
+        self.visibility_state
+            .install_workspace(workspace.visibility_state);
     }
 
     pub(super) fn clear_active(&mut self) -> Result<()> {

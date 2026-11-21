@@ -32,9 +32,10 @@ struct Entry {
 pub(crate) struct TableMutatorState {
     enabled: bool,
     suppressed: bool,
-    /// Set when a read witness fails (`Visibility::READ_WITNESSES`); MVCC
-    /// keeps no witnesses and never backs off.
-    backoff: bool,
+    /// Set when a read witness fails (`Visibility::READ_WITNESSES`). MVCC
+    /// keeps no witnesses and never backs off: `Visibility::ReadBackoff` is
+    /// zero-sized there.
+    backoff: <SelectedVisibility as Visibility>::ReadBackoff,
     workspace_revision: u64,
     restore_revision: u64,
     segment: Option<UserTransactionRegionPermit>,
@@ -52,7 +53,7 @@ impl Default for TableMutatorState {
         Self {
             enabled: false,
             suppressed: false,
-            backoff: false,
+            backoff: Default::default(),
             workspace_revision: 0,
             restore_revision: 1,
             segment: None,
@@ -83,14 +84,14 @@ impl TableMutatorState {
     fn back_off(&mut self) {
         self.clear();
         self.resume_needed = false;
-        self.backoff = true;
+        self.backoff.set();
     }
 
     fn eligible(&self) -> bool {
         if !self.enabled || self.suppressed || self.restore_revision == 0 {
             return false;
         }
-        if self.backoff {
+        if self.backoff.is_set() {
             return false;
         }
         true
@@ -136,7 +137,7 @@ fn project_historical(
     Ok(TableObjectRead::Result(result))
 }
 
-impl<A: Addressing> TransactionStateG<A> {
+impl<K: TransactionComponents> TransactionStateG<K> {
     /// Resolve a volatile (table or process-local) handle.
     pub(crate) fn object_id_for_volatile_handle(
         &self,
@@ -153,7 +154,7 @@ impl<A: Addressing> TransactionStateG<A> {
     }
 }
 
-impl TransactionStateG<ObjectTableAddressing> {
+impl TransactionStateG<BuildComponents<ObjectTableAddressing>> {
     fn table_mutator_lock(&self) -> std::sync::MutexGuard<'_, TableMutatorState> {
         self.mutator
             .lock()
@@ -225,10 +226,12 @@ impl TransactionStateG<ObjectTableAddressing> {
         state.resume_needed = false;
         state.workspace_revision = 0;
         state.suppressed = false;
-        state.backoff = false;
+        state.backoff = Default::default();
     }
 
-    pub(crate) fn table_take_read_backoff(&mut self) -> bool {
+    pub(crate) fn table_take_read_backoff(
+        &mut self,
+    ) -> <SelectedVisibility as Visibility>::ReadBackoff {
         core::mem::take(
             &mut self
                 .mutator
@@ -238,7 +241,10 @@ impl TransactionStateG<ObjectTableAddressing> {
         )
     }
 
-    pub(crate) fn table_restore_read_backoff(&mut self, backoff: bool) {
+    pub(crate) fn table_restore_read_backoff(
+        &mut self,
+        backoff: <SelectedVisibility as Visibility>::ReadBackoff,
+    ) {
         self.mutator
             .get_mut()
             .expect("table mutator cache poisoned")
@@ -247,7 +253,7 @@ impl TransactionStateG<ObjectTableAddressing> {
 
     #[cfg(all(test, not(feature = "transaction-mvcc")))]
     pub(crate) fn table_mutator_backed_off_for_test(&self) -> bool {
-        self.table_mutator_lock().backoff
+        self.table_mutator_lock().backoff.is_set()
     }
 
     #[cfg(test)]
@@ -563,14 +569,14 @@ mod object_access {
     impl ObjectAccessAddressing for ObjectTableAddressing {
         #[inline(always)]
         fn prepare_write_source(
-            _state: &mut TransactionStateG<Self>,
+            _state: &mut TransactionStateG<Self::Components>,
             _objects: &mut ObjectTable,
             _raw: TransactionRefBits,
         ) -> Result<()> {
             Ok(())
         }
         fn read_field(
-            state: &mut TransactionStateG<Self>,
+            state: &mut TransactionStateG<Self::Components>,
             objects: &mut ObjectTable,
             raw: TransactionRefBits,
             read: ObjectRead,
@@ -582,7 +588,7 @@ mod object_access {
             }
         }
         fn read_array_len(
-            state: &mut TransactionStateG<Self>,
+            state: &mut TransactionStateG<Self::Components>,
             objects: &mut ObjectTable,
             raw: TransactionRefBits,
         ) -> Result<usize> {
@@ -590,7 +596,7 @@ mod object_access {
             state.read_array_len(objects, object)
         }
         fn copy_array_range(
-            state: &mut TransactionStateG<Self>,
+            state: &mut TransactionStateG<Self::Components>,
             objects: &mut ObjectTable,
             _dst: TransactionRefBits,
             dst_object: ObjectId,
@@ -603,7 +609,7 @@ mod object_access {
             state.copy_array_range(objects, dst_object, dst_index, src_object, src_index, len)
         }
         fn read_cached_object(
-            state: &mut TransactionStateG<Self>,
+            state: &mut TransactionStateG<Self::Components>,
             objects: &mut ObjectTable,
             object: ObjectId,
             request: ObjectRead,
@@ -632,7 +638,7 @@ mod tests {
 
     #[test]
     fn suppression_survives_enable_until_workspace_reset() {
-        let state = TransactionStateG::<ObjectTableAddressing>::default();
+        let state = TransactionStateG::<BuildComponents<ObjectTableAddressing>>::default();
         state.table_suppress_mutator();
         state.table_set_mutator_enabled(true);
         assert!(state.table_mutator_lock().suppressed);

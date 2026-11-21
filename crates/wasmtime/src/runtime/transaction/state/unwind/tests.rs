@@ -186,7 +186,7 @@ fn global_terminal_recovery_and_shared_cleanup_holds_are_not_aborted() -> Result
                 state.begin_terminal_commit()?;
                 #[cfg(feature = "transaction-mvcc")]
                 assert!(
-                    state.mvcc_terminal_commit.is_none(),
+                    state.visibility_state.terminal_commit.is_none(),
                     "global flag must protect a temporarily taken terminal"
                 );
             }
@@ -360,12 +360,12 @@ mod mvcc_cases {
                 let workspace = state.suspended.get(&id).unwrap();
                 assert_eq!(workspace.allocated_objects, vec![object]);
                 assert!(workspace.visibility_snapshot.is_some());
-                workspace.mvcc_terminal_commit.as_ref().unwrap()
+                workspace.visibility_state.terminal_commit.as_ref().unwrap()
             } else {
                 assert_eq!(state.active, Some(id));
                 assert_eq!(state.allocated_objects, vec![object]);
                 assert!(state.visibility_snapshot.is_some());
-                state.mvcc_terminal_commit.as_ref().unwrap()
+                state.visibility_state.terminal_commit.as_ref().unwrap()
             };
             assert!(Arc::ptr_eq(&kept.commit, &commit));
             assert_eq!(kept.commit.state(), mvcc::CommitState::Pending);
@@ -383,7 +383,7 @@ mod mvcc_cases {
         state.install_mvcc_terminal_commit(prepared)?;
         let taken = state.take_mvcc_terminal_commit().unwrap();
         state.cleanup_new_workspaces_after_unwind(&checkpoint, &mut objects)?;
-        assert!(state.terminal_commit_active && state.mvcc_terminal_commit.is_none());
+        assert!(state.terminal_commit_active && state.visibility_state.terminal_commit.is_none());
         assert_eq!(state.active, Some(id));
         assert_eq!(state.allocated_objects, vec![object]);
         assert!(state.visibility_snapshot.is_some());
@@ -446,7 +446,7 @@ mod mvcc_cases {
                 &state.active_publication.as_ref().unwrap().binding,
                 &binding
             ));
-            let kept = state.mvcc_terminal_commit.as_ref().unwrap();
+            let kept = state.visibility_state.terminal_commit.as_ref().unwrap();
             assert!(Arc::ptr_eq(&kept.commit, &commit));
             assert_eq!(kept.commit.state(), mvcc::CommitState::Pending);
             assert!(kept.pending.is_some());

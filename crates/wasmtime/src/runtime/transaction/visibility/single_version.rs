@@ -1,6 +1,6 @@
 use super::{
     BASELINE_TIMESTAMP, CommitTimestamp, GlobalSnapshot, GranuleId, ObjectId, ObjectPayload,
-    ObjectRead, ObjectReadResult, TableGranuleSnapshot, Visibility,
+    ObjectRead, ObjectReadResult, TableGranuleSnapshot, Visibility, VisibilityState,
 };
 use crate::prelude::*;
 
@@ -14,12 +14,35 @@ impl SingleVersionVisibility {
     }
 }
 
+/// Single-version visibility keeps nothing beyond the shared transaction
+/// state: no commit outlives the call that began it.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct SingleVersionState;
+
+impl VisibilityState for SingleVersionState {
+    #[inline(always)]
+    fn terminal_commit_pending(&self) -> bool {
+        false
+    }
+    #[inline(always)]
+    fn ensure_no_terminal_commit(&self) -> Result<()> {
+        Ok(())
+    }
+    #[inline(always)]
+    fn take_workspace(&mut self) -> Self {
+        Self
+    }
+    #[inline(always)]
+    fn install_workspace(&mut self, _workspace: Self) {}
+}
+
 impl Visibility for SingleVersionVisibility {
     const KIND: super::super::TransactionVisibilityMode =
         super::super::TransactionVisibilityMode::SingleVersion;
 
     type Snapshot = ();
-    type TerminalCommit<A: crate::runtime::transaction::Addressing> = ();
+    type State<A: crate::runtime::transaction::Addressing> = SingleVersionState;
+    type ReadBackoff = bool;
 
     fn begin_snapshot(&self) -> Result<Self::Snapshot> {
         Ok(())

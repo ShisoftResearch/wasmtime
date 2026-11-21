@@ -640,7 +640,7 @@ impl TransactionState {
 
     #[cfg(all(test, feature = "transaction-mvcc"))]
     pub(crate) fn retained_terminal_stream_for_test(&self) -> Option<u32> {
-        self.mvcc_terminal_commit
+        self.visibility_state.terminal_commit
             .as_ref()
             .map(|terminal| terminal.stream_id)
     }

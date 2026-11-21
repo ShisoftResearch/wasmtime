@@ -36,6 +36,7 @@ impl Addressing for PersistentOffset {
     const ROOT_SLOT_BYTES: usize = 16;
     const EXCEPTION_PAYLOAD_CONVERTS: bool = true;
 
+    type Components = super::super::BuildComponents<Self>;
     type RefBits = wasmtime_environ::TransactionRefBits;
     type Mutator = super::super::state::DirectMutatorState;
     type StateExt = super::super::state::DirectStateExt;
@@ -72,7 +73,7 @@ impl HomeAddressing for PersistentOffset {
         super::super::persist::validate_direct_home_frame(read, header_offset, record_len)
     }
     fn finalize_home_updates(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         publications: &[PendingPublication],
         markers: &[PendingCommitLogEntry],
@@ -85,7 +86,7 @@ impl HomeAddressing for PersistentOffset {
 impl CommitAddressing for PersistentOffset {
     #[inline]
     fn prepare_commit(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &ObjectTable,
     ) -> Result<Self::PreparedCommit> {
         state.prepare_direct_commit(objects)
@@ -93,7 +94,7 @@ impl CommitAddressing for PersistentOffset {
     #[inline]
     fn acquire_commit_admission(
         prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         runtime: &TransactionRegionRuntime,
     ) -> Result<Option<Self::CommitAdmission>> {
         prepared.acquire(state, runtime)
@@ -101,7 +102,7 @@ impl CommitAddressing for PersistentOffset {
     #[inline]
     fn validate_pending_commit(
         prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         objects: &ObjectTable,
     ) -> Result<()> {
         prepared.validate_pending(state, objects)
@@ -109,7 +110,7 @@ impl CommitAddressing for PersistentOffset {
     #[inline]
     fn validate_commit(
         prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         publications: &[PendingPublication],
         roots: &PersistentRootDelta,
     ) -> Result<()> {
@@ -117,14 +118,14 @@ impl CommitAddressing for PersistentOffset {
     }
     #[inline]
     fn retain_quarantined_admission(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         admission: Option<Self::CommitAdmission>,
     ) {
         state.retain_quarantined_direct_commit_admission(admission)
     }
     fn relocation_targets(
         prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         publications: &[PendingPublication],
         markers: &[PendingCommitLogEntry],
     ) -> Result<Option<Self::Targets>> {
@@ -135,12 +136,12 @@ impl CommitAddressing for PersistentOffset {
     fn publish_relocated<R>(
         store: &mut StoreOpaque,
         targets: &Self::Targets,
-        publish: impl FnOnce(&mut TransactionStateG<Self>, &mut ObjectTable) -> Result<R>,
+        publish: impl FnOnce(&mut TransactionStateG<Self::Components>, &mut ObjectTable) -> Result<R>,
     ) -> Result<R> {
         store.publish_direct_reference_relocation_admitted(targets, publish)
     }
     fn prepare_publication_plan(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &ObjectTable,
         stream_id: u32,
         txid: u32,
@@ -172,22 +173,22 @@ impl CommitAddressing for PersistentOffset {
     }
     #[inline]
     fn settle_publication(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         publications: &[PendingPublication],
         result: &Result<Vec<PendingCommitLogEntry>>,
     ) -> Result<()> {
         state.settle_direct_publication(publications, result)
     }
     #[inline]
-    fn after_commit_lp(state: &mut TransactionStateG<Self>) -> Result<()> {
+    fn after_commit_lp(state: &mut TransactionStateG<Self::Components>) -> Result<()> {
         state.commit_owned_direct_chain_after_lp()
     }
     #[inline]
-    fn finish_outcome(state: &mut TransactionStateG<Self>) -> Result<()> {
+    fn finish_outcome(state: &mut TransactionStateG<Self::Components>) -> Result<()> {
         state.finish_direct_chain_outcome()
     }
     #[inline]
-    fn abort_outcome(state: &mut TransactionStateG<Self>) -> Result<()> {
+    fn abort_outcome(state: &mut TransactionStateG<Self::Components>) -> Result<()> {
         state.abort_direct_chain_outcome()
     }
     fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()> {
@@ -254,14 +255,14 @@ impl ReferenceAddressing for PersistentOffset {
     }
     #[inline]
     fn cached_identity(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         raw: TransactionRefBits,
     ) -> Result<Option<ObjectId>> {
         state.cached_direct_identity(raw)
     }
     #[inline]
     fn persistent_reference_for_object(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         object: ObjectId,
     ) -> Result<Option<TransactionRefBits>> {
@@ -269,7 +270,7 @@ impl ReferenceAddressing for PersistentOffset {
     }
     #[inline]
     fn object_id_for_ref(
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         objects: &ObjectTable,
         raw: TransactionRefBits,
     ) -> Result<ObjectId> {
@@ -282,7 +283,7 @@ impl ReferenceAddressing for PersistentOffset {
         }
     }
     fn live_ref_value(
-        state: Option<&TransactionStateG<Self>>,
+        state: Option<&TransactionStateG<Self::Components>>,
         objects: &mut ObjectTable,
         raw: u64,
     ) -> Result<Option<ObjectValue>> {
@@ -359,43 +360,43 @@ impl ReferenceAddressing for PersistentOffset {
 
 impl MutatorAddressing for PersistentOffset {
     #[inline]
-    fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool {
+    fn set_mutator_enabled(state: &TransactionStateG<Self::Components>, enabled: bool) -> bool {
         state.set_direct_mutator_enabled(enabled)
     }
     #[inline]
-    fn suppress_mutator(state: &TransactionStateG<Self>) {
+    fn suppress_mutator(state: &TransactionStateG<Self::Components>) {
         state.suppress_direct_mutator()
     }
     #[inline]
-    fn suspend_mutator_segment(state: &TransactionStateG<Self>) -> Result<bool> {
+    fn suspend_mutator_segment(state: &TransactionStateG<Self::Components>) -> Result<bool> {
         state.suspend_direct_mutator_segment()
     }
     #[inline]
-    fn retain_mutator_segment_at_poll(state: &TransactionStateG<Self>) -> bool {
+    fn retain_mutator_segment_at_poll(state: &TransactionStateG<Self::Components>) -> bool {
         state.retain_direct_mutator_segment_at_poll()
     }
     #[inline]
-    fn resume_mutator_segment(state: &TransactionStateG<Self>) -> Result<()> {
+    fn resume_mutator_segment(state: &TransactionStateG<Self::Components>) -> Result<()> {
         state.resume_direct_mutator_segment()
     }
     #[inline]
-    fn invalidate_mutator(state: &TransactionStateG<Self>) {
+    fn invalidate_mutator(state: &TransactionStateG<Self::Components>) {
         state.invalidate_direct_mutator()
     }
     #[inline]
-    fn bump_mutator_workspace(state: &TransactionStateG<Self>) {
+    fn bump_mutator_workspace(state: &TransactionStateG<Self::Components>) {
         state.bump_direct_mutator_workspace()
     }
     #[inline]
-    fn reset_mutator_workspace(state: &TransactionStateG<Self>) {
+    fn reset_mutator_workspace(state: &TransactionStateG<Self::Components>) {
         state.reset_direct_mutator_workspace()
     }
     #[cfg(test)]
-    fn mutator_segment_active_for_test(state: &TransactionStateG<Self>) -> bool {
+    fn mutator_segment_active_for_test(state: &TransactionStateG<Self::Components>) -> bool {
         state.direct_mutator_segment_active_for_test()
     }
     #[cfg(test)]
-    fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64 {
+    fn mutator_handoffs_for_test(state: &TransactionStateG<Self::Components>) -> u64 {
         state.direct_mutator_handoffs_for_test()
     }
 }
@@ -407,7 +408,7 @@ impl MutatorAddressing for PersistentOffset {
 impl ObjectAccessAddressing for PersistentOffset {
     #[inline(always)]
     fn prepare_write_source(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         raw: TransactionRefBits,
     ) -> Result<()> {
@@ -415,7 +416,7 @@ impl ObjectAccessAddressing for PersistentOffset {
     }
     #[inline(always)]
     fn read_field(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         raw: TransactionRefBits,
         read: ObjectRead,
@@ -436,7 +437,7 @@ impl ObjectAccessAddressing for PersistentOffset {
     }
     #[inline(always)]
     fn read_array_len(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         raw: TransactionRefBits,
     ) -> Result<usize> {
@@ -449,7 +450,7 @@ impl ObjectAccessAddressing for PersistentOffset {
     }
     #[inline(always)]
     fn copy_array_range(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         dst: TransactionRefBits,
         dst_object: ObjectId,
@@ -472,7 +473,7 @@ impl ObjectAccessAddressing for PersistentOffset {
     }
     #[inline(always)]
     fn read_cached_object(
-        _state: &mut TransactionStateG<Self>,
+        _state: &mut TransactionStateG<Self::Components>,
         _objects: &mut ObjectTable,
         _object: ObjectId,
         _request: ObjectRead,
@@ -506,7 +507,7 @@ impl RecoveryAddressing for PersistentOffset {
     }
     #[inline]
     fn prepare_recovered_install(
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         recovered: &RecoveredRegion,
     ) -> Result<Self::RecoveredInstall> {
         state.prepare_recovered_direct_chain_install(recovered)

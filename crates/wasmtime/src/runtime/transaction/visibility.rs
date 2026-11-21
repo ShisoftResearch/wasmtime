@@ -23,24 +23,56 @@ const _: () = assert!(
     <SelectedVisibility as Visibility>::READ_WITNESSES == !cfg!(feature = "transaction-mvcc")
 );
 
-/// The slot `Visibility::TerminalCommit` names: empty, or one terminal
-/// commit in flight.
-pub(crate) trait TerminalCommitSlot: Default {
-    /// A terminal commit is in flight.
-    fn is_pending(&self) -> bool;
+// Variant-only state is zero-sized where the variant is not selected: a
+// single-version build keeps no visibility state and no read back-off outside
+// the read witnesses.
+const _: () = assert!(
+    <SelectedVisibility as Visibility>::MULTIVERSION
+        || core::mem::size_of::<
+            <SelectedVisibility as Visibility>::State<super::SelectedAddressing>,
+        >() == 0
+);
+const _: () = assert!(
+    <SelectedVisibility as Visibility>::READ_WITNESSES
+        == (core::mem::size_of::<<SelectedVisibility as Visibility>::ReadBackoff>() != 0)
+);
+
+/// What only one visibility keeps in the transaction state
+/// (`Visibility::State`): a per-variant struct, zero-sized for a visibility
+/// that keeps nothing (`SingleVersionState`). The active transaction's lives
+/// in the state; a suspended transaction's moves into its workspace.
+pub(crate) trait VisibilityState: Default + core::fmt::Debug {
+    /// A terminal commit that outlives the call that began it is in flight;
+    /// the unwind boundary keeps its workspace. Only an MVCC commit does.
+    fn terminal_commit_pending(&self) -> bool;
+    /// Refuse a transaction operation while a terminal commit retry is
+    /// pending (`TransactionState::ensure_active`).
+    fn ensure_no_terminal_commit(&self) -> Result<()>;
+    /// The part a suspended workspace takes with it; Store-level parts stay.
+    fn take_workspace(&mut self) -> Self;
+    /// Install the part a resumed workspace carried.
+    fn install_workspace(&mut self, workspace: Self);
 }
 
-impl TerminalCommitSlot for () {
+/// The flag a failed read witness sets on the object table's mutator
+/// (`Visibility::READ_WITNESSES`): while set, the record cache is not used
+/// until the workspace is reset. `bool` where reads carry witnesses, the
+/// zero-sized `NoReadBackoff` (`mvcc/visibility.rs`) where they never do.
+pub(crate) trait ReadBackoff: Copy + Default + core::fmt::Debug + Send {
+    /// The cache backed off.
+    fn is_set(self) -> bool;
+    /// Back off.
+    fn set(&mut self);
+}
+
+impl ReadBackoff for bool {
     #[inline(always)]
-    fn is_pending(&self) -> bool {
-        false
+    fn is_set(self) -> bool {
+        self
     }
-}
-
-impl<T> TerminalCommitSlot for Option<T> {
     #[inline(always)]
-    fn is_pending(&self) -> bool {
-        self.is_some()
+    fn set(&mut self) {
+        *self = true;
     }
 }
 
@@ -56,11 +88,15 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// served by its snapshot and needs none.
     const READ_WITNESSES: bool = !Self::MULTIVERSION;
     type Snapshot: core::fmt::Debug;
-    /// The state of a terminal commit that outlives the call that began it,
-    /// kept by the transaction state and its suspended workspaces. Only an
-    /// MVCC commit does (`MvccTerminalCommitState`); single-version builds
-    /// keep `()`, so the field costs nothing there.
-    type TerminalCommit<A: super::Addressing>: TerminalCommitSlot;
+    /// What only this visibility keeps for a transaction, in the state and
+    /// in each suspended workspace. MVCC keeps the terminal commit that
+    /// outlives the call that began it (`MvccState`); single-version keeps
+    /// nothing (`SingleVersionState`, zero-sized), so the field costs nothing
+    /// there.
+    type State<A: super::Addressing>: VisibilityState;
+    /// The object table mutator's read back-off (`READ_WITNESSES`): `bool`
+    /// for single-version reads, zero-sized under MVCC.
+    type ReadBackoff: ReadBackoff;
 
     fn begin_snapshot(&self) -> Result<Self::Snapshot>;
     fn snapshot_timestamp(snapshot: &Self::Snapshot) -> CommitTimestamp;
@@ -247,6 +283,15 @@ pub(crate) type SelectedVisibility = mvcc::MvccVisibility;
 
 pub(crate) type SelectedVisibilitySnapshot =
     <SelectedVisibility as Visibility>::Snapshot;
+
+/// The visibility state of a transaction state built from bundle `K`.
+pub(crate) type VisibilityStateOf<K> = <<K as super::TransactionComponents>::Visibility as Visibility>::State<
+    <K as super::TransactionComponents>::Addressing,
+>;
+
+/// The read back-off of a transaction state built from bundle `K`.
+pub(crate) type ReadBackoffOf<K> =
+    <<K as super::TransactionComponents>::Visibility as Visibility>::ReadBackoff;
 
 /// Cloneable facade and copied timestamp for reads in the active workspace.
 #[derive(Clone, Debug)]
