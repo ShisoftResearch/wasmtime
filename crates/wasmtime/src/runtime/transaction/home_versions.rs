@@ -3840,7 +3840,10 @@ mod tests {
                 let done = done.clone();
                 let reads = reads.clone();
                 thread::spawn(move || {
-                    while !done.load(Ordering::Acquire) {
+                    // Read at least once even when the writer finishes before
+                    // this thread is first scheduled (a loaded host).
+                    loop {
+                        let stop = done.load(Ordering::Acquire);
                         let snapshot = env.snapshots.pin_published(&published);
                         let got = env
                             .store
@@ -3855,6 +3858,9 @@ mod tests {
                         let seq = seq_of(&bytes).expect("torn read");
                         assert_eq!(seq, snapshot, "wrong version for snapshot {snapshot}");
                         reads.fetch_add(1, Ordering::Relaxed);
+                        if stop {
+                            break;
+                        }
                     }
                 })
             })
