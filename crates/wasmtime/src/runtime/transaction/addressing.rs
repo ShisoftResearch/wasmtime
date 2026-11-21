@@ -1,8 +1,11 @@
 //! Persistent addressing modes. A mode names what a persistent reference word
 //! denotes and how a read resolves it.
 //!
-//! [`Addressing`] holds a mode's facts and associated types. Its hooks are
-//! grouped by concern into sub-traits, each implemented by every mode:
+//! [`Addressing`] holds a mode's facts and associated types. A hook group is
+//! a *provided type* of the mode (an associated type naming another trait's
+//! impl) where a mode can take a shared implementation; otherwise it is a
+//! sub-trait the mode implements, split by owner. The sub-traits, each
+//! implemented by every mode:
 //!
 //! | Trait | Hooks |
 //! |---|---|
@@ -10,12 +13,23 @@
 //! | [`ExternAddressing`] | the Store's extern bridge words and durable extern bindings; native exception payload words |
 //! | [`MutatorAddressing`] | the per-Store mutator's segment and workspace epoch |
 //! | [`ObjectAccessAddressing`] | object reads and writes through a reference word; the mode's read cache ahead of the canonical read |
-//! | [`HomeAddressing`] | in-place object homes: which committed writes overwrite a home, and the mode's own check of a home overwrite |
-//! | [`GcRecordFormat`] (`addressing/gc_format.rs`, the provided type `Addressing::Gc`) | the durable GC record format: control-record identifiers, envelope size, survivor proofs, survivor witness framing |
-//! | [`CommitStaging`] (`addressing/commit_staging.rs`, the provided type `Addressing::Commit`) | classify, admit and validate a commit; relocate at the commit point; publish; settle the outcome |
-//! | [`RecoveryStaging`] (`addressing/recovery_staging.rs`, the provided type `Addressing::Recovery`) | staged install from a recovered region |
-//! | `MvccCommitStaging` (`addressing/mvcc.rs`, MVCC builds, on `Addressing::Commit`) | the native graph and committed targets of an MVCC commit |
+//! | [`HomeAddressing`] | in-place object homes: the version-store key, which committed writes overwrite a home, and the mode's own check of a home overwrite |
 //! | `MvccExternAddressing` (`addressing/mvcc.rs`, MVCC builds) | explicit durable extern bindings |
+//!
+//! The provided types:
+//!
+//! | Associated type | Trait | Shared implementation | Hooks |
+//! |---|---|---|---|
+//! | `Addressing::Commit` | [`CommitStaging`] (`addressing/commit_staging.rs`), and `MvccCommitStaging` in MVCC builds (`addressing/mvcc.rs`) | [`NoCommitStaging`] | classify, admit and validate a commit; relocate at the commit point; publish; settle the outcome; the native graph and committed targets of an MVCC commit |
+//! | `Addressing::Recovery` | [`RecoveryStaging`] (`addressing/recovery_staging.rs`) | [`NoRecoveryStaging`] | staged install from a recovered region |
+//! | `Addressing::Gc` | [`GcRecordFormat`] (`addressing/gc_format.rs`) | (one format type per mode) | the durable GC record format: control-record identifiers, envelope size, survivor proofs, survivor witness framing |
+//! | `Addressing::MovingEpoch` | `GcMovingEpoch` (`moving_epoch.rs`) | `NoMovingEpoch` | the GC moving epoch's control records and capture moves |
+//!
+//! The staging traits name their mode as an associated type
+//! (`type Addressing`), and the mode names its staging back
+//! (`type Commit: CommitStaging<Addressing = Self>`), as the component bundle
+//! does (`Addressing::Components`). Callers reach the selected mode's
+//! staging through `SelectedCommitStaging` and `SelectedRecoveryStaging`.
 //!
 //! `SelectedAddressing` picks the build's mode; dispatch is static.
 //! `ObjectAccessAddressing` is the one sub-trait only the selected mode
@@ -26,7 +40,9 @@
 //! over `Addressing` and every sub-trait a compiled mode implements. A
 //! `const _` assertion per compiled mode, and one for the selected mode
 //! (which adds `ObjectAccessAddressing`), turn a missing sub-trait into a
-//! compile error naming the trait and component manual M04 4.10.
+//! compile error naming the trait and component manual M04 4.10. The
+//! provided types need no assertion: `impl Addressing` does not compile
+//! without them.
 
 use super::persist::{PendingCommitLogEntry, PendingPublication};
 use super::state::TransactionStateG;

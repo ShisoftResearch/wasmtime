@@ -12,7 +12,10 @@
 //! (`Addressing::Components`), and the bundle names that mode back
 //! (`TransactionComponents::Addressing: Addressing<Components = Self>`): an
 //! addressing hook takes `TransactionStateG<Self::Components>`, and generic
-//! state code can pass itself to `K::Addressing`'s hooks. A mode's bundle is
+//! state code can pass itself to `K::Addressing`'s hooks. The mode's commit
+//! and recovery staging (`Addressing::Commit`, `Addressing::Recovery`) name
+//! the mode back the same way, so their hooks take the state of
+//! `<Self::Addressing as Addressing>::Components`. A mode's bundle is
 //! [`BuildComponents`] of the mode: the build's selection of every other
 //! component. The bundle also bounds its mode by `MutatorAddressing`, the
 //! sub-trait generic state code calls, so that code needs no `where` clause.
@@ -31,8 +34,9 @@ pub(crate) trait TransactionComponents:
     'static + Sized + Send + Sync + Default + core::fmt::Debug
 {
     /// Persistent addressing: what a reference word names, the per-Store
-    /// mutator and the mode's commit hooks. The bound names the one hook
-    /// sub-trait that state code generic over the bundle calls
+    /// mutator and the mode's commit and recovery staging
+    /// (`Addressing::Commit`, `Addressing::Recovery`). The bound names the
+    /// one hook sub-trait that state code generic over the bundle calls
     /// (`MutatorAddressing`, `state/mutator.rs`), so a `K: TransactionComponents`
     /// needs no `where` clause to call it: a bound on an associated type is
     /// implied wherever the trait is.

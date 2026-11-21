@@ -2,6 +2,17 @@
 
 Date: 2026-11-21. Source read: main line at `0792512e5a` (paths are relative to `crates/wasmtime/src/runtime/` unless they start with a top-level directory). Research only: no runtime code was changed. Examples are beside this file: v1's `rust/` and `virgil/`, plus `rust2/` and `virgil2/` for this revision, each with a run script. Revision 1 is in this file's git history.
 
+> **Implemented** (2026-11-21, branch `refactor/addressing-rehome-2026-11-21`): the re-homing of items 7 and 1.4's
+> recovery and GC rows, in the shape chosen by the design review, which supersedes some signatures below. Commit and
+> recovery staging are provided types (`Addressing::Commit: CommitStaging<Addressing = Self>`,
+> `Addressing::Recovery: RecoveryStaging<Addressing = Self>`, shared `NoCommitStaging<A>` / `NoRecoveryStaging<A>`).
+> The staging traits name their mode as an associated type: the `CommitStaging<A>` trait parameter sketched in 1.4
+> does not work, since `SelectedCommit::prepare(state)` is ambiguous (E0283) when the state is a projection. The
+> extern bridge and homes stay sub-traits (`ExternAddressing`, `HomeAddressing::Key`); `validate_survivor_witness`
+> moved to `GcRecordFormat`, `decode_root_slot` to `ReferenceAddressing`. Checked per step by per-function
+> disassembly and `.cwasm` of the Zero builds: table builds unchanged; the witness move regrouped two cold offset
+> functions (codegen-unit placement), measured on Selene. Component manual M04 4.5 describes the result.
+
 ## What changed since v1
 
 1. **Commit staging is reclassified as hot and removed from the pre-freeze list.** v1 called it cold; that was wrong. Every proposed move is now classified from its callers (section 1.5), and the plan is split into "before the freeze" (no generated-code change, checkable by a disassembly diff) and "after the freeze" (needs a Selene A/B).

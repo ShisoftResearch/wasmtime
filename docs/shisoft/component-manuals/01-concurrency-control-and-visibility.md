@@ -652,8 +652,9 @@ and `region_runtime.rs`.
    `gc_admission_mvcc.rs`; 1.7).
 7. **Mode-only state and hooks.** The MVCC-only modules show what a
    snapshot mode adds: `state/mvcc_commit.rs`, `state/mvcc_in_place.rs`
-   (`state.rs`), `addressing/mvcc.rs` (`MvccAddressing`, implemented for both
-   addressing modes), `vm/libcalls/mvcc_commit/`.
+   (`state.rs`), `addressing/mvcc.rs` (`MvccCommitStaging` on each mode's
+   commit staging, `MvccExternAddressing` on both addressing modes),
+   `vm/libcalls/mvcc_commit/`.
 8. **Const-assert pins.** Derived constants pinned to `transaction-mvcc`:
    `SINGLE_VERSION_CERTIFICATION`, `CERTIFICATION_AUTHORITY`
    (`concurrency/mod.rs`); `SNAPSHOT_PINS_VERSION_STORE`,
