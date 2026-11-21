@@ -1265,6 +1265,11 @@ impl<T> Store<T> {
             .transaction_attach_region_runtime_for_test(runtime, config)
     }
 
+    /// Attach this Store to a shared runtime, opening its own handle of the
+    /// runtime's durable log. Other Stores of the runtime may commit
+    /// meanwhile, on any thread: the handle joins the writer authority the
+    /// process already holds for the log, and only an open that finds none
+    /// restores it cold (see `join_control_cohort`).
     #[cfg(feature = "transaction")]
     pub(crate) fn adopt_shared_runtime_for_test(
         &mut self,

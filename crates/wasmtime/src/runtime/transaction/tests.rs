@@ -1690,6 +1690,142 @@ fn shared_region_runtime_file_backed_tmemory_recovers_commits_from_two_stores() 
     clear_current_thread_transaction_for_test();
 }
 
+/// A Store attaching to a shared runtime while another Store holds its commit's
+/// publication lease joins the live cohort authority instead of failing (the
+/// old cold restoration refused, at random in the threaded integration tests).
+/// The lease is pinned by preparing the publication from a host call inside the
+/// writer's transaction; the commit then reuses it. Cold restoration itself
+/// still refuses the busy cohort, and accepts it once the commit is done.
+#[cfg(all(unix, has_virtual_memory))]
+#[test]
+fn shared_region_runtime_store_attaches_while_another_store_holds_publication_lease() {
+    use crate::{Caller, Func, Linker, Store};
+    use std::sync::Mutex;
+
+    clear_current_thread_transaction_for_test();
+
+    let dir = tempfile::tempdir().unwrap();
+    let tmemory_path = dir.path().join("tmemory.bin");
+    let tx_log_path = dir.path().join("tx-log.bin");
+    let runtime =
+        crate::runtime::transaction::TransactionRegionRuntime::create_file_backed_for_test(
+            &tmemory_path,
+            &tx_log_path,
+            64,
+        )
+        .unwrap();
+    let engine = crate::Engine::default();
+    let module = transaction_test_module(
+        &engine,
+        r#"
+            (module
+              (import "host" "attach" (tfunc $attach))
+              (tmemory 1)
+              (tfunc (export "write") (param i32 i32)
+                (i32.tstore (local.get 0) (local.get 1)))
+              (tfunc (export "write_then_attach") (param i32 i32)
+                (i32.tstore (local.get 0) (local.get 1))
+                (tcall $attach)))
+        "#,
+    );
+    const COLD_REFUSAL: &str = "cold writer restoration requires idle nonquarantined cohort";
+
+    let mut first = Store::new(&engine, ());
+    first.adopt_shared_runtime_for_test(runtime.clone()).unwrap();
+    let attached = Arc::new(Mutex::new(None::<Store<()>>));
+    let attach = {
+        let engine = engine.clone();
+        let runtime = runtime.clone();
+        let tx_log_path = tx_log_path.clone();
+        let attached = attached.clone();
+        Func::wrap(&mut first, move |mut caller: Caller<'_, ()>| -> Result<()> {
+            // Take this commit's publication lease now; the commit reuses it.
+            caller
+                .as_context_mut()
+                .0
+                .transaction_state_mut()
+                .durable_publication_ids()?;
+            let cold = crate::runtime::transaction::TxDurableLog::open_file_backed_for_execution(
+                &tx_log_path,
+                runtime.storage_execution_owner()?,
+            )
+            .err()
+            .map(|error| format!("{error:#}"));
+            ensure!(
+                cold.as_deref().is_some_and(|error| error.contains(COLD_REFUSAL)),
+                "cold restoration accepted a cohort with a live lease: {cold:?}"
+            );
+            let mut second = Store::new(&engine, ());
+            second.adopt_shared_runtime_for_test(runtime.clone())?;
+            *attached.lock().unwrap() = Some(second);
+            Ok(())
+        })
+    };
+    let mut linker = Linker::new(&engine);
+    linker.define(&mut first, "host", "attach", attach).unwrap();
+    let instance = linker.instantiate(&mut first, &module).unwrap();
+    instance
+        .get_typed_func::<(i32, i32), ()>(&mut first, "write_then_attach")
+        .unwrap()
+        .call(&mut first, (0, 0x4433_2211))
+        .unwrap();
+    clear_current_thread_transaction_for_test();
+
+    let mut second = attached.lock().unwrap().take().expect("attached store");
+    let mut linker = Linker::new(&engine);
+    let unused = Func::wrap(&mut second, || {});
+    linker.define(&mut second, "host", "attach", unused).unwrap();
+    let instance = linker.instantiate(&mut second, &module).unwrap();
+    instance
+        .get_typed_func::<(i32, i32), ()>(&mut second, "write")
+        .unwrap()
+        .call(
+            &mut second,
+            (
+                i32::try_from(TMEMORY_GRANULE_SIZE).unwrap(),
+                i32::from_le_bytes([0x55, 0x66, 0x77, 0x08]),
+            ),
+        )
+        .unwrap();
+    clear_current_thread_transaction_for_test();
+
+    // Idle again: cold restoration is accepted.
+    drop(
+        crate::runtime::transaction::TxDurableLog::open_file_backed_for_execution(
+            &tx_log_path,
+            runtime.storage_execution_owner().unwrap(),
+        )
+        .unwrap(),
+    );
+    drop(second);
+    drop(first);
+    drop(runtime);
+
+    let reopened_runtime =
+        crate::runtime::transaction::TransactionRegionRuntime::open_file_backed_for_test(
+            &tmemory_path,
+            &tx_log_path,
+        )
+        .unwrap();
+    let mut reopened_store = Store::new(&engine, ());
+    reopened_store.set_transaction_region_runtime_for_test(reopened_runtime);
+    let reopened = reopened_store
+        .transaction_recover_file_backed_tmemory_for_test(1, Some(1))
+        .unwrap();
+    assert_eq!(
+        reopened.read_committed(0..4).unwrap(),
+        vec![0x11, 0x22, 0x33, 0x44]
+    );
+    assert_eq!(
+        reopened
+            .read_committed(TMEMORY_GRANULE_SIZE..TMEMORY_GRANULE_SIZE + 4)
+            .unwrap(),
+        vec![0x55, 0x66, 0x77, 0x08]
+    );
+
+    clear_current_thread_transaction_for_test();
+}
+
 #[cfg(all(unix, has_virtual_memory))]
 #[test]
 fn shared_region_runtime_late_store_adopts_existing_file_backed_tmemory_after_grow() {

@@ -596,6 +596,9 @@ pub mod _internal {
             ))
         }
 
+        /// Attach `store` to `runtime`. Safe while other Stores of the
+        /// runtime commit on other threads; the attach neither fails nor
+        /// waits for them.
         pub fn adopt_shared_runtime_for_test<T>(
             store: &mut crate::Store<T>,
             runtime: &SharedTransactionRegionRuntimeForTest,

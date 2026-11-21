@@ -65,7 +65,7 @@ pub(crate) use append_policy::{
     AppendPolicyRevision, AppendPolicySlot, CaptureBarrier, CaptureReadObservation,
     ControlInitializationExclusion, InitializationReadObservation, OwnedAppendLease,
     PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
-    lookup_pending_control_cohort, restore_control_cohort,
+    join_control_cohort, lookup_pending_control_cohort, restore_control_cohort,
 };
 mod append_receipt;
 pub(crate) use append_receipt::NativeLogAppendReceipt;
@@ -8270,6 +8270,11 @@ impl DaxPmemBlockRegion {
     }
 
     fn load_region_image(&mut self) -> Result<()> {
+        // Other handles of this backing may be committing: hold every arena
+        // from the block-table read through the rebuild, so the arena versions
+        // the rebuild records describe exactly the entries read here.
+        let _mutation = self.native_mutation_guard()?;
+        let _arenas = self.exclusive_arenas_ref()?;
         let header = self.region_header()?;
         self.validate_region_header(header)?;
         self.load_block_meta_table(header)?;
@@ -8281,6 +8286,11 @@ impl DaxPmemBlockRegion {
         &mut self,
         minimum_payload_blocks: usize,
     ) -> Result<()> {
+        // Other handles of this backing may be committing: hold every arena
+        // from the block-table read through the rebuild, so the arena versions
+        // the rebuild records describe exactly the entries read here.
+        let _mutation = self.native_mutation_guard()?;
+        let _arenas = self.exclusive_arenas_ref()?;
         let header = self.region_header()?;
         self.validate_region_header(header)?;
         self.load_block_meta_table(header)?;
@@ -9257,10 +9267,7 @@ impl FileBackedMemoryBlockRegion {
 
         let num_blocks = mapping.len() / BLOCK_SIZE;
         let mut region = Self::with_mapping(mapping, num_blocks)?;
-        let header = region.region_header()?;
-        region.validate_region_header(header)?;
-        region.load_block_meta_table(header)?;
-        region.rebuild_state_from_image()?;
+        region.rebuild_from_image()?;
         Ok(region)
     }
 
@@ -9270,6 +9277,11 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn rebuild_from_image(&mut self) -> Result<()> {
+        // Other handles of this backing may be committing: hold every arena
+        // from the block-table read through the rebuild, so the arena versions
+        // the rebuild records describe exactly the entries read here.
+        let _mutation = self.native_mutation_guard()?;
+        let _arenas = self.exclusive_arenas_ref()?;
         let header = self.region_header()?;
         self.validate_region_header(header)?;
         self.load_block_meta_table(header)?;
@@ -11813,6 +11825,43 @@ mod tests {
         assert!(region.view().replay_incarnation().is_err());
         region.write(0, &original).unwrap();
         assert_eq!(region.view().replay_incarnation().unwrap(), identity);
+    }
+
+    /// A handle opened while another handle of the backing changes a
+    /// block-table entry must not record the arena as current with the old
+    /// entry cached (its next allocation there would fail as stale). The
+    /// writer holds every arena across the change; the open must not read the
+    /// table before it can take them.
+    #[test]
+    fn file_backed_open_reads_block_table_under_every_arena() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("region");
+        let mut writer = FileBackedMemoryBlockRegion::create_for_test(&path, 64)?;
+        let block = reserved_metadata_blocks(writer.num_blocks())?;
+        let old = writer.block_metas[block];
+        ensure!(old == BlockMeta::free(), "fixture block is not free");
+        let arenas = writer.exclusive_arenas_ref()?;
+        let opener = std::thread::spawn({
+            let path = path.clone();
+            move || FileBackedMemoryBlockRegion::open_for_test(&path)
+        });
+        // Give the opener time to reach the arenas (and, before the fix, to
+        // read the table first).
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let changed = BlockMeta {
+            generation: old.generation + 1,
+            ..old
+        };
+        writer.write_block_meta(block, changed)?;
+        drop(arenas);
+        let opened = opener.join().unwrap()?;
+        ensure!(
+            opened.block_metas[block] == changed
+                && opened.current_block_meta(u32::try_from(block)?)? == changed,
+            "opened handle cached {:?} for a block now {changed:?}",
+            opened.block_metas[block]
+        );
+        Ok(())
     }
 
     #[test]

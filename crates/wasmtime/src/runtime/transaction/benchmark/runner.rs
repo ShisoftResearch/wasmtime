@@ -1698,14 +1698,24 @@ mod tests {
 
         // Pin the exact old failure condition without scheduler timing: the
         // other pair owns a real publication lease until explicitly released.
+        // Cold restoration refuses it; a worker state opened now joins the
+        // live cohort authority instead of restoring it.
         let cold_error = storage
-            .new_transaction_state()
+            .cold_open_durable_log_for_test()
             .err()
             .map(|error| format!("{error:#}"));
+        let joined = storage
+            .new_transaction_state()
+            .map(|state| state.can_collect_volatile_objects())
+            .map_err(|error| format!("{error:#}"));
         let oracle = (|| -> Result<()> {
             ensure!(cold_error.as_deref().is_some_and(|error| {
                 error.contains("cold writer restoration requires idle nonquarantined cohort")
             }));
+            ensure!(
+                joined == Ok(true),
+                "state opened during a publication did not join: {joined:?}"
+            );
             ensure!(read_pair_with_gate(&pairs[0], &mut observer, &maintenance)? == [0, 1]);
             ensure!(observer.state.active_transaction().is_none());
             ensure!(current_thread_transaction_for_test().is_none());
@@ -1724,6 +1734,7 @@ mod tests {
         assert!(observer.state.active_transaction().is_none());
         assert!(current_thread_transaction_for_test().is_none());
         // Successful cold restoration now proves the writer lease was released.
+        storage.cold_open_durable_log_for_test().unwrap();
         assert!(
             storage
                 .new_transaction_state()

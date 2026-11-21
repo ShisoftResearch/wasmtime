@@ -1813,6 +1813,10 @@ impl TxDurableLog {
         bail!("PMEM storage identity changed repeatedly during open")
     }
 
+    /// Open a shared runtime's log for a further participant (a Store or
+    /// worker attaching to the runtime). Its writer authority is joined: other
+    /// participants may commit throughout, and the open neither fails nor waits
+    /// for them. An open that finds no authority held restores it cold.
     pub(crate) fn open_persistent_for_execution(
         kind: super::storage::PersistentStorageBackend,
         path: &Path,
@@ -1823,12 +1827,12 @@ impl TxDurableLog {
             let backend =
                 open_bound_file_backed_region_with_execution_owner(path, preferred, Some(owner))?;
             let mut log = Self::from_file_backed_backend(backend);
-            log.restore_control_writer_authority()?;
+            log.join_control_writer_authority()?;
             return Ok(log);
         }
         let backend = Self::open_bound_native_pmem(kind, path, preferred, owner)?;
         let mut log = Self::from_native_pmem_backend(backend, kind);
-        log.restore_control_writer_authority()?;
+        log.join_control_writer_authority()?;
         Ok(log)
     }
 
