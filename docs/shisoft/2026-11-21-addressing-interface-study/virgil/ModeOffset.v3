@@ -1,0 +1,13 @@
+// Offset mode: a 64-bit physical word.
+type RefWord(raw: u64) #unboxed { }
+component Addr {
+	def ROOT_SLOT_BYTES = 16;
+	def classify(w: RefWord) -> RefClass {
+		if (w.raw == 0) return RefClass.Null;
+		if ((w.raw & 1uL) == 1uL) return RefClass.I31(int.view(w.raw >> 1));
+		if ((w.raw >> 63) == 1uL) return RefClass.Persistent;
+		return RefClass.Volatile(u32.view(w.raw >> 1));
+	}
+	def encodeVolatile(h: u32) -> RefWord { return RefWord(u64.view(h) << 1); }
+	def persistentForTest() -> RefWord { return RefWord(1uL << 63); }
+}

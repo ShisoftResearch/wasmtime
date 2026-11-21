@@ -1,0 +1,28 @@
+// Two modes with the SAME type arguments: is the hook still a direct call?
+// Tag is a phantom "mode" type parameter that restores one instance per instantiation.
+class Addressing<Tag>(rootSlotBytes: int, isPersistent: u64 -> bool) { }
+class TableTag { }
+class OffsetTag { }
+component Table {
+	def isPersistent(w: u64) -> bool { return false; }
+	def untagged = Addressing<void>.new(8, isPersistent);
+	def tagged = Addressing<TableTag>.new(8, isPersistent);
+}
+component Offset {
+	def isPersistent(w: u64) -> bool { return (w >> 63) == 1uL; }
+	def untagged = Addressing<void>.new(16, isPersistent);
+	def tagged = Addressing<OffsetTag>.new(16, isPersistent);
+}
+class State<Tag>(a: Addressing<Tag>) {
+	def count(words: Array<u64>) -> int {
+		var n = 0;
+		for (w in words) if (a.isPersistent(w)) n++;
+		if (a.rootSlotBytes == 16) n += 1000;
+		return n;
+	}
+}
+def main(x: int) -> int {
+	var w = [u64.view(x), 1uL << 63];
+	var r = State.new(Table.untagged).count(w) + State.new(Offset.untagged).count(w);
+	return r + State.new(Table.tagged).count(w) + State.new(Offset.tagged).count(w);
+}

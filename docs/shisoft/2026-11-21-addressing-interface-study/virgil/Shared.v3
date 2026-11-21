@@ -1,0 +1,27 @@
+// Shared code: written once against the names `Addr` (hooks + facts) and
+// `RefWord` (an "associated type"), which the selected mode file provides.
+type RefClass {
+	case Null;
+	case I31(v: int);
+	case Volatile(handle: u32);
+	case Persistent;
+}
+component Shared {
+	// A generic caller: a hot read path that classifies a word.
+	def countPersistent(words: Array<RefWord>) -> int {
+		var n = 0;
+		for (w in words) {
+			match (Addr.classify(w)) {
+				Persistent => n++;
+				_ => ;
+			}
+		}
+		// A fact folds: the dead arm is removed when ROOT_SLOT_BYTES is constant.
+		if (Addr.ROOT_SLOT_BYTES == 16) n += 1000;
+		return n;
+	}
+}
+def main(a: int) -> int {
+	var words = [Addr.encodeVolatile(u32.view(a)), Addr.encodeVolatile(7u), Addr.persistentForTest()];
+	return Shared.countPersistent(words);
+}

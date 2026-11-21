@@ -1,0 +1,12 @@
+// Object-table mode: selected by putting this file on the command line.
+type RefWord(raw: u32) #unboxed { }
+component Addr {
+	def ROOT_SLOT_BYTES = 8;
+	def classify(w: RefWord) -> RefClass {
+		if (w.raw == 0) return RefClass.Null;
+		if ((w.raw & 1u) == 1u) return RefClass.I31(int.view(w.raw) >> 1);
+		return RefClass.Volatile(w.raw);
+	}
+	def encodeVolatile(h: u32) -> RefWord { return RefWord(h << 1); }
+	def persistentForTest() -> RefWord { return RefWord(4u); }
+}

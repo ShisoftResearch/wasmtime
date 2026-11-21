@@ -1,0 +1,30 @@
+// Variant C: an abstract class with one live subclass.
+class Addressing {
+	def rootSlotBytes() -> int;
+	def isPersistent(w: u64) -> bool;
+}
+class OffsetMode extends Addressing {
+	def rootSlotBytes() -> int { return 16; }
+	def isPersistent(w: u64) -> bool { return (w >> 63) == 1uL; }
+}
+class TableMode extends Addressing {
+	def rootSlotBytes() -> int { return 8; }
+	def isPersistent(w: u64) -> bool { return false; }
+}
+component Cfg {
+	def useOffset = true;	// -redef-field=Cfg.useOffset=false
+	def A: Addressing = pick();
+	def pick() -> Addressing {
+		if (useOffset) return OffsetMode.new();
+		return TableMode.new();
+	}
+	def count(words: Array<u64>) -> int {
+		var n = 0;
+		for (w in words) if (A.isPersistent(w)) n++;
+		if (A.rootSlotBytes() == 16) n += 1000;
+		return n;
+	}
+}
+def main(x: int) -> int {
+	return Cfg.count([u64.view(x), 1uL << 63]);
+}
