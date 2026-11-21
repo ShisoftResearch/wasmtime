@@ -357,7 +357,16 @@ visibility's hooks instead of naming a visibility:
 - `READ_WITNESSES` (`!MULTIVERSION`): held lock-authority shards advance a
   witness epoch and terminal commits a generation, so a table-mutator read
   outside the lock can be revalidated (`region_runtime/lock_authority.rs`).
-  MVCC builds keep the epochs unused.
+  MVCC builds keep the epochs unused. The witness capture and check
+  (`region_runtime/atomic_read_witness.rs`) exist in every build; the capture
+  certifies nothing unless `READ_WITNESSES`, and the table record cache and
+  the offset direct reads (`state/table_mutator.rs`, `state/direct_chain_read.rs`)
+  capture, revalidate and back off only under it. The table mutator's
+  `backoff` flag exists in every build and stays false under MVCC.
+- `MULTIVERSION` also selects the snapshot of an offset direct read
+  (`direct_read_snapshot`, `u64::MAX` for single-version), the visible-history
+  fallback of a direct read, the table cache's active-read check, and whether
+  a GC install bumps single-version granule versions (`region_runtime.rs`).
 - `TerminalCommit<A>`: the state's slot for a terminal commit that outlives
   the call that began it, moved with suspended workspaces; `()` for
   single-version (no field cost), `Option<MvccTerminalCommitState<A>>` for

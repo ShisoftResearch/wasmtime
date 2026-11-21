@@ -61,7 +61,9 @@ use super::state::PersistentRootDelta;
 use super::type_layout::TypeLayoutRegistry;
 #[cfg(feature = "transaction-mvcc")]
 use super::visibility::CommitTimestamp;
-use super::visibility::SelectedVisibility;
+use super::visibility::{SelectedVisibility, Visibility};
+/// Reads resolve through a per-transaction snapshot (`Visibility::MULTIVERSION`).
+const MULTIVERSION: bool = <SelectedVisibility as Visibility>::MULTIVERSION;
 use super::{
     ConcurrencyControlState, CurrentStatePersistentGc, GranuleId, ObjectId, ObjectKind,
     PersistentObjectDirectoryEntry, PersistentObjectRecordLocation, PersistentObjectRecordSource,
@@ -1232,7 +1234,8 @@ impl TransactionRegionRuntime {
         I: IntoIterator<Item = PersistentObjectDirectoryEntry>,
     {
         let mut bumped_epoch = false;
-        #[cfg(not(feature = "transaction-mvcc"))]
+        // Single-version granule versions count installs; MVCC versions are
+        // commit timestamps and an install leaves them unchanged.
         let mut changed_granules = BTreeSet::new();
         let installed = {
             let mut metadata = self.lock_persistent_metadata()?;
@@ -1306,15 +1309,15 @@ impl TransactionRegionRuntime {
                 }
                 installed.push(entry);
                 bumped_epoch = true;
-                #[cfg(not(feature = "transaction-mvcc"))]
-                if _bump_object_granule_versions {
+                if !MULTIVERSION && _bump_object_granule_versions {
                     changed_granules.insert(GranuleId::Object { object_id });
                 }
             }
             installed
         };
-        #[cfg(not(feature = "transaction-mvcc"))]
-        self.bump_versioned_granules(changed_granules)?;
+        if !MULTIVERSION {
+            self.bump_versioned_granules(changed_granules)?;
+        }
         if bumped_epoch {
             self.bump_persistent_gc_epoch()?;
         }

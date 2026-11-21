@@ -157,19 +157,20 @@ mod tests {
             .context("native fixture must certify its complete immutable payload")?;
         drop(scope);
         state.acquire_granule_read(granule, key.read_version())?;
-        #[cfg(not(feature = "transaction-mvcc"))]
-        let witness = Some(
-            fixture
-                .runtime
-                .capture_object_read_witness(
-                    state.active_transaction_required()?,
-                    granule,
-                    key.read_version(),
-                )?
-                .context("fixture read must have a semantic witness")?,
-        );
-        #[cfg(feature = "transaction-mvcc")]
-        let witness = None;
+        let witness = if READ_WITNESSES {
+            Some(
+                fixture
+                    .runtime
+                    .capture_object_read_witness(
+                        state.active_transaction_required()?,
+                        granule,
+                        key.read_version(),
+                    )?
+                    .context("fixture read must have a semantic witness")?,
+            )
+        } else {
+            None
+        };
         {
             let inner = state.mutator.get_mut().unwrap();
             inner.nonce = nonce;
@@ -669,8 +670,9 @@ mod tests {
             object_id: identity,
         };
         assert!(!state.owns_granule_read(granule));
-        #[cfg(feature = "transaction-mvcc")]
-        assert!(state.visibility_snapshot.is_none());
+        if MULTIVERSION {
+            assert!(state.visibility_snapshot.is_none());
+        }
         let weak = Arc::downgrade(
             &state
                 .mutator
@@ -1245,16 +1247,13 @@ impl TransactionState {
 
     pub(super) fn direct_read_snapshot(&self) -> Result<u64> {
         self.ensure_active()?;
-        #[cfg(feature = "transaction-mvcc")]
-        {
+        if MULTIVERSION {
             let snapshot = self
                 .visibility_snapshot
                 .as_ref()
                 .context("active transaction is missing a visibility snapshot")?;
             Ok(SelectedVisibility::snapshot_timestamp(snapshot))
-        }
-        #[cfg(not(feature = "transaction-mvcc"))]
-        {
+        } else {
             Ok(u64::MAX)
         }
     }

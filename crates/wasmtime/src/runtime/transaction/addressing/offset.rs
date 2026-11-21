@@ -396,6 +396,83 @@ impl MutatorAddressing for PersistentOffset {
     }
 }
 
+impl ObjectAccessAddressing for PersistentOffset {
+    #[inline(always)]
+    fn prepare_write_source(
+        state: &mut TransactionStateG<Self>,
+        objects: &mut ObjectTable,
+        raw: TransactionRefBits,
+    ) -> Result<()> {
+        state.prepare_direct_write_source(objects, raw)
+    }
+    #[inline(always)]
+    fn read_field(
+        state: &mut TransactionStateG<Self>,
+        objects: &mut ObjectTable,
+        raw: TransactionRefBits,
+        read: ObjectRead,
+    ) -> Result<ObjectFieldRead> {
+        use super::super::state::DirectReferenceRead;
+        match state.read_direct_reference_value(objects, raw, read)? {
+            Some(
+                DirectReferenceRead::ScalarAbi(abi) | DirectReferenceRead::Value(_, Some(abi)),
+            ) => Ok(ObjectFieldRead::Abi(abi)),
+            Some(DirectReferenceRead::Value(value, None)) => Ok(ObjectFieldRead::Value(value)),
+            None => {
+                let object = state.object_id_for_transaction_ref_handle(objects, raw)?;
+                Ok(ObjectFieldRead::Value(
+                    state.read_object_request(objects, object, read)?.into_value()?,
+                ))
+            }
+        }
+    }
+    #[inline(always)]
+    fn read_array_len(
+        state: &mut TransactionStateG<Self>,
+        objects: &mut ObjectTable,
+        raw: TransactionRefBits,
+    ) -> Result<usize> {
+        if let Some(len) = state.read_direct_array_len(objects, raw)? {
+            Ok(len)
+        } else {
+            let object = state.object_id_for_transaction_ref_handle(objects, raw)?;
+            state.read_array_len(objects, object)
+        }
+    }
+    #[inline(always)]
+    fn copy_array_range(
+        state: &mut TransactionStateG<Self>,
+        objects: &mut ObjectTable,
+        dst: TransactionRefBits,
+        dst_object: ObjectId,
+        dst_index: usize,
+        src: TransactionRefBits,
+        src_index: usize,
+        len: usize,
+    ) -> Result<()> {
+        let payload = state.read_payload_from_direct_reference(objects, src)?;
+        let super::super::ObjectPayload::Array(elements) = payload else {
+            bail!("source object is not an array");
+        };
+        let end = src_index
+            .checked_add(len)
+            .context("transactional array range overflow")?;
+        ensure!(end <= elements.len(), "out of bounds array access");
+        let copied = elements[src_index..end].to_vec();
+        state.prepare_direct_write_source(objects, dst)?;
+        state.write_array_range(objects, dst_object, dst_index, copied)
+    }
+    #[inline(always)]
+    fn read_cached_object(
+        _state: &mut TransactionStateG<Self>,
+        _objects: &mut ObjectTable,
+        _object: ObjectId,
+        _request: ObjectRead,
+    ) -> Result<Option<ObjectReadResult>> {
+        Ok(None)
+    }
+}
+
 impl RecoveryAddressing for PersistentOffset {
     fn validate_survivor_witness(record: &super::super::persist::GcObjectRecordRef) -> Result<()> {
         ensure!(record.region == 0, "direct GC requires one native region");

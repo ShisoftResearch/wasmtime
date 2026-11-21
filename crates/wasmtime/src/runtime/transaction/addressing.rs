@@ -9,16 +9,22 @@
 //! | [`CommitAddressing`] | classify, admit and validate a commit; relocate at the commit point; publish; settle the outcome |
 //! | [`ReferenceAddressing`] | decode and encode reference words; resolve identities; the Store's extern bridge |
 //! | [`MutatorAddressing`] | the per-Store mutator's segment and workspace epoch |
+//! | [`ObjectAccessAddressing`] | object reads and writes through a reference word; the mode's read cache ahead of the canonical read |
 //! | [`RecoveryAddressing`] | durable root slots; staged install from a recovered region |
 //! | [`HomeAddressing`] | in-place object homes: which committed writes overwrite a home, and the mode's own check of a home overwrite |
 //! | `MvccAddressing` (`addressing/mvcc.rs`, MVCC builds) | the native graph and committed targets of an MVCC commit, explicit durable extern bindings |
 //!
 //! `SelectedAddressing` picks the build's mode; dispatch is static.
+//! `ObjectAccessAddressing` is the one sub-trait only the selected mode
+//! implements: its hooks run the selected state's own read paths (the object
+//! table's record cache, the offset chains), which exist in that build only.
 
 use super::persist::{DurableSink, PendingCommitLogEntry, PendingPublication, StreamPublisher};
 use super::region_runtime::{PersistentGcRegionPermit, TransactionRegionRuntime};
 use super::state::{PersistentRootDelta, TransactionStateG};
 use super::{ObjectId, ObjectTable, TransactionAddressingMode, TransactionBuildComponents};
+use super::ObjectValueAbi;
+use super::object_value::{ObjectRead, ObjectReadResult};
 use super::{ObjectValue, durable_ref::DurableExternIdentity};
 use crate::prelude::*;
 use crate::runtime::store::StoreOpaque;
@@ -347,6 +353,65 @@ pub(crate) trait MutatorAddressing: Addressing {
     fn mutator_segment_active_for_test(state: &TransactionStateG<Self>) -> bool;
     #[cfg(test)]
     fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64;
+}
+
+/// A struct field or array element read through a reference word.
+pub(crate) enum ObjectFieldRead {
+    /// The mode's fast path answered in the builtin's return ABI.
+    Abi(ObjectValueAbi),
+    /// The ordinary value read.
+    Value(ObjectValue),
+}
+
+/// Object reads and writes through a reference word, and the mode's read
+/// cache ahead of the canonical read of an object id. Only the selected mode
+/// implements it (`SelectedAddressing`): each body runs that build's state
+/// read paths. Offsets resolve a persistent word against its physical version
+/// chain and copy the visible source into the write workspace before a write;
+/// the object table resolves every word to its identity and reads through the
+/// bounded record cache of its mutator.
+pub(crate) trait ObjectAccessAddressing: Addressing {
+    /// Before a write through `raw`, make the written object's source part of
+    /// the transaction's write workspace.
+    fn prepare_write_source(
+        state: &mut TransactionStateG<Self>,
+        objects: &mut ObjectTable,
+        raw: TransactionRefBits,
+    ) -> Result<()>;
+    /// Read a struct field or array element (`ObjectRead::StructField`,
+    /// `ObjectRead::ArrayElement`) through `raw`.
+    fn read_field(
+        state: &mut TransactionStateG<Self>,
+        objects: &mut ObjectTable,
+        raw: TransactionRefBits,
+        read: ObjectRead,
+    ) -> Result<ObjectFieldRead>;
+    /// The length of the array `raw` names.
+    fn read_array_len(
+        state: &mut TransactionStateG<Self>,
+        objects: &mut ObjectTable,
+        raw: TransactionRefBits,
+    ) -> Result<usize>;
+    /// Copy `len` elements of the array `src` names from `src_index` into the
+    /// array `dst` (resolved to `dst_object`) at `dst_index`.
+    fn copy_array_range(
+        state: &mut TransactionStateG<Self>,
+        objects: &mut ObjectTable,
+        dst: TransactionRefBits,
+        dst_object: ObjectId,
+        dst_index: usize,
+        src: TransactionRefBits,
+        src_index: usize,
+        len: usize,
+    ) -> Result<()>;
+    /// The mode's cached answer for `request` on `object`, after staged and
+    /// transaction-local priority; `None` takes the canonical read.
+    fn read_cached_object(
+        state: &mut TransactionStateG<Self>,
+        objects: &mut ObjectTable,
+        object: ObjectId,
+        request: ObjectRead,
+    ) -> Result<Option<ObjectReadResult>>;
 }
 
 /// The recovery side of an addressing mode: durable root slots and the
@@ -729,12 +794,10 @@ impl MutatorAddressing for ObjectTableAddressing {
     fn reset_mutator_workspace(state: &TransactionStateG<Self>) {
         state.table_reset_mutator_workspace()
     }
-    #[cfg(not(feature = "transaction-mvcc"))]
     #[inline]
     fn take_read_backoff(state: &mut TransactionStateG<Self>) -> bool {
         state.table_take_read_backoff()
     }
-    #[cfg(not(feature = "transaction-mvcc"))]
     #[inline]
     fn restore_read_backoff(state: &mut TransactionStateG<Self>, backoff: bool) {
         state.table_restore_read_backoff(backoff)

@@ -1,4 +1,5 @@
 use super::object_value::{ObjectRead, ObjectReadResult};
+use super::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::transaction::concurrency::TransactionConflictAction;
 use alloc::{boxed::Box, sync::Arc};
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -91,6 +92,9 @@ const TRANSACTION_LOCAL_OBJECT_ID_BASE: u64 = 1u64 << 63;
 
 /// Reads resolve through a per-transaction snapshot (`Visibility::MULTIVERSION`).
 const MULTIVERSION: bool = <SelectedVisibility as Visibility>::MULTIVERSION;
+/// Cached reads are certified by a lock-authority read witness
+/// (`Visibility::READ_WITNESSES`).
+const READ_WITNESSES: bool = <SelectedVisibility as Visibility>::READ_WITNESSES;
 static NEXT_VOLATILE_GLOBAL_DOMAIN: AtomicU64 = AtomicU64::new(1);
 
 fn fresh_gc_epoch(previous: u64, selected_floor: u64) -> Result<u64> {
@@ -2292,8 +2296,7 @@ impl TransactionState {
         };
         let txid = u32::try_from(transaction.as_raw())
             .context("transaction id does not fit durable transaction id")?;
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             // Also attach fixtures that assigned shared_region_runtime directly.
             // Bootstrap uses Store attachment to claim and bind the physical
             // backing before it captures a reader. Keep the selected fixture
@@ -2924,8 +2927,7 @@ impl TransactionState {
         if !has_object_publication {
             return Ok(Vec::new());
         }
-        #[cfg(feature = "transaction-address-offset")]
-        if self.durable_log.is_volatile() {
+        if SELECTED_IS_OFFSET && self.durable_log.is_volatile() {
             // Resident payloads keep their existing Volatile handle namespace.
             // In-memory marker indices grant no mapped/physical source authority.
             return object_table.install_committed_serialized_persistent_publications(publications);
@@ -5508,7 +5510,7 @@ impl TransactionState {
 
     // One source-priority and authority path for full payloads and projections.
     // Never route a projection around refresh, permissions, or snapshot selection.
-    fn read_object_request(
+    pub(crate) fn read_object_request(
         &mut self,
         object_table: &mut ObjectTable,
         object_id: ObjectId,
@@ -5526,50 +5528,12 @@ impl TransactionState {
                     .payload,
             );
         }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        if let Some(value) =
-            self.read_table_object_request(object_table, object_id, request, false)?
+        if let Some(result) =
+            SelectedAddressing::read_cached_object(self, object_table, object_id, request)?
         {
-            return value.into_result();
+            return Ok(result);
         }
         self.read_canonical_object_request(object_table, object_id, request)
-    }
-
-    /// Scalar field/element read for the table builtins. Staged and
-    /// transaction-local values keep priority; only the bounded table cache's
-    /// selected record or historical payload may answer with a validated
-    /// numeric ABI, and every other outcome is the ordinary value read.
-    #[cfg(not(feature = "transaction-address-offset"))]
-    pub(crate) fn read_object_scalar_abi_or_value(
-        &mut self,
-        object_table: &mut ObjectTable,
-        object_id: ObjectId,
-        request: ObjectRead,
-    ) -> Result<crate::runtime::transaction::object_heap::TableObjectRead> {
-        use crate::runtime::transaction::object_heap::TableObjectRead;
-        if let Some(record) = self.staged_objects.get(&object_id) {
-            return Ok(TableObjectRead::Result(request.project(record.payload())?));
-        }
-        if self.local_object_table.contains(object_id) {
-            return Ok(TableObjectRead::Result(
-                request.project(
-                    &self
-                        .local_object_table
-                        .slot(object_id)
-                        .context("transaction-local object is not live")?
-                        .payload,
-                )?,
-            ));
-        }
-        if let Some(value) = self.read_table_object_request(object_table, object_id, request, true)?
-        {
-            return Ok(value);
-        }
-        Ok(TableObjectRead::Result(self.read_canonical_object_request(
-            object_table,
-            object_id,
-            request,
-        )?))
     }
 
     /// Strict refresh, permission and visibility path after staged, local and
@@ -7003,36 +6967,38 @@ impl TransactionState {
                         if successfully_normalized.contains(&handle) {
                             continue;
                         }
-                        #[cfg(feature = "transaction-address-offset")]
-                        let object = match super::direct_address::DirectRef::decode(handle) {
-                            Ok(super::direct_address::DirectRef::Persistent(reference)) => {
-                                let runtime = state
-                                    .shared_region_runtime
-                                    .as_ref()
-                                    .context("persistent GC root requires shared runtime")?;
-                                let permit =
-                                    permit.context("persistent GC root requires GC admission")?;
-                                let space =
-                                    state.durable_log.direct_address_space(runtime.clone())?;
-                                Some(
-                            space
-                                .resolve(
-                                    reference,
-                                    super::persist::direct_address::DirectSourceAdmission::Gc(
-                                        permit,
-                                    ),
-                                )
-                                .with_context(|| {
-                                    format!("cannot authenticate persistent GC root {handle:#x}")
-                                })?
-                                .identity(),
-                        )
+                        let object = if SELECTED_IS_OFFSET {
+                            match super::direct_address::DirectRef::decode(u64::from(handle)) {
+                                Ok(super::direct_address::DirectRef::Persistent(reference)) => {
+                                    let runtime = state
+                                        .shared_region_runtime
+                                        .as_ref()
+                                        .context("persistent GC root requires shared runtime")?;
+                                    let permit = permit
+                                        .context("persistent GC root requires GC admission")?;
+                                    let space =
+                                        state.durable_log.direct_address_space(runtime.clone())?;
+                                    Some(
+                                        space
+                                            .resolve(
+                                                reference,
+                                                super::persist::direct_address::DirectSourceAdmission::Gc(
+                                                    permit,
+                                                ),
+                                            )
+                                            .with_context(|| {
+                                                format!(
+                                                    "cannot authenticate persistent GC root {handle:#x}"
+                                                )
+                                            })?
+                                            .identity(),
+                                    )
+                                }
+                                _ => state.known_object_id_for_transaction_ref_handle(objects, handle),
                             }
-                            _ => state.known_object_id_for_transaction_ref_handle(objects, handle),
+                        } else {
+                            state.known_object_id_for_transaction_ref_handle(objects, handle)
                         };
-                        #[cfg(not(feature = "transaction-address-offset"))]
-                        let object =
-                            state.known_object_id_for_transaction_ref_handle(objects, handle);
                         if let Some(object) = object {
                             collector_handles
                                 .push(objects.transaction_ref_handle_for_object_id(object)?);
@@ -7882,16 +7848,13 @@ impl TransactionState {
         }
         match cycle.postmark {
             PagedPostmark::WholeDead => {
-                #[cfg(feature = "transaction-address-offset")]
-                {
+                if <SelectedAddressing as Addressing>::GC_CHAIN_MEMBERS {
                     // Native chain recovery still needs dead bodies to bind
                     // the old LP/control inventory during capture. Reclaim
                     // them only through ControlRetire after the replacement
                     // ChainMember/topology seal has been selected and installed.
                     cycle.postmark = PagedPostmark::Control;
-                }
-                #[cfg(not(feature = "transaction-address-offset"))]
-                {
+                } else {
                     let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
                     let authority = runtime.source_retirement_authority(
                         permit.context("whole-dead retirement requires GC permit")?,
@@ -8291,7 +8254,6 @@ impl TransactionState {
     /// bytes of each kind in them. Selected records only: a superseded record
     /// version is not counted (in-place homes overwrite their record).
     // Offsets end the whole-dead step in the control capture, never here.
-    #[cfg_attr(feature = "transaction-address-offset", allow(dead_code))]
     fn count_unreclaimed_mixed_chunks(
         &mut self,
         reachable: &BTreeSet<ObjectId>,
@@ -8780,7 +8742,7 @@ impl TransactionState {
         recovery_report: &PersistentRecoveryGcReport,
     ) -> Result<PersistentObjectCompactionReport> {
         ensure!(
-            !cfg!(feature = "transaction-address-offset"),
+            <SelectedAddressing as Addressing>::GC_COPIES_SURVIVORS,
             "direct-offset persistent GC is nonmoving; explicit object-table compaction is unsupported"
         );
         self.ensure_persistent_gc_inactive(

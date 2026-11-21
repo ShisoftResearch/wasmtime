@@ -32,7 +32,7 @@ const EPOCH_LIMIT: u64 = 1 << 32;
 /// Whether held shards advance their witness epochs and terminal commits
 /// their generation (`Visibility::READ_WITNESSES`). MVCC builds keep the
 /// epochs at their initial values.
-const READ_WITNESSES: bool = <SelectedVisibility as Visibility>::READ_WITNESSES;
+pub(super) const READ_WITNESSES: bool = <SelectedVisibility as Visibility>::READ_WITNESSES;
 
 const POISONED: &str = "transaction lock authority lock poisoned";
 
@@ -414,19 +414,16 @@ impl LockAuthority {
 
     /// The terminal generation a new witness may carry, or `None` while any
     /// terminal commit is pending (or the generation is exhausted).
-    #[cfg(not(feature = "transaction-mvcc"))]
     pub(super) fn witness_terminal_generation(&self) -> Option<u64> {
         let generation = self.terminal.0.generation.load(Ordering::SeqCst);
         let pending = self.terminal.0.pending.load(Ordering::SeqCst);
         (pending == 0 && generation < EPOCH_LIMIT).then_some(generation)
     }
 
-    #[cfg(not(feature = "transaction-mvcc"))]
     pub(super) fn witness(generation: u64, future_even: u64) -> Option<u64> {
         (future_even != 0).then(|| (generation << 32) | future_even)
     }
 
-    #[cfg(not(feature = "transaction-mvcc"))]
     pub(super) fn validate_witness(&self, witness: u64) -> bool {
         let epoch = witness & (EPOCH_LIMIT - 1);
         if epoch == 0 || epoch % 2 != 0 {

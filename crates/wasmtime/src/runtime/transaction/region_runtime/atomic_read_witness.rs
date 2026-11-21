@@ -50,13 +50,17 @@ impl TransactionRegionRuntime {
     /// Only shared semantic Object versions are certified here. The caller
     /// binds a witness to its runtime, transaction, granule and workspace, and
     /// must already have acquired read permission. Other contexts fall back.
-    #[cfg(not(feature = "transaction-mvcc"))]
+    /// Multi-version builds keep no read witnesses
+    /// (`Visibility::READ_WITNESSES`) and never certify one.
     pub(crate) fn capture_object_read_witness(
         &self,
         transaction: TransactionId,
         granule: GranuleId,
         expected_version: u64,
     ) -> Result<Option<u64>> {
+        if !lock_authority::READ_WITNESSES {
+            return Ok(None);
+        }
         crate::runtime::transaction::read_cost_event!(CanonicalCapture);
         if !matches!(granule, GranuleId::Object { .. })
             || !self.0.user_admission_open.load(Ordering::Acquire)
@@ -104,7 +108,6 @@ impl TransactionRegionRuntime {
 
     /// Linearizes at the Acquire load. This is a read observation, not a lock
     /// or permission to retain a selected value across a context change.
-    #[cfg(not(feature = "transaction-mvcc"))]
     pub(crate) fn validate_object_read_witness(&self, witness: u64) -> bool {
         crate::runtime::transaction::read_cost_event!(WitnessCheck);
         let valid = self.0.lock_authority.validate_witness(witness);

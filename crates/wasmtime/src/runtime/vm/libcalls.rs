@@ -66,10 +66,7 @@ mod mvcc_commit;
 #[allow(unused_imports)]
 use mvcc_commit::semantic_transaction_global_snapshot;
 use wasmtime_environ::TransactionRefBits;
-#[cfg(feature = "transaction-address-offset")]
-type NonZeroTransactionRef = core::num::NonZeroU64;
-#[cfg(not(feature = "transaction-address-offset"))]
-type NonZeroTransactionRef = core::num::NonZeroU32;
+type NonZeroTransactionRef = core::num::NonZero<TransactionRefBits>;
 
 #[cfg(feature = "transaction-address-offset")]
 mod transaction_identity;
@@ -120,8 +117,8 @@ use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
 use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::transaction::{
-    Addressing, CommitAddressing, RefClass, ReferenceAddressing, SelectedAddressing,
-    TransactionAddressingMode,
+    Addressing, CommitAddressing, ObjectAccessAddressing, ObjectFieldRead, RefClass,
+    ReferenceAddressing, SelectedAddressing, TransactionAddressingMode,
 };
 use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme, SelectedVisibility, Visibility};
 #[cfg(not(feature = "transaction-mvcc"))]
@@ -1747,8 +1744,7 @@ fn validate_staged_extern_leaves(store: &mut dyn VMStore, default: InstanceId) -
             WasmHeapTopType::Any => {
                 let raw = match value {
                     GlobalSnapshot::TxnRef(raw) => raw,
-                    #[cfg(not(feature = "transaction-address-offset"))]
-                    GlobalSnapshot::GcRef(raw) => {
+                    GlobalSnapshot::GcRef(raw) if !SELECTED_IS_OFFSET => {
                         validate_native_gc_extern_root_capability(store, raw)?;
                         continue;
                     }
@@ -1783,8 +1779,7 @@ fn validate_staged_extern_leaves(store: &mut dyn VMStore, default: InstanceId) -
         if kind == WasmHeapTopType::Any {
             let raw = match value {
                 TableElementSnapshot::TxnRef(raw) => raw,
-                #[cfg(not(feature = "transaction-address-offset"))]
-                TableElementSnapshot::GcRef(raw) => {
+                TableElementSnapshot::GcRef(raw) if !SELECTED_IS_OFFSET => {
                     validate_native_gc_extern_root_capability(store, raw)?;
                     continue;
                 }
@@ -1818,7 +1813,7 @@ fn validate_staged_extern_leaves(store: &mut dyn VMStore, default: InstanceId) -
 
 // Table-addressed GcRef snapshots are normalized native GC words, not selected
 // transaction-object handles. Preserve their established ABI discriminator.
-#[cfg(not(feature = "transaction-address-offset"))]
+// Offset builds keep transactional references out of GcRef slots.
 fn validate_native_gc_extern_root_capability(store: &mut dyn VMStore, raw: u32) -> Result<()> {
     let abi = ObjectValueAbi::from_live_parts(
         OBJECT_VALUE_ABI_TAG_REF,
@@ -2407,10 +2402,7 @@ fn read_global_snapshot(
             })),
             WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => {
                 if ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Any {
-                    #[cfg(feature = "transaction-address-offset")]
-                    let raw = unsafe { *global.as_u64() };
-                    #[cfg(not(feature = "transaction-address-offset"))]
-                    let raw = unsafe { *global.as_u32() };
+                    let raw = unsafe { *global.as_transaction_ref() };
                     return Ok(GlobalSnapshot::TxnRef(raw));
                 }
                 let raw = unsafe { global.as_gc_ref().map_or(0, VMGcRef::as_raw_u32) };
@@ -2453,16 +2445,7 @@ fn write_global_snapshot(
             GlobalSnapshot::F32(value) => *global.as_f32_bits_mut() = value,
             GlobalSnapshot::F64(value) => *global.as_f64_bits_mut() = value,
             GlobalSnapshot::V128(value) => global.as_u128_bits_mut().copy_from_slice(&value),
-            GlobalSnapshot::TxnRef(value) => {
-                #[cfg(feature = "transaction-address-offset")]
-                {
-                    *global.as_u64_mut() = value;
-                }
-                #[cfg(not(feature = "transaction-address-offset"))]
-                {
-                    *global.as_u32_mut() = value;
-                }
-            }
+            GlobalSnapshot::TxnRef(value) => *global.as_transaction_ref_mut() = value,
             GlobalSnapshot::GcRef(value) => {
                 let value = VMGcRef::from_raw_u32(value);
                 global.write_gc_ref(store, value.as_ref())?;
@@ -3375,13 +3358,13 @@ fn materialize_transaction_table_snapshot(
             ObjectValue::Ref(Some(object)),
             "MVCC transactional table object reference",
         )?;
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        // Object-table elements are handles in GcRef slots.
+        if SELECTED_IS_OFFSET {
             Ok(TableElementSnapshot::TxnRef(raw))
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            Ok(TableElementSnapshot::GcRef(raw))
+        } else {
+            Ok(TableElementSnapshot::GcRef(
+                u32::try_from(raw).context("transactional table handle does not fit u32")?,
+            ))
         }
     }
     #[cfg(not(feature = "transaction-mvcc"))]
@@ -3499,12 +3482,10 @@ fn write_table_element_snapshot(
             table_ref.set_func(index, NonNull::new(ptr))?;
         }
         (TableElementType::GcRef, TableElementSnapshot::GcRef(value)) => {
-            #[cfg(feature = "transaction-address-offset")]
-            table_ref.set_gc_ref(gc_store, index, VMGcRef::from_raw_u32(value).as_ref())?;
-            #[cfg(not(feature = "transaction-address-offset"))]
-            {
-                let _ = gc_store;
-                table_ref.set_transaction_ref_raw(index, value)?;
+            if SELECTED_IS_OFFSET {
+                table_ref.set_gc_ref(gc_store, index, VMGcRef::from_raw_u32(value).as_ref())?;
+            } else {
+                table_ref.set_transaction_ref_raw(index, TransactionRefBits::from(value))?;
             }
         }
         #[cfg(feature = "transaction-address-offset")]
@@ -4179,8 +4160,7 @@ fn transaction_tstruct_set_impl(
     let value = object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
-    #[cfg(feature = "transaction-address-offset")]
-    state.prepare_direct_write_source(object_table, gc_ref)?;
+    SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.stage_struct_field(object_table, object_id, field, value)
 }
@@ -4215,49 +4195,17 @@ fn transaction_tstruct_get_abi_impl(
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let field = usize::try_from(field).context("transactional struct field index overflow")?;
-    #[cfg(feature = "transaction-address-offset")]
-    let direct = {
+    let value = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
-        state.read_direct_reference_value(
+        match SelectedAddressing::read_field(
+            state,
             object_table,
             gc_ref,
             crate::runtime::transaction::ObjectRead::StructField(field),
-        )?
-    };
-    #[cfg(feature = "transaction-address-offset")]
-    let direct = match direct {
-        Some(
-            crate::runtime::transaction::DirectReferenceRead::ScalarAbi(abi)
-            | crate::runtime::transaction::DirectReferenceRead::Value(_, Some(abi)),
-        ) => return Ok(abi),
-        Some(crate::runtime::transaction::DirectReferenceRead::Value(value, None)) => Some(value),
-        None => None,
-    };
-    let value = {
-        #[cfg(feature = "transaction-address-offset")]
-        if let Some(value) = direct {
-            value
-        } else {
-            let store = store.store_opaque_mut();
-            let (state, object_table) = store.transaction_state_and_object_table_mut();
-            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            state.read_struct_field(object_table, object_id, field)?
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            use crate::runtime::transaction::TableObjectRead;
-            let store = store.store_opaque_mut();
-            let (state, object_table) = store.transaction_state_and_object_table_mut();
-            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            match state.read_object_scalar_abi_or_value(
-                object_table,
-                object_id,
-                crate::runtime::transaction::ObjectRead::StructField(field),
-            )? {
-                TableObjectRead::ScalarAbi(abi) => return Ok(abi),
-                TableObjectRead::Result(result) => result.into_value()?,
-            }
+        )? {
+            ObjectFieldRead::Abi(abi) => return Ok(abi),
+            ObjectFieldRead::Value(value) => value,
         }
     };
     let abi = {
@@ -4815,9 +4763,7 @@ fn transaction_object_ref_handle_for_shared_object_id(
     let handle = object_table.transaction_ref_handle_for_object_id_avoiding(object_id, |raw| {
         live_ref_raw_is_registered(durable_refs, raw)
     })?;
-    #[cfg(feature = "transaction-address-offset")]
-    let handle =
-        crate::runtime::transaction::direct_address::DirectRef::Volatile(handle).as_raw()?;
+    let handle = SelectedAddressing::encode_volatile(handle)?;
     NonZeroTransactionRef::new(handle).context("transaction object ref handle cannot be zero")
 }
 
@@ -4852,8 +4798,7 @@ fn transaction_tarray_set_impl(
     let value = object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
-    #[cfg(feature = "transaction-address-offset")]
-    state.prepare_direct_write_source(object_table, gc_ref)?;
+    SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.stage_array_element(object_table, object_id, index, value)
 }
@@ -4892,8 +4837,7 @@ fn transaction_tarray_fill_impl(
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
     ensure!(gc_ref != 0, "null tarray reference");
-    #[cfg(feature = "transaction-address-offset")]
-    state.prepare_direct_write_source(object_table, gc_ref)?;
+    SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.fill_array_range(object_table, object_id, index, len, value)
 }
@@ -4933,28 +4877,13 @@ fn transaction_tarray_copy_impl(
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
     let dst_object_id = state.object_id_for_transaction_ref_handle(object_table, dst_gc_ref)?;
-    #[cfg(feature = "transaction-address-offset")]
-    {
-        let payload = state.read_payload_from_direct_reference(object_table, src_gc_ref)?;
-        let crate::runtime::transaction::ObjectPayload::Array(elements) = payload else {
-            bail!("source object is not an array");
-        };
-        let end = src_index
-            .checked_add(len)
-            .context("transactional array range overflow")?;
-        ensure!(end <= elements.len(), "out of bounds array access");
-        let copied = elements[src_index..end].to_vec();
-        state.prepare_direct_write_source(object_table, dst_gc_ref)?;
-        return state.write_array_range(object_table, dst_object_id, dst_index, copied);
-    }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    let src_object_id = state.object_id_for_transaction_ref_handle(object_table, src_gc_ref)?;
-    #[cfg(not(feature = "transaction-address-offset"))]
-    state.copy_array_range(
+    SelectedAddressing::copy_array_range(
+        state,
         object_table,
+        dst_gc_ref,
         dst_object_id,
         dst_index,
-        src_object_id,
+        src_gc_ref,
         src_index,
         len,
     )
@@ -5018,8 +4947,7 @@ fn transaction_tarray_init_data_impl(
     let object_id = {
         let store_opaque = store.store_opaque_mut();
         let (state, object_table) = store_opaque.transaction_state_and_object_table_mut();
-        #[cfg(feature = "transaction-address-offset")]
-        state.prepare_direct_write_source(object_table, gc_ref)?;
+        SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
         let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
         ensure!(
             dst_end <= state.read_array_len(object_table, object_id)?,
@@ -5098,8 +5026,7 @@ fn transaction_tarray_init_elem_impl(
     let object_id = {
         let store_opaque = store.store_opaque_mut();
         let (state, object_table) = store_opaque.transaction_state_and_object_table_mut();
-        #[cfg(feature = "transaction-address-offset")]
-        state.prepare_direct_write_source(object_table, gc_ref)?;
+        SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
         let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
         ensure!(
             dst_end <= state.read_array_len(object_table, object_id)?,
@@ -5168,49 +5095,17 @@ fn transaction_tarray_get_abi_impl(
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let index = usize::try_from(index).context("transactional array index overflow")?;
-    #[cfg(feature = "transaction-address-offset")]
-    let direct = {
+    let value = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
-        state.read_direct_reference_value(
+        match SelectedAddressing::read_field(
+            state,
             object_table,
             gc_ref,
             crate::runtime::transaction::ObjectRead::ArrayElement(index),
-        )?
-    };
-    #[cfg(feature = "transaction-address-offset")]
-    let direct = match direct {
-        Some(
-            crate::runtime::transaction::DirectReferenceRead::ScalarAbi(abi)
-            | crate::runtime::transaction::DirectReferenceRead::Value(_, Some(abi)),
-        ) => return Ok(abi),
-        Some(crate::runtime::transaction::DirectReferenceRead::Value(value, None)) => Some(value),
-        None => None,
-    };
-    let value = {
-        #[cfg(feature = "transaction-address-offset")]
-        if let Some(value) = direct {
-            value
-        } else {
-            let store = store.store_opaque_mut();
-            let (state, object_table) = store.transaction_state_and_object_table_mut();
-            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            state.read_array_element(object_table, object_id, index)?
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            use crate::runtime::transaction::TableObjectRead;
-            let store = store.store_opaque_mut();
-            let (state, object_table) = store.transaction_state_and_object_table_mut();
-            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            match state.read_object_scalar_abi_or_value(
-                object_table,
-                object_id,
-                crate::runtime::transaction::ObjectRead::ArrayElement(index),
-            )? {
-                TableObjectRead::ScalarAbi(abi) => return Ok(abi),
-                TableObjectRead::Result(result) => result.into_value()?,
-            }
+        )? {
+            ObjectFieldRead::Abi(abi) => return Ok(abi),
+            ObjectFieldRead::Value(value) => value,
         }
     };
     let abi = {
@@ -5252,18 +5147,7 @@ fn transaction_tarray_len_bytes_impl(
     let len = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
-        #[cfg(feature = "transaction-address-offset")]
-        if let Some(len) = state.read_direct_array_len(object_table, gc_ref)? {
-            len
-        } else {
-            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            state.read_array_len(object_table, object_id)?
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            state.read_array_len(object_table, object_id)?
-        }
+        SelectedAddressing::read_array_len(state, object_table, gc_ref)?
     };
     let len = u32::try_from(len).context("transactional array length does not fit i32")?;
     let abi = ObjectValueAbi::from_object_value(&ObjectValue::I32(i32::from_ne_bytes(
@@ -7689,16 +7573,7 @@ mod tests {
         let handle = objects
             .transaction_ref_handle_for_object_id(object)
             .unwrap();
-        #[cfg(feature = "transaction-address-offset")]
-        {
-            crate::runtime::transaction::direct_address::DirectRef::Volatile(handle)
-                .as_raw()
-                .unwrap()
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            handle
-        }
+        SelectedAddressing::encode_volatile(handle).unwrap()
     }
 
     fn assert_selected_abi_object(
@@ -7714,8 +7589,7 @@ mod tests {
                 .unwrap(),
             object
         );
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             use crate::runtime::transaction::direct_address::DirectRef;
             assert_eq!(core::mem::size_of::<TransactionRefBits>(), 8);
             match DirectRef::decode(raw).unwrap() {
@@ -7723,14 +7597,14 @@ mod tests {
                 DirectRef::Persistent(_) => {}
                 _ => panic!("selected ABI did not name an object"),
             }
+        } else {
+            assert_eq!(
+                objects
+                    .object_id_for_transaction_ref_handle(u32::try_from(raw).unwrap())
+                    .unwrap(),
+                object
+            );
         }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert_eq!(
-            objects
-                .object_id_for_transaction_ref_handle(u32::try_from(raw).unwrap())
-                .unwrap(),
-            object
-        );
     }
 
     #[test]
@@ -7800,8 +7674,7 @@ mod tests {
         assert_eq!(low, u64::from(expected_handle));
         assert_eq!(high, OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT);
         assert_selected_abi_object(&state, &objects, low, child);
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             let error =
                 object_value_from_transaction_abi(&mut durable_refs, None, &mut objects, abi)
                     .expect_err("physical refs require the admitting transaction runtime");
@@ -7869,18 +7742,19 @@ mod tests {
         let error =
             object_value_from_transaction_abi(&mut durable_refs, Some(&state), &mut objects, abi)
                 .expect_err("explicit persistent object refs must not fall back to i31");
-        #[cfg(feature = "transaction-address-offset")]
-        assert!(
-            error
-                .to_string()
-                .contains("transaction reference does not name an object")
-        );
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert!(
-            error
-                .to_string()
-                .contains("unknown transaction object ref handle")
-        );
+        if SELECTED_IS_OFFSET {
+            assert!(
+                error
+                    .to_string()
+                    .contains("transaction reference does not name an object")
+            );
+        } else {
+            assert!(
+                error
+                    .to_string()
+                    .contains("unknown transaction object ref handle")
+            );
+        }
     }
 
     #[test]
@@ -7897,18 +7771,19 @@ mod tests {
         let error =
             object_value_from_transaction_abi(&mut durable_refs, Some(&state), &mut objects, abi)
                 .expect_err("explicit persistent object refs must not decode null raw refs");
-        #[cfg(feature = "transaction-address-offset")]
-        assert!(
-            error
-                .to_string()
-                .contains("transaction reference does not name an object")
-        );
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert!(
-            error
-                .to_string()
-                .contains("transaction object ref handle cannot be zero")
-        );
+        if SELECTED_IS_OFFSET {
+            assert!(
+                error
+                    .to_string()
+                    .contains("transaction reference does not name an object")
+            );
+        } else {
+            assert!(
+                error
+                    .to_string()
+                    .contains("transaction object ref handle cannot be zero")
+            );
+        }
     }
 
     #[test]
@@ -7988,20 +7863,7 @@ mod tests {
         let mut durable_refs = DurableReferenceRegistry::default();
 
         assert_ne!(u64::from(handle), u64::from(gc_raw));
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert_eq!(
-            live_ref_value_from_raw(
-                &mut durable_refs,
-                None,
-                &mut objects,
-                OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
-                u64::from(gc_raw),
-            )
-            .unwrap(),
-            ObjectValue::Ref(Some(gc_object))
-        );
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             // A native GC bridge's old u32 raw is not a selected direct word,
             // even if its bridge entry and object are both still present.
             assert_eq!(
@@ -8017,6 +7879,18 @@ mod tests {
             )
             .unwrap_err();
             assert!(error.to_string().contains("invalid direct handle tag"));
+        } else {
+            assert_eq!(
+                live_ref_value_from_raw(
+                    &mut durable_refs,
+                    None,
+                    &mut objects,
+                    OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
+                    u64::from(gc_raw),
+                )
+                .unwrap(),
+                ObjectValue::Ref(Some(gc_object))
+            );
         }
         assert_eq!(
             live_ref_value_from_raw(
@@ -8061,8 +7935,7 @@ mod tests {
         assert_ne!(low, u64::from(reserved_raw));
         assert_eq!(high, OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT);
         assert_selected_abi_object(&state, &objects, low, object);
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             let crate::runtime::transaction::direct_address::DirectRef::Volatile(handle) =
                 crate::runtime::transaction::direct_address::DirectRef::decode(low).unwrap()
             else {
@@ -8145,12 +8018,13 @@ mod tests {
             u64::from(handle),
         )
         .unwrap_err();
-        #[cfg(feature = "transaction-address-offset")]
-        assert!(error.to_string().contains("invalid direct handle tag"));
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert!(error.to_string().contains(
-            "live reference raw collides with multiple transaction reference namespaces"
-        ));
+        if SELECTED_IS_OFFSET {
+            assert!(error.to_string().contains("invalid direct handle tag"));
+        } else {
+            assert!(error.to_string().contains(
+                "live reference raw collides with multiple transaction reference namespaces"
+            ));
+        }
 
         let error = live_ref_value_from_raw(
             &mut durable_refs,
@@ -8165,8 +8039,7 @@ mod tests {
                 .to_string()
                 .contains("live external reference raw collides with transaction object handle")
         );
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             let selected = selected_volatile_handle(&mut objects, object);
             assert_eq!(
                 live_ref_value_from_raw(
@@ -8174,7 +8047,7 @@ mod tests {
                     None,
                     &mut objects,
                     OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
-                    selected,
+                    u64::from(selected),
                 )
                 .unwrap(),
                 ObjectValue::Ref(Some(object))
@@ -8407,18 +8280,19 @@ mod tests {
             gc_raw,
         )
         .unwrap_err();
-        #[cfg(feature = "transaction-address-offset")]
-        assert!(
-            err.to_string()
-                .contains("direct persistent reference requires attached transaction state"),
-            "{err:?}"
-        );
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert!(
-            err.to_string()
-                .contains("unknown transactional object GC ref"),
-            "{err:?}"
-        );
+        if SELECTED_IS_OFFSET {
+            assert!(
+                err.to_string()
+                    .contains("direct persistent reference requires attached transaction state"),
+                "{err:?}"
+            );
+        } else {
+            assert!(
+                err.to_string()
+                    .contains("unknown transactional object GC ref"),
+                "{err:?}"
+            );
+        }
 
         assert_eq!(
             live_ref_value_from_raw(

@@ -336,18 +336,18 @@ impl TransactionState {
             }
             self.cache_frame(raw, anchor_facts)?;
             self.cache_selected(raw, key, record.selected_facts()?);
-            #[cfg(not(feature = "transaction-mvcc"))]
-            let witness = self
-                .shared_region_runtime
-                .as_ref()
-                .context("direct read requires shared runtime")?
-                .capture_object_read_witness(
-                    self.active_transaction_required()?,
-                    granule,
-                    version,
-                )?;
-            #[cfg(feature = "transaction-mvcc")]
-            let witness = None;
+            let witness = if READ_WITNESSES {
+                self.shared_region_runtime
+                    .as_ref()
+                    .context("direct read requires shared runtime")?
+                    .capture_object_read_witness(
+                        self.active_transaction_required()?,
+                        granule,
+                        version,
+                    )?
+            } else {
+                None
+            };
             if let Some(view) = record.into_borrowed_view()? {
                 self.cache_borrowed(raw, view, witness)?;
             }
@@ -362,8 +362,7 @@ impl TransactionState {
         self.cache_frame(raw, anchor_facts)?;
         // An older MVCC snapshot can precede the first physical promotion.
         // Consult the same volatile-period history as the normal leased path.
-        #[cfg(feature = "transaction-mvcc")]
-        {
+        if MULTIVERSION {
             let context = self.active_visibility_read_context()?;
             if let Some(value) = context.read_object_request(object, request, || Ok(None))? {
                 return Ok(ManagedDirectRead::Value(value, None));
@@ -470,10 +469,10 @@ impl TransactionState {
             // This concrete callback cannot reenter State or leak mapped bytes.
             // Hold its Result (including decoder errors) until certification.
             let decoded = unsafe { view.read_admitted(request) };
-            #[cfg(not(feature = "transaction-mvcc"))]
-            if !receiver
-                .read_witness
-                .is_some_and(|w| runtime.validate_object_read_witness(w))
+            if READ_WITNESSES
+                && !receiver
+                    .read_witness
+                    .is_some_and(|w| runtime.validate_object_read_witness(w))
             {
                 // A successful canonical check of this exact selected version
                 // linearizes the owned result while the authority lock is held.
@@ -599,13 +598,7 @@ fn read_selected_direct_request<'a>(
     request: ObjectRead,
     homes: Option<&crate::runtime::transaction::home_versions::SelectedHomeStore>,
 ) -> Result<(ObjectReadResult, Option<ObjectValueAbi>)> {
-    #[cfg(feature = "transaction-mvcc")]
-    let snapshot = context.snapshot;
-    #[cfg(not(feature = "transaction-mvcc"))]
-    let snapshot = {
-        let _ = context;
-        u64::MAX
-    };
+    let snapshot = if MULTIVERSION { context.snapshot } else { u64::MAX };
     use crate::runtime::transaction::version_store::HOME_OVERLAY;
     // Every store branch reads the build constant first, so builds without
     // a home overlay (Zero) compile none of it.
@@ -637,9 +630,10 @@ fn read_selected_direct_request<'a>(
         }
         bail!("direct object is not visible at transaction snapshot")
     }
-    #[cfg(feature = "transaction-mvcc")]
-    if let Some(value) = context.read_object_request(object, request, || Ok(None))? {
-        return Ok((value, None));
+    if MULTIVERSION {
+        if let Some(value) = context.read_object_request(object, request, || Ok(None))? {
+            return Ok((value, None));
+        }
     }
     bail!("direct object is not visible at transaction snapshot")
 }
