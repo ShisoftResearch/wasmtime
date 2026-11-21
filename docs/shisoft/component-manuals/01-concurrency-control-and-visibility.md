@@ -254,8 +254,7 @@ Exactly one policy is compiled.
 
 - Cargo features: `crates/wasmtime/Cargo.toml` (`transaction-cc-lockbased`, `-nowait-abort`, `-optimistic-validation`, `-strict-2pl`, `-timestamp-ordering`, `-wait-die`, `-wound-wait`). Each enables `transaction`.
 - `transaction-cc-lockbased` is in the default feature set (`crates/wasmtime/Cargo.toml`). To pick another policy you need `--no-default-features` plus the other features you need (see `docs/shisoft/2026-11-10-wasmtime-component-modules.md`).
-- `config.rs`: `compile_error!` for every pair of CC features ("select exactly one transaction concurrency-control feature").
-- `config.rs`: `compile_error!` when `transaction` is on and no CC feature is ("transaction requires one transaction concurrency-control feature").
+- `crates/wasmtime/build.rs` (`check_transaction_component_selection`): the build fails when two CC features are on ("select exactly one transaction concurrency-control feature") or when `transaction` is on and no CC feature is ("transaction requires one transaction concurrency-control feature").
 - `concurrency/mod.rs` compiles only the selected module. `lock_based.rs` is also compiled when `transaction` is off.
 - `TransactionConcurrencyPolicy` (`config.rs`, public as `wasmtime::TransactionConcurrencyPolicy`) names the policies. `default_for_build()` (`config.rs`) returns the compiled one. `ensure_compiled_for_build()` (`config.rs`) fails with "transaction concurrency-control policy X is not compiled into this build; selected policy is Y".
 - Checks run in `TransactionConfig::set_concurrency_control` (`config.rs`), `ConcurrencyControlState::for_config`, and `TransactionBuildComponents::validate` (`components.rs`), which `Store::configure_transaction_components` calls through `TransactionComponentConfig::validate` (`components.rs`, `crates/wasmtime/src/runtime/store.rs`).
@@ -317,7 +316,9 @@ It chooses the value a transactional read returns. Single-version returns the cu
 pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     const KIND: TransactionVisibilityMode;
     const MULTIVERSION: bool;                 // derived: KIND == Mvcc (rules 1 and 3)
+    const READ_WITNESSES: bool;               // derived: !MULTIVERSION (lock authority epochs)
     type Snapshot: core::fmt::Debug;
+    type TerminalCommit<A: Addressing>: TerminalCommitSlot; // () | Option<MvccTerminalCommitState<A>>
     fn begin_snapshot(&self) -> Result<Self::Snapshot>;
     fn snapshot_timestamp(snapshot: &Self::Snapshot) -> CommitTimestamp;
     fn finish_snapshot(&self, snapshot: Self::Snapshot) -> Result<()>;
@@ -348,6 +349,24 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     fn note_gc_trace_slices(&self, slices: u64);                                 // no-op
 }
 ```
+
+Shared code reads `MULTIVERSION` (`state.rs` granule acquisition and read
+validation, `vm/libcalls.rs` published table writes) and calls the
+visibility's hooks instead of naming a visibility:
+
+- `READ_WITNESSES` (`!MULTIVERSION`): held lock-authority shards advance a
+  witness epoch and terminal commits a generation, so a table-mutator read
+  outside the lock can be revalidated (`region_runtime/lock_authority.rs`).
+  MVCC builds keep the epochs unused.
+- `TerminalCommit<A>`: the state's slot for a terminal commit that outlives
+  the call that began it, moved with suspended workspaces; `()` for
+  single-version (no field cost), `Option<MvccTerminalCommitState<A>>` for
+  MVCC (`state/mvcc_commit.rs`). `TerminalCommitSlot::is_pending` reads it.
+- `CommitDriver` (`vm/libcalls.rs`, implemented for `SelectedVisibility` in
+  `vm/libcalls/single_version_commit.rs` and `vm/libcalls/mvcc_commit.rs`):
+  `commit` runs `transaction.commit`; `terminal_commit_pending` (default
+  false) and `finish_terminal_commit` let entry points complete an MVCC
+  terminal commit still in flight.
 
 The visibility trait covers reads, snapshots, the version store's pins and GC
 admission. The MVCC commit side (prepare, certification, publish) is a
@@ -457,7 +476,7 @@ A step that may not run under the trace admission defers the call with its cycle
 ## 1.9 Adding a new concurrency-control policy
 
 1. **Feature.** Add `transaction-cc-<name> = ["transaction"]` to `crates/wasmtime/Cargo.toml` next to lines 210-216.
-2. **Build guards.** Add every new pair to the `compile_error!` list in `config.rs`. Add the feature to the "none selected" list in `config.rs`.
+2. **Build guard.** Add the feature to the `CC` list of `check_transaction_component_selection` in `crates/wasmtime/build.rs` (exactly one CC feature).
 3. **Config enum.** Add a variant to `TransactionConcurrencyPolicy` (`config.rs`). Add a `#[cfg]` arm to `default_for_build` (`config.rs`) and to its final `not(any(...))` list.
 4. **Module.** Create `concurrency/<name>.rs` with a `#[derive(Debug, Default)]` struct that implements `ConcurrencyControl`. Follow the existing pattern: a private `*ConflictKind` enum, `*_typed` functions, `map_conflict_result` with `bail!`.
 5. **Error text.** Start every refusal with `"transaction read conflict"` or `"transaction write conflict"`. Otherwise `transaction_error_is_conflict` (`mod.rs`) treats it as a hard failure, not a retryable conflict.
@@ -485,7 +504,7 @@ Adding a new visibility is harder. `TransactionVisibilityMode` has two variants,
 | Lock-based reference model | `model_lock_based_*` (`tests.rs`) |
 | Logging combinations | `logging/tests.rs` |
 | TLA+ | `tests/transaction_gc_tla/certification_shards/` (`CertificationShards.tla`, `check.py`, `evidence/`). It checks `LatchesExclusive`, `HeldReserved`, `NoStrandedWaiter`, `WaitersCounted`, with three negative controls and two witnesses. Safety only; quarantine and poisoning are not modelled. |
-| Build matrix | `scripts/transaction-component-modules-check.py`: 7 policies × 2 visibilities = 14 profiles. Checks dependency files so only the selected policy and visibility files are linked, runs `runtime::transaction::` tests per profile, and checks the two `compile_error!` messages. |
+| Build matrix | `scripts/transaction-component-modules-check.py`: 7 policies × 2 visibilities = 14 profiles. Checks dependency files so only the selected policy and visibility files are linked, runs `runtime::transaction::` tests per profile, and checks the two build-script selection messages (`crates/wasmtime/build.rs`). |
 
 No TLA+ model in `tests/transaction_gc_tla/` covers the seven policies' decision rules or MVCC snapshot visibility. MVCC appears in several GC/offset models only as part of GC and visibility interaction (for example `offset_mutator_view/Visibility.tla`).
 

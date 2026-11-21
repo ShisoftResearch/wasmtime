@@ -21,15 +21,18 @@
 //! neither moves, which covers every authority access that the former global
 //! epoch covered for that granule.
 use super::*;
+use crate::runtime::transaction::visibility::Visibility;
 use core::ops::{Deref, DerefMut};
 use std::sync::atomic::AtomicBool;
 
 pub(super) const SHARDS: usize = 64;
 const SHARD_MASK: u64 = SHARDS as u64 - 1;
-#[cfg(not(feature = "transaction-mvcc"))]
 const EPOCH_STEP: u64 = 2 * SHARDS as u64;
-#[cfg(not(feature = "transaction-mvcc"))]
 const EPOCH_LIMIT: u64 = 1 << 32;
+/// Whether held shards advance their witness epochs and terminal commits
+/// their generation (`Visibility::READ_WITNESSES`). MVCC builds keep the
+/// epochs at their initial values.
+const READ_WITNESSES: bool = <SelectedVisibility as Visibility>::READ_WITNESSES;
 
 const POISONED: &str = "transaction lock authority lock poisoned";
 
@@ -61,7 +64,6 @@ impl StatusShard {
     }
 }
 
-#[cfg(not(feature = "transaction-mvcc"))]
 #[derive(Debug)]
 struct TerminalClock {
     pending: AtomicU64,
@@ -72,9 +74,7 @@ struct TerminalClock {
 pub(super) struct LockAuthority {
     granules: [Padded<Mutex<GranuleShard>>; SHARDS],
     statuses: [Padded<Mutex<StatusShard>>; SHARDS],
-    #[cfg(not(feature = "transaction-mvcc"))]
     epochs: [Padded<AtomicU64>; SHARDS],
-    #[cfg(not(feature = "transaction-mvcc"))]
     terminal: Padded<TerminalClock>,
     poisoned: AtomicBool,
     /// Priority timestamps shared by every shard's policy.
@@ -138,11 +138,9 @@ impl Default for LockAuthority {
         Self {
             granules,
             statuses: core::array::from_fn(|_| Padded(Mutex::new(StatusShard::default()))),
-            #[cfg(not(feature = "transaction-mvcc"))]
             epochs: core::array::from_fn(|shard| {
                 Padded(AtomicU64::new(EPOCH_STEP + 2 * shard as u64))
             }),
-            #[cfg(not(feature = "transaction-mvcc"))]
             terminal: Padded(TerminalClock {
                 pending: AtomicU64::new(0),
                 generation: AtomicU64::new(1),
@@ -191,9 +189,7 @@ pub(super) struct GranuleGuard<'a> {
     /// Like `Mutex`, only a panic that starts while the guard is held
     /// poisons: cleanup during an unwind may still use the authority.
     panicking_at_lock: bool,
-    #[cfg(not(feature = "transaction-mvcc"))]
     epoch: &'a AtomicU64,
-    #[cfg(not(feature = "transaction-mvcc"))]
     pub(super) future_even: u64,
 }
 
@@ -216,11 +212,12 @@ impl Drop for GranuleGuard<'_> {
         if panicking && !self.panicking_at_lock {
             self.poisoned.store(true, Ordering::Release);
         }
-        #[cfg(not(feature = "transaction-mvcc"))]
-        self.epoch.store(
-            if panicking { 0 } else { self.future_even },
-            Ordering::Release,
-        );
+        if READ_WITNESSES {
+            self.epoch.store(
+                if panicking { 0 } else { self.future_even },
+                Ordering::Release,
+            );
+        }
     }
 }
 
@@ -254,9 +251,10 @@ impl Drop for StatusGuard<'_> {
 impl LockAuthority {
     fn poison(&self) {
         self.poisoned.store(true, Ordering::Release);
-        #[cfg(not(feature = "transaction-mvcc"))]
-        for epoch in &self.epochs {
-            epoch.0.store(0, Ordering::Release);
+        if READ_WITNESSES {
+            for epoch in &self.epochs {
+                epoch.0.store(0, Ordering::Release);
+            }
         }
     }
 
@@ -294,11 +292,11 @@ impl LockAuthority {
         shard: usize,
         guard: MutexGuard<'a, GranuleShard>,
     ) -> GranuleGuard<'a> {
-        #[cfg(not(feature = "transaction-mvcc"))]
-        {
-            let epoch = &self.epochs[shard].0;
+        let epoch = &self.epochs[shard].0;
+        let mut future_even = 0;
+        if READ_WITNESSES {
             let current = epoch.load(Ordering::Relaxed);
-            let future_even = if current != 0
+            future_even = if current != 0
                 && current % 2 == 0
                 && current + EPOCH_STEP < EPOCH_LIMIT
             {
@@ -312,22 +310,13 @@ impl LockAuthority {
                 if future_even == 0 { 0 } else { current + 1 },
                 Ordering::AcqRel,
             );
-            GranuleGuard {
-                guard,
-                poisoned: &self.poisoned,
-                panicking_at_lock: std::thread::panicking(),
-                epoch,
-                future_even,
-            }
         }
-        #[cfg(feature = "transaction-mvcc")]
-        {
-            let _ = shard;
-            GranuleGuard {
-                guard,
-                poisoned: &self.poisoned,
-                panicking_at_lock: std::thread::panicking(),
-            }
+        GranuleGuard {
+            guard,
+            poisoned: &self.poisoned,
+            panicking_at_lock: std::thread::panicking(),
+            epoch,
+            future_even,
         }
     }
 
@@ -405,25 +394,23 @@ impl LockAuthority {
         Ok(&self.certification)
     }
 
-    #[cfg(not(feature = "transaction-mvcc"))]
     pub(super) fn terminal_began(&self) {
+        if !READ_WITNESSES {
+            return;
+        }
         // Pending before generation: a capture reads the generation first, so
         // it either sees this begin pending or sees its generation move.
         self.terminal.0.pending.fetch_add(1, Ordering::SeqCst);
         self.terminal.0.generation.fetch_add(1, Ordering::SeqCst);
     }
 
-    #[cfg(feature = "transaction-mvcc")]
-    pub(super) fn terminal_began(&self) {}
-
-    #[cfg(not(feature = "transaction-mvcc"))]
     pub(super) fn terminal_ended(&self) {
+        if !READ_WITNESSES {
+            return;
+        }
         self.terminal.0.pending.fetch_sub(1, Ordering::SeqCst);
         self.terminal.0.generation.fetch_add(1, Ordering::SeqCst);
     }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(super) fn terminal_ended(&self) {}
 
     /// The terminal generation a new witness may carry, or `None` while any
     /// terminal commit is pending (or the generation is exhausted).

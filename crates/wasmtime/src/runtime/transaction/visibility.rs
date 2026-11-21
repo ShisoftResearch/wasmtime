@@ -18,6 +18,10 @@ const _: () = assert!(
     <SelectedVisibility as Visibility>::MULTIVERSION
         == <SelectedVisibility as Visibility>::KIND.multiversion()
 );
+// `READ_WITNESSES` replaced `not(feature = "transaction-mvcc")` in the lock authority.
+const _: () = assert!(
+    <SelectedVisibility as Visibility>::READ_WITNESSES == !cfg!(feature = "transaction-mvcc")
+);
 
 /// The slot `Visibility::TerminalCommit` names: empty, or one terminal
 /// commit in flight.
@@ -46,6 +50,11 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     const KIND: super::TransactionVisibilityMode;
     /// Reads resolve through a per-transaction snapshot of retained versions.
     const MULTIVERSION: bool = matches!(Self::KIND, super::TransactionVisibilityMode::Mvcc);
+    /// A read outside the granule lock carries an epoch witness of the
+    /// shard it read under, which the lock authority revalidates (the
+    /// table mutator's borrowed reads). Single-version only: an MVCC read is
+    /// served by its snapshot and needs none.
+    const READ_WITNESSES: bool = !Self::MULTIVERSION;
     type Snapshot: core::fmt::Debug;
     /// The state of a terminal commit that outlives the call that began it,
     /// kept by the transaction state and its suspended workspaces. Only an

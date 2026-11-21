@@ -48,13 +48,14 @@ reports and errors; its methods delegate to the scheme types.
 | `trait LoggingScheme` | `transaction/logging/mod.rs` |
 | `ZeroLogging`, `UndoLogging`, `RedoLogging` | `transaction/logging/mod.rs` |
 | `type SelectedLoggingScheme` (one per feature) | `transaction/logging/mod.rs` |
-| `trait CommitSequence: LoggingScheme` (the scheme's steps of the single-version commit; single-version builds) | `vm/libcalls/commit_sequence.rs`; impls `commit_sequence/{undo,redo}.rs` |
+| `trait CommitSequence: LoggingScheme` (the scheme's steps of the single-version commit; single-version builds) | `vm/libcalls/single_version_commit/commit_sequence.rs`; impls `commit_sequence/{undo,redo}.rs` |
 | `CommitRollback<S>` (the commit's RAM rollback journal, holding `S::HomeCommit`) | `vm/libcalls/single_version_commit.rs` |
-| `trait MvccCommitSequence: LoggingScheme` (the scheme's steps of the MVCC terminal commit; MVCC builds) | `vm/libcalls/mvcc_commit_sequence.rs`; impls `mvcc_commit_sequence/{undo,redo}.rs` |
+| `trait MvccCommitSequence: LoggingScheme` (the scheme's steps of the MVCC terminal commit; MVCC builds) | `vm/libcalls/mvcc_commit/mvcc_commit_sequence.rs`; impls `mvcc_commit_sequence/{undo,redo}.rs` |
+| The commit drivers (`CommitDriver` for `SelectedVisibility`, M01 1.5) | `vm/libcalls/single_version_commit.rs`, `vm/libcalls/mvcc_commit.rs` |
 | Version store facts (`type VersionStore`) | `transaction/version_store.rs` |
 | Cross-component rules | `transaction/components/compatibility.rs` |
 | `enum TransactionLoggingScheme { Zero, Undo, Redo }` (public identity) | `transaction/logging/mod.rs` |
-| Mutual-exclusion `compile_error!` | `transaction/logging/mod.rs` |
+| Mutual exclusion of the logging features | `crates/wasmtime/build.rs` (`check_transaction_component_selection`) |
 | Cargo features | `crates/wasmtime/Cargo.toml` |
 | Re-exports | `transaction/mod.rs` (`TransactionLoggingScheme` public; `LoggingScheme`, `SelectedLoggingScheme` crate-private) |
 | `TransactionBuildComponents::logging` | `transaction/components.rs`, filled from `SelectedLoggingScheme::KIND` |
@@ -143,7 +144,7 @@ Contracts:
   (`ACCEPTS_REDO_RECORDS`, as `REDO_FORMAT` in `vm/memory/tmemory/durable_log.rs`),
   the manifest bits, the build report (`KIND`) and the benchmark label (`NAME`).
   No shared code branches on the logging features: the 10 remaining non-test
-  gates are the selection (alias and `compile_error!`) and the const-assert
+  gates are the selection (alias, and the build-script exclusion check) and the const-assert
   pins of `version_store.rs` (audit Appendix A count). Scheme-specific steps
   are hooks (`CommitSequence`, `MvccCommitSequence`, `VersionStore`); shared
   code otherwise reads the constants above and the version-store facts.
@@ -874,8 +875,9 @@ not model log or chunk retirement inside a held stream.
 
 1. **Type, feature, alias.** Add a unit type implementing `LoggingScheme`,
    `CommitSequence` and `MvccCommitSequence` (in its own module under
-   `vm/libcalls/commit_sequence/` and `mvcc_commit_sequence/`), a Cargo feature, a `SelectedLoggingScheme` alias for it,
-   and extend the `compile_error!`. Decide whether the feature enables the
+   `vm/libcalls/single_version_commit/commit_sequence/` and
+   `vm/libcalls/mvcc_commit/mvcc_commit_sequence/`), a Cargo feature, a `SelectedLoggingScheme` alias for it,
+   and add the feature to the `LOGGING` list in `crates/wasmtime/build.rs`. Decide whether the feature enables the
    reference collector.
 2. **Identity.** Add a `TransactionLoggingScheme` variant; map it in the enum
    methods (`in_place_objects`, `homes_after_commit`, `manifest_bits`,

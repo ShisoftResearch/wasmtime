@@ -59,8 +59,9 @@ modules are linked.
 
 **What keeps a build honest.**
 
-- `compile_error!` rejects zero or two concurrency-control features
-  (`transaction/config.rs`) and both logging features (`transaction/logging/mod.rs`).
+- The build script (`crates/wasmtime/build.rs`,
+  `check_transaction_component_selection`) rejects zero or two
+  concurrency-control features and both logging features.
 - Const asserts tie each selected type to its `KIND` and to the enum mirrors
   of its facts (`concurrency/mod.rs`, `visibility.rs`, `addressing.rs`,
   `version_store.rs`), and pin each derived constant to the feature
@@ -69,8 +70,11 @@ modules are linked.
 
 **cfg policy.** A component feature should appear only in a `Selected*`
 alias, an `AVAILABLE` constant, the `mod` declaration of a mode-private
-module, a `compile_error!`, or a const-assert pin; shared code reads trait
-constants and calls hooks. Remaining non-test gates at `9da5ed8d16`, counted
+module, or a const-assert pin; shared code reads trait constants and calls
+hooks. Implementation-only code lives in a module declared once for its
+builds (for example `vm/libcalls/mvcc_commit.rs`, `state/mvcc_commit.rs`,
+`addressing/offset.rs`), reached through the component's trait
+(`CommitDriver`, `Visibility::TerminalCommit`). Remaining non-test gates at `9da5ed8d16`, counted
 with the audit's Appendix A script:
 
 | Feature group | Non-test gates | What remains |
