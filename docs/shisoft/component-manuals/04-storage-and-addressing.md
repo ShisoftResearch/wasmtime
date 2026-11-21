@@ -539,7 +539,7 @@ reference ABI (`Cargo.toml`).
 `transaction/addressing.rs` models the mode as a type:
 
 ```rust
-pub(crate) trait Addressing: 'static + Sized + Send + Sync {
+pub(crate) trait Addressing: 'static + Sized + Send + Sync + Debug {
     const KIND: TransactionAddressingMode;
     const RELOCATION: bool;            // GC may move objects (offset: only with gc-offset-moving)
     const MUTABLE_HOMES: bool;         // records may be overwritten in place (object table only);
@@ -556,9 +556,13 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     const ROOT_SLOT_BYTES: usize;      // 8 table, 16 offset
     const EXCEPTION_PAYLOAD_CONVERTS: bool; // false table, true offset (below)
 
+    type Components: TransactionComponents<Addressing = Self>;
+                                       // the bundle the hooks run in: BuildComponents<Self>
+                                       // (M00 0.1.1); every hook takes
+                                       // TransactionStateG<Self::Components>
     type RefBits;
     type Mutator;                      // per-Store mutator state (offset: direct mutator)
-    type StateExt;                     // extra fields of TransactionStateG<A>
+    type StateExt;                     // extra fields of TransactionStateG<K>
     type PreparedCommit; type CommitAdmission; type Targets;
     type PublicationPlan; type RecoveredInstall;
     type HomeKey: HomeKey;             // version-store key: ObjectId (table),
@@ -581,7 +585,7 @@ pub(crate) trait GcMovingEpoch {
 pub(crate) trait CommitAddressing: Addressing {
     // prepare_commit, acquire_commit_admission, validate_pending_commit,
     // validate_commit, retain_quarantined_admission, relocation_targets,
-    // publish_relocated (closure over TransactionStateG<Self>),
+    // publish_relocated (closure over TransactionStateG<Self::Components>),
     // prepare_publication_plan, publish_object_publications,
     // settle_publication, after_commit_lp, finish_outcome, abort_outcome,
     // preserve_commit_stack_roots
@@ -596,10 +600,15 @@ pub(crate) trait ReferenceAddressing: Addressing {
 pub(crate) trait MutatorAddressing: Addressing {
     // set_mutator_enabled, suspend/resume/retain segment,
     // invalidate / reset / bump workspace, read backoff
+    //   (take/restore_read_backoff carry ReadBackoffOf<Self::Components>:
+    //   the visibility's flag type, M01 1.5)
 }
 // Implemented only by the selected mode: its bodies run that build's state
 // read paths (`addressing/offset.rs`; the object table's in
 // `state/table_mutator.rs`, module `object_access`, declared for table builds).
+// Implementing it for both modes would compile the unselected mode's read
+// paths (the table record cache, or every offset chain module) into every
+// build, so it stays selected-only.
 pub(crate) trait ObjectAccessAddressing: Addressing {
     // prepare_write_source (offsets: copy the visible source into the write
     //   workspace; object table: nothing), read_field -> ObjectFieldRead
@@ -629,7 +638,7 @@ pub(crate) struct ObjectTableAddressing;  // stable ObjectId names
 pub(crate) struct PersistentOffset;       // DirectRef words
 pub(crate) type SelectedAddressing = /* by Cargo feature */;
 pub(crate) type SelectedHomeKey = <SelectedAddressing as Addressing>::HomeKey;
-pub(crate) type TransactionState = TransactionStateG<SelectedAddressing>; // state.rs
+pub(crate) type TransactionState = TransactionStateG<SelectedComponents>; // state.rs
 ```
 
 These go through `A::...`:

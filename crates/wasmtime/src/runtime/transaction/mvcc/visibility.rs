@@ -1,5 +1,5 @@
 use super::super::object_value::{ObjectRead, ObjectReadResult};
-use super::super::visibility::{CommitTimestamp, Visibility};
+use super::super::visibility::{CommitTimestamp, ReadBackoff, Visibility};
 use super::super::{GlobalSnapshot, GranuleId, ObjectId, ObjectPayload, TableGranuleSnapshot};
 use crate::prelude::*;
 use alloc::sync::Arc;
@@ -125,11 +125,26 @@ mod quarantine_tests {
     }
 }
 
+/// MVCC reads keep no read witnesses, so the object table's mutator never
+/// backs off (`Visibility::ReadBackoff`).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct NoReadBackoff;
+
+impl ReadBackoff for NoReadBackoff {
+    #[inline(always)]
+    fn is_set(self) -> bool {
+        false
+    }
+    #[inline(always)]
+    fn set(&mut self) {}
+}
+
 impl Visibility for MvccVisibility {
     const KIND: super::super::TransactionVisibilityMode = super::super::TransactionVisibilityMode::Mvcc;
     type Snapshot = SnapshotRegistration;
-    type TerminalCommit<A: crate::runtime::transaction::Addressing> =
-        Option<crate::runtime::transaction::MvccTerminalCommitState<A>>;
+    type State<A: crate::runtime::transaction::Addressing> =
+        crate::runtime::transaction::MvccState<A>;
+    type ReadBackoff = NoReadBackoff;
 
     fn begin_snapshot(&self) -> Result<Self::Snapshot> {
         self.0.coordinator.begin_snapshot()

@@ -2596,21 +2596,21 @@ impl StoreOpaque {
         )
     }
 
-    /// The transaction state typed for addressing mode `A`, with the object
-    /// table. A Store holds the selected mode's state only, so this is `None`
-    /// for another mode; it lets the hooks of every compiled mode be written
-    /// over `TransactionStateG<Self>`.
+    /// The transaction state typed for addressing mode `A`'s bundle, with the
+    /// object table. A Store holds the selected mode's state only, so this is
+    /// `None` for another mode; it lets the hooks of every compiled mode be
+    /// written over `TransactionStateG<Self::Components>`.
     pub(crate) fn transaction_state_for_mode_and_object_table_mut<
         A: crate::runtime::transaction::Addressing,
     >(
         &mut self,
     ) -> Option<(
-        &mut crate::runtime::transaction::TransactionStateG<A>,
+        &mut crate::runtime::transaction::TransactionStateG<A::Components>,
         &mut ObjectTable,
     )> {
         let state: &mut dyn core::any::Any = &mut self.transaction_state;
         Some((
-            state.downcast_mut::<crate::runtime::transaction::TransactionStateG<A>>()?,
+            state.downcast_mut::<crate::runtime::transaction::TransactionStateG<A::Components>>()?,
             &mut self.transaction_object_table,
         ))
     }

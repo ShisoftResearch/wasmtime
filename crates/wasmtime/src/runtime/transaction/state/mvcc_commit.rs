@@ -15,6 +15,82 @@ pub(crate) enum MvccTerminalDecision {
 /// The terminal commit state of the addressing mode selected for this build.
 pub(crate) type SelectedMvccTerminalCommitState = MvccTerminalCommitState<SelectedAddressing>;
 
+/// What only MVCC visibility keeps in the transaction state
+/// (`Visibility::State`): the terminal commit that outlives the call that
+/// began it. The active transaction's is in the state, a suspended one's in
+/// its workspace.
+#[derive(Debug)]
+pub(crate) struct MvccState<A: Addressing> {
+    /// The terminal commit in flight, retried by the next commit call
+    /// (`vm/libcalls/mvcc_commit.rs`).
+    pub(crate) terminal_commit: Option<MvccTerminalCommitState<A>>,
+    /// The benchmark's terminal commit (`benchmark_mvcc.rs`).
+    #[cfg(test)]
+    pub(crate) benchmark_terminal_commit:
+        Option<super::benchmark_mvcc::BenchmarkMvccTerminalCommitState>,
+    /// Store level, not part of a workspace: versions the benchmark commit
+    /// created before an error.
+    #[cfg(test)]
+    pub(crate) benchmark_committed_versions_after_error: u64,
+}
+
+impl<A: Addressing> Default for MvccState<A> {
+    fn default() -> Self {
+        Self {
+            terminal_commit: None,
+            #[cfg(test)]
+            benchmark_terminal_commit: None,
+            #[cfg(test)]
+            benchmark_committed_versions_after_error: 0,
+        }
+    }
+}
+
+impl<A: Addressing> VisibilityState for MvccState<A> {
+    #[inline(always)]
+    fn terminal_commit_pending(&self) -> bool {
+        #[cfg(test)]
+        if self.benchmark_terminal_commit.is_some() {
+            return true;
+        }
+        self.terminal_commit.is_some()
+    }
+
+    #[inline]
+    fn ensure_no_terminal_commit(&self) -> Result<()> {
+        ensure!(
+            self.terminal_commit.is_none(),
+            "MVCC terminal commit retry is pending"
+        );
+        #[cfg(test)]
+        ensure!(
+            self.benchmark_terminal_commit.is_none(),
+            "benchmark MVCC terminal commit retry is pending"
+        );
+        Ok(())
+    }
+
+    #[inline]
+    fn take_workspace(&mut self) -> Self {
+        Self {
+            terminal_commit: self.terminal_commit.take(),
+            #[cfg(test)]
+            benchmark_terminal_commit: self.benchmark_terminal_commit.take(),
+            #[cfg(test)]
+            benchmark_committed_versions_after_error: 0,
+        }
+    }
+
+    #[inline]
+    fn install_workspace(&mut self, workspace: Self) {
+        self.terminal_commit = workspace.terminal_commit;
+        #[cfg(test)]
+        {
+            self.benchmark_terminal_commit = workspace.benchmark_terminal_commit;
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct MvccTerminalCommitState<A: Addressing> {
     pub(crate) prepared_commit: A::PreparedCommit,
@@ -126,19 +202,19 @@ impl TransactionState {
             "terminal commit state requires its active transaction"
         );
         ensure!(
-            self.mvcc_terminal_commit.is_none(),
+            self.visibility_state.terminal_commit.is_none(),
             "MVCC terminal commit state is already installed"
         );
-        self.mvcc_terminal_commit = Some(terminal);
+        self.visibility_state.terminal_commit = Some(terminal);
         Ok(())
     }
 
     pub(crate) fn take_mvcc_terminal_commit(&mut self) -> Option<SelectedMvccTerminalCommitState> {
-        self.mvcc_terminal_commit.take()
+        self.visibility_state.terminal_commit.take()
     }
 
     pub(crate) fn has_mvcc_terminal_commit(&self) -> bool {
-        self.mvcc_terminal_commit.is_some()
+        self.visibility_state.terminal_commit.is_some()
     }
 
     pub(crate) fn prepare_mvcc_root_commit_completion(

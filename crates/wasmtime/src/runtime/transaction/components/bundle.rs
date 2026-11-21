@@ -1,0 +1,68 @@
+//! The component bundle a transaction state is built from.
+//!
+//! [`TransactionComponents`] names one implementation of each component the
+//! per-Store transaction state holds: its addressing mode, visibility,
+//! concurrency-control policy and logging scheme. The state is generic over
+//! the bundle (`TransactionStateG<K>`), so code that is generic over the state
+//! reads `K::Addressing`, `K::Visibility`, ... instead of the `Selected*`
+//! aliases. [`SelectedComponents`] is the bundle of this build:
+//! `TransactionState = TransactionStateG<SelectedComponents>`.
+//!
+//! Each addressing mode names the bundle its hooks run in
+//! (`Addressing::Components`), and the bundle names that mode back
+//! (`TransactionComponents::Addressing: Addressing<Components = Self>`): an
+//! addressing hook takes `TransactionStateG<Self::Components>`, and generic
+//! state code can pass itself to `K::Addressing`'s hooks. A mode's bundle is
+//! [`BuildComponents`] of the mode: the build's selection of every other
+//! component. Both modes have one (the object table's hooks are compiled into
+//! offset builds too); only the selected mode's bundle is ever instantiated as
+//! a Store's state.
+
+use super::super::concurrency::{ConcurrencyControl, SelectedConcurrencyControl};
+use super::super::logging::{LoggingScheme, SelectedLoggingScheme};
+use super::super::visibility::{SelectedVisibility, Visibility};
+use super::super::{Addressing, SelectedAddressing};
+
+/// One implementation of each component of the transaction state. Dispatch
+/// through the bundle is static: it is a type, never a value.
+pub(crate) trait TransactionComponents:
+    'static + Sized + Send + Sync + Default + core::fmt::Debug
+{
+    /// Persistent addressing: what a reference word names, the per-Store
+    /// mutator and the mode's commit hooks.
+    type Addressing: Addressing<Components = Self>;
+    /// Version visibility: snapshots, and the state only that visibility
+    /// keeps (`Visibility::State`, `Visibility::ReadBackoff`).
+    type Visibility: Visibility;
+    /// The concurrency-control policy of the state's local lock domain.
+    type ConcurrencyControl: ConcurrencyControl + Default + core::fmt::Debug;
+    /// The durability logging scheme the state's commits follow.
+    type LoggingScheme: LoggingScheme;
+}
+
+/// The bundle of addressing mode `A` and the build's selection of every other
+/// component.
+pub(crate) struct BuildComponents<A>(core::marker::PhantomData<fn() -> A>);
+
+impl<A> Default for BuildComponents<A> {
+    fn default() -> Self {
+        Self(core::marker::PhantomData)
+    }
+}
+
+impl<A> core::fmt::Debug for BuildComponents<A> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("BuildComponents")
+    }
+}
+
+impl<A: Addressing<Components = Self>> TransactionComponents for BuildComponents<A> {
+    type Addressing = A;
+    type Visibility = SelectedVisibility;
+    type ConcurrencyControl = SelectedConcurrencyControl;
+    type LoggingScheme = SelectedLoggingScheme;
+}
+
+/// The component bundle of this build, from the `Selected*` aliases.
+pub(crate) type SelectedComponents = BuildComponents<SelectedAddressing>;
+

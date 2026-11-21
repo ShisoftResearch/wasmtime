@@ -280,6 +280,7 @@ impl TransactionComponentConfig {
     }
 }
 
+pub(crate) mod bundle;
 pub(crate) mod compatibility;
 pub(crate) mod derived;
 #[cfg(test)]

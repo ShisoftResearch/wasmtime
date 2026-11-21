@@ -37,14 +37,14 @@ pub(crate) struct BenchmarkMvccTerminalCommitState {
 
 impl TransactionState {
     pub(crate) fn take_benchmark_committed_mvcc_versions_after_error(&mut self) -> u64 {
-        mem::take(&mut self.benchmark_committed_mvcc_versions_after_error)
+        mem::take(&mut self.visibility_state.benchmark_committed_versions_after_error)
     }
 
     pub(super) fn commit_single_tmemory_for_benchmark_mvcc(
         &mut self,
         tmemory: &std::sync::Mutex<TMemory>,
     ) -> Result<bool> {
-        if self.benchmark_mvcc_terminal_commit.is_some() {
+        if self.visibility_state.benchmark_terminal_commit.is_some() {
             return self.drive_benchmark_mvcc_terminal_commit(tmemory);
         }
 
@@ -211,7 +211,7 @@ impl TransactionState {
             );
         }
 
-        self.benchmark_mvcc_terminal_commit = Some(BenchmarkMvccTerminalCommitState {
+        self.visibility_state.benchmark_terminal_commit = Some(BenchmarkMvccTerminalCommitState {
             visibility,
             commit,
             pending: Some(pending),
@@ -235,7 +235,7 @@ impl TransactionState {
     }
 
     pub(crate) fn benchmark_mvcc_version_count_for_commit(&self) -> Result<u64> {
-        let count = match &self.benchmark_mvcc_terminal_commit {
+        let count = match &self.visibility_state.benchmark_terminal_commit {
             Some(terminal) => terminal.prepared.memories.len(),
             None => self
                 .staged_granules
@@ -256,12 +256,12 @@ impl TransactionState {
     }
 
     pub(crate) fn has_benchmark_mvcc_terminal_for_test(&self) -> bool {
-        self.benchmark_mvcc_terminal_commit.is_some()
+        self.visibility_state.benchmark_terminal_commit.is_some()
     }
 
     /// The retained benchmark terminal commit's durable stream and txid.
     pub(crate) fn benchmark_mvcc_terminal_publication_for_test(&self) -> Option<(u32, u32)> {
-        self.benchmark_mvcc_terminal_commit
+        self.visibility_state.benchmark_terminal_commit
             .as_ref()
             .map(|terminal| (terminal.stream_id, terminal.txid))
     }
@@ -308,7 +308,8 @@ impl TransactionState {
     ) -> Result<bool> {
         self.ensure_publication_outcome_known()?;
         let mut terminal = self
-            .benchmark_mvcc_terminal_commit
+            .visibility_state
+            .benchmark_terminal_commit
             .take()
             .context("benchmark MVCC terminal commit state is missing")?;
         if terminal.decision == MvccTerminalDecision::Rollback {
@@ -375,7 +376,7 @@ impl TransactionState {
                     }
                     Err(completion_error) => {
                         if self.active_transaction().is_some() {
-                            self.benchmark_mvcc_terminal_commit = Some(terminal);
+                            self.visibility_state.benchmark_terminal_commit = Some(terminal);
                         } else {
                             self.record_benchmark_committed_mvcc_versions_after_error(&terminal)?;
                         }
@@ -398,8 +399,9 @@ impl TransactionState {
         );
         let created = u64::try_from(terminal.prepared.memories.len())
             .context("benchmark MVCC created-version count does not fit u64")?;
-        self.benchmark_committed_mvcc_versions_after_error = self
-            .benchmark_committed_mvcc_versions_after_error
+        self.visibility_state.benchmark_committed_versions_after_error = self
+            .visibility_state
+            .benchmark_committed_versions_after_error
             .checked_add(created)
             .context("benchmark committed-error MVCC created-version overflow")?;
         Ok(())
@@ -572,7 +574,7 @@ impl TransactionState {
     ) -> Result<bool> {
         if self.publication_requires_recovery() {
             terminal.completion_error = Some(original.clone());
-            self.benchmark_mvcc_terminal_commit = Some(terminal);
+            self.visibility_state.benchmark_terminal_commit = Some(terminal);
             bail!(
                 "{original}; durable publication outcome requires recovery, rollback not attempted"
             );
@@ -623,7 +625,7 @@ impl TransactionState {
             Err(cleanup_error) => {
                 self.benchmark_cleanup_failed = true;
                 if retry_required && self.active_transaction().is_some() {
-                    self.benchmark_mvcc_terminal_commit = Some(terminal);
+                    self.visibility_state.benchmark_terminal_commit = Some(terminal);
                     Err(crate::format_err!(
                         "{original}; benchmark MVCC rollback requires an explicit retry: {cleanup_error:#}"
                     ))

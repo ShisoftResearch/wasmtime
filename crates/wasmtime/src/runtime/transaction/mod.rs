@@ -138,9 +138,10 @@ pub use components::{
 #[cfg(feature = "transaction")]
 pub use logging::TransactionLoggingScheme;
 pub(crate) use logging::{LoggingScheme, SelectedLoggingScheme};
+pub(crate) use components::bundle::{BuildComponents, SelectedComponents, TransactionComponents};
 pub(crate) use components::compatibility;
 pub(crate) use components::derived;
-use concurrency::ConcurrencyControlState;
+use concurrency::{ConcurrencyControlState, ConcurrencyControlStateG};
 #[cfg(all(
     test,
     any(
@@ -271,7 +272,8 @@ pub(crate) use state::{
 };
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use state::{
-    MvccInPlaceHomes, MvccTerminalCommitState, MvccTerminalDecision, SelectedMvccTerminalCommitState,
+    MvccInPlaceHomes, MvccState, MvccTerminalDecision,
+    SelectedMvccTerminalCommitState,
 };
 pub(crate) use state::NativeExternRoot;
 #[cfg(feature = "transaction-address-offset")]
@@ -323,7 +325,6 @@ pub(crate) fn collect_tmemory_access_snapshot(
     })
 }
 
-#[cfg(not(feature = "transaction-mvcc"))]
 pub(crate) fn collect_tmemory_access_versions(
     tmemory: &TMemory,
     addr: u64,

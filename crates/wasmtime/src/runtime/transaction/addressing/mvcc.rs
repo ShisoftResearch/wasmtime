@@ -26,7 +26,7 @@ pub(crate) trait MvccAddressing: CommitAddressing + ReferenceAddressing {
     fn publishes_native_graph(prepared: &Self::PreparedCommit) -> bool;
     /// Destinations of an accepted publication.
     fn committed_targets(
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         publications: &[PendingPublication],
         markers: &[PendingCommitLogEntry],
     ) -> Result<Self::Targets>;
@@ -37,7 +37,7 @@ pub(crate) trait MvccAddressing: CommitAddressing + ReferenceAddressing {
     ) -> Result<TableGranuleSnapshot>;
     /// A quarantined commit point owner may keep driving its terminal commit.
     fn quarantined_owner(
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         thread_transaction: Option<TransactionId>,
         stream_id: u32,
         txid: u32,
@@ -55,7 +55,7 @@ pub(crate) trait MvccAddressing: CommitAddressing + ReferenceAddressing {
     /// Stage the native chain publication of a durable MVCC commit and keep
     /// RAM history only for objects the physical chain does not hold.
     fn stage_native_commit_history(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         pending: &mut PendingCommitRegistration,
         stream_id: u32,
         txid: u32,
@@ -72,7 +72,7 @@ impl MvccAddressing for ObjectTableAddressing {
     }
     #[inline(always)]
     fn committed_targets(
-        _state: &TransactionStateG<Self>,
+        _state: &TransactionStateG<Self::Components>,
         _publications: &[PendingPublication],
         _markers: &[PendingCommitLogEntry],
     ) -> Result<()> {
@@ -87,7 +87,7 @@ impl MvccAddressing for ObjectTableAddressing {
     }
     #[inline(always)]
     fn quarantined_owner(
-        _state: &TransactionStateG<Self>,
+        _state: &TransactionStateG<Self::Components>,
         _thread_transaction: Option<TransactionId>,
         _stream_id: u32,
         _txid: u32,
@@ -108,7 +108,7 @@ impl MvccAddressing for ObjectTableAddressing {
     }
     #[inline(always)]
     fn stage_native_commit_history(
-        _state: &mut TransactionStateG<Self>,
+        _state: &mut TransactionStateG<Self::Components>,
         _pending: &mut PendingCommitRegistration,
         _stream_id: u32,
         _txid: u32,
@@ -128,7 +128,7 @@ impl MvccAddressing for PersistentOffset {
     }
     #[inline]
     fn committed_targets(
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         publications: &[PendingPublication],
         markers: &[PendingCommitLogEntry],
     ) -> Result<Self::Targets> {
@@ -156,7 +156,7 @@ impl MvccAddressing for PersistentOffset {
     }
     #[inline]
     fn quarantined_owner(
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         thread_transaction: Option<TransactionId>,
         stream_id: u32,
         txid: u32,
@@ -176,7 +176,7 @@ impl MvccAddressing for PersistentOffset {
         store.direct_extern_native_for_durable_identity(identity)
     }
     fn stage_native_commit_history(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         pending: &mut PendingCommitRegistration,
         stream_id: u32,
         txid: u32,

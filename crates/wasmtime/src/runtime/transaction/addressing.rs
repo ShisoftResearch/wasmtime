@@ -22,7 +22,11 @@
 use super::persist::{DurableSink, PendingCommitLogEntry, PendingPublication, StreamPublisher};
 use super::region_runtime::{PersistentGcRegionPermit, TransactionRegionRuntime};
 use super::state::{PersistentRootDelta, TransactionStateG};
-use super::{ObjectId, ObjectTable, TransactionAddressingMode, TransactionBuildComponents};
+use super::visibility::ReadBackoffOf;
+use super::{
+    ObjectId, ObjectTable, TransactionAddressingMode, TransactionBuildComponents,
+    TransactionComponents,
+};
 use super::ObjectValueAbi;
 use super::object_value::{ObjectRead, ObjectReadResult};
 use super::{ObjectValue, durable_ref::DurableExternIdentity};
@@ -52,7 +56,7 @@ pub(crate) enum RefClass {
 }
 
 /// Persistent addressing: what a persistent reference word names.
-pub(crate) trait Addressing: 'static + Sized + Send + Sync {
+pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// The addressing mode this type stands for.
     const KIND: TransactionAddressingMode;
     /// The mode lets persistent GC relocate a live object while references to
@@ -128,6 +132,12 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     /// `wasmtime_environ::TransactionAddressing::exception_payload_converts`.
     const EXCEPTION_PAYLOAD_CONVERTS: bool;
 
+    /// The component bundle this mode's hooks run in: every hook takes
+    /// `TransactionStateG<Self::Components>`. It names this mode back, so
+    /// state code generic over a bundle `K` passes itself to the hooks of
+    /// `K::Addressing`. Each mode's is `BuildComponents<Self>`, the build's
+    /// selection of the other components.
+    type Components: TransactionComponents<Addressing = Self>;
     /// Machine word of a transactional reference in Wasm and libcalls.
     type RefBits: Copy + Eq + core::fmt::Debug + Into<u64>;
     /// Per-Store mutator state, kept behind one lock in the transaction state.
@@ -162,37 +172,37 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
 pub(crate) trait CommitAddressing: Addressing {
     /// Classify the commit before any effect; must not mutate durable state.
     fn prepare_commit(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &ObjectTable,
     ) -> Result<Self::PreparedCommit>;
     /// Freeze Store attachment until the commit's root fixups finish.
     fn acquire_commit_admission(
         prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         runtime: &TransactionRegionRuntime,
     ) -> Result<Option<Self::CommitAdmission>>;
     /// Prove the plan still matches the transaction before publication.
     fn validate_pending_commit(
         prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         objects: &ObjectTable,
     ) -> Result<()>;
     /// Prove the plan still matches the prepared publications.
     fn validate_commit(
         prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         publications: &[PendingPublication],
         roots: &PersistentRootDelta,
     ) -> Result<()>;
     /// Keep the admission after an uncertain commit point.
     fn retain_quarantined_admission(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         admission: Option<Self::CommitAdmission>,
     );
     /// Targets the commit point must relocate references to, when it has any.
     fn relocation_targets(
         prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         publications: &[PendingPublication],
         markers: &[PendingCommitLogEntry],
     ) -> Result<Option<Self::Targets>>;
@@ -200,11 +210,11 @@ pub(crate) trait CommitAddressing: Addressing {
     fn publish_relocated<R>(
         store: &mut StoreOpaque,
         targets: &Self::Targets,
-        publish: impl FnOnce(&mut TransactionStateG<Self>, &mut ObjectTable) -> Result<R>,
+        publish: impl FnOnce(&mut TransactionStateG<Self::Components>, &mut ObjectTable) -> Result<R>,
     ) -> Result<R>;
     /// Plan the durable chain of a publication batch, if the mode has one.
     fn prepare_publication_plan(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &ObjectTable,
         stream_id: u32,
         txid: u32,
@@ -220,16 +230,16 @@ pub(crate) trait CommitAddressing: Addressing {
     ) -> Result<Vec<PendingCommitLogEntry>>;
     /// Install or quarantine according to the outcome of a publication batch.
     fn settle_publication(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         publications: &[PendingPublication],
         result: &Result<Vec<PendingCommitLogEntry>>,
     ) -> Result<()>;
     /// Take ownership of the decision once the commit point is durable.
-    fn after_commit_lp(state: &mut TransactionStateG<Self>) -> Result<()>;
+    fn after_commit_lp(state: &mut TransactionStateG<Self::Components>) -> Result<()>;
     /// Retire the publication outcome after the transaction ended.
-    fn finish_outcome(state: &mut TransactionStateG<Self>) -> Result<()>;
+    fn finish_outcome(state: &mut TransactionStateG<Self::Components>) -> Result<()>;
     /// Retire the publication outcome of an aborted transaction.
-    fn abort_outcome(state: &mut TransactionStateG<Self>) -> Result<()>;
+    fn abort_outcome(state: &mut TransactionStateG<Self::Components>) -> Result<()>;
     /// Retain escaping volatile objects as roots before commit promotion.
     fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()>;
 }
@@ -262,18 +272,18 @@ pub(crate) trait ReferenceAddressing: Addressing {
     fn extern_bridge_handle(raw: TransactionRefBits) -> Option<u32>;
     /// The object id cached for a persistent word.
     fn cached_identity(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         raw: TransactionRefBits,
     ) -> Result<Option<ObjectId>>;
     /// The physical reference word of a persistent object, when it has one.
     fn persistent_reference_for_object(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         object: ObjectId,
     ) -> Result<Option<TransactionRefBits>>;
     /// Resolve an object reference word to its identity.
     fn object_id_for_ref(
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         objects: &ObjectTable,
         raw: TransactionRefBits,
     ) -> Result<ObjectId>;
@@ -282,7 +292,7 @@ pub(crate) trait ReferenceAddressing: Addressing {
     /// A live GC or untyped reference word classified without ambiguity;
     /// `None` leaves it to the ordinary live-reference resolution.
     fn live_ref_value(
-        state: Option<&TransactionStateG<Self>>,
+        state: Option<&TransactionStateG<Self::Components>>,
         objects: &mut ObjectTable,
         raw: u64,
     ) -> Result<Option<ObjectValue>>;
@@ -327,36 +337,43 @@ pub(crate) trait ReferenceAddressing: Addressing {
 pub(crate) trait MutatorAddressing: Addressing {
     /// Enable or disable the mutator for the current Store thread; returns
     /// whether an admitted segment was dropped.
-    fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool;
+    fn set_mutator_enabled(state: &TransactionStateG<Self::Components>, enabled: bool) -> bool;
     /// Make subsequent builtins skip mutator caching.
-    fn suppress_mutator(state: &TransactionStateG<Self>);
+    fn suppress_mutator(state: &TransactionStateG<Self::Components>);
     /// Leave the admitted segment at a safepoint.
-    fn suspend_mutator_segment(state: &TransactionStateG<Self>) -> Result<bool>;
+    fn suspend_mutator_segment(state: &TransactionStateG<Self::Components>) -> Result<bool>;
     /// True when the poll boundary kept an admitted segment in place.
     #[inline(always)]
-    fn retain_mutator_segment_at_poll(_state: &TransactionStateG<Self>) -> bool {
+    fn retain_mutator_segment_at_poll(_state: &TransactionStateG<Self::Components>) -> bool {
         false
     }
     /// Re-enter the segment left at a safepoint.
-    fn resume_mutator_segment(state: &TransactionStateG<Self>) -> Result<()>;
+    fn resume_mutator_segment(state: &TransactionStateG<Self::Components>) -> Result<()>;
     /// Drop cached facts without changing the workspace epoch.
-    fn invalidate_mutator(state: &TransactionStateG<Self>);
+    fn invalidate_mutator(state: &TransactionStateG<Self::Components>);
     /// Start a new workspace epoch.
-    fn bump_mutator_workspace(state: &TransactionStateG<Self>);
+    fn bump_mutator_workspace(state: &TransactionStateG<Self::Components>);
     /// Reset the workspace epoch and suppression.
-    fn reset_mutator_workspace(state: &TransactionStateG<Self>);
-    /// Take the read back-off flag when a workspace is suspended.
+    fn reset_mutator_workspace(state: &TransactionStateG<Self::Components>);
+    /// Take the read back-off flag (`Visibility::ReadBackoff`) when a
+    /// workspace is suspended.
     #[inline(always)]
-    fn take_read_backoff(_state: &mut TransactionStateG<Self>) -> bool {
-        false
+    fn take_read_backoff(
+        _state: &mut TransactionStateG<Self::Components>,
+    ) -> ReadBackoffOf<Self::Components> {
+        Default::default()
     }
     /// Restore the read back-off flag when a workspace is installed.
     #[inline(always)]
-    fn restore_read_backoff(_state: &mut TransactionStateG<Self>, _backoff: bool) {}
+    fn restore_read_backoff(
+        _state: &mut TransactionStateG<Self::Components>,
+        _backoff: ReadBackoffOf<Self::Components>,
+    ) {
+    }
     #[cfg(test)]
-    fn mutator_segment_active_for_test(state: &TransactionStateG<Self>) -> bool;
+    fn mutator_segment_active_for_test(state: &TransactionStateG<Self::Components>) -> bool;
     #[cfg(test)]
-    fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64;
+    fn mutator_handoffs_for_test(state: &TransactionStateG<Self::Components>) -> u64;
 }
 
 /// A struct field or array element read through a reference word.
@@ -382,28 +399,28 @@ pub(crate) trait ObjectAccessAddressing: Addressing {
     /// Before a write through `raw`, make the written object's source part of
     /// the transaction's write workspace.
     fn prepare_write_source(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         raw: TransactionRefBits,
     ) -> Result<()>;
     /// Read a struct field or array element (`ObjectRead::StructField`,
     /// `ObjectRead::ArrayElement`) through `raw`.
     fn read_field(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         raw: TransactionRefBits,
         read: ObjectRead,
     ) -> Result<ObjectFieldRead>;
     /// The length of the array `raw` names.
     fn read_array_len(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         raw: TransactionRefBits,
     ) -> Result<usize>;
     /// Copy `len` elements of the array `src` names from `src_index` into the
     /// array `dst` (resolved to `dst_object`) at `dst_index`.
     fn copy_array_range(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         dst: TransactionRefBits,
         dst_object: ObjectId,
@@ -415,7 +432,7 @@ pub(crate) trait ObjectAccessAddressing: Addressing {
     /// The mode's cached answer for `request` on `object`, after staged and
     /// transaction-local priority; `None` takes the canonical read.
     fn read_cached_object(
-        state: &mut TransactionStateG<Self>,
+        state: &mut TransactionStateG<Self::Components>,
         objects: &mut ObjectTable,
         object: ObjectId,
         request: ObjectRead,
@@ -435,7 +452,7 @@ pub(crate) trait RecoveryAddressing: Addressing {
     /// Stage mode-specific recovery from the recovered region, inside the
     /// scan-recovery callback.
     fn prepare_recovered_install(
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         recovered: &RecoveredRegion,
     ) -> Result<Self::RecoveredInstall>;
     /// Apply staged recovery after leaving the scan callbacks and every mapped
@@ -509,7 +526,7 @@ pub(crate) trait HomeAddressing: Addressing {
     /// it. The object table stores identities and has nothing to do.
     #[inline(always)]
     fn finalize_home_updates(
-        _state: &mut TransactionStateG<Self>,
+        _state: &mut TransactionStateG<Self::Components>,
         _objects: &mut ObjectTable,
         _publications: &[PendingPublication],
         _markers: &[PendingCommitLogEntry],
@@ -540,6 +557,7 @@ impl Addressing for ObjectTableAddressing {
     const ROOT_SLOT_BYTES: usize = 8;
     const EXCEPTION_PAYLOAD_CONVERTS: bool = false;
 
+    type Components = super::BuildComponents<Self>;
     type RefBits = wasmtime_environ::TransactionRefBits;
     type Mutator = super::state::TableMutatorState;
     type StateExt = ();
@@ -565,13 +583,13 @@ impl HomeAddressing for ObjectTableAddressing {
 
 impl CommitAddressing for ObjectTableAddressing {
     #[inline(always)]
-    fn prepare_commit(_state: &mut TransactionStateG<Self>, _objects: &ObjectTable) -> Result<()> {
+    fn prepare_commit(_state: &mut TransactionStateG<Self::Components>, _objects: &ObjectTable) -> Result<()> {
         Ok(())
     }
     #[inline(always)]
     fn acquire_commit_admission(
         _prepared: &(),
-        _state: &TransactionStateG<Self>,
+        _state: &TransactionStateG<Self::Components>,
         _runtime: &TransactionRegionRuntime,
     ) -> Result<Option<()>> {
         Ok(None)
@@ -579,7 +597,7 @@ impl CommitAddressing for ObjectTableAddressing {
     #[inline(always)]
     fn validate_pending_commit(
         _prepared: &(),
-        _state: &TransactionStateG<Self>,
+        _state: &TransactionStateG<Self::Components>,
         _objects: &ObjectTable,
     ) -> Result<()> {
         Ok(())
@@ -587,18 +605,18 @@ impl CommitAddressing for ObjectTableAddressing {
     #[inline(always)]
     fn validate_commit(
         _prepared: &(),
-        _state: &TransactionStateG<Self>,
+        _state: &TransactionStateG<Self::Components>,
         _publications: &[PendingPublication],
         _roots: &PersistentRootDelta,
     ) -> Result<()> {
         Ok(())
     }
     #[inline(always)]
-    fn retain_quarantined_admission(_state: &mut TransactionStateG<Self>, _admission: Option<()>) {}
+    fn retain_quarantined_admission(_state: &mut TransactionStateG<Self::Components>, _admission: Option<()>) {}
     #[inline(always)]
     fn relocation_targets(
         _prepared: &(),
-        _state: &TransactionStateG<Self>,
+        _state: &TransactionStateG<Self::Components>,
         _publications: &[PendingPublication],
         _markers: &[PendingCommitLogEntry],
     ) -> Result<Option<()>> {
@@ -608,7 +626,7 @@ impl CommitAddressing for ObjectTableAddressing {
     fn publish_relocated<R>(
         store: &mut StoreOpaque,
         _targets: &(),
-        publish: impl FnOnce(&mut TransactionStateG<Self>, &mut ObjectTable) -> Result<R>,
+        publish: impl FnOnce(&mut TransactionStateG<Self::Components>, &mut ObjectTable) -> Result<R>,
     ) -> Result<R> {
         let (state, objects) = store
             .transaction_state_for_mode_and_object_table_mut::<Self>()
@@ -617,7 +635,7 @@ impl CommitAddressing for ObjectTableAddressing {
     }
     #[inline(always)]
     fn prepare_publication_plan(
-        _state: &mut TransactionStateG<Self>,
+        _state: &mut TransactionStateG<Self::Components>,
         _objects: &ObjectTable,
         _stream_id: u32,
         _txid: u32,
@@ -638,22 +656,22 @@ impl CommitAddressing for ObjectTableAddressing {
     }
     #[inline(always)]
     fn settle_publication(
-        _state: &mut TransactionStateG<Self>,
+        _state: &mut TransactionStateG<Self::Components>,
         _publications: &[PendingPublication],
         _result: &Result<Vec<PendingCommitLogEntry>>,
     ) -> Result<()> {
         Ok(())
     }
     #[inline(always)]
-    fn after_commit_lp(_state: &mut TransactionStateG<Self>) -> Result<()> {
+    fn after_commit_lp(_state: &mut TransactionStateG<Self::Components>) -> Result<()> {
         Ok(())
     }
     #[inline(always)]
-    fn finish_outcome(_state: &mut TransactionStateG<Self>) -> Result<()> {
+    fn finish_outcome(_state: &mut TransactionStateG<Self::Components>) -> Result<()> {
         Ok(())
     }
     #[inline(always)]
-    fn abort_outcome(_state: &mut TransactionStateG<Self>) -> Result<()> {
+    fn abort_outcome(_state: &mut TransactionStateG<Self::Components>) -> Result<()> {
         Ok(())
     }
     #[inline(always)]
@@ -697,14 +715,14 @@ impl ReferenceAddressing for ObjectTableAddressing {
     }
     #[inline(always)]
     fn cached_identity(
-        _state: &mut TransactionStateG<Self>,
+        _state: &mut TransactionStateG<Self::Components>,
         _raw: TransactionRefBits,
     ) -> Result<Option<ObjectId>> {
         Ok(None)
     }
     #[inline(always)]
     fn persistent_reference_for_object(
-        _state: &mut TransactionStateG<Self>,
+        _state: &mut TransactionStateG<Self::Components>,
         _objects: &mut ObjectTable,
         _object: ObjectId,
     ) -> Result<Option<TransactionRefBits>> {
@@ -712,7 +730,7 @@ impl ReferenceAddressing for ObjectTableAddressing {
     }
     #[inline]
     fn object_id_for_ref(
-        state: &TransactionStateG<Self>,
+        state: &TransactionStateG<Self::Components>,
         objects: &ObjectTable,
         raw: TransactionRefBits,
     ) -> Result<ObjectId> {
@@ -724,7 +742,7 @@ impl ReferenceAddressing for ObjectTableAddressing {
     }
     #[inline(always)]
     fn live_ref_value(
-        _state: Option<&TransactionStateG<Self>>,
+        _state: Option<&TransactionStateG<Self::Components>>,
         _objects: &mut ObjectTable,
         _raw: u64,
     ) -> Result<Option<ObjectValue>> {
@@ -776,47 +794,52 @@ impl ReferenceAddressing for ObjectTableAddressing {
 
 impl MutatorAddressing for ObjectTableAddressing {
     #[inline]
-    fn set_mutator_enabled(state: &TransactionStateG<Self>, enabled: bool) -> bool {
+    fn set_mutator_enabled(state: &TransactionStateG<Self::Components>, enabled: bool) -> bool {
         state.table_set_mutator_enabled(enabled)
     }
     #[inline]
-    fn suppress_mutator(state: &TransactionStateG<Self>) {
+    fn suppress_mutator(state: &TransactionStateG<Self::Components>) {
         state.table_suppress_mutator()
     }
     #[inline]
-    fn suspend_mutator_segment(state: &TransactionStateG<Self>) -> Result<bool> {
+    fn suspend_mutator_segment(state: &TransactionStateG<Self::Components>) -> Result<bool> {
         state.table_suspend_mutator_segment()
     }
     #[inline]
-    fn resume_mutator_segment(state: &TransactionStateG<Self>) -> Result<()> {
+    fn resume_mutator_segment(state: &TransactionStateG<Self::Components>) -> Result<()> {
         state.table_resume_mutator_segment()
     }
     #[inline]
-    fn invalidate_mutator(state: &TransactionStateG<Self>) {
+    fn invalidate_mutator(state: &TransactionStateG<Self::Components>) {
         state.table_invalidate_mutator()
     }
     #[inline]
-    fn bump_mutator_workspace(state: &TransactionStateG<Self>) {
+    fn bump_mutator_workspace(state: &TransactionStateG<Self::Components>) {
         state.table_bump_mutator_workspace()
     }
     #[inline]
-    fn reset_mutator_workspace(state: &TransactionStateG<Self>) {
+    fn reset_mutator_workspace(state: &TransactionStateG<Self::Components>) {
         state.table_reset_mutator_workspace()
     }
     #[inline]
-    fn take_read_backoff(state: &mut TransactionStateG<Self>) -> bool {
+    fn take_read_backoff(
+        state: &mut TransactionStateG<Self::Components>,
+    ) -> ReadBackoffOf<Self::Components> {
         state.table_take_read_backoff()
     }
     #[inline]
-    fn restore_read_backoff(state: &mut TransactionStateG<Self>, backoff: bool) {
+    fn restore_read_backoff(
+        state: &mut TransactionStateG<Self::Components>,
+        backoff: ReadBackoffOf<Self::Components>,
+    ) {
         state.table_restore_read_backoff(backoff)
     }
     #[cfg(test)]
-    fn mutator_segment_active_for_test(state: &TransactionStateG<Self>) -> bool {
+    fn mutator_segment_active_for_test(state: &TransactionStateG<Self::Components>) -> bool {
         state.table_mutator_segment_active_for_test()
     }
     #[cfg(test)]
-    fn mutator_handoffs_for_test(state: &TransactionStateG<Self>) -> u64 {
+    fn mutator_handoffs_for_test(state: &TransactionStateG<Self::Components>) -> u64 {
         state.table_mutator_handoffs_for_test()
     }
 }
@@ -829,7 +852,7 @@ impl RecoveryAddressing for ObjectTableAddressing {
     }
     #[inline(always)]
     fn prepare_recovered_install(
-        _state: &TransactionStateG<Self>,
+        _state: &TransactionStateG<Self::Components>,
         _recovered: &RecoveredRegion,
     ) -> Result<()> {
         Ok(())

@@ -34,28 +34,14 @@ impl TransactionState {
 
     fn unwind_workspace_is_protected(&self, transaction: TransactionId) -> bool {
         if self.active == Some(transaction) {
-            #[cfg(feature = "transaction-mvcc")]
-            if self.mvcc_terminal_commit.is_some() {
-                return true;
-            }
-            #[cfg(all(test, feature = "transaction-mvcc"))]
-            if self.benchmark_mvcc_terminal_commit.is_some() {
-                return true;
-            }
-            return protected_publication(self.active_publication.as_ref());
+            return self.visibility_state.terminal_commit_pending()
+                || protected_publication(self.active_publication.as_ref());
         }
         let Some(workspace) = self.suspended.get(&transaction) else {
             return false;
         };
-        #[cfg(feature = "transaction-mvcc")]
-        if workspace.mvcc_terminal_commit.is_some() {
-            return true;
-        }
-        #[cfg(all(test, feature = "transaction-mvcc"))]
-        if workspace.benchmark_mvcc_terminal_commit.is_some() {
-            return true;
-        }
-        protected_publication(workspace.active_publication.as_ref())
+        workspace.visibility_state.terminal_commit_pending()
+            || protected_publication(workspace.active_publication.as_ref())
     }
 
     pub(crate) fn cleanup_new_workspaces_after_unwind(
