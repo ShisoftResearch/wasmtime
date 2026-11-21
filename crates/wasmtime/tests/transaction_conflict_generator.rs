@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use wasmtime::{
-    Caller, Engine, FuncType, Instance, Linker, Module, Result, Store, TransactionModuleNamespace,
-    V128, Val, ValType,
+    Caller, Engine, FuncType, Instance, Linker, Module, Result, Store, TransactionBuildComponents,
+    TransactionConcurrencyPolicy, TransactionModuleNamespace, V128, Val, ValType,
 };
 
 #[derive(Clone, Copy)]
@@ -479,6 +479,18 @@ fn link_reference_schedule(linker: &mut Linker<()>, store: &mut Store<()>) -> Re
     Ok(())
 }
 
+/// The compiled concurrency control lets a conflicting second writer proceed
+/// and settles the conflict at commit (optimistic validation, timestamp
+/// ordering) instead of refusing it at its write. The same build fact as
+/// `transaction_persistence.rs`'s helper of this name.
+fn compiled_cc_defers_write_conflicts() -> bool {
+    matches!(
+        TransactionBuildComponents::compiled().concurrency_control,
+        TransactionConcurrencyPolicy::OptimisticValidation
+            | TransactionConcurrencyPolicy::TimestampOrdering
+    )
+}
+
 fn instantiate_generated_module(engine: &Engine) -> Result<(Store<()>, Instance)> {
     let wasm = wat::parse_str(generated_tmemory_module())?;
     let module = Module::new(engine, &wasm)?;
@@ -550,8 +562,20 @@ fn generated_tmemory_demo_matches_reference_observable_eight_result_tuple() -> R
     ];
     test.call(&mut store, &params, &mut results)?;
 
-    assert!(matches!(results[0], Val::I32(0)));
-    assert!(matches!(results[1], Val::I32(9)));
+    // Under the pessimistic policies the outer read of the write-owned
+    // aggregate aborts (code 9, value 0). Optimistic validation and timestamp
+    // ordering record a write (version or write timestamp) only when its
+    // transaction commits, and tid1 has not committed, so the outer read
+    // succeeds and sees the immutable field (code 0, value 1), as the Python
+    // file asserts. The schedule stays serializable: the outer reads nothing
+    // tid1 writes.
+    if !compiled_cc_defers_write_conflicts() {
+        assert!(matches!(results[0], Val::I32(0)));
+        assert!(matches!(results[1], Val::I32(9)));
+    } else {
+        assert!(matches!(results[0], Val::I32(1)));
+        assert!(matches!(results[1], Val::I32(0)));
+    }
     assert!(matches!(results[2], Val::I32(0)));
     assert!(matches!(results[3], Val::I64(0)));
     assert!(matches!(results[4], Val::I32(0)));

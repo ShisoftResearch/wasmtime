@@ -1135,22 +1135,23 @@ fn shared_runtime_same_object_conflict_recovers_only_committed_version() -> Resu
         released = ready.wait(released).unwrap();
     }
 
-    let mut second_store = shared_store(&engine, &runtime)?;
-    let second_pause = Func::wrap(&mut second_store, || {});
-    let second_instance = Instance::new(&mut second_store, &module, &[second_pause.into()])?;
-    let second_outcome = second_instance
-        .get_typed_func::<i32, ()>(&mut second_store, "publish")?
-        .call(&mut second_store, 22);
-    if !compiled_cc_defers_write_conflicts() {
+    let release_first = move || {
+        *released = false;
+        ready.notify_one();
+        drop(released);
+    };
+    let (second_outcome, second_store) =
+        call_second_conflicting_store(&engine, &module, &runtime, "publish", 22, release_first)?;
+    if second_conflicting_writer_commits() {
+        second_outcome?;
+    } else if compiled_cc_requester_waits_for_older_holder() {
+        let err = format!("{:?}", second_outcome.unwrap_err());
+        assert_waited_mvcc_certification_conflict(&err);
+    } else {
         let err = format!("{:?}", second_outcome.unwrap_err());
         assert!(err.contains("transaction write conflict"), "{err}");
-    } else {
-        second_outcome?;
     }
 
-    *released = false;
-    ready.notify_one();
-    drop(released);
     let first_outcome = first.join().unwrap();
     if !compiled_cc_defers_write_conflicts() {
         first_outcome?;
@@ -1168,7 +1169,7 @@ fn shared_runtime_same_object_conflict_recovers_only_committed_version() -> Resu
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 1);
     assert_eq!(recovered.object_winners.len(), 2);
-    if !compiled_cc_defers_write_conflicts() {
+    if !second_conflicting_writer_commits() {
         assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![11]);
     } else {
         assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![22]);
@@ -1327,22 +1328,29 @@ fn shared_runtime_threaded_tmemory_conflict_recovers_only_committed_version() ->
         released = ready.wait(released).unwrap();
     }
 
-    let mut second_store = shared_store(&engine, &runtime)?;
-    let second_pause = Func::wrap(&mut second_store, || {});
-    let second_instance = Instance::new(&mut second_store, &module, &[second_pause.into()])?;
-    let second_outcome = second_instance
-        .get_typed_func::<i32, ()>(&mut second_store, "write")?
-        .call(&mut second_store, 0x5566_7788);
-    if !compiled_cc_defers_write_conflicts() {
+    let release_first = move || {
+        *released = false;
+        ready.notify_one();
+        drop(released);
+    };
+    let (second_outcome, second_store) = call_second_conflicting_store(
+        &engine,
+        &module,
+        &runtime,
+        "write",
+        0x5566_7788,
+        release_first,
+    )?;
+    if second_conflicting_writer_commits() {
+        second_outcome?;
+    } else if compiled_cc_requester_waits_for_older_holder() {
+        let err = format!("{:?}", second_outcome.unwrap_err());
+        assert_waited_mvcc_certification_conflict(&err);
+    } else {
         let err = format!("{:?}", second_outcome.unwrap_err());
         assert_transaction_conflict(&err);
-    } else {
-        second_outcome?;
     }
 
-    *released = false;
-    ready.notify_one();
-    drop(released);
     let first_outcome = first.join().unwrap();
     if !compiled_cc_defers_write_conflicts() {
         first_outcome?;
@@ -1363,7 +1371,7 @@ fn shared_runtime_threaded_tmemory_conflict_recovers_only_committed_version() ->
         1,
         Some(1),
     )?;
-    if !compiled_cc_defers_write_conflicts() {
+    if !second_conflicting_writer_commits() {
         assert_tmemory_file_bytes(&tmemory_path, 0, &0x1122_3344u32.to_le_bytes())?;
     } else {
         assert_tmemory_file_bytes(&tmemory_path, 0, &0x5566_7788u32.to_le_bytes())?;
@@ -1424,22 +1432,23 @@ fn shared_runtime_threaded_mixed_conflict_recovers_only_committed_version() -> R
         released = ready.wait(released).unwrap();
     }
 
-    let mut second_store = shared_store(&engine, &runtime)?;
-    let second_pause = Func::wrap(&mut second_store, || {});
-    let second_instance = Instance::new(&mut second_store, &module, &[second_pause.into()])?;
-    let second_outcome = second_instance
-        .get_typed_func::<i32, ()>(&mut second_store, "publish")?
-        .call(&mut second_store, 22);
-    if !compiled_cc_defers_write_conflicts() {
+    let release_first = move || {
+        *released = false;
+        ready.notify_one();
+        drop(released);
+    };
+    let (second_outcome, second_store) =
+        call_second_conflicting_store(&engine, &module, &runtime, "publish", 22, release_first)?;
+    if second_conflicting_writer_commits() {
+        second_outcome?;
+    } else if compiled_cc_requester_waits_for_older_holder() {
+        let err = format!("{:?}", second_outcome.unwrap_err());
+        assert_waited_mvcc_certification_conflict(&err);
+    } else {
         let err = format!("{:?}", second_outcome.unwrap_err());
         assert_transaction_conflict(&err);
-    } else {
-        second_outcome?;
     }
 
-    *released = false;
-    ready.notify_one();
-    drop(released);
     let first_outcome = first.join().unwrap();
     if !compiled_cc_defers_write_conflicts() {
         first_outcome?;
@@ -1457,7 +1466,7 @@ fn shared_runtime_threaded_mixed_conflict_recovers_only_committed_version() -> R
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 1);
     assert_eq!(recovered.object_winners.len(), 2);
-    if !compiled_cc_defers_write_conflicts() {
+    if !second_conflicting_writer_commits() {
         assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![11]);
     } else {
         assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![22]);
@@ -1469,7 +1478,7 @@ fn shared_runtime_threaded_mixed_conflict_recovers_only_committed_version() -> R
         1,
         Some(1),
     )?;
-    if !compiled_cc_defers_write_conflicts() {
+    if !second_conflicting_writer_commits() {
         assert_tmemory_file_bytes(&tmemory_path, 0, &11u32.to_le_bytes())?;
     } else {
         assert_tmemory_file_bytes(&tmemory_path, 0, &22u32.to_le_bytes())?;
@@ -1707,6 +1716,132 @@ fn compiled_cc_defers_write_conflicts() -> bool {
         TransactionConcurrencyPolicy::OptimisticValidation
             | TransactionConcurrencyPolicy::TimestampOrdering
     )
+}
+
+/// The compiled concurrency control makes a younger requester wait for an
+/// older conflicting holder (wound-wait) instead of refusing it. Wait-die
+/// does not: there the younger requester dies, and only an older one waits.
+fn compiled_cc_requester_waits_for_older_holder() -> bool {
+    TransactionBuildComponents::compiled().concurrency_control
+        == TransactionConcurrencyPolicy::WoundWait
+}
+
+/// Whether the second, younger writer of a same-granule conflict commits,
+/// so recovery sees its value:
+/// - optimistic validation, timestamp ordering: it proceeds and commits,
+///   and the first (paused) writer fails at commit;
+/// - wound-wait without MVCC: it waits for the first writer's commit, is
+///   then granted the granule, and commits after it;
+/// - wound-wait with MVCC: it waits as above, but its snapshot predates the
+///   first writer's commit, so certification aborts it;
+/// - the other policies refuse it at its conflicting access.
+fn second_conflicting_writer_commits() -> bool {
+    compiled_cc_defers_write_conflicts()
+        || (compiled_cc_requester_waits_for_older_holder() && !compiled_mvcc())
+}
+
+/// How long the younger requester must stay blocked, on its own thread,
+/// before the older holder is released. Under wound-wait it waits until that
+/// release (bounded by the runtime's 30 s conflict-wait timeout); a refused
+/// or aborted call returns within milliseconds.
+const YOUNGER_REQUESTER_WAIT_OBSERVATION: std::time::Duration =
+    std::time::Duration::from_millis(250);
+
+/// Calls `export(value)` from a second, younger Store attached to `runtime`
+/// while the first transaction is paused in its host call holding the
+/// contested granules; `release_first` lets the first transaction finish.
+/// Returns the second call's outcome and its Store, which the caller drops.
+///
+/// Most policies settle the conflict without waiting (refuse or defer it),
+/// so the call runs on this thread and the first is released after it
+/// returns. Under wound-wait the younger requester waits for the older
+/// holder, so it must not run on the thread that releases the holder (the
+/// runtime would time the wait out): the call runs on its own thread, is
+/// observed to stay blocked before its own host call, the first is
+/// released, and it then resumes past its conflicting access.
+fn call_second_conflicting_store(
+    engine: &Engine,
+    module: &Module,
+    runtime: &SharedTransactionRegionRuntimeForTest,
+    export: &'static str,
+    value: i32,
+    release_first: impl FnOnce(),
+) -> Result<(Result<()>, Store<()>)> {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    if !compiled_cc_requester_waits_for_older_holder() {
+        let mut store = shared_store(engine, runtime)?;
+        let pause = Func::wrap(&mut store, || {});
+        let instance = Instance::new(&mut store, module, &[pause.into()])?;
+        let outcome = instance
+            .get_typed_func::<i32, ()>(&mut store, export)?
+            .call(&mut store, value);
+        release_first();
+        return Ok((outcome, store));
+    }
+
+    let reached_pause = Arc::new(AtomicBool::new(false));
+    let (calling, called) = mpsc::channel();
+    let second = {
+        let engine = engine.clone();
+        let module = module.clone();
+        let runtime = runtime.clone();
+        let reached_pause = reached_pause.clone();
+        thread::spawn(move || -> Result<(Result<()>, Store<()>)> {
+            let mut store = shared_store(&engine, &runtime)?;
+            let pause = Func::wrap(&mut store, move || {
+                reached_pause.store(true, Ordering::SeqCst)
+            });
+            let instance = Instance::new(&mut store, &module, &[pause.into()])?;
+            let func = instance.get_typed_func::<i32, ()>(&mut store, export)?;
+            calling.send(()).unwrap();
+            let outcome = func.call(&mut store, value);
+            Ok((outcome, store))
+        })
+    };
+    if called.recv().is_err() {
+        // The thread failed before its call; release the first and report.
+        release_first();
+        return second.join().unwrap();
+    }
+    let observed_until = Instant::now() + YOUNGER_REQUESTER_WAIT_OBSERVATION;
+    let mut not_waiting = None;
+    while not_waiting.is_none() && Instant::now() < observed_until {
+        if reached_pause.load(Ordering::SeqCst) {
+            not_waiting = Some("passed its conflicting access while the older holder held it");
+        } else if second.is_finished() {
+            not_waiting = Some("returned instead of waiting for the older holder");
+        } else {
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    // Release before any failure, so the first thread does not stay paused.
+    release_first();
+    let (outcome, store) = second.join().unwrap()?;
+    if let Some(not_waiting) = not_waiting {
+        panic!("the younger requester's call {not_waiting}: {outcome:?}");
+    }
+    // Granted after the holder released: it ran on to its own host call.
+    assert!(
+        reached_pause.load(Ordering::SeqCst),
+        "the younger requester did not resume past its conflicting access: {outcome:?}"
+    );
+    Ok((outcome, store))
+}
+
+/// A younger wound-wait requester under MVCC waited for the older holder,
+/// was granted the granule after the holder committed, and then failed
+/// certification: the holder's commit is newer than its begin snapshot
+/// (first committer wins).
+fn assert_waited_mvcc_certification_conflict(error: &str) {
+    assert!(
+        error.contains("transaction MVCC certification conflict"),
+        "{error}"
+    );
 }
 
 fn assert_mvcc_certification_conflict(error: &str) {
@@ -2323,6 +2458,9 @@ mod nowait_abort {
         ready.notify_one();
         drop(released);
         first.join().unwrap()?;
+
+        drop(second_store);
+        drop(runtime);
 
         wasmtime::_internal::transaction_persistence::recover_file_backed_tmemory_for_test(
             &tx_log_path,
