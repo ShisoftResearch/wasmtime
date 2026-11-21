@@ -69,7 +69,8 @@ use crate::runtime::vm::TMemory;
 pub(crate) trait LoggingScheme: 'static {
     /// Public identity: manifests, build reports and errors.
     const KIND: TransactionLoggingScheme;
-    /// Benchmark and report label.
+    /// Benchmark label. Test-only: the benchmark is a test module.
+    #[cfg(test)]
     const NAME: &'static str;
     /// Code stored in bits 4-5 of the checked manifest's recovery-format byte.
     /// Zero is 0, so every manifest written before the schemes existed reads
@@ -257,6 +258,7 @@ pub(crate) struct RedoLogging;
 
 impl LoggingScheme for ZeroLogging {
     const KIND: TransactionLoggingScheme = TransactionLoggingScheme::Zero;
+    #[cfg(test)]
     const NAME: &'static str = "zero";
     const MANIFEST_BITS: u8 = 0;
     const IN_PLACE_OBJECTS: bool = false;
@@ -281,6 +283,7 @@ impl LoggingScheme for ZeroLogging {
 
 impl LoggingScheme for UndoLogging {
     const KIND: TransactionLoggingScheme = TransactionLoggingScheme::Undo;
+    #[cfg(test)]
     const NAME: &'static str = "undo";
     const MANIFEST_BITS: u8 = 1 << 4;
     const IN_PLACE_OBJECTS: bool = true;
@@ -303,6 +306,7 @@ impl LoggingScheme for UndoLogging {
 
 impl LoggingScheme for RedoLogging {
     const KIND: TransactionLoggingScheme = TransactionLoggingScheme::Redo;
+    #[cfg(test)]
     const NAME: &'static str = "redo";
     const MANIFEST_BITS: u8 = 2 << 4;
     const IN_PLACE_OBJECTS: bool = true;

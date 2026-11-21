@@ -79,6 +79,7 @@ too and are selected explicitly.
 ```rust
 pub(crate) trait LoggingScheme: 'static {
     const KIND: TransactionLoggingScheme;      // public identity
+    #[cfg(test)]
     const NAME: &'static str;                  // "zero" | "undo" | "redo"
     const MANIFEST_BITS: u8;                   // Zero 0, Undo 0x10, Redo 0x20
     const IN_PLACE_OBJECTS: bool;              // Undo, Redo
@@ -142,7 +143,8 @@ Contracts:
   phase (`CERTIFIED_COPY_ALLOWED`), image-log retirement floors
   (`IMAGE_RETIREMENT_NEEDS_FLOORS`), the Redo record-format switch
   (`ACCEPTS_REDO_RECORDS`, as `REDO_FORMAT` in `vm/memory/tmemory/durable_log.rs`),
-  the manifest bits, the build report (`KIND`) and the benchmark label (`NAME`).
+  the manifest bits, the build report (`KIND`) and the benchmark label (`NAME`, `#[cfg(test)]`:
+  the benchmark is a test module).
   No shared code branches on the logging features: the 10 remaining non-test
   gates are the selection (alias, and the build-script exclusion check) and the const-assert
   pins of `version_store.rs` (audit Appendix A count). Scheme-specific steps
@@ -883,7 +885,7 @@ is in its `///` docs (`LoggingScheme`, `CommitSequence`,
 **Registration**
 
 1. **Scheme type.** `transaction/logging/mod.rs`: a unit type and
-   `impl LoggingScheme` for it: `KIND`, `NAME`, `MANIFEST_BITS`,
+   `impl LoggingScheme` for it: `KIND`, `NAME` (`#[cfg(test)]`), `MANIFEST_BITS`,
    `IN_PLACE_OBJECTS`, `HOMES_AFTER_COMMIT`, `ACCEPTS_REDO_RECORDS`, the
    `VersionStore` type, `TMemoryImage`, `IMAGE_LOG` and the prepare hooks
    (the `undo_image_hooks!` macro gives the undo-image ones). Override a
@@ -939,7 +941,7 @@ is in its `///` docs (`LoggingScheme`, `CommitSequence`,
     or a scheme-only module as `in_place_mvcc_redo_tests` is. Also
     `transaction/restart_undo_tests.rs` and the Optane crash tests
     (`transaction/optane_home_recovery_tests.rs`).
-12. **Benchmark and scripts.** `NAME` is the benchmark label
+12. **Benchmark and scripts.** `NAME` (`#[cfg(test)]`) is the benchmark label
     (`compiled_logging_scheme_name`, `transaction/benchmark/config.rs`).
     `scripts/transaction-cc-bench.py` (`LOGGING_SCHEMES`, the `--logging`
     choices). *Optional:* a row of the build server's check list.
