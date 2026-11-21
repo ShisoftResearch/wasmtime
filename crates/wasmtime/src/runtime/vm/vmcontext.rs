@@ -385,6 +385,30 @@ impl VMGlobalDefinition {
         unsafe { &mut *(self.storage.as_mut().as_mut_ptr().cast::<u64>()) }
     }
 
+    /// Return a reference to the value as a transactional reference word
+    /// (`TransactionRefBits`, the selected addressing mode's width).
+    pub unsafe fn as_transaction_ref(&self) -> &wasmtime_environ::TransactionRefBits {
+        unsafe {
+            &*(self
+                .storage
+                .as_ref()
+                .as_ptr()
+                .cast::<wasmtime_environ::TransactionRefBits>())
+        }
+    }
+
+    /// Return a mutable reference to the value as a transactional reference
+    /// word.
+    pub unsafe fn as_transaction_ref_mut(&mut self) -> &mut wasmtime_environ::TransactionRefBits {
+        unsafe {
+            &mut *(self
+                .storage
+                .as_mut()
+                .as_mut_ptr()
+                .cast::<wasmtime_environ::TransactionRefBits>())
+        }
+    }
+
     /// Return a reference to the value as an f32.
     pub unsafe fn as_f32(&self) -> &f32 {
         unsafe { &*(self.storage.as_ref().as_ptr().cast::<f32>()) }

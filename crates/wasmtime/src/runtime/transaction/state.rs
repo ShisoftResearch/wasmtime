@@ -1,4 +1,5 @@
 use super::object_value::{ObjectRead, ObjectReadResult};
+use super::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::transaction::concurrency::TransactionConflictAction;
 use alloc::{boxed::Box, sync::Arc};
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -16,7 +17,7 @@ use super::retained_view::RetainedGraphView;
 #[cfg(feature = "transaction-mvcc")]
 use super::visibility::CommitTimestamp;
 use super::visibility::{
-    SelectedVisibility, SelectedVisibilitySnapshot, Visibility,
+    SelectedVisibility, SelectedVisibilitySnapshot, TerminalCommitSlot, Visibility,
     VisibilityReadContext,
 };
 use super::*;
@@ -65,7 +66,17 @@ mod frontier;
 #[cfg(feature = "transaction-mvcc")]
 mod gc_admission_mvcc;
 #[cfg(feature = "transaction-mvcc")]
+mod mvcc_commit;
+#[cfg(feature = "transaction-mvcc")]
+pub(crate) use mvcc_commit::{
+    MvccTerminalCommitState, MvccTerminalDecision, SelectedMvccTerminalCommitState,
+};
+#[cfg(all(test, feature = "transaction-mvcc"))]
+use benchmark_mvcc::BenchmarkMvccTerminalCommitState;
+#[cfg(feature = "transaction-mvcc")]
 mod mvcc_in_place;
+#[cfg(all(test, feature = "transaction-mvcc"))]
+mod benchmark_mvcc;
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use mvcc_in_place::{MvccInPlaceHomes, MvccTerminalHomes};
 #[cfg(not(feature = "transaction-mvcc"))]
@@ -78,6 +89,12 @@ pub(crate) use recovered_install::PreparedRecoveredState;
 use retained_closing::RetainedClosing;
 
 const TRANSACTION_LOCAL_OBJECT_ID_BASE: u64 = 1u64 << 63;
+
+/// Reads resolve through a per-transaction snapshot (`Visibility::MULTIVERSION`).
+const MULTIVERSION: bool = <SelectedVisibility as Visibility>::MULTIVERSION;
+/// Cached reads are certified by a lock-authority read witness
+/// (`Visibility::READ_WITNESSES`).
+const READ_WITNESSES: bool = <SelectedVisibility as Visibility>::READ_WITNESSES;
 static NEXT_VOLATILE_GLOBAL_DOMAIN: AtomicU64 = AtomicU64::new(1);
 
 fn fresh_gc_epoch(previous: u64, selected_floor: u64) -> Result<u64> {
@@ -909,8 +926,7 @@ pub(crate) struct TransactionStateG<A: Addressing> {
     pub(super) scratch: Vec<u8>,
     pub(super) pending_memory_store: Option<PendingMemoryStore>,
     pub(super) durable_log: TxDurableLog,
-    #[cfg(feature = "transaction-mvcc")]
-    pub(super) mvcc_terminal_commit: Option<MvccTerminalCommitState<A>>,
+    pub(super) mvcc_terminal_commit: <SelectedVisibility as Visibility>::TerminalCommit<A>,
     #[cfg(test)]
     pub(super) benchmark_cleanup_failed: bool,
     #[cfg(all(test, feature = "transaction-mvcc"))]
@@ -950,8 +966,7 @@ pub(super) struct TransactionWorkspace {
     pending_redo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
     scratch: Vec<u8>,
     pending_memory_store: Option<PendingMemoryStore>,
-    #[cfg(feature = "transaction-mvcc")]
-    mvcc_terminal_commit: Option<SelectedMvccTerminalCommitState>,
+    mvcc_terminal_commit: <SelectedVisibility as Visibility>::TerminalCommit<SelectedAddressing>,
     #[cfg(all(test, feature = "transaction-mvcc"))]
     benchmark_mvcc_terminal_commit: Option<BenchmarkMvccTerminalCommitState>,
 }
@@ -987,8 +1002,6 @@ pub(crate) const DEFERRED_CONFLICT_WAIT: &str = "transaction lock wait deferred 
 enum GranuleAcquireKind {
     Read,
     Write,
-    #[cfg(feature = "transaction-mvcc")]
-    MvccWrite,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1225,8 +1238,7 @@ impl<A: Addressing> Default for TransactionStateG<A> {
             scratch: Vec::new(),
             pending_memory_store: None,
             durable_log: TxDurableLog::default(),
-            #[cfg(feature = "transaction-mvcc")]
-            mvcc_terminal_commit: None,
+            mvcc_terminal_commit: Default::default(),
             #[cfg(test)]
             benchmark_cleanup_failed: false,
             #[cfg(all(test, feature = "transaction-mvcc"))]
@@ -1237,91 +1249,7 @@ impl<A: Addressing> Default for TransactionStateG<A> {
     }
 }
 
-#[cfg(feature = "transaction-mvcc")]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum MvccTerminalDecision {
-    Abortable,
-    Rollback,
-    ForceCommit,
-}
 
-/// The terminal commit state of the addressing mode selected for this build.
-#[cfg(feature = "transaction-mvcc")]
-pub(crate) type SelectedMvccTerminalCommitState = MvccTerminalCommitState<SelectedAddressing>;
-
-#[cfg(feature = "transaction-mvcc")]
-#[derive(Debug)]
-pub(crate) struct MvccTerminalCommitState<A: Addressing> {
-    pub(crate) prepared_commit: A::PreparedCommit,
-    // Retain authority across uncertain LP/errors until all root fixups finish.
-    pub(crate) commit_admission: Option<A::CommitAdmission>,
-    pub(crate) instance: InstanceId,
-    pub(crate) stream_id: u32,
-    pub(crate) txid: u32,
-    pub(crate) commit: Arc<mvcc::CommitRecord>,
-    pub(crate) pending: Option<mvcc::PendingCommitRegistration>,
-    pub(crate) certification: Option<concurrency::MvccCertificationPermit>,
-    pub(crate) user_region_permit: Option<region_runtime::UserTransactionRegionPermit>,
-    pub(crate) prepared: PreparedDomainValues,
-    pub(crate) installed: InstalledDomainKeys,
-    /// Granules whose logging-scheme image is durable in the log: an undo
-    /// before-image (Zero, Undo) or a redo after-image (Redo).
-    pub(crate) image_logged: BTreeSet<GranuleId>,
-    pub(crate) durable_publications: Vec<persist::PendingPublication>,
-    pub(crate) durable_publication_markers: Vec<PendingCommitLogEntry>,
-    pub(crate) durable_publications_installed: BTreeSet<usize>,
-    pub(crate) root_delta: PersistentRootDelta,
-    pub(crate) persistent_gc_delta: PersistentGcCommitDelta,
-    pub(crate) volatile_objects: Vec<(ObjectId, ObjectPayload)>,
-    /// The objects this commit registers in the home version store (written
-    /// in place, or published out of place over a store chain).
-    pub(crate) homes: MvccTerminalHomes,
-    pub(crate) final_marker: Option<PendingCommitLogEntry>,
-    pub(crate) lp_published: bool,
-    pub(crate) decision: MvccTerminalDecision,
-    pub(crate) root_applied: bool,
-    pub(crate) version_bumps_applied: bool,
-    pub(crate) completion_error: Option<String>,
-    #[cfg(test)]
-    pub(crate) inside_install_hook_ran: bool,
-    #[cfg(test)]
-    pub(crate) before_publish_hook_ran: bool,
-    #[cfg(test)]
-    pub(crate) after_publish_hook_ran: bool,
-}
-
-#[cfg(all(test, feature = "transaction-mvcc"))]
-#[derive(Debug)]
-pub(super) struct BenchmarkMvccTerminalCommitState {
-    visibility: Arc<mvcc::MvccRuntime>,
-    commit: Arc<mvcc::CommitRecord>,
-    pending: Option<mvcc::PendingCommitRegistration>,
-    certification: Option<concurrency::MvccCertificationPermit>,
-    user_region_permit: Option<region_runtime::UserTransactionRegionPermit>,
-    prepared: PreparedDomainValues,
-    /// Granules whose home holds the prepared value. Written before the
-    /// commit point unless `homes_after_commit`; a rollback restores exactly
-    /// these.
-    installed: BTreeSet<GranuleId>,
-    /// Granules whose logging-scheme image is durable in the log: an undo
-    /// before-image (Zero, Undo) or a redo after-image (Redo).
-    image_logged: BTreeSet<GranuleId>,
-    /// The homes are written after the commit point
-    /// (`LoggingScheme::HOMES_AFTER_COMMIT` on a logged memory). Fixed by the
-    /// first pre-commit step, so a retry resumes the same sequence.
-    homes_after_commit: bool,
-    /// `homes_after_commit`: every home is installed and the commit's image
-    /// chunks were handed to retirement (`finish_tmemory_redo_install`).
-    images_retired: bool,
-    stream_id: u32,
-    txid: u32,
-    final_marker: Option<PendingCommitLogEntry>,
-    lp_published: bool,
-    version_bumps_applied: bool,
-    wrote: bool,
-    decision: MvccTerminalDecision,
-    completion_error: Option<String>,
-}
 
 #[derive(Clone, Debug)]
 pub(crate) struct TransactionLocalObjectSlot {
@@ -2056,27 +1984,6 @@ impl TransactionState {
         })
     }
 
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn active_mvcc_commit_context(
-        &self,
-    ) -> Result<(
-        Arc<mvcc::MvccRuntime>,
-        CommitTimestamp,
-        TransactionId,
-        BTreeSet<GranuleId>,
-        BTreeSet<GranuleId>,
-    )> {
-        let transaction = self.active_transaction_required()?;
-        let context = self.active_visibility_read_context()?;
-        Ok((
-            context.visibility.runtime().clone(),
-            context.snapshot,
-            transaction,
-            self.read_granules.clone(),
-            self.write_granules.clone(),
-        ))
-    }
-
     /// The certification permit of a single-version commit, or `None` when
     /// this build's commits do not take one (`SINGLE_VERSION_CERTIFICATION`).
     /// Held from version revalidation through publish.
@@ -2100,36 +2007,6 @@ impl TransactionState {
         }
         self.concurrency
             .acquire_optimistic_certification(transaction, &reads, &writes)
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn acquire_active_mvcc_certification(
-        &self,
-        runtime: &Arc<mvcc::MvccRuntime>,
-        snapshot: CommitTimestamp,
-        transaction: TransactionId,
-        reads: &BTreeSet<GranuleId>,
-        writes: &BTreeSet<GranuleId>,
-    ) -> Result<concurrency::MvccCertificationPermit> {
-        if let Some(region) = &self.shared_region_runtime {
-            return region.acquire_mvcc_certification(
-                transaction,
-                reads,
-                writes,
-                snapshot,
-                runtime,
-            );
-        }
-        let permit = self
-            .concurrency
-            .acquire_mvcc_certification(transaction, reads, writes)?;
-        for granule in reads.union(writes).copied() {
-            ensure!(
-                runtime.latest_committed_timestamp(granule)? <= snapshot,
-                "transaction MVCC certification conflict on {granule:?}"
-            );
-        }
-        Ok(permit)
     }
 
     fn visibility_for_new_workspace(&self) -> SelectedVisibility {
@@ -2236,45 +2113,6 @@ impl TransactionState {
         &mut self,
     ) -> Option<alloc::sync::Arc<super::region_runtime::TransactionTestGate>> {
         self.pause_next_commit_before_lp_for_test.take()
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn install_mvcc_terminal_commit(
-        &mut self,
-        terminal: SelectedMvccTerminalCommitState,
-    ) -> Result<()> {
-        // Retaining an uncertain terminal is bookkeeping, not permission to
-        // mutate. `ensure_active` intentionally blocks such mutations, so check
-        // ownership directly while preserving every permit and pending record.
-        let thread_transaction = current_thread_transaction();
-        // Quarantine clears TLS. Only this bound publication's explicit recovery
-        // phase proves ownership then; a runtime-wide recovery flag does not.
-        let quarantined_owner = SelectedAddressing::quarantined_owner(
-            self,
-            thread_transaction,
-            terminal.stream_id,
-            terminal.txid,
-        );
-        ensure!(
-            self.active.is_some() && (thread_transaction == self.active || quarantined_owner),
-            "terminal commit state requires its active transaction"
-        );
-        ensure!(
-            self.mvcc_terminal_commit.is_none(),
-            "MVCC terminal commit state is already installed"
-        );
-        self.mvcc_terminal_commit = Some(terminal);
-        Ok(())
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn take_mvcc_terminal_commit(&mut self) -> Option<SelectedMvccTerminalCommitState> {
-        self.mvcc_terminal_commit.take()
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn has_mvcc_terminal_commit(&self) -> bool {
-        self.mvcc_terminal_commit.is_some()
     }
 
     pub(crate) fn active_transaction_required_raw(&self) -> Result<u64> {
@@ -2458,8 +2296,7 @@ impl TransactionState {
         };
         let txid = u32::try_from(transaction.as_raw())
             .context("transaction id does not fit durable transaction id")?;
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             // Also attach fixtures that assigned shared_region_runtime directly.
             // Bootstrap uses Store attachment to claim and bind the physical
             // backing before it captures a reader. Keep the selected fixture
@@ -3090,8 +2927,7 @@ impl TransactionState {
         if !has_object_publication {
             return Ok(Vec::new());
         }
-        #[cfg(feature = "transaction-address-offset")]
-        if self.durable_log.is_volatile() {
+        if SELECTED_IS_OFFSET && self.durable_log.is_volatile() {
             // Resident payloads keep their existing Volatile handle namespace.
             // In-memory marker indices grant no mapped/physical source authority.
             return object_table.install_committed_serialized_persistent_publications(publications);
@@ -3320,11 +3156,13 @@ impl TransactionState {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<bool> {
-        #[cfg(feature = "transaction-mvcc")]
-        if !matches!(
-            granule,
-            GranuleId::VolatileObject { .. } | GranuleId::TData { .. } | GranuleId::TElem { .. }
-        ) {
+        // MVCC reads of granules a snapshot serves take no read authority.
+        if MULTIVERSION
+            && !matches!(
+                granule,
+                GranuleId::VolatileObject { .. } | GranuleId::TData { .. } | GranuleId::TElem { .. }
+            )
+        {
             self.ensure_active()?;
             return Ok(self.read_granules.insert(granule));
         }
@@ -3358,49 +3196,28 @@ impl TransactionState {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<bool> {
-        #[cfg(feature = "transaction-mvcc")]
-        {
-            self.ensure_active()?;
-            if self.write_granules.contains(&granule) {
-                return Ok(false);
-            }
-            let transaction = self.active_transaction_required()?;
-            let action = self.acquire_granule_authority_waiting(
-                transaction,
-                granule,
-                current_version,
-                GranuleAcquireKind::MvccWrite,
-            )?;
-            let refresh_after_abort = action.aborted_transaction().is_some();
-            self.handle_conflict_action(action)?;
-            if refresh_after_abort {
-                let current_version = self.current_version_for_granule(granule, current_version)?;
-                self.refresh_read_version_authority(transaction, granule, current_version)?;
-            }
-            self.read_granules.insert(granule);
-            let inserted = self.write_granules.insert(granule);
-            debug_assert!(inserted);
-            return Ok(true);
+        self.ensure_active()?;
+        // An MVCC transaction takes each granule's write authority once.
+        if MULTIVERSION && self.write_granules.contains(&granule) {
+            return Ok(false);
         }
-        #[cfg(not(feature = "transaction-mvcc"))]
-        {
-            self.ensure_active()?;
-            let transaction = self.active_transaction_required()?;
-            let action = self.acquire_granule_authority_waiting(
-                transaction,
-                granule,
-                current_version,
-                GranuleAcquireKind::Write,
-            )?;
-            let refresh_after_abort = action.aborted_transaction().is_some();
-            self.handle_conflict_action(action)?;
-            if refresh_after_abort {
-                let current_version = self.current_version_for_granule(granule, current_version)?;
-                self.refresh_read_version_authority(transaction, granule, current_version)?;
-            }
-            self.read_granules.insert(granule);
-            Ok(self.write_granules.insert(granule))
+        let transaction = self.active_transaction_required()?;
+        let action = self.acquire_granule_authority_waiting(
+            transaction,
+            granule,
+            current_version,
+            GranuleAcquireKind::Write,
+        )?;
+        let refresh_after_abort = action.aborted_transaction().is_some();
+        self.handle_conflict_action(action)?;
+        if refresh_after_abort {
+            let current_version = self.current_version_for_granule(granule, current_version)?;
+            self.refresh_read_version_authority(transaction, granule, current_version)?;
         }
+        self.read_granules.insert(granule);
+        let inserted = self.write_granules.insert(granule);
+        debug_assert!(inserted || !MULTIVERSION);
+        Ok(inserted)
     }
 
     pub(crate) fn owns_granule_read(&self, granule: GranuleId) -> bool {
@@ -3433,16 +3250,15 @@ impl TransactionState {
         F: FnMut(&StagedRecord) -> Result<()>,
     {
         self.ensure_active()?;
-        #[cfg(not(feature = "transaction-mvcc"))]
         let mut current_version_fn = current_version_fn;
         let _certification = self.acquire_single_version_certification()?;
         let result = (|| {
-            #[cfg(feature = "transaction-mvcc")]
-            self.validate_active_reads_with(current_version_fn)?;
-            #[cfg(not(feature = "transaction-mvcc"))]
-            self.validate_active_read_granules_with(&mut current_version_fn)?;
-            #[cfg(not(feature = "transaction-mvcc"))]
-            self.validate_active_writes_with(&mut current_version_fn)?;
+            if MULTIVERSION {
+                self.validate_active_reads_with(&mut current_version_fn)?;
+            } else {
+                self.validate_active_read_granules_with(&mut current_version_fn)?;
+                self.validate_active_writes_with(&mut current_version_fn)?;
+            }
             let records = self.staged_records()?;
             self.begin_terminal_commit()?;
             for record in records {
@@ -3469,10 +3285,10 @@ impl TransactionState {
     where
         F: FnMut(GranuleId) -> Result<u64>,
     {
-        #[cfg(feature = "transaction-mvcc")]
-        {
+        let mut current_version_fn = current_version_fn;
+        if MULTIVERSION {
+            // A snapshot serves every other granule; only these are validated.
             self.ensure_active()?;
-            let mut current_version_fn = current_version_fn;
             for granule in self.active_read_granules()? {
                 if matches!(
                     granule,
@@ -3485,27 +3301,15 @@ impl TransactionState {
             }
             return Ok(());
         }
-        #[cfg(not(feature = "transaction-mvcc"))]
-        {
-            let mut current_version_fn = current_version_fn;
-            self.validate_active_read_granules_with(&mut current_version_fn)
-        }
+        self.validate_active_read_granules_with(&mut current_version_fn)
     }
 
     pub(crate) fn active_read_granules(&self) -> Result<Vec<GranuleId>> {
         let transaction = self.active_transaction_required()?;
-        #[cfg(feature = "transaction-mvcc")]
-        {
-            let _ = transaction;
+        if MULTIVERSION || self.shared_region_runtime.is_some() {
             return Ok(self.read_granules.iter().copied().collect());
         }
-        #[cfg(not(feature = "transaction-mvcc"))]
-        {
-            if self.shared_region_runtime.is_some() {
-                return Ok(self.read_granules.iter().copied().collect());
-            }
-            Ok(self.concurrency.read_granules_for_transaction(transaction))
-        }
+        Ok(self.concurrency.read_granules_for_transaction(transaction))
     }
 
     pub(crate) fn active_write_granules(&self) -> Result<Vec<GranuleId>> {
@@ -3518,19 +3322,18 @@ impl TransactionState {
         granule: GranuleId,
         current_version: u64,
     ) -> Result<()> {
-        #[cfg(feature = "transaction-mvcc")]
-        if !matches!(
-            granule,
-            GranuleId::VolatileObject { .. } | GranuleId::TData { .. } | GranuleId::TElem { .. }
-        ) {
+        if MULTIVERSION
+            && !matches!(
+                granule,
+                GranuleId::VolatileObject { .. } | GranuleId::TData { .. } | GranuleId::TElem { .. }
+            )
+        {
             self.ensure_active()?;
             return Ok(());
         }
-        {
-            let transaction = self.active_transaction_required()?;
-            let current_version = self.current_version_for_granule(granule, current_version)?;
-            self.validate_granule_read_authority(transaction, granule, current_version)
-        }
+        let transaction = self.active_transaction_required()?;
+        let current_version = self.current_version_for_granule(granule, current_version)?;
+        self.validate_granule_read_authority(transaction, granule, current_version)
     }
 
     pub(crate) fn validate_active_write(
@@ -3585,15 +3388,11 @@ impl TransactionState {
             // Directory revisions also advance on first-time promotion and do
             // not identify payload mutations. All single-version policies,
             // including strict 2PL, validate the shared semantic write version.
-            #[cfg(not(feature = "transaction-mvcc"))]
-            return runtime.versioned_granule_version(granule);
-            #[cfg(feature = "transaction-mvcc")]
-            {
-                if !object_table.is_persistent(object_id)? {
-                    return runtime.versioned_granule_version(granule);
-                }
+            // Under MVCC a persistent object's version is its directory's.
+            if MULTIVERSION && object_table.is_persistent(object_id)? {
                 return runtime.persistent_object_directory_version(object_id);
             }
+            return runtime.versioned_granule_version(granule);
         }
         object_table.version(object_id)
     }
@@ -3623,21 +3422,6 @@ impl TransactionState {
         } else {
             self.concurrency
                 .acquire_granule_write(transaction, granule, current_version)
-        }
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    fn acquire_mvcc_granule_write_authority(
-        &mut self,
-        transaction: TransactionId,
-        granule: GranuleId,
-        current_version: u64,
-    ) -> Result<TransactionConflictAction> {
-        if let Some(runtime) = &self.shared_region_runtime {
-            runtime.acquire_mvcc_granule_write(transaction, granule, current_version)
-        } else {
-            self.concurrency
-                .acquire_mvcc_granule_write(transaction, granule, current_version)
         }
     }
 
@@ -3769,9 +3553,6 @@ impl TransactionState {
                 GranuleAcquireKind::Write => {
                     self.acquire_granule_write_authority(transaction, granule, current_version)?
                 }
-                #[cfg(feature = "transaction-mvcc")]
-                GranuleAcquireKind::MvccWrite => self
-                    .acquire_mvcc_granule_write_authority(transaction, granule, current_version)?,
             };
             if !concurrency::SELECTED_POLICY_WAITS {
                 return Ok(action);
@@ -4124,35 +3905,6 @@ impl TransactionState {
         self.finish_commit_after_policy_hook(transaction)?;
         self.apply_committed_persistent_root_delta(delta)?;
         Ok(())
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn prepare_mvcc_root_commit_completion(
-        &mut self,
-        delta: PersistentRootDelta,
-    ) -> Result<()> {
-        self.begin_terminal_commit()?;
-        self.ensure_no_pending_conflict_aborted_allocated_objects()?;
-        self.retry_post_commit_linear_undo_retirement();
-        if self.shared_region_runtime.is_some() {
-            self.commit_shared_persistent_root_delta_before_complete_commit(delta)?;
-        } else {
-            self.apply_committed_persistent_root_delta(delta)?;
-        }
-        Ok(())
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn prepare_mvcc_version_commit_completion(&mut self) -> Result<()> {
-        self.begin_terminal_commit()?;
-        self.ensure_no_pending_conflict_aborted_allocated_objects()?;
-        self.bump_active_versioned_write_granules()
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn finish_mvcc_commit_cleanup(&mut self) -> Result<()> {
-        let transaction = self.active_transaction_required()?;
-        self.finish_commit_after_policy_hook(transaction)
     }
 
     fn finish_commit_after_policy_hook(&mut self, transaction: TransactionId) -> Result<()> {
@@ -4542,11 +4294,6 @@ impl TransactionState {
         {
             self.escaped_objects.insert(object);
         }
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn has_staged_object_payloads(&self) -> bool {
-        !self.staged_objects.is_empty()
     }
 
     #[cfg(not(feature = "transaction-mvcc"))]
@@ -5694,14 +5441,13 @@ impl TransactionState {
         object_table.refresh_persistent_object_from_shared_directory(object_id)?;
         let granule = object_table.granule_id(object_id)?;
         let version = self.current_object_version_for_granule(granule, object_table)?;
-        #[cfg(feature = "transaction-mvcc")]
-        let acquired = if !object_table.is_persistent(object_id)? {
+        // Under MVCC a volatile object has no snapshot version: it is read
+        // under single-version authority.
+        let acquired = if MULTIVERSION && !object_table.is_persistent(object_id)? {
             self.acquire_single_version_granule_read(granule, version)?
         } else {
             self.acquire_granule_read(granule, version)?
         };
-        #[cfg(not(feature = "transaction-mvcc"))]
-        let acquired = self.acquire_granule_read(granule, version)?;
         self.drain_conflict_aborted_allocated_objects(object_table)?;
         Ok(acquired)
     }
@@ -5764,7 +5510,7 @@ impl TransactionState {
 
     // One source-priority and authority path for full payloads and projections.
     // Never route a projection around refresh, permissions, or snapshot selection.
-    fn read_object_request(
+    pub(crate) fn read_object_request(
         &mut self,
         object_table: &mut ObjectTable,
         object_id: ObjectId,
@@ -5782,50 +5528,12 @@ impl TransactionState {
                     .payload,
             );
         }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        if let Some(value) =
-            self.read_table_object_request(object_table, object_id, request, false)?
+        if let Some(result) =
+            SelectedAddressing::read_cached_object(self, object_table, object_id, request)?
         {
-            return value.into_result();
+            return Ok(result);
         }
         self.read_canonical_object_request(object_table, object_id, request)
-    }
-
-    /// Scalar field/element read for the table builtins. Staged and
-    /// transaction-local values keep priority; only the bounded table cache's
-    /// selected record or historical payload may answer with a validated
-    /// numeric ABI, and every other outcome is the ordinary value read.
-    #[cfg(not(feature = "transaction-address-offset"))]
-    pub(crate) fn read_object_scalar_abi_or_value(
-        &mut self,
-        object_table: &mut ObjectTable,
-        object_id: ObjectId,
-        request: ObjectRead,
-    ) -> Result<crate::runtime::transaction::object_heap::TableObjectRead> {
-        use crate::runtime::transaction::object_heap::TableObjectRead;
-        if let Some(record) = self.staged_objects.get(&object_id) {
-            return Ok(TableObjectRead::Result(request.project(record.payload())?));
-        }
-        if self.local_object_table.contains(object_id) {
-            return Ok(TableObjectRead::Result(
-                request.project(
-                    &self
-                        .local_object_table
-                        .slot(object_id)
-                        .context("transaction-local object is not live")?
-                        .payload,
-                )?,
-            ));
-        }
-        if let Some(value) = self.read_table_object_request(object_table, object_id, request, true)?
-        {
-            return Ok(value);
-        }
-        Ok(TableObjectRead::Result(self.read_canonical_object_request(
-            object_table,
-            object_id,
-            request,
-        )?))
     }
 
     /// Strict refresh, permission and visibility path after staged, local and
@@ -5844,8 +5552,7 @@ impl TransactionState {
             .ok()
             .map(|slot| slot.persistent);
         if persistent == Some(false) {
-            #[cfg(feature = "transaction-mvcc")]
-            {
+            if MULTIVERSION {
                 let granule = object_table.granule_id(object_id)?;
                 if self.owns_granule_read(granule) {
                     let transaction = self.active_transaction_required()?;
@@ -6126,135 +5833,6 @@ impl TransactionState {
             }
         }
         Ok(predecessors)
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn staged_object_payloads_for_commit(
-        &self,
-        object_table: &ObjectTable,
-    ) -> Result<Vec<(ObjectId, ObjectPayload)>> {
-        self.ensure_active()?;
-        let pending_in_place = self.pending_in_place_promotions();
-        self.staged_objects
-            .iter()
-            .filter_map(
-                |(&object, record)| match object_table.is_persistent(object) {
-                    Ok(true) => Some(Ok((object, record.payload().clone()))),
-                    Ok(false) if pending_in_place.contains(&object) => {
-                        Some(Ok((object, record.payload().clone())))
-                    }
-                    Ok(false) => None,
-                    Err(error) => Some(Err(error)),
-                },
-            )
-            .collect()
-    }
-
-    /// The durable side of an MVCC commit's objects: out-of-place
-    /// publications (new objects, and every object under Zero), the volatile
-    /// objects, and, under Undo, the in-place home updates of committed
-    /// persistent objects (chosen exactly as the single-version commit does).
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn prepare_mvcc_object_payload_publications(
-        &mut self,
-        object_table: &mut ObjectTable,
-    ) -> Result<(
-        Vec<persist::PendingPublication>,
-        Vec<(ObjectId, ObjectPayload)>,
-        MvccTerminalHomes,
-    )> {
-        self.ensure_active()?;
-        let pending_in_place = self.pending_in_place_promotions();
-        let updates = self
-            .staged_objects
-            .iter()
-            .map(|(&object_id, record)| {
-                let payload = record.payload().clone();
-                ensure!(
-                    object_table.kind(object_id)? == payload.kind(),
-                    "object payload kind does not match object table slot kind"
-                );
-                Ok((
-                    object_id,
-                    payload,
-                    object_table.is_persistent(object_id)?,
-                    pending_in_place.contains(&object_id),
-                ))
-            })
-            .collect::<Result<Vec<_>>>()?;
-        let reserved_object_versions = if let Some(runtime) = &self.shared_region_runtime {
-            runtime.reserve_persistent_object_record_versions(updates.iter().filter_map(
-                |(object_id, _, persistent, pending)| {
-                    (*persistent || *pending).then_some(*object_id)
-                },
-            ))?
-        } else {
-            BTreeMap::new()
-        };
-        let in_place = self.mvcc_in_place_home_store().is_some();
-        let mut home_updates = Vec::new();
-        let mut published_existing = Vec::new();
-        let mut publications = Vec::new();
-        let mut volatile = Vec::new();
-        for (object_id, payload, persistent, pending) in updates {
-            if !persistent && !pending {
-                volatile.push((object_id, payload));
-                continue;
-            }
-            if in_place
-                && persistent
-                && !pending
-                && <SelectedAddressing as addressing::HomeAddressing>::writes_home_in_place(
-                    !pending_in_place.is_empty(),
-                )
-            {
-                if let Some(update) = object_table.object_home_update(object_id, &payload, &pending_in_place)? {
-                    home_updates.push(update);
-                    continue;
-                }
-            }
-            if persistent && !pending {
-                published_existing.push(object_id);
-            }
-            let version = reserved_object_versions.get(&object_id).copied();
-            let mut publication = if pending || !pending_in_place.is_empty() {
-                if let Some(version) = version {
-                    object_table.workspace_shared_object_pending_publication_from_payload_with_record_version(
-                            object_id,
-                            &payload,
-                            version,
-                            &pending_in_place,
-                        )?
-                } else {
-                    object_table.workspace_shared_object_pending_publication_from_payload(
-                        object_id,
-                        &payload,
-                        &pending_in_place,
-                    )?
-                }
-            } else if let Some(version) = version {
-                object_table
-                    .persistent_object_pending_publication_from_payload_with_record_version(
-                        object_id, &payload, version,
-                    )?
-            } else {
-                object_table
-                    .persistent_object_pending_publication_from_payload(object_id, &payload)?
-            };
-            if pending {
-                publication.bumps_object_granule_version = self.owns_object_write(object_id);
-            }
-            publications.push(publication);
-        }
-        let homes = self.mvcc_terminal_homes(object_table, home_updates, &published_existing)?;
-        Ok((publications, volatile, homes))
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn object_is_newly_allocated_for_commit(&self, object: ObjectId) -> Result<bool> {
-        self.ensure_active()?;
-        Ok(self.allocated_objects.contains(&object)
-            || self.promoted_objects.get(&object) == Some(&object))
     }
 
     pub(crate) fn global_granule_id(
@@ -6760,12 +6338,6 @@ impl TransactionState {
             message
         );
         Ok(())
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn direct_extern_history_is_quiescent(&self) -> Result<bool> {
-        self.visibility_for_new_workspace()
-            .extern_bridge_history_is_quiescent()
     }
 
     pub(crate) fn can_collect_volatile_objects(&self) -> bool {
@@ -7395,36 +6967,38 @@ impl TransactionState {
                         if successfully_normalized.contains(&handle) {
                             continue;
                         }
-                        #[cfg(feature = "transaction-address-offset")]
-                        let object = match super::direct_address::DirectRef::decode(handle) {
-                            Ok(super::direct_address::DirectRef::Persistent(reference)) => {
-                                let runtime = state
-                                    .shared_region_runtime
-                                    .as_ref()
-                                    .context("persistent GC root requires shared runtime")?;
-                                let permit =
-                                    permit.context("persistent GC root requires GC admission")?;
-                                let space =
-                                    state.durable_log.direct_address_space(runtime.clone())?;
-                                Some(
-                            space
-                                .resolve(
-                                    reference,
-                                    super::persist::direct_address::DirectSourceAdmission::Gc(
-                                        permit,
-                                    ),
-                                )
-                                .with_context(|| {
-                                    format!("cannot authenticate persistent GC root {handle:#x}")
-                                })?
-                                .identity(),
-                        )
+                        let object = if SELECTED_IS_OFFSET {
+                            match super::direct_address::DirectRef::decode(u64::from(handle)) {
+                                Ok(super::direct_address::DirectRef::Persistent(reference)) => {
+                                    let runtime = state
+                                        .shared_region_runtime
+                                        .as_ref()
+                                        .context("persistent GC root requires shared runtime")?;
+                                    let permit = permit
+                                        .context("persistent GC root requires GC admission")?;
+                                    let space =
+                                        state.durable_log.direct_address_space(runtime.clone())?;
+                                    Some(
+                                        space
+                                            .resolve(
+                                                reference,
+                                                super::persist::direct_address::DirectSourceAdmission::Gc(
+                                                    permit,
+                                                ),
+                                            )
+                                            .with_context(|| {
+                                                format!(
+                                                    "cannot authenticate persistent GC root {handle:#x}"
+                                                )
+                                            })?
+                                            .identity(),
+                                    )
+                                }
+                                _ => state.known_object_id_for_transaction_ref_handle(objects, handle),
                             }
-                            _ => state.known_object_id_for_transaction_ref_handle(objects, handle),
+                        } else {
+                            state.known_object_id_for_transaction_ref_handle(objects, handle)
                         };
-                        #[cfg(not(feature = "transaction-address-offset"))]
-                        let object =
-                            state.known_object_id_for_transaction_ref_handle(objects, handle);
                         if let Some(object) = object {
                             collector_handles
                                 .push(objects.transaction_ref_handle_for_object_id(object)?);
@@ -8274,16 +7848,13 @@ impl TransactionState {
         }
         match cycle.postmark {
             PagedPostmark::WholeDead => {
-                #[cfg(feature = "transaction-address-offset")]
-                {
+                if <SelectedAddressing as Addressing>::GC_CHAIN_MEMBERS {
                     // Native chain recovery still needs dead bodies to bind
                     // the old LP/control inventory during capture. Reclaim
                     // them only through ControlRetire after the replacement
                     // ChainMember/topology seal has been selected and installed.
                     cycle.postmark = PagedPostmark::Control;
-                }
-                #[cfg(not(feature = "transaction-address-offset"))]
-                {
+                } else {
                     let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
                     let authority = runtime.source_retirement_authority(
                         permit.context("whole-dead retirement requires GC permit")?,
@@ -8683,7 +8254,6 @@ impl TransactionState {
     /// bytes of each kind in them. Selected records only: a superseded record
     /// version is not counted (in-place homes overwrite their record).
     // Offsets end the whole-dead step in the control capture, never here.
-    #[cfg_attr(feature = "transaction-address-offset", allow(dead_code))]
     fn count_unreclaimed_mixed_chunks(
         &mut self,
         reachable: &BTreeSet<ObjectId>,
@@ -9172,7 +8742,7 @@ impl TransactionState {
         recovery_report: &PersistentRecoveryGcReport,
     ) -> Result<PersistentObjectCompactionReport> {
         ensure!(
-            !cfg!(feature = "transaction-address-offset"),
+            <SelectedAddressing as Addressing>::GC_COPIES_SURVIVORS,
             "direct-offset persistent GC is nonmoving; explicit object-table compaction is unsupported"
         );
         self.ensure_persistent_gc_inactive(
@@ -9688,14 +9258,11 @@ impl TransactionState {
                 continue;
             };
             let version = self.current_object_version_for_granule(granule, object_table)?;
-            #[cfg(feature = "transaction-mvcc")]
-            if !object_table.is_persistent(object_id)? {
+            if MULTIVERSION && !object_table.is_persistent(object_id)? {
                 let transaction = self.active_transaction_required()?;
                 self.validate_granule_read_authority(transaction, granule, version)?;
                 continue;
             }
-            #[cfg(not(feature = "transaction-mvcc"))]
-            let _ = object_id;
             self.validate_active_read(granule, version)?;
         }
         Ok(())
@@ -10087,9 +9654,8 @@ impl TransactionState {
             current_thread_transaction() == self.active,
             "thread transaction state does not match active transaction"
         );
-        #[cfg(feature = "transaction-mvcc")]
         ensure!(
-            self.mvcc_terminal_commit.is_none(),
+            !self.mvcc_terminal_commit.is_pending(),
             "MVCC terminal commit retry is pending"
         );
         #[cfg(all(test, feature = "transaction-mvcc"))]
@@ -10141,8 +9707,7 @@ impl TransactionState {
             pending_redo_chunks: mem::take(&mut self.pending_redo_chunks),
             scratch: mem::take(&mut self.scratch),
             pending_memory_store: self.pending_memory_store.take(),
-            #[cfg(feature = "transaction-mvcc")]
-            mvcc_terminal_commit: self.mvcc_terminal_commit.take(),
+            mvcc_terminal_commit: mem::take(&mut self.mvcc_terminal_commit),
             #[cfg(all(test, feature = "transaction-mvcc"))]
             benchmark_mvcc_terminal_commit: self.benchmark_mvcc_terminal_commit.take(),
         }
@@ -10176,10 +9741,7 @@ impl TransactionState {
         self.pending_redo_chunks = workspace.pending_redo_chunks;
         self.scratch = workspace.scratch;
         self.pending_memory_store = workspace.pending_memory_store;
-        #[cfg(feature = "transaction-mvcc")]
-        {
-            self.mvcc_terminal_commit = workspace.mvcc_terminal_commit;
-        }
+        self.mvcc_terminal_commit = workspace.mvcc_terminal_commit;
         #[cfg(all(test, feature = "transaction-mvcc"))]
         {
             self.benchmark_mvcc_terminal_commit = workspace.benchmark_mvcc_terminal_commit;
@@ -10455,13 +10017,6 @@ impl TransactionState {
         state.selected_visibility = Some(state.visibility.clone());
         state.visibility_snapshot = Some(state.visibility.begin_snapshot().unwrap());
         state
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(super) fn begin_visibility_gc_barrier_for_test(
-        &self,
-    ) -> Result<super::mvcc::MvccGcBarrierPermit> {
-        self.visibility.begin_gc_barrier_for_test()
     }
 
     pub(super) fn new_for_test_with_durable_log(
@@ -10777,701 +10332,12 @@ impl TransactionState {
         self.benchmark_cleanup_failed |= result.is_err();
     }
 
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn take_benchmark_committed_mvcc_versions_after_error(&mut self) -> u64 {
-        mem::take(&mut self.benchmark_committed_mvcc_versions_after_error)
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    fn commit_single_tmemory_for_benchmark_mvcc(
-        &mut self,
-        tmemory: &std::sync::Mutex<TMemory>,
-    ) -> Result<bool> {
-        if self.benchmark_mvcc_terminal_commit.is_some() {
-            return self.drive_benchmark_mvcc_terminal_commit(tmemory);
-        }
-
-        let (visibility, snapshot, transaction, reads, writes) =
-            self.active_mvcc_commit_context()?;
-        self.ensure_publication_allocator_initialized()?;
-        let shared_runtime = self.shared_region_runtime_for_publication().cloned();
-        let user_region_permit = shared_runtime
-            .as_ref()
-            .map(TransactionRegionRuntime::begin_user_transaction_region)
-            .transpose()?;
-
-        if writes.is_empty() {
-            self.begin_terminal_commit()?;
-            self.complete_commit()?;
-            drop(user_region_permit);
-            return Ok(false);
-        }
-
-        let write_versions = {
-            let tmemory = tmemory
-                .lock()
-                .map_err(|_| crate::format_err!("benchmark tmemory lock poisoned"))?;
-            writes
-                .iter()
-                .copied()
-                .map(|granule| {
-                    let GranuleId::TMemory {
-                        instance: None,
-                        memory_index: 0,
-                        granule_index,
-                    } = granule
-                    else {
-                        bail!("single-tmemory benchmark state contains a non-benchmark granule")
-                    };
-                    let granule_index = usize::try_from(granule_index)
-                        .context("benchmark tmemory granule index does not fit usize")?;
-                    Ok((granule, tmemory.granule_version(granule_index)?))
-                })
-                .collect::<Result<BTreeMap<_, _>>>()?
-        };
-        self.validate_active_writes_with(&mut |granule| {
-            write_versions
-                .get(&granule)
-                .copied()
-                .context("benchmark tmemory write-validation granule was not captured")
-        })?;
-
-        let certification = match self.acquire_active_mvcc_certification(
-            &visibility,
-            snapshot,
-            transaction,
-            &reads,
-            &writes,
-        ) {
-            Ok(certification) => certification,
-            Err(error) => {
-                let cleanup = if self.active_transaction().is_some() {
-                    self.abort()
-                } else {
-                    Ok(())
-                };
-                self.record_benchmark_cleanup_failure_for_test(&cleanup);
-                return combine_operation_and_cleanup_results(
-                    Err(error),
-                    cleanup,
-                    "failed to abort benchmark transaction after MVCC certification conflict",
-                );
-            }
-        };
-        let (commit, pending) = match visibility.begin_pending_commit() {
-            Ok(pending) => pending,
-            Err(error) => {
-                let cleanup = if self.active_transaction().is_some() {
-                    self.abort()
-                } else {
-                    Ok(())
-                };
-                self.record_benchmark_cleanup_failure_for_test(&cleanup);
-                return combine_operation_and_cleanup_results(
-                    Err(error),
-                    cleanup,
-                    "failed to abort benchmark transaction after pending-commit registration",
-                );
-            }
-        };
-
-        let publication_ids = self.durable_publication_ids();
-        let (stream_id, txid) = match publication_ids {
-            Ok(ids) => ids,
-            Err(error) => {
-                return self.finish_benchmark_mvcc_uninstalled_failure(
-                    tmemory,
-                    visibility,
-                    commit,
-                    pending,
-                    certification,
-                    user_region_permit,
-                    PreparedDomainValues::default(),
-                    0,
-                    0,
-                    error,
-                );
-            }
-        };
-
-        let preparation = (|| -> Result<PreparedDomainValues> {
-            let staged = self.staged_tmemory_granules_owned(None, 0)?;
-            let tmemory_guard = tmemory
-                .lock()
-                .map_err(|_| crate::format_err!("benchmark tmemory lock poisoned"))?;
-            let mut physical_values = PreparedDomainValues::default();
-            for (granule, granule_index, value) in staged {
-                let addr = u64::try_from(granule_index)
-                    .context("benchmark tmemory granule index does not fit u64")?
-                    .checked_mul(u64::try_from(TMEMORY_GRANULE_SIZE).unwrap())
-                    .context("benchmark tmemory granule address overflow")?;
-                let predecessor =
-                    collect_tmemory_access_snapshot(&tmemory_guard, addr, value.len())?.bytes;
-                ensure!(
-                    physical_values
-                        .memories
-                        .insert(granule, PreparedValue { predecessor, value })
-                        .is_none(),
-                    "benchmark tmemory granule was prepared more than once"
-                );
-            }
-            drop(tmemory_guard);
-            visibility.run_predecessor_collected_hook_for_test()?;
-            let mut prepare = visibility.begin_prepare(commit.clone())?;
-            prepare.append_prepared_values(physical_values)?;
-            Ok(prepare.into_values())
-        })();
-        let prepared = match preparation {
-            Ok(prepared) => prepared,
-            Err(error) => {
-                return self.finish_benchmark_mvcc_uninstalled_failure(
-                    tmemory,
-                    visibility,
-                    commit,
-                    pending,
-                    certification,
-                    user_region_permit,
-                    PreparedDomainValues::default(),
-                    stream_id,
-                    txid,
-                    error,
-                );
-            }
-        };
-
-        if let Err(error) = self.begin_terminal_commit() {
-            return self.finish_benchmark_mvcc_uninstalled_failure(
-                tmemory,
-                visibility,
-                commit,
-                pending,
-                certification,
-                user_region_permit,
-                prepared,
-                stream_id,
-                txid,
-                error,
-            );
-        }
-
-        self.benchmark_mvcc_terminal_commit = Some(BenchmarkMvccTerminalCommitState {
-            visibility,
-            commit,
-            pending: Some(pending),
-            certification: Some(certification),
-            user_region_permit,
-            wrote: !prepared.memories.is_empty(),
-            prepared,
-            installed: BTreeSet::new(),
-            image_logged: BTreeSet::new(),
-            homes_after_commit: false,
-            images_retired: false,
-            stream_id,
-            txid,
-            final_marker: None,
-            lp_published: false,
-            version_bumps_applied: false,
-            decision: MvccTerminalDecision::Abortable,
-            completion_error: None,
-        });
-        self.drive_benchmark_mvcc_terminal_commit(tmemory)
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn benchmark_mvcc_version_count_for_commit(&self) -> Result<u64> {
-        let count = match &self.benchmark_mvcc_terminal_commit {
-            Some(terminal) => terminal.prepared.memories.len(),
-            None => self
-                .staged_granules
-                .keys()
-                .filter(|granule| {
-                    matches!(
-                        granule,
-                        GranuleId::TMemory {
-                            instance: None,
-                            memory_index: 0,
-                            ..
-                        }
-                    )
-                })
-                .count(),
-        };
-        u64::try_from(count).context("benchmark MVCC created-version count does not fit u64")
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn has_benchmark_mvcc_terminal_for_test(&self) -> bool {
-        self.benchmark_mvcc_terminal_commit.is_some()
-    }
-
-    /// The retained benchmark terminal commit's durable stream and txid.
-    #[cfg(feature = "transaction-mvcc")]
-    pub(crate) fn benchmark_mvcc_terminal_publication_for_test(&self) -> Option<(u32, u32)> {
-        self.benchmark_mvcc_terminal_commit
-            .as_ref()
-            .map(|terminal| (terminal.stream_id, terminal.txid))
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    fn finish_benchmark_mvcc_uninstalled_failure(
-        &mut self,
-        tmemory: &std::sync::Mutex<TMemory>,
-        visibility: Arc<mvcc::MvccRuntime>,
-        commit: Arc<mvcc::CommitRecord>,
-        pending: mvcc::PendingCommitRegistration,
-        certification: concurrency::MvccCertificationPermit,
-        user_region_permit: Option<region_runtime::UserTransactionRegionPermit>,
-        prepared: PreparedDomainValues,
-        stream_id: u32,
-        txid: u32,
-        error: crate::Error,
-    ) -> Result<bool> {
-        let terminal = BenchmarkMvccTerminalCommitState {
-            visibility,
-            commit,
-            pending: Some(pending),
-            certification: Some(certification),
-            user_region_permit,
-            wrote: !prepared.memories.is_empty(),
-            prepared,
-            installed: BTreeSet::new(),
-            image_logged: BTreeSet::new(),
-            homes_after_commit: false,
-            images_retired: false,
-            stream_id,
-            txid,
-            final_marker: None,
-            lp_published: false,
-            version_bumps_applied: false,
-            decision: MvccTerminalDecision::Abortable,
-            completion_error: None,
-        };
-        self.finish_benchmark_mvcc_pre_decision_failure(tmemory, terminal, format!("{error:#}"))
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    fn drive_benchmark_mvcc_terminal_commit(
-        &mut self,
-        tmemory: &std::sync::Mutex<TMemory>,
-    ) -> Result<bool> {
-        self.ensure_publication_outcome_known()?;
-        let mut terminal = self
-            .benchmark_mvcc_terminal_commit
-            .take()
-            .context("benchmark MVCC terminal commit state is missing")?;
-        if terminal.decision == MvccTerminalDecision::Rollback {
-            let original = terminal
-                .completion_error
-                .clone()
-                .unwrap_or_else(|| "benchmark MVCC rollback retry".to_string());
-            return self.finish_benchmark_mvcc_pre_decision_failure(tmemory, terminal, original);
-        }
-
-        // The logging scheme orders the steps (`LoggingScheme::HOMES_AFTER_COMMIT`):
-        // Zero and Undo log before-images, write the homes, then publish the
-        // commit point; Redo logs after-images, publishes the commit point,
-        // then installs the homes and retires the images
-        // (`force_complete_benchmark_mvcc_commit`). A failure before the
-        // commit point rolls back; after it, completion is only ever retried
-        // forward, resuming from `installed`.
-        let attempt = (|| -> Result<()> {
-            if terminal.decision == MvccTerminalDecision::Abortable {
-                terminal
-                    .visibility
-                    .inject_commit_fault_for_test(MvccCommitFaultPoint::AfterPreparation)?;
-                self.write_benchmark_mvcc_before_commit(tmemory, &mut terminal)?;
-                if let Some(marker) = terminal.final_marker {
-                    self.publish_commit_lp(terminal.stream_id, terminal.txid, marker)?;
-                    terminal.lp_published = true;
-                    terminal.decision = MvccTerminalDecision::ForceCommit;
-                    terminal
-                        .visibility
-                        .inject_commit_fault_for_test(MvccCommitFaultPoint::AfterDurableLp)?;
-                }
-            }
-            self.force_complete_benchmark_mvcc_commit(tmemory, &mut terminal)
-        })();
-
-        match attempt {
-            Ok(()) => Ok(terminal.wrote),
-            Err(error) if terminal.decision == MvccTerminalDecision::Abortable => self
-                .finish_benchmark_mvcc_pre_decision_failure(
-                    tmemory,
-                    terminal,
-                    format!("{error:#}"),
-                ),
-            Err(error) => {
-                let original = format!("{error:#}");
-                terminal.completion_error = Some(original.clone());
-                let outcome = if terminal.lp_published {
-                    "committed durably"
-                } else {
-                    "committed irrevocably"
-                };
-                if self.active_transaction().is_none() {
-                    self.record_benchmark_committed_mvcc_versions_after_error(&terminal)?;
-                    return Err(crate::format_err!(
-                        "benchmark transaction {outcome} but completion/cleanup failed: {original}"
-                    ));
-                }
-                match self.force_complete_benchmark_mvcc_commit(tmemory, &mut terminal) {
-                    Ok(()) => {
-                        self.record_benchmark_committed_mvcc_versions_after_error(&terminal)?;
-                        Err(crate::format_err!(
-                            "benchmark transaction {outcome} but completion/cleanup failed: {original}"
-                        ))
-                    }
-                    Err(completion_error) => {
-                        if self.active_transaction().is_some() {
-                            self.benchmark_mvcc_terminal_commit = Some(terminal);
-                        } else {
-                            self.record_benchmark_committed_mvcc_versions_after_error(&terminal)?;
-                        }
-                        Err(crate::format_err!(
-                            "benchmark transaction {outcome} but completion/cleanup failed: {original}; force-completion also failed: {completion_error:#}"
-                        ))
-                    }
-                }
-            }
-        }
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    fn record_benchmark_committed_mvcc_versions_after_error(
-        &mut self,
-        terminal: &BenchmarkMvccTerminalCommitState,
-    ) -> Result<()> {
-        ensure!(
-            terminal.pending.is_none(),
-            "benchmark committed-error MVCC versions are not published"
-        );
-        let created = u64::try_from(terminal.prepared.memories.len())
-            .context("benchmark MVCC created-version count does not fit u64")?;
-        self.benchmark_committed_mvcc_versions_after_error = self
-            .benchmark_committed_mvcc_versions_after_error
-            .checked_add(created)
-            .context("benchmark committed-error MVCC created-version overflow")?;
-        Ok(())
-    }
-
-    /// Run `step` under the shared file-backed TMemory commit read lock, when
-    /// the Store has one: the benchmark's home writes and image logging stay
-    /// excluded from a writer of the shared file, as a Store's commit is.
-    #[cfg(feature = "transaction-mvcc")]
-    fn with_benchmark_tmemory_commit_read_lock(
-        &mut self,
-        step: impl FnOnce(&mut Self) -> Result<()>,
-    ) -> Result<()> {
-        let region = self.shared_region_runtime_for_publication().cloned();
-        match region {
-            Some(region) => region.with_shared_file_backed_tmemory_commit_read_lock(|| step(self)),
-            None => step(self),
-        }
-    }
-
-    /// Before the commit point: log every prepared granule's image, the
-    /// scheme's (`LoggingScheme::prepare_tmemory_image`, `publish_tmemory_image`:
-    /// an undo before-image for Zero and Undo, a redo after-image for Redo),
-    /// then, unless the homes follow the commit point, write the homes. Every
-    /// image is durable before any home is written. A volatile memory has no
-    /// log and writes its homes here under every scheme. Resumable: progress
-    /// is kept per granule.
-    #[cfg(feature = "transaction-mvcc")]
-    fn write_benchmark_mvcc_before_commit(
-        &mut self,
-        tmemory: &std::sync::Mutex<TMemory>,
-        terminal: &mut BenchmarkMvccTerminalCommitState,
-    ) -> Result<()> {
-        self.with_benchmark_tmemory_commit_read_lock(|state| {
-            state.write_benchmark_mvcc_before_commit_inner(tmemory, terminal)
-        })
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    fn write_benchmark_mvcc_before_commit_inner(
-        &mut self,
-        tmemory: &std::sync::Mutex<TMemory>,
-        terminal: &mut BenchmarkMvccTerminalCommitState,
-    ) -> Result<()> {
-        type Scheme = super::SelectedLoggingScheme;
-        let values = benchmark_mvcc_values(terminal)?;
-        let mut tmemory = tmemory
-            .lock()
-            .map_err(|_| crate::format_err!("benchmark tmemory lock poisoned"))?;
-        let logged = tmemory.backend() != TMemoryBackend::VMemory;
-        terminal.homes_after_commit =
-            logged && <Scheme as super::LoggingScheme>::HOMES_AFTER_COMMIT;
-
-        if logged {
-            for (granule, granule_index, value) in &values {
-                if terminal.image_logged.contains(granule) {
-                    continue;
-                }
-                let image = <Scheme as super::LoggingScheme>::prepare_tmemory_image(
-                    &tmemory,
-                    None,
-                    0,
-                    *granule_index,
-                    value,
-                )?;
-                terminal.final_marker = Some(<Scheme as super::LoggingScheme>::publish_tmemory_image(
-                    self,
-                    terminal.stream_id,
-                    terminal.txid,
-                    &image,
-                )?);
-                terminal.image_logged.insert(*granule);
-            }
-        }
-
-        for (granule, granule_index, value) in values {
-            if terminal.installed.contains(&granule) {
-                continue;
-            }
-            // Redo leaves the home untouched until the commit point: the
-            // granule's step before it is its logged after-image.
-            if !terminal.homes_after_commit {
-                tmemory.commit_staged_tmemory_granule(granule_index, &value)?;
-                terminal.installed.insert(granule);
-            }
-            terminal
-                .visibility
-                .inject_commit_fault_for_test(MvccCommitFaultPoint::AfterMemoryInstall)?;
-        }
-        if !terminal.homes_after_commit {
-            terminal.visibility.run_inside_install_hook_for_test()?;
-        }
-        Ok(())
-    }
-
-    /// After the commit point, when the homes follow it (Redo): install every
-    /// granule not yet installed, then hand the commit's after-image chunks
-    /// to retirement, once. Until then recovery replays the images. A retry
-    /// resumes from `installed`; nothing here is ever rolled back.
-    #[cfg(feature = "transaction-mvcc")]
-    fn install_benchmark_mvcc_homes_after_commit(
-        &mut self,
-        tmemory: &std::sync::Mutex<TMemory>,
-        terminal: &mut BenchmarkMvccTerminalCommitState,
-    ) -> Result<()> {
-        if !terminal.homes_after_commit || terminal.images_retired {
-            return Ok(());
-        }
-        ensure!(
-            terminal.lp_published,
-            "benchmark MVCC homes are installed after the commit point only"
-        );
-        self.with_benchmark_tmemory_commit_read_lock(|state| {
-            let values = benchmark_mvcc_values(terminal)?;
-            let mut tmemory = tmemory
-                .lock()
-                .map_err(|_| crate::format_err!("benchmark tmemory lock poisoned"))?;
-            for (granule, granule_index, value) in values {
-                if terminal.installed.contains(&granule) {
-                    continue;
-                }
-                tmemory.commit_staged_tmemory_granule(granule_index, &value)?;
-                terminal.installed.insert(granule);
-                terminal.visibility.inject_commit_fault_for_test(
-                    MvccCommitFaultPoint::AfterCommittedMemoryInstall,
-                )?;
-            }
-            terminal.visibility.run_inside_install_hook_for_test()?;
-            drop(tmemory);
-            state.finish_tmemory_redo_install(terminal.stream_id);
-            terminal.images_retired = true;
-            Ok(())
-        })
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    fn force_complete_benchmark_mvcc_commit(
-        &mut self,
-        tmemory: &std::sync::Mutex<TMemory>,
-        terminal: &mut BenchmarkMvccTerminalCommitState,
-    ) -> Result<()> {
-        // Homes after the commit point: installed before the record is
-        // stamped, so a reader of the stamped record sees them current.
-        self.install_benchmark_mvcc_homes_after_commit(tmemory, terminal)?;
-        if let Some(pending) = terminal.pending.as_mut() {
-            terminal
-                .visibility
-                .inject_commit_fault_for_test(MvccCommitFaultPoint::BeforeRecordPublication)?;
-            let _timestamp = pending.publish()?;
-            terminal.pending = None;
-            terminal.decision = MvccTerminalDecision::ForceCommit;
-        }
-        terminal
-            .visibility
-            .inject_commit_fault_for_test(MvccCommitFaultPoint::AfterRecordTransition)?;
-        if !terminal.version_bumps_applied {
-            self.prepare_mvcc_version_commit_completion()?;
-            terminal.version_bumps_applied = true;
-        }
-        self.remove_staged_tmemory_granules_owned(None, 0)?;
-        terminal
-            .visibility
-            .inject_commit_fault_for_test(MvccCommitFaultPoint::DuringCleanup)?;
-        self.finish_mvcc_commit_cleanup()?;
-        terminal.certification.take();
-        terminal.user_region_permit.take();
-        Ok(())
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    fn finish_benchmark_mvcc_pre_decision_failure(
-        &mut self,
-        tmemory: &std::sync::Mutex<TMemory>,
-        mut terminal: BenchmarkMvccTerminalCommitState,
-        original: String,
-    ) -> Result<bool> {
-        if self.publication_requires_recovery() {
-            terminal.completion_error = Some(original.clone());
-            self.benchmark_mvcc_terminal_commit = Some(terminal);
-            bail!(
-                "{original}; durable publication outcome requires recovery, rollback not attempted"
-            );
-        }
-        terminal.decision = MvccTerminalDecision::Rollback;
-        terminal.completion_error = Some(original.clone());
-        let abort_record = match terminal.pending.as_mut() {
-            Some(pending) => pending.abort(),
-            None => Ok(()),
-        };
-        if abort_record.is_ok() {
-            terminal.pending = None;
-        }
-        let rollback = self.rollback_benchmark_mvcc_current_values(tmemory, &mut terminal);
-        let remove_versions = if abort_record.is_ok() && rollback.is_ok() {
-            terminal
-                .visibility
-                .remove_aborted_commit_versions(&terminal.commit)
-        } else {
-            Ok(())
-        };
-        let retry_required = abort_record.is_err() || rollback.is_err() || remove_versions.is_err();
-        let abort = if retry_required {
-            Ok(())
-        } else if self.active_transaction().is_some() {
-            self.abort()
-        } else {
-            Ok(())
-        };
-
-        let cleanup = combine_operation_and_cleanup_results(
-            abort_record,
-            rollback,
-            "failed to restore benchmark MVCC current values",
-        );
-        let cleanup = combine_operation_and_cleanup_results(
-            cleanup,
-            remove_versions,
-            "failed to remove aborted benchmark MVCC versions",
-        );
-        let cleanup = combine_operation_and_cleanup_results(
-            cleanup,
-            abort,
-            "failed to abort benchmark MVCC transaction",
-        );
-        match cleanup {
-            Ok(()) => Err(crate::format_err!("{original}")),
-            Err(cleanup_error) => {
-                self.benchmark_cleanup_failed = true;
-                if retry_required && self.active_transaction().is_some() {
-                    self.benchmark_mvcc_terminal_commit = Some(terminal);
-                    Err(crate::format_err!(
-                        "{original}; benchmark MVCC rollback requires an explicit retry: {cleanup_error:#}"
-                    ))
-                } else {
-                    Err(crate::format_err!(
-                        "{original}; benchmark MVCC rollback/cleanup also failed: {cleanup_error:#}"
-                    ))
-                }
-            }
-        }
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    fn rollback_benchmark_mvcc_current_values(
-        &mut self,
-        tmemory: &std::sync::Mutex<TMemory>,
-        terminal: &mut BenchmarkMvccTerminalCommitState,
-    ) -> Result<()> {
-        let region = self.shared_region_runtime_for_publication().cloned();
-        if let Some(region) = region {
-            return region.with_shared_file_backed_tmemory_commit_read_lock(|| {
-                self.rollback_benchmark_mvcc_current_values_inner(tmemory, terminal)
-            });
-        }
-        self.rollback_benchmark_mvcc_current_values_inner(tmemory, terminal)
-    }
-
-    /// Before the commit point only: restore every home written so far from
-    /// its predecessor, newest first. When the homes follow the commit point
-    /// (Redo) none was written, so there is nothing to restore.
-    #[cfg(feature = "transaction-mvcc")]
-    fn rollback_benchmark_mvcc_current_values_inner(
-        &mut self,
-        tmemory: &std::sync::Mutex<TMemory>,
-        terminal: &mut BenchmarkMvccTerminalCommitState,
-    ) -> Result<()> {
-        let installed = terminal.installed.iter().rev().copied().collect::<Vec<_>>();
-        let mut tmemory = tmemory
-            .lock()
-            .map_err(|_| crate::format_err!("benchmark tmemory lock poisoned"))?;
-        if !installed.is_empty() {
-            terminal.visibility.run_benchmark_rollback_hook_for_test()?;
-        }
-        for granule in installed {
-            let predecessor = terminal
-                .prepared
-                .memories
-                .get(&granule)
-                .context("installed benchmark MVCC granule has no predecessor")?
-                .predecessor
-                .clone();
-            let GranuleId::TMemory { granule_index, .. } = granule else {
-                bail!("benchmark MVCC rollback received a non-memory granule")
-            };
-            tmemory.commit_staged_tmemory_granule(granule_index, &predecessor)?;
-            terminal.installed.remove(&granule);
-            terminal
-                .visibility
-                .inject_commit_fault_for_test(MvccCommitFaultPoint::DuringRollback)?;
-        }
-        Ok(())
-    }
-
     pub(super) fn begin_terminal_commit_with_cleanup_for_test(
         &mut self,
         object_table: &mut ObjectTable,
     ) -> Result<()> {
         self.begin_terminal_commit_with_object_cleanup(object_table)
     }
-}
-
-/// The benchmark commit's prepared linear-memory values, in granule order,
-/// with each granule's index in the benchmark's one memory.
-#[cfg(all(test, feature = "transaction-mvcc"))]
-fn benchmark_mvcc_values(
-    terminal: &BenchmarkMvccTerminalCommitState,
-) -> Result<Vec<(GranuleId, u64, Vec<u8>)>> {
-    terminal
-        .prepared
-        .memories
-        .iter()
-        .map(|(&granule, value)| {
-            let GranuleId::TMemory {
-                instance: None,
-                memory_index: 0,
-                granule_index,
-            } = granule
-            else {
-                bail!("benchmark MVCC installer received a non-benchmark granule")
-            };
-            Ok((granule, granule_index, value.value.clone()))
-        })
-        .collect()
 }
 
 #[cfg(test)]

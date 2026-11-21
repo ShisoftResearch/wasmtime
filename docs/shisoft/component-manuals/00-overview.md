@@ -29,7 +29,7 @@ configuration that asks for a component the build does not contain.
 | Logging scheme | `LoggingScheme` (`transaction/logging/mod.rs`); commit hooks `CommitSequence` (single-version) and `MvccCommitSequence` (MVCC) in `vm/libcalls/` | `TransactionLoggingScheme` (public) | `SelectedLoggingScheme` | `ZeroLogging` (default), `UndoLogging`, `RedoLogging` | `transaction-logging-undo` / `-redo`; neither is Zero | 2 |
 | Version store | `VersionStore` (`transaction/version_store.rs`); data structure `HomeVersionStore` (`transaction/home_versions.rs`) | `VersionStoreKind` (crate) | `SelectedVersionStore` | `NoVersionStore` (Zero), `PreImageStore` (Undo), `DelayedInstallStore` (Redo) | the logging scheme (`LoggingScheme::VersionStore`) | 6 |
 | Persistent collector | `PersistentCollector` (`transaction/collector.rs`), tracing side `CollectorTrace` (`transaction/state.rs`) | `TransactionPersistentCollector` (public) | none: each checked store binds one, dispatched by `dispatch_collector!` | `Reference`, `RetainedGraph` (default), `ParallelSnapshot` | `transaction-gc-reference` / `-retained` / `-parallel` compile a set; the store's config picks one | 3 |
-| Addressing | `Addressing` + `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`, `RecoveryAddressing`, `MvccAddressing` (`transaction/addressing.rs`, `addressing/mvcc.rs`) | `TransactionAddressingMode` (public) | `SelectedAddressing` | `ObjectTableAddressing` (default), `PersistentOffset` | `transaction-address-offset` | 4 |
+| Addressing | `Addressing` + `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`, `ObjectAccessAddressing` (selected mode only), `RecoveryAddressing`, `MvccAddressing` (`transaction/addressing.rs`, `addressing/mvcc.rs`) | `TransactionAddressingMode` (public) | `SelectedAddressing` | `ObjectTableAddressing` (default), `PersistentOffset` | `transaction-address-offset` | 4 |
 | Storage backend | `DurableMappedBytes` (`vm/memory/tmemory/block_region.rs`) under the block-region backend | `TransactionStorageConfig` (public, run time) | none (chosen at run time) | volatile, file-backed, DAX PMEM (fsdax), Optane, CXL | `TransactionStorageConfig`; `transaction-storage-optane` / `-cxl` compile the native media | 4 |
 | Guest interface | Wasm extensions, the `twasm_intrinsics` ABI, the host `Store` API | – | – | Rust SDK + `twasm-rust`; Kotlin SDK + `twasm-kotlin` | the guest toolchain | 5 |
 
@@ -59,8 +59,9 @@ modules are linked.
 
 **What keeps a build honest.**
 
-- `compile_error!` rejects zero or two concurrency-control features
-  (`transaction/config.rs`) and both logging features (`transaction/logging/mod.rs`).
+- The build script (`crates/wasmtime/build.rs`,
+  `check_transaction_component_selection`) rejects zero or two
+  concurrency-control features and both logging features.
 - Const asserts tie each selected type to its `KIND` and to the enum mirrors
   of its facts (`concurrency/mod.rs`, `visibility.rs`, `addressing.rs`,
   `version_store.rs`), and pin each derived constant to the feature
@@ -69,8 +70,17 @@ modules are linked.
 
 **cfg policy.** A component feature should appear only in a `Selected*`
 alias, an `AVAILABLE` constant, the `mod` declaration of a mode-private
-module, a `compile_error!`, or a const-assert pin; shared code reads trait
-constants and calls hooks. Remaining non-test gates at `9da5ed8d16`, counted
+module, or a const-assert pin; shared code reads trait constants and calls
+hooks. Implementation-only code lives in a module declared once for its
+builds (for example `vm/libcalls/mvcc_commit.rs`, `state/mvcc_commit.rs`,
+`addressing/offset.rs`), reached through the component's trait
+(`CommitDriver`, `Visibility::TerminalCommit`, `ObjectAccessAddressing`).
+A trait whose bodies need the selected state's own paths is implemented
+only for the selected type, in that mode's module (`CommitDriver`,
+`ObjectAccessAddressing`). Where both arms type-check in every build, shared
+code branches on a fact (`MULTIVERSION`, `READ_WITNESSES`, `GC_CHAIN_MEMBERS`,
+`SELECTED_IS_OFFSET`) instead of a cfg pair; a test function keeps its gate,
+so the test inventory of every build is unchanged. Remaining non-test gates at `9da5ed8d16`, counted
 with the audit's Appendix A script:
 
 | Feature group | Non-test gates | What remains |

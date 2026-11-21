@@ -32,7 +32,8 @@ struct Entry {
 pub(crate) struct TableMutatorState {
     enabled: bool,
     suppressed: bool,
-    #[cfg(not(feature = "transaction-mvcc"))]
+    /// Set when a read witness fails (`Visibility::READ_WITNESSES`); MVCC
+    /// keeps no witnesses and never backs off.
     backoff: bool,
     workspace_revision: u64,
     restore_revision: u64,
@@ -51,7 +52,6 @@ impl Default for TableMutatorState {
         Self {
             enabled: false,
             suppressed: false,
-            #[cfg(not(feature = "transaction-mvcc"))]
             backoff: false,
             workspace_revision: 0,
             restore_revision: 1,
@@ -80,7 +80,6 @@ impl TableMutatorState {
     }
 
     /// Eligibility only: rejected results never enter the original reader.
-    #[cfg(not(feature = "transaction-mvcc"))]
     fn back_off(&mut self) {
         self.clear();
         self.resume_needed = false;
@@ -91,7 +90,6 @@ impl TableMutatorState {
         if !self.enabled || self.suppressed || self.restore_revision == 0 {
             return false;
         }
-        #[cfg(not(feature = "transaction-mvcc"))]
         if self.backoff {
             return false;
         }
@@ -227,13 +225,9 @@ impl TransactionStateG<ObjectTableAddressing> {
         state.resume_needed = false;
         state.workspace_revision = 0;
         state.suppressed = false;
-        #[cfg(not(feature = "transaction-mvcc"))]
-        {
-            state.backoff = false;
-        }
+        state.backoff = false;
     }
 
-    #[cfg(not(feature = "transaction-mvcc"))]
     pub(crate) fn table_take_read_backoff(&mut self) -> bool {
         core::mem::take(
             &mut self
@@ -244,7 +238,6 @@ impl TransactionStateG<ObjectTableAddressing> {
         )
     }
 
-    #[cfg(not(feature = "transaction-mvcc"))]
     pub(crate) fn table_restore_read_backoff(&mut self, backoff: bool) {
         self.mutator
             .get_mut()
@@ -274,245 +267,352 @@ impl TransactionStateG<ObjectTableAddressing> {
 
 }
 
+/// The object table's reads through the bounded record cache of its mutator,
+/// and its `ObjectAccessAddressing` hooks. Declared for object-table builds,
+/// where `ObjectTableAddressing` is `SelectedAddressing`.
 #[cfg(not(feature = "transaction-address-offset"))]
-impl TransactionState {
-    /// Called after staged and transaction-local priority. A miss leaves the
-    /// original refresh, permission and visibility path as strict fallback.
-    pub(crate) fn read_table_object_request(
-        &mut self,
-        objects: &mut ObjectTable,
-        object: ObjectId,
-        request: ObjectRead,
-        numeric_abi: bool,
-    ) -> Result<Option<crate::runtime::transaction::object_heap::TableObjectRead>> {
-        crate::runtime::transaction::read_cost_event!(TableRequest);
-        if matches!(request, ObjectRead::Payload) {
-            return Ok(None);
+mod object_access {
+    use super::*;
+    use crate::runtime::transaction::ObjectFieldRead;
+    use crate::runtime::transaction::object_heap::TableObjectRead;
+
+    impl TransactionState {
+        /// Scalar field/element read for the table builtins. Staged and
+        /// transaction-local values keep priority; only the bounded table cache's
+        /// selected record or historical payload may answer with a validated
+        /// numeric ABI, and every other outcome is the ordinary value read.
+        pub(crate) fn read_object_scalar_abi_or_value(
+            &mut self,
+            object_table: &mut ObjectTable,
+            object_id: ObjectId,
+            request: ObjectRead,
+        ) -> Result<TableObjectRead> {
+            if let Some(record) = self.staged_objects.get(&object_id) {
+                return Ok(TableObjectRead::Result(request.project(record.payload())?));
+            }
+            if self.local_object_table.contains(object_id) {
+                return Ok(TableObjectRead::Result(
+                    request.project(
+                        &self
+                            .local_object_table
+                            .slot(object_id)
+                            .context("transaction-local object is not live")?
+                            .payload,
+                    )?,
+                ));
+            }
+            if let Some(value) = self.read_table_object_request(object_table, object_id, request, true)?
+            {
+                return Ok(value);
+            }
+            Ok(TableObjectRead::Result(self.read_canonical_object_request(
+                object_table,
+                object_id,
+                request,
+            )?))
         }
-        if !self
-            .mutator
-            .get_mut()
-            .expect("table mutator cache poisoned")
-            .eligible()
-        {
-            return Ok(None);
-        }
-        if self.terminal_commit_active {
-            return Ok(None);
-        }
-        let Some(transaction) = self.active else {
-            return Ok(None);
-        };
-        let Some(snapshot) = self
-            .visibility_snapshot
-            .as_ref()
-            .map(SelectedVisibility::snapshot_timestamp)
-        else {
-            return Ok(None);
-        };
-        let granule = GranuleId::Object { object_id: object };
-        if !self.owns_granule_read(granule) {
-            return Ok(None);
-        }
-        #[cfg(feature = "transaction-mvcc")]
-        self.validate_active_read(granule, 0)?;
-        #[cfg(not(feature = "transaction-mvcc"))]
-        self.ensure_active()?;
-        let Some(runtime) = self.shared_region_runtime.as_ref() else {
-            return Ok(None);
-        };
-        {
+
+        /// Called after staged and transaction-local priority. A miss leaves the
+        /// original refresh, permission and visibility path as strict fallback.
+        pub(crate) fn read_table_object_request(
+            &mut self,
+            objects: &mut ObjectTable,
+            object: ObjectId,
+            request: ObjectRead,
+            numeric_abi: bool,
+        ) -> Result<Option<TableObjectRead>> {
+            crate::runtime::transaction::read_cost_event!(TableRequest);
+            if matches!(request, ObjectRead::Payload) {
+                return Ok(None);
+            }
+            if !self
+                .mutator
+                .get_mut()
+                .expect("table mutator cache poisoned")
+                .eligible()
+            {
+                return Ok(None);
+            }
+            if self.terminal_commit_active {
+                return Ok(None);
+            }
+            let Some(transaction) = self.active else {
+                return Ok(None);
+            };
+            let Some(snapshot) = self
+                .visibility_snapshot
+                .as_ref()
+                .map(SelectedVisibility::snapshot_timestamp)
+            else {
+                return Ok(None);
+            };
+            let granule = GranuleId::Object { object_id: object };
+            if !self.owns_granule_read(granule) {
+                return Ok(None);
+            }
+            if MULTIVERSION {
+                self.validate_active_read(granule, 0)?;
+            } else {
+                self.ensure_active()?;
+            }
+            let Some(runtime) = self.shared_region_runtime.as_ref() else {
+                return Ok(None);
+            };
+            {
+                let state = self
+                    .mutator
+                    .get_mut()
+                    .expect("table mutator cache poisoned");
+                if let Some(permit) = state.segment.as_ref() {
+                    if let Err(error) = runtime.validate_user_admission_fast(permit) {
+                        state.clear();
+                        return Err(error);
+                    }
+                    if let Some(entry) = state.entries.iter().find(|entry| {
+                        entry.object == object
+                            && entry.transaction == transaction
+                            && entry.snapshot == snapshot
+                            && entry.workspace_revision == state.workspace_revision
+                    }) {
+                        let result = match &entry.selection {
+                            #[cfg(feature = "transaction-mvcc")]
+                            TableSelection::Historical(payload) => {
+                                crate::runtime::transaction::read_cost_event!(TableHitHistorical);
+                                project_historical(request, payload, numeric_abi)?
+                            }
+                            TableSelection::Current { record, witness } => {
+                                crate::runtime::transaction::read_cost_event!(TableHitCurrent);
+                                if READ_WITNESSES
+                                    && !witness.is_some_and(|w| runtime.validate_object_read_witness(w))
+                                {
+                                    state.back_off();
+                                    return Ok(None);
+                                }
+                                // SAFETY: the cold path selected a committed immutable
+                                // installed body with authenticated source identity.
+                                // This exact User permit is alive and validated above.
+                                let result = unsafe { record.read(request, numeric_abi)? };
+                                if READ_WITNESSES
+                                    && !witness.is_some_and(|w| runtime.validate_object_read_witness(w))
+                                {
+                                    state.back_off();
+                                    return Ok(None);
+                                }
+                                result
+                            }
+                        };
+                        #[cfg(test)]
+                        {
+                            state.warm_hits += 1;
+                        }
+                        return Ok(Some(result));
+                    }
+                }
+            }
+
+            crate::runtime::transaction::read_cost_event!(TableMiss);
+            // Cold selection. Start real User admission before inspecting a source;
+            // refuse all outstanding retirement/quarantine intents.
+            let permit = runtime.begin_user_transaction_region()?;
+            if !runtime.ensure_collective_source_admission(&permit)? {
+                return Ok(None);
+            }
+            objects.refresh_persistent_object_from_shared_directory(object)?;
+            if objects.live_slot(object).ok().map(|slot| slot.persistent) != Some(true) {
+                return Ok(None);
+            }
+            let version = self.current_object_version_for_granule(granule, objects)?;
+            self.validate_active_read(granule, version)?;
+            let witness = if READ_WITNESSES {
+                runtime.capture_object_read_witness(transaction, granule, version)?
+            } else {
+                None
+            };
+
+            // MVCC reads of in-place homes (R3): a later commit may overwrite the
+            // home in place under a cached borrow, and MVCC reads keep no read
+            // witness. The version visible at this snapshot never changes, so the
+            // selection copies it instead (one decode per object and transaction).
+            #[cfg(feature = "transaction-mvcc")]
+            let selected = if crate::runtime::transaction::version_store::SNAPSHOT_PINS_VERSION_STORE {
+                match self
+                    .selected_visibility
+                    .as_ref()
+                    .context("active visibility missing")?
+                    .select_object_for_table(snapshot, object, || {
+                        objects.refresh_persistent_object_from_shared_directory(object)?;
+                        objects.current_payload_snapshot(object)
+                    })? {
+                    mvcc::TableObjectSelection::Version(payload) => TableSelection::Historical(payload),
+                    mvcc::TableObjectSelection::Missing => {
+                        bail!("object is not visible at transaction snapshot: {object:?}")
+                    }
+                    mvcc::TableObjectSelection::Current(Some(payload)) => {
+                        let _ = witness;
+                        TableSelection::Historical(Arc::new(payload))
+                    }
+                    mvcc::TableObjectSelection::Current(None) => return Ok(None),
+                }
+            } else {
+                match self
+                    .selected_visibility
+                    .as_ref()
+                    .context("active visibility missing")?
+                    .select_object_for_table(snapshot, object, || {
+                        objects.refresh_persistent_object_from_shared_directory(object)?;
+                        objects.borrow_current_table_record(object)
+                    })? {
+                    mvcc::TableObjectSelection::Version(payload) => TableSelection::Historical(payload),
+                    mvcc::TableObjectSelection::Missing => {
+                        bail!("object is not visible at transaction snapshot: {object:?}")
+                    }
+                    mvcc::TableObjectSelection::Current(Some(record)) => {
+                        TableSelection::Current { record, witness }
+                    }
+                    mvcc::TableObjectSelection::Current(None) => return Ok(None),
+                }
+            };
+            #[cfg(not(feature = "transaction-mvcc"))]
+            let selected = {
+                let Some(witness) = witness else {
+                    self.mutator
+                        .get_mut()
+                        .expect("table mutator cache poisoned")
+                        .back_off();
+                    return Ok(None);
+                };
+                if !runtime.validate_object_read_witness(witness) {
+                    self.mutator
+                        .get_mut()
+                        .expect("table mutator cache poisoned")
+                        .back_off();
+                    return Ok(None);
+                }
+                // The semantic epoch must enclose the refresh that binds this
+                // physical record. An earlier refresh may have preceded a commit.
+                objects.refresh_persistent_object_from_shared_directory(object)?;
+                if !runtime.validate_object_read_witness(witness) {
+                    self.mutator
+                        .get_mut()
+                        .expect("table mutator cache poisoned")
+                        .back_off();
+                    return Ok(None);
+                }
+                let Some(record) = objects.borrow_current_table_record(object)? else {
+                    return Ok(None);
+                };
+                if !runtime.validate_object_read_witness(witness) {
+                    self.mutator
+                        .get_mut()
+                        .expect("table mutator cache poisoned")
+                        .back_off();
+                    return Ok(None);
+                }
+                TableSelection::Current {
+                    record,
+                    witness: Some(witness),
+                }
+            };
+            if let TableSelection::Current { record, .. } = &selected {
+                runtime
+                    .storage_execution_owner()?
+                    .validate(record.backing_key())?;
+            }
+            let result = match &selected {
+                #[cfg(feature = "transaction-mvcc")]
+                TableSelection::Historical(payload) => {
+                    project_historical(request, payload, numeric_abi)?
+                }
+                TableSelection::Current { record, .. } => {
+                    // SAFETY: the concrete source/owner and immutable installed
+                    // payload were authenticated above under this live User permit.
+                    unsafe { record.read(request, numeric_abi)? }
+                }
+            };
+            if READ_WITNESSES && !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
+                self.mutator
+                    .get_mut()
+                    .expect("table mutator cache poisoned")
+                    .back_off();
+                return Ok(None);
+            }
             let state = self
                 .mutator
                 .get_mut()
                 .expect("table mutator cache poisoned");
-            if let Some(permit) = state.segment.as_ref() {
-                if let Err(error) = runtime.validate_user_admission_fast(permit) {
-                    state.clear();
-                    return Err(error);
-                }
-                if let Some(entry) = state.entries.iter().find(|entry| {
-                    entry.object == object
-                        && entry.transaction == transaction
-                        && entry.snapshot == snapshot
-                        && entry.workspace_revision == state.workspace_revision
-                }) {
-                    let result = match &entry.selection {
-                        #[cfg(feature = "transaction-mvcc")]
-                        TableSelection::Historical(payload) => {
-                            crate::runtime::transaction::read_cost_event!(TableHitHistorical);
-                            project_historical(request, payload, numeric_abi)?
-                        }
-                        TableSelection::Current { record, witness } => {
-                            crate::runtime::transaction::read_cost_event!(TableHitCurrent);
-                            #[cfg(not(feature = "transaction-mvcc"))]
-                            if !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
-                                state.back_off();
-                                return Ok(None);
-                            }
-                            #[cfg(feature = "transaction-mvcc")]
-                            let _ = witness;
-                            // SAFETY: the cold path selected a committed immutable
-                            // installed body with authenticated source identity.
-                            // This exact User permit is alive and validated above.
-                            let result = unsafe { record.read(request, numeric_abi)? };
-                            #[cfg(not(feature = "transaction-mvcc"))]
-                            if !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
-                                state.back_off();
-                                return Ok(None);
-                            }
-                            result
-                        }
-                    };
-                    #[cfg(test)]
-                    {
-                        state.warm_hits += 1;
-                    }
-                    return Ok(Some(result));
-                }
-            }
+            state.segment.get_or_insert(permit);
+            let workspace_revision = state.workspace_revision;
+            state.insert(Entry {
+                object,
+                transaction,
+                snapshot,
+                workspace_revision,
+                selection: selected,
+            });
+            Ok(Some(result))
         }
+    }
 
-        crate::runtime::transaction::read_cost_event!(TableMiss);
-        // Cold selection. Start real User admission before inspecting a source;
-        // refuse all outstanding retirement/quarantine intents.
-        let permit = runtime.begin_user_transaction_region()?;
-        if !runtime.ensure_collective_source_admission(&permit)? {
-            return Ok(None);
+    // The reading hooks are not `#[inline]`: rustc keeps every trait-impl
+    // method reachable, so an inlinable body would export the record-cache
+    // reads it calls (`read_object_scalar_abi_or_value`,
+    // `read_table_object_request`, ...). Exported, they are called through
+    // the GOT, lose interprocedural optimisation and reshuffle the release
+    // codegen units of the whole transaction runtime. Out of line, they stay
+    // internal. Only the empty write hook stays inline.
+    impl ObjectAccessAddressing for ObjectTableAddressing {
+        #[inline(always)]
+        fn prepare_write_source(
+            _state: &mut TransactionStateG<Self>,
+            _objects: &mut ObjectTable,
+            _raw: TransactionRefBits,
+        ) -> Result<()> {
+            Ok(())
         }
-        objects.refresh_persistent_object_from_shared_directory(object)?;
-        if objects.live_slot(object).ok().map(|slot| slot.persistent) != Some(true) {
-            return Ok(None);
+        fn read_field(
+            state: &mut TransactionStateG<Self>,
+            objects: &mut ObjectTable,
+            raw: TransactionRefBits,
+            read: ObjectRead,
+        ) -> Result<ObjectFieldRead> {
+            let object = state.object_id_for_transaction_ref_handle(objects, raw)?;
+            match state.read_object_scalar_abi_or_value(objects, object, read)? {
+                TableObjectRead::ScalarAbi(abi) => Ok(ObjectFieldRead::Abi(abi)),
+                TableObjectRead::Result(result) => Ok(ObjectFieldRead::Value(result.into_value()?)),
+            }
         }
-        let version = self.current_object_version_for_granule(granule, objects)?;
-        self.validate_active_read(granule, version)?;
-        #[cfg(not(feature = "transaction-mvcc"))]
-        let witness = runtime.capture_object_read_witness(transaction, granule, version)?;
-        #[cfg(feature = "transaction-mvcc")]
-        let witness: Option<u64> = None;
-
-        // MVCC reads of in-place homes (R3): a later commit may overwrite the
-        // home in place under a cached borrow, and MVCC reads keep no read
-        // witness. The version visible at this snapshot never changes, so the
-        // selection copies it instead (one decode per object and transaction).
-        #[cfg(feature = "transaction-mvcc")]
-        let selected = if crate::runtime::transaction::version_store::SNAPSHOT_PINS_VERSION_STORE {
-            match self
-                .selected_visibility
-                .as_ref()
-                .context("active visibility missing")?
-                .select_object_for_table(snapshot, object, || {
-                    objects.refresh_persistent_object_from_shared_directory(object)?;
-                    objects.current_payload_snapshot(object)
-                })? {
-                mvcc::TableObjectSelection::Version(payload) => TableSelection::Historical(payload),
-                mvcc::TableObjectSelection::Missing => {
-                    bail!("object is not visible at transaction snapshot: {object:?}")
-                }
-                mvcc::TableObjectSelection::Current(Some(payload)) => {
-                    let _ = witness;
-                    TableSelection::Historical(Arc::new(payload))
-                }
-                mvcc::TableObjectSelection::Current(None) => return Ok(None),
-            }
-        } else {
-            match self
-                .selected_visibility
-                .as_ref()
-                .context("active visibility missing")?
-                .select_object_for_table(snapshot, object, || {
-                    objects.refresh_persistent_object_from_shared_directory(object)?;
-                    objects.borrow_current_table_record(object)
-                })? {
-                mvcc::TableObjectSelection::Version(payload) => TableSelection::Historical(payload),
-                mvcc::TableObjectSelection::Missing => {
-                    bail!("object is not visible at transaction snapshot: {object:?}")
-                }
-                mvcc::TableObjectSelection::Current(Some(record)) => {
-                    TableSelection::Current { record, witness }
-                }
-                mvcc::TableObjectSelection::Current(None) => return Ok(None),
-            }
-        };
-        #[cfg(not(feature = "transaction-mvcc"))]
-        let selected = {
-            let Some(witness) = witness else {
-                self.mutator
-                    .get_mut()
-                    .expect("table mutator cache poisoned")
-                    .back_off();
-                return Ok(None);
-            };
-            if !runtime.validate_object_read_witness(witness) {
-                self.mutator
-                    .get_mut()
-                    .expect("table mutator cache poisoned")
-                    .back_off();
-                return Ok(None);
-            }
-            // The semantic epoch must enclose the refresh that binds this
-            // physical record. An earlier refresh may have preceded a commit.
-            objects.refresh_persistent_object_from_shared_directory(object)?;
-            if !runtime.validate_object_read_witness(witness) {
-                self.mutator
-                    .get_mut()
-                    .expect("table mutator cache poisoned")
-                    .back_off();
-                return Ok(None);
-            }
-            let Some(record) = objects.borrow_current_table_record(object)? else {
-                return Ok(None);
-            };
-            if !runtime.validate_object_read_witness(witness) {
-                self.mutator
-                    .get_mut()
-                    .expect("table mutator cache poisoned")
-                    .back_off();
-                return Ok(None);
-            }
-            TableSelection::Current {
-                record,
-                witness: Some(witness),
-            }
-        };
-        if let TableSelection::Current { record, .. } = &selected {
-            runtime
-                .storage_execution_owner()?
-                .validate(record.backing_key())?;
+        fn read_array_len(
+            state: &mut TransactionStateG<Self>,
+            objects: &mut ObjectTable,
+            raw: TransactionRefBits,
+        ) -> Result<usize> {
+            let object = state.object_id_for_transaction_ref_handle(objects, raw)?;
+            state.read_array_len(objects, object)
         }
-        let result = match &selected {
-            #[cfg(feature = "transaction-mvcc")]
-            TableSelection::Historical(payload) => {
-                project_historical(request, payload, numeric_abi)?
-            }
-            TableSelection::Current { record, .. } => {
-                // SAFETY: the concrete source/owner and immutable installed
-                // payload were authenticated above under this live User permit.
-                unsafe { record.read(request, numeric_abi)? }
-            }
-        };
-        #[cfg(not(feature = "transaction-mvcc"))]
-        if !witness.is_some_and(|w| runtime.validate_object_read_witness(w)) {
-            self.mutator
-                .get_mut()
-                .expect("table mutator cache poisoned")
-                .back_off();
-            return Ok(None);
+        fn copy_array_range(
+            state: &mut TransactionStateG<Self>,
+            objects: &mut ObjectTable,
+            _dst: TransactionRefBits,
+            dst_object: ObjectId,
+            dst_index: usize,
+            src: TransactionRefBits,
+            src_index: usize,
+            len: usize,
+        ) -> Result<()> {
+            let src_object = state.object_id_for_transaction_ref_handle(objects, src)?;
+            state.copy_array_range(objects, dst_object, dst_index, src_object, src_index, len)
         }
-        let state = self
-            .mutator
-            .get_mut()
-            .expect("table mutator cache poisoned");
-        state.segment.get_or_insert(permit);
-        let workspace_revision = state.workspace_revision;
-        state.insert(Entry {
-            object,
-            transaction,
-            snapshot,
-            workspace_revision,
-            selection: selected,
-        });
-        Ok(Some(result))
+        fn read_cached_object(
+            state: &mut TransactionStateG<Self>,
+            objects: &mut ObjectTable,
+            object: ObjectId,
+            request: ObjectRead,
+        ) -> Result<Option<ObjectReadResult>> {
+            match state.read_table_object_request(objects, object, request, false)? {
+                Some(value) => value.into_result().map(Some),
+                None => Ok(None),
+            }
+        }
     }
 }
 

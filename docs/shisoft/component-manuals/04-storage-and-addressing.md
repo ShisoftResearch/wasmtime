@@ -578,6 +578,16 @@ pub(crate) trait MutatorAddressing: Addressing {
     // set_mutator_enabled, suspend/resume/retain segment,
     // invalidate / reset / bump workspace, read backoff
 }
+// Implemented only by the selected mode: its bodies run that build's state
+// read paths (`addressing/offset.rs`; the object table's in
+// `state/table_mutator.rs`, module `object_access`, declared for table builds).
+pub(crate) trait ObjectAccessAddressing: Addressing {
+    // prepare_write_source (offsets: copy the visible source into the write
+    //   workspace; object table: nothing), read_field -> ObjectFieldRead
+    //   { Abi | Value }, read_array_len, copy_array_range,
+    // read_cached_object (the object table's bounded record cache ahead of the
+    //   canonical read in read_object_request; offsets: None)
+}
 pub(crate) trait RecoveryAddressing: Addressing {
     // decode_root_slot, prepare_recovered_install, install_recovered_staging,
     // validate_survivor_witness (default Ok; offsets: one region, a PersistentDirectRef)
@@ -630,7 +640,13 @@ These go through `A::...`:
   `CONTROL_CAPTURE_RUNS` from `GC_CONTROL_CAPTURE` and `GC_CHAIN_MEMBERS`,
   `GC_CERTIFIES_PAYLOAD`, `OFFSET_CACHED_READS`, `MOVE_NEEDS_DRAINED_HOMES`),
   each pinned to a feature expression; for Zero each is false or unchanged;
-- the version store's key (`HomeKey`, M06 6.2).
+- the version store's key (`HomeKey`, M06 6.2);
+- the object builtins of `vm/libcalls.rs` (`struct.get/set`, `array.get/set/
+  fill/copy/len/init_*`) through `ObjectAccessAddressing`, and volatile
+  handles through `encode_volatile`;
+- the whole-dead step of a paged cycle (`GC_CHAIN_MEMBERS`: chain-member modes
+  end it in the control capture) and explicit object compaction
+  (`GC_COPIES_SURVIVORS`), both in `state.rs`.
 
 Not everything mode-specific does yet: shared state code still has
 `cfg(feature = "transaction-address-offset")` gates and `SELECTED_IS_OFFSET`

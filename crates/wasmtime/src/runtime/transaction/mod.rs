@@ -97,8 +97,8 @@ mod object_table;
 mod object_value;
 #[cfg(feature = "transaction")]
 pub(crate) use addressing::{
-    Addressing, CommitAddressing, MutatorAddressing, RecoveryAddressing, ReferenceAddressing,
-    RefClass, SelectedAddressing,
+    Addressing, CommitAddressing, MutatorAddressing, ObjectAccessAddressing, ObjectFieldRead,
+    RecoveryAddressing, ReferenceAddressing, RefClass, SelectedAddressing,
 };
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use addressing::MvccAddressing;
@@ -126,6 +126,8 @@ pub(crate) mod type_layout;
 mod version_chain;
 pub(crate) mod version_store;
 mod visibility;
+#[cfg(feature = "transaction")]
+pub(crate) use visibility::{SelectedVisibility, Visibility};
 mod wasmtime_layout;
 #[cfg(feature = "transaction")]
 pub use components::{
@@ -259,10 +261,6 @@ use type_layout::TypeLayoutId;
 #[cfg(test)]
 use type_layout::{PersistentTypeKind, PersistentTypeLayout, TraceSlotKind, TypeLayoutRegistry};
 
-#[cfg(not(feature = "transaction-address-offset"))]
-pub(crate) use object_heap::TableObjectRead;
-#[cfg(feature = "transaction-address-offset")]
-pub(crate) use state::DirectReferenceRead;
 pub(crate) use state::PersistentRootKey;
 #[cfg(feature = "transaction-gc-offset-moving")]
 pub(crate) use state::{DirectMovingAdmission, moving_test_crash};
@@ -271,7 +269,9 @@ pub(crate) use state::{
     TransactionStateG,
 };
 #[cfg(feature = "transaction-mvcc")]
-pub(crate) use state::{MvccInPlaceHomes, MvccTerminalDecision, SelectedMvccTerminalCommitState};
+pub(crate) use state::{
+    MvccInPlaceHomes, MvccTerminalCommitState, MvccTerminalDecision, SelectedMvccTerminalCommitState,
+};
 pub(crate) use state::NativeExternRoot;
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) use state::PreparedDirectCommit;

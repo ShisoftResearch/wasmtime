@@ -3,6 +3,8 @@ use std::str;
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
 
+    check_transaction_component_selection();
+
     // NB: duplicating a workaround in the wasmtime-fiber build script.
     custom_cfg("asan", cfg_is("sanitize", "address"));
 
@@ -134,4 +136,64 @@ fn build_c_helpers() {
     println!("cargo:rerun-if-changed=src/runtime/vm/helpers.c");
     build.file("src/runtime/vm/helpers.c");
     build.compile("wasmtime-helpers");
+}
+
+/// The transaction runtime compiles one implementation per component, chosen
+/// by Cargo features (component manual M00 0.2). Two choices are exclusive and
+/// are checked here, once, rather than by pairwise `compile_error!` gates in
+/// the crate: exactly one concurrency-control policy, and at most one primary
+/// logging scheme (neither is Zero).
+fn check_transaction_component_selection() {
+    if std::env::var_os("CARGO_FEATURE_TRANSACTION").is_none() {
+        return;
+    }
+    const CC: &[&str] = &[
+        "transaction-cc-lockbased",
+        "transaction-cc-nowait-abort",
+        "transaction-cc-wound-wait",
+        "transaction-cc-wait-die",
+        "transaction-cc-strict-2pl",
+        "transaction-cc-optimistic-validation",
+        "transaction-cc-timestamp-ordering",
+    ];
+    const LOGGING: &[&str] = &["transaction-logging-undo", "transaction-logging-redo"];
+    let enabled = |features: &[&'static str]| -> Vec<&'static str> {
+        features
+            .iter()
+            .copied()
+            .filter(|feature| {
+                let var = format!("CARGO_FEATURE_{}", feature.to_uppercase().replace('-', "_"));
+                std::env::var_os(var).is_some()
+            })
+            .collect()
+    };
+    const CC_LIST: &str = "transaction-cc-lockbased, transaction-cc-nowait-abort, \
+         transaction-cc-wound-wait, transaction-cc-wait-die, \
+         transaction-cc-strict-2pl, or \
+         transaction-cc-optimistic-validation, or \
+         transaction-cc-timestamp-ordering";
+    let cc = enabled(CC);
+    if cc.is_empty() {
+        selection_error(&format!(
+            "transaction requires one transaction concurrency-control feature: {CC_LIST}"
+        ));
+    }
+    if cc.len() > 1 {
+        selection_error(&format!(
+            "select exactly one transaction concurrency-control feature: {CC_LIST} \
+             (enabled: {})",
+            cc.join(", ")
+        ));
+    }
+    if enabled(LOGGING).len() > 1 {
+        selection_error(
+            "select at most one primary logging scheme: \
+             transaction-logging-undo or transaction-logging-redo",
+        );
+    }
+}
+
+fn selection_error(message: &str) -> ! {
+    eprintln!("error: {message}");
+    std::process::exit(1);
 }

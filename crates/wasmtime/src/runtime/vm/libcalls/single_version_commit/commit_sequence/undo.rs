@@ -2,7 +2,7 @@
 //! the commit point. The region's version store keeps each overwritten home's
 //! pre-image, pending until the commit point stamps it.
 
-use super::super::single_version_commit::CommitRollback;
+use super::super::CommitRollback;
 use super::super::*;
 use super::CommitSequence;
 use crate::runtime::transaction::logging::UndoLogging;

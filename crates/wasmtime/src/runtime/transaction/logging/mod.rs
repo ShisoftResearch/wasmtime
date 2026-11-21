@@ -42,13 +42,8 @@ use super::version_store::{
 };
 use crate::runtime::vm::TMemory;
 
-#[cfg(all(
-    feature = "transaction-logging-undo",
-    feature = "transaction-logging-redo"
-))]
-compile_error!(
-    "select at most one primary logging scheme: transaction-logging-undo or transaction-logging-redo"
-);
+// At most one primary logging feature is enforced by `build.rs`
+// (`check_transaction_component_selection`).
 
 /// A durability logging scheme. Its constants describe where object and
 /// linear-memory data lives and which commit sequence it owns; the hooks are

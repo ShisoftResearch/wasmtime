@@ -58,18 +58,15 @@
 use crate::ExternRef;
 use crate::bail_bug;
 #[cfg(not(feature = "transaction-mvcc"))]
-mod commit_sequence;
-#[cfg(not(feature = "transaction-mvcc"))]
-use commit_sequence::CommitSequence;
-#[cfg(not(feature = "transaction-mvcc"))]
 mod single_version_commit;
 #[cfg(feature = "transaction-mvcc")]
-mod mvcc_commit_sequence;
+mod mvcc_commit;
+// Read by `snapshot_tests.rs` (offset + MVCC tests only).
+#[cfg(all(test, feature = "transaction-mvcc"))]
+#[allow(unused_imports)]
+use mvcc_commit::semantic_transaction_global_snapshot;
 use wasmtime_environ::TransactionRefBits;
-#[cfg(feature = "transaction-address-offset")]
-type NonZeroTransactionRef = core::num::NonZeroU64;
-#[cfg(not(feature = "transaction-address-offset"))]
-type NonZeroTransactionRef = core::num::NonZeroU32;
+type NonZeroTransactionRef = core::num::NonZero<TransactionRefBits>;
 
 #[cfg(feature = "transaction-address-offset")]
 mod transaction_identity;
@@ -120,22 +117,24 @@ use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
 use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::transaction::{
-    Addressing, CommitAddressing, RefClass, ReferenceAddressing, SelectedAddressing,
-    TransactionAddressingMode,
+    Addressing, CommitAddressing, ObjectAccessAddressing, ObjectFieldRead, RefClass,
+    ReferenceAddressing, SelectedAddressing, TransactionAddressingMode,
 };
+use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme, SelectedVisibility, Visibility};
+#[cfg(not(feature = "transaction-mvcc"))]
+use crate::runtime::transaction::collect_tmemory_access_versions;
 #[cfg(feature = "transaction-mvcc")]
-use crate::runtime::transaction::MvccAddressing;
-use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme};
+use crate::runtime::transaction::{MvccAddressing, TMemoryGranuleSnapshot};
 #[cfg(feature = "gc")]
 use crate::runtime::transaction::DurableExternRefHostData;
 #[cfg(all(test, feature = "transaction-mvcc"))]
 use crate::runtime::transaction::MvccCommitFaultPoint;
-#[cfg(not(feature = "transaction-mvcc"))]
-use crate::runtime::transaction::PendingCommitLogEntry;
+// Read by `commit_retry_tests.rs` (offset + MVCC tests only).
+#[cfg(all(test, feature = "transaction-mvcc"))]
+#[allow(unused_imports)]
+use alloc::sync::Arc;
 #[cfg(all(feature = "gc", feature = "transaction"))]
 use crate::runtime::transaction::TransactionExternalizedRefHostData;
-#[cfg(not(feature = "transaction-mvcc"))]
-use crate::runtime::transaction::collect_tmemory_access_versions;
 use crate::runtime::transaction::{
     DurableReferenceRegistry, GlobalSnapshot, GranuleId, OBJECT_VALUE_ABI_LIVE_REF_KIND_EXTERN,
     OBJECT_VALUE_ABI_LIVE_REF_KIND_FUNC, OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
@@ -147,12 +146,6 @@ use crate::runtime::transaction::{
     WasmtimePersistentFieldLayout, WasmtimePersistentFieldLayoutAbi,
     collect_tmemory_access_snapshot, combine_operation_and_cleanup_results,
 };
-#[cfg(feature = "transaction-mvcc")]
-use crate::runtime::transaction::{
-    InstalledDomainKeys, MvccRuntime, MvccTerminalDecision, SelectedMvccTerminalCommitState,
-    PreparedDomainValues, PreparedObjectValue, PreparedValue, TMEMORY_GRANULE_SIZE,
-    TMemoryGranuleSnapshot,
-};
 use crate::runtime::vm::VMGcRef;
 use crate::runtime::vm::{
     self, FuncRefTableId, GcStore, HostResultHasUnwindSentinel, TableElementType, VMStore, f32x4,
@@ -162,10 +155,6 @@ use crate::runtime::vm::{
 use crate::{ArrayType, StructType};
 use crate::{Engine, HeapType, StorageType, ValType};
 use alloc::collections::BTreeMap;
-#[cfg(feature = "transaction-mvcc")]
-use alloc::collections::BTreeSet;
-#[cfg(feature = "transaction-mvcc")]
-use alloc::sync::Arc;
 use core::convert::Infallible;
 use core::ptr::NonNull;
 #[cfg(feature = "threads")]
@@ -376,16 +365,7 @@ fn memory_grow(
 // Transaction libcalls execute compiled transactional operators against
 // store-local transaction state and per-instance `tmemory` sidecars.
 fn transaction_enter_tfunc(store: &mut dyn VMStore, instance: InstanceId) -> Result<u32> {
-    #[cfg(feature = "transaction-mvcc")]
-    if store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .has_mvcc_terminal_commit()
-    {
-        transaction_commit_mvcc_impl(store, instance)?;
-    }
-    #[cfg(not(feature = "transaction-mvcc"))]
-    let _ = instance;
+    <SelectedVisibility as CommitDriver>::finish_terminal_commit(store, instance)?;
 
     let store = store.store_opaque_mut();
     let region = store.transaction_region_runtime().clone();
@@ -487,16 +467,7 @@ fn transaction_mutator_poll(store: &mut dyn VMStore, _instance: InstanceId) -> R
 }
 
 fn transaction_begin(store: &mut dyn VMStore, instance: InstanceId) -> Result<()> {
-    #[cfg(feature = "transaction-mvcc")]
-    if store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .has_mvcc_terminal_commit()
-    {
-        transaction_commit_mvcc_impl(store, instance)?;
-    }
-    #[cfg(not(feature = "transaction-mvcc"))]
-    let _ = instance;
+    <SelectedVisibility as CommitDriver>::finish_terminal_commit(store, instance)?;
 
     let store = store.store_opaque_mut();
     let region = store.transaction_region_runtime().clone();
@@ -1188,10 +1159,35 @@ fn transaction_commit_impl(store: &mut dyn VMStore, instance: InstanceId) -> Res
         }
     }
 
-    #[cfg(not(feature = "transaction-mvcc"))]
-    return transaction_commit_single_version_impl(store, instance);
-    #[cfg(feature = "transaction-mvcc")]
-    return transaction_commit_mvcc_impl(store, instance);
+    <SelectedVisibility as CommitDriver>::commit(store, instance)
+}
+
+/// The visibility's commit driver: the commit sequence of
+/// `transaction.commit`. Single-version builds commit in
+/// `single_version_commit.rs`, MVCC builds in `mvcc_commit.rs`; each
+/// implements this for its `SelectedVisibility`, so the shared entry points
+/// dispatch statically and name no visibility.
+pub(super) trait CommitDriver: Visibility {
+    /// Commits the active transaction.
+    fn commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<()>;
+
+    /// Whether a terminal commit an earlier call began is still in flight.
+    /// Only an MVCC commit outlives the call that began it
+    /// (`MvccTerminalCommitState`); a single-version commit never does.
+    fn terminal_commit_pending(_store: &mut dyn VMStore) -> bool {
+        false
+    }
+
+    /// Before a transaction starts (or a transactional function is entered),
+    /// completes a terminal commit still in flight, and reports whether there
+    /// was one.
+    fn finish_terminal_commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<bool> {
+        if !Self::terminal_commit_pending(store) {
+            return Ok(false);
+        }
+        Self::commit(store, instance)?;
+        Ok(true)
+    }
 }
 
 /// All entry points, including constructor/MVCC direct calls, retain escaping
@@ -1320,2040 +1316,6 @@ fn publish_transaction_commit_authority(
         .store_opaque_mut()
         .transaction_state_mut()
         .publish_commit_lp(stream, txid, marker)
-}
-
-#[cfg(not(feature = "transaction-mvcc"))]
-fn transaction_commit_single_version_impl(
-    store: &mut dyn VMStore,
-    instance: InstanceId,
-) -> Result<()> {
-    preserve_transaction_commit_references(store)?;
-    {
-        let store = store.store_opaque_mut();
-        let (engine, gc_store, durable_refs, state, object_table) =
-            store.transaction_promotion_context_mut();
-        let mut adapter =
-            StoreBackedOrdinaryGcPromotionAdapter::new(engine, gc_store, durable_refs);
-        state
-            .promote_persistent_references_before_commit_with_adapter(object_table, &mut adapter)?;
-        state.finalize_transaction_local_objects_after_promotion(object_table)?;
-    }
-    validate_staged_extern_leaves(store, instance)?;
-
-    let (prepared_commit, commit_admission) = prepare_commit_with_admission(store)?;
-
-    if !store
-        .store_opaque()
-        .transaction_state()
-        .can_commit_without_publication()?
-    {
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .ensure_publication_allocator_initialized()?;
-    }
-
-    let _user_transaction_region_permit = {
-        let state = store.store_opaque_mut().transaction_state_mut();
-        if let Some(runtime) = state.shared_region_runtime_for_publication() {
-            Some(runtime.begin_user_transaction_region()?)
-        } else {
-            None
-        }
-    };
-
-    let _certification = store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .acquire_single_version_certification()?;
-
-    let mut rollback = single_version_commit::CommitRollback::capture(store, instance)?;
-    let result = transaction_commit_single_version_certified(
-        store,
-        instance,
-        &mut rollback,
-        &prepared_commit,
-    );
-    let result = rollback.finish_on_error(store, result);
-    let cleanup = abort_active_transaction_on_error(store, &result);
-    SelectedAddressing::retain_quarantined_admission(
-        store.store_opaque_mut().transaction_state_mut(),
-        commit_admission,
-    );
-    combine_operation_and_cleanup_results(
-        result,
-        cleanup,
-        "failed to abort single-version transaction after certified commit failure",
-    )
-}
-
-#[cfg(not(feature = "transaction-mvcc"))]
-fn transaction_commit_single_version_certified(
-    store: &mut dyn VMStore,
-    instance: InstanceId,
-    rollback: &mut single_version_commit::CommitRollback,
-    prepared_commit: &<SelectedAddressing as Addressing>::PreparedCommit,
-) -> Result<()> {
-    {
-        let opaque = store.store_opaque_mut();
-        let (state, objects) = opaque.transaction_state_and_object_table_mut();
-        SelectedAddressing::validate_pending_commit(prepared_commit, state, objects)?;
-    }
-    let (records, read_granules, write_granules) = {
-        let state = store.store_opaque_mut().transaction_state_mut();
-        (
-            state.staged_records()?,
-            state.active_read_granules()?,
-            state.active_write_granules()?,
-        )
-    };
-
-    for granule in read_granules {
-        let current_version = current_granule_version(store, instance, granule)?;
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .validate_active_read(granule, current_version)?;
-    }
-    for granule in write_granules {
-        let current_version = current_granule_version(store, instance, granule)?;
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .validate_active_write(granule, current_version)?;
-    }
-
-    if store
-        .store_opaque()
-        .transaction_state()
-        .can_commit_without_publication()?
-    {
-        let (state, objects) = store
-            .store_opaque_mut()
-            .transaction_state_and_object_table_mut();
-        state.begin_terminal_commit_with_object_cleanup(objects)?;
-        return state.complete_commit();
-    }
-
-    let (stream_id, txid) = store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .durable_publication_ids()?;
-
-    {
-        let store = store.store_opaque_mut();
-        let (state, object_table) = store.transaction_state_and_object_table_mut();
-        state.begin_terminal_commit_with_object_cleanup(object_table)?;
-    }
-
-    rollback.mark_install_started();
-    for record in &records {
-        if matches!(record, StagedRecord::MemorySize { .. }) {
-            apply_staged_transaction_record(store, instance, record)?;
-        }
-    }
-    let (mut final_marker, redo_installs) =
-        commit_staged_tmemory_records(store, instance, &records, stream_id, txid)?;
-
-    for record in &records {
-        if !matches!(record, StagedRecord::MemorySize { .. }) {
-            apply_staged_transaction_record(store, instance, record)?;
-        }
-    }
-
-    let mut home_updates = Vec::new();
-    let (durable_publications, root_delta, mut persistent_gc_delta) = {
-        let store = store.store_opaque_mut();
-        let (state, object_table) = store.transaction_state_and_object_table_mut();
-        let mut object_publications = Vec::new();
-        <SelectedLoggingScheme as LoggingScheme>::stage_object_payloads(
-            state,
-            object_table,
-            &mut object_publications,
-            &mut home_updates,
-        )?;
-        let root_delta = state.staged_persistent_root_delta(&*object_table)?;
-        SelectedAddressing::validate_commit(
-            &prepared_commit,
-            state,
-            &object_publications,
-            &root_delta,
-        )?;
-        let root_publications = state.persistent_root_publications(&root_delta)?;
-        let tmemory_size_publications = state.tmemory_size_publications()?;
-        let persistent_gc_delta =
-            state.persistent_gc_commit_delta(&*object_table, &object_publications)?;
-        object_publications.extend(root_publications);
-        object_publications.extend(tmemory_size_publications);
-        (object_publications, root_delta, persistent_gc_delta)
-    };
-    // In-place reference changes produce no publication, so they must
-    // invalidate the reachability cache explicitly.
-    persistent_gc_delta.invalidates_reachable_cache |= !home_updates.is_empty();
-    let mut durable_publication_markers = Vec::new();
-    if !durable_publications.is_empty() {
-        durable_publication_markers = {
-            let store = store.store_opaque_mut();
-            let (state, object_table) = store.transaction_state_and_object_table_mut();
-            state.publish_object_publications_before_commit_with_markers(
-                stream_id,
-                txid,
-                &*object_table,
-                &durable_publications,
-            )?
-        };
-        final_marker = durable_publication_markers.last().copied().or(final_marker);
-    }
-    if !home_updates.is_empty() {
-        // The home after-images in the addressing's durable encoding, now that
-        // the records this commit publishes (promotions) have their words.
-        let store = store.store_opaque_mut();
-        let (state, object_table) = store.transaction_state_and_object_table_mut();
-        <SelectedAddressing as crate::runtime::transaction::addressing::HomeAddressing>::finalize_home_updates(
-            state,
-            object_table,
-            &durable_publications,
-            &durable_publication_markers,
-            &mut home_updates,
-        )?;
-    }
-    // Undo/Redo logging: committed objects change in place. Their images are
-    // logged after the publications of new objects, so the last one carries
-    // the commit point. Undo then overwrites the homes before the commit
-    // point; Redo overwrites them after it.
-    for update in &home_updates {
-        let marker = store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .publish_object_image_before_commit(stream_id, txid, update)?;
-        final_marker = Some(marker);
-    }
-    <SelectedLoggingScheme as CommitSequence>::install_homes_before_commit(
-        store,
-        stream_id,
-        txid,
-        &home_updates,
-        rollback,
-    )?;
-    let mut lp_published = false;
-    if let Some(marker) = final_marker {
-        #[cfg(test)]
-        if let Some(gate) = store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .take_pause_next_commit_before_lp_for_test()
-        {
-            gate.wait()?;
-        }
-        if store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .take_fail_next_commit_before_lp_for_test()
-        {
-            bail!("transaction test failure before commit LP");
-        }
-        crash_before_commit_lp_for_test();
-        <SelectedLoggingScheme as CommitSequence>::before_commit_point(&mut rollback.homes);
-        publish_transaction_commit_authority(
-            store,
-            stream_id,
-            txid,
-            marker,
-            &durable_publications,
-            &durable_publication_markers,
-            &prepared_commit,
-        )?;
-        lp_published = true;
-        // Stamp the commit in the version store (Undo also drops the
-        // pre-images no pin needs; Redo's images become visible).
-        <SelectedLoggingScheme as CommitSequence>::at_commit_point(&mut rollback.homes)?;
-        crash_after_commit_lp_for_test();
-    }
-
-    // Redo linear memory installs only after the commit point. Without a
-    // commit point nothing was logged, so there is nothing to install.
-    if lp_published {
-        if let Err(error) = <SelectedLoggingScheme as CommitSequence>::finish_after_commit(
-            store,
-            stream_id,
-            txid,
-            redo_installs,
-            &home_updates,
-            &mut rollback.homes,
-        ) {
-            let quarantine = store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .quarantine_active_publication_for_recovery();
-            return combine_operation_and_cleanup_results(
-                Err(error.context(
-                    "transaction committed durably; redo installation requires recovery",
-                )),
-                quarantine,
-                "failed to quarantine committed redo installation",
-            );
-        }
-    } else {
-        ensure!(
-            redo_installs.0.is_empty() && home_updates.is_empty(),
-            "object or memory images were logged without a commit point"
-        );
-    }
-    for update in &home_updates {
-        store
-            .store_opaque_mut()
-            .transaction_object_table_mut()
-            .note_home_updated(update.object_id)?;
-    }
-
-    let object_install_result = (|| -> Result<()> {
-        #[cfg(test)]
-        if lp_published
-            && store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .take_single_version_post_lp_fault_for_test(false)
-        {
-            bail!("injected single-version post-LP object installation failure");
-        }
-        if durable_publication_markers.is_empty() {
-            return Ok(());
-        }
-        let store = store.store_opaque_mut();
-        let (state, object_table) = store.transaction_state_and_object_table_mut();
-        state
-            .install_committed_mapped_object_publications(
-                object_table,
-                &durable_publications,
-                &durable_publication_markers,
-            )
-            .map(|_| ())
-    })();
-    if let Err(error) = object_install_result {
-        if lp_published {
-            let quarantine = store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .quarantine_active_publication_for_recovery();
-            return combine_operation_and_cleanup_results(
-                Err(error.context(
-                    "transaction committed durably; object installation requires recovery",
-                )),
-                quarantine,
-                "failed to quarantine committed object installation",
-            );
-        }
-        return Err(error);
-    }
-    store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .complete_commit_with_persistent_root_delta(root_delta)?;
-
-    let store = store.store_opaque_mut();
-    let (state, object_table) = store.transaction_state_and_object_table_mut();
-    // The transaction is already committed at this point. Persistent GC
-    // observation is opportunistic runtime maintenance and must not turn a
-    // completed commit into an apparent failure.
-    let _ = state.observe_persistent_gc_commit_delta_after_commit_best_effort(
-        object_table,
-        &persistent_gc_delta,
-    );
-    Ok(())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn validate_mvcc_unversioned_reads(
-    store: &mut dyn VMStore,
-    instance: InstanceId,
-    reads: &BTreeSet<GranuleId>,
-) -> Result<()> {
-    {
-        let store = store.store_opaque_mut();
-        let (state, object_table) = store.transaction_state_and_object_table_mut();
-        state.validate_active_object_reads(object_table)?;
-    }
-    for granule in reads.iter().copied() {
-        if matches!(granule, GranuleId::TData { .. } | GranuleId::TElem { .. }) {
-            let version = current_granule_version(store, instance, granule)?;
-            store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .validate_active_read(granule, version)?;
-        }
-    }
-    Ok(())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -> Result<()> {
-    if store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .has_mvcc_terminal_commit()
-    {
-        return drive_mvcc_terminal_commit(store);
-    }
-
-    preserve_transaction_commit_references(store)?;
-    {
-        let store = store.store_opaque_mut();
-        let (engine, gc_store, durable_refs, state, object_table) =
-            store.transaction_promotion_context_mut();
-        let mut adapter =
-            StoreBackedOrdinaryGcPromotionAdapter::new(engine, gc_store, durable_refs);
-        state
-            .promote_persistent_references_before_commit_with_adapter(object_table, &mut adapter)?;
-        state.finalize_transaction_local_objects_after_promotion(object_table)?;
-    }
-    validate_staged_extern_leaves(store, instance)?;
-
-    let (prepared_commit, commit_admission) = prepare_commit_with_admission(store)?;
-
-    let (records, visibility, snapshot, transaction, reads, writes) = {
-        let state = store.store_opaque_mut().transaction_state_mut();
-        let (visibility, snapshot, transaction, reads, writes) =
-            state.active_mvcc_commit_context()?;
-        (
-            state.staged_records()?,
-            visibility,
-            snapshot,
-            transaction,
-            reads,
-            writes,
-        )
-    };
-    let staged_objects = {
-        let store = store.store_opaque_mut();
-        let (state, object_table) = store.transaction_state_and_object_table_mut();
-        state.staged_object_payloads_for_commit(&*object_table)?
-    };
-
-    // A read-only commit emits no publication and needs no allocator/binding
-    // bootstrap. Revalidating the complete durable control inventory here made
-    // N independent reads after GC repeatedly scan the same N-object baseline.
-    // Publication paths still bootstrap before taking their outer commit permit.
-    let read_only = writes.is_empty()
-        && staged_objects.is_empty()
-        && !store
-            .store_opaque()
-            .transaction_state()
-            .has_staged_object_payloads();
-    if !read_only {
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .ensure_publication_allocator_initialized()?;
-    }
-
-    let user_transaction_region_permit = {
-        let state = store.store_opaque_mut().transaction_state_mut();
-        if let Some(runtime) = state.shared_region_runtime_for_publication() {
-            Some(runtime.begin_user_transaction_region()?)
-        } else {
-            None
-        }
-    };
-
-    validate_mvcc_unversioned_reads(store, instance, &reads)?;
-    if read_only {
-        let store = store.store_opaque_mut();
-        let (state, object_table) = store.transaction_state_and_object_table_mut();
-        state.begin_terminal_commit_with_object_cleanup(object_table)?;
-        return state.complete_commit();
-    }
-
-    for granule in writes.iter().copied() {
-        let current_version = current_granule_version(store, instance, granule)?;
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .validate_active_write(granule, current_version)?;
-    }
-
-    let certification = store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .acquire_active_mvcc_certification(&visibility, snapshot, transaction, &reads, &writes)?;
-
-    validate_mvcc_unversioned_reads(store, instance, &reads)?;
-    let (commit, mut pending) = visibility.begin_pending_commit()?;
-    #[cfg(test)]
-    visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterCertification)?;
-    let mut physical_values = PreparedDomainValues::default();
-    let mut table_granules = BTreeSet::new();
-    for record in &records {
-        match record {
-            StagedRecord::MemoryGranule {
-                owner_instance,
-                memory_index,
-                granule_index,
-                bytes,
-            } => {
-                let owner = owner_instance.unwrap_or(instance);
-                let granule = GranuleId::TMemory {
-                    instance: owner_instance.map(InstanceId::as_u32),
-                    memory_index: *memory_index,
-                    granule_index: *granule_index,
-                };
-                let current = current_tmemory_granule(
-                    store,
-                    owner,
-                    *memory_index,
-                    *granule_index,
-                    bytes.len(),
-                )?;
-                ensure!(
-                    physical_values
-                        .memories
-                        .insert(
-                            granule,
-                            PreparedValue {
-                                predecessor: current,
-                                value: bytes.clone(),
-                            },
-                        )
-                        .is_none(),
-                    "memory granule was prepared more than once"
-                );
-            }
-            StagedRecord::MemorySize {
-                owner_instance,
-                memory_index,
-                new_pages,
-            } => {
-                let owner = owner_instance.unwrap_or(instance);
-                let granule = GranuleId::TMemorySize {
-                    instance: owner_instance.map(InstanceId::as_u32),
-                    memory_index: *memory_index,
-                };
-                let current =
-                    current_tmemory_pages(store, owner, TMemoryIndex::from_u32(*memory_index))?;
-                ensure!(
-                    physical_values
-                        .memory_sizes
-                        .insert(
-                            granule,
-                            PreparedValue {
-                                predecessor: current,
-                                value: *new_pages,
-                            },
-                        )
-                        .is_none(),
-                    "memory size was prepared more than once"
-                );
-            }
-            StagedRecord::Global {
-                owner_instance,
-                global_index,
-                value,
-            } => {
-                let owner = owner_instance.unwrap_or(instance);
-                let granule = store
-                    .store_opaque()
-                    .transaction_state()
-                    .global_granule_id(Some(owner), *global_index);
-                let current = read_global_snapshot_like(
-                    store,
-                    owner,
-                    TGlobalIndex::from_u32(*global_index),
-                    *value,
-                )?;
-                let current =
-                    semantic_transaction_global_snapshot(store.store_opaque_mut(), current)?;
-                let value = semantic_transaction_global_snapshot(store.store_opaque_mut(), *value)?;
-                ensure!(
-                    physical_values
-                        .globals
-                        .insert(
-                            granule,
-                            PreparedValue {
-                                predecessor: current,
-                                value,
-                            },
-                        )
-                        .is_none(),
-                    "global was prepared more than once"
-                );
-            }
-            StagedRecord::TableSize {
-                owner_instance,
-                table_index,
-                new_elements,
-            } => {
-                let owner = owner_instance.unwrap_or(instance);
-                let granule = GranuleId::TTableSize {
-                    instance: owner_instance.map(InstanceId::as_u32),
-                    table_index: *table_index,
-                };
-                let current = u64::try_from(defined_table_size(store, owner, *table_index)?)
-                    .context("defined table size does not fit u64")?;
-                ensure!(
-                    physical_values
-                        .table_sizes
-                        .insert(
-                            granule,
-                            PreparedValue {
-                                predecessor: current,
-                                value: *new_elements,
-                            },
-                        )
-                        .is_none(),
-                    "table size was prepared more than once"
-                );
-            }
-            StagedRecord::TableElement {
-                owner_instance,
-                table_index,
-                element_index,
-                ..
-            } => {
-                table_granules.insert((
-                    owner_instance.map(InstanceId::as_u32),
-                    *table_index,
-                    element_index / TableGranuleSnapshot::ELEMENT_CAPACITY,
-                ));
-            }
-        }
-    }
-
-    for (owner_instance, table_index, granule_index) in table_granules {
-        let owner_instance = owner_instance.map(InstanceId::from_u32);
-        let owner = owner_instance.unwrap_or(instance);
-        let physical_size = u64::try_from(defined_table_size(store, owner, table_index)?)
-            .context("defined table size does not fit u64")?;
-        let final_size = store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .staged_table_size_owned(owner_instance, table_index)
-            .unwrap_or(physical_size);
-        let predecessor =
-            collect_current_table_granule(store, owner, table_index, granule_index, physical_size)?;
-        let mut elements = predecessor.elements().to_vec();
-        let granule_start = granule_index
-            .checked_mul(TableGranuleSnapshot::ELEMENT_CAPACITY)
-            .context("ttable granule start overflow")?;
-        let final_len = final_size
-            .saturating_sub(granule_start)
-            .min(TableGranuleSnapshot::ELEMENT_CAPACITY);
-        let null = records
-            .iter()
-            .find_map(|record| match record {
-                StagedRecord::TableElement {
-                    owner_instance: staged_owner,
-                    table_index: staged_table,
-                    element_index,
-                    value,
-                } if *staged_owner == owner_instance
-                    && *staged_table == table_index
-                    && *element_index / TableGranuleSnapshot::ELEMENT_CAPACITY == granule_index =>
-                {
-                    Some(match value {
-                        TableElementSnapshot::FuncRef(_) => TableElementSnapshot::FuncRef(0),
-                        TableElementSnapshot::GcRef(_) => TableElementSnapshot::GcRef(0),
-                        TableElementSnapshot::TxnRef(_) => TableElementSnapshot::TxnRef(0),
-                        TableElementSnapshot::PersistentObjectRef(_) => {
-                            TableElementSnapshot::TxnRef(0)
-                        }
-                        TableElementSnapshot::NativeExternRef(_) => TableElementSnapshot::GcRef(0),
-                        TableElementSnapshot::SelectedExternRef(_) => {
-                            TableElementSnapshot::TxnRef(0)
-                        }
-                        TableElementSnapshot::RootedExtern { .. }
-                        | TableElementSnapshot::ExternalizedObjectRoot { .. } => {
-                            TableElementSnapshot::GcRef(0)
-                        }
-                    })
-                }
-                _ => None,
-            })
-            .context("staged table granule has no element value")?;
-        elements.resize(
-            usize::try_from(final_len).context("ttable granule length does not fit usize")?,
-            null,
-        );
-        for record in &records {
-            let StagedRecord::TableElement {
-                owner_instance: staged_owner,
-                table_index: staged_table,
-                element_index,
-                value,
-            } = record
-            else {
-                continue;
-            };
-            if *staged_owner != owner_instance
-                || *staged_table != table_index
-                || *element_index / TableGranuleSnapshot::ELEMENT_CAPACITY != granule_index
-            {
-                continue;
-            }
-            let offset = usize::try_from(*element_index - granule_start)
-                .context("ttable granule offset does not fit usize")?;
-            elements[offset] = *value;
-        }
-        let predecessor =
-            semantic_transaction_table_granule(store.store_opaque_mut(), predecessor)?;
-        let value = semantic_transaction_table_granule(
-            store.store_opaque_mut(),
-            TableGranuleSnapshot::new(elements)?,
-        )?;
-        let granule = GranuleId::TTable {
-            instance: owner_instance.map(InstanceId::as_u32),
-            table_index,
-            granule_index,
-        };
-        ensure!(
-            physical_values
-                .tables
-                .insert(granule, PreparedValue { predecessor, value })
-                .is_none(),
-            "table granule was prepared more than once"
-        );
-    }
-
-    for (object, value) in staged_objects {
-        let newly_allocated = store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .object_is_newly_allocated_for_commit(object)?;
-        let predecessor = if newly_allocated {
-            None
-        } else {
-            let store = store.store_opaque_mut();
-            let (_state, object_table) = store.transaction_state_and_object_table_mut();
-            object_table.current_payload_snapshot(object)?
-        };
-        ensure!(
-            physical_values
-                .objects
-                .insert(object, PreparedObjectValue { predecessor, value })
-                .is_none(),
-            "object was prepared more than once"
-        );
-    }
-    #[cfg(test)]
-    visibility.run_predecessor_collected_hook_for_test()?;
-
-    let (stream_id, txid) = store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .durable_publication_ids()?;
-
-    {
-        let store = store.store_opaque_mut();
-        let (state, object_table) = store.transaction_state_and_object_table_mut();
-        state.begin_terminal_commit_with_object_cleanup(object_table)?;
-    }
-
-    let (durable_publications, root_delta, persistent_gc_delta, volatile_objects, homes) = {
-        let store = store.store_opaque_mut();
-        let (state, object_table) = store.transaction_state_and_object_table_mut();
-        let (mut object_publications, volatile_objects, homes) =
-            state.prepare_mvcc_object_payload_publications(object_table)?;
-        let root_delta = state.staged_persistent_root_delta(&*object_table)?;
-        SelectedAddressing::validate_commit(
-            &prepared_commit,
-            state,
-            &object_publications,
-            &root_delta,
-        )?;
-        let root_publications = state.persistent_root_publications(&root_delta)?;
-        let tmemory_size_publications = state.tmemory_size_publications()?;
-        let mut persistent_gc_delta =
-            state.persistent_gc_commit_delta(&*object_table, &object_publications)?;
-        // In-place reference changes produce no publication, so they must
-        // invalidate the reachability cache explicitly.
-        persistent_gc_delta.invalidates_reachable_cache |= homes.has_updates();
-        object_publications.extend(root_publications);
-        object_publications.extend(tmemory_size_publications);
-        (
-            object_publications,
-            root_delta,
-            persistent_gc_delta,
-            volatile_objects,
-            homes,
-        )
-    };
-    // An object overwritten in place keeps its versions in the home version
-    // store, not in the MVCC domains.
-    physical_values
-        .objects
-        .retain(|object, _| !homes.updates_object(*object));
-    let mut homes = homes;
-    SelectedAddressing::stage_native_commit_history(
-        store.store_opaque_mut().transaction_state_mut(),
-        &mut pending,
-        stream_id,
-        txid,
-        &commit,
-        &durable_publications,
-        &mut physical_values,
-    )?;
-    let mut prepare = visibility.begin_prepare(commit.clone())?;
-    prepare.append_prepared_values(physical_values)?;
-    // In-place entries in the same domains-lock window as the pending
-    // versions (no snapshot reader can interleave with either).
-    if let Some(homes) = homes.homes.as_mut() {
-        homes.register(&mut prepare)?;
-    }
-    let prepared_values = prepare.into_values();
-    store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .install_mvcc_terminal_commit(SelectedMvccTerminalCommitState {
-            prepared_commit,
-            commit_admission,
-            instance,
-            stream_id,
-            txid,
-            commit,
-            pending: Some(pending),
-            certification: Some(certification),
-            user_region_permit: user_transaction_region_permit,
-            prepared: prepared_values,
-            installed: InstalledDomainKeys::default(),
-            image_logged: BTreeSet::new(),
-            durable_publications,
-            durable_publication_markers: Vec::new(),
-            durable_publications_installed: BTreeSet::new(),
-            root_delta,
-            persistent_gc_delta,
-            volatile_objects,
-            homes,
-            final_marker: None,
-            lp_published: false,
-            decision: MvccTerminalDecision::Abortable,
-            root_applied: false,
-            version_bumps_applied: false,
-            completion_error: None,
-            #[cfg(test)]
-            inside_install_hook_ran: false,
-            #[cfg(test)]
-            before_publish_hook_ran: false,
-            #[cfg(test)]
-            after_publish_hook_ran: false,
-        })?;
-    drive_mvcc_terminal_commit(store)
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
-    ensure!(
-        !store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .publication_requires_recovery(),
-        "durable publication outcome requires recovery; terminal retry is blocked"
-    );
-    let mut terminal = store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .take_mvcc_terminal_commit()
-        .context("MVCC terminal commit state is missing")?;
-    {
-        let admission = (|| -> Result<()> {
-            if terminal.commit_admission.is_none() {
-                terminal.commit_admission = SelectedAddressing::acquire_commit_admission(
-                    &terminal.prepared_commit,
-                    store.store_opaque().transaction_state(),
-                    store.store_opaque().transaction_region_runtime(),
-                )?;
-            }
-            SelectedAddressing::validate_commit(
-                &terminal.prepared_commit,
-                store.store_opaque().transaction_state(),
-                &terminal.durable_publications,
-                &terminal.root_delta,
-            )?;
-            Ok(())
-        })();
-        if let Err(error) = admission {
-            store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .install_mvcc_terminal_commit(terminal)?;
-            return Err(error);
-        }
-    }
-    let visibility = store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .active_mvcc_commit_context()?
-        .0;
-
-    if terminal.decision == MvccTerminalDecision::Rollback {
-        let original = terminal
-            .completion_error
-            .clone()
-            .unwrap_or_else(|| "MVCC commit rollback retry".to_string());
-        return finish_mvcc_pre_decision_failure(store, &visibility, terminal, original);
-    }
-
-    let attempt = (|| -> Result<()> {
-        ensure!(
-            terminal.durable_publication_markers.len() <= terminal.durable_publications.len(),
-            "retained publication progress exceeds prepared batch"
-        );
-        if terminal.decision == MvccTerminalDecision::ForceCommit {
-            // The LP (or markerless irreversible decision) is already accepted.
-            // Resume only the idempotent remaining installations and cleanup.
-            return force_complete_mvcc_commit(store, &visibility, &mut terminal);
-        }
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterPreparation)?;
-        install_mvcc_abortable_current_values(store, &visibility, &mut terminal)?;
-        publish_mvcc_durable_values(store, &mut terminal)?;
-        // In-place object images after the publications (the last image
-        // carries the commit point), then (Undo) the in-place home writes.
-        mvcc_commit_sequence::install_mvcc_home_values(store, &visibility, &mut terminal)?;
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterDurablePublication)?;
-
-        if let Some(marker) = terminal.final_marker {
-            if store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .take_fail_next_commit_before_lp_for_test()
-            {
-                bail!("transaction test failure before commit LP");
-            }
-            crash_before_commit_lp_for_test();
-            publish_transaction_commit_authority(
-                store,
-                terminal.stream_id,
-                terminal.txid,
-                marker,
-                &terminal.durable_publications,
-                &terminal.durable_publication_markers,
-                &terminal.prepared_commit,
-            )?;
-            terminal.lp_published = true;
-            crash_after_commit_lp_for_test();
-            terminal.decision = MvccTerminalDecision::ForceCommit;
-            #[cfg(test)]
-            visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterDurableLp)?;
-        } else if mvcc_has_irreversible_current_work(&terminal) {
-            // Markerless commits have no durable LP. Crossing this internal
-            // decision keeps the record pending and the certification permit
-            // held while synchronous force-completion installs values that
-            // cannot be rolled back (notably monotonic size growth).
-            terminal.decision = MvccTerminalDecision::ForceCommit;
-        }
-
-        if terminal.decision == MvccTerminalDecision::ForceCommit {
-            force_complete_mvcc_commit(store, &visibility, &mut terminal)?;
-        } else {
-            publish_mvcc_record_and_cleanup(store, &visibility, &mut terminal)?;
-        }
-        Ok(())
-    })();
-
-    match attempt {
-        Ok(()) => Ok(()),
-        Err(error) if terminal.decision == MvccTerminalDecision::Abortable => {
-            finish_mvcc_pre_decision_failure(store, &visibility, terminal, format!("{error:#}"))
-        }
-        Err(error) => {
-            let original = format!("{error:#}");
-            terminal.completion_error = Some(original.clone());
-            let outcome = if terminal.lp_published {
-                "committed durably"
-            } else {
-                "committed irrevocably"
-            };
-            if store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .active_transaction()
-                .is_none()
-            {
-                return Err(crate::format_err!(
-                    "transaction {outcome} but completion/cleanup failed: {original}"
-                ));
-            }
-            match force_complete_mvcc_commit(store, &visibility, &mut terminal) {
-                Ok(()) => Err(crate::format_err!(
-                    "transaction {outcome} but completion/cleanup failed: {original}"
-                )),
-                Err(completion_error) => {
-                    let combined = crate::format_err!(
-                        "transaction {outcome} but completion/cleanup failed: {original}; force-completion also failed: {completion_error:#}"
-                    );
-                    if store
-                        .store_opaque_mut()
-                        .transaction_state_mut()
-                        .active_transaction()
-                        .is_some()
-                    {
-                        store
-                            .store_opaque_mut()
-                            .transaction_state_mut()
-                            .install_mvcc_terminal_commit(terminal)?;
-                    }
-                    Err(combined)
-                }
-            }
-        }
-    }
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn finish_mvcc_pre_decision_failure(
-    store: &mut dyn VMStore,
-    visibility: &Arc<MvccRuntime>,
-    mut terminal: SelectedMvccTerminalCommitState,
-    original: String,
-) -> Result<()> {
-    if store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .publication_requires_recovery()
-    {
-        terminal.completion_error = Some(original.clone());
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .install_mvcc_terminal_commit(terminal)?;
-        bail!("{original}; durable publication outcome requires recovery, rollback not attempted");
-    }
-    terminal.decision = MvccTerminalDecision::Rollback;
-    terminal.completion_error = Some(original.clone());
-    let abort_record = match terminal.pending.as_mut() {
-        Some(pending) => pending.abort(),
-        None => Ok(()),
-    };
-    if abort_record.is_ok() {
-        terminal.pending = None;
-    }
-    // The transaction is aborted: retire its publication outcome as one
-    // (offsets: the aborted births leave the direct-chain registry, rule B).
-    SelectedAddressing::abort_outcome(store.store_opaque_mut().transaction_state_mut())?;
-    let rollback = rollback_mvcc_current_values(store, visibility, &mut terminal);
-    let remove_versions = if abort_record.is_ok() && rollback.is_ok() {
-        visibility.remove_aborted_commit_versions(&terminal.commit)
-    } else {
-        Ok(())
-    };
-    let typed_retry_required =
-        abort_record.is_err() || rollback.is_err() || remove_versions.is_err();
-    let cleanup = if !typed_retry_required {
-        let store = store.store_opaque_mut();
-        let (state, object_table) = store.transaction_state_and_object_table_mut();
-        state.abort_allocated_objects(object_table)
-    } else {
-        Ok(())
-    };
-
-    let rollback_result = combine_operation_and_cleanup_results(
-        abort_record,
-        rollback,
-        "failed to restore MVCC current values",
-    );
-    let rollback_result = combine_operation_and_cleanup_results(
-        rollback_result,
-        remove_versions,
-        "failed to remove aborted MVCC versions",
-    );
-    let rollback_result = combine_operation_and_cleanup_results(
-        rollback_result,
-        cleanup,
-        "failed to clean up aborted MVCC transaction",
-    );
-    match rollback_result {
-        Ok(()) => Err(crate::format_err!("{original}")),
-        Err(rollback_error) => {
-            let active = store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .active_transaction()
-                .is_some();
-            if typed_retry_required && active {
-                store
-                    .store_opaque_mut()
-                    .transaction_state_mut()
-                    .install_mvcc_terminal_commit(terminal)?;
-                Err(crate::format_err!(
-                    "{original}; MVCC rollback requires an explicit retry: {rollback_error:#}"
-                ))
-            } else {
-                Err(crate::format_err!(
-                    "{original}; MVCC rollback/cleanup also failed: {rollback_error:#}"
-                ))
-            }
-        }
-    }
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn install_mvcc_abortable_current_values(
-    store: &mut dyn VMStore,
-    visibility: &Arc<MvccRuntime>,
-    terminal: &mut SelectedMvccTerminalCommitState,
-) -> Result<()> {
-    #[cfg(not(test))]
-    let _ = visibility;
-
-    let memories = terminal
-        .prepared
-        .memories
-        .iter()
-        .map(|(&key, value)| (key, value.clone()))
-        .collect::<Vec<_>>();
-    for (granule, prepared) in memories {
-        if terminal.installed.memories.contains(&granule) {
-            continue;
-        }
-        let requires_growth = mvcc_memory_install_requires_growth(terminal, granule)?;
-        // Redo: a durable memory logs its after-image here; its home is
-        // installed after the commit point (`force_complete_mvcc_commit`),
-        // before the record is stamped.
-        let after_commit = <SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT
-            && mvcc_memory_backend(store, terminal.instance, granule)? != TMemoryBackend::VMemory;
-        if requires_growth {
-            if mvcc_memory_backend(store, terminal.instance, granule)? == TMemoryBackend::VMemory {
-                continue;
-            }
-            reserve_mvcc_memory_capacity(store, terminal, granule)?;
-            log_mvcc_memory_image_if_needed(store, terminal, granule, &prepared.value, true)?;
-            if !after_commit {
-                install_mvcc_memory_value_within_capacity(
-                    store,
-                    terminal.instance,
-                    granule,
-                    &prepared.value,
-                )?;
-            }
-        } else {
-            log_mvcc_memory_image_if_needed(store, terminal, granule, &prepared.value, false)?;
-            if !after_commit {
-                install_mvcc_memory_value(store, terminal.instance, granule, &prepared.value)?;
-            }
-        }
-        if !after_commit {
-            terminal.installed.memories.insert(granule);
-        }
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterMemoryInstall)?;
-        #[cfg(test)]
-        if !terminal.inside_install_hook_ran {
-            terminal.inside_install_hook_ran = true;
-            visibility.run_inside_install_hook_for_test()?;
-        }
-    }
-
-    let globals = terminal
-        .prepared
-        .globals
-        .iter()
-        .map(|(&key, value)| (key, value.value))
-        .collect::<Vec<_>>();
-    for (granule, value) in globals {
-        if terminal.installed.globals.contains(&granule) {
-            continue;
-        }
-        install_mvcc_global_value(store, terminal.instance, granule, value)?;
-        terminal.installed.globals.insert(granule);
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterGlobalInstall)?;
-    }
-
-    let tables = terminal
-        .prepared
-        .tables
-        .iter()
-        .map(|(&key, value)| (key, value.clone()))
-        .collect::<Vec<_>>();
-    for (granule, prepared) in tables {
-        if terminal.installed.tables.contains(&granule)
-            || prepared.predecessor.elements().len() != prepared.value.elements().len()
-        {
-            continue;
-        }
-        install_mvcc_table_value(store, terminal.instance, granule, &prepared.value)?;
-        terminal.installed.tables.insert(granule);
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterTableInstall)?;
-    }
-    Ok(())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn log_mvcc_memory_image_if_needed(
-    store: &mut dyn VMStore,
-    terminal: &mut SelectedMvccTerminalCommitState,
-    granule: GranuleId,
-    value: &[u8],
-    within_capacity: bool,
-) -> Result<()> {
-    if terminal.image_logged.contains(&granule) {
-        return Ok(());
-    }
-    let GranuleId::TMemory {
-        instance,
-        memory_index,
-        granule_index,
-    } = granule
-    else {
-        bail!("MVCC memory installer received a non-memory granule");
-    };
-    let owner = instance
-        .map(InstanceId::from_u32)
-        .unwrap_or(terminal.instance);
-    let memory = TMemoryIndex::from_u32(memory_index);
-    let image = {
-        let instance_ref = store.instance_mut(owner);
-        let instance_ref = instance_ref.as_ref();
-        let tmemory = instance_ref
-            .get_tmemory(memory)
-            .context("transactional memory operation targeted non-transactional memory")?;
-        if tmemory.backend() == TMemoryBackend::VMemory {
-            terminal.image_logged.insert(granule);
-            return Ok(());
-        }
-        // The scheme's image: an undo before-image (Zero, Undo) or a redo
-        // after-image (Redo).
-        if within_capacity {
-            <SelectedLoggingScheme as LoggingScheme>::prepare_tmemory_image_within_capacity(
-                tmemory,
-                instance,
-                memory_index,
-                granule_index,
-                value,
-            )?
-        } else {
-            <SelectedLoggingScheme as LoggingScheme>::prepare_tmemory_image(
-                tmemory,
-                instance,
-                memory_index,
-                granule_index,
-                value,
-            )?
-        }
-    };
-    let marker = <SelectedLoggingScheme as LoggingScheme>::publish_tmemory_image(
-        store.store_opaque_mut().transaction_state_mut(),
-        terminal.stream_id,
-        terminal.txid,
-        &image,
-    )?;
-    terminal.final_marker = Some(marker);
-    terminal.image_logged.insert(granule);
-    Ok(())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn publish_mvcc_durable_values(
-    store: &mut dyn VMStore,
-    terminal: &mut SelectedMvccTerminalCommitState,
-) -> Result<()> {
-    ensure!(
-        terminal.durable_publication_markers.len() <= terminal.durable_publications.len(),
-        "retained publication progress exceeds prepared batch"
-    );
-    if terminal.durable_publication_markers.len() == terminal.durable_publications.len() {
-        // Preserve the accepted final marker, including an empty object batch
-        // whose final marker came from linear-memory undo publication.
-        return Ok(());
-    }
-    if SelectedAddressing::publishes_native_graph(&terminal.prepared_commit) {
-        ensure!(
-            terminal.durable_publication_markers.is_empty(),
-            "direct publication cannot resume a partial graph batch"
-        );
-        let opaque = store.store_opaque_mut();
-        let (state, objects) = opaque.transaction_state_and_object_table_mut();
-        let markers = state.publish_object_publications_before_commit_with_markers(
-            terminal.stream_id,
-            terminal.txid,
-            objects,
-            &terminal.durable_publications,
-        )?;
-        terminal.final_marker = markers.last().copied().or(terminal.final_marker);
-        terminal.durable_publication_markers = markers;
-        return Ok(());
-    }
-    // Resident publications and native metadata retain ordinary accepted-prefix
-    // progress; graph records above are always published as one closed batch.
-    while terminal.durable_publication_markers.len() < terminal.durable_publications.len() {
-        let index = terminal.durable_publication_markers.len();
-        let publication = terminal.durable_publications[index].clone();
-        let markers = {
-            let opaque = store.store_opaque_mut();
-            let (state, objects) = opaque.transaction_state_and_object_table_mut();
-            state.publish_object_publications_before_commit_with_markers(
-                terminal.stream_id,
-                terminal.txid,
-                objects,
-                core::slice::from_ref(&publication),
-            )?
-        };
-        let marker = *markers
-            .first()
-            .context("durable MVCC publication produced no marker")?;
-        terminal.durable_publication_markers.push(marker);
-        terminal.final_marker = Some(marker);
-    }
-    Ok(())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn mvcc_has_irreversible_current_work(terminal: &SelectedMvccTerminalCommitState) -> bool {
-    !terminal.prepared.memory_sizes.is_empty()
-        || !terminal.prepared.table_sizes.is_empty()
-        || !terminal.volatile_objects.is_empty()
-        || terminal
-            .prepared
-            .memories
-            .keys()
-            .any(|key| !terminal.installed.memories.contains(key))
-        || terminal
-            .prepared
-            .tables
-            .keys()
-            .any(|key| !terminal.installed.tables.contains(key))
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn force_complete_mvcc_commit(
-    store: &mut dyn VMStore,
-    visibility: &Arc<MvccRuntime>,
-    terminal: &mut SelectedMvccTerminalCommitState,
-) -> Result<()> {
-    #[cfg(not(test))]
-    let _ = visibility;
-
-    terminal.decision = MvccTerminalDecision::ForceCommit;
-
-    let memory_sizes = terminal
-        .prepared
-        .memory_sizes
-        .iter()
-        .map(|(&key, value)| (key, value.value))
-        .collect::<Vec<_>>();
-    for (granule, value) in memory_sizes {
-        if terminal.installed.memory_sizes.contains(&granule) {
-            continue;
-        }
-        let GranuleId::TMemorySize {
-            instance,
-            memory_index,
-        } = granule
-        else {
-            bail!("MVCC memory-size installer received a non-size granule");
-        };
-        grow_tmemory_to_pages(
-            store,
-            instance
-                .map(InstanceId::from_u32)
-                .unwrap_or(terminal.instance),
-            memory_index,
-            value,
-        )?;
-        terminal.installed.memory_sizes.insert(granule);
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterMemorySizeInstall)?;
-    }
-
-    let table_sizes = terminal
-        .prepared
-        .table_sizes
-        .iter()
-        .map(|(&key, value)| (key, value.value))
-        .collect::<Vec<_>>();
-    for (granule, value) in table_sizes {
-        if terminal.installed.table_sizes.contains(&granule) {
-            continue;
-        }
-        let GranuleId::TTableSize {
-            instance,
-            table_index,
-        } = granule
-        else {
-            bail!("MVCC table-size installer received a non-size granule");
-        };
-        grow_defined_table_to(
-            store,
-            instance
-                .map(InstanceId::from_u32)
-                .unwrap_or(terminal.instance),
-            table_index,
-            value,
-        )?;
-        terminal.installed.table_sizes.insert(granule);
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterTableSizeInstall)?;
-    }
-
-    let memories = terminal
-        .prepared
-        .memories
-        .iter()
-        .map(|(&key, value)| (key, value.value.clone()))
-        .collect::<Vec<_>>();
-    for (granule, value) in memories {
-        if terminal.installed.memories.contains(&granule) {
-            continue;
-        }
-        install_mvcc_memory_value(store, terminal.instance, granule, &value)?;
-        terminal.installed.memories.insert(granule);
-    }
-    let globals = terminal
-        .prepared
-        .globals
-        .iter()
-        .map(|(&key, value)| (key, value.value))
-        .collect::<Vec<_>>();
-    for (granule, value) in globals {
-        if terminal.installed.globals.contains(&granule) {
-            continue;
-        }
-        install_mvcc_global_value(store, terminal.instance, granule, value)?;
-        terminal.installed.globals.insert(granule);
-    }
-    let committed_targets = SelectedAddressing::committed_targets(
-        store.store_opaque().transaction_state(),
-        &terminal.durable_publications,
-        &terminal.durable_publication_markers,
-    )?;
-    let tables = terminal
-        .prepared
-        .tables
-        .iter()
-        .map(|(&key, value)| (key, value.value.clone()))
-        .collect::<Vec<_>>();
-    for (granule, value) in tables {
-        if terminal.installed.tables.contains(&granule) {
-            continue;
-        }
-        // Newly grown granules were not present in the pre-LP root inventory.
-        // Their semantic identities must use this accepted publication's
-        // destinations even while installation of RAM object metadata is pending.
-        let value = SelectedAddressing::rewrite_committed_table_value(&committed_targets, value)?;
-        install_mvcc_table_value(store, terminal.instance, granule, &value)?;
-        terminal.installed.tables.insert(granule);
-    }
-
-    let volatile = terminal.volatile_objects.clone();
-    for (object, payload) in volatile {
-        if terminal.installed.objects.contains(&object) {
-            continue;
-        }
-        store
-            .store_opaque_mut()
-            .transaction_object_table_mut()
-            .install_current_payload_snapshot(object, &payload)?;
-        terminal.installed.objects.insert(object);
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterObjectInstall)?;
-    }
-
-    #[cfg(test)]
-    visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::BeforeMappedObjectInstall)?;
-    for (index, publication) in terminal.durable_publications.iter().enumerate() {
-        if terminal.durable_publications_installed.contains(&index) {
-            continue;
-        }
-        let marker = terminal
-            .durable_publication_markers
-            .get(index)
-            .copied()
-            .context("durable MVCC publication marker is missing")?;
-        let installed = {
-            let store = store.store_opaque_mut();
-            let (state, object_table) = store.transaction_state_and_object_table_mut();
-            state.install_committed_mapped_object_publications(
-                object_table,
-                core::slice::from_ref(publication),
-                core::slice::from_ref(&marker),
-            )?
-        };
-        terminal.installed.objects.extend(installed);
-        terminal.durable_publications_installed.insert(index);
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterObjectInstall)?;
-    }
-
-    if !terminal.root_applied {
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::DuringRootApply)?;
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .prepare_mvcc_root_commit_completion(terminal.root_delta.clone())?;
-        terminal.root_applied = true;
-    }
-    if !terminal.version_bumps_applied {
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .prepare_mvcc_version_commit_completion()?;
-        terminal.version_bumps_applied = true;
-    }
-    mvcc_commit_sequence::note_mvcc_home_versions(store, terminal)?;
-
-    publish_mvcc_record_and_cleanup(store, visibility, terminal)
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn publish_mvcc_record_and_cleanup(
-    store: &mut dyn VMStore,
-    visibility: &Arc<MvccRuntime>,
-    terminal: &mut SelectedMvccTerminalCommitState,
-) -> Result<()> {
-    #[cfg(not(test))]
-    let _ = visibility;
-
-    #[cfg(test)]
-    if !terminal.before_publish_hook_ran {
-        terminal.before_publish_hook_ran = true;
-        visibility.run_before_publish_hook_for_test()?;
-    }
-    if let Some(pending) = terminal.pending.as_mut() {
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::BeforeRecordPublication)?;
-        let _timestamp = pending.publish()?;
-        if terminal.final_marker.is_none() {
-            terminal.decision = MvccTerminalDecision::ForceCommit;
-        }
-        terminal.pending = None;
-    }
-    // The record is stamped (R10: the certification permit, released below,
-    // serialised this object's committers through their publish), so the
-    // store may now drop the pre-images (install the images) no pin needs.
-    mvcc_commit_sequence::publish_mvcc_homes(store, terminal)?;
-    SelectedAddressing::finish_outcome(store.store_opaque_mut().transaction_state_mut())?;
-    #[cfg(test)]
-    visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterRecordTransition)?;
-    #[cfg(test)]
-    if !terminal.after_publish_hook_ran {
-        terminal.after_publish_hook_ran = true;
-        visibility.run_after_publish_hook_for_test()?;
-    }
-    let persistent_gc_delta = terminal.persistent_gc_delta.clone();
-    {
-        let store = store.store_opaque_mut();
-        let (state, object_table) = store.transaction_state_and_object_table_mut();
-        let _ = state.observe_persistent_gc_commit_delta_after_commit_best_effort(
-            object_table,
-            &persistent_gc_delta,
-        );
-    }
-    #[cfg(test)]
-    visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::DuringCleanup)?;
-    store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .finish_mvcc_commit_cleanup()?;
-    terminal.certification.take();
-    Ok(())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn rollback_mvcc_current_values(
-    store: &mut dyn VMStore,
-    visibility: &Arc<MvccRuntime>,
-    terminal: &mut SelectedMvccTerminalCommitState,
-) -> Result<()> {
-    #[cfg(not(test))]
-    let _ = visibility;
-
-    // The homes were written last (Undo), so they are restored first.
-    mvcc_commit_sequence::rollback_mvcc_home_values(store, visibility, terminal)?;
-
-    let objects = terminal
-        .installed
-        .objects
-        .iter()
-        .rev()
-        .copied()
-        .collect::<Vec<_>>();
-    for object in objects {
-        let prepared = terminal
-            .prepared
-            .objects
-            .get(&object)
-            .context("installed MVCC object has no prepared value")?
-            .clone();
-        let object_table = store.store_opaque_mut().transaction_object_table_mut();
-        match prepared.predecessor {
-            Some(predecessor) => {
-                object_table.install_current_payload_snapshot(object, &predecessor)?
-            }
-            None => {
-                object_table.free(object)?;
-            }
-        }
-        terminal.installed.objects.remove(&object);
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::DuringRollback)?;
-    }
-
-    ensure!(
-        terminal.installed.table_sizes.is_empty(),
-        "MVCC rollback cannot shrink an installed table size"
-    );
-    let tables = terminal
-        .installed
-        .tables
-        .iter()
-        .rev()
-        .copied()
-        .collect::<Vec<_>>();
-    for granule in tables {
-        let predecessor = terminal
-            .prepared
-            .tables
-            .get(&granule)
-            .context("installed MVCC table has no predecessor")?
-            .predecessor
-            .clone();
-        install_mvcc_table_value(store, terminal.instance, granule, &predecessor)?;
-        terminal.installed.tables.remove(&granule);
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::DuringRollback)?;
-    }
-
-    let globals = terminal
-        .installed
-        .globals
-        .iter()
-        .rev()
-        .copied()
-        .collect::<Vec<_>>();
-    for granule in globals {
-        let predecessor = terminal
-            .prepared
-            .globals
-            .get(&granule)
-            .context("installed MVCC global has no predecessor")?
-            .predecessor;
-        install_mvcc_global_value(store, terminal.instance, granule, predecessor)?;
-        terminal.installed.globals.remove(&granule);
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::DuringRollback)?;
-    }
-
-    ensure!(
-        terminal.installed.memory_sizes.is_empty(),
-        "MVCC rollback cannot shrink an installed memory size"
-    );
-    let memories = terminal
-        .installed
-        .memories
-        .iter()
-        .rev()
-        .copied()
-        .collect::<Vec<_>>();
-    for granule in memories {
-        let predecessor = terminal
-            .prepared
-            .memories
-            .get(&granule)
-            .context("installed MVCC memory has no predecessor")?
-            .predecessor
-            .clone();
-        if mvcc_memory_install_requires_growth(terminal, granule)? {
-            install_mvcc_memory_value_within_capacity(
-                store,
-                terminal.instance,
-                granule,
-                &predecessor,
-            )?;
-        } else {
-            install_mvcc_memory_value(store, terminal.instance, granule, &predecessor)?;
-        }
-        terminal.installed.memories.remove(&granule);
-        #[cfg(test)]
-        visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::DuringRollback)?;
-    }
-    Ok(())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn mvcc_memory_install_requires_growth(
-    terminal: &SelectedMvccTerminalCommitState,
-    granule: GranuleId,
-) -> Result<bool> {
-    let GranuleId::TMemory {
-        instance,
-        memory_index,
-        granule_index,
-    } = granule
-    else {
-        bail!("MVCC memory growth check received a non-memory granule");
-    };
-    let size_key = GranuleId::TMemorySize {
-        instance,
-        memory_index,
-    };
-    let Some(size) = terminal.prepared.memory_sizes.get(&size_key) else {
-        return Ok(false);
-    };
-    let granule_start = granule_index
-        .checked_mul(u64::try_from(TMEMORY_GRANULE_SIZE).unwrap())
-        .context("MVCC memory granule offset overflow")?;
-    let old_bytes = size
-        .predecessor
-        .checked_mul(u64::try_from(crate::runtime::vm::memory::tmemory::WASM_PAGE_SIZE).unwrap())
-        .context("MVCC predecessor memory size overflow")?;
-    Ok(granule_start >= old_bytes)
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn mvcc_memory_backend(
-    store: &mut dyn VMStore,
-    default_instance: InstanceId,
-    granule: GranuleId,
-) -> Result<TMemoryBackend> {
-    let GranuleId::TMemory {
-        instance,
-        memory_index,
-        ..
-    } = granule
-    else {
-        bail!("MVCC memory backend query received a non-memory granule");
-    };
-    let owner = instance
-        .map(InstanceId::from_u32)
-        .unwrap_or(default_instance);
-    let instance_ref = store.instance_mut(owner);
-    let instance_ref = instance_ref.as_ref();
-    let tmemory = instance_ref
-        .get_tmemory(TMemoryIndex::from_u32(memory_index))
-        .context("transactional memory operation targeted non-transactional memory")?;
-    Ok(tmemory.backend())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn reserve_mvcc_memory_capacity(
-    store: &mut dyn VMStore,
-    terminal: &SelectedMvccTerminalCommitState,
-    granule: GranuleId,
-) -> Result<()> {
-    let GranuleId::TMemory {
-        instance,
-        memory_index,
-        ..
-    } = granule
-    else {
-        bail!("MVCC memory capacity reservation received a non-memory granule");
-    };
-    let size_key = GranuleId::TMemorySize {
-        instance,
-        memory_index,
-    };
-    let target_pages = terminal
-        .prepared
-        .memory_sizes
-        .get(&size_key)
-        .context("MVCC hidden-capacity install is missing its prepared memory size")?
-        .value;
-    let owner = instance
-        .map(InstanceId::from_u32)
-        .unwrap_or(terminal.instance);
-    let mut instance_ref = store.instance_mut(owner);
-    let tmemory = instance_ref
-        .as_mut()
-        .get_tmemory_mut(TMemoryIndex::from_u32(memory_index))
-        .context("transactional memory operation targeted non-transactional memory")?;
-    tmemory.reserve_backing_capacity_to_pages_for_mvcc(target_pages)
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn install_mvcc_memory_value(
-    store: &mut dyn VMStore,
-    default_instance: InstanceId,
-    granule: GranuleId,
-    value: &[u8],
-) -> Result<()> {
-    let GranuleId::TMemory {
-        instance,
-        memory_index,
-        granule_index,
-    } = granule
-    else {
-        bail!("MVCC memory installer received a non-memory granule");
-    };
-    let owner = instance
-        .map(InstanceId::from_u32)
-        .unwrap_or(default_instance);
-    let mut instance_ref = store.instance_mut(owner);
-    let tmemory = instance_ref
-        .as_mut()
-        .get_tmemory_mut(TMemoryIndex::from_u32(memory_index))
-        .context("transactional memory operation targeted non-transactional memory")?;
-    tmemory.commit_staged_tmemory_granules_direct(&[(granule_index, value.to_vec())])
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn install_mvcc_memory_value_within_capacity(
-    store: &mut dyn VMStore,
-    default_instance: InstanceId,
-    granule: GranuleId,
-    value: &[u8],
-) -> Result<()> {
-    let GranuleId::TMemory {
-        instance,
-        memory_index,
-        granule_index,
-    } = granule
-    else {
-        bail!("MVCC memory capacity installer received a non-memory granule");
-    };
-    let owner = instance
-        .map(InstanceId::from_u32)
-        .unwrap_or(default_instance);
-    let mut instance_ref = store.instance_mut(owner);
-    let tmemory = instance_ref
-        .as_mut()
-        .get_tmemory_mut(TMemoryIndex::from_u32(memory_index))
-        .context("transactional memory operation targeted non-transactional memory")?;
-    tmemory.commit_staged_tmemory_granule_within_capacity_for_mvcc(granule_index, value)
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn install_mvcc_global_value(
-    store: &mut dyn VMStore,
-    default_instance: InstanceId,
-    granule: GranuleId,
-    value: GlobalSnapshot,
-) -> Result<()> {
-    let GranuleId::TGlobal {
-        instance,
-        global_index,
-        ..
-    } = granule
-    else {
-        bail!("MVCC global installer received a non-global granule");
-    };
-    let owner = instance
-        .map(InstanceId::from_u32)
-        .unwrap_or(default_instance);
-    let global_index = TGlobalIndex::from_u32(global_index);
-    let (_, _, wasm_ty) = transaction_global(store, owner, global_index.as_u32())?;
-    let mut global = global_definition_ptr(store, owner, global_index)?;
-    write_transaction_global_snapshot(
-        store.store_opaque_mut(),
-        unsafe { global.as_mut() },
-        wasm_ty,
-        value,
-    )
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn install_mvcc_table_value(
-    store: &mut dyn VMStore,
-    default_instance: InstanceId,
-    granule: GranuleId,
-    value: &TableGranuleSnapshot,
-) -> Result<()> {
-    let GranuleId::TTable {
-        instance,
-        table_index,
-        granule_index,
-    } = granule
-    else {
-        bail!("MVCC table installer received a non-table granule");
-    };
-    let owner = instance
-        .map(InstanceId::from_u32)
-        .unwrap_or(default_instance);
-    let start = granule_index
-        .checked_mul(TableGranuleSnapshot::ELEMENT_CAPACITY)
-        .context("MVCC table granule offset overflow")?;
-    for (offset, element) in value.elements().iter().copied().enumerate() {
-        let element_index = start
-            .checked_add(u64::try_from(offset).context("MVCC table offset overflow")?)
-            .context("MVCC table element index overflow")?;
-        write_table_element_snapshot(store, owner, table_index, element_index, element)?;
-    }
-    Ok(())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn current_tmemory_granule(
-    store: &mut dyn VMStore,
-    instance: InstanceId,
-    memory_index: u32,
-    granule_index: u64,
-    value_len: usize,
-) -> Result<Vec<u8>> {
-    let addr = granule_index
-        .checked_mul(u64::try_from(crate::runtime::transaction::TMEMORY_GRANULE_SIZE).unwrap())
-        .context("tmemory granule address overflow")?;
-    let memory_index = TMemoryIndex::from_u32(memory_index);
-    let pages = current_tmemory_pages(store, instance, memory_index)?;
-    let byte_len = pages
-        .checked_mul(u64::try_from(crate::runtime::vm::memory::tmemory::WASM_PAGE_SIZE).unwrap())
-        .context("tmemory byte length overflow")?;
-    if addr >= byte_len {
-        return Ok(vec![0; value_len]);
-    }
-    let instance_ref = store.instance_mut(instance);
-    let instance_ref = instance_ref.as_ref();
-    let tmemory = instance_ref
-        .get_tmemory(memory_index)
-        .context("transactional memory operation targeted non-transactional memory")?;
-    Ok(collect_tmemory_access_snapshot(tmemory, addr, value_len)?
-        .into_granules()
-        .into_iter()
-        .next()
-        .context("current tmemory snapshot is missing its granule")?
-        .into_bytes())
-}
-
-/// Whether a nonzero native GC word names an `externref`.
-///
-/// Under offset addressing transactional objects are offset words, so a
-/// native GC word in a staged global is either an `externref`, which MVCC
-/// history must name by its durable identity, or an ordinary WasmGC object or
-/// `i31` in an ordinary reference global. The latter keep their native word,
-/// exactly as with object-table addressing: commit promotion already bound
-/// each ordinary object to its persistent copy.
-#[cfg(feature = "transaction-mvcc")]
-fn native_gc_word_is_externref(store: &StoreOpaque, raw: u32) -> Result<bool> {
-    let gc_ref = VMGcRef::from_raw_u32(raw).context("invalid native GC reference")?;
-    if gc_ref.is_i31() {
-        return Ok(false);
-    }
-    let gc_store = store.require_gc_store()?;
-    Ok(gc_ref.as_externref(&*gc_store.gc_heap).is_some())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn semantic_transaction_global_snapshot(
-    store: &mut StoreOpaque,
-    snapshot: GlobalSnapshot,
-) -> Result<GlobalSnapshot> {
-    if SELECTED_IS_OFFSET
-        && let GlobalSnapshot::TxnRef(raw) = snapshot
-        && matches!(
-            SelectedAddressing::classify_ref(u64::from(raw))?,
-            RefClass::Extern(_)
-        )
-    {
-        let native = SelectedAddressing::extern_native_raw(store, raw)?;
-        return Ok(GlobalSnapshot::SelectedExternRef(
-            SelectedAddressing::extern_durable_identity_for_native(store, native)?,
-        ));
-    }
-    let snapshot = if SELECTED_IS_OFFSET
-        && let GlobalSnapshot::ExternalizedRef { wrapper, inner } = snapshot
-    {
-        GlobalSnapshot::RootedExtern {
-            wrapper: retain_native_extern_root(store, wrapper)?,
-            inner: Some(inner),
-        }
-    } else {
-        snapshot
-    };
-    if let GlobalSnapshot::RootedExtern { wrapper, inner } = snapshot {
-        let raw = rooted_extern_word(store, wrapper)?;
-        if inner.is_none() {
-            return Ok(GlobalSnapshot::NativeExternRef(
-                SelectedAddressing::extern_durable_identity_for_native(store, raw)?,
-            ));
-        }
-        return store
-            .transaction_state()
-            .global_snapshot_for_shared_visibility(store.transaction_object_table(), snapshot);
-    }
-    if SELECTED_IS_OFFSET
-        && let GlobalSnapshot::GcRef(raw) = snapshot
-        && raw != 0
-        && native_gc_word_is_externref(store, raw)?
-    {
-        return Ok(GlobalSnapshot::NativeExternRef(
-            SelectedAddressing::extern_durable_identity_for_native(store, raw)?,
-        ));
-    }
-    if matches!(
-        snapshot,
-        GlobalSnapshot::TxnRef(_) | GlobalSnapshot::ExternalizedRef { .. }
-    ) {
-        store
-            .transaction_state()
-            .global_snapshot_for_shared_visibility(store.transaction_object_table(), snapshot)
-    } else {
-        Ok(snapshot)
-    }
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn semantic_transaction_table_granule(
-    store: &mut StoreOpaque,
-    snapshot: TableGranuleSnapshot,
-) -> Result<TableGranuleSnapshot> {
-    TableGranuleSnapshot::new(
-        snapshot
-            .into_elements()
-            .into_iter()
-            .map(|element| {
-                if SELECTED_IS_OFFSET
-                    && let TableElementSnapshot::TxnRef(raw) = element
-                    && matches!(
-                        SelectedAddressing::classify_ref(u64::from(raw))?,
-                        RefClass::Extern(_)
-                    )
-                {
-                    let native = SelectedAddressing::extern_native_raw(store, raw)?;
-                    return Ok(TableElementSnapshot::SelectedExternRef(
-                        SelectedAddressing::extern_durable_identity_for_native(store, native)?,
-                    ));
-                }
-
-                if let TableElementSnapshot::RootedExtern { wrapper, inner } = element {
-                    let raw = rooted_extern_word(store, wrapper)?;
-                    if inner.is_none() {
-                        return Ok(TableElementSnapshot::NativeExternRef(
-                            SelectedAddressing::extern_durable_identity_for_native(store, raw)?,
-                        ));
-                    }
-                    return store
-                        .transaction_state()
-                        .table_snapshot_for_shared_visibility(
-                            store.transaction_object_table(),
-                            element,
-                        );
-                }
-                if SELECTED_IS_OFFSET
-                    && let TableElementSnapshot::GcRef(raw) = element
-                    && raw != 0
-                {
-                    if let Some(inner) = transaction_externalized_ref_raw(store, raw)? {
-                        let wrapper = retain_native_extern_root(store, raw)?;
-                        return store
-                            .transaction_state()
-                            .table_snapshot_for_shared_visibility(
-                                store.transaction_object_table(),
-                                TableElementSnapshot::RootedExtern {
-                                    wrapper,
-                                    inner: Some(inner),
-                                },
-                            );
-                    }
-                    return Ok(TableElementSnapshot::NativeExternRef(
-                        SelectedAddressing::extern_durable_identity_for_native(store, raw)?,
-                    ));
-                }
-                store
-                    .transaction_state()
-                    .table_snapshot_for_shared_visibility(store.transaction_object_table(), element)
-            })
-            .collect::<Result<Vec<_>>>()?,
-    )
-}
-
-#[cfg(feature = "transaction-mvcc")]
-fn read_global_snapshot_like(
-    store: &mut dyn VMStore,
-    instance: InstanceId,
-    global: TGlobalIndex,
-    _value: GlobalSnapshot,
-) -> Result<GlobalSnapshot> {
-    let (_, _, wasm_ty) = transaction_global(store, instance, global.as_u32())?;
-    read_global_snapshot(store, instance, global, wasm_ty)
 }
 
 fn transaction_fail(store: &mut dyn VMStore, _instance: InstanceId) -> Result<()> {
@@ -3782,8 +1744,7 @@ fn validate_staged_extern_leaves(store: &mut dyn VMStore, default: InstanceId) -
             WasmHeapTopType::Any => {
                 let raw = match value {
                     GlobalSnapshot::TxnRef(raw) => raw,
-                    #[cfg(not(feature = "transaction-address-offset"))]
-                    GlobalSnapshot::GcRef(raw) => {
+                    GlobalSnapshot::GcRef(raw) if !SELECTED_IS_OFFSET => {
                         validate_native_gc_extern_root_capability(store, raw)?;
                         continue;
                     }
@@ -3818,8 +1779,7 @@ fn validate_staged_extern_leaves(store: &mut dyn VMStore, default: InstanceId) -
         if kind == WasmHeapTopType::Any {
             let raw = match value {
                 TableElementSnapshot::TxnRef(raw) => raw,
-                #[cfg(not(feature = "transaction-address-offset"))]
-                TableElementSnapshot::GcRef(raw) => {
+                TableElementSnapshot::GcRef(raw) if !SELECTED_IS_OFFSET => {
                     validate_native_gc_extern_root_capability(store, raw)?;
                     continue;
                 }
@@ -3853,7 +1813,7 @@ fn validate_staged_extern_leaves(store: &mut dyn VMStore, default: InstanceId) -
 
 // Table-addressed GcRef snapshots are normalized native GC words, not selected
 // transaction-object handles. Preserve their established ABI discriminator.
-#[cfg(not(feature = "transaction-address-offset"))]
+// Offset builds keep transactional references out of GcRef slots.
 fn validate_native_gc_extern_root_capability(store: &mut dyn VMStore, raw: u32) -> Result<()> {
     let abi = ObjectValueAbi::from_live_parts(
         OBJECT_VALUE_ABI_TAG_REF,
@@ -4442,10 +2402,7 @@ fn read_global_snapshot(
             })),
             WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => {
                 if ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Any {
-                    #[cfg(feature = "transaction-address-offset")]
-                    let raw = unsafe { *global.as_u64() };
-                    #[cfg(not(feature = "transaction-address-offset"))]
-                    let raw = unsafe { *global.as_u32() };
+                    let raw = unsafe { *global.as_transaction_ref() };
                     return Ok(GlobalSnapshot::TxnRef(raw));
                 }
                 let raw = unsafe { global.as_gc_ref().map_or(0, VMGcRef::as_raw_u32) };
@@ -4488,16 +2445,7 @@ fn write_global_snapshot(
             GlobalSnapshot::F32(value) => *global.as_f32_bits_mut() = value,
             GlobalSnapshot::F64(value) => *global.as_f64_bits_mut() = value,
             GlobalSnapshot::V128(value) => global.as_u128_bits_mut().copy_from_slice(&value),
-            GlobalSnapshot::TxnRef(value) => {
-                #[cfg(feature = "transaction-address-offset")]
-                {
-                    *global.as_u64_mut() = value;
-                }
-                #[cfg(not(feature = "transaction-address-offset"))]
-                {
-                    *global.as_u32_mut() = value;
-                }
-            }
+            GlobalSnapshot::TxnRef(value) => *global.as_transaction_ref_mut() = value,
             GlobalSnapshot::GcRef(value) => {
                 let value = VMGcRef::from_raw_u32(value);
                 global.write_gc_ref(store, value.as_ref())?;
@@ -5410,13 +3358,13 @@ fn materialize_transaction_table_snapshot(
             ObjectValue::Ref(Some(object)),
             "MVCC transactional table object reference",
         )?;
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        // Object-table elements are handles in GcRef slots.
+        if SELECTED_IS_OFFSET {
             Ok(TableElementSnapshot::TxnRef(raw))
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            Ok(TableElementSnapshot::GcRef(raw))
+        } else {
+            Ok(TableElementSnapshot::GcRef(
+                u32::try_from(raw).context("transactional table handle does not fit u32")?,
+            ))
         }
     }
     #[cfg(not(feature = "transaction-mvcc"))]
@@ -5494,7 +3442,7 @@ fn write_or_stage_transaction_table_element_snapshot(
     table: u32,
     index: u64,
     snapshot: TableElementSnapshot,
-    _publish: bool,
+    publish: bool,
 ) -> Result<()> {
     if store
         .store_opaque()
@@ -5504,11 +3452,12 @@ fn write_or_stage_transaction_table_element_snapshot(
     {
         return stage_transaction_table_element_snapshot(store, instance, table, index, snapshot);
     }
-    #[cfg(feature = "transaction-mvcc")]
-    if _publish {
+    // Under MVCC a published write outside a transaction is its own commit,
+    // so snapshots see it at a commit timestamp.
+    if <SelectedVisibility as Visibility>::MULTIVERSION && publish {
         begin_transaction_constructor_boundary(store)?;
         stage_transaction_table_element_snapshot(store, instance, table, index, snapshot)?;
-        return transaction_commit_mvcc_impl(store, instance);
+        return <SelectedVisibility as CommitDriver>::commit(store, instance);
     }
     write_table_element_snapshot(store, instance, table, index, snapshot)
 }
@@ -5533,12 +3482,10 @@ fn write_table_element_snapshot(
             table_ref.set_func(index, NonNull::new(ptr))?;
         }
         (TableElementType::GcRef, TableElementSnapshot::GcRef(value)) => {
-            #[cfg(feature = "transaction-address-offset")]
-            table_ref.set_gc_ref(gc_store, index, VMGcRef::from_raw_u32(value).as_ref())?;
-            #[cfg(not(feature = "transaction-address-offset"))]
-            {
-                let _ = gc_store;
-                table_ref.set_transaction_ref_raw(index, value)?;
+            if SELECTED_IS_OFFSET {
+                table_ref.set_gc_ref(gc_store, index, VMGcRef::from_raw_u32(value).as_ref())?;
+            } else {
+                table_ref.set_transaction_ref_raw(index, TransactionRefBits::from(value))?;
             }
         }
         #[cfg(feature = "transaction-address-offset")]
@@ -6213,8 +4160,7 @@ fn transaction_tstruct_set_impl(
     let value = object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
-    #[cfg(feature = "transaction-address-offset")]
-    state.prepare_direct_write_source(object_table, gc_ref)?;
+    SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.stage_struct_field(object_table, object_id, field, value)
 }
@@ -6249,49 +4195,17 @@ fn transaction_tstruct_get_abi_impl(
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let field = usize::try_from(field).context("transactional struct field index overflow")?;
-    #[cfg(feature = "transaction-address-offset")]
-    let direct = {
+    let value = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
-        state.read_direct_reference_value(
+        match SelectedAddressing::read_field(
+            state,
             object_table,
             gc_ref,
             crate::runtime::transaction::ObjectRead::StructField(field),
-        )?
-    };
-    #[cfg(feature = "transaction-address-offset")]
-    let direct = match direct {
-        Some(
-            crate::runtime::transaction::DirectReferenceRead::ScalarAbi(abi)
-            | crate::runtime::transaction::DirectReferenceRead::Value(_, Some(abi)),
-        ) => return Ok(abi),
-        Some(crate::runtime::transaction::DirectReferenceRead::Value(value, None)) => Some(value),
-        None => None,
-    };
-    let value = {
-        #[cfg(feature = "transaction-address-offset")]
-        if let Some(value) = direct {
-            value
-        } else {
-            let store = store.store_opaque_mut();
-            let (state, object_table) = store.transaction_state_and_object_table_mut();
-            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            state.read_struct_field(object_table, object_id, field)?
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            use crate::runtime::transaction::TableObjectRead;
-            let store = store.store_opaque_mut();
-            let (state, object_table) = store.transaction_state_and_object_table_mut();
-            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            match state.read_object_scalar_abi_or_value(
-                object_table,
-                object_id,
-                crate::runtime::transaction::ObjectRead::StructField(field),
-            )? {
-                TableObjectRead::ScalarAbi(abi) => return Ok(abi),
-                TableObjectRead::Result(result) => result.into_value()?,
-            }
+        )? {
+            ObjectFieldRead::Abi(abi) => return Ok(abi),
+            ObjectFieldRead::Value(value) => value,
         }
     };
     let abi = {
@@ -6849,9 +4763,7 @@ fn transaction_object_ref_handle_for_shared_object_id(
     let handle = object_table.transaction_ref_handle_for_object_id_avoiding(object_id, |raw| {
         live_ref_raw_is_registered(durable_refs, raw)
     })?;
-    #[cfg(feature = "transaction-address-offset")]
-    let handle =
-        crate::runtime::transaction::direct_address::DirectRef::Volatile(handle).as_raw()?;
+    let handle = SelectedAddressing::encode_volatile(handle)?;
     NonZeroTransactionRef::new(handle).context("transaction object ref handle cannot be zero")
 }
 
@@ -6886,8 +4798,7 @@ fn transaction_tarray_set_impl(
     let value = object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
-    #[cfg(feature = "transaction-address-offset")]
-    state.prepare_direct_write_source(object_table, gc_ref)?;
+    SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.stage_array_element(object_table, object_id, index, value)
 }
@@ -6926,8 +4837,7 @@ fn transaction_tarray_fill_impl(
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
     ensure!(gc_ref != 0, "null tarray reference");
-    #[cfg(feature = "transaction-address-offset")]
-    state.prepare_direct_write_source(object_table, gc_ref)?;
+    SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.fill_array_range(object_table, object_id, index, len, value)
 }
@@ -6967,28 +4877,13 @@ fn transaction_tarray_copy_impl(
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
     let dst_object_id = state.object_id_for_transaction_ref_handle(object_table, dst_gc_ref)?;
-    #[cfg(feature = "transaction-address-offset")]
-    {
-        let payload = state.read_payload_from_direct_reference(object_table, src_gc_ref)?;
-        let crate::runtime::transaction::ObjectPayload::Array(elements) = payload else {
-            bail!("source object is not an array");
-        };
-        let end = src_index
-            .checked_add(len)
-            .context("transactional array range overflow")?;
-        ensure!(end <= elements.len(), "out of bounds array access");
-        let copied = elements[src_index..end].to_vec();
-        state.prepare_direct_write_source(object_table, dst_gc_ref)?;
-        return state.write_array_range(object_table, dst_object_id, dst_index, copied);
-    }
-    #[cfg(not(feature = "transaction-address-offset"))]
-    let src_object_id = state.object_id_for_transaction_ref_handle(object_table, src_gc_ref)?;
-    #[cfg(not(feature = "transaction-address-offset"))]
-    state.copy_array_range(
+    SelectedAddressing::copy_array_range(
+        state,
         object_table,
+        dst_gc_ref,
         dst_object_id,
         dst_index,
-        src_object_id,
+        src_gc_ref,
         src_index,
         len,
     )
@@ -7052,8 +4947,7 @@ fn transaction_tarray_init_data_impl(
     let object_id = {
         let store_opaque = store.store_opaque_mut();
         let (state, object_table) = store_opaque.transaction_state_and_object_table_mut();
-        #[cfg(feature = "transaction-address-offset")]
-        state.prepare_direct_write_source(object_table, gc_ref)?;
+        SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
         let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
         ensure!(
             dst_end <= state.read_array_len(object_table, object_id)?,
@@ -7132,8 +5026,7 @@ fn transaction_tarray_init_elem_impl(
     let object_id = {
         let store_opaque = store.store_opaque_mut();
         let (state, object_table) = store_opaque.transaction_state_and_object_table_mut();
-        #[cfg(feature = "transaction-address-offset")]
-        state.prepare_direct_write_source(object_table, gc_ref)?;
+        SelectedAddressing::prepare_write_source(state, object_table, gc_ref)?;
         let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
         ensure!(
             dst_end <= state.read_array_len(object_table, object_id)?,
@@ -7202,49 +5095,17 @@ fn transaction_tarray_get_abi_impl(
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let index = usize::try_from(index).context("transactional array index overflow")?;
-    #[cfg(feature = "transaction-address-offset")]
-    let direct = {
+    let value = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
-        state.read_direct_reference_value(
+        match SelectedAddressing::read_field(
+            state,
             object_table,
             gc_ref,
             crate::runtime::transaction::ObjectRead::ArrayElement(index),
-        )?
-    };
-    #[cfg(feature = "transaction-address-offset")]
-    let direct = match direct {
-        Some(
-            crate::runtime::transaction::DirectReferenceRead::ScalarAbi(abi)
-            | crate::runtime::transaction::DirectReferenceRead::Value(_, Some(abi)),
-        ) => return Ok(abi),
-        Some(crate::runtime::transaction::DirectReferenceRead::Value(value, None)) => Some(value),
-        None => None,
-    };
-    let value = {
-        #[cfg(feature = "transaction-address-offset")]
-        if let Some(value) = direct {
-            value
-        } else {
-            let store = store.store_opaque_mut();
-            let (state, object_table) = store.transaction_state_and_object_table_mut();
-            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            state.read_array_element(object_table, object_id, index)?
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            use crate::runtime::transaction::TableObjectRead;
-            let store = store.store_opaque_mut();
-            let (state, object_table) = store.transaction_state_and_object_table_mut();
-            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            match state.read_object_scalar_abi_or_value(
-                object_table,
-                object_id,
-                crate::runtime::transaction::ObjectRead::ArrayElement(index),
-            )? {
-                TableObjectRead::ScalarAbi(abi) => return Ok(abi),
-                TableObjectRead::Result(result) => result.into_value()?,
-            }
+        )? {
+            ObjectFieldRead::Abi(abi) => return Ok(abi),
+            ObjectFieldRead::Value(value) => value,
         }
     };
     let abi = {
@@ -7286,18 +5147,7 @@ fn transaction_tarray_len_bytes_impl(
     let len = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
-        #[cfg(feature = "transaction-address-offset")]
-        if let Some(len) = state.read_direct_array_len(object_table, gc_ref)? {
-            len
-        } else {
-            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            state.read_array_len(object_table, object_id)?
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-            state.read_array_len(object_table, object_id)?
-        }
+        SelectedAddressing::read_array_len(state, object_table, gc_ref)?
     };
     let len = u32::try_from(len).context("transactional array length does not fit i32")?;
     let abi = ObjectValueAbi::from_object_value(&ObjectValue::I32(i32::from_ne_bytes(
@@ -7664,12 +5514,7 @@ fn abort_active_transaction_on_error<T>(store: &mut dyn VMStore, result: &Result
         return Ok(());
     }
 
-    #[cfg(feature = "transaction-mvcc")]
-    if store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .has_mvcc_terminal_commit()
-    {
+    if <SelectedVisibility as CommitDriver>::terminal_commit_pending(store) {
         return Ok(());
     }
 
@@ -7784,211 +5629,14 @@ fn collect_tmemory_participants(
     participants
 }
 
-#[cfg(not(feature = "transaction-mvcc"))]
-/// Linear-memory homes a Redo commit installs after its commit point.
-#[derive(Default)]
-#[must_use = "redo images must be installed after the commit point"]
-struct RedoTMemoryInstalls(Vec<(InstanceId, TMemoryIndex, Vec<(u64, Vec<u8>)>)>);
-
-/// Log every staged linear-memory granule before the commit point.
-///
-/// Undo (also Zero's linear memory): before-images, then the homes are written
-/// in place before the commit point. Redo: after-images only; the homes are
-/// returned for `CommitSequence::finish_after_commit`. Volatile memories
-/// need no log and are written directly in either case.
-#[cfg(not(feature = "transaction-mvcc"))]
-fn commit_staged_tmemory_records(
-    store: &mut dyn VMStore,
-    instance: InstanceId,
-    records: &[StagedRecord],
-    stream_id: u32,
-    txid: u32,
-) -> Result<(Option<PendingCommitLogEntry>, RedoTMemoryInstalls)> {
-    let participants = collect_tmemory_participants(instance, records);
-    if participants.is_empty() {
-        return Ok((None, RedoTMemoryInstalls::default()));
-    }
-    let redo = <SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT;
-
-    let mut persistent_images = Vec::new();
-    let mut durable = alloc::collections::BTreeSet::new();
-    for (participant, staged) in &participants {
-        let memory_index = TMemoryIndex::from_u32(participant.memory_index);
-        let backend = {
-            let instance_ref = store.instance_mut(participant.owner);
-            let instance_ref = instance_ref.as_ref();
-            let Some(tmemory) = instance_ref.get_tmemory(memory_index) else {
-                bail!("transactional memory operation targeted non-transactional memory");
-            };
-            tmemory.backend()
-        };
-
-        if backend == TMemoryBackend::VMemory {
-            continue;
-        }
-        durable.insert(*participant);
-
-        let instance_ref = store.instance_mut(participant.owner);
-        let instance_ref = instance_ref.as_ref();
-        let Some(tmemory) = instance_ref.get_tmemory(memory_index) else {
-            bail!("transactional memory operation targeted non-transactional memory");
-        };
-        for (granule_index, bytes) in staged {
-            let owner = participant.owner_instance_key.map(InstanceId::as_u32);
-            persistent_images.push(<SelectedLoggingScheme as LoggingScheme>::prepare_tmemory_image(
-                tmemory,
-                owner,
-                participant.memory_index,
-                *granule_index,
-                bytes,
-            )?);
-        }
-    }
-
-    let mut final_marker = None;
-    for image in &persistent_images {
-        let marker = {
-            let state = store.store_opaque_mut().transaction_state_mut();
-            <SelectedLoggingScheme as LoggingScheme>::publish_tmemory_image(
-                state, stream_id, txid, image,
-            )?
-        };
-        final_marker = Some(marker);
-    }
-
-    let mut installs = RedoTMemoryInstalls::default();
-    for (participant, staged) in &participants {
-        let memory_index = TMemoryIndex::from_u32(participant.memory_index);
-        if redo && durable.contains(participant) {
-            installs
-                .0
-                .push((participant.owner, memory_index, staged.clone()));
-            continue;
-        }
-        {
-            let mut instance_ref = store.instance_mut(participant.owner);
-            let Some(tmemory) = instance_ref.as_mut().get_tmemory_mut(memory_index) else {
-                bail!("transactional memory operation targeted non-transactional memory");
-            };
-            tmemory.commit_staged_tmemory_granules_direct(staged)?;
-        }
-    }
-
-    for participant in participants.keys() {
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .remove_staged_tmemory_granules_owned(
-                participant.owner_instance_key,
-                participant.memory_index,
-            )?;
-    }
-
-    Ok((final_marker, installs))
-}
-
-#[cfg(not(feature = "transaction-mvcc"))]
-fn apply_staged_transaction_record(
-    store: &mut dyn VMStore,
-    instance: InstanceId,
-    record: &StagedRecord,
-) -> Result<()> {
-    match record {
-        StagedRecord::MemoryGranule {
-            owner_instance,
-            memory_index,
-            ..
-        } => {
-            let owner = owner_instance.unwrap_or(instance);
-            let memory_index = TMemoryIndex::from_u32(*memory_index);
-            let staged = {
-                let state = store.store_opaque_mut().transaction_state_mut();
-                state.staged_tmemory_granules_owned(Some(owner), memory_index.as_u32())?
-            };
-            if staged.is_empty() {
-                return Ok(());
-            }
-
-            {
-                let mut instance_ref = store.instance_mut(owner);
-                let Some(tmemory) = instance_ref.as_mut().get_tmemory_mut(memory_index) else {
-                    bail!("transactional memory operation targeted non-transactional memory");
-                };
-                let staged = staged
-                    .iter()
-                    .map(|(_, granule_index, bytes)| {
-                        Ok((
-                            u64::try_from(*granule_index)
-                                .context("tmemory granule index does not fit durable log")?,
-                            bytes.clone(),
-                        ))
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                tmemory.commit_staged_tmemory_granules_direct(&staged)?;
-            }
-
-            store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .remove_staged_tmemory_granules_owned(Some(owner), memory_index.as_u32())?;
-        }
-        StagedRecord::Global {
-            owner_instance,
-            global_index,
-            value,
-        } => {
-            let owner = owner_instance.unwrap_or(instance);
-            let global_index = TGlobalIndex::from_u32(*global_index);
-            let (_, _, wasm_ty) = transaction_global(store, owner, global_index.as_u32())?;
-            let mut global = global_definition_ptr(store, owner, global_index)?;
-            let global = unsafe { global.as_mut() };
-            write_transaction_global_snapshot(store.store_opaque_mut(), global, wasm_ty, *value)?;
-        }
-        StagedRecord::MemorySize {
-            owner_instance,
-            memory_index,
-            new_pages,
-        } => {
-            let owner = owner_instance.unwrap_or(instance);
-            grow_tmemory_to_pages(store, owner, *memory_index, *new_pages)?;
-        }
-        StagedRecord::TableSize {
-            owner_instance,
-            table_index,
-            new_elements,
-        } => {
-            let owner = owner_instance.unwrap_or(instance);
-            grow_defined_table_to(store, owner, *table_index, *new_elements)?;
-        }
-        StagedRecord::TableElement {
-            owner_instance,
-            table_index,
-            element_index,
-            value,
-        } => {
-            let owner = owner_instance.unwrap_or(instance);
-            write_table_element_snapshot(store, owner, *table_index, *element_index, *value)?;
-        }
-    }
-    Ok(())
-}
-
 fn ensure_active_transaction(store: &mut dyn VMStore, instance: InstanceId) -> Result<()> {
-    #[cfg(feature = "transaction-mvcc")]
-    if store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .has_mvcc_terminal_commit()
-    {
-        transaction_commit_mvcc_impl(store, instance)?;
+    if <SelectedVisibility as CommitDriver>::finish_terminal_commit(store, instance)? {
         let store = store.store_opaque_mut();
         let region = store.transaction_region_runtime().clone();
         store
             .transaction_state_mut()
             .begin_with_region_runtime(&region)?;
     }
-    #[cfg(not(feature = "transaction-mvcc"))]
-    let _ = instance;
 
     ensure!(
         store
@@ -9925,16 +7573,7 @@ mod tests {
         let handle = objects
             .transaction_ref_handle_for_object_id(object)
             .unwrap();
-        #[cfg(feature = "transaction-address-offset")]
-        {
-            crate::runtime::transaction::direct_address::DirectRef::Volatile(handle)
-                .as_raw()
-                .unwrap()
-        }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        {
-            handle
-        }
+        SelectedAddressing::encode_volatile(handle).unwrap()
     }
 
     fn assert_selected_abi_object(
@@ -9950,8 +7589,7 @@ mod tests {
                 .unwrap(),
             object
         );
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             use crate::runtime::transaction::direct_address::DirectRef;
             assert_eq!(core::mem::size_of::<TransactionRefBits>(), 8);
             match DirectRef::decode(raw).unwrap() {
@@ -9959,14 +7597,14 @@ mod tests {
                 DirectRef::Persistent(_) => {}
                 _ => panic!("selected ABI did not name an object"),
             }
+        } else {
+            assert_eq!(
+                objects
+                    .object_id_for_transaction_ref_handle(u32::try_from(raw).unwrap())
+                    .unwrap(),
+                object
+            );
         }
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert_eq!(
-            objects
-                .object_id_for_transaction_ref_handle(u32::try_from(raw).unwrap())
-                .unwrap(),
-            object
-        );
     }
 
     #[test]
@@ -10036,8 +7674,7 @@ mod tests {
         assert_eq!(low, u64::from(expected_handle));
         assert_eq!(high, OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT);
         assert_selected_abi_object(&state, &objects, low, child);
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             let error =
                 object_value_from_transaction_abi(&mut durable_refs, None, &mut objects, abi)
                     .expect_err("physical refs require the admitting transaction runtime");
@@ -10105,18 +7742,19 @@ mod tests {
         let error =
             object_value_from_transaction_abi(&mut durable_refs, Some(&state), &mut objects, abi)
                 .expect_err("explicit persistent object refs must not fall back to i31");
-        #[cfg(feature = "transaction-address-offset")]
-        assert!(
-            error
-                .to_string()
-                .contains("transaction reference does not name an object")
-        );
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert!(
-            error
-                .to_string()
-                .contains("unknown transaction object ref handle")
-        );
+        if SELECTED_IS_OFFSET {
+            assert!(
+                error
+                    .to_string()
+                    .contains("transaction reference does not name an object")
+            );
+        } else {
+            assert!(
+                error
+                    .to_string()
+                    .contains("unknown transaction object ref handle")
+            );
+        }
     }
 
     #[test]
@@ -10133,18 +7771,19 @@ mod tests {
         let error =
             object_value_from_transaction_abi(&mut durable_refs, Some(&state), &mut objects, abi)
                 .expect_err("explicit persistent object refs must not decode null raw refs");
-        #[cfg(feature = "transaction-address-offset")]
-        assert!(
-            error
-                .to_string()
-                .contains("transaction reference does not name an object")
-        );
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert!(
-            error
-                .to_string()
-                .contains("transaction object ref handle cannot be zero")
-        );
+        if SELECTED_IS_OFFSET {
+            assert!(
+                error
+                    .to_string()
+                    .contains("transaction reference does not name an object")
+            );
+        } else {
+            assert!(
+                error
+                    .to_string()
+                    .contains("transaction object ref handle cannot be zero")
+            );
+        }
     }
 
     #[test]
@@ -10224,20 +7863,7 @@ mod tests {
         let mut durable_refs = DurableReferenceRegistry::default();
 
         assert_ne!(u64::from(handle), u64::from(gc_raw));
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert_eq!(
-            live_ref_value_from_raw(
-                &mut durable_refs,
-                None,
-                &mut objects,
-                OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
-                u64::from(gc_raw),
-            )
-            .unwrap(),
-            ObjectValue::Ref(Some(gc_object))
-        );
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             // A native GC bridge's old u32 raw is not a selected direct word,
             // even if its bridge entry and object are both still present.
             assert_eq!(
@@ -10253,6 +7879,18 @@ mod tests {
             )
             .unwrap_err();
             assert!(error.to_string().contains("invalid direct handle tag"));
+        } else {
+            assert_eq!(
+                live_ref_value_from_raw(
+                    &mut durable_refs,
+                    None,
+                    &mut objects,
+                    OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
+                    u64::from(gc_raw),
+                )
+                .unwrap(),
+                ObjectValue::Ref(Some(gc_object))
+            );
         }
         assert_eq!(
             live_ref_value_from_raw(
@@ -10297,8 +7935,7 @@ mod tests {
         assert_ne!(low, u64::from(reserved_raw));
         assert_eq!(high, OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT);
         assert_selected_abi_object(&state, &objects, low, object);
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             let crate::runtime::transaction::direct_address::DirectRef::Volatile(handle) =
                 crate::runtime::transaction::direct_address::DirectRef::decode(low).unwrap()
             else {
@@ -10381,12 +8018,13 @@ mod tests {
             u64::from(handle),
         )
         .unwrap_err();
-        #[cfg(feature = "transaction-address-offset")]
-        assert!(error.to_string().contains("invalid direct handle tag"));
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert!(error.to_string().contains(
-            "live reference raw collides with multiple transaction reference namespaces"
-        ));
+        if SELECTED_IS_OFFSET {
+            assert!(error.to_string().contains("invalid direct handle tag"));
+        } else {
+            assert!(error.to_string().contains(
+                "live reference raw collides with multiple transaction reference namespaces"
+            ));
+        }
 
         let error = live_ref_value_from_raw(
             &mut durable_refs,
@@ -10401,8 +8039,7 @@ mod tests {
                 .to_string()
                 .contains("live external reference raw collides with transaction object handle")
         );
-        #[cfg(feature = "transaction-address-offset")]
-        {
+        if SELECTED_IS_OFFSET {
             let selected = selected_volatile_handle(&mut objects, object);
             assert_eq!(
                 live_ref_value_from_raw(
@@ -10410,7 +8047,7 @@ mod tests {
                     None,
                     &mut objects,
                     OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
-                    selected,
+                    u64::from(selected),
                 )
                 .unwrap(),
                 ObjectValue::Ref(Some(object))
@@ -10643,18 +8280,19 @@ mod tests {
             gc_raw,
         )
         .unwrap_err();
-        #[cfg(feature = "transaction-address-offset")]
-        assert!(
-            err.to_string()
-                .contains("direct persistent reference requires attached transaction state"),
-            "{err:?}"
-        );
-        #[cfg(not(feature = "transaction-address-offset"))]
-        assert!(
-            err.to_string()
-                .contains("unknown transactional object GC ref"),
-            "{err:?}"
-        );
+        if SELECTED_IS_OFFSET {
+            assert!(
+                err.to_string()
+                    .contains("direct persistent reference requires attached transaction state"),
+                "{err:?}"
+            );
+        } else {
+            assert!(
+                err.to_string()
+                    .contains("unknown transactional object GC ref"),
+                "{err:?}"
+            );
+        }
 
         assert_eq!(
             live_ref_value_from_raw(

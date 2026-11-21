@@ -2,7 +2,7 @@
 //! the homes after it. The region's version store holds each committed image
 //! until it is installed, so readers see it there meanwhile.
 
-use super::super::single_version_commit::CommitRollback;
+use super::super::CommitRollback;
 use super::super::*;
 use super::CommitSequence;
 use crate::runtime::transaction::logging::RedoLogging;

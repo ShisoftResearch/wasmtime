@@ -128,6 +128,8 @@ mod quarantine_tests {
 impl Visibility for MvccVisibility {
     const KIND: super::super::TransactionVisibilityMode = super::super::TransactionVisibilityMode::Mvcc;
     type Snapshot = SnapshotRegistration;
+    type TerminalCommit<A: crate::runtime::transaction::Addressing> =
+        Option<crate::runtime::transaction::MvccTerminalCommitState<A>>;
 
     fn begin_snapshot(&self) -> Result<Self::Snapshot> {
         self.0.coordinator.begin_snapshot()
