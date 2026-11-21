@@ -82,8 +82,8 @@ fn transaction_ref_eq(
 }
 
 /// The name a native exception payload field stores for a transactional
-/// reference at `throw` (`ReferenceAddressing::exception_payload_word`).
-/// Emitted only when `Addressing::EXCEPTION_PAYLOAD_CONVERTS` holds.
+/// reference at `throw` (`ExternAddressing::exception_payload_word`).
+/// Emitted only when `ExternAddressing::EXCEPTION_PAYLOAD_CONVERTS` holds.
 fn transaction_exception_payload_word(
     store: &mut dyn VMStore,
     _instance: InstanceId,
@@ -93,7 +93,7 @@ fn transaction_exception_payload_word(
 }
 
 /// The current transactional reference for a native exception payload name at
-/// catch (`ReferenceAddressing::exception_payload_ref`).
+/// catch (`ExternAddressing::exception_payload_ref`).
 fn transaction_exception_payload_ref(
     store: &mut dyn VMStore,
     _instance: InstanceId,
@@ -117,13 +117,13 @@ use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
 use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::transaction::{
-    Addressing, CommitAddressing, ObjectAccessAddressing, ObjectFieldRead, RefClass,
-    ReferenceAddressing, SelectedAddressing, TransactionAddressingMode,
+    Addressing, CommitAddressing, ExternAddressing, ObjectAccessAddressing, ObjectFieldRead,
+    RefClass, ReferenceAddressing, SelectedAddressing, TransactionAddressingMode,
 };
 use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme, SelectedVisibility, Visibility};
 use crate::runtime::transaction::{TMemoryGranuleSnapshot, collect_tmemory_access_versions};
 #[cfg(feature = "transaction-mvcc")]
-use crate::runtime::transaction::MvccAddressing;
+use crate::runtime::transaction::{MvccAddressing, MvccExternAddressing};
 #[cfg(feature = "gc")]
 use crate::runtime::transaction::DurableExternRefHostData;
 #[cfg(all(test, feature = "transaction-mvcc"))]
@@ -7182,7 +7182,7 @@ fn throw_ref(store: &mut dyn VMStore, _instance: InstanceId, exnref: u32) -> Res
 /// threw it (`catch_all_ref` keeps it in a local or global across the commit,
 /// as Kotlin's `finally` does), and a commit retains a local object only when
 /// something marks it. Every addressing mode stores the object's transaction
-/// ref handle in the payload field (`Addressing::EXCEPTION_PAYLOAD_CONVERTS`),
+/// ref handle in the payload field (`ExternAddressing::EXCEPTION_PAYLOAD_CONVERTS`),
 /// so the mark is the same for all of them. Without a local object nothing can
 /// need it, which keeps a throw outside a transaction at one check.
 #[cfg(feature = "gc")]

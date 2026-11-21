@@ -1028,7 +1028,7 @@ impl PreparedDirectWorkspaceRoots {
     }
 }
 
-/// Exception payload names (`Addressing::EXCEPTION_PAYLOAD_CONVERTS`).
+/// Exception payload names (`ExternAddressing::EXCEPTION_PAYLOAD_CONVERTS`).
 ///
 /// A native exception object lives on the ordinary GC heap, where no commit
 /// inventory looks. Its transactional payload fields therefore hold the

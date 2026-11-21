@@ -2755,7 +2755,7 @@ impl StoreOpaque {
         raw_gc_ref: u32,
         identity: crate::runtime::transaction::DurableExternIdentity,
     ) -> Result<()> {
-        use crate::runtime::transaction::{ReferenceAddressing, SelectedAddressing};
+        use crate::runtime::transaction::{ExternAddressing, SelectedAddressing};
         SelectedAddressing::register_durable_extern(self, raw_gc_ref, identity)
     }
 

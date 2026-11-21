@@ -1,5 +1,5 @@
 //! Native exception payloads that carry transactional references
-//! (`Addressing::EXCEPTION_PAYLOAD_CONVERTS`, M04 4.5).
+//! (`ExternAddressing::EXCEPTION_PAYLOAD_CONVERTS`, M04 4.5).
 //!
 //! A payload field holds the reference's object-table name. Under offset
 //! addressing generated code converts the word at `throw` (marking a
@@ -9,7 +9,7 @@
 //! versions or relocate frame roots, aborts, and completed persistent GC
 //! cycles (which move objects in offset-moving builds).
 
-use super::addressing::{Addressing, GcRecordFormat, SelectedAddressing, SelectedGcFormat};
+use super::addressing::{ExternAddressing, GcRecordFormat, SelectedAddressing, SelectedGcFormat};
 use super::{
     TransactionComponentConfig, TransactionPersistentCollector, TransactionPersistentGcConfig,
     TransactionStorageConfig, TransactionStorageMode,
@@ -225,13 +225,15 @@ fn exception_payload_fact_matches_the_reference_abi() {
     // Generated code converts exactly when the selected mode says so, and the
     // object table's payload word is the reference word itself.
     assert_eq!(
-        <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS,
+        <SelectedAddressing as ExternAddressing>::EXCEPTION_PAYLOAD_CONVERTS,
         engine()
             .tunables()
             .transaction_addressing
             .exception_payload_converts()
     );
-    assert!(!<super::addressing::ObjectTableAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS);
+    assert!(
+        !<super::addressing::ObjectTableAddressing as ExternAddressing>::EXCEPTION_PAYLOAD_CONVERTS
+    );
 }
 
 #[test]
@@ -275,7 +277,7 @@ fn exception_payload_survives_a_new_version_and_names_the_newest_record() {
         call::<(), i32>(&mut store, instance, "caught_is_root", ()).unwrap(),
         1
     );
-    if <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS {
+    if <SelectedAddressing as ExternAddressing>::EXCEPTION_PAYLOAD_CONVERTS {
         assert!(names_persistent_record(caught_raw(&mut store, instance)));
     }
 }
@@ -298,7 +300,7 @@ fn exception_payload_keeps_a_transaction_local_object_past_its_commit() {
         0
     );
     // It stays a volatile object: nothing published it.
-    if <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS {
+    if <SelectedAddressing as ExternAddressing>::EXCEPTION_PAYLOAD_CONVERTS {
         assert!(!names_persistent_record(caught_raw(&mut store, instance)));
     }
 }
@@ -321,7 +323,7 @@ fn exception_payload_object_promoted_by_its_commit_resolves_to_its_record() {
         call::<(), i32>(&mut store, instance, "caught_is_root", ()).unwrap(),
         1
     );
-    if <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS {
+    if <SelectedAddressing as ExternAddressing>::EXCEPTION_PAYLOAD_CONVERTS {
         assert!(names_persistent_record(caught_raw(&mut store, instance)));
     }
 }
@@ -398,7 +400,7 @@ fn exception_payload_survives_completed_persistent_gc_cycles() {
             1
         );
     }
-    if <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS
+    if <SelectedAddressing as ExternAddressing>::EXCEPTION_PAYLOAD_CONVERTS
         && <SelectedGcFormat as GcRecordFormat>::GC_MOVING_EPOCH
     {
         assert_ne!(

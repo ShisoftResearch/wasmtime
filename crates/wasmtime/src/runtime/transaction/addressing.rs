@@ -7,13 +7,15 @@
 //! | Trait | Hooks |
 //! |---|---|
 //! | [`CommitAddressing`] | classify, admit and validate a commit; relocate at the commit point; publish; settle the outcome |
-//! | [`ReferenceAddressing`] | decode and encode reference words and durable root slots; resolve identities; the Store's extern bridge |
+//! | [`ReferenceAddressing`] | decode and encode reference words and durable root slots; resolve identities |
+//! | [`ExternAddressing`] | the Store's extern bridge words and durable extern bindings; native exception payload words |
 //! | [`MutatorAddressing`] | the per-Store mutator's segment and workspace epoch |
 //! | [`ObjectAccessAddressing`] | object reads and writes through a reference word; the mode's read cache ahead of the canonical read |
 //! | [`HomeAddressing`] | in-place object homes: which committed writes overwrite a home, and the mode's own check of a home overwrite |
 //! | [`GcRecordFormat`] (`addressing/gc_format.rs`, the provided type `Addressing::Gc`) | the durable GC record format: control-record identifiers, envelope size, survivor proofs, survivor witness framing |
 //! | [`RecoveryStaging`] (`addressing/recovery_staging.rs`, the provided type `Addressing::Recovery`) | staged install from a recovered region |
-//! | `MvccAddressing` (`addressing/mvcc.rs`, MVCC builds) | the native graph and committed targets of an MVCC commit, explicit durable extern bindings |
+//! | `MvccAddressing` (`addressing/mvcc.rs`, MVCC builds) | the native graph and committed targets of an MVCC commit |
+//! | `MvccExternAddressing` (`addressing/mvcc.rs`, MVCC builds) | explicit durable extern bindings |
 //!
 //! `SelectedAddressing` picks the build's mode; dispatch is static.
 //! `ObjectAccessAddressing` is the one sub-trait only the selected mode
@@ -54,13 +56,14 @@ pub(crate) use recovery_staging::{NoRecoveryStaging, RecoveryStaging};
 cfg_select! {
     feature = "transaction-mvcc" => {
         mod mvcc;
-        pub(crate) use mvcc::MvccAddressing;
+        pub(crate) use mvcc::{MvccAddressing, MvccExternAddressing};
         pub(crate) use mvcc::MvccAddressing as VisibilityAddressing;
     }
     _ => {
         /// The addressing hooks the selected visibility needs from every
-        /// mode: none in a single-version build (`MvccAddressing` in an
-        /// MVCC build). Part of [`CompleteAddressing`].
+        /// mode: none in a single-version build (`MvccAddressing`, with
+        /// `MvccExternAddressing`, in an MVCC build). Part of
+        /// [`CompleteAddressing`].
         ///
         /// # Implementing
         ///
@@ -104,8 +107,9 @@ pub(crate) enum RefClass {
 /// # Implementing
 ///
 /// Provide a unit type that implements this trait and every sub-trait
-/// (`CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`,
-/// `HomeAddressing`, and `MvccAddressing` in MVCC builds);
+/// (`CommitAddressing`, `ReferenceAddressing`, `ExternAddressing`,
+/// `MutatorAddressing`, `HomeAddressing`, and `MvccAddressing` and
+/// `MvccExternAddressing` in MVCC builds);
 /// `ObjectAccessAddressing` is implemented only for the selected
 /// mode, in its own module. Assert the checklist beside the impl
 /// (`const _: () = assert_complete_addressing::<NewMode>();`,
@@ -158,15 +162,6 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// read by recovery's root decoding (`ROOT_OBJECT_REF_BYTES`,
     /// `vm/memory/tmemory/recovery.rs`).
     const ROOT_SLOT_BYTES: usize;
-    /// A reference word is converted when it enters or leaves a native
-    /// exception payload (see `ReferenceAddressing::exception_payload_word`).
-    /// A payload field holds the 32-bit object-table name of the reference,
-    /// which no commit, promotion or relocation rewrites, so the commit's root
-    /// inventory never needs to see inside an exception object. The object
-    /// table's word is that name (false); an offset word is a physical alias
-    /// (true). Codegen reads the mirror
-    /// `wasmtime_environ::TransactionAddressing::exception_payload_converts`.
-    const EXCEPTION_PAYLOAD_CONVERTS: bool;
 
     /// The component bundle this mode's hooks run in: every hook takes
     /// `TransactionStateG<Self::Components>`. It names this mode back, so
@@ -288,7 +283,9 @@ pub(crate) trait CommitAddressing: Addressing {
 }
 
 /// The reference side of an addressing mode: what a reference word is, how it
-/// resolves to an object identity, and the Store's extern bridge words.
+/// is encoded (in a register and in a durable root slot), and how it resolves
+/// to an object identity. No hook takes the Store; the Store's extern bridge
+/// is [`ExternAddressing`].
 pub(crate) trait ReferenceAddressing: Addressing {
     /// Decode a reference word. The object table has no persistent words:
     /// every object handle is `Volatile`.
@@ -345,6 +342,37 @@ pub(crate) trait ReferenceAddressing: Addressing {
         objects: &mut ObjectTable,
         raw: u64,
     ) -> Result<Option<ObjectValue>>;
+}
+
+/// The Store's extern bridge of an addressing mode, and the words native
+/// exception payloads store. How a Store extern bridge word resolves to a
+/// value or to a native extern slot, how a durable extern identity is bound
+/// and named, and how a reference word converts to and from the name an
+/// exception payload field holds. Every hook takes the Store
+/// (`&mut StoreOpaque`), which owns the bridge roots and the durable extern
+/// bindings; the word's own codec is [`ReferenceAddressing`].
+///
+/// # Implementing
+///
+/// Implement it beside the mode's `ReferenceAddressing` impl (the object
+/// table's in this file, offsets' in `addressing/offset.rs`); a mode without
+/// bridge words bails from the hooks that read one, as the object table does.
+/// State `EXCEPTION_PAYLOAD_CONVERTS` with its generated-code mirror
+/// (`wasmtime_environ::TransactionAddressing::exception_payload_converts`),
+/// which the assertions after `SelectedAddressing` pin. MVCC builds also
+/// require `MvccExternAddressing` (`addressing/mvcc.rs`). Part of
+/// [`CompleteAddressing`]; checklist: component manual M04 4.10, step 1.
+pub(crate) trait ExternAddressing: Addressing {
+    /// A reference word is converted when it enters or leaves a native
+    /// exception payload (see `ExternAddressing::exception_payload_word`).
+    /// A payload field holds the 32-bit object-table name of the reference,
+    /// which no commit, promotion or relocation rewrites, so the commit's root
+    /// inventory never needs to see inside an exception object. The object
+    /// table's word is that name (false); an offset word is a physical alias
+    /// (true). Codegen reads the mirror
+    /// `wasmtime_environ::TransactionAddressing::exception_payload_converts`.
+    const EXCEPTION_PAYLOAD_CONVERTS: bool;
+
     /// The value of a Store extern bridge word.
     fn extern_ref_value(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<ObjectValue>;
     /// The word that stands for a durable extern identity.
@@ -595,13 +623,14 @@ pub(crate) trait HomeAddressing: Addressing {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a complete addressing mode",
     label = "a compiled addressing mode implements every sub-trait of `CompleteAddressing`",
-    note = "a mode implements `Addressing`, `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing` and `HomeAddressing` (`transaction/addressing.rs`), and `MvccAddressing` in MVCC builds (`transaction/addressing/mvcc.rs`); the `help` above names the missing one",
+    note = "a mode implements `Addressing`, `CommitAddressing`, `ReferenceAddressing`, `ExternAddressing`, `MutatorAddressing` and `HomeAddressing` (`transaction/addressing.rs`), and `MvccAddressing` and `MvccExternAddressing` in MVCC builds (`transaction/addressing/mvcc.rs`); the `help` above names the missing one",
     note = "checklist: component manual M04 4.10, step 1"
 )]
 pub(crate) trait CompleteAddressing:
     Addressing
     + CommitAddressing
     + ReferenceAddressing
+    + ExternAddressing
     + MutatorAddressing
     + HomeAddressing
     + VisibilityAddressing
@@ -612,6 +641,7 @@ impl<A> CompleteAddressing for A where
     A: Addressing
         + CommitAddressing
         + ReferenceAddressing
+        + ExternAddressing
         + MutatorAddressing
         + HomeAddressing
         + VisibilityAddressing
@@ -637,7 +667,6 @@ impl Addressing for ObjectTableAddressing {
     const MUTABLE_HOMES: bool = true;
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool = false;
     const ROOT_SLOT_BYTES: usize = 8;
-    const EXCEPTION_PAYLOAD_CONVERTS: bool = false;
 
     type Components = super::BuildComponents<Self>;
     type Mutator = super::state::TableMutatorState;
@@ -839,6 +868,11 @@ impl ReferenceAddressing for ObjectTableAddressing {
     ) -> Result<Option<ObjectValue>> {
         Ok(None)
     }
+}
+
+impl ExternAddressing for ObjectTableAddressing {
+    const EXCEPTION_PAYLOAD_CONVERTS: bool = false;
+
     fn extern_ref_value(_store: &mut StoreOpaque, _raw: TransactionRefBits) -> Result<ObjectValue> {
         bail!("object-table references have no extern bridge words")
     }
@@ -1011,13 +1045,13 @@ const _: () = assert!(
 // Codegen converts exception payload words exactly when the selected mode's
 // fact says so: the generated-code mirror reads the same mode.
 const _: () = assert!(
-    <SelectedAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS
+    <SelectedAddressing as ExternAddressing>::EXCEPTION_PAYLOAD_CONVERTS
         == <SelectedAddressing as Addressing>::KIND
             .reference_abi()
             .exception_payload_converts()
 );
 const _: () = assert!(
-    <ObjectTableAddressing as Addressing>::EXCEPTION_PAYLOAD_CONVERTS
+    <ObjectTableAddressing as ExternAddressing>::EXCEPTION_PAYLOAD_CONVERTS
         == TransactionAddressingMode::ObjectTable
             .reference_abi()
             .exception_payload_converts()

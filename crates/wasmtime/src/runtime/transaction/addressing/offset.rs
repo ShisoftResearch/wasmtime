@@ -17,7 +17,6 @@ impl Addressing for PersistentOffset {
     const MUTABLE_HOMES: bool = true;
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool = true;
     const ROOT_SLOT_BYTES: usize = 16;
-    const EXCEPTION_PAYLOAD_CONVERTS: bool = true;
 
     type Components = super::super::BuildComponents<Self>;
     type Mutator = super::super::state::DirectMutatorState;
@@ -312,6 +311,11 @@ impl ReferenceAddressing for PersistentOffset {
             }
         }))
     }
+}
+
+impl ExternAddressing for PersistentOffset {
+    const EXCEPTION_PAYLOAD_CONVERTS: bool = true;
+
     fn extern_ref_value(store: &mut StoreOpaque, raw: TransactionRefBits) -> Result<ObjectValue> {
         let native = store.direct_extern_native_raw(raw)?;
         let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
