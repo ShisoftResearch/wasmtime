@@ -15,6 +15,42 @@ mod cxl_topology;
 #[cfg(feature = "transaction-storage-optane")]
 mod optane;
 
+/// The device checks of a native PMEM policy. A policy whose feature is off
+/// is [`UnavailablePmem`].
+trait PmemPolicy {
+    /// The policy is compiled into this build.
+    const AVAILABLE: bool;
+    fn preflight_path(path: &Path) -> Result<()>;
+    fn validate_mapping(file: &File, path: &Path) -> Result<()>;
+    /// The device identity that recovery must find unchanged.
+    fn recovery_identity(path: &Path) -> Result<Vec<u8>>;
+}
+
+/// A native PMEM policy that is not compiled into this build.
+#[allow(dead_code, reason = "unused when every PMEM policy is compiled in")]
+struct UnavailablePmem;
+impl PmemPolicy for UnavailablePmem {
+    const AVAILABLE: bool = false;
+    fn preflight_path(_: &Path) -> Result<()> {
+        bail!("selected persistent memory backend is not compiled")
+    }
+    fn validate_mapping(_: &File, _: &Path) -> Result<()> {
+        bail!("a native PMEM mapping requires an enabled PMEM backend")
+    }
+    fn recovery_identity(_: &Path) -> Result<Vec<u8>> {
+        bail!("CXL PMEM backend is not compiled")
+    }
+}
+
+#[cfg(feature = "transaction-storage-optane")]
+type SelectedOptane = optane::OptanePmem;
+#[cfg(not(feature = "transaction-storage-optane"))]
+type SelectedOptane = UnavailablePmem;
+#[cfg(feature = "transaction-storage-cxl")]
+type SelectedCxl = cxl::CxlPmem;
+#[cfg(not(feature = "transaction-storage-cxl"))]
+type SelectedCxl = UnavailablePmem;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PersistentStorageBackend {
     FileBacked,
@@ -35,7 +71,7 @@ impl PersistentStorageBackend {
             Self::FileBacked => Ok(()),
             Self::OptanePmem => {
                 ensure!(
-                    cfg!(feature = "transaction-storage-optane"),
+                    SelectedOptane::AVAILABLE,
                     "Optane PMEM backend requires transaction-storage-optane"
                 );
                 ensure!(
@@ -46,7 +82,7 @@ impl PersistentStorageBackend {
             }
             Self::CxlPmem => {
                 ensure!(
-                    cfg!(feature = "transaction-storage-cxl"),
+                    SelectedCxl::AVAILABLE,
                     "CXL PMEM backend requires transaction-storage-cxl"
                 );
                 ensure!(cfg!(target_os = "linux"), "CXL PMEM requires Linux fsdax");
@@ -59,36 +95,24 @@ impl PersistentStorageBackend {
         self.validate_available()?;
         match self {
             Self::FileBacked => Ok(()),
-            #[cfg(feature = "transaction-storage-optane")]
-            Self::OptanePmem => optane::OptanePmem::preflight_path(path),
-            #[cfg(feature = "transaction-storage-cxl")]
-            Self::CxlPmem => cxl::CxlPmem::preflight_path(path),
-            #[cfg(not(all(
-                feature = "transaction-storage-optane",
-                feature = "transaction-storage-cxl"
-            )))]
-            _ => bail!("selected persistent memory backend is not compiled"),
+            Self::OptanePmem => SelectedOptane::preflight_path(path),
+            Self::CxlPmem => SelectedCxl::preflight_path(path),
         }
     }
     pub(crate) fn validate_mapping(self, file: &File, path: &Path) -> Result<()> {
         let _ = (file, path);
         self.validate_available()?;
         match self {
-            #[cfg(feature = "transaction-storage-optane")]
-            Self::OptanePmem => optane::OptanePmem::validate_mapping(file, path),
-            #[cfg(feature = "transaction-storage-cxl")]
-            Self::CxlPmem => cxl::CxlPmem::validate_mapping(file, path),
-            _ => bail!("a native PMEM mapping requires an enabled PMEM backend"),
+            Self::OptanePmem => SelectedOptane::validate_mapping(file, path),
+            Self::CxlPmem => SelectedCxl::validate_mapping(file, path),
+            Self::FileBacked => bail!("a native PMEM mapping requires an enabled PMEM backend"),
         }
     }
     pub(crate) fn create_recovery_identity(self, path: &Path) -> Result<Vec<u8>> {
         let _ = path;
         self.validate_available()?;
         match self {
-            #[cfg(feature = "transaction-storage-cxl")]
-            Self::CxlPmem => cxl::CxlPmem::recovery_identity(path),
-            #[cfg(not(feature = "transaction-storage-cxl"))]
-            Self::CxlPmem => bail!("CXL PMEM backend is not compiled"),
+            Self::CxlPmem => SelectedCxl::recovery_identity(path),
             Self::FileBacked | Self::OptanePmem => Ok(Vec::new()),
         }
     }
