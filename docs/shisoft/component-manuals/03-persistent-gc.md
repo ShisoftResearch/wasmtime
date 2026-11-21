@@ -559,14 +559,85 @@ General rules:
 
 Tests that inject these failures include `T/durable_gc/cleaner.rs` (`fail_after_next_relocation_commit_for_test`, `fail_after_next_copy_increment_for_test`), `T/copy_batch.rs` (`fail_after_install_for_test`), `T/durable_gc_integration_tests/reference.rs` (`reference_gc_real_io_fault_process_exit_and_cold_recovery`), and `S/transaction_gc_schedule/tests/{crash.rs,reference_crash.rs}`.
 
-## 3.6 How to add a collector
+## 3.6 Adding a variant: persistent collector
 
-1. Add a variant to `TransactionPersistentCollector` (`T/collector.rs`) and an arm to `dispatch_collector!` and `ALL`. Add a Cargo feature in `crates/wasmtime/Cargo.toml` and forward it in the root `Cargo.toml`. Decide where it sits in `Default`.
-2. Add a unit type implementing `PersistentCollector`: `AVAILABLE` from the feature, its structural constants (`SYNCHRONOUS`, `RECOVERS_RETAINED_CURSOR`, `OFFSET_RELOCATION`), an unused `CONTEXT_MARKER`, and unused `RECOVERY_FORMAT` codes per addressing profile (bits 0–3; bits 4–5 are the logging scheme; 1–8 are taken). `MOVING` and `MOVING_EPOCH` are derived. Override `validate_gc` only for extra rules. With `OFFSET_RELOCATION`, override `CollectorTrace::quiesce_for_relocation` if the marker reads E outside GC calls.
-3. Implement `CollectorTrace` for it in `T/state.rs`: a marking step returning `TraceStep`, in its own `state/<name>.rs` module. Reuse `GcGraph` (`T/durable_gc.rs`) over `RetainedGraphView`. Publish marks only through `PagedDurableGc`: `slice` (`T/durable_gc/paged/retained.rs`) or `import_completed_mark` + `finish_completed_import` (`T/durable_gc/paged/completed_import.rs`). If compiled out, return "… collector is unavailable".
-4. If it needs per-cycle state (as ParallelSnapshot's worker threads do), add it to `RuntimePagedGc` behind its feature.
-5. If the collector has a restriction that involves another component, add it to `T/components/compatibility.rs` (and its tests and golden table), and check `TransactionPersistentGcSchedule::default` still validates.
-6. Add tests modelled on `T/durable_gc_integration_tests/reference.rs`: format-tag rejection, swapped sidecars, crash and reopen, and comparison runs. Add a TLA+ model if the marking protocol is new.
+Every place a new collector must be named or registered, in the order that
+keeps the tree compiling. Several collectors can be compiled at once, so a
+collector has a feature of its own but no `Selected*` alias and no
+build-script check: each store binds one (3.2.4). Steps marked *optional*
+are needed only for the reason given. The contract of each item is in its
+`///` docs (`PersistentCollector`, `CollectorTrace`).
+
+1. **Public identity.** `T/collector.rs`: a `TransactionPersistentCollector`
+   variant (with a doc line), an arm in `dispatch_collector!`, an entry in
+   `ALL` (stored-code order), and an arm in `manifest_code` with a recovery
+   code per addressing profile. Codes 1-8 are taken and durable; never reuse
+   one (bits 0-3 of the manifest byte; bits 4-5 are the logging scheme).
+   Decide where the collector sits in `impl Default`.
+2. **Collector type.** `T/collector.rs`: a unit type and
+   `impl PersistentCollector`: `KIND`, `AVAILABLE` from the feature, the
+   structural `SYNCHRONOUS`, `OFFSET_RELOCATION` and
+   `RECOVERS_RETAINED_CURSOR`, an unused `CONTEXT_MARKER` (0-2 are taken;
+   `from_context_marker` finds it through `ALL`), and `RECOVERY_FORMAT =
+   manifest_code(..)`. `INCREMENTAL`, `INTERLEAVED_MARKING`, `MOVING_EPOCH`
+   and `MOVING` are derived. Override `validate_gc` only for an extra rule
+   of this collector alone. Extend the literal tables of the tests in
+   `T/collector.rs` (`manifest_codes_are_the_durable_table`,
+   `collector_constants_match_the_build_golden_values`,
+   `moving_epoch_follows_offset_relocation_and_addressing`).
+3. **Marking step.** `T/state.rs`: `impl CollectorTrace` beside the other
+   three, under the same `cfg(any(feature = …))` list (add the feature to
+   it and to the `TraceStep` gate), with the algorithm in its own
+   `T/state/<name>.rs` declared under the feature (as `state/reference.rs`,
+   `state/retained_graph.rs`, `state/parallel_snapshot.rs`). Reuse `GcGraph`
+   (`T/durable_gc.rs`) over `RetainedGraphView`. Publish marks only through
+   `PagedDurableGc`: `slice` (`T/durable_gc/paged/retained.rs`) or
+   `import_completed_mark` + `finish_completed_import`
+   (`T/durable_gc/paged/completed_import.rs`). If compiled out,
+   `advance_trace` returns "… collector is unavailable". With
+   `OFFSET_RELOCATION`, override `quiesce_for_relocation` if the marker reads
+   E outside GC calls.
+4. **Per-cycle state.** *Optional, for a marker with state between GC
+   calls* (as ParallelSnapshot's worker threads): a field of
+   `RuntimePagedGc` (`T/state.rs`) under the feature, and, if a call may
+   return while the marker works, an early report as
+   `parallel_trace_waiting_report` is in `S/gc.rs` (`collect_paged_cycle`).
+   Feature-gated paths in `T/retained_view.rs`, `T/direct_gc.rs` and
+   `T/durable_gc/paged.rs` list the collectors that use them: add the feature
+   where the new collector shares the path.
+5. **Cargo feature.** `crates/wasmtime/Cargo.toml`:
+   `transaction-gc-<name> = ["transaction"]`; root `Cargo.toml`: the
+   passthrough `transaction-gc-<name> = ["transaction", "wasmtime/transaction-gc-<name>"]`.
+   *Optional:* add it to the default feature sets (both files) only if it
+   becomes the default.
+6. **No `Selected*` alias, no build-script check, no const-assert pin.**
+   Collectors are not exclusive; `AVAILABLE` is the only feature read.
+7. **`TransactionComponentConfig`.** `validate` (`T/components.rs`) checks
+   `persistent_collector.validate()` and the matrix: no edit.
+   `TransactionBuildComponents` names no collector. Extend the collector list
+   of `file_storage_requires_a_compiled_compatible_collector`
+   (`T/components/tests.rs`).
+8. **Compatibility matrix.** `T/components/compatibility.rs` reads
+   `OFFSET_RELOCATION` (rule 5) and `default_collector`: no edit unless the
+   collector needs a new rule (document it in M00 0.3). Add the variant to
+   `COLLECTORS` in `T/components/compatibility_golden.rs`, regenerate
+   `compatibility_golden.txt` (its build header records each collector
+   feature: extend `build_header`), and extend
+   `T/components/compatibility/tests.rs`. Check that
+   `TransactionPersistentGcSchedule::default` still validates.
+9. **Tests.** Model them on `T/durable_gc_integration_tests/reference.rs`:
+   format-tag rejection, swapped sidecars, crash and reopen, comparison
+   runs; marker unit tests in `T/state/<name>/tests.rs`. Review test `cfg`
+   lists naming collector features (`git grep 'transaction-gc-' --
+   crates/wasmtime/src`). Root-level tests calling
+   `transaction_persistent_gc` (`tests/transaction_offset_mutator.rs`,
+   `tests/transaction_lifetime_stress.rs`) run with the default collector.
+   *Optional:* a TLA+ model under `TLA/` if the marking protocol is new.
+10. **Scripts.** No script enumerates collectors; `BASE_FEATURES` of
+    `scripts/transaction-cc-bench.py` holds the default collector feature.
+    *Optional:* a row of the build server's check list.
+11. **Manual.** 3.2.1 to 3.2.6 and 3.4.8 of this manual, M00 0.1, 0.3
+    and 0.4.
 
 ## 3.7 Tests
 

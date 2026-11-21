@@ -1117,6 +1117,149 @@ WASMTIME_TEST_REAL_PMEM=1".
 
 ---
 
+## 4.10 Adding a variant: addressing mode
+
+Every place a new addressing mode must be named or registered, in the order
+that keeps the tree compiling. `T/` is `transaction/` (relative to
+`crates/wasmtime/src/runtime/`). Addressing is selected by one boolean
+feature (`transaction-address-offset`), and the mode fixes the reference ABI
+of generated code, so a third mode also reaches the compiler crates and must
+review the remaining `transaction-address-offset` gates (270 non-test gates,
+M00 0.2). Steps marked *optional* are needed only for the reason given. The
+contract of each item is in its `///` docs (`Addressing` and its
+sub-traits).
+
+1. **Mode type.** `T/addressing/<name>.rs`, declared in `T/addressing.rs`
+   under the mode's feature with its `pub(crate) use` (as `offset.rs` is): a
+   unit type implementing `Addressing` with every fact and associated type
+   (`Components = BuildComponents<Self>`, `RefBits`, `Mutator`, `StateExt`,
+   `PreparedCommit`, `CommitAdmission`, `Targets`, `PublicationPlan`,
+   `RecoveredInstall`, `HomeKey`, `MovingEpoch`), and the sub-traits
+   `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`,
+   `RecoveryAddressing`, `HomeAddressing`, `ObjectAccessAddressing` (only the
+   selected mode implements it) and, for MVCC builds, `MvccAddressing` in
+   `T/addressing/mvcc.rs`.
+2. **Mode state.** The `Mutator` type (as `state/table_mutator.rs`,
+   `state/direct_mutator.rs`) and the `StateExt` type, reached through the
+   `MutatorAddressing` hooks from `T/state/mutator.rs`; a `HomeKey` impl
+   (`T/home_versions.rs`: `ObjectId` names a home by identity,
+   `DirectHomeKey` by its record); `NoMovingEpoch` or an epoch of its own
+   (`T/moving_epoch.rs`, M03).
+3. **Selection.** `T/addressing.rs`: a `SelectedAddressing` alias line per
+   mode. The const asserts after it pin `KIND` to
+   `TransactionBuildComponents::compiled().addressing`, each fact to its
+   mirror, `OUT_OF_PLACE_HISTORY_IN_RECORDS == GC_CHAIN_MEMBERS`,
+   `GC_WITNESSES_SURVIVORS || GC_COPIES_SURVIVORS` and the exception-payload
+   fact to the codegen mirror: extend the `KIND` match.
+   `SELECTED_IS_OFFSET` names the offset mode; shared code branches on it.
+4. **Public identity.** `T/components.rs`: a `TransactionAddressingMode`
+   variant and its arms in `mutable_homes`, `out_of_place_history_in_records`,
+   `gc_witnesses_survivors`, `gc_moving_epoch` and `reference_abi`.
+   `TransactionBuildComponents::compiled` and `validate` read `KIND`: no
+   edit.
+5. **Reference ABI in the compiler.** `crates/environ/src/tunables.rs`: a
+   `TransactionAddressing` variant, its `Display` arm and
+   `exception_payload_converts`, and `Tunables::uses_persistent_offset`
+   where it names the offset mode; `crates/environ/src/types.rs`
+   (`TransactionRefBits` width); the lowering gates in
+   `crates/cranelift/src/func_environ.rs` and `crates/environ/src/builtin.rs`.
+   `crates/wasmtime/src/config.rs` derives the tunables from `KIND` and
+   refuses an override ("transaction reference ABI must match"), and
+   checks the mode's host requirements (64-bit, no Pulley, no Winch for
+   offsets); `crates/wasmtime/src/engine/serialization.rs` refuses an
+   artifact compiled for another ABI (its test lists the modes).
+6. **Cargo features.** `crates/wasmtime/Cargo.toml` (forwarding to
+   `wasmtime-environ` and `wasmtime-cranelift`), `crates/environ/Cargo.toml`,
+   `crates/cranelift/Cargo.toml`, and the root `Cargo.toml` passthrough.
+   *Required for a third mode:* a mutual-exclusion check in
+   `crates/wasmtime/build.rs` (`check_transaction_component_selection`
+   checks no addressing feature today).
+7. **Const-assert pins.** `OFFSET_FEATURE` and the pins of
+   `T/components/derived.rs`; `RECLAIM_NEEDS_QUIESCENCE` (`T/gc_step.rs`);
+   the addressing pin of `T/components/tests.rs` (`identity_pins`).
+8. **Durable formats.** The mode's GC control identifiers
+   (`GC_SELECTION_MAGIC`, `GC_CERTIFICATE_MAGIC`, `GC_CLOSURE_TAG`,
+   `CONTROL_CLASS_COUNT`, `ROOT_SLOT_BYTES`) take values no other mode uses;
+   wire class 11 (chain members) is accepted only under the offset mode
+   (`T/persist/gc_control.rs`, `ControlClass` decoding). Each collector needs
+   a recovery code under the new mode: a column of `manifest_code`
+   (`T/collector.rs`, durable codes, with its literal test table).
+9. **Compatibility matrix.** Rules 2 and 5 read `MUTABLE_HOMES`,
+   `GC_WITNESSES_SURVIVORS` and `GC_MOVING_EPOCH`
+   (`T/components/compatibility.rs`): no edit unless the mode needs a new
+   rule. Add the variant to `ADDRESSINGS` in
+   `T/components/compatibility_golden.rs`, regenerate
+   `compatibility_golden.txt`, and extend the addressing list of
+   `requirements_reject_other_builds_without_silent_substitution`
+   (`T/components/tests.rs`).
+10. **Tests.** `T/tests.rs` declares `mod offset` under the offset feature
+    (`T/tests/offset.rs`): add the mode's module. Mode-specific modules in
+    `T/mod.rs` (`in_place_offset_tests`, `offset_repromotion_tests`) and
+    root tests (`tests/transaction_offset_mutator.rs`,
+    `tests/transaction_offset_forward_chain.rs`,
+    `crates/wasmtime/tests/transaction_offset_refs.rs`) show the coverage a
+    mode needs. *Optional:* the `offset`/`offsets` features of the crates
+    under `experiments/transaction-components/`.
+11. **Scripts.** `scripts/transaction-compile-policy-check.py`
+    (`PROFILES`). *Optional:* rows of the build server's check list.
+12. **Manual.** 4.5 and 4.9 of this manual, M00 0.1 and 0.3, M03 3.2.4
+    (recovery codes).
+
+## 4.11 Adding a variant: storage medium
+
+A new qualified PMEM medium on the existing DAX format (4.7, case A; a new
+mapping or region type is case B, against `DurableMappedBytes`). Media are
+chosen at run time (`TransactionStorageConfig`), so a medium has a feature
+but no `Selected*` component alias and no build-script check. Every place it
+must be named:
+
+1. **Policy.** `transaction/storage/<name>.rs`: a unit type implementing
+   `PmemPolicy` (`AVAILABLE = true`, `preflight_path`, `validate_mapping`,
+   `recovery_identity`), declared in `transaction/storage/mod.rs` under
+   `transaction-storage-<name>`, with a `Selected<Name>` alias pair (the
+   type, or `UnavailablePmem` without the feature). *Optional:* add the
+   feature to the `cxl_topology` `mod` gate if the policy reads sysfs
+   topology through it.
+2. **Backend enum.** `transaction/storage/mod.rs`: a
+   `PersistentStorageBackend` variant and its arms in `tag()` (a new value,
+   never reused: the checked manifest stores it), `validate_available`,
+   `preflight_path`, `validate_mapping`, `create_recovery_identity` (an
+   identity is compared byte for byte on reopen) and `persistence_mode`.
+3. **Persistence mode.** *Optional, if flush or fence differ:* a
+   `PersistenceMode` variant (`br.rs`) and its arm in
+   `PersistEngine::for_mode`.
+4. **Public configuration.** `transaction/components.rs`: a
+   `TransactionStorageConfig` variant (with doc lines) and its arm in
+   `persistent_parts`.
+5. **Cargo feature.** `crates/wasmtime/Cargo.toml`:
+   `transaction-storage-<name> = ["transaction"]`. *Optional:* a root
+   `Cargo.toml` passthrough; none exists for the storage features today.
+6. **Durable log cleanup.** `transaction/persist.rs`,
+   `from_native_pmem_backend`: map the backend to a
+   `DurableLogCleanupBackend` (add a variant if reclaim authority must not
+   cross media), and `transaction/persist/pending_recovery.rs`, which maps a
+   `PersistenceMode` back to it.
+7. **Setup paths.** `transaction/reopen.rs` checks the manifest's backend
+   tag and rejects transactional linear memory on native media; `store.rs`
+   creates and opens native storage through the DAX fsdax constructors
+   (`transaction_create_persistent_storage`): no edit unless the medium needs
+   another constructor.
+8. **Tests.** `transaction/components/tests.rs`
+   (`native_storage_features_fail_explicitly_without_substitution`, the
+   native linear-memory rejection), the manifest tests in
+   `transaction/reopen.rs`, and an ignored real-hardware test (as
+   `transaction/optane_home_recovery_tests.rs`, declared in
+   `transaction/mod.rs` under its feature, or `transaction/cxl_failure_tests.rs`).
+9. **Benchmark and scripts.** *Optional, to benchmark the medium:* a
+   `BackendKind` variant (`transaction/benchmark/config.rs`,
+   `transaction/benchmark/storage.rs`), `OPTIONAL_BACKENDS` and
+   `storage_features` in `scripts/transaction-cc-bench.py`, and `BACKENDS`
+   in `scripts/transaction_cc_bench_report.py`.
+10. **Manual.** 4.1 (media qualification), 4.4 and 4.8 of this manual, and
+    M00 0.1.
+
+---
+
 ## Open questions
 
 1. **`PWRegionHeader` and friends.** `PWRegionHeader`, `ChunkHeader`, `BlockEntry`

@@ -871,46 +871,96 @@ not model log or chunk retirement inside a held stream.
 | GC on objects | full (copy, control capture) | whole dead chunks, then one quiescent mixed-chunk compaction | same as Undo |
 | Formats | roles 0-2, kinds 0-4 | same | adds log role 3, data role 4, block kind 5, stream tag `0xC000_0000` |
 
-## 2.7 Adding a new scheme
+## 2.7 Adding a variant: logging scheme
 
-1. **Type, feature, alias.** Add a unit type implementing `LoggingScheme`,
-   `CommitSequence` and `MvccCommitSequence` (in its own module under
-   `vm/libcalls/single_version_commit/commit_sequence/` and
-   `vm/libcalls/mvcc_commit/mvcc_commit_sequence/`), a Cargo feature, a `SelectedLoggingScheme` alias for it,
-   and add the feature to the `LOGGING` list in `crates/wasmtime/build.rs`. Decide whether the feature enables the
-   reference collector.
-2. **Identity.** Add a `TransactionLoggingScheme` variant; map it in the enum
-   methods (`in_place_objects`, `homes_after_commit`, `manifest_bits`,
-   `version_store`). Set `KIND` and `NAME`.
-3. **Manifest code.** Code 3 (`0x30`) is the only free value in bits 4-5. Set
-   `MANIFEST_BITS`, extend `from_manifest_bits` and the round-trip test.
-4. **Constants.** Choose `IN_PLACE_OBJECTS`, `HOMES_AFTER_COMMIT`,
-   `ACCEPTS_REDO_RECORDS` and the `VersionStore` type, and override the derived
-   ones (`IMAGE_RETIREMENT_NEEDS_FLOORS`, `CERTIFIED_COPY_ALLOWED`,
-   `GC_CONTROL_CAPTURE`) if needed. The consumers listed in 2.2 read them. A
-   new `VersionStore` type states its facts and hooks (M06 6.1).
-5. **Restrictions.** State the scheme's facts; if a new rule combines them
-   with another component, add it to `components/compatibility.rs` with its
-   reason and extend `components/compatibility/tests.rs` and the golden table.
-6. **Formats.** Log roles (2 bits) and data-stream tags (2 bits) are full. A
-   new image kind needs a new encoding or must reuse an existing one; gate new
-   codes so other builds fail closed, as `ACCEPTS_REDO_RECORDS` does.
-7. **Hooks.** Implement the prepare hooks (`stage_object_payloads`,
-   `publish_object_image`, `TMemoryImage`, `prepare_tmemory_image`,
-   `publish_tmemory_image`), the `CommitSequence` hooks with a `HomeCommit`
-   type, and the `MvccCommitSequence` hooks. Keep the shared commit point as
-   the single durable decision; mark irreversible pre-commit installs with
-   `CommitRollback::mark_irreversible_install`.
-8. **Recovery.** Classify the new entries in `recovery.rs` and
-   `control_activation.rs`, add a materializer in `UndoMetadata`, and make home
-   repair run on every reopen path. Seed version floors.
-9. **Cleanup and retirement.** Decide how image chunks retire and which
-   retirement guards apply. Re-run `docs/shisoft/logging-retirement-model/model.py`.
-10. **Leases.** Check `release_keeping_clean_lease` and the cleanup rule; if
-    the scheme holds a lease through pending cleanup, extend the TLA model
-    first.
-11. **Tests.** Add the scheme to `in_place_home_tests.rs`,
-    `restart_undo_tests.rs`, the Optane crash tests and the full suite.
+Every place a new scheme must be named or registered, in the order that
+keeps the tree compiling, then the design steps a scheme cannot skip. Paths
+without a prefix are relative to `crates/wasmtime/src/runtime/`. Steps marked
+*optional* are needed only for the reason given. The contract of each item
+is in its `///` docs (`LoggingScheme`, `CommitSequence`,
+`MvccCommitSequence`).
+
+**Registration**
+
+1. **Scheme type.** `transaction/logging/mod.rs`: a unit type and
+   `impl LoggingScheme` for it: `KIND`, `NAME`, `MANIFEST_BITS`,
+   `IN_PLACE_OBJECTS`, `HOMES_AFTER_COMMIT`, `ACCEPTS_REDO_RECORDS`, the
+   `VersionStore` type, `TMemoryImage`, `IMAGE_LOG` and the prepare hooks
+   (the `undo_image_hooks!` macro gives the undo-image ones). Override a
+   derived constant (`IMAGE_RETIREMENT_NEEDS_FLOORS`, `CERTIFIED_COPY_ALLOWED`,
+   `GC_CONTROL_CAPTURE`) only where it really differs.
+2. **Selection.** `transaction/logging/mod.rs`: a `SelectedLoggingScheme`
+   alias line under the new feature, and the feature in the
+   `not(any(…))` list of the Zero alias. Check the `IMAGE_LOG_STREAM_TAG`
+   assert there if the scheme logs a new image kind.
+3. **Public identity.** `transaction/logging/mod.rs`: a
+   `TransactionLoggingScheme` variant and its arms in `in_place_objects`,
+   `gc_control_capture`, `homes_after_commit`, `manifest_bits`,
+   `version_store` and `from_manifest_bits`. Code 3 (`0x30`) is the only free
+   value of bits 4-5; extend the round trip in `transaction/logging/tests.rs`.
+4. **Commit sequences.** `impl CommitSequence` with its `HomeCommit` type in
+   `vm/libcalls/single_version_commit/commit_sequence/<name>.rs` (declared in
+   `commit_sequence.rs`), and `impl MvccCommitSequence` in
+   `vm/libcalls/mvcc_commit/mvcc_commit_sequence/<name>.rs` (declared in
+   `mvcc_commit_sequence.rs`). Zero takes every default.
+5. **Cargo feature.** `crates/wasmtime/Cargo.toml`:
+   `transaction-logging-<name> = ["transaction", …]`; decide whether it
+   enables `transaction-gc-reference` (Undo and Redo do: the default
+   collector of in-place homes). *Optional:* a root `Cargo.toml` passthrough;
+   none exists for the logging features today, so they are selected with
+   `-p wasmtime --features`.
+6. **Build-script check.** `crates/wasmtime/build.rs`: the `LOGGING` list
+   and the message of `check_transaction_component_selection` (at most one
+   primary scheme).
+7. **Version store.** Name an existing store or add one (M06 6.9). The
+   const assert at the end of `transaction/version_store.rs` maps each scheme
+   to its store kind: extend it.
+8. **Const-assert pins.** Derived constants pinned to the logging features:
+   `IN_PLACE_FEATURES` and the pins in `transaction/components/derived.rs`;
+   every pin in `transaction/version_store.rs`; `RECLAIM_NEEDS_QUIESCENCE`
+   (`transaction/gc_step.rs`).
+9. **`TransactionBuildComponents`.** `compiled()` reads `KIND` and
+   `validate()` compares it (`transaction/components.rs`): no edit. Extend the
+   scheme list of `requirements_reject_other_builds_without_silent_substitution`
+   (`transaction/components/tests.rs`).
+10. **Compatibility matrix.** `transaction/components/compatibility.rs`
+    reads the facts (rules 1-5) and `default_collector`: no edit unless the
+    scheme needs a new rule (then document it in M00 0.3). Add the variant to
+    `SCHEMES` in `transaction/components/compatibility_golden.rs`, add a
+    section per recorded build row of the new feature to
+    `compatibility_golden.txt` and regenerate the others, and extend
+    `transaction/components/compatibility/tests.rs`.
+11. **Tests.** In-place schemes share the test modules declared in
+    `transaction/mod.rs` under `any(feature = "transaction-logging-undo",
+    feature = "transaction-logging-redo")` (`in_place_home_tests`,
+    `in_place_gc_tests`, `in_place_mvcc_tests`, `in_place_occ_tests`,
+    `in_place_offset_tests`, …): add the feature to each list that applies,
+    or a scheme-only module as `in_place_mvcc_redo_tests` is. Also
+    `transaction/restart_undo_tests.rs` and the Optane crash tests
+    (`transaction/optane_home_recovery_tests.rs`).
+12. **Benchmark and scripts.** `NAME` is the benchmark label
+    (`compiled_logging_scheme_name`, `transaction/benchmark/config.rs`).
+    `scripts/transaction-cc-bench.py` (`LOGGING_SCHEMES`, the `--logging`
+    choices). *Optional:* a row of the build server's check list.
+13. **Manual.** 2.2, 2.6 and this section, M00 0.1, 0.3 and 0.4, and M06.
+
+**Design steps**
+
+14. **Formats.** Log roles (2 bits) and data-stream tags (2 bits) are full.
+    A new image kind needs a new encoding or must reuse an existing one; gate
+    new codes so other builds fail closed, as `ACCEPTS_REDO_RECORDS` does.
+15. **Hooks.** Keep the shared commit point as the single durable decision;
+    mark irreversible pre-commit installs with
+    `CommitRollback::mark_irreversible_install`.
+16. **Recovery.** Classify the new entries in `vm/memory/tmemory/recovery.rs`
+    and `vm/memory/tmemory/recovery/control_activation.rs`, add a materializer
+    beside `UndoMetadata` (`vm/memory/tmemory/recovery/undo_recovery.rs`), and
+    make home repair run on every reopen path. Seed version floors.
+17. **Cleanup and retirement.** Decide how image chunks retire and which
+    retirement guards apply. Re-run `docs/shisoft/logging-retirement-model/model.py`.
+18. **Leases.** Check `release_keeping_clean_lease` and the cleanup rule; if
+    the scheme holds a lease through pending cleanup, extend the TLA+ model
+    (`tests/transaction_gc_tla/worker_stream_lease`) first.
 
 ## 2.8 Tests and models
 

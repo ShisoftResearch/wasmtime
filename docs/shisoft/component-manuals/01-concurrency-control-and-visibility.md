@@ -489,8 +489,8 @@ A step that may not run under the trace admission defers the call with its cycle
 
 | Combination | Rule | Where |
 | --- | --- | --- |
-| Two CC features | Compile error. | `config.rs` |
-| `transaction` without CC | Compile error. | `config.rs` |
+| Two CC features | Build error. | `crates/wasmtime/build.rs` (`check_transaction_component_selection`) |
+| `transaction` without CC | Build error. | `crates/wasmtime/build.rs` |
 | Requested CC/visibility ≠ compiled | Runtime error at setup. | `components.rs`, `config.rs` |
 | Undo or Redo logging + MVCC | **Accepted.** Undo (6a): snapshots read old versions of in-place objects from the pre-image store. Redo (6b): committed images wait in the store until no snapshot needs the installed base; the store answers every version it holds, the base too (read from the home under its shard lock). | `components/compatibility.rs`, rule 1; `in_place_mvcc_tests`, `in_place_mvcc_redo_tests` |
 | Undo or Redo + `OptimisticValidation` or `TimestampOrdering` | **Accepted** (item C, 2026-11-20). Single-version: these policies read without excluding a committer (`READS_EXCLUDE_COMMITTER` false), so every read of a mapped home is the version store's validated read (`VALIDATES_CURRENT_READS`, selected by `VALIDATED_HOME_READS`): the newest committed version, an Undo pre-image while a writer is pending, a Redo image not yet installed, or a copy of the home kept only if the shard generation did not move; no home is borrowed. Conflicts are still found by version validation at commit. MVCC: the certification permit holds the write set exclusively from certification through the stamp (`HOLDS_WRITES_THROUGH_PUBLISH`, now derived), so R10 holds. Model `tests/transaction_gc_tla/inplace_occ`. | `components/compatibility.rs`, rule 3; `in_place_occ_tests` |
@@ -503,20 +503,178 @@ A step that may not run under the trace admission defers the call with its cycle
 
 ---
 
-## 1.9 Adding a new concurrency-control policy
+## 1.9 Adding a variant
 
-1. **Feature.** Add `transaction-cc-<name> = ["transaction"]` to `crates/wasmtime/Cargo.toml` next to lines 210-216.
-2. **Build guard.** Add the feature to the `CC` list of `check_transaction_component_selection` in `crates/wasmtime/build.rs` (exactly one CC feature).
-3. **Config enum.** Add a variant to `TransactionConcurrencyPolicy` (`config.rs`). Add a `#[cfg]` arm to `default_for_build` (`config.rs`) and to its final `not(any(...))` list.
-4. **Module.** Create `concurrency/<name>.rs` with a `#[derive(Debug, Default)]` struct that implements `ConcurrencyControl`. Follow the existing pattern: a private `*ConflictKind` enum, `*_typed` functions, `map_conflict_result` with `bail!`.
-5. **Error text.** Start every refusal with `"transaction read conflict"` or `"transaction write conflict"`. Otherwise `transaction_error_is_conflict` (`mod.rs`) treats it as a hard failure, not a retryable conflict.
-6. **Register.** In `concurrency/mod.rs` add the `#[cfg] mod`, the `SelectedConcurrencyControl` alias, and test re-exports (lines 50-131). Add matching test imports in `mod.rs`.
-7. **Facts.** State `KIND`, `READS_EXCLUDE_COMMITTER` and `CERTIFIES_COMMITS` on the impl (`HOLDS_WRITES_THROUGH_PUBLISH` is derived from them; override it only for a policy that holds its writes some other way), and add the variant to the matching `const fn` mirrors on `TransactionConcurrencyPolicy` (`config.rs`); the const asserts in `concurrency/mod.rs` check them. The facts decide shared versions for linear memory (`VALIDATES_READ_VERSIONS`), certification (`CERTIFIES_COMMITS`) and compatibility rule 3; no other file needs an edit. If the policy has no exclusive owner, add it to `transaction_cc_is_ownerless_multiwriter` (`tests.rs`).
-8. **Waiting.** A policy that returns `WouldWait` should set `KIND` to a variant for which `WAITS` holds, or the runtime turns the wait into an abort.
-9. **Names.** Add a name to `single_version_policy_name` (`benchmark/config.rs`) and to `BASE_POLICIES` in `scripts/transaction-cc-bench.py`.
-10. **Verification.** Update the profile count in `scripts/transaction-component-modules-check.py` (`len(report["profiles"]) == 14` becomes 16). Add unit tests in `tests.rs` gated on the new feature. Run the module check script on the test server.
+Each list names every place a new implementation must appear, in the order
+that keeps the tree compiling. Paths without a prefix are relative to
+`crates/wasmtime/src/runtime/transaction/`. Steps marked *optional* are
+needed only for the reason given. The interface contract of each item is in
+its `///` docs (`ConcurrencyControl`, `Visibility`).
 
-Adding a new visibility is harder. `TransactionVisibilityMode` has two variants, `transaction-mvcc` is a boolean feature, and `#[cfg(feature = "transaction-mvcc")]` branches are spread across `state.rs`, `libcalls.rs` and `region_runtime.rs`. A third mode needs a new feature, its own `gc_admission_*.rs`, and a review of every one of those branches.
+### 1.9.1 Adding a variant: concurrency control
+
+1. **Policy type.** `concurrency/<name>.rs`: a `#[derive(Debug, Default)]`
+   struct and `impl ConcurrencyControl` for it: `KIND`,
+   `READS_EXCLUDE_COMMITTER`, `CERTIFIES_COMMITS` (and
+   `READS_REFUSE_OLDER_WRITERS` if reads refuse older writers); every
+   required method; the test hooks that fit (`remove_owner_for_granule_for_test`
+   for an owner-based policy, `remove_write_version_for_test` for an
+   ownerless one). Follow the existing pattern: a private `*ConflictKind`
+   enum whose `message()` starts with `"transaction read conflict"` or
+   `"transaction write conflict"` (else `transaction_error_is_conflict` in
+   `mod.rs` treats the refusal as a hard failure), `*_typed` functions,
+   `map_conflict_result` with `bail!`, and a test alias
+   `*ConflictKindForTest`. *Optional:* reuse the shared read/write lock table
+   (`concurrency/lock_table.rs`) and add the feature to its `mod` line.
+2. **Waiting.** A policy that returns `WouldWait` must make `WAITS` true.
+   The default derives it from `KIND` (wait-die, wound-wait), so override
+   `WAITS` on the impl; otherwise the runtime turns the wait into an abort.
+3. **Registration.** `concurrency/mod.rs`: `#[cfg(feature =
+   "transaction-cc-<name>")] mod <name>;`, the `pub(crate) use` of the type,
+   the test-only re-export of the conflict kind, and a
+   `SelectedConcurrencyControl` alias line. `mod.rs` (the transaction
+   module): the test-only `use concurrency::{<Name>, <Name>ConflictKindForTest}`.
+4. **Public identity.** `config.rs`: a `TransactionConcurrencyPolicy`
+   variant (with a doc line) and its arms in the fact mirrors
+   `reads_exclude_committer`, `certifies_commits` and
+   `reads_refuse_older_writers` (exhaustive matches, so the compiler lists
+   them). `default_for_build` and `ensure_compiled_for_build` read `KIND`: no
+   edit.
+5. **Cargo features.** `crates/wasmtime/Cargo.toml`:
+   `transaction-cc-<name> = ["transaction"]`; root `Cargo.toml`: the
+   passthrough `transaction-cc-<name> = ["wasmtime/transaction-cc-<name>"]`.
+   The default feature set keeps `transaction-cc-lockbased`, so building the
+   new policy needs `--no-default-features` (M00 0.2).
+6. **Build-script check.** `crates/wasmtime/build.rs`,
+   `check_transaction_component_selection`: add the feature to `CC` and to
+   the `CC_LIST` message (exactly one policy per build).
+7. **Const-assert pins.** The facts are checked against their mirrors in
+   `concurrency/mod.rs` (no edit). The pins of derived constants to feature
+   expressions name policies, so extend each one the new policy's facts
+   change: `SELECTED_POLICY_CERTIFIES_COMMITS`,
+   `SELECTED_POLICY_VALIDATES_READ_VERSIONS`, `SINGLE_VERSION_CERTIFICATION`,
+   `CERTIFICATION_AUTHORITY` (`concurrency/mod.rs`); `VALIDATED_HOME_READS`
+   and `HOME_OVERLAY` (`version_store.rs`, when reads do not exclude a
+   committer). `components/tests.rs` (`identity_pins`): add
+   `matches!(CC, Cc::<Name>) == cfg!(feature = …)`, add the feature to the
+   `not(any(…))` list of the `LockBased` pin, and to the
+   `SELECTED_POLICY_WAITS` pin if it waits.
+8. **`TransactionBuildComponents`.** `compiled()` and `validate()`
+   (`components.rs`) read `KIND` and `ensure_compiled_for_build`: no edit.
+   Extend the policy list of
+   `requirements_reject_other_builds_without_silent_substitution`
+   (`components/tests.rs`).
+9. **Compatibility matrix.** `components/compatibility.rs` reads the facts
+   only (rule 3): no edit unless the policy needs a new rule. Add the variant
+   to `POLICIES` in `components/compatibility_golden.rs` (array length and the
+   line counts in its docs), regenerate every recorded section of
+   `components/compatibility_golden.txt` with the command in that file's
+   docs, and add the policy to the per-group lists of
+   `components/compatibility/tests.rs` (rule 3: lock-based or validated home
+   reads).
+10. **Benchmark names.** `benchmark/config.rs`: arms in
+    `compiled_policy_name` (MVCC name), `single_version_policy_name` and
+    `compiled_transaction_features` (exhaustive), and its name test.
+    *Optional:* the feature lists in `features()` of
+    `durable_gc_measurement_tests.rs` and
+    `durable_gc_sparse_measurement_tests.rs` (reporting only).
+11. **Tests.** Unit tests in `tests/cc/<name>.rs`, declared in `tests/cc.rs`
+    under the feature (the `tests/` module layout: `tests/cc/` per policy,
+    `tests/mvcc/` and `tests/single_version/` per visibility, `tests/offset.rs`
+    per addressing). *Optional:* an MVCC case in `tests/mvcc/<name>.rs`
+    (declared in `tests/mvcc.rs`). Review every test `cfg` list that names
+    policies (`git grep 'transaction-cc-' -- crates/wasmtime/src`, for example
+    `tests/single_version.rs`, `tests/single_version/certification.rs`,
+    `tests/cc.rs`'s `textbook_waiting` for a waiting policy) and the
+    behaviour predicates `transaction_cc_is_ownerless_multiwriter`
+    (`tests.rs`, if ownerless) and the `compiled_cc_*` functions of
+    `crates/wasmtime/tests/transaction_persistence.rs`.
+12. **Scripts.** `scripts/transaction-cc-bench.py` (`BASE_POLICIES`; the
+    MVCC profiles are derived), `scripts/tests/test_transaction_cc_bench.py`
+    (`expected_base`), `scripts/transaction_cc_bench_report.py`
+    (`BASE_POLICY_FEATURES`), and `scripts/transaction-component-modules-check.py`
+    (`len(report["profiles"]) == 14` becomes 16; it iterates
+    `BASE_POLICIES` × two visibilities). Run the module check on a build
+    server.
+13. **Manual.** This manual's 1.4 tables and 1.10, the M00 0.1 component
+    map, and 0.3 if a matrix rule changed.
+
+### 1.9.2 Adding a variant: visibility
+
+Visibility is selected by one boolean feature (`transaction-mvcc`), so a
+third mode is the largest change of any component: besides the
+registration below, every remaining `transaction-mvcc` gate (238 non-test
+gates, M00 0.2) must be reviewed, chiefly the MVCC-only snapshot variants
+and their match arms in `state.rs` and `crates/wasmtime/src/runtime/vm/libcalls.rs`,
+and `region_runtime.rs`.
+
+1. **Runtime type.** A cloneable handle type and `impl Visibility` for it,
+   in a module declared once for its builds (MVCC: `mvcc/visibility.rs`
+   under `mod mvcc` in `mod.rs`). Its associated types: `Snapshot` (the
+   registration a transaction holds), `State<A>` implementing
+   `VisibilityState` (MVCC: `MvccState<A>`, `state/mvcc_commit.rs`;
+   zero-sized if the mode keeps nothing) and `ReadBackoff` implementing
+   `ReadBackoff` (`bool` when reads carry witnesses, a zero-sized type
+   otherwise). Override the home-version-store and GC hooks if the mode has
+   snapshots (`home_version_snapshot_pin`, `attach_home_version_store`,
+   `release_collapsed_home_chains`, `gc_cut_timestamp`, `gc_need_met`,
+   `gc_barrier_available`, `forget_collected_object`, `note_gc_trace_slices`).
+2. **Selection.** `visibility.rs`: a `SelectedVisibility` alias line per
+   mode and the `mod single_version` gate. The const asserts there check
+   `MULTIVERSION` against the mirror, pin `READ_WITNESSES` to
+   `!cfg!(feature = "transaction-mvcc")`, and check the zero-sized state and
+   back-off: extend the pin.
+3. **Public identity.** `components.rs`: a `TransactionVisibilityMode`
+   variant and its arm in `multiversion()`. `TransactionBuildComponents::compiled`
+   and `validate` read `KIND`: no edit.
+4. **Cargo features.** `crates/wasmtime/Cargo.toml` and the root
+   `Cargo.toml` passthrough. *Required for a third mode:* a mutual-exclusion
+   check in `crates/wasmtime/build.rs` (`check_transaction_component_selection`),
+   which checks no visibility feature today because one boolean cannot
+   conflict.
+5. **Commit driver.** `impl CommitDriver for SelectedVisibility` in its own
+   module under `crates/wasmtime/src/runtime/vm/libcalls/` (today
+   `single_version_commit.rs`, `mvcc_commit.rs`), declared in
+   `crates/wasmtime/src/runtime/vm/libcalls.rs` under the mode's feature. A
+   mode whose commits outlive the call overrides `terminal_commit_pending`.
+   Each logging scheme then needs its part of this commit (as
+   `MvccCommitSequence` is for MVCC, `vm/libcalls/mvcc_commit/mvcc_commit_sequence/`).
+6. **GC admission.** A `state/gc_admission_<mode>.rs` defining
+   `TransactionState::with_persistent_gc_admission`, declared in `state.rs`
+   under the feature (today `gc_admission_single_version.rs`,
+   `gc_admission_mvcc.rs`; 1.7).
+7. **Mode-only state and hooks.** The MVCC-only modules show what a
+   snapshot mode adds: `state/mvcc_commit.rs`, `state/mvcc_in_place.rs`
+   (`state.rs`), `addressing/mvcc.rs` (`MvccAddressing`, implemented for both
+   addressing modes), `vm/libcalls/mvcc_commit/`.
+8. **Const-assert pins.** Derived constants pinned to `transaction-mvcc`:
+   `SINGLE_VERSION_CERTIFICATION`, `CERTIFICATION_AUTHORITY`
+   (`concurrency/mod.rs`); `SNAPSHOT_PINS_VERSION_STORE`,
+   `VALIDATED_HOME_READS`, `HOME_OVERLAY`, `DEFERRED_INSTALLS`
+   (`version_store.rs`); `RECLAIM_NEEDS_QUIESCENCE` (`gc_step.rs`); the
+   visibility pins in `components/tests.rs` (`identity_pins`).
+9. **Compatibility matrix.** Rules 1 and 3 read `MULTIVERSION`
+   (`components/compatibility.rs`): a mode that is neither must say which
+   arm applies, which may need a new fact. Add the variant to `VISIBILITIES`
+   in `components/compatibility_golden.rs`, regenerate
+   `compatibility_golden.txt`, and extend the visibility list of
+   `requirements_reject_other_builds_without_silent_substitution`
+   (`components/tests.rs`).
+10. **Benchmark names.** `benchmark/config.rs` (`compiled_policy_name`,
+    `compiled_visibility_mode`, `compiled_transaction_features` branch on
+    `cfg!(feature = "transaction-mvcc")`), and `read_cost_snapshot.rs`,
+    which compares `TransactionVisibilityMode::Mvcc`.
+11. **Tests.** `tests.rs` declares `mod mvcc` and `mod single_version` under
+    the feature; add `tests/<mode>.rs` with `tests/<mode>/`. *Optional:* wast
+    tests beside `tests/transaction-mvcc/` (repository root).
+12. **Scripts.** `scripts/transaction-cc-bench.py` (`POLICIES` derives the
+    `mvcc-` profiles), `scripts/transaction_cc_bench_report.py`
+    (`POLICY_FEATURES`), `scripts/transaction-component-modules-check.py`
+    (the `for mvcc in (False, True)` loop, the visibility file candidates, the
+    `("single_version", "mvcc")` module checks and the profile count),
+    `scripts/transaction-compile-policy-check.py` (`PROFILES`).
+13. **Manual.** 1.5 to 1.7 of this manual, M00 0.1 and 0.3, and M06 if
+    snapshots read the home version store.
 
 ---
 
