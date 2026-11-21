@@ -15,6 +15,20 @@ use crate::prelude::*;
 use crate::runtime::vm::block_region::ControlSelection;
 
 /// The moving epoch's records and capture state.
+///
+/// An addressing mode names one (`Addressing::MovingEpoch`). Shared GC code
+/// reaches the epoch's control records and the capture's survivor moves only
+/// through these associated types, so a build without an epoch carries no
+/// value of either.
+///
+/// # Implementing
+///
+/// A mode without a moving epoch names `NoMovingEpoch` (and states
+/// `GC_MOVING_EPOCH = false`). A mode with one declares its records and
+/// capture state in a module compiled only for that epoch's builds (today
+/// `transaction-gc-offset-moving`: `moving_epoch/offset_moving.rs`,
+/// `persist/gc_control/moving.rs`), with wire classes that no other control
+/// record uses, and states `GC_MOVING_EPOCH = true`.
 pub(crate) trait GcMovingEpoch: 'static {
     /// The control records only this epoch writes.
     type Control: MovingControlRecords;

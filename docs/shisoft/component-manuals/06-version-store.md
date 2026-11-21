@@ -302,3 +302,63 @@ the commit and read paths except the one increment per in-place home write.
 
 Each directory has a `README.md` mapping model actions to code and a
 `check.py` that runs every configuration against its expected result.
+
+## 6.9 Adding a variant: version store
+
+Every place a new version store kind must be named. A store is not chosen
+by a feature of its own: the logging scheme names it
+(`LoggingScheme::VersionStore`), so a new kind arrives with a new scheme
+(M02 2.7) or replaces an existing scheme's store. Paths are relative to
+`crates/wasmtime/src/runtime/transaction/`. Steps marked *optional* are
+needed only for the reason given. The contract of each item is in the
+`///` docs of `VersionStore` and `HomeIo`.
+
+1. **Store type.** `version_store.rs`: a unit type and `impl VersionStore`:
+   `KIND`, `CURRENT_IN_STORE`, `SERVES_SNAPSHOTS`, `DRAINED_AT_FULL_REBASE`;
+   override the derived `SERVES_GC_E_VIEW` and `VALIDATES_CURRENT_READS`
+   only if the kind does not keep their guarantee; override the hooks
+   (`advance`, `advance_collected_object`, `drain_after_gc_unpin`,
+   `current_uninstalled_image`, `current_read`, `snapshot_visible`) where
+   the kind differs from the defaults (6.1 table). No hook may need a
+   Store's durable sink.
+2. **Kind and mirrors.** `version_store.rs`: a `VersionStoreKind` variant
+   and its arms in `current_in_store`, `serves_snapshots`,
+   `validates_current_reads` and `serves_gc_e_view` (read by the
+   compatibility matrix for builds not compiled in).
+3. **Data structure mode.** `home_versions.rs`: a `HomeVersionMode` variant,
+   its arm in `HomeVersionMode::for_kind`, and the mode's branches of
+   `HomeVersionStore` (registration, abort, advance; the `match
+   self.config.mode` sites). A kind that keeps no chains maps to `None` and
+   the region keeps no store (`RegionHomeVersions::for_selected_scheme`,
+   `region_runtime/home_store.rs`). *Optional:* an `InstallPolicy` if
+   versions install into homes after the commit.
+4. **Scheme binding.** The scheme's `type VersionStore` (`logging/mod.rs`),
+   and the const assert at the end of `version_store.rs` that maps each
+   scheme to its kind.
+5. **Const-assert pins.** The pins of the store facts and of
+   `SNAPSHOT_PINS_VERSION_STORE`, `VALIDATED_HOME_READS`, `HOME_OVERLAY` and
+   `DEFERRED_INSTALLS` (`version_store.rs`) are written over the logging
+   features: extend each one the new kind changes.
+6. **No `Selected*` edit, no Cargo feature, no build-script check.**
+   `SelectedVersionStore` is derived from `SelectedLoggingScheme`, and the
+   feature and its checks are the scheme's.
+7. **Compatibility matrix.** Rules 1, 3 and 4 read `SERVES_SNAPSHOTS`,
+   `VALIDATES_CURRENT_READS` and `SERVES_GC_E_VIEW` through the scheme's
+   `version_store()` (`components/compatibility.rs`): no edit unless the
+   kind needs a new rule. The golden table (`components/compatibility_golden.txt`)
+   changes only through the scheme's rows. `TransactionBuildComponents`
+   names no store.
+8. **Visibility hooks.** Under MVCC the visibility reads the store
+   (`Visibility::home_version_snapshot_pin`, `attach_home_version_store`,
+   `release_collapsed_home_chains`, `read_home_version`; MVCC:
+   `mvcc/in_place.rs` and `mvcc/visibility.rs`): check that a snapshot read
+   and certification see the new kind's versions.
+9. **Benchmark names.** `benchmark/runner.rs` (`in_place_metrics_between`
+   names each `VersionStoreKind`).
+10. **Tests.** Unit tests of the data structure in `home_versions.rs`
+    (`mod tests`, both modes, both `HomeKey`s); the scheme's in-place test
+    modules (M02 2.7, step 11); and, if the kind changes the protocol, the
+    TLA+ model `tests/transaction_gc_tla/inplace_version_store` (6.8).
+11. **Scripts.** No script enumerates version stores; they follow the
+    scheme's `LOGGING_SCHEMES` entry in `scripts/transaction-cc-bench.py`.
+12. **Manual.** 6.1 and 6.4 to 6.6 of this manual, M02 2.6, M00 0.1 and 0.3.

@@ -36,11 +36,19 @@ trait MarkMeter: Default + core::fmt::Debug + Send + 'static {
     /// Whether workers batch their discoveries (the experiment can select the
     /// unbatched baseline).
     fn batched() -> Result<bool>;
+    /// Mark the start of one snapshot trace, on the trace thread before the
+    /// roots are read. Must be cheap: `()` when nothing is measured.
     fn start() -> Self::Started;
+    /// Record the end of the trace begun at `started`, once every worker has
+    /// joined and no work is outstanding (under the queue lock); the
+    /// experiment stores the wall time.
     fn finish(&mut self, started: Self::Started);
     /// One acquisition of the queue lock that publishes `published` of
     /// `input` discovered ids.
     fn publication_lock(&mut self, input: u64, published: u64);
+    /// Hand the finished trace's counters to the parallel trace, which keeps
+    /// them until `report` moves them into a GC report. Called once per
+    /// joined trace.
     fn collect(self) -> Self::Collected;
     /// Move collected counters into the GC report, once.
     fn report(collected: &mut Self::Collected, report: &mut TransactionPersistentGcReport);

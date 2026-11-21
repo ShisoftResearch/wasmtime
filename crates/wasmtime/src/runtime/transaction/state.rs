@@ -435,12 +435,41 @@ enum TraceStep {
 /// `state/reference.rs`, `state/retained_graph.rs` and
 /// `state/parallel_snapshot.rs`. A collector compiled out of the build keeps
 /// its impl and reports that it is unavailable.
+///
+/// # Implementing
+///
+/// Implement it beside the other three impls below, for the collector's unit
+/// type, with the algorithm in its own `state/<name>.rs` module declared under
+/// the collector's feature; in builds without that feature `advance_trace`
+/// must return an "… collector is unavailable" error. Publish marks only
+/// through the cycle's paged durable mark store (`cycle.collector`: retained
+/// slices, or `import_completed_mark` of a completed trace), so recovery can
+/// resume or repeat the trace. Per-cycle volatile state (worker threads, a
+/// completed mark set) goes in `RuntimePagedGc` under the same feature. A
+/// collector with `OFFSET_RELOCATION` whose marker reads E outside GC calls
+/// overrides `quiesce_for_relocation`.
 #[cfg(any(
     feature = "transaction-gc-retained",
     feature = "transaction-gc-parallel",
     feature = "transaction-gc-reference"
 ))]
 trait CollectorTrace: collector::PersistentCollector {
+    /// Run one marking step of the cycle `cycle` over its E graph.
+    ///
+    /// Called repeatedly by the paged cycle loop of a persistent GC call
+    /// while marking is unfinished, between flushes of the mark store; the
+    /// loop flushes when `cycle.collector.needs_flush()` and after
+    /// `config.slices_per_batch` marked steps. Return
+    /// `TraceStep::Marked` after a step that published marking work (it counts
+    /// as a slice), `TraceStep::PreparedSource` after a step that only
+    /// prepared the trace source (retained graph), or `TraceStep::Waiting`
+    /// when marking continues outside the call (parallel workers): the call
+    /// then returns with the cycle intact. Marking is complete when
+    /// `cycle.collector` says so, not by a return value. Bounded by
+    /// `config.slice_work` where the collector is incremental; a synchronous
+    /// collector traces everything in one step. Add the step's measurements
+    /// to `report`. An `Err` fails the GC call; whatever the step made durable
+    /// must be safe to repeat or resume.
     fn advance_trace(
         state: &mut TransactionState,
         cycle: &mut RuntimePagedGc,

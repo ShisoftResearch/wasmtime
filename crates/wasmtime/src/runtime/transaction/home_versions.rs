@@ -88,6 +88,16 @@ pub(crate) struct HomeLoc {
 /// Reads and durably overwrites home records. Injected so the store is
 /// testable without storage.
 pub(crate) trait HomeIo: Send + Sync {
+    /// Copy the bytes the home at `home` holds now: the `record_len` bytes of
+    /// the object record after its data-record header, the same bytes a
+    /// `HomeBody::Bytes` entry of that home would hold.
+    ///
+    /// The store calls it to freeze a home into a version (out-of-place
+    /// registration) and to answer an `InHome` entry for a snapshot or the
+    /// GC marker, often with one of its shard locks held, so it must not call
+    /// back into the store. It must not write, and must fail (rather than
+    /// return fewer bytes) if the home cannot be read; `RegionHomeIo` fails
+    /// while no Store has attached the region's mapped source.
     fn read_home(&self, home: &HomeLoc) -> crate::Result<Vec<u8>>;
     /// Overwrite the home and make it durable (one flush per call).
     fn write_home(&self, home: &HomeLoc, bytes: &[u8]) -> crate::Result<()>;

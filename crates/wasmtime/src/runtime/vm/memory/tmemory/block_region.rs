@@ -2327,8 +2327,36 @@ impl FileBackedMapping {
     }
 }
 
+/// The persistence primitives of one durable byte mapping: the storage
+/// medium under a durable block region.
+///
+/// Everything above it (the TRG5 block metadata protocol, log streams, the
+/// commit point, GC retirement, recovery) is written against these
+/// primitives: a write makes bytes visible, `flush` starts their write-back,
+/// and `fence` makes every flushed byte durable and orders it before
+/// anything written afterwards. The metadata protocol relies on that order
+/// (for example `write_persistent_block_meta`: a body is staged and fenced
+/// before its gate word is stored). Offsets are byte offsets into the mapping;
+/// every method bounds-checks and fails on a range outside `len()`.
+///
+/// # Implementing
+///
+/// Implement it for the mapping type (`FileBackedMapping`, `DaxPmemMapping`)
+/// and build a region over it (component manual M04 4.7, case B; 4.11 for a
+/// new medium on the DAX format). Route every mutating method through the
+/// backing's native mutation guard, so storage execution ownership is
+/// enforced, and record stores so `flush` can write back exactly the dirty
+/// lines. A failed `flush` must leave its range dirty, so a retry still
+/// writes it back. Media qualification (DAX attribute, topology, recovery
+/// identity) is not part of this trait: it is the storage policy's
+/// (`transaction/storage/`).
 pub(crate) trait DurableMappedBytes: core::fmt::Debug {
+    /// The mapped length in bytes. Changes only through `remap_len`.
     fn len(&self) -> usize;
+    /// Run `f` on the mapped bytes `[offset, offset + len)`, borrowed in
+    /// place where the mapping allows it; the borrow pins the mapping
+    /// against remaps for the duration of `f`. The default copies through
+    /// `read`. `f` must not call back into the mapping.
     fn with_mapped_slice(
         &self,
         offset: usize,
@@ -2338,11 +2366,31 @@ pub(crate) trait DurableMappedBytes: core::fmt::Debug {
         let bytes = self.read(offset, len)?;
         f(&bytes)
     }
+    /// Copy `[offset, offset + len)` out of the mapping: the bytes as last
+    /// written, durable or not. A pure read needs no execution ownership.
     fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>>;
+    /// Copy `bytes` into the mapping at `offset`. Visible to readers at once;
+    /// not durable until a `flush` of the range and a later `fence`. Marks the
+    /// touched lines dirty.
     fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()>;
+    /// Store one naturally aligned 8-byte word at `offset` as a single atomic
+    /// (`Release`) store, so a crash leaves the old or the new word, never a
+    /// mix: the TRG5 block-metadata gate. An unaligned `offset` is an error.
+    /// Not durable until flushed and fenced.
     fn store_atomic_word(&mut self, offset: usize, bytes: [u8; 8]) -> Result<()>;
+    /// Start write-back of `[offset, offset + len)`: file-backed `msync`, DAX
+    /// CLWB of the dirty lines in the range. Durable only after a later
+    /// `fence`. May skip lines that were not stored to since their last
+    /// flush; on failure the range stays dirty.
     fn flush(&self, offset: usize, len: usize) -> Result<()>;
+    /// Complete and order every earlier `flush`: after it returns, flushed
+    /// bytes are durable under the medium's persistence model (file-backed
+    /// `fdatasync`, DAX `SFENCE`; a no-op in the research pretend mode).
     fn fence(&self) -> Result<()>;
+    /// Grow the backing to `new_len` bytes and remap it, keeping the
+    /// contents; the new range reads as zero. Shrinking a fixed window is
+    /// refused. Invalidates every handle's cached allocator image; a DAX
+    /// mapping that requires fsdax re-checks the file's DAX attribute.
     fn remap_len(&mut self, new_len: usize) -> Result<()>;
 }
 

@@ -194,14 +194,6 @@ impl TransactionPersistentCollector {
     }
 }
 
-/// Static contract of one persistent collector.
-///
-/// The public [`TransactionPersistentCollector`] enum stays the stored and
-/// configured identity: a build compiles in a set of collectors and each store
-/// binds one at creation (manifest recovery format). [`dispatch_collector!`]
-/// maps that enum to one of the unit types below, so every use is statically
-/// dispatched. The marking step itself is `state::CollectorTrace`, which
-/// extends this trait inside the state module that owns the cycle machinery.
 /// The selected addressing's identity, relocation capability and moving
 /// epoch: the only addressing facts a collector reads.
 const SELECTED_KIND: TransactionAddressingMode = <SelectedAddressing as Addressing>::KIND;
@@ -260,7 +252,35 @@ pub(crate) const fn manifest_code(
     }
 }
 
+/// Static contract of one persistent collector.
+///
+/// The public [`TransactionPersistentCollector`] enum stays the stored and
+/// configured identity: a build compiles in a set of collectors and each store
+/// binds one at creation (manifest recovery format). [`dispatch_collector!`]
+/// maps that enum to one of the unit types below, so every use is statically
+/// dispatched. The marking step itself is `state::CollectorTrace`, which
+/// extends this trait inside the state module that owns the cycle machinery.
+/// Everything else a cycle does (admission, capture, the paged durable mark
+/// store, post-mark reclamation, recovery) is shared code that reads these
+/// constants.
+///
+/// # Implementing
+///
+/// Provide a unit type and a `TransactionPersistentCollector` variant (the
+/// `KIND`), an arm in `dispatch_collector!` and an entry in `ALL`. Set
+/// `AVAILABLE` from the collector's Cargo feature, and the structural facts
+/// `SYNCHRONOUS`, `OFFSET_RELOCATION` and `RECOVERS_RETAINED_CURSOR`, which
+/// must hold whether or not the collector is compiled in. `CONTEXT_MARKER` and
+/// every `RECOVERY_FORMAT` code (one per addressing profile, from
+/// `manifest_code`) are durable: pick values no other collector has used,
+/// never reuse one, and extend the literal tables in this file's tests.
+/// `INCREMENTAL`, `INTERLEAVED_MARKING`, `MOVING_EPOCH` and `MOVING` are
+/// derived. The type must also implement `state::CollectorTrace` (its marking
+/// step), even when compiled out, where it reports itself unavailable.
+/// Checklist: component manual M03 3.6.
 pub(crate) trait PersistentCollector: 'static {
+    /// The public identity this type stands for: what a store binds, what
+    /// `dispatch_collector!` maps to this type, and what errors name.
     const KIND: TransactionPersistentCollector;
     /// Compiled into this build and addressing profile.
     const AVAILABLE: bool;
@@ -301,6 +321,14 @@ pub(crate) trait PersistentCollector: 'static {
     /// Manifest recovery-format code, addressing-dependent.
     const RECOVERY_FORMAT: u8;
 
+    /// This collector's own contract for one GC call with `config`: the
+    /// collector is compiled in, the config is valid, interleaving is asked
+    /// for only if `INTERLEAVED_MARKING`, and a synchronous collector gets no
+    /// slice limit. Called through `compatibility::validate_gc` by every GC
+    /// entry point and automatic schedule, before any GC state is touched;
+    /// the cross-component rules (matrix rules 4 and 5) follow it there, not
+    /// here. Override only to add a rule that involves this collector alone,
+    /// and keep the default's checks.
     fn validate_gc(config: super::state::TransactionPersistentGcConfig) -> Result<()> {
         ensure!(
             Self::AVAILABLE,

@@ -31,15 +31,13 @@
 //!   (`reopen.rs`, at the setup boundary: they need the module and engine);
 //! - automatic GC × storage: an automatic schedule needs checked persistent
 //!   storage (`TransactionComponentConfig::validate`);
-//! - collector × collector strategy: the parallel-snapshot collector is
-//!   unavailable with `transaction-gc-offset-moving`
-//!   (`ParallelSnapshot::AVAILABLE`);
 //! - Cargo feature implications: `transaction-logging-undo`/`-redo` enable
 //!   `transaction-gc-reference` (the default collector above), and
 //!   `transaction-gc-offset-moving` enables `transaction-address-offset` and
 //!   `transaction-gc-retained`;
-//! - build exclusivity: at most one concurrency-control policy and one
-//!   logging scheme (`compile_error!` in `config.rs` and `logging/mod.rs`).
+//! - build exclusivity: exactly one concurrency-control policy and at most
+//!   one logging scheme (`check_transaction_component_selection` in
+//!   `crates/wasmtime/build.rs`).
 
 use super::TransactionBuildComponents;
 use crate::runtime::transaction::state::TransactionPersistentGcConfig;

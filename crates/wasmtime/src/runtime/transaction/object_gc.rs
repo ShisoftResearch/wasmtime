@@ -43,9 +43,41 @@ pub(super) trait TransactionMvccGcView {
     fn is_quiescent(&self) -> bool;
 }
 
+/// The policy behind the exclusive (uncoordinated) object-table collections
+/// of a transaction state: volatile collection, the in-memory persistent
+/// mark-sweep and its incremental steps, and explicit object compaction.
+///
+/// Distinct from the persistent collector component (`PersistentCollector`,
+/// the durable paged cycle of `transaction_persistent_gc`). The state and the
+/// region runtime hold one as `Arc<dyn TransactionPersistentGc>`; every build
+/// uses `CurrentStatePersistentGc`, and tests swap in recording policies
+/// (`set_persistent_gc_policy_for_test`). Each method is called by the
+/// `TransactionState` method of the same name inside
+/// `with_persistent_gc_admission(.., GcAdmissionMode::Exclusive, ..)`: no
+/// transaction is active or suspended, the shared GC admission is held, and
+/// under MVCC the full barrier is held and history has been rebased (unless
+/// a GC E pin is held, when no view is passed).
+///
+/// # Implementing
+///
+/// Return the policy's `GcMvccMode` from `mvcc_mode`. A `CurrentStateOnly`
+/// policy always receives `mvcc == None` and must refuse a view; an
+/// `MvccCompliant` one receives the rebased `TransactionMvccGcView` under a
+/// full MVCC admission. Delegate the work to the state's `*_uncoordinated`
+/// methods (or do equivalent work): the admission is already taken, so a
+/// method must not take it again, and it must leave the state's
+/// `persistent_gc_state` consistent for the next incremental step.
 pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
+    /// Whether the policy accepts an MVCC metadata view. Read at admission
+    /// (`state/gc_admission_mvcc.rs`): only an `MvccCompliant` policy is
+    /// handed the rebased view; a `CurrentStateOnly` policy gets `None` and
+    /// sees current state only. Must be constant for the policy's lifetime.
     fn mvcc_mode(&self) -> GcMvccMode;
 
+    /// Collect unreachable volatile (non-persistent) objects of `objects`
+    /// from `roots` (the persistent roots and the host's live handles). The
+    /// default refuses a non-quiescent MVCC view and runs
+    /// `ObjectTable::collect_volatile_objects`.
     fn collect_volatile_objects(
         &self,
         mvcc: Option<&dyn TransactionMvccGcView>,
@@ -61,6 +93,9 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
         objects.collect_volatile_objects(roots)
     }
 
+    /// One complete in-memory mark from the persistent roots and a sweep of
+    /// the unreachable volatile objects it finds; drops any incremental mark
+    /// state. Reports what was reachable, unreachable and dangling.
     fn persistent_mark_sweep_collect(
         &self,
         mvcc: Option<&dyn TransactionMvccGcView>,
@@ -68,6 +103,10 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
         objects: &mut ObjectTable,
     ) -> Result<PersistentMarkSweepReport>;
 
+    /// One bounded step of an incremental mark: start a mark from the
+    /// persistent roots if none is in progress (or the shared GC epoch moved
+    /// on), then mark up to `budget` objects. The caller discards the mark
+    /// state if the step fails.
     fn persistent_gc_maintenance_step(
         &self,
         mvcc: Option<&dyn TransactionMvccGcView>,
@@ -76,6 +115,9 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
         budget: PersistentGcBudget,
     ) -> Result<PersistentGcStepReport>;
 
+    /// Finish the incremental mark that `persistent_gc_maintenance_step`
+    /// started and sweep. `Ok(None)` when no mark is in progress and none
+    /// needs rebuilding.
     fn finish_persistent_gc_cycle_and_sweep(
         &self,
         mvcc: Option<&dyn TransactionMvccGcView>,
@@ -83,6 +125,11 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
         objects: &mut ObjectTable,
     ) -> Result<Option<PersistentMarkSweepReport>>;
 
+    /// Copy the live persistent objects out of partly dead chunks and retire
+    /// the chunks, from the reachability `recovery_report` records. Reached
+    /// only where the addressing copies survivors (`GC_COPIES_SURVIVORS`, the
+    /// object table); `permit` is the region's GC permit when the state has a
+    /// shared region runtime.
     fn compact_persistent_object_chunks(
         &self,
         mvcc: Option<&dyn TransactionMvccGcView>,
