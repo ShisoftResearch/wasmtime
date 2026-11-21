@@ -73,23 +73,39 @@ alias, an `AVAILABLE` constant, the `mod` declaration of a mode-private
 module, or a const-assert pin; shared code reads trait constants and calls
 hooks. Implementation-only code lives in a module declared once for its
 builds (for example `vm/libcalls/mvcc_commit.rs`, `state/mvcc_commit.rs`,
-`addressing/offset.rs`), reached through the component's trait
-(`CommitDriver`, `Visibility::TerminalCommit`, `ObjectAccessAddressing`).
-A trait whose bodies need the selected state's own paths is implemented
-only for the selected type, in that mode's module (`CommitDriver`,
-`ObjectAccessAddressing`). Where both arms type-check in every build, shared
-code branches on a fact (`MULTIVERSION`, `READ_WITNESSES`, `GC_CHAIN_MEMBERS`,
-`SELECTED_IS_OFFSET`) instead of a cfg pair; a test function keeps its gate,
-so the test inventory of every build is unchanged. Remaining non-test gates at `9da5ed8d16`, counted
-with the audit's Appendix A script:
+`addressing/offset.rs`, `persist/gc_control/moving.rs`,
+`state/control_capture/moving.rs`, `object_heap/direct_move.rs`,
+`state/parallel_snapshot/batching_experiment.rs`, `storage/optane.rs`),
+reached through the component's trait (`CommitDriver`,
+`Visibility::TerminalCommit`, `ObjectAccessAddressing`,
+`Addressing::MovingEpoch`). A trait whose bodies need the selected state's
+own paths is implemented only for the selected type, in that mode's module
+(`CommitDriver`, `ObjectAccessAddressing`). Where both arms type-check in
+every build, shared code branches on a fact (`MULTIVERSION`,
+`READ_WITNESSES`, `GC_CHAIN_MEMBERS`, `GC_MOVING_EPOCH`, `SELECTED_IS_OFFSET`)
+instead of a cfg pair. A variant-only enum arm carries an associated type
+that has no value where the variant is not compiled in (the moving control
+records: `ControlPayload::Moving(MovingControl)`, `NoMovingControl` an empty
+enum), and variant-only state is an associated type that is zero-sized there
+(`CaptureMoves`: `NoCaptureMoves`), so the Zero layout and the accepted
+records do not change. A test function keeps its gate, so the test inventory
+of every build is unchanged.
+
+Remaining non-test gates at `refactor/cfg-modules-2026-11-21` (lines matching
+`feature *= *"transaction-` under `crates/`, excluding `tests.rs`,
+`*_tests.rs`, `*_tests/`, `tests/` and `test_support.rs`; a line naming two
+groups counts in both). Total over all files 1327, non-test 910 (from 1421
+and 1003 at `468c6a2490`):
 
 | Feature group | Non-test gates | What remains |
 | --- | --- | --- |
-| logging (`-undo`, `-redo`) | 10 | 4 selection, 6 const-assert pins in `version_store.rs`; none in shared code |
-| concurrency control (`transaction-cc-*`) | 27 | 21 selection, 2 `compile_error!`, 4 pins; none in shared code |
-| `transaction-mvcc` | 319 | MVCC-only state and its commit driver inline in `state.rs` and `vm/libcalls.rs` (recorded future work: a commit-driver interface) |
-| `transaction-address-offset` | 207 | offset-only state code (recorded future work, M04 4.9) |
-| collector (`transaction-gc-*`) | 310 | parallel-snapshot and offset-moving code in shared GC files (recorded future work) |
+| logging (`-undo`, `-redo`) | 36 | selection, const-assert pins in `version_store.rs`, test-only helpers in shared files |
+| concurrency control (`transaction-cc-*`) | 55 | selection, `compile_error!`, pins, inline tests of shared files |
+| `transaction-mvcc` | 256 | MVCC-only state, snapshot variants and benchmark counters in `state.rs`, `vm/libcalls.rs`, `region_runtime.rs`, `benchmark/storage.rs` (next phase: generic `TransactionStateG`) |
+| `transaction-address-offset` | 270 | offset-only state in `persist.rs` (owned by the shared-attach work), `vm/table.rs`, `state.rs`, `block_region.rs` (M04 4.9) |
+| `transaction-gc-offset-moving` | 196 | moving GC state machines in recovery (`semantic.rs`, `validation.rs`, `relocations.rs`), `control_retirement.rs`, `metadata.rs`, `state.rs` |
+| collector (`transaction-gc-*`) | 79 | parallel-snapshot and reference-collector code in shared GC files |
+| storage (`transaction-storage-*`) | 14 | `mod` lines, the `PmemPolicy` aliases, the flush selection in `block_region.rs` |
 
 ## 0.3 Combination rules: the compatibility matrix
 

@@ -179,6 +179,13 @@ pub(crate) fn verify_recovery_identity(self, path: &Path, baseline: &[u8]) -> Re
 pub(crate) fn persistence_mode(self) -> Result<PersistenceMode>; // FileBacked => error
 ```
 
+Each native policy implements the private `PmemPolicy` trait (`AVAILABLE`,
+`preflight_path`, `validate_mapping`, `recovery_identity`) in its own module
+(`storage/optane.rs`, `storage/cxl.rs`), each gated once on its `mod` line.
+`SelectedOptane` and `SelectedCxl` name the policy, or `UnavailablePmem`, which
+refuses every check, where the feature is off; the methods above dispatch on
+the enum to those aliases and carry no cfg.
+
 What each policy checks:
 
 - **All native policies.** The opened file must carry the `STATX_ATTR_DAX`
@@ -556,6 +563,18 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync {
     type PublicationPlan; type RecoveredInstall;
     type HomeKey: HomeKey;             // version-store key: ObjectId (table),
                                        // DirectHomeKey, the home record's location (offset)
+    type MovingEpoch: GcMovingEpoch;   // the GC moving epoch (below): NoMovingEpoch,
+                                       // or OffsetMovingEpoch with transaction-gc-offset-moving
+}
+// The GC moving epoch (`T/moving_epoch.rs`). Shared GC code reaches the
+// epoch's control records and its capture moves only through these types;
+// `NoMovingEpoch` (object table, offsets without the feature) has records
+// with no value (`NoMovingControl`, an empty enum) and a capture with no
+// moves (`NoCaptureMoves`, zero-sized), so its code is the non-moving path.
+pub(crate) trait GcMovingEpoch {
+    type Control: MovingControlRecords;  // wire classes 7..=10; codec hooks used by
+                                         // persist/gc_control.rs and gc_control/ranged.rs
+    type CaptureMoves: CaptureMoves;     // control initialization -> capture -> finalization
 }
 // The hooks, statically dispatched, are grouped into sub-traits that every
 // mode implements (audit B6):
