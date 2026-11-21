@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the `ConcurrencyControl` interface (1.2) describes `6d34ebf0b3`.
 
 # 1. Concurrency control and visibility
 
@@ -149,10 +149,13 @@ Contracts, as the seven implementations and their callers use them:
 | `validate_read` | Same, read-only. | Called at commit for each read granule. Fails if another transaction owns the granule (owner-based policies) or the recorded read version differs from `current_version`. A granule with no recorded version passes. |
 | `validate_write` | Same, read-only. | Called at commit for each written granule. Owner-based policies require ownership. Ownerless policies require the recorded write version to equal `current_version`. |
 | `refresh_read_version` | No result. | Overwrites an *existing* recorded read version. Never creates one. Called after a wound so the requester's record matches the version after the victim's cleanup. |
-| `release_transaction[_result]` | — | Drops every owner, reader and version entry of the transaction. Called on commit, abort and wound. Must be idempotent. |
-| `owner_for_granule` | Current exclusive owner, if any. | Ownerless policies return `None`. The shared runtime uses this to take a one-shard fast path when there is no foreign owner (`region_runtime.rs`). |
-| `read_/write_granules_for_transaction` | Footprint. | Used by the local (non-shared) path. The shared runtime keeps footprints in `TransactionState::read_granules`/`write_granules` instead, because each shard has its own policy instance. |
-| `commit_transaction_result` | — | Called once per touched shard after the commit is applied (`region_runtime.rs`, `state.rs`). Only `TimestampOrdering` uses it. |
+| `release_transaction[_result]` | — | Drops every owner, reader and version entry of the transaction. Called on commit, abort and wound, by the lock authority on every shard the transaction touched, and by a wounding policy on its victim. Must be idempotent and must not fail. The `_result` form is the one the local (unshared) domain calls at the end of a transaction (`TransactionState::release_transaction_authority`, `state.rs`); its default releases and returns `Ok`. |
+| `owner_for_granule` | Current exclusive owner, if any. | Ownerless policies return `None`. The shared runtime reads it in `check_terminal_owner_conflict` (`region_runtime.rs`) to refuse a requester whose owner has begun its terminal commit (non-waiting policies), and through the default `conflicting_holders`. |
+| `conflicting_holders` | Every other transaction whose lock conflicts with reading (`is_write == false`) or writing the granule. Default: the foreign owner from `owner_for_granule`. | The shared runtime takes the one-shard fast path only when it is empty (`acquire_granule_with`, `region_runtime.rs`), and the waiting policies use it to wait for a holder that has begun its terminal commit instead of wounding it (`check_terminal_owner_conflict`). |
+| `attach_transaction_timestamps` | The domain's shared `TransactionTimestamps`. Default: ignore. | Called by the facade when it builds a policy (`Default`, `sharing_certification`), so every shard of a domain sees one registry. Only the waiting policies keep it. |
+| `read_granules_for_transaction` | Footprint. | Read by the local (non-shared) path to list the reads to validate at commit (`TransactionState::active_read_granules`, `state.rs`), and by tests. The shared runtime and MVCC keep footprints in `TransactionState::read_granules`/`write_granules` instead, because each shard has its own policy instance. |
+| `write_granules_for_transaction` | Footprint. | Read only by tests (directly and through the lock authority's `#[cfg(test)]` footprint, `region_runtime/lock_authority.rs`). Commit validation iterates the state's own write set (`TransactionState::active_write_granules`). |
+| `commit_transaction_result` | — | Called once per lock domain after the commit is applied and its versions bumped, before `release_transaction` (`TransactionState::commit_transaction_authority`, `state.rs`; in a shared runtime once per touched shard, `region_runtime.rs`). Default: `Ok`. Only `TimestampOrdering` uses it in production (it raises each written granule's write timestamp); `LockBased` overrides it only to serve the test hooks `committed_transactions_for_test` and `fail_commit_transaction_once_for_test`. |
 
 All conflict errors are created with `bail!(kind.message())`. Each policy has a private `*ConflictKind` enum with a test alias (for example `concurrency/lock_based.rs`).
 
@@ -182,15 +185,25 @@ pub(crate) struct ConcurrencyControlStateG<C> {
 pub(crate) type ConcurrencyControlState = ConcurrencyControlStateG<SelectedConcurrencyControl>;
 impl<C: ConcurrencyControl + Default> Default for ConcurrencyControlStateG<C>;
 impl ConcurrencyControlState {
+    pub(crate) fn timestamps(&self) -> &Arc<TransactionTimestamps>;
     pub(crate) fn for_config(policy: TransactionConcurrencyPolicy) -> Result<Self>;
     pub(crate) fn sharing_certification(&self) -> Self;
+    // acquire_granule_read/_write, validate_read/_write, refresh_read_version,
+    // release_transaction[_result], owner_for_granule, conflicting_holders,
+    // read_/write_granules_for_transaction, commit_transaction_result:
+    // forwarded to the policy
     pub(crate) fn acquire_optimistic_certification(&self, transaction: TransactionId,
         reads: &BTreeSet<GranuleId>, writes: &BTreeSet<GranuleId>)
         -> Result<OptimisticCertificationPermit>;
-    #[cfg(feature = "transaction-mvcc")]
+    pub(super) fn optimistic_certification_authority(&self)
+        -> Arc<OptimisticCertificationAuthority>;
+    #[cfg(all(test, feature = "transaction-mvcc"))]
     pub(crate) fn acquire_mvcc_granule_write(..) -> Result<TransactionConflictAction>;
     #[cfg(feature = "transaction-mvcc")]
     pub(crate) fn acquire_mvcc_certification(..) -> Result<MvccCertificationPermit>;
+    // #[cfg(test)]: remove_owner_for_granule_for_test, remove_write_version_for_test,
+    // committed_transactions_for_test, fail_commit_transaction_once_for_test,
+    // forwarded to the policy
 }
 ```
 
@@ -198,10 +211,14 @@ impl ConcurrencyControlState {
   of its component bundle (M00 0.1.1); the facade's methods are those of the
   selected policy's domain, and the region runtime's lock authority uses the
   alias.
+- `Default` creates a new `TransactionTimestamps` registry, a default policy
+  with that registry attached (`attach_transaction_timestamps`), and a new
+  certification authority.
 - `for_config` calls `ensure_compiled_for_build` and returns the default state.
-- `sharing_certification` returns an empty policy that shares the same certification authority. The lock authority builds its 64 granule shards this way (`region_runtime/lock_authority.rs`). So policy state is **per shard**, and certification is **per runtime**.
-- The facade also implements the trait by delegation (`concurrency/mod.rs`).
-- `acquire_mvcc_granule_write` currently calls the same `acquire_granule_write` as the single-version path.
+- `sharing_certification` returns an empty policy that shares the same timestamp registry (attached to the new policy) and the same certification authority. The lock authority builds its 64 granule shards this way from one default template, and keeps the template's `timestamps()` and `optimistic_certification_authority()` (`LockAuthority::default`, `region_runtime/lock_authority.rs`). So policy state is **per shard**, and timestamps and certification are **per runtime**.
+- `timestamps()` is the registry in which the transaction state registers and unregisters attempts on the local path when the policy `WAITS` (`state.rs`).
+- The facade also implements the trait by delegation (`concurrency/mod.rs`): the stated facts and every required method go to the policy, as do the inherent methods and test hooks above. The trait impl keeps the default `attach_transaction_timestamps` (the facade attaches at construction) and the default test hooks; callers reach the forwarding test hooks as inherent methods.
+- `acquire_mvcc_granule_write` is test-only (the MVCC tests' name, `tests/mvcc/`) and calls the same `acquire_granule_write` as the single-version path. The MVCC write path itself calls `acquire_granule_write`.
 
 ---
 
@@ -425,7 +442,7 @@ trait: recorded future work (a commit-driver interface).
 | --- | --- | --- |
 | Snapshot type | `()` | `SnapshotRegistration` (`mvcc/coordinator.rs`) |
 | Reads enter CC? | Yes, every first read (`state.rs`). | Only `VolatileObject`, `TData`, `TElem`. Other reads just join `read_granules` (`state.rs`). |
-| Writes enter CC? | Yes. | Yes, via `acquire_mvcc_granule_write` (`state.rs`). |
+| Writes enter CC? | Yes. | Yes, through the same `acquire_granule_write` (`state.rs`). |
 | Commit check | Policy `validate_read`/`validate_write` under certification latches (or 2PL locks). | Policy `validate_write`; unversioned reads re-validated (`libcalls.rs`); then certification with first-committer-wins on `reads ∪ writes`. |
 | Read-only commit | Normal path. | Skips certification and publication (`libcalls.rs`). |
 | Extra state | None. | Version chains, coordinator clock, snapshot registry. |

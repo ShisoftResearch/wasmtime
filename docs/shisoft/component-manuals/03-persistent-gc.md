@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the logging-scheme restrictions (3.2.5) describe `6d34ebf0b3`.
 
 # 3. Persistent garbage collection and collectors
 
@@ -120,27 +120,27 @@ The durable mark context also carries a collector byte (`T/state.rs`, decoded at
 
 ### 3.2.5 Restrictions from the logging scheme
 
-The compatibility matrix (`T/components/compatibility.rs`) accepts every collector with every logging scheme. For `Undo` and `Redo` (in-place object homes) it requires object-table addressing and a lock-based concurrency-control policy, and accepts MVCC only with a version store that serves snapshots (**Undo accepted (6a), Redo accepted (6b)**). It names no collector rule: the concurrent collectors' markers read each in-place object's E version through the home version store (`T/retained_view.rs`), and interleaved marking over in-place homes requires such a store (rule 4, checked per GC call by `compatibility::validate_gc`). `Reference` is only the default (3.2.3).
+The compatibility matrix (`T/components/compatibility.rs`) accepts every collector with every logging scheme. For `Undo` and `Redo` (in-place object homes) it requires an addressing whose homes may be overwritten in place (rule 2, `MUTABLE_HOMES`: object table and offsets both qualify), a home read that excludes a committer or is validated by the version store and, under MVCC, a commit that holds its write set through publish (rule 3: every policy qualifies), and accepts MVCC only with a version store that serves snapshots (rule 1: **Undo accepted (6a), Redo accepted (6b)**). The recorded table (`T/components/compatibility_golden.txt`) rejects no in-place combination. It names no collector rule: the concurrent collectors' markers read each in-place object's E version through the home version store (`T/retained_view.rs`), and interleaved marking over in-place homes requires such a store (rule 4, checked per GC call by `compatibility::validate_gc`). `Reference` is only the default (3.2.3).
 
-Copying under certificates stays unsafe for in-place homes, because a copy certificate checksums bytes that later in-place writes change (`CERTIFIED_COPY_ALLOWED`); in-place stores compact mixed chunks in one quiescent step instead (3.4).
+Copying under certificates stays unsafe for in-place homes, because a copy certificate checksums bytes that later in-place writes change (`CERTIFIED_COPY_ALLOWED`); in-place stores on the object table compact mixed chunks in one quiescent step instead (`derived::IN_PLACE_COMPACTION`), and in-place stores on offsets never copy: they run the control capture with in-place witnesses (`derived::CONTROL_CAPTURE_RUNS`) and move homes only in the moving epoch (3.4.7).
 
 **Reclamation mode (rule 5).** `TransactionPersistentGcConfig::reclamation` selects `Compacting` (default, the behaviour above) or `NonMoving` (3.3.2, 3.4.7). `compatibility::validate_reclamation` admits `NonMoving` only where every step of a cycle that moves survivors is one the cycle can skip. It reads facts the components state about themselves:
 
 | Fact | Owner | Values |
 |---|---|---|
-| `GC_CONTROL_CAPTURE` | `LoggingScheme` (mirror `TransactionLoggingScheme::gc_control_capture`) | Zero true (every cycle ends with the control capture, the recovery baseline); Undo/Redo false (no capture; survivors move only in the skippable `InPlaceCompact` step) |
+| `GC_CONTROL_CAPTURE` | `LoggingScheme` (mirror `TransactionLoggingScheme::gc_control_capture`) | Zero true (every cycle ends with the control capture, the recovery baseline); Undo/Redo false (survivors move only in the skippable `InPlaceCompact` step on the object table, or in the moving epoch on offsets). An in-place store on offsets still runs the capture, because the offsets' seal carries chain members (`GC_CHAIN_MEMBERS`, `derived::CONTROL_CAPTURE_RUNS`), but it only witnesses survivors there |
 | `GC_WITNESSES_SURVIVORS` | the addressing's GC record format `Addressing::Gc` (mirror `TransactionAddressingMode::gc_witnesses_survivors`) | the seal can certify a survivor where it lies with a GCIP1 witness: object table **true** (since item D, 2026-11-20; was false), offsets true |
 | `GC_COPIES_SURVIVORS` (not read by the rule) | `Addressing::Gc` | a compacting cycle copies survivors (GCRL2): object table true, offsets false. With `GC_WITNESSES_SURVIVORS` and the cycle's reclamation it selects the capture's proof (`addressing::survivor_proof`): offsets always witness; the object table copies in a `Compacting` cycle and witnesses in a `NonMoving` one |
 | `GC_MOVING_EPOCH` | `Addressing::Gc` (mirror `gc_moving_epoch`) | object table false; offsets true only in the moving format `OffsetMovingGcFormat`, selected by `transaction-gc-offset-moving` (offsets' `RELOCATION` reads it) |
 | `OFFSET_RELOCATION` | `PersistentCollector` (mirror `supports_offset_relocation`) | `RetainedGraph`, `ParallelSnapshot` true; `Reference` false |
 
-Rule: `NonMoving` is rejected if `GC_CONTROL_CAPTURE && !GC_WITNESSES_SURVIVORS` ("{scheme} logging with {addressing} addressing cannot witness survivors in its control capture, the recovery baseline, so it copies every survivor: NonMoving reclamation is unsupported"; no shipped addressing trips it since item D, it stays as the condition a new addressing must meet), or if `OFFSET_RELOCATION && GC_MOVING_EPOCH` ("{collector:?} collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported", for `RetainedGraph` and `ParallelSnapshot`). Outcome:
+Rule: `NonMoving` is rejected if `GC_CONTROL_CAPTURE && !GC_WITNESSES_SURVIVORS` ("{scheme:?} logging with {addressing:?} addressing cannot witness survivors in its control capture, the recovery baseline, so it copies every survivor: NonMoving reclamation is unsupported"; no shipped addressing trips it since item D, it stays as the condition a new addressing must meet), or if `OFFSET_RELOCATION && GC_MOVING_EPOCH` ("{collector:?} collection relocates the live PersistentOffset graph when a cycle completes: NonMoving reclamation is unsupported", for `RetainedGraph` and `ParallelSnapshot`). Outcome:
 
 | Build | `NonMoving` |
 |---|---|
 | Undo/Redo (object table), every collector, with or without MVCC | accepted; ends after `WholeDead` |
-| Zero + `transaction-address-offset` | accepted; the existing behaviour (offset GC already moves nothing) |
-| Zero + `transaction-gc-offset-moving` | `RetainedGraph` and `ParallelSnapshot` rejected (their moving epoch's control is bootstrapped before marking, `bootstrap_direct_moving_control`); `Reference` accepted (it never runs the epoch) |
+| Zero, Undo or Redo + `transaction-address-offset` | accepted; the existing behaviour (offset GC already moves nothing) |
+| Zero, Undo or Redo + `transaction-gc-offset-moving` | `RetainedGraph` and `ParallelSnapshot` rejected (their moving epoch's control is bootstrapped before marking, `bootstrap_direct_moving_control`); `Reference` accepted (it never runs the epoch) |
 | Zero + object table, every collector, with or without MVCC | accepted (item D): `Mixed` is skipped and the control capture witnesses each survivor where it lies instead of copying it (3.4.7). Before item D it was rejected because the capture copied every survivor. |
 
 `Compacting` is accepted everywhere. The rule runs per GC call in `validate_gc`, after the collector contract and rule 4, so an automatic schedule (`TransactionPersistentGcSchedule::validate`) checks it too. `PersistentCollector::MOVING` keeps its meaning (this collector may move objects in this build); a `NonMoving` cycle never moves even when it is true.
