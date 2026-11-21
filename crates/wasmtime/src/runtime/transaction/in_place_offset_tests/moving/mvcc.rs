@@ -33,6 +33,14 @@ fn a_snapshot_defers_the_move_and_reads_across_the_later_one() -> Result<()> {
         open_marking(&mut store)?;
         let visibility = runtime(&store).visibility();
         let snapshot = visibility.begin_snapshot()?;
+        let counted = runtime(&store);
+        let skipped = || {
+            counted
+                .home_store_counters()
+                .unwrap()
+                .moving_epochs_skipped_snapshot
+        };
+        let skipped_before = skipped();
         let mut completed = None;
         for _ in 0..100_000 {
             let report = store.transaction_persistent_gc(stepping())?;
@@ -44,6 +52,7 @@ fn a_snapshot_defers_the_move_and_reads_across_the_later_one() -> Result<()> {
         let report = completed.context("the cycle did not complete beside the snapshot")?;
         assert_eq!(report.copied_objects, 0, "the epoch ran beside a snapshot: {report:?}");
         assert_eq!(homes(&store)?, before, "a home moved beside a snapshot");
+        assert_eq!(skipped(), skipped_before + 1, "the skip is reported by cause");
         assert_eq!(deferral(&mut store)?.as_deref(), Some("Snapshot"));
         assert_eq!(get(&mut store, &instance)?, (1, 7));
         visibility.finish_snapshot(snapshot)?;

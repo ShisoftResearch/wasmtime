@@ -27,8 +27,8 @@
 use super::{GcCoordinationState, TransactionRegionRuntime};
 use crate::prelude::*;
 use crate::runtime::transaction::home_versions::{
-    GcPinRegistry, HomeIo, HomeLoc, HomeStoreConfig, HomeStoreCountersSnapshot, HomeVersionMode,
-    SelectedHomeStore, PinSet, SnapshotPinSource, Stamp,
+    GcPinRegistry, HomeIo, HomeLoc, HomeStoreConfig, HomeStoreCounters, HomeStoreCountersSnapshot,
+    HomeVersionMode, SelectedHomeStore, PinSet, SnapshotPinSource, Stamp,
 };
 use crate::runtime::transaction::logging::{LoggingScheme, SelectedLoggingScheme};
 use crate::runtime::transaction::version_store::{
@@ -156,6 +156,19 @@ impl TransactionRegionRuntime {
     /// The GC E pin registry.
     pub(crate) fn home_gc_pins(&self) -> Option<&GcPinRegistry> {
         self.0.home_versions.as_ref().map(|h| h.pins.gc())
+    }
+
+    /// Count an in-place event in the home version store's counters.
+    /// Compiled out where the selected scheme keeps no in-place homes
+    /// (Zero), which has no store.
+    #[inline]
+    pub(crate) fn count_in_place(&self, count: impl FnOnce(&HomeStoreCounters)) {
+        if !<SelectedLoggingScheme as LoggingScheme>::IN_PLACE_OBJECTS {
+            return;
+        }
+        if let Some(store) = self.home_versions() {
+            count(store.counters());
+        }
     }
 
     /// Counter snapshot for the benchmark wiring (step 8).

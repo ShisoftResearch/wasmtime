@@ -343,7 +343,14 @@ fn a_held_gc_pin_defers_the_move() -> Result<()> {
     let e = pins.home_versions().context("a home version store")?.clock_now();
     pins.home_gc_pins().context("GC pins")?.pin(u64::MAX, e);
     assert_eq!(deferral(&mut store)?.as_deref(), Some("GcPin"));
+    let before = pins.home_store_counters().unwrap();
     collect_without_move(&mut store)?;
+    let after = pins.home_store_counters().unwrap();
+    assert_eq!(
+        after.moving_epochs_skipped_gc_pin,
+        before.moving_epochs_skipped_gc_pin + 1,
+        "the skip is reported by cause"
+    );
     assert!(pins.home_gc_pins().unwrap().release(u64::MAX));
     assert_eq!(deferral(&mut store)?, None);
     collect_with_move(&mut store)?;
@@ -377,11 +384,21 @@ fn each_drain_cause_defers_the_move() -> Result<()> {
         ("StoreVersions", &counters.chains_resident),
         ("ImageBody", &counters.redo_groups_retained),
     ];
+    let skipped = |cause: &str| {
+        let c = homes_store.snapshot();
+        match cause {
+            "StoreVersions" => c.moving_epochs_skipped_store_versions,
+            "ImageBody" => c.moving_epochs_skipped_image_body,
+            _ => c.moving_epochs_skipped_uninstalled_image,
+        }
+    };
     for (cause, counter) in causes {
         counter.fetch_add(1, Ordering::AcqRel);
         assert_eq!(deferral(&mut store)?.as_deref(), Some(cause));
         if cause != "UninstalledImage" {
+            let before = skipped(cause);
             collect_without_move(&mut store)?;
+            assert_eq!(skipped(cause), before + 1, "{cause}: the skip is reported");
         }
         counter.fetch_sub(1, Ordering::AcqRel);
         assert_eq!(deferral(&mut store)?, None, "{cause}");

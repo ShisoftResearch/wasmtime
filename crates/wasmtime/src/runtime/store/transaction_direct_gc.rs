@@ -45,11 +45,10 @@ impl StoreOpaque {
         // durable) and the next completed cycle tries the epoch again; an
         // unfinished trace stays unfinished and unmoved.
         if crate::runtime::transaction::derived::MOVE_NEEDS_DRAINED_HOMES
-            && self
-                .transaction_state_mut()
-                .direct_move_deferral()?
-                .is_some()
+            && let Some(cause) = self.transaction_state_mut().direct_move_deferral()?
         {
+            self.transaction_state()
+                .note_direct_move_deferred(cause, false);
             return Ok(());
         }
         let started = std::time::Instant::now();

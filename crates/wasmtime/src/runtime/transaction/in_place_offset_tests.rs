@@ -14,6 +14,7 @@ use super::in_place_home_tests::{call, get, link_module, open, root_record_offse
 use crate::prelude::*;
 use crate::runtime::vm::block_region::FileBackedMemoryBlockRegion;
 
+mod leftover;
 #[cfg(feature = "transaction-gc-offset-moving")]
 mod moving;
 #[cfg(feature = "transaction-mvcc")]

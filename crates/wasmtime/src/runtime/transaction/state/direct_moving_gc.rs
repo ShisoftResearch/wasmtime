@@ -24,9 +24,14 @@ impl DirectMovingAdmission {
 /// §2.8; derived `MOVE_NEEDS_DRAINED_HOMES`). The epoch rewrites every word
 /// that names a home, so no version keyed by an old word and no image logged
 /// before its seal may outlive it: the home version store must be drained and
-/// every image body retired. The move is then a `GcStep::Quiescent` step: it
-/// defers, and the GC call reports itself incomplete, while any cause holds.
-/// Model: `tests/transaction_gc_tla/inplace_offset_homes` (`bad_move_*`).
+/// every image body of this runtime retired. While any cause holds, the epoch
+/// after a completed cycle is skipped (the call still reports the cycle
+/// complete; the next completed cycle tries again) and the moving control's
+/// bootstrap waits (the call returns incomplete with transactions allowed).
+/// Each skip is counted by cause in the home version store's counters
+/// (`moving_epochs_skipped_*`, `moving_bootstraps_deferred`).
+/// Models: `tests/transaction_gc_tla/inplace_offset_homes` (`bad_move_*`),
+/// `tests/transaction_gc_tla/inplace_offset_move`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum DirectMoveDeferral {
     /// An MVCC snapshot is open or a commit is pending: the epoch needs the
@@ -46,7 +51,31 @@ pub(crate) enum DirectMoveDeferral {
     ImageBody,
 }
 
+impl DirectMoveDeferral {
+    /// Count one skipped epoch for this cause, or one deferred bootstrap.
+    fn count(self, counters: &super::super::home_versions::HomeStoreCounters, bootstrap: bool) {
+        let cell = match (bootstrap, self) {
+            (true, _) => &counters.moving_bootstraps_deferred,
+            (false, Self::Snapshot) => &counters.moving_epochs_skipped_snapshot,
+            (false, Self::GcPin) => &counters.moving_epochs_skipped_gc_pin,
+            (false, Self::UninstalledImage) => &counters.moving_epochs_skipped_uninstalled_image,
+            (false, Self::StoreVersions) => &counters.moving_epochs_skipped_store_versions,
+            (false, Self::ImageBody) => &counters.moving_epochs_skipped_image_body,
+        };
+        cell.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 impl TransactionState {
+    /// Report a skipped moving epoch (or, with `bootstrap`, a deferred
+    /// moving-control bootstrap) for `cause`.
+    #[cold]
+    pub(crate) fn note_direct_move_deferred(&self, cause: DirectMoveDeferral, bootstrap: bool) {
+        if let Some(runtime) = &self.shared_region_runtime {
+            runtime.count_in_place(|counters| cause.count(counters, bootstrap));
+        }
+    }
+
     /// Whether the offset moving epoch must wait, after draining what this
     /// Store can drain: the installs its sink can run, the pre-images and
     /// collapsed chains no reader needs, the image chunks it can retire.

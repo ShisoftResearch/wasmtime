@@ -524,6 +524,31 @@ counters! {
     /// `reset()` calls (recovery replaced the storage under this store).
     store_resets,
     txn_aborts_due_to_cap,
+    /// Homes overwritten in place at commit (`write_object_home`: Undo
+    /// before the commit point, Redo right after it when nothing holds the
+    /// image back), either addressing. Delayed Redo installs are `installs`.
+    homes_written_in_place,
+    /// Rule B on offsets (design 2026-11-20, Phase 3c): births of an
+    /// aborted publication the direct-chain registry forgot in-process
+    /// (`DirectChain::forget_aborted_births`).
+    aborted_births_forgotten,
+    /// Rule B on offsets: orphan births (durable bodies of promotions that
+    /// never reached their commit point) that scan recovery dropped from the
+    /// recovered topology (`direct_chain_recovery`).
+    orphan_births_dropped,
+    /// The offset moving epoch over in-place homes skipped after a
+    /// completed cycle, by deferral cause (`state::DirectMoveDeferral`,
+    /// design Phase 4 notes): an MVCC snapshot or a pending commit, a GC E
+    /// pin, an uninstalled Redo image, versions left in the store, and an
+    /// image body of this runtime not yet retired.
+    moving_epochs_skipped_snapshot,
+    moving_epochs_skipped_gc_pin,
+    moving_epochs_skipped_uninstalled_image,
+    moving_epochs_skipped_store_versions,
+    moving_epochs_skipped_image_body,
+    /// The moving control's bootstrap deferred for the same causes (the GC
+    /// call returns incomplete with transactions allowed).
+    moving_bootstraps_deferred,
 }
 
 fn bump_max(cell: &AtomicU64, value: u64) {

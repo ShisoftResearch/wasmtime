@@ -78,6 +78,8 @@ pub(crate) struct PreparedDirectChainRecovery {
     /// This does not select between restoring a certified retired-history floor
     /// and an independently approved quiescent floor rebase.
     pub(crate) timestamp_floor: u64,
+    /// Orphan births rule B dropped from the topology (a report counter).
+    pub(crate) orphan_births: u64,
 }
 
 struct Scanned {
@@ -489,6 +491,7 @@ fn finish(
         })
         .map(|version| (version.raw, version.metadata.publication))
         .collect::<Vec<_>>();
+    let orphan_births = u64::try_from(orphans.len())?;
     for (raw, key) in orphans {
         versions.remove(&raw);
         let (_, _, members) = publications.get_mut(&key).unwrap();
@@ -607,6 +610,7 @@ fn finish(
         forward_writes: cells.into_values().collect(),
         publications,
         timestamp_floor,
+        orphan_births,
     })
 }
 

@@ -419,11 +419,12 @@ impl DirectChain {
     /// existing object.
     #[cold]
     #[inline(never)]
-    pub(crate) fn forget_aborted_births(&self, key: DirectPublicationKey) -> Result<()> {
+    /// Returns how many births it forgot.
+    pub(crate) fn forget_aborted_births(&self, key: DirectPublicationKey) -> Result<u64> {
         let mut guard = self.lock_recovered_install()?;
         let state = &mut *guard.0;
         let Some(publication) = state.publications.get(&key) else {
-            return Ok(());
+            return Ok(0);
         };
         ensure!(
             publication.outcome.state() == CommitState::Aborted,
@@ -442,8 +443,9 @@ impl DirectChain {
             .map(|(&raw, member)| (raw, member.object))
             .collect::<Vec<_>>();
         if births.is_empty() {
-            return Ok(());
+            return Ok(0);
         }
+        let forgotten = u64::try_from(births.len())?;
         let revision = next_revision(state)?;
         let publication = state.publications.get_mut(&key).unwrap();
         for (raw, _) in &births {
@@ -456,7 +458,7 @@ impl DirectChain {
             state.objects.remove(&object);
         }
         state.revision = revision;
-        Ok(())
+        Ok(forgotten)
     }
 
     /// Members the registry tracks for `object` (current and detached).

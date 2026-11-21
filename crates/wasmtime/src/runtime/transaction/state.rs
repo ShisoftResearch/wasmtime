@@ -2781,7 +2781,15 @@ impl TransactionState {
             update.logical_id,
             update.home_version,
             &update.after,
-        )
+        )?;
+        if let Some(runtime) = &self.shared_region_runtime {
+            runtime.count_in_place(|counters| {
+                counters
+                    .homes_written_in_place
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            });
+        }
+        Ok(())
     }
 
     /// Undo: put an object's pre-commit record back into its home before the

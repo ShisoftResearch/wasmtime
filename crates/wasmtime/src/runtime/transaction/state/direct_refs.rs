@@ -504,7 +504,12 @@ impl TransactionState {
             // so the same objects can be promoted again as new roots.
             if matches!(publication.outcome.state(), CommitState::Aborted) {
                 if let Some(runtime) = &self.shared_region_runtime {
-                    runtime.direct_chain().forget_aborted_births(publication.key)?;
+                    let forgotten = runtime.direct_chain().forget_aborted_births(publication.key)?;
+                    runtime.count_in_place(|counters| {
+                        counters
+                            .aborted_births_forgotten
+                            .fetch_add(forgotten, core::sync::atomic::Ordering::Relaxed);
+                    });
                 }
             }
         }

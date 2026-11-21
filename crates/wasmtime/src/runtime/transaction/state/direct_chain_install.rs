@@ -23,6 +23,7 @@ pub(crate) struct PreparedDirectChainInstall {
     bytes_len: usize,
     writes: Vec<DirectChainForwardWrite>,
     registry: PreparedDirectChainState,
+    orphan_births: u64,
 }
 
 impl TransactionState {
@@ -108,6 +109,7 @@ impl TransactionState {
             bytes_len,
             writes: plan.forward_writes,
             registry,
+            orphan_births: plan.orphan_births,
         };
         prepared.validate_source()?;
         Ok(prepared)
@@ -255,6 +257,12 @@ impl PreparedDirectChainInstall {
                 &owner,
             )?;
         }
+        let orphans = self.orphan_births;
+        runtime.count_in_place(|counters| {
+            counters
+                .orphan_births_dropped
+                .fetch_add(orphans, core::sync::atomic::Ordering::Relaxed);
+        });
         Ok(())
     }
 }

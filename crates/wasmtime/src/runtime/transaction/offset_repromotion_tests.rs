@@ -151,6 +151,10 @@ fn repromoting_after_a_failed_durable_promotion_commits_and_recovers() -> Result
         fail_next_commit(&store, MvccCommitFaultPoint::AfterDurablePublication)?;
         assert!(call(&mut store, &instance, "set_and_promote", 5).is_err());
         assert_eq!(values(&mut store, &instance)?, (1, -1));
+        // Under Undo and Redo the home version store reports rule B.
+        if let Some(counters) = runtime(&store).home_store_counters() {
+            assert_eq!(counters.aborted_births_forgotten, 2, "{counters:?}");
+        }
         call(&mut store, &instance, "set_and_promote", 6)?;
         assert_eq!(values(&mut store, &instance)?, (6, 9));
         let child = promoted_id(&store, root)?;
@@ -171,6 +175,9 @@ fn repromoting_after_a_failed_durable_promotion_commits_and_recovers() -> Result
             runtime(&store).direct_chain().object_member_count_for_test(child)? <= 1,
             "recovery kept an orphan birth"
         );
+        if let Some(counters) = runtime(&store).home_store_counters() {
+            assert_eq!(counters.orphan_births_dropped, 2, "{counters:?}");
+        }
         collect(&mut store)?;
         assert_eq!(values(&mut store, &instance)?, (7, 9));
         call(&mut store, &instance, "set", 8)?;
@@ -200,6 +207,9 @@ fn a_reopen_after_a_failed_durable_promotion_drops_the_orphan() -> Result<()> {
     {
         let (mut store, instance) = open(&engine, &module, directory.path(), false)?;
         assert_eq!(values(&mut store, &instance)?, (1, -1));
+        if let Some(counters) = runtime(&store).home_store_counters() {
+            assert_eq!(counters.orphan_births_dropped, 1, "{counters:?}");
+        }
         call(&mut store, &instance, "make_volatile", 11)?;
         call(&mut store, &instance, "set_and_promote", 5)?;
         assert_eq!(values(&mut store, &instance)?, (5, 11));

@@ -81,6 +81,16 @@ IN_PLACE_COUNTERS = (
     "preimage_entries_peak",
     "redo_groups_retained_peak",
     "redo_log_blocks_retained_peak",
+    # In-place homes on persistent offsets (design 2026-11-20, phase 5).
+    "homes_written_in_place",
+    "aborted_births_forgotten",
+    "orphan_births_dropped",
+    "moving_epochs_skipped_snapshot",
+    "moving_epochs_skipped_gc_pin",
+    "moving_epochs_skipped_uninstalled_image",
+    "moving_epochs_skipped_store_versions",
+    "moving_epochs_skipped_image_body",
+    "moving_bootstraps_deferred",
 )
 IN_PLACE_VERSION_STORES = ("none", "pre-image", "delayed-install")
 # MVCC GC-beside-snapshot counters (`metrics.mvcc_gc`, MVCC builds): totals
