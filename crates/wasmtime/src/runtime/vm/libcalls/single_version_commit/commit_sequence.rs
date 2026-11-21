@@ -17,7 +17,7 @@
 //! commit's [`CommitRollback`]. Every impl is compiled in every single-version
 //! build (the version store is); `SelectedLoggingScheme` picks the one used.
 
-use super::single_version_commit::CommitRollback;
+use super::CommitRollback;
 use super::*;
 
 // Undo's `PreImageCommit` and Redo's `DelayedInstallCommit`.

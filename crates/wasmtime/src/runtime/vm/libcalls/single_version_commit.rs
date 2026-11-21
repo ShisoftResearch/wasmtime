@@ -1,12 +1,24 @@
-//! Roll back abortable RAM installs before releasing single-version ownership.
-//! Durable object bodies are append-only and are not installed before the LP.
-use super::commit_sequence::CommitSequence;
+//! The single-version commit driver (`CommitDriver` for the single-version
+//! visibility), and its rollback journal: abortable RAM installs are rolled
+//! back before single-version ownership is released. Durable object bodies are
+//! append-only and are not installed before the LP.
 use super::*;
+use crate::runtime::transaction::PendingCommitLogEntry;
+use commit_sequence::CommitSequence;
+
+mod commit_sequence;
 use crate::runtime::transaction::{ObjectId, ObjectPayload};
+
+/// The single-version commit driver: one call runs the whole commit.
+impl CommitDriver for SelectedVisibility {
+    fn commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<()> {
+        transaction_commit_single_version_impl(store, instance)
+    }
+}
 
 /// The commit's rollback journal: the RAM state its install overwrites, and
 /// the logging scheme's in-place home state (`CommitSequence::HomeCommit`).
-pub(super) struct CommitRollback<S: CommitSequence = SelectedLoggingScheme> {
+struct CommitRollback<S: CommitSequence = SelectedLoggingScheme> {
     globals: Vec<(
         InstanceId,
         TGlobalIndex,
@@ -345,4 +357,528 @@ impl SavedGcRoot {
             match *self {}
         }
     }
+}
+
+fn transaction_commit_single_version_impl(
+    store: &mut dyn VMStore,
+    instance: InstanceId,
+) -> Result<()> {
+    preserve_transaction_commit_references(store)?;
+    {
+        let store = store.store_opaque_mut();
+        let (engine, gc_store, durable_refs, state, object_table) =
+            store.transaction_promotion_context_mut();
+        let mut adapter =
+            StoreBackedOrdinaryGcPromotionAdapter::new(engine, gc_store, durable_refs);
+        state
+            .promote_persistent_references_before_commit_with_adapter(object_table, &mut adapter)?;
+        state.finalize_transaction_local_objects_after_promotion(object_table)?;
+    }
+    validate_staged_extern_leaves(store, instance)?;
+
+    let (prepared_commit, commit_admission) = prepare_commit_with_admission(store)?;
+
+    if !store
+        .store_opaque()
+        .transaction_state()
+        .can_commit_without_publication()?
+    {
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .ensure_publication_allocator_initialized()?;
+    }
+
+    let _user_transaction_region_permit = {
+        let state = store.store_opaque_mut().transaction_state_mut();
+        if let Some(runtime) = state.shared_region_runtime_for_publication() {
+            Some(runtime.begin_user_transaction_region()?)
+        } else {
+            None
+        }
+    };
+
+    let _certification = store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .acquire_single_version_certification()?;
+
+    let mut rollback = CommitRollback::capture(store, instance)?;
+    let result = transaction_commit_single_version_certified(
+        store,
+        instance,
+        &mut rollback,
+        &prepared_commit,
+    );
+    let result = rollback.finish_on_error(store, result);
+    let cleanup = abort_active_transaction_on_error(store, &result);
+    SelectedAddressing::retain_quarantined_admission(
+        store.store_opaque_mut().transaction_state_mut(),
+        commit_admission,
+    );
+    combine_operation_and_cleanup_results(
+        result,
+        cleanup,
+        "failed to abort single-version transaction after certified commit failure",
+    )
+}
+
+fn transaction_commit_single_version_certified(
+    store: &mut dyn VMStore,
+    instance: InstanceId,
+    rollback: &mut CommitRollback,
+    prepared_commit: &<SelectedAddressing as Addressing>::PreparedCommit,
+) -> Result<()> {
+    {
+        let opaque = store.store_opaque_mut();
+        let (state, objects) = opaque.transaction_state_and_object_table_mut();
+        SelectedAddressing::validate_pending_commit(prepared_commit, state, objects)?;
+    }
+    let (records, read_granules, write_granules) = {
+        let state = store.store_opaque_mut().transaction_state_mut();
+        (
+            state.staged_records()?,
+            state.active_read_granules()?,
+            state.active_write_granules()?,
+        )
+    };
+
+    for granule in read_granules {
+        let current_version = current_granule_version(store, instance, granule)?;
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .validate_active_read(granule, current_version)?;
+    }
+    for granule in write_granules {
+        let current_version = current_granule_version(store, instance, granule)?;
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .validate_active_write(granule, current_version)?;
+    }
+
+    if store
+        .store_opaque()
+        .transaction_state()
+        .can_commit_without_publication()?
+    {
+        let (state, objects) = store
+            .store_opaque_mut()
+            .transaction_state_and_object_table_mut();
+        state.begin_terminal_commit_with_object_cleanup(objects)?;
+        return state.complete_commit();
+    }
+
+    let (stream_id, txid) = store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .durable_publication_ids()?;
+
+    {
+        let store = store.store_opaque_mut();
+        let (state, object_table) = store.transaction_state_and_object_table_mut();
+        state.begin_terminal_commit_with_object_cleanup(object_table)?;
+    }
+
+    rollback.mark_install_started();
+    for record in &records {
+        if matches!(record, StagedRecord::MemorySize { .. }) {
+            apply_staged_transaction_record(store, instance, record)?;
+        }
+    }
+    let (mut final_marker, redo_installs) =
+        commit_staged_tmemory_records(store, instance, &records, stream_id, txid)?;
+
+    for record in &records {
+        if !matches!(record, StagedRecord::MemorySize { .. }) {
+            apply_staged_transaction_record(store, instance, record)?;
+        }
+    }
+
+    let mut home_updates = Vec::new();
+    let (durable_publications, root_delta, mut persistent_gc_delta) = {
+        let store = store.store_opaque_mut();
+        let (state, object_table) = store.transaction_state_and_object_table_mut();
+        let mut object_publications = Vec::new();
+        <SelectedLoggingScheme as LoggingScheme>::stage_object_payloads(
+            state,
+            object_table,
+            &mut object_publications,
+            &mut home_updates,
+        )?;
+        let root_delta = state.staged_persistent_root_delta(&*object_table)?;
+        SelectedAddressing::validate_commit(
+            &prepared_commit,
+            state,
+            &object_publications,
+            &root_delta,
+        )?;
+        let root_publications = state.persistent_root_publications(&root_delta)?;
+        let tmemory_size_publications = state.tmemory_size_publications()?;
+        let persistent_gc_delta =
+            state.persistent_gc_commit_delta(&*object_table, &object_publications)?;
+        object_publications.extend(root_publications);
+        object_publications.extend(tmemory_size_publications);
+        (object_publications, root_delta, persistent_gc_delta)
+    };
+    // In-place reference changes produce no publication, so they must
+    // invalidate the reachability cache explicitly.
+    persistent_gc_delta.invalidates_reachable_cache |= !home_updates.is_empty();
+    let mut durable_publication_markers = Vec::new();
+    if !durable_publications.is_empty() {
+        durable_publication_markers = {
+            let store = store.store_opaque_mut();
+            let (state, object_table) = store.transaction_state_and_object_table_mut();
+            state.publish_object_publications_before_commit_with_markers(
+                stream_id,
+                txid,
+                &*object_table,
+                &durable_publications,
+            )?
+        };
+        final_marker = durable_publication_markers.last().copied().or(final_marker);
+    }
+    if !home_updates.is_empty() {
+        // The home after-images in the addressing's durable encoding, now that
+        // the records this commit publishes (promotions) have their words.
+        let store = store.store_opaque_mut();
+        let (state, object_table) = store.transaction_state_and_object_table_mut();
+        <SelectedAddressing as crate::runtime::transaction::addressing::HomeAddressing>::finalize_home_updates(
+            state,
+            object_table,
+            &durable_publications,
+            &durable_publication_markers,
+            &mut home_updates,
+        )?;
+    }
+    // Undo/Redo logging: committed objects change in place. Their images are
+    // logged after the publications of new objects, so the last one carries
+    // the commit point. Undo then overwrites the homes before the commit
+    // point; Redo overwrites them after it.
+    for update in &home_updates {
+        let marker = store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .publish_object_image_before_commit(stream_id, txid, update)?;
+        final_marker = Some(marker);
+    }
+    <SelectedLoggingScheme as CommitSequence>::install_homes_before_commit(
+        store,
+        stream_id,
+        txid,
+        &home_updates,
+        rollback,
+    )?;
+    let mut lp_published = false;
+    if let Some(marker) = final_marker {
+        #[cfg(test)]
+        if let Some(gate) = store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .take_pause_next_commit_before_lp_for_test()
+        {
+            gate.wait()?;
+        }
+        if store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .take_fail_next_commit_before_lp_for_test()
+        {
+            bail!("transaction test failure before commit LP");
+        }
+        crash_before_commit_lp_for_test();
+        <SelectedLoggingScheme as CommitSequence>::before_commit_point(&mut rollback.homes);
+        publish_transaction_commit_authority(
+            store,
+            stream_id,
+            txid,
+            marker,
+            &durable_publications,
+            &durable_publication_markers,
+            &prepared_commit,
+        )?;
+        lp_published = true;
+        // Stamp the commit in the version store (Undo also drops the
+        // pre-images no pin needs; Redo's images become visible).
+        <SelectedLoggingScheme as CommitSequence>::at_commit_point(&mut rollback.homes)?;
+        crash_after_commit_lp_for_test();
+    }
+
+    // Redo linear memory installs only after the commit point. Without a
+    // commit point nothing was logged, so there is nothing to install.
+    if lp_published {
+        if let Err(error) = <SelectedLoggingScheme as CommitSequence>::finish_after_commit(
+            store,
+            stream_id,
+            txid,
+            redo_installs,
+            &home_updates,
+            &mut rollback.homes,
+        ) {
+            let quarantine = store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .quarantine_active_publication_for_recovery();
+            return combine_operation_and_cleanup_results(
+                Err(error.context(
+                    "transaction committed durably; redo installation requires recovery",
+                )),
+                quarantine,
+                "failed to quarantine committed redo installation",
+            );
+        }
+    } else {
+        ensure!(
+            redo_installs.0.is_empty() && home_updates.is_empty(),
+            "object or memory images were logged without a commit point"
+        );
+    }
+    for update in &home_updates {
+        store
+            .store_opaque_mut()
+            .transaction_object_table_mut()
+            .note_home_updated(update.object_id)?;
+    }
+
+    let object_install_result = (|| -> Result<()> {
+        #[cfg(test)]
+        if lp_published
+            && store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .take_single_version_post_lp_fault_for_test(false)
+        {
+            bail!("injected single-version post-LP object installation failure");
+        }
+        if durable_publication_markers.is_empty() {
+            return Ok(());
+        }
+        let store = store.store_opaque_mut();
+        let (state, object_table) = store.transaction_state_and_object_table_mut();
+        state
+            .install_committed_mapped_object_publications(
+                object_table,
+                &durable_publications,
+                &durable_publication_markers,
+            )
+            .map(|_| ())
+    })();
+    if let Err(error) = object_install_result {
+        if lp_published {
+            let quarantine = store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .quarantine_active_publication_for_recovery();
+            return combine_operation_and_cleanup_results(
+                Err(error.context(
+                    "transaction committed durably; object installation requires recovery",
+                )),
+                quarantine,
+                "failed to quarantine committed object installation",
+            );
+        }
+        return Err(error);
+    }
+    store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .complete_commit_with_persistent_root_delta(root_delta)?;
+
+    let store = store.store_opaque_mut();
+    let (state, object_table) = store.transaction_state_and_object_table_mut();
+    // The transaction is already committed at this point. Persistent GC
+    // observation is opportunistic runtime maintenance and must not turn a
+    // completed commit into an apparent failure.
+    let _ = state.observe_persistent_gc_commit_delta_after_commit_best_effort(
+        object_table,
+        &persistent_gc_delta,
+    );
+    Ok(())
+}
+
+/// Linear-memory homes a Redo commit installs after its commit point.
+#[derive(Default)]
+#[must_use = "redo images must be installed after the commit point"]
+struct RedoTMemoryInstalls(Vec<(InstanceId, TMemoryIndex, Vec<(u64, Vec<u8>)>)>);
+
+/// Log every staged linear-memory granule before the commit point.
+///
+/// Undo (also Zero's linear memory): before-images, then the homes are written
+/// in place before the commit point. Redo: after-images only; the homes are
+/// returned for `CommitSequence::finish_after_commit`. Volatile memories
+/// need no log and are written directly in either case.
+fn commit_staged_tmemory_records(
+    store: &mut dyn VMStore,
+    instance: InstanceId,
+    records: &[StagedRecord],
+    stream_id: u32,
+    txid: u32,
+) -> Result<(Option<PendingCommitLogEntry>, RedoTMemoryInstalls)> {
+    let participants = collect_tmemory_participants(instance, records);
+    if participants.is_empty() {
+        return Ok((None, RedoTMemoryInstalls::default()));
+    }
+    let redo = <SelectedLoggingScheme as LoggingScheme>::HOMES_AFTER_COMMIT;
+
+    let mut persistent_images = Vec::new();
+    let mut durable = alloc::collections::BTreeSet::new();
+    for (participant, staged) in &participants {
+        let memory_index = TMemoryIndex::from_u32(participant.memory_index);
+        let backend = {
+            let instance_ref = store.instance_mut(participant.owner);
+            let instance_ref = instance_ref.as_ref();
+            let Some(tmemory) = instance_ref.get_tmemory(memory_index) else {
+                bail!("transactional memory operation targeted non-transactional memory");
+            };
+            tmemory.backend()
+        };
+
+        if backend == TMemoryBackend::VMemory {
+            continue;
+        }
+        durable.insert(*participant);
+
+        let instance_ref = store.instance_mut(participant.owner);
+        let instance_ref = instance_ref.as_ref();
+        let Some(tmemory) = instance_ref.get_tmemory(memory_index) else {
+            bail!("transactional memory operation targeted non-transactional memory");
+        };
+        for (granule_index, bytes) in staged {
+            let owner = participant.owner_instance_key.map(InstanceId::as_u32);
+            persistent_images.push(<SelectedLoggingScheme as LoggingScheme>::prepare_tmemory_image(
+                tmemory,
+                owner,
+                participant.memory_index,
+                *granule_index,
+                bytes,
+            )?);
+        }
+    }
+
+    let mut final_marker = None;
+    for image in &persistent_images {
+        let marker = {
+            let state = store.store_opaque_mut().transaction_state_mut();
+            <SelectedLoggingScheme as LoggingScheme>::publish_tmemory_image(
+                state, stream_id, txid, image,
+            )?
+        };
+        final_marker = Some(marker);
+    }
+
+    let mut installs = RedoTMemoryInstalls::default();
+    for (participant, staged) in &participants {
+        let memory_index = TMemoryIndex::from_u32(participant.memory_index);
+        if redo && durable.contains(participant) {
+            installs
+                .0
+                .push((participant.owner, memory_index, staged.clone()));
+            continue;
+        }
+        {
+            let mut instance_ref = store.instance_mut(participant.owner);
+            let Some(tmemory) = instance_ref.as_mut().get_tmemory_mut(memory_index) else {
+                bail!("transactional memory operation targeted non-transactional memory");
+            };
+            tmemory.commit_staged_tmemory_granules_direct(staged)?;
+        }
+    }
+
+    for participant in participants.keys() {
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .remove_staged_tmemory_granules_owned(
+                participant.owner_instance_key,
+                participant.memory_index,
+            )?;
+    }
+
+    Ok((final_marker, installs))
+}
+
+fn apply_staged_transaction_record(
+    store: &mut dyn VMStore,
+    instance: InstanceId,
+    record: &StagedRecord,
+) -> Result<()> {
+    match record {
+        StagedRecord::MemoryGranule {
+            owner_instance,
+            memory_index,
+            ..
+        } => {
+            let owner = owner_instance.unwrap_or(instance);
+            let memory_index = TMemoryIndex::from_u32(*memory_index);
+            let staged = {
+                let state = store.store_opaque_mut().transaction_state_mut();
+                state.staged_tmemory_granules_owned(Some(owner), memory_index.as_u32())?
+            };
+            if staged.is_empty() {
+                return Ok(());
+            }
+
+            {
+                let mut instance_ref = store.instance_mut(owner);
+                let Some(tmemory) = instance_ref.as_mut().get_tmemory_mut(memory_index) else {
+                    bail!("transactional memory operation targeted non-transactional memory");
+                };
+                let staged = staged
+                    .iter()
+                    .map(|(_, granule_index, bytes)| {
+                        Ok((
+                            u64::try_from(*granule_index)
+                                .context("tmemory granule index does not fit durable log")?,
+                            bytes.clone(),
+                        ))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                tmemory.commit_staged_tmemory_granules_direct(&staged)?;
+            }
+
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .remove_staged_tmemory_granules_owned(Some(owner), memory_index.as_u32())?;
+        }
+        StagedRecord::Global {
+            owner_instance,
+            global_index,
+            value,
+        } => {
+            let owner = owner_instance.unwrap_or(instance);
+            let global_index = TGlobalIndex::from_u32(*global_index);
+            let (_, _, wasm_ty) = transaction_global(store, owner, global_index.as_u32())?;
+            let mut global = global_definition_ptr(store, owner, global_index)?;
+            let global = unsafe { global.as_mut() };
+            write_transaction_global_snapshot(store.store_opaque_mut(), global, wasm_ty, *value)?;
+        }
+        StagedRecord::MemorySize {
+            owner_instance,
+            memory_index,
+            new_pages,
+        } => {
+            let owner = owner_instance.unwrap_or(instance);
+            grow_tmemory_to_pages(store, owner, *memory_index, *new_pages)?;
+        }
+        StagedRecord::TableSize {
+            owner_instance,
+            table_index,
+            new_elements,
+        } => {
+            let owner = owner_instance.unwrap_or(instance);
+            grow_defined_table_to(store, owner, *table_index, *new_elements)?;
+        }
+        StagedRecord::TableElement {
+            owner_instance,
+            table_index,
+            element_index,
+            value,
+        } => {
+            let owner = owner_instance.unwrap_or(instance);
+            write_table_element_snapshot(store, owner, *table_index, *element_index, *value)?;
+        }
+    }
+    Ok(())
 }

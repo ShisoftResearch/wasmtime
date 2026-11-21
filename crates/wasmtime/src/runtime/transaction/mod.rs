@@ -126,6 +126,8 @@ pub(crate) mod type_layout;
 mod version_chain;
 pub(crate) mod version_store;
 mod visibility;
+#[cfg(feature = "transaction")]
+pub(crate) use visibility::{SelectedVisibility, Visibility};
 mod wasmtime_layout;
 #[cfg(feature = "transaction")]
 pub use components::{
