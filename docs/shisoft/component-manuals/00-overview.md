@@ -9,8 +9,9 @@ The manuals describe the code at `9da5ed8d16` (2026-11-20), after the
 component-interface consolidation (`docs/shisoft/2026-11-19-interface-audit.md`,
 phases A and B); 0.1.1 and the visibility-state and addressing-bundle parts
 of M01 1.5 and M04 4.5 describe `refactor/components-generic-2026-11-21`, the
-first step of the generics phase. They cite files and item names rather than
-line numbers. Paths
+first step of the generics phase; 0.1.2 (dispatch) and the log-backend parts
+of M04 4.1 and 4.4 describe `refactor/dispatch-audit-2026-11-21`. They cite
+files and item names rather than line numbers. Paths
 are relative to `crates/wasmtime/src/runtime/` unless they start with a crate
 or a top-level directory; `transaction/` is the runtime's transaction module.
 
@@ -19,7 +20,8 @@ or a top-level directory; `transaction/` is the runtime's transaction module.
 Each component is one trait (or a trait with sub-traits) with a set of
 implementations. One implementation per component is compiled into a build and
 named by a `Selected*` type alias; calls go through that alias, so dispatch is
-static. Each trait states an identity constant `KIND`, mirrored by a public or
+static. The run-time choices (the storage medium, a checked store's collector)
+and the remaining trait objects are listed in 0.1.2. Each trait states an identity constant `KIND`, mirrored by a public or
 crate-public enum, and the facts other components may read (0.3).
 `TransactionBuildComponents::compiled()` (`transaction/components.rs`) reports
 the compiled identities, and `TransactionBuildComponents::validate` refuses a
@@ -33,7 +35,7 @@ configuration that asks for a component the build does not contain.
 | Version store | `VersionStore` (`transaction/version_store.rs`); data structure `HomeVersionStore` (`transaction/home_versions.rs`) | `VersionStoreKind` (crate) | `SelectedVersionStore` | `NoVersionStore` (Zero), `PreImageStore` (Undo), `DelayedInstallStore` (Redo) | the logging scheme (`LoggingScheme::VersionStore`) | 6 |
 | Persistent collector | `PersistentCollector` (`transaction/collector.rs`), tracing side `CollectorTrace` (`transaction/state.rs`) | `TransactionPersistentCollector` (public) | none: each checked store binds one, dispatched by `dispatch_collector!` | `Reference`, `RetainedGraph` (default), `ParallelSnapshot` | `transaction-gc-reference` / `-retained` / `-parallel` compile a set; the store's config picks one | 3 |
 | Addressing | `Addressing` + `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`, `ObjectAccessAddressing` (selected mode only), `RecoveryAddressing`, `MvccAddressing` (`transaction/addressing.rs`, `addressing/mvcc.rs`) | `TransactionAddressingMode` (public) | `SelectedAddressing` | `ObjectTableAddressing` (default), `PersistentOffset` | `transaction-address-offset` | 4 |
-| Storage backend | `DurableMappedBytes` (`vm/memory/tmemory/block_region.rs`) under the block-region backend | `TransactionStorageConfig` (public, run time) | none (chosen at run time) | volatile, file-backed, DAX PMEM (fsdax), Optane, CXL | `TransactionStorageConfig`; `transaction-storage-optane` / `-cxl` compile the native media | 4 |
+| Storage backend | `DurableMappedBytes` (`vm/memory/tmemory/block_region.rs`) under the block-region backend; the log calls its backend through `TxDurableLogBackend` (`transaction/persist.rs`, a trait object, 0.1.2) | `TransactionStorageConfig` (public, run time) | none (chosen at run time) | volatile, file-backed, DAX PMEM (fsdax), Optane, CXL | `TransactionStorageConfig`; `transaction-storage-optane` / `-cxl` compile the native media | 4 |
 | Guest interface | Wasm extensions, the `twasm_intrinsics` ABI, the host `Store` API | – | – | Rust SDK + `twasm-rust`; Kotlin SDK + `twasm-kotlin` | the guest toolchain | 5 |
 
 Two runtime options sit beside the build choices: the collector of a checked
@@ -84,6 +86,75 @@ concrete `TransactionState` and the `Selected*` aliases: each runs one build's
 paths, and making them generic would move their code generation without
 making any choice selectable. The logging scheme is in the bundle for the
 state's type; its hooks still take `TransactionState`.
+
+### 0.1.2 Dispatch
+
+How each component's calls are bound. *Static*: a direct call to code the
+build chose, or a `match` on a closed enum followed by direct calls.
+*Dynamic*: a vtable call through a trait object. The transaction layer stores
+and calls no function pointer (the libcall table is upstream's; the
+`const _: fn() = ...` items are compile-time checks). Counts are per Zero
+transaction on the `offset-read-cost` harness (file-backed storage); see the
+measurement notes below the table.
+
+| Component / trait | Dispatch | Chosen by | Why | Cost on a Zero transaction |
+| --- | --- | --- | --- | --- |
+| Concurrency control, visibility, logging scheme and commit hooks, version store, addressing | static: `Selected*` aliases and the bundle `TransactionComponents` (0.1.1) | cargo features | one implementation per build | none |
+| Persistent collector `PersistentCollector` | static: `dispatch_collector!` matches the store's collector over the compiled set | features compile the set; the checked store's config picks one | playground option per store | none |
+| Media policy `PersistentStorageBackend`, flush kind `PersistFlushKind` | static: enum `match` | `TransactionStorageConfig` (run time) | closed set of media | none |
+| Mapped bytes, block region, log storage (`DurableMappedBytes`, `BlockRegionBackend`, `DurableRegionStorage`) | static: `DurableRegionLog<R>` is generic, `DaxPmemBlockRegion` holds a `DaxPmemMapping` | the log backend | – | none |
+| Log backend `TxDurableLogBackend` (`TxDurableLog::storage: Box<dyn …>`; the sink's `publication_backend` returns `&mut dyn`) | **dynamic** | `TransactionStorageConfig` per Store (run time): `InMemoryTxDurableLog`, `DurableRegionLog<FileBackedMemoryBlockRegion>`, `DurableRegionLog<DaxPmemBlockRegion>` (Optane, CXL), `MultiRegionDurableLogBackend<_>` (retained cohorts, region sets); recording backends in tests | the medium is a playground option, and a type parameter would make `TransactionState` and `Store` generic over it; a closed enum was measured and rejected (below) | backend method entries (gdb; an upper bound on its vtable calls): 66 per offset write commit, 43 per table write commit, 3 per offset read-only transaction, 0 per table read-only transaction; none per read |
+| Mapped region reads `MappedRegionSource` (`Arc<dyn>`, `&dyn`; slice callbacks `&mut dyn FnMut`) | dynamic | `FileBackedMapping` (file and DAX), `CompositeMappedRegionSource` (region sets), `RecordBytesSource` (retained views); 26 test sources | the byte seam shared by recovery, GC and the object heap; not a local change | per warm read: 2 calls (offset: two coordination-key checks), 7 plus one callback (table: six key checks and `with_mapped_slice`); 8 per read-only transaction |
+| Offset reader cache `ErasedReaderCache` (`dyn Any`) | dynamic | one type, `DirectUserAddressSpace` | type-erased slot in `TxDurableLog` | 2 calls (`as_any`, `type_id`) per direct-mutator segment, about one per offset transaction: below the A/B noise, so left; a typed slot would change `TxDurableLog`'s layout in every build |
+| Transactional linear memory `TMemoryBackendStorage` (`Box<dyn>` in `TMemory`), `LinearRegionBackend` (region sets) | dynamic | `TransactionConfig::tmemory_backend` (run time): volatile, file-backed, DAX | per tmemory access, only in modules with transactional linear memory (native PMEM rejects it); the A/B harness has no tmemory case, so a change could not be measured | none for object, global and table workloads |
+| Persistent GC policy `TransactionPersistentGc`, `TransactionMvccGcView` | dynamic | one production policy (`CurrentStatePersistentGc`); tests install a recording policy | test seam | per GC call |
+| `HomeVersionStore` parts `PinSource`, `HomeIo`, `SnapshotPinSource` | dynamic | one production implementation each; tests inject fakes | test seam | none: Zero has no version store (`RegionHomeVersions::for_selected_scheme` is `None`); per home access under Undo/Redo |
+| Recovery indexes `RecoveryLogIndex`, `RecoveryWinnerIndex`; block-metadata view `BlockRegionBackendView` | dynamic | recovery, validation, control initialization | cold paths | none |
+| Test hooks (MVCC commit fault observer, protection observation), benchmark worker closures | dynamic | tests, `benchmark/runner.rs` | – | none in a non-test build |
+| Upstream: `&mut dyn VMStore` (every libcall; `store_opaque_mut()` is a vtable call), `dyn GcHeap`, the builtin libcall table (Wasm to host), `ResourceLimiter`, error vtables | dynamic | upstream Wasmtime | not the component layer's | the largest share of the hot path's indirect calls (below) |
+
+**Indirect call sites on the Zero hot path** (CGU=1 release of the harness at
+`0792512e5a`, functions reachable within three direct or GOT calls of the 21
+Zero begin/read/write/commit libcalls, sites attributed by line table):
+
+| Build | Sites | std/alloc drop glue | upstream `VMStore` | upstream `GcHeap` | `TxDurableLogBackend` | `MappedRegionSource` | `TMemoryBackendStorage` | error-path drops, closures | `ErasedReaderCache` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Zero offset | 529 | 214 | 211 | 35 | 20 | 18 | 17 | 13 | 1 |
+| Zero table | 472 | 196 | 209 | 22 | 16 | 6 | 17 | 6 | 0 |
+
+**The log backend as a closed enum (measured, not adopted).** Commit
+`ebc09dc134` (branch `experiment/dispatch-enum-2026-11-21`) replaced the box
+with `TxDurableLogStorage`, an enum of boxed backends with a trait-object
+variant in test builds, and gave the sink a concrete `PublicationTarget`;
+behaviour, formats and the feature-gate count were unchanged, and the lib
+suites, the 14 integration builds and the Zero `.cwasm` files matched. It
+removed the backend's vtable calls from the hot path (sites 20 to 1 offset,
+16 to 0 table) but each `match` over five variants compiles to a jump table,
+so retired indirect branches per transaction did not drop (Genoa
+`ex_ret_ind_brch_instr`: offset read-only 432.3 to 429.3, table read-only
+323.4 to 323.4, offset write 13950 to 13959, table write 1304.5 to 1322.3).
+Selene A/B, work against base (pooled 3 × 6 rounds; read-only medians of
+3 × 20 rounds):
+
+| Zero case | release (CGU 16) | CGU = 1 |
+| --- | --- | --- |
+| offset scalar_cast / array_scalar / alias / round_robin / scalar_precast | +6.1 / +4.8 / +3.6 / +3.2 / +3.1% | −2.4 / −1.4 / −1.7 / −2.1 / −0.6% |
+| offset own_write / read-only | +2.1 / −1.7% | +0.2 / −2.8% |
+| offset+MVCC, every case | −6.5 … −0.6%, read-only +2.5% | −2.8 … +0.9% |
+| table scalar_cast / own_write / read-only | +1.3 / +1.5 / −2.4% | +2.6 / +4.9 / +1.3% |
+
+The release build is slower beyond the 3% bound on five offset read cases
+that make no backend call: the change moved codegen-unit boundaries, and 33
+of 253 read-path functions (selected by name) changed machine code with
+unchanged source.
+Under CGU = 1 the table write commit, which makes 43 backend calls, is 4.9%
+slower. Neither build stays within the bound on every Zero case, so `TxDurableLog`
+keeps `Box<dyn TxDurableLogBackend>`: the box costs at most 66 indirect calls
+per commit and none per read, the enum trades those calls for jump tables
+rather than removing indirect branches, and it costs code layout the A/B can
+see. Evidence: Genoa
+`~/.cache/wasmtime-dispatch-g2-20261121/evidence`, Selene
+`/mnt/nvme-scratch/shisoft/dispatch-g2/evidence`.
 
 ## 0.2 Selecting a build, and the cfg policy
 
