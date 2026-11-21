@@ -77,7 +77,9 @@ fn decode(record: &ControlCarrier) -> DecodedCarrier {
             assert!(units >= contract.regions.len() + contract.streams.len())
         }
         #[cfg(feature = "transaction-gc-offset-moving")]
-        ControlPayload::PhysicalRoot(root) => assert!(units >= root.slots.len()),
+        ControlPayload::Moving(moving::MovingControl::PhysicalRoot(root)) => {
+            assert!(units >= root.slots.len())
+        }
         _ => {}
     }
     cursor.finish().unwrap()
@@ -214,7 +216,7 @@ fn staged_contract_decode_preserves_region_stream_and_membership_checks() {
         let len = CARRIER_BYTES + payload.len();
         let mut wire = frame(CARRIER_MAGIC, len, record.id).unwrap();
         put64(&mut wire, record.ordinal);
-        put32(&mut wire, ControlClass::CaptureContract as u32);
+        put32(&mut wire, ControlClass::CaptureContract.wire());
         put32(&mut wire, payload.len() as u32);
         wire.extend_from_slice(&payload);
         let mut cursor = CarrierDecodeCursor::new();
@@ -309,7 +311,7 @@ fn staged_moving_root_slots_match_codec_and_reject_bad_late_slot() {
     let record = ControlCarrier {
         id: id(),
         ordinal: 1,
-        payload: ControlPayload::PhysicalRoot(DirectMoveRoot {
+        payload: ControlPayload::physical_root(DirectMoveRoot {
             key: PersistentRootKey::TableElement(TableElementKey {
                 instance: None,
                 table_index: 0,

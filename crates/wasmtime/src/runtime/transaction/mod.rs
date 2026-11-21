@@ -71,6 +71,7 @@ mod home_versions;
 pub(crate) use home_versions::{HomeLoc, SelectedHomeStore, InstallGroup};
 mod ids;
 pub(crate) mod logging;
+mod moving_epoch;
 #[cfg(feature = "transaction-mvcc")]
 mod mvcc;
 mod object_directory;

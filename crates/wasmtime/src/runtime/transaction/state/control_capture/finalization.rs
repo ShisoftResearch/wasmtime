@@ -15,8 +15,8 @@ use crate::runtime::vm::block_region::{
 
 pub(in super::super) struct FinalControlCapture {
     copies: Vec<GcCopyCertificate>,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    moving: Vec<crate::runtime::transaction::persist::direct_move::DirectMoveRecord>,
+    /// The survivor moves this capture publishes (GC moving epoch).
+    moving: <SelectedCaptureMoves as CaptureMoves>::Captured,
     copy_floors: BTreeMap<GcCopyScope, u64>,
     epoch: u64,
     snapshot: Option<MetadataSnapshot>,
@@ -107,11 +107,9 @@ impl FinalControlCapture {
         }
         let (barrier, copies) = prepared.into_captured_objects(permit)?;
         let retired_preparation = Some(prepared.take_retired_owners());
-        #[cfg(feature = "transaction-gc-offset-moving")]
-        let moving = core::mem::take(&mut prepared.moving);
+        let moving = prepared.moving.take_captured();
         Ok(Self {
             copies,
-            #[cfg(feature = "transaction-gc-offset-moving")]
             moving,
             copy_floors,
             epoch: prepared.epoch,

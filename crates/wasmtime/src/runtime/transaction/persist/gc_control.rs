@@ -33,6 +33,7 @@ pub(crate) use endpoints::{
     MaintenanceReplacement, MaintenanceResume,
 };
 
+use crate::runtime::transaction::moving_epoch::{GcMovingEpoch, SelectedMovingEpoch};
 use crate::runtime::transaction::{Addressing, SelectedAddressing, TransactionAddressingMode};
 
 const SEAL_MAGIC: &[u8; 8] = <SelectedAddressing as Addressing>::GC_SELECTION_MAGIC;
@@ -105,27 +106,155 @@ impl ControlBatchId {
     }
 }
 
+/// The control records of the selected addressing's GC moving epoch
+/// (`Addressing::MovingEpoch`).
+pub(crate) type MovingControl = <SelectedMovingEpoch as GcMovingEpoch>::Control;
+type MovingClass = <MovingControl as MovingControlRecords>::Class;
+
+/// Control records that only a moving collector writes: in
+/// `transaction-gc-offset-moving` builds the survivor moves, physical roots,
+/// moving epoch and trace rebind of `gc_control/moving.rs` (wire classes
+/// 7..=10); in every other build [`NoMovingControl`], which has no value, so
+/// those builds accept no moving class and the shared codec's moving arms
+/// cannot be reached. The codec reaches the records only through these hooks.
+pub(crate) trait MovingControlRecords:
+    Clone + core::fmt::Debug + Eq + Send + Sync + 'static
+{
+    /// The wire classes of these records ([`ControlClass::Moving`]).
+    type Class: Copy + core::fmt::Debug + Eq + Send + Sync + 'static;
+    /// Normalized duplicate keys; [`PayloadKey`] orders them after chain
+    /// members and before roots.
+    type Key: core::fmt::Debug + Ord;
+    /// The state of a record decoded one unit at a time (`ranged.rs`).
+    type StagedDecode: core::fmt::Debug;
+
+    /// The class a wire value names, if it is one of these records'.
+    fn class_from_wire(n: u32) -> Option<Self::Class>;
+    /// The wire value of a class.
+    fn class_wire(class: Self::Class) -> u32;
+    fn class(&self) -> Self::Class;
+    /// The root a record rewrites, for semantic consumers.
+    fn root_key(&self) -> Option<PersistentRootKey>;
+    /// The validated normalized key ([`ControlPayload`]'s `key`).
+    fn key(&self) -> Result<PayloadKey>;
+    fn encoded_len(&self) -> Result<usize>;
+    fn encode_into(&self, out: &mut Vec<u8>) -> Result<()>;
+    fn decode(class: Self::Class, bytes: &[u8]) -> Result<Self>;
+
+    /// The exact size of a fixed-size class (`ranged.rs`).
+    fn fixed_payload_limit(class: Self::Class) -> Result<usize>;
+    /// Begin a staged decode after the carrier header; `None` for a
+    /// fixed-size class, which then decodes in one step.
+    fn staged_decode_start(
+        class: Self::Class,
+        r: &mut Reader<'_>,
+    ) -> Result<Option<Self::StagedDecode>>;
+    /// Decode one unit at `bytes[*at..]`, advancing `at` past it.
+    fn staged_decode_unit(
+        staged: Self::StagedDecode,
+        bytes: &[u8],
+        at: &mut usize,
+    ) -> Result<StagedMovingDecode<Self>>;
+    /// Whether the canonical encoder emits this record one unit at a time.
+    fn encodes_staged(&self) -> bool;
+    /// Emit one canonical unit; `false` once the record is complete.
+    fn staged_encode_unit(&self, phase: &mut u8, at: &mut usize, out: &mut Vec<u8>)
+    -> Result<bool>;
+    /// The key of a record the staged decoder already validated.
+    fn decoded_key(&self) -> Result<PayloadKey>;
+}
+
+/// One step of [`MovingControlRecords::staged_decode_unit`].
+pub(crate) enum StagedMovingDecode<M: MovingControlRecords> {
+    Continue(M::StagedDecode),
+    Complete(M),
+}
+
+/// The moving control records of a build without a moving collector: none.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub(crate) enum NoMovingControl {}
+
+impl MovingControlRecords for NoMovingControl {
+    type Class = Self;
+    type Key = Self;
+    type StagedDecode = Self;
+
+    fn class_from_wire(_: u32) -> Option<Self> {
+        None
+    }
+    fn class_wire(class: Self) -> u32 {
+        match class {}
+    }
+    fn class(&self) -> Self {
+        match *self {}
+    }
+    fn root_key(&self) -> Option<PersistentRootKey> {
+        match *self {}
+    }
+    fn key(&self) -> Result<PayloadKey> {
+        match *self {}
+    }
+    fn encoded_len(&self) -> Result<usize> {
+        match *self {}
+    }
+    fn encode_into(&self, _: &mut Vec<u8>) -> Result<()> {
+        match *self {}
+    }
+    fn decode(class: Self, _: &[u8]) -> Result<Self> {
+        match class {}
+    }
+    fn fixed_payload_limit(class: Self) -> Result<usize> {
+        match class {}
+    }
+    fn staged_decode_start(class: Self, _: &mut Reader<'_>) -> Result<Option<Self>> {
+        match class {}
+    }
+    fn staged_decode_unit(
+        staged: Self,
+        _: &[u8],
+        _: &mut usize,
+    ) -> Result<StagedMovingDecode<Self>> {
+        match staged {}
+    }
+    fn encodes_staged(&self) -> bool {
+        match *self {}
+    }
+    fn staged_encode_unit(&self, _: &mut u8, _: &mut usize, _: &mut Vec<u8>) -> Result<bool> {
+        match *self {}
+    }
+    fn decoded_key(&self) -> Result<PayloadKey> {
+        match *self {}
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
 pub(crate) enum ControlClass {
-    Copy = 0,
-    Global = 1,
-    Table = 2,
-    Size = 3,
-    Cut = 4,
-    Floors = 5,
-    CaptureContract = 6,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    Move = 7,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    PhysicalRoot = 8,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    MovingEpoch = 9,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    TraceRebind = 10,
-    ChainMember = 11,
+    Copy,
+    Global,
+    Table,
+    Size,
+    Cut,
+    Floors,
+    CaptureContract,
+    /// Wire classes 7..=10, in builds with a moving collector.
+    Moving(MovingClass),
+    ChainMember,
 }
 impl ControlClass {
+    /// The class's wire value, which also indexes envelope counts.
+    pub(crate) fn wire(self) -> u32 {
+        match self {
+            Self::Copy => 0,
+            Self::Global => 1,
+            Self::Table => 2,
+            Self::Size => 3,
+            Self::Cut => 4,
+            Self::Floors => 5,
+            Self::CaptureContract => 6,
+            Self::Moving(class) => MovingControl::class_wire(class),
+            Self::ChainMember => 11,
+        }
+    }
     fn decode(n: u32) -> Result<Self> {
         Ok(match n {
             0 => Self::Copy,
@@ -135,18 +264,13 @@ impl ControlClass {
             4 => Self::Cut,
             5 => Self::Floors,
             6 => Self::CaptureContract,
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            7 => Self::Move,
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            8 => Self::PhysicalRoot,
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            9 => Self::MovingEpoch,
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            10 => Self::TraceRebind,
             11 if SelectedAddressing::KIND == TransactionAddressingMode::PersistentOffset => {
                 Self::ChainMember
             }
-            _ => bail!("unknown control carrier class"),
+            n => match MovingControl::class_from_wire(n) {
+                Some(class) => Self::Moving(class),
+                None => bail!("unknown control carrier class"),
+            },
         })
     }
 }
@@ -640,14 +764,8 @@ pub(crate) enum ControlPayload {
     /// Framing alone grants neither commitment nor physical body validation.
     Copy([u8; GcCopyCertificate::ENCODED_LEN]),
     ChainMember(ChainMember),
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    Move(super::direct_move::DirectMoveRecord),
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    PhysicalRoot(super::direct_move::DirectMoveRoot),
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    MovingEpoch(super::direct_move::DirectMoveEpoch),
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    TraceRebind(super::direct_trace_rebind::DirectTraceRebind),
+    /// A record of the moving GC epoch ([`MovingControlRecords`]).
+    Moving(MovingControl),
     Global {
         instance: Option<u32>,
         index: u32,
@@ -673,15 +791,10 @@ pub(crate) enum ControlPayload {
 }
 
 #[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
-enum PayloadKey {
+pub(crate) enum PayloadKey {
     CopySerial(ControlScope, u64),
     ChainMember(u32, u32, u32, u32),
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    Move(u64, u32),
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    MovingEpoch,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    TraceRebind,
+    Moving(<MovingControl as MovingControlRecords>::Key),
     Root(u32, u64),
     Size(u64),
     Cut(ControlScope, u32),
@@ -692,8 +805,7 @@ impl ControlPayload {
     /// Typed ABI key for semantic consumers outside the transaction module.
     pub(crate) fn root_key(&self) -> Result<Option<PersistentRootKey>> {
         Ok(match self {
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::PhysicalRoot(root) => Some(root.key),
+            Self::Moving(record) => record.root_key(),
             Self::Global {
                 instance, index, ..
             } => Some(unpack_persistent_global_root_index(
@@ -718,14 +830,7 @@ impl ControlPayload {
         match self {
             Self::Copy(_) => ControlClass::Copy,
             Self::ChainMember(_) => ControlClass::ChainMember,
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::Move(_) => ControlClass::Move,
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::PhysicalRoot(_) => ControlClass::PhysicalRoot,
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::MovingEpoch(_) => ControlClass::MovingEpoch,
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::TraceRebind(_) => ControlClass::TraceRebind,
+            Self::Moving(record) => ControlClass::Moving(record.class()),
             Self::Global { .. } => ControlClass::Global,
             Self::Table { .. } => ControlClass::Table,
             Self::Size { .. } => ControlClass::Size,
@@ -741,34 +846,7 @@ impl ControlPayload {
                 let r = member.reference;
                 PayloadKey::ChainMember(r.region, r.block, r.offset, r.generation)
             }
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::Move(record) => {
-                record.validate()?;
-                PayloadKey::Move(record.replacement.object, record.replacement.version)
-            }
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::PhysicalRoot(root) => {
-                root.validate()?;
-                let logical = crate::runtime::transaction::persistent_root_logical_id(root.key)?;
-                PayloadKey::Root(
-                    if matches!(root.key, PersistentRootKey::Global { .. }) {
-                        ControlClass::Global as u32
-                    } else {
-                        ControlClass::Table as u32
-                    },
-                    logical & ((1u64 << 60) - 1),
-                )
-            }
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::TraceRebind(trace) => {
-                trace.encode()?;
-                PayloadKey::TraceRebind
-            }
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::MovingEpoch(epoch) => {
-                epoch.encode()?;
-                PayloadKey::MovingEpoch
-            }
+            Self::Moving(record) => record.key()?,
             Self::Copy(bytes) => {
                 let c = GcCopyCertificate::decode(bytes)?;
                 PayloadKey::CopySerial(
@@ -783,7 +861,7 @@ impl ControlPayload {
             Self::Global {
                 instance, index, ..
             } => PayloadKey::Root(
-                ControlClass::Global as u32,
+                ControlClass::Global.wire(),
                 pack_persistent_global_root_index(*instance, *index)?,
             ),
             Self::Table {
@@ -792,7 +870,7 @@ impl ControlPayload {
                 element,
                 ..
             } => PayloadKey::Root(
-                ControlClass::Table as u32,
+                ControlClass::Table.wire(),
                 pack_persistent_table_root_index(TableElementKey {
                     instance: *instance,
                     table_index: *table,
@@ -830,14 +908,7 @@ impl ControlPayload {
         let n = match self {
             Self::Copy(_) => GcCopyCertificate::ENCODED_LEN,
             Self::ChainMember(_) => ChainMember::ENCODED_LEN,
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::Move(record) => record.encode()?.len(),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::PhysicalRoot(root) => root.encode()?.len(),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::MovingEpoch(epoch) => epoch.encode()?.len(),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::TraceRebind(trace) => trace.encode()?.len(),
+            Self::Moving(record) => record.encoded_len()?,
             Self::Global { roots, .. } | Self::Table { roots, .. } => 16usize
                 .checked_add(
                     roots
@@ -858,14 +929,7 @@ impl ControlPayload {
         match self {
             Self::Copy(b) => out.extend_from_slice(b),
             Self::ChainMember(member) => out.extend_from_slice(&member.encode()?),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::Move(record) => out.extend_from_slice(&record.encode()?),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::PhysicalRoot(root) => out.extend_from_slice(&root.encode()?),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::MovingEpoch(epoch) => out.extend_from_slice(&epoch.encode()?),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            Self::TraceRebind(trace) => out.extend_from_slice(&trace.encode()?),
+            Self::Moving(record) => record.encode_into(out)?,
             Self::Global {
                 instance,
                 index,
@@ -915,22 +979,9 @@ impl ControlPayload {
             ControlClass::ChainMember => {
                 Self::ChainMember(ChainMember::decode(r.take(bytes.len())?)?)
             }
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            ControlClass::TraceRebind => Self::TraceRebind(
-                super::direct_trace_rebind::DirectTraceRebind::decode(r.take(bytes.len())?)?,
-            ),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            ControlClass::Move => Self::Move(super::direct_move::DirectMoveRecord::decode(
-                r.take(bytes.len())?,
-            )?),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            ControlClass::PhysicalRoot => Self::PhysicalRoot(
-                super::direct_move::DirectMoveRoot::decode(r.take(bytes.len())?)?,
-            ),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            ControlClass::MovingEpoch => Self::MovingEpoch(
-                super::direct_move::DirectMoveEpoch::decode(r.take(bytes.len())?)?,
-            ),
+            ControlClass::Moving(class) => {
+                Self::Moving(MovingControl::decode(class, r.take(bytes.len())?)?)
+            }
             ControlClass::Copy => {
                 ensure!(
                     bytes.len() == GcCopyCertificate::ENCODED_LEN,
@@ -1022,7 +1073,7 @@ impl ControlCarrier {
             .context("control frame overflow")?;
         let mut out = frame(CARRIER_MAGIC, len, self.id)?;
         put64(&mut out, self.ordinal);
-        put32(&mut out, self.payload.class() as u32);
+        put32(&mut out, self.payload.class().wire());
         put32(&mut out, u32::try_from(n)?);
         self.payload.encode_into(&mut out)?;
         ensure!(out.len() == len, "control carrier encoder length mismatch");
@@ -1208,7 +1259,7 @@ impl ControlBatchAccumulator {
         for (&ordinal, c) in &self.records {
             total = total.checked_add(1).context("control ordinal overflow")?;
             ensure!(ordinal == total, "control batch has ordinal hole");
-            counts[c.payload.class() as usize] += 1;
+            counts[c.payload.class().wire() as usize] += 1;
         }
         let mut envelope = ControlEnvelope {
             id: self.id,
@@ -1307,7 +1358,7 @@ fn read_frame<'a>(bytes: &'a [u8], magic: &[u8; 8]) -> Result<(Reader<'a>, Contr
     let id = ControlBatchId::decode(&mut r)?;
     Ok((r, id))
 }
-struct Reader<'a> {
+pub(crate) struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
 }
@@ -1341,6 +1392,9 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 }
+
+#[cfg(feature = "transaction-gc-offset-moving")]
+pub(crate) mod moving;
 
 mod ranged;
 pub(crate) use ranged::{CarrierBatchVerifier, CarrierDecodeCursor, DecodedCarrier};

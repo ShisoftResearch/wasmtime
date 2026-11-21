@@ -547,30 +547,29 @@ impl ValidatedControlBundle {
             match record.payload {
                 ControlPayload::ChainMember(member) => chain_members.push(member),
                 #[cfg(feature = "transaction-gc-offset-moving")]
-                ControlPayload::TraceRebind(trace) => {
-                    ensure!(
-                        trace_rebind.replace(trace).is_none(),
-                        "duplicate trace rebind"
-                    );
-                }
-                #[cfg(feature = "transaction-gc-offset-moving")]
-                ControlPayload::Move(record) => moves.push(record),
-                #[cfg(feature = "transaction-gc-offset-moving")]
-                ControlPayload::PhysicalRoot(root) => {
-                    roots.push(CarriedRootFact {
-                        key: root.key,
-                        version: root.version,
-                        roots: root.object_ids()?,
-                    });
-                    physical_roots.push(root);
-                }
-                #[cfg(feature = "transaction-gc-offset-moving")]
-                ControlPayload::MovingEpoch(epoch) => {
-                    ensure!(
-                        moving_epoch.replace(epoch).is_none(),
-                        "duplicate moving epoch"
-                    );
-                }
+                ControlPayload::Moving(record) => match record {
+                    moving::MovingControl::TraceRebind(trace) => {
+                        ensure!(
+                            trace_rebind.replace(trace).is_none(),
+                            "duplicate trace rebind"
+                        );
+                    }
+                    moving::MovingControl::Move(record) => moves.push(record),
+                    moving::MovingControl::PhysicalRoot(root) => {
+                        roots.push(CarriedRootFact {
+                            key: root.key,
+                            version: root.version,
+                            roots: root.object_ids()?,
+                        });
+                        physical_roots.push(root);
+                    }
+                    moving::MovingControl::MovingEpoch(epoch) => {
+                        ensure!(
+                            moving_epoch.replace(epoch).is_none(),
+                            "duplicate moving epoch"
+                        );
+                    }
+                },
                 ControlPayload::CaptureContract(c) => {
                     ensure!(contract.replace(c).is_none(), "duplicate capture contract");
                 }

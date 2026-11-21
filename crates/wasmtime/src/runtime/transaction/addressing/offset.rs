@@ -46,6 +46,10 @@ impl Addressing for PersistentOffset {
     type PublicationPlan = super::super::persist::DirectPublicationPlan;
     type RecoveredInstall = super::super::state::PreparedDirectChainInstall;
     type HomeKey = super::super::home_versions::DirectHomeKey;
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    type MovingEpoch = super::super::moving_epoch::offset_moving::OffsetMovingEpoch;
+    #[cfg(not(feature = "transaction-gc-offset-moving"))]
+    type MovingEpoch = super::super::moving_epoch::NoMovingEpoch;
 }
 
 /// In-place homes on offsets (design `2026-11-20-inplace-offset-design.md`).

@@ -32,6 +32,8 @@ use crate::runtime::vm::retained::RetainedObjectCut;
 
 mod control_capture;
 #[cfg(feature = "transaction-gc-offset-moving")]
+pub(crate) use control_capture::moving::OffsetCaptureMoves;
+#[cfg(feature = "transaction-gc-offset-moving")]
 mod direct_moving_gc;
 #[cfg(feature = "transaction-address-offset")]
 mod direct_refs;

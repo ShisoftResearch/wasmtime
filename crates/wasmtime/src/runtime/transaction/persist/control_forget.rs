@@ -367,20 +367,20 @@ fn carried_facts(prior: &ValidatedControlBundle) -> Result<Vec<ControlPayload>> 
     #[cfg(feature = "transaction-gc-offset-moving")]
     {
         if let Some(trace) = prior.trace_rebind() {
-            result.push(ControlPayload::TraceRebind(trace.payload().clone()));
+            result.push(ControlPayload::trace_rebind(trace.payload().clone()));
         }
         for witness in prior.moves() {
-            result.push(ControlPayload::Move(*witness.record()));
+            result.push(ControlPayload::moved(*witness.record()));
         }
         if let Some(epoch) = prior.moving_epoch() {
-            result.push(ControlPayload::MovingEpoch(*epoch));
+            result.push(ControlPayload::moving_epoch(*epoch));
         }
         result.extend(
             prior
                 .physical_roots()
                 .iter()
                 .cloned()
-                .map(ControlPayload::PhysicalRoot),
+                .map(ControlPayload::physical_root),
         );
     }
     for root in prior.roots() {

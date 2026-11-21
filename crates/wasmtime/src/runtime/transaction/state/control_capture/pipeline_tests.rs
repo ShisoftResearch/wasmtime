@@ -592,16 +592,18 @@ fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Resul
         use crate::runtime::transaction::persist::gc_control::ControlClass;
         let envelope = selected.envelope();
         assert!(envelope.total > encoded);
-        assert_eq!(envelope.counts[ControlClass::Copy as usize], 2);
+        assert_eq!(envelope.counts[ControlClass::Copy.wire() as usize], 2);
         #[cfg(not(feature = "transaction-gc-offset-moving"))]
-        assert_eq!(envelope.counts[ControlClass::Global as usize], 1);
+        assert_eq!(envelope.counts[ControlClass::Global.wire() as usize], 1);
         #[cfg(feature = "transaction-gc-offset-moving")]
         {
-            assert_eq!(envelope.counts[ControlClass::Global as usize], 0);
-            assert_eq!(envelope.counts[ControlClass::PhysicalRoot as usize], 1);
+            use crate::runtime::transaction::persist::gc_control::moving::MovingClass;
+            assert_eq!(envelope.counts[ControlClass::Global.wire() as usize], 0);
+            let physical_root = ControlClass::Moving(MovingClass::PhysicalRoot);
+            assert_eq!(envelope.counts[physical_root.wire() as usize], 1);
         }
-        assert_eq!(envelope.counts[ControlClass::Floors as usize], 1);
-        assert_eq!(envelope.counts[ControlClass::CaptureContract as usize], 1);
+        assert_eq!(envelope.counts[ControlClass::Floors.wire() as usize], 1);
+        assert_eq!(envelope.counts[ControlClass::CaptureContract.wire() as usize], 1);
         let expected_batch = selected.id();
         let mut local_installed = false;
         log.install_control_publication(&runtime, &mut finalizing.verified, || {

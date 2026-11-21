@@ -73,7 +73,7 @@ fn publication(
 fn expected_null_global(index: u32, version: u32) -> ControlPayload {
     #[cfg(feature = "transaction-gc-offset-moving")]
     {
-        ControlPayload::PhysicalRoot(
+        ControlPayload::physical_root(
             crate::runtime::transaction::persist::direct_move::DirectMoveRoot {
                 key: PersistentRootKey::Global {
                     instance: Some(2),
@@ -126,7 +126,7 @@ fn typed_projection_preserves_null_global_empty_table_and_scoped_size_versions()
     assert_eq!(projection.payloads().len(), 3);
     assert!(projection.payloads().contains(&expected_null_global(3, 2)));
     #[cfg(feature = "transaction-gc-offset-moving")]
-    let expected_table = ControlPayload::PhysicalRoot(
+    let expected_table = ControlPayload::physical_root(
         crate::runtime::transaction::persist::direct_move::DirectMoveRoot {
             key: table.root_key().unwrap().unwrap(),
             version: 7,

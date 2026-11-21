@@ -7,6 +7,7 @@ use super::publication_binding::PublicationBootstrapRegion;
 use super::*;
 use crate::runtime::transaction::SourcePreparation;
 use crate::runtime::transaction::durable_gc::ReadBudget;
+use crate::runtime::transaction::moving_epoch::{CaptureMoves, SelectedCaptureMoves};
 use crate::runtime::transaction::region_runtime::{
     PersistentGcRegionPermit, TransactionRegionRuntime,
 };
@@ -16,6 +17,9 @@ use crate::runtime::vm::block_region::{
 };
 use core::ops::Bound::{Excluded, Unbounded};
 use gc_control::ControlScope;
+
+/// The predecessor control's survivor moves, loaded during initialization.
+pub(crate) type MoveSources = <SelectedCaptureMoves as CaptureMoves>::Sources;
 
 /// Sealed by this coordinator only after the WHOLE copy context and bootstrap
 /// metadata have completed. The original observation is never rebound to a
@@ -67,8 +71,8 @@ pub(crate) struct InitializedControlCapture {
     pub(crate) context: GcCopyContext,
     pub(crate) preparation: PreparationExclusion,
     pub(crate) owners: ControlInitializationOwners,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    pub(crate) moving_sources: BTreeMap<(u64, u32), direct_move::DirectMoveRecord>,
+    /// The predecessor's survivor moves (GC moving epoch).
+    pub(crate) moving_sources: MoveSources,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -94,10 +98,7 @@ pub(crate) struct ControlInitializationCursor {
     after_stream: Option<u32>,
     next_stream_floor: u32,
     selected_birth_floor: Option<u32>,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    moving_sources: BTreeMap<(u64, u32), direct_move::DirectMoveRecord>,
-    #[cfg(feature = "transaction-gc-offset-moving")]
-    move_at: usize,
+    moving_sources: MoveSources,
     phase: Phase,
     unbounded_selection_calls: u64,
     unbounded_selection_nanos: u64,
@@ -130,10 +131,7 @@ impl ControlInitializationCursor {
             after_stream: None,
             next_stream_floor,
             selected_birth_floor: None,
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            moving_sources: BTreeMap::new(),
-            #[cfg(feature = "transaction-gc-offset-moving")]
-            move_at: 0,
+            moving_sources: MoveSources::default(),
             phase: Phase::Context,
             unbounded_selection_calls: 0,
             unbounded_selection_nanos: 0,
@@ -276,14 +274,7 @@ impl ControlInitializationCursor {
                 }
             }
             Phase::Moves => {
-                #[cfg(feature = "transaction-gc-offset-moving")]
-                if let Some(witness) = selection.selected().and_then(|s| s.move_at(self.move_at)) {
-                    let record = *witness.record();
-                    self.moving_sources.insert(
-                        (record.replacement.object, record.replacement.version),
-                        record,
-                    );
-                    self.move_at += 1;
+                if SelectedCaptureMoves::load_next_source(&mut self.moving_sources, selection) {
                     return Ok(());
                 }
                 self.phase = Phase::Complete;
@@ -344,7 +335,6 @@ impl ControlInitializationCursor {
                 selection,
                 _regions: core::mem::take(&mut self.regions),
             },
-            #[cfg(feature = "transaction-gc-offset-moving")]
             moving_sources: core::mem::take(&mut self.moving_sources),
         })
     }

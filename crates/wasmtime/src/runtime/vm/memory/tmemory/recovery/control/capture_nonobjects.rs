@@ -109,7 +109,7 @@ impl CapturedNonobjects {
                         .physical_roots()?
                         .iter()
                         .cloned()
-                        .map(ControlPayload::PhysicalRoot),
+                        .map(ControlPayload::physical_root),
                 );
                 Ok(Self {
                     selected_batch: facts.selection().selected().map(|bundle| bundle.id()),
@@ -222,7 +222,11 @@ fn read_projection_with_reconciliation(
                 ControlPayload::Global { .. } | ControlPayload::Table { .. }
             )
         })
-        .chain(physical_roots.into_iter().map(ControlPayload::PhysicalRoot))
+        .chain(
+            physical_roots
+                .into_iter()
+                .map(ControlPayload::physical_root),
+        )
         .collect();
     Ok(CapturedNonobjects {
         selected_batch: selected.as_ref().map(ValidatedControlBundle::id),
