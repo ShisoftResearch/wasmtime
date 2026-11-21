@@ -184,6 +184,14 @@ modules are linked.
 - The build script (`crates/wasmtime/build.rs`,
   `check_transaction_component_selection`) rejects zero or two
   concurrency-control features and both logging features.
+- Each cfg-selected `Selected*` alias (addressing, visibility, logging
+  scheme, concurrency control, the Optane and CXL policies, the GC mark
+  meter, the offsets' GC record format) is defined by one `cfg_select!`
+  (stable since Rust 1.95; the workspace `rust-version` is 1.96), one arm
+  per implementation, first match wins. Where no implementation is a valid
+  build the last arm is `compile_error!` (concurrency control); where two
+  are invalid and the pair list is short the first arm is (logging).
+  `build.rs` stays the check for two concurrency-control features.
 - Const asserts tie each selected type to its `KIND` and to the enum mirrors
   of its facts (`concurrency/mod.rs`, `visibility.rs`, `addressing.rs`,
   `version_store.rs`), and pin each derived constant to the feature
@@ -196,8 +204,8 @@ modules are linked.
   checklist.
 - `TransactionBuildComponents::validate` refuses a substitution at run time.
 
-**cfg policy.** A component feature should appear only in a `Selected*`
-alias, an `AVAILABLE` constant, the `mod` declaration of a mode-private
+**cfg policy.** A component feature should appear only in the arm of a
+`Selected*` alias's `cfg_select!`, an `AVAILABLE` constant, the `mod` declaration of a mode-private
 module, or a const-assert pin; shared code reads trait constants and calls
 hooks. Implementation-only code lives in a module declared once for its
 builds (for example `vm/libcalls/mvcc_commit.rs`, `state/mvcc_commit.rs`,

@@ -983,16 +983,23 @@ impl RecoveryAddressing for ObjectTableAddressing {
     }
 }
 
-#[cfg(feature = "transaction-address-offset")]
-mod offset;
-#[cfg(feature = "transaction-address-offset")]
-pub(crate) use offset::PersistentOffset;
-/// The addressing mode selected for this build.
-#[cfg(feature = "transaction-address-offset")]
-pub(crate) type SelectedAddressing = PersistentOffset;
-/// The addressing mode selected for this build.
-#[cfg(not(feature = "transaction-address-offset"))]
-pub(crate) type SelectedAddressing = ObjectTableAddressing;
+// The build's addressing mode: one arm per mode, first match wins. The
+// object table is the default and is compiled into every build; a mode with
+// a feature of its own declares its module in its arm. A third mode adds an
+// arm (and a first arm rejecting two modes, beside the `build.rs` check:
+// component manual M04 4.10, steps 3 and 6).
+cfg_select! {
+    feature = "transaction-address-offset" => {
+        mod offset;
+        pub(crate) use offset::PersistentOffset;
+        /// The addressing mode selected for this build.
+        pub(crate) type SelectedAddressing = PersistentOffset;
+    }
+    _ => {
+        /// The addressing mode selected for this build.
+        pub(crate) type SelectedAddressing = ObjectTableAddressing;
+    }
+}
 
 // The selected mode is complete and has the object reads and writes.
 const _: () = assert_selected_addressing::<SelectedAddressing>();

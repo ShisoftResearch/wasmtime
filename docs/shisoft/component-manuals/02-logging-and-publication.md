@@ -889,9 +889,10 @@ is in its `///` docs (`LoggingScheme`, `CommitSequence`,
    (the `undo_image_hooks!` macro gives the undo-image ones). Override a
    derived constant (`IMAGE_RETIREMENT_NEEDS_FLOORS`, `CERTIFIED_COPY_ALLOWED`,
    `GC_CONTROL_CAPTURE`) only where it really differs.
-2. **Selection.** `transaction/logging/mod.rs`: a `SelectedLoggingScheme`
-   alias line under the new feature, and the feature in the
-   `not(any(…))` list of the Zero alias. Check the `IMAGE_LOG_STREAM_TAG`
+2. **Selection.** `transaction/logging/mod.rs`: an arm for the new feature
+   in the `cfg_select!` that defines `SelectedLoggingScheme` (before the
+   `_` arm, which is Zero), and the new pairs in its first arm, which
+   rejects two schemes with `compile_error!` (first match wins). Check the `IMAGE_LOG_STREAM_TAG`
    assert there if the scheme logs a new image kind.
 3. **Public identity.** `transaction/logging/mod.rs`: a
    `TransactionLoggingScheme` variant and its arms in `in_place_objects`,

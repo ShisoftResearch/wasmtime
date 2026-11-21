@@ -183,8 +183,8 @@ pub(crate) fn persistence_mode(self) -> Result<PersistenceMode>; // FileBacked =
 Each native policy implements the private `PmemPolicy` trait (`AVAILABLE`,
 `preflight_path`, `validate_mapping`, `recovery_identity`) in its own module
 (`storage/optane.rs`, `storage/cxl.rs`), each gated once on its `mod` line.
-`SelectedOptane` and `SelectedCxl` name the policy, or `UnavailablePmem`, which
-refuses every check, where the feature is off; the methods above dispatch on
+`SelectedOptane` and `SelectedCxl` (one `cfg_select!` each) name the policy,
+or `UnavailablePmem`, which refuses every check, where the feature is off; the methods above dispatch on
 the enum to those aliases and carry no cfg.
 
 What each policy checks:
@@ -1237,8 +1237,11 @@ sub-traits).
    (`T/home_versions.rs`: `ObjectId` names a home by identity,
    `DirectHomeKey` by its record); `NoMovingEpoch` or an epoch of its own
    (`T/moving_epoch.rs`, M03).
-3. **Selection.** `T/addressing.rs`: a `SelectedAddressing` alias line per
-   mode. The const asserts after it pin `KIND` to
+3. **Selection.** `T/addressing.rs`: an arm per mode in the `cfg_select!`
+   that defines `SelectedAddressing` (with the mode's `mod` and `use`
+   lines). First match wins, so a third mode also adds a first arm that
+   rejects two mode features with `compile_error!`, beside the `build.rs`
+   check of step 6. The const asserts after it pin `KIND` to
    `TransactionBuildComponents::compiled().addressing`, each fact to its
    mirror, the checklist with `ObjectAccessAddressing`
    (`assert_selected_addressing`), `OUT_OF_PLACE_HISTORY_IN_RECORDS == GC_CHAIN_MEMBERS`,
@@ -1315,8 +1318,8 @@ must be named:
 1. **Policy.** `transaction/storage/<name>.rs`: a unit type implementing
    `PmemPolicy` (`AVAILABLE = true`, `preflight_path`, `validate_mapping`,
    `recovery_identity`), declared in `transaction/storage/mod.rs` under
-   `transaction-storage-<name>`, with a `Selected<Name>` alias pair (the
-   type, or `UnavailablePmem` without the feature). *Optional:* add the
+   `transaction-storage-<name>`, with a `Selected<Name>` alias in its own
+   `cfg_select!` (the type, or `UnavailablePmem` in the `_` arm). *Optional:* add the
    feature to the `cxl_topology` `mod` gate if the policy reads sysfs
    topology through it.
 2. **Backend enum.** `transaction/storage/mod.rs`: a

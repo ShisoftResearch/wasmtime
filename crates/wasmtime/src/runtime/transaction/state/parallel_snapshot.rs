@@ -73,12 +73,19 @@ impl MarkMeter for () {
     fn report(_: &mut (), _: &mut TransactionPersistentGcReport) {}
 }
 
-#[cfg(feature = "transaction-gc-batching-experiment")]
-mod batching_experiment;
-#[cfg(feature = "transaction-gc-batching-experiment")]
-type SelectedMarkMeter = batching_experiment::MarkMeasurements;
-#[cfg(not(feature = "transaction-gc-batching-experiment"))]
-type SelectedMarkMeter = ();
+// The mark meter: the batching experiment's measurements with its feature,
+// nothing otherwise.
+cfg_select! {
+    feature = "transaction-gc-batching-experiment" => {
+        mod batching_experiment;
+        /// The mark meter of this build: the batching experiment's measurements.
+        type SelectedMarkMeter = batching_experiment::MarkMeasurements;
+    }
+    _ => {
+        /// The mark meter of this build: none.
+        type SelectedMarkMeter = ();
+    }
+}
 
 #[derive(Debug)]
 pub(super) struct ParallelTrace {

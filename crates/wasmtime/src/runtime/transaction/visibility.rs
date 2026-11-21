@@ -363,11 +363,18 @@ pub(crate) type CommitTimestamp = u64;
 /// The immutable timestamp assigned to versions that predate MVCC commits.
 pub(crate) const BASELINE_TIMESTAMP: CommitTimestamp = 0;
 
-#[cfg(not(feature = "transaction-mvcc"))]
-pub(crate) type SelectedVisibility = single_version::SingleVersionVisibility;
-
-#[cfg(feature = "transaction-mvcc")]
-pub(crate) type SelectedVisibility = mvcc::MvccVisibility;
+// The build's visibility: MVCC with `transaction-mvcc`, single-version
+// otherwise (the default, so no arm is an error).
+cfg_select! {
+    feature = "transaction-mvcc" => {
+        /// The visibility selected for this build.
+        pub(crate) type SelectedVisibility = mvcc::MvccVisibility;
+    }
+    _ => {
+        /// The visibility selected for this build.
+        pub(crate) type SelectedVisibility = single_version::SingleVersionVisibility;
+    }
+}
 
 pub(crate) type SelectedVisibilitySnapshot =
     <SelectedVisibility as Visibility>::Snapshot;
