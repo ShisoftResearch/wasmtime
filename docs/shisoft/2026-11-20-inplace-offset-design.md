@@ -1,9 +1,86 @@
 # In-place object homes on persistent-offset addressing (Undo and Redo)
 
-Status: design and model only; no runtime code is changed. Branch
+Status: **implemented, item A complete** (phases 0–5, 2026-11-20; summary
+below). Originally a design and model only, on branch
 `design/inplace-offset-2026-11-20` from `c5d3538062` (the consolidated
-component interfaces, manuals M00–M06). Model:
-`tests/transaction_gc_tla/inplace_offset_homes` (TLC, run locally).
+component interfaces, manuals M00–M06); §1–§8 are that design, and the
+phase notes from "Phase 0 notes" on record what landed and where it departs.
+
+## Item A complete: the final rules
+
+Undo and Redo logging run on persistent-offset addressing with every
+concurrency-control policy, single-version and MVCC visibility, every
+collector, and the offset moving epoch. Every rule below is reached through
+the shared component interfaces (facts, hooks and associated types of
+`LoggingScheme`, `Addressing`/`HomeAddressing`, `VersionStore`,
+`Visibility`, `PersistentCollector`); behaviour is selected by facts and
+hooks, not by new feature gates in shared code (from phase 2 on the gate
+lines grew 2135 → 2142, all test `mod` lines; phase 5 adds none). Manuals: M00 0.3–0.5, M02 2.3–2.5, M03 3.4.7 and 3.9,
+M04 4.5, M06.
+
+1. **One home per object (D1).** An object's creation or promotion record
+   is its home between moving epochs: a singleton version chain whose
+   aux metadata keeps the birth stamp and whose forward cell stays null.
+   Every committed write overwrites the object frame in place
+   (`PersistentOffset::MUTABLE_HOMES`); the outer header, the aux metadata
+   and the cell are never written again, and each overwrite checks them
+   (`HomeAddressing::validate_home_frame`). A promoting commit still updates
+   existing objects in place; their after-images name the promoted records.
+2. **History in the RAM version store, keyed by the home word**
+   (`Addressing::HomeKey`, `DirectHomeKey` on offsets). Snapshot reads check
+   the home's birth stamp, then ask the store
+   (`HOME_OVERLAY`); single-version reads under optimistic validation or
+   timestamp ordering take the store's validated read
+   (`VALIDATED_HOME_READS`); the offset read caches are off
+   (`OFFSET_CACHED_READS`). `SNAPSHOT_HISTORY_IN_RECORDS` is derived
+   (`OUT_OF_PLACE_HISTORY_IN_RECORDS && !IN_PLACE_OBJECTS`), so reclamation
+   runs beside snapshots at or after E.
+3. **Logging and recovery.** Undo logs the before-image, then writes the
+   home, then the commit point; Redo logs the image, then the commit point,
+   then installs (delayed while a pin or snapshot needs the old home).
+   Recovery repairs homes by object identity before any body is read, and
+   under a selected seal replays only log entries after the seal's cut
+   (M02 2.4).
+4. **GC.** The offset control path with frame witnesses (GCIP1 certifies a
+   home's frame, `GC_CERTIFIES_PAYLOAD` false); no in-place compaction
+   (`IN_PLACE_COMPACTION` false); under Redo every committed image is
+   installed before a control seal.
+5. **Rule B.** The durable birth of a promotion that never reached its commit
+   point is garbage: the abort forgets it from the direct-chain registry,
+   recovery drops every orphan birth, the next seal retires its body.
+6. **The moving epoch** runs over in-place homes only with the version store
+   drained and every image body of this runtime retired; otherwise it is
+   skipped after the completed cycle (counted by cause) and the next
+   completed cycle tries again. The moving seal's cut is the image floor:
+   recovery never replays a pre-move image into a moved home, also a
+   leftover of a crashed process. The moving carriers certify each copy's
+   frame; reopen validation over in-place homes is frame-only.
+7. **Leftover image chunks** of a crashed process stall commit-time
+   image-log retirement for the rest of the process that reopens; the next
+   completed GC cycle retires them (phase 5).
+8. **Matrix** (`T/components/compatibility.rs`): rules 1–5 decide; rule 6
+   (no moving epoch over in-place offset homes) is retired by phase 4 and
+   rule 7 (offsets staged by phase) by phase 3.
+
+Known limits (M00 0.5): timestamp ordering can starve a writer against tight
+reader loops; under Redo + MVCC a control seal waits for a snapshot that
+stays open across interleaved marking; under snapshots that never all end
+the moving epoch never runs; a scalar corrupted in place is not detected by
+reopen validation (R8, frame-only); a leftover image chunk keeps commit-time
+image-log retirement off until the next completed cycle (one block per
+commit meanwhile).
+
+Models (TLC 2.19, run locally; each with `evidence/checks.json`):
+
+| Model | Cases | Covers |
+|---|---:|---|
+| `tests/transaction_gc_tla/inplace_offset_homes` | 32 | D1, the store keyed by the home, GC with frame witnesses, interleaved marking, the moving epoch's admission (atomic move) |
+| `tests/transaction_gc_tla/aborted_births` | 33 | rule B in Zero, Undo and Redo, crashes between recovery steps, GC, snapshots |
+| `tests/transaction_gc_tla/inplace_offset_move` | 20 | the moving epoch in three durable steps with crashes, leftover image bodies, repair by identity, the seal's cut |
+
+Reused unchanged: `inplace_version_store`, `inplace_gc_view`,
+`mvcc_snapshot_gc`, `inplace_occ`, and the logging-retirement model
+(`docs/shisoft/logging-retirement-model`).
 
 Paths are relative to `crates/wasmtime/src/runtime/` unless they start with
 `docs/`, `tests/` or `crates/`. `T/` is `transaction/`. Manual references are
@@ -1710,3 +1787,158 @@ body cause is reachable only under Redo (`witness_deferred_move_redo`).
 keeps its body live. Counterexample lengths vary between runs (parallel
 workers); the counts above are from `evidence/checks.json`. The main model
 is unchanged.
+
+## Phase 5 notes (2026-11-20): leftover image chunks, counters, manuals
+
+### A leftover image chunk is not an unbounded-growth problem
+
+Phase 4 left open what happens to an image chunk a crashed process leaves
+live (a Redo image whose retirement a crash cut after the commit point, or
+the image of a commit cut before it). Reopen notes it
+(`note_leftover_image_chunks`; a possible uncommitted Undo image also sets
+`block_image_log_retirement`) and `retire_committed_image_logs` then retires
+no image-log block for the rest of that process: neither flag is cleared in a
+runtime, and recovery resolves the image but does not retire its chunk.
+
+Measured (subprocess crash at the sixth commit, `WASMTIME_TX_CRASH_AFTER_COMMIT_LP`
+and `…_BEFORE_COMMIT_LP`, Genoa, offset + Undo, offset + Redo, offset-moving + Redo;
+`RetainedGraph`): after the reopen 30 in-place commits keep 30 image-log
+blocks (2 → 32 live log blocks); the first completed GC cycle retires the
+leftover chunk and the kept blocks (back to 3); in that process the next 30
+commits keep their blocks again until the next cycle; the next reopen finds
+no live image chunk, and 30 commits then leave the block count flat. Under
+Undo a crash after the commit point leaves no live chunk (nothing to wait
+for); before it, the uncommitted Undo image switches retirement off the same
+way and the same cycle retires it.
+
+Why the cycle retires it: the control capture inventories `LinearUndo` and
+`RedoLog` chunks with their stream (`undo_chunks`), the crashed process's
+stream is closed (committed) or abandoned (cut before its commit point), and
+`ControlRetire` retires every captured image chunk below the stream's
+captured floor (`T/persist/control_retirement.rs`, the
+`IMAGE_LOG_BLOCK_KIND` arm). Recovery under that seal replays nothing before
+its cut, so retiring the chunk is what the cut already implies (M02 2.4; the
+logging-retirement model's control retirement; `inplace_offset_move`'s
+`bad_no_cut_*` shows the cut is what protects a moved home from it).
+
+Decision: **a known limit, no code change.** The growth is bounded by the GC
+schedule: between the crash's reopen and the next completed cycle, one
+image-log block per commit (an automatic schedule, M03 3.3.5, bounds it in
+practice). A process that never runs GC grows the log by a block per commit
+until it restarts, as Zero already does for every publication without GC.
+Clearing the runtime flags at the first control seal this runtime publishes
+(whose cut covers every leftover) would end the window early; it is
+contained, but changes a retirement guard in every scheme and the
+logging-retirement model would need a seal-cut action and a control with the
+flag cleared before the seal. Under the code freeze it is recorded as an
+option, not taken. Test `in_place_offset_tests::leftover` pins the measured
+behaviour (both cuts; Undo, Redo, with and without the moving epoch, MVCC and
+every policy row that compiles the module).
+
+### Counters
+
+In the home version store's counters (`HomeStoreCounters`), which the
+benchmark reports carry as `metrics.in_place` and
+`scripts/transaction_cc_bench_report.py` turns into CSV columns (M06 6.7):
+
+| Counter | Incremented at |
+|---|---|
+| `homes_written_in_place` | `TransactionState::write_object_home`: the commit-time home overwrite (Undo before the commit point, Redo after it), either addressing; delayed installs stay `installs` |
+| `aborted_births_forgotten` | `abort_direct_chain_outcome`, from the count `DirectChain::forget_aborted_births` now returns |
+| `orphan_births_dropped` | `PreparedDirectChainInstall::install_staging` (scan recovery), from the count `direct_chain_recovery::finish` records in `PreparedDirectChainRecovery::orphan_births` |
+| `moving_epochs_skipped_{snapshot,gc_pin,uninstalled_image,store_versions,image_body}` | `compact_direct_graph` when `direct_move_deferral` names a cause (`TransactionState::note_direct_move_deferred`) |
+| `moving_bootstraps_deferred` | the moving-control bootstrap waiting for the same causes (`S/gc.rs`) |
+
+The store's own counters already covered versions, installs and
+retirements (`preimage_*`, `installs*`, `redo_groups_retained*`,
+`images_superseded_uninstalled`). Every increment goes through
+`TransactionRegionRuntime::count_in_place`, which returns at once where
+`LoggingScheme::IN_PLACE_OBJECTS` is false: Zero builds compile it out and
+have no store. Zero offset + MVCC applies rule B too, but has no store to
+count it in; its counts are not reported. No new `cfg`.
+
+Tests: `moving::a_held_gc_pin_defers_the_move`,
+`moving::each_drain_cause_defers_the_move` and
+`moving::mvcc::a_snapshot_defers_the_move_and_reads_across_the_later_one`
+check the skip counter of their cause;
+`offset_repromotion_tests::repromoting_after_a_failed_durable_promotion_commits_and_recovers`
+and `…drops_the_orphan` check `aborted_births_forgotten` (2) and
+`orphan_births_dropped` (2 and 1) under Undo and Redo; the leftover test
+checks `homes_written_in_place` where installs are not delayed.
+
+### Manuals
+
+M00 (rules 6 and 7 retired; limits: timestamp-ordering writer starvation,
+Redo + MVCC seals waiting on snapshots open across marking, skipped epochs
+under long snapshots, R8 frame-only payload check, leftover chunks), M01
+(`gc_barrier_available`; Undo/Redo on offsets accepted), M02 (rule B
+counters, the recovery cut, leftover outcome), M03 (moving epoch admission,
+limits), M04 (in-place homes on offsets complete, the moving epoch, counters),
+M06 (the epoch as a `Quiescent` step, counters, models). The stale doc
+comment of `DirectMoveDeferral` ("the GC call reports itself incomplete") now
+states the skip.
+
+### Phase 5 verification (2026-11-20)
+
+Code commit `c02cc61ffc` on `f554292a75`.
+
+- Zero machine code (CGU=1 offset-read-cost harness builds, normalized
+  disassembly of every `transaction`/`vm::libcalls`/`vm::memory::tmemory`/`store`
+  function, against `f554292a75`): Zero offset 4,828 functions, 10 differ;
+  Zero offset-moving 5,041, 11 differ; Zero table 4,330, 3 differ. The offset
+  differences are the rule B abort path (`abort_direct_chain_outcome`, which
+  now takes the forgotten count, and `forget_aborted_births`), recovery
+  (`direct_chain_recovery::finish`, `prepare_recovered_direct_chain_install`,
+  the recovery closure of `transaction_open_persistent_storage`: the orphan
+  count travels in the prepared plan), the GC capture's
+  `ChainMember::capture` (once per cycle; it inlines the same plan), two
+  `Debug` impls of the counters, and alignment padding (`int3` only) in two
+  generic functions; the table build differs only by that padding and a drop
+  glue symbol moving between harnesses. `count_in_place` compiles out for
+  Zero; no commit, read or GC-path function differs.
+- A/B on Selene (offset-read-cost harness, release CGU 16, CPU 14, Optane,
+  6 ABBA rounds, median ns per call, base `03bb07d55c`, the pre-item-A main
+  line; work `c02cc61ffc`; table cold transactions and offset cold
+  transactions rerun with 20 rounds):
+
+  | Build | Case | Base | Work | Delta |
+  |---|---|---:|---:|---:|
+  | Zero offset | `scalar_precast` | 79,369 | 78,972 | −0.5% |
+  | Zero offset | `scalar_cast` | 809,242 | 785,403 | −2.9% |
+  | Zero offset | `alias` | 1,979,555 | 1,942,944 | −1.8% |
+  | Zero offset | `round_robin` | 1,475,584 | 1,434,564 | −2.8% |
+  | Zero offset | `array_scalar` | 829,805 | 821,325 | −1.0% |
+  | Zero offset | `own_write` (commit) | 1,275,789 | 1,253,281 | −1.8% |
+  | Zero offset | `cold_transactions` (20 rounds) | 7,457 | 7,219 | −3.2% |
+  | Zero offset + MVCC | `scalar_precast` | 86,858 | 84,340 | −2.9% |
+  | Zero offset + MVCC | `scalar_cast` | 518,618 | 496,183 | −4.3% |
+  | Zero offset + MVCC | `alias` | 1,260,216 | 1,268,644 | +0.7% |
+  | Zero offset + MVCC | `round_robin` | 960,465 | 956,641 | −0.4% |
+  | Zero offset + MVCC | `array_scalar` | 543,676 | 543,902 | +0.0% |
+  | Zero offset + MVCC | `own_write` (commit) | 1,032,258 | 1,021,441 | −1.0% |
+  | Zero offset + MVCC | `cold_transactions` | 5,735 | 5,727 | −0.1% |
+  | Zero table | `scalar_cast` | 1,046,861 | 1,056,062 | +0.9% |
+  | Zero table | `own_write` (commit) | 740,108 | 740,839 | +0.1% |
+  | Zero table | `cold_transactions` (20 rounds) | 4,862 | 4,951 | +1.8% |
+
+  Nothing is 3% or more slower than the base. (Table `cold_transactions`
+  read +3.7% in the 6-round run, ranges overlapping; 20 rounds give +1.8%,
+  and phase 5 changes no table code.)
+- Lib suites (Genoa, `cargo test -p wasmtime --lib`, nightly-2026-07-03),
+  passed / failed: none 2470/0, mvcc 2619/0, offset 2712/0, offset+mvcc
+  2890/0, offset+undo 2717/0, offset+redo 2723/0, offset+undo+mvcc 2922/0,
+  offset+redo+mvcc 2921/0, gcmoving 2748/0, gcmoving+undo 2759/0,
+  gcmoving+redo+mvcc 2958/0, timestamp-ordering+offset+undo 2692/0,
+  optimistic-validation+offset+redo 2700/0. (The phase 3 timestamp-ordering
+  starvation failure no longer appears since phase 3b spaced the readers.)
+- Root integration, every `tests/transaction_*.rs` with Kotlin (Selene,
+  default toolchain): offset 112 passed, offset+mvcc 115 passed,
+  `transaction-gc-offset-moving,wasmtime/transaction-logging-redo` 112
+  passed; 0 failed, no skips.
+- Golden file: regenerated from all 34 recorded builds; identical to the
+  committed file (no matrix answer changed).
+- Models: unchanged (no new recovery or GC invariant: the leftover's
+  retirement is control retirement under the seal's cut, which the
+  logging-retirement and `inplace_offset_move` models already cover).
+- Feature-gate lines: 2142 → 2142 (the leftover test module sits in
+  `in_place_offset_tests` without a gate of its own).

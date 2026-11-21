@@ -235,7 +235,7 @@ Counters: `gc_e_overlay_hits`, `gc_e_home_reads`, `gc_pin_duration_ns`.
 | `Trace`: marking slices, closing, F seal and handoff | always | reads the retained E view; reclaims nothing |
 | `Capture`: the E cut, or a cycle recovered from its manifest | no commit pending | a durable but unstamped commit would be in E's inventory but not at E |
 | `Reclaim`: forgetting, whole-dead retirement, copying, control retirement | no snapshot older than E | an older snapshot can reach what is garbage at E; under Redo images are installed first (`prepare_gc_reclaim`); on offsets a control slice also waits until no image is uninstalled (install before the seal, M03 3.4.7) |
-| `Quiescent`: in-place compaction that moves a home, maintenance replay | full barrier | compaction needs the store drained, which needs the rebase |
+| `Quiescent`: in-place compaction that moves a home, the offset moving epoch over in-place homes, maintenance replay | full barrier | compaction and the epoch need the store drained, which needs the rebase; the epoch is skipped for the cycle instead of deferring the call (M03 3.4.7) |
 
 `RECLAIM_NEEDS_QUIESCENCE = MULTIVERSION && SNAPSHOT_HISTORY_IN_RECORDS`
 (`components::derived`: `Addressing::OUT_OF_PLACE_HISTORY_IN_RECORDS && !LoggingScheme::IN_PLACE_OBJECTS`):
@@ -279,6 +279,15 @@ scheme (`--logging`) and the PMEM log capacity (`--pmem-log-blocks`).
 Limit: the benchmark workloads touch linear memory only, so the store counters
 stay zero until a workload writes objects in place.
 
+In-place homes on offsets add (design 2026-11-20, phase 5; all also CSV
+columns): `homes_written_in_place` (commit-time home overwrites, either
+addressing; delayed Redo installs stay `installs`), rule B's
+`aborted_births_forgotten` and `orphan_births_dropped` (M02 2.3.6),
+`moving_epochs_skipped_{snapshot,gc_pin,uninstalled_image,store_versions,image_body}`
+and `moving_bootstraps_deferred` (M03 3.4.7). They are incremented through
+`TransactionRegionRuntime::count_in_place`, which compiles out for Zero, off
+the commit and read paths except the one increment per in-place home write.
+
 ## 6.8 Models
 
 | Model | Checks |
@@ -287,6 +296,9 @@ stay zero until a workload writes objects in place.
 | `tests/transaction_gc_tla/inplace_gc_view` (`InPlaceGcView.tla`) | the marker's E view, pins, resumed closing |
 | `tests/transaction_gc_tla/mvcc_snapshot_gc` (`MvccSnapshotGc.tla`) | step 7 |
 | `tests/transaction_gc_tla/inplace_occ` (`InPlaceOcc.tla`) | validated current reads and the commit latch under optimistic and timestamp policies, single-version and MVCC (item C) |
+| `tests/transaction_gc_tla/inplace_offset_homes` (`InPlaceOffsetHomes.tla`) | the store keyed by the home word on offsets, D1, GC with frame witnesses, the moving epoch's admission (design 2026-11-20) |
+| `tests/transaction_gc_tla/inplace_offset_move` (`InPlaceOffsetMove.tla`) | the moving epoch in three durable steps with crashes, leftover image bodies, the seal's cut (phase 4) |
+| `tests/transaction_gc_tla/aborted_births` (`AbortedBirths.tla`) | rule B on offsets (phase 3c) |
 
 Each directory has a `README.md` mapping model actions to code and a
 `check.py` that runs every configuration against its expected result.

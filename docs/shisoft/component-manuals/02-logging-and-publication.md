@@ -597,7 +597,9 @@ as routing history. Before rule B the re-promotion was refused ("direct
 append predecessor is not the certified tail") after writing a second durable
 root, and a reopen then failed ("forked chain: multiple physical roots for
 one object"). Tests: `offset_repromotion_tests` (Zero, Undo, Redo under
-MVCC).
+MVCC). Under Undo and Redo the home version store counts both halves
+(`aborted_births_forgotten`, `orphan_births_dropped`, `HomeStoreCounters`);
+Zero builds have no store and count neither.
 
 Linear memory under Redo logs its after-image before the commit point and is
 installed after it, before the record is stamped (`force_complete_mvcc_commit`).
@@ -642,6 +644,24 @@ Reopen also:
 - notes leftover image chunks if any `LinearUndo` or `RedoLog` chunk is live
   (`has_live_image_chunks`, `vm/memory/tmemory/block_region.rs`;
   `note_leftover_image_chunks`, `transaction/region_runtime.rs`).
+
+### Recovery under a selected seal (the recovery cut)
+
+A selected control seal, the moving epoch's included, is the recovery
+authority: recovery replays only the log entries after its cut
+(`control_activation::recover_selected`, `vm/memory/tmemory/recovery/control_activation.rs`;
+the streams the seal discharges are skipped and replay starts at the plan
+cursor). Every image logged before the cut is dead for recovery, whether or
+not its body is still live. Three rules rest on this:
+
+- under Redo on offsets a control seal needs every committed image installed
+  first (M03 3.4.7): an uninstalled image before the cut would be lost;
+- the moving seal is the image floor of the moving epoch (design 2026-11-20
+  rule (b)): an image logged before the move holds pre-move words and is
+  never replayed into a moved home, also when its body was left live by a
+  crashed process (model `inplace_offset_move`, `bad_no_cut_*`);
+- control retirement may retire captured image chunks below the cut,
+  leftovers of an earlier process included (M03 3.9).
 
 ### Cut before or after the commit point
 
@@ -942,10 +962,16 @@ results: `docs/shisoft/2026-11-15-logging-schemes-results.md`.
   commit keeps its lease once its undo-chunk cleanup finished
   (`take_completed_cleanup`); a pending cleanup releases it (`PendingCleanup`).
 - **Retirement switches off for the rest of the runtime** after any possible
-  uncommitted undo image, and waits forever after a leftover image chunk.
-  Neither flag is ever cleared in a runtime
+  uncommitted undo image, and waits for the rest of the runtime after a
+  leftover image chunk. Neither flag is ever cleared in a runtime
   (`transaction/region_runtime.rs`). Recovery resolves those images but
-  does not retire them.
+  does not retire them; the next completed persistent GC cycle does (its
+  capture takes the leftover's closed or abandoned stream and
+  `ControlRetire` retires the chunk and the image-log blocks the commits
+  kept meanwhile), and the next reopen finds nothing to wait for. Between
+  the crash's reopen and that cycle each commit keeps its image-log block
+  (test `in_place_offset_tests::leftover`; design 2026-11-20, Phase 5
+  notes).
 - **Tmemory on native object storage.** `CheckedModule` rejects modules with
   tmemory on native (Optane/CXL) object storage (`transaction/reopen.rs`);
   this is not scheme-specific.

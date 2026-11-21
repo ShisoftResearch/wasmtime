@@ -789,7 +789,7 @@ Implications:
 | Object metadata | table | table still kept for CC, visibility, identity, layout, inventory |
 | Moving GC | `Compacting` (default): yes (copying, GCRL2 certificates); `NonMoving`: no, Zero's control capture witnesses survivors in place (GCIP1) | nonmoving by default (GCIP1 in-place witness); moving only with `transaction-gc-offset-moving` + a collector with `OFFSET_RELOCATION` (`RetainedGraph`, `ParallelSnapshot`; `PersistentCollector::MOVING_EPOCH`, `collector.rs`) |
 | GC recovery format byte | 1 / 4 / 6 | 2 or 3 / 5 / 7 (`collector.rs`) |
-| Logging schemes | Zero, Undo, Redo | Zero, Undo, Redo (in-place: one home record per object, design 2026-11-20 phases 1–3) |
+| Logging schemes | Zero, Undo, Redo | Zero, Undo, Redo (in-place: one home record per object, with or without the moving epoch, design 2026-11-20, complete) |
 | Snapshot history (MVCC) | Zero: RAM domains; Undo/Redo: domains and the home version store | Zero: superseded records (the forward chain); Undo/Redo: the home version store only, keyed by the home; a read checks the home's birth stamp before it asks the store |
 | Generation width | 30 bits (log entry) | 13 bits (reference word) |
 | Space | `Compacting`: old versions reclaimed by moving GC; `NonMoving`: a chunk holding a live record stays (chunks of only dead or superseded records retire) | nonmoving GC keeps any chunk holding a version of a live object |
@@ -833,7 +833,23 @@ Design: `docs/shisoft/2026-11-20-inplace-offset-design.md`.
 - **GC.** The offset control path with frame witnesses
   (`GC_CERTIFIES_PAYLOAD` false), no in-place compaction
   (`IN_PLACE_COMPACTION` false), and under Redo every image installed before
-  a control seal (M03 3.4.7). No moving epoch yet (rule 6).
+  a control seal (M03 3.4.7).
+- **Moving epoch** (`transaction-gc-offset-moving`, phase 4). It copies
+  every live home to a fresh location and rewrites every word, as for Zero
+  offsets, and only with the home version store drained and every image
+  body of this runtime retired; otherwise it is skipped after the completed
+  cycle and tried again by the next (M03 3.4.7). Copies keep their record
+  version; the moving seal's cut keeps recovery from replaying an image
+  logged before the move into a moved home. Later commits overwrite the
+  copies in place: the moving carriers certify each copy's frame, so reopen
+  validation of the seal checks frames, not payloads (risk R8).
+- **Counters** (`HomeStoreCounters`, in the benchmark reports' `in_place`
+  block and `scripts/transaction_cc_bench_report.py`): `homes_written_in_place`,
+  rule B's `aborted_births_forgotten` and `orphan_births_dropped`, the epoch's
+  `moving_epochs_skipped_*` by cause and `moving_bootstraps_deferred`, beside
+  the store's own `preimage_*`, `installs*` and `redo_groups_retained*`. Zero
+  builds keep no store and count none of them (`count_in_place` compiles
+  out).
 
 ---
 
@@ -1022,8 +1038,8 @@ WASMTIME_TEST_REAL_PMEM=1".
 10. Cross-process exclusion is the caller's job. Execution ownership is
     process-local.
 11. Offset addressing: 13-bit generations; Zero, Undo or Redo logging (Undo
-    and Redo with one home record per object, not yet with the offset moving
-    epoch, rule 6); nonmoving GC unless `transaction-gc-offset-moving`; words
+    and Redo with one home record per object, the offset moving epoch
+    included); nonmoving GC unless `transaction-gc-offset-moving`; words
     are not portable between images.
 12. Offset addressing relocates a publishing Store's live references at the
     commit only with exactly one attached Store: a second Store's object
