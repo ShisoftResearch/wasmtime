@@ -27,7 +27,6 @@ impl Addressing for PersistentOffset {
     type Targets = alloc::collections::BTreeMap<super::super::ObjectId, u64>;
     type PublicationPlan = super::super::persist::DirectPublicationPlan;
     type Recovery = DirectRecoveryStaging;
-    type HomeKey = super::super::home_versions::DirectHomeKey;
     type Gc = SelectedOffsetGcFormat;
     #[cfg(feature = "transaction-gc-offset-moving")]
     type MovingEpoch = super::super::moving_epoch::offset_moving::OffsetMovingEpoch;
@@ -40,6 +39,8 @@ const _: () = assert_complete_addressing::<PersistentOffset>();
 
 /// In-place homes on offsets (design `2026-11-20-inplace-offset-design.md`).
 impl HomeAddressing for PersistentOffset {
+    type Key = super::super::home_versions::DirectHomeKey;
+
     /// D1: an existing object is never published out of place, not even by a
     /// commit that promotes objects; its home's after-image names the
     /// promoted records once they are appended (`finalize_home_updates`).

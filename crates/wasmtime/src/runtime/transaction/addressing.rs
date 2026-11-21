@@ -108,16 +108,16 @@ pub(crate) enum RefClass {
 ///
 /// Provide a unit type that implements this trait and every sub-trait
 /// (`CommitAddressing`, `ReferenceAddressing`, `ExternAddressing`,
-/// `MutatorAddressing`, `HomeAddressing`, and `MvccAddressing` and
-/// `MvccExternAddressing` in MVCC builds);
-/// `ObjectAccessAddressing` is implemented only for the selected
-/// mode, in its own module. Assert the checklist beside the impl
+/// `MutatorAddressing`, `HomeAddressing` with its home `Key`, and
+/// `MvccAddressing` and `MvccExternAddressing` in MVCC builds);
+/// `ObjectAccessAddressing` is implemented only for the selected mode, in its
+/// own module. Assert the checklist beside the impl
 /// (`const _: () = assert_complete_addressing::<NewMode>();`,
 /// [`CompleteAddressing`]). Name `Components = BuildComponents<Self>`, a
-/// `HomeKey`, a recovery staging `Recovery` ([`RecoveryStaging`],
-/// `NoRecoveryStaging<Self>` without one), a GC record format `Gc`
-/// ([`GcRecordFormat`], `addressing/gc_format.rs`) and a `MovingEpoch`
-/// (`NoMovingEpoch` without one). Add a `TransactionAddressingMode` variant for `KIND` with the
+/// recovery staging `Recovery` ([`RecoveryStaging`], `NoRecoveryStaging<Self>`
+/// without one), a GC record format `Gc` ([`GcRecordFormat`],
+/// `addressing/gc_format.rs`) and a `MovingEpoch` (`NoMovingEpoch` without
+/// one). Add a `TransactionAddressingMode` variant for `KIND` with the
 /// `const fn` mirrors of `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`,
 /// and the format's `GC_WITNESSES_SURVIVORS` and `GC_MOVING_EPOCH`
 /// (`components.rs`) and a reference ABI variant; the const asserts after
@@ -189,9 +189,6 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// `SelectedRecoveryStaging`; `NoRecoveryStaging<Self>` where the mode
     /// stages nothing.
     type Recovery: RecoveryStaging<Addressing = Self>;
-    /// What names an in-place home in the version store: the object identity
-    /// (object table) or the home record's location (offsets).
-    type HomeKey: super::home_versions::HomeKey;
     /// The durable GC record format of this mode: control-record
     /// identifiers, the control envelope's class count, and how a cycle
     /// certifies a survivor (`addressing/gc_format.rs`). A neighbouring
@@ -568,6 +565,10 @@ pub(crate) const fn survivor_proof<A: Addressing>(
 /// in-place object homes, `LoggingScheme::IN_PLACE_OBJECTS`). Zero logging
 /// never reaches these hooks with a home.
 pub(crate) trait HomeAddressing: Addressing {
+    /// What names an in-place home in the version store: the object identity
+    /// (object table) or the home record's location (offsets).
+    type Key: super::home_versions::HomeKey;
+
     /// Whether the committed write of a persistent, already published object
     /// overwrites its home in place (`true`) or publishes a new version out of
     /// place. `commit_promotes` is whether the same commit promotes objects
@@ -677,7 +678,6 @@ impl Addressing for ObjectTableAddressing {
     type Targets = ();
     type PublicationPlan = ();
     type Recovery = NoRecoveryStaging<Self>;
-    type HomeKey = ObjectId;
     type Gc = ObjectTableGcFormat;
     type MovingEpoch = super::moving_epoch::NoMovingEpoch;
 }
@@ -687,6 +687,8 @@ impl Addressing for ObjectTableAddressing {
 const _: () = assert_complete_addressing::<ObjectTableAddressing>();
 
 impl HomeAddressing for ObjectTableAddressing {
+    type Key = ObjectId;
+
     /// A commit that promotes objects publishes every written object out of
     /// place: a home after-image cannot name an object that has no persistent
     /// identity yet.
@@ -991,7 +993,7 @@ cfg_select! {
 const _: () = assert_selected_addressing::<SelectedAddressing>();
 
 /// The key the selected mode files in-place homes under.
-pub(crate) type SelectedHomeKey = <SelectedAddressing as Addressing>::HomeKey;
+pub(crate) type SelectedHomeKey = <SelectedAddressing as HomeAddressing>::Key;
 
 /// The recovery staging of the selected mode.
 pub(crate) type SelectedRecoveryStaging = <SelectedAddressing as Addressing>::Recovery;
