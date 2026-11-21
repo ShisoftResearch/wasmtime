@@ -1,0 +1,10 @@
+// Shared: the transaction state, written once against the role names the selected files define:
+//   types      RefWord, Mutator, PreparedCommit, StateExt
+//   components Addr (facts + codec), AddrMutator, AddrCommit, AddrGc
+class TxnState {
+	def mutator: Mutator = AddrMutator.create();
+	def ext: StateExt;			// per-variant state
+	var log: Array<u64> = Array<u64>.new(16);
+	var n: int;
+	def append(v: u64) { log[n & 15] = v; n++; }
+}

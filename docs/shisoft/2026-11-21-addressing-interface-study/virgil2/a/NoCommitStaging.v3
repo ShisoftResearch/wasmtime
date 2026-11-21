@@ -1,0 +1,9 @@
+// The commit staging of any mode that has none: written once, added to that mode's file set.
+type PreparedCommit #unboxed { }
+component AddrCommit {
+	def prepare(s: TxnState) -> PreparedCommit { var p: PreparedCommit; return p; }
+	def publish(s: TxnState, p: PreparedCommit, words: Array<RefWord>) {
+		for (w in words) s.append(Addr.bits(w));
+	}
+	def afterCommitPoint(s: TxnState) { }
+}

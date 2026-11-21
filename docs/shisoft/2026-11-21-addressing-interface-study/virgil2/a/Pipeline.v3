@@ -1,0 +1,27 @@
+// Shared consumers, written once.
+component CommitPipeline {
+	// The commit pipeline consumes the commit-staging protocol and the codec.
+	def commit(s: TxnState, words: Array<RefWord>) -> int {
+		var prepared = AddrCommit.prepare(s);
+		AddrCommit.publish(s, prepared, words);
+		AddrCommit.afterCommitPoint(s);
+		AddrMutator.invalidate(s);
+		var persistent = 0;
+		for (w in words) {
+			match (Addr.classify(w)) {
+				Persistent => persistent++;
+				_ => ;
+			}
+		}
+		// A fact in a branch: must fold.
+		if (Addr.rootSlotBytes == 16) persistent += 1000;
+		return persistent;
+	}
+}
+component GcControl {
+	// Consumes only the GC record format.
+	def sealBytes() -> int { return 8 + AddrGc.controlClassCount * 8; }
+	def proofIsCopy(movesSurvivors: bool) -> bool {
+		return !(AddrGc.witnessesSurvivors && (!AddrGc.copiesSurvivors || !movesSurvivors));
+	}
+}

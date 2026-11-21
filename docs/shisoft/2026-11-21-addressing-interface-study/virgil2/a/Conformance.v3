@@ -1,0 +1,13 @@
+// The one place that says, with types, what the selected files must provide.
+// It is never called; the compiler type-checks it in every build.
+class SelectedTag { }
+component Conformance {
+	def bundle = Bundle<SelectedTag, TxnState, RefWord, Mutator, PreparedCommit>.new(
+		AddressingSig<SelectedTag, RefWord>.new(Addr.kind, Addr.rootSlotBytes, Addr.relocation,
+			Addr.classify, Addr.encodeVolatile, Addr.bits),
+		MutatorSig<SelectedTag, TxnState, Mutator>.new(AddrMutator.create, AddrMutator.invalidate),
+		CommitStagingSig<SelectedTag, TxnState, RefWord, PreparedCommit>.new(
+			AddrCommit.prepare, AddrCommit.publish, AddrCommit.afterCommitPoint),
+		GcFormatSig<SelectedTag>.new(AddrGc.selectionMagic, AddrGc.controlClassCount,
+			AddrGc.witnessesSurvivors, AddrGc.copiesSurvivors));
+}

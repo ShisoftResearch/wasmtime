@@ -1,0 +1,7 @@
+def main(x: int) -> int {
+	var t = TxnStateG.new(TableMode.bundle);
+	var o = TxnStateG.new(OffsetMode.bundle);
+	var a = CommitPipelineG.commit(t, [TableMode.encodeVolatile(u32.view(x)), 14u]);
+	var b = CommitPipelineG.commit(o, [OffsetMode.encodeVolatile(u32.view(x)), 1uL << 63]);
+	return a + b;
+}

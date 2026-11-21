@@ -1,0 +1,34 @@
+// Design B: the bundle is a value of a type-specialized class; state and consumers are generic.
+class TxnStateG<Tag, R, Mu, P>(k: Bundle<Tag, TxnStateG<Tag, R, Mu, P>, R, Mu, P>) {
+	def mutator: Mu = k.mutator.create();
+	var prepared: P;			// per-variant state: P = void costs nothing
+	var log: Array<u64> = Array<u64>.new(16);
+	var n: int;
+	def append(v: u64) { log[n & 15] = v; n++; }
+}
+// Nested generic users: a generic method calling a generic method, both over the bundle.
+component CommitPipelineG {
+	def commit<Tag, R, Mu, P>(s: TxnStateG<Tag, R, Mu, P>, words: Array<R>) -> int {
+		var c = s.k.commit;
+		s.prepared = c.prepare(s);
+		c.publish(s, s.prepared, words);
+		c.afterCommitPoint(s);
+		s.k.mutator.invalidate(s);
+		var persistent = countPersistent(s.k.addressing, words);
+		if (s.k.addressing.rootSlotBytes == 16) persistent += 1000;
+		return persistent + GcControlG.sealBytes(s.k.gc);
+	}
+	def countPersistent<Tag, R>(a: AddressingSig<Tag, R>, words: Array<R>) -> int {
+		var n = 0;
+		for (w in words) {
+			match (a.classify(w)) {
+				Persistent => n++;
+				_ => ;
+			}
+		}
+		return n;
+	}
+}
+component GcControlG {
+	def sealBytes<Tag>(f: GcFormatSig<Tag>) -> int { return 8 + f.controlClassCount * 8; }
+}

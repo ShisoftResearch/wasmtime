@@ -1,0 +1,16 @@
+// Compatibility rules, evaluated by the compiler: component fields are initialized at compile time,
+// so a failing rule stops the build (the counterpart of a Rust `const _: () = assert!(...)`).
+component Rules {
+	def checked = check();
+	def check() -> bool {
+		// every mode has at least one way to certify a survivor
+		if (!(AddrGc.witnessesSurvivors || AddrGc.copiesSurvivors)) return fail("a mode needs one survivor proof");
+		if (Addr.rootSlotBytes != 8 && Addr.rootSlotBytes != 16) return fail("root slot is 8 or 16 bytes");
+		return true;
+	}
+	def fail(msg: string) -> bool {
+		// No runtime library is assumed: trap in the compiler's interpreter.
+		var rule: Array<string>;
+		return rule[0] == msg;	// NullCheckException during compile-time initialization
+	}
+}

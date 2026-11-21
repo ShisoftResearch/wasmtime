@@ -1,0 +1,55 @@
+// Both modes in one program, each with its own names.
+class TableTag { }
+class OffsetTag { }
+class TableMutator { var epoch: int; }
+class DirectMutator { var segment: u64; }
+type PreparedDirect(rewrites: bool) #unboxed { }
+
+// A staging for any mode without one, generic over the mode: written once.
+component NoCommitStaging {
+	def prepare<S>(s: S) -> void { }
+	def afterCommitPoint<S>(s: S) { }
+}
+component TableMode {
+	def classify(w: u32) -> RefClass {
+		if (w == 0) return RefClass.Null;
+		if ((w & 1u) == 1u) return RefClass.I31(int.view(w) >> 1);
+		return RefClass.Volatile(w);
+	}
+	def encodeVolatile(h: u32) -> u32 { return h << 1; }
+	def bits(w: u32) -> u64 { return w; }
+	def create() -> TableMutator { return TableMutator.new(); }
+	def invalidate(s: TxnStateG<TableTag, u32, TableMutator, void>) { s.mutator.epoch++; }
+	def publish(s: TxnStateG<TableTag, u32, TableMutator, void>, p: void, words: Array<u32>) {
+		for (w in words) s.append(w);
+	}
+	def bundle = Bundle<TableTag, TxnStateG<TableTag, u32, TableMutator, void>, u32, TableMutator, void>.new(
+		AddressingSig<TableTag, u32>.new(AddressingKind.ObjectTable, 8, true, classify, encodeVolatile, bits),
+		MutatorSig<TableTag, TxnStateG<TableTag, u32, TableMutator, void>, TableMutator>.new(create, invalidate),
+		CommitStagingSig<TableTag, TxnStateG<TableTag, u32, TableMutator, void>, u32, void>.new(
+			NoCommitStaging.prepare<TxnStateG<TableTag, u32, TableMutator, void>>, publish,
+			NoCommitStaging.afterCommitPoint<TxnStateG<TableTag, u32, TableMutator, void>>),
+		GcFormatSig<TableTag>.new("GCSL0004", 7, true, true));
+}
+component OffsetMode {
+	def classify(w: u64) -> RefClass {
+		if (w == 0) return RefClass.Null;
+		if ((w >> 63) == 1uL) return RefClass.Persistent;
+		if ((w & 1uL) == 1uL) return RefClass.I31(int.view(w >> 1));
+		return RefClass.Volatile(u32.view(w >> 1));
+	}
+	def encodeVolatile(h: u32) -> u64 { return u64.view(h) << 1; }
+	def bits(w: u64) -> u64 { return w; }
+	def create() -> DirectMutator { return DirectMutator.new(); }
+	def invalidate(s: TxnStateG<OffsetTag, u64, DirectMutator, PreparedDirect>) { s.mutator.segment = 0; }
+	def prepare(s: TxnStateG<OffsetTag, u64, DirectMutator, PreparedDirect>) -> PreparedDirect { return PreparedDirect(s.n > 0); }
+	def publish(s: TxnStateG<OffsetTag, u64, DirectMutator, PreparedDirect>, p: PreparedDirect, words: Array<u64>) {
+		for (w in words) s.append(if(p.rewrites, w | (1uL << 62), w));
+	}
+	def afterCommitPoint(s: TxnStateG<OffsetTag, u64, DirectMutator, PreparedDirect>) { s.mutator.segment++; }
+	def bundle = Bundle<OffsetTag, TxnStateG<OffsetTag, u64, DirectMutator, PreparedDirect>, u64, DirectMutator, PreparedDirect>.new(
+		AddressingSig<OffsetTag, u64>.new(AddressingKind.PersistentOffset, 16, false, classify, encodeVolatile, bits),
+		MutatorSig<OffsetTag, TxnStateG<OffsetTag, u64, DirectMutator, PreparedDirect>, DirectMutator>.new(create, invalidate),
+		CommitStagingSig<OffsetTag, TxnStateG<OffsetTag, u64, DirectMutator, PreparedDirect>, u64, PreparedDirect>.new(prepare, publish, afterCommitPoint),
+		GcFormatSig<OffsetTag>.new("GCSL0008", 12, true, false));
+}

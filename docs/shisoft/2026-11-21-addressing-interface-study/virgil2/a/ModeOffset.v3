@@ -1,0 +1,35 @@
+// Persistent-offset addressing: a word is a 64-bit physical location.
+type RefWord(raw: u64) #unboxed { }
+class Mutator { var segment: u64; }
+type StateExt(chainHead: u64, published: int) #unboxed { }
+type PreparedCommit(rewrites: bool) #unboxed { }
+component Addr {
+	def kind = AddressingKind.PersistentOffset;
+	def rootSlotBytes = 16;
+	def relocation = false;
+	def classify(w: RefWord) -> RefClass {
+		if (w.raw == 0) return RefClass.Null;
+		if ((w.raw >> 63) == 1uL) return RefClass.Persistent;
+		if ((w.raw & 1uL) == 1uL) return RefClass.I31(int.view(w.raw >> 1));
+		return RefClass.Volatile(u32.view(w.raw >> 1));
+	}
+	def encodeVolatile(h: u32) -> RefWord { return RefWord(u64.view(h) << 1); }
+	def bits(w: RefWord) -> u64 { return w.raw; }
+}
+component AddrMutator {
+	def create() -> Mutator { return Mutator.new(); }
+	def invalidate(s: TxnState) { s.mutator.segment = 0; }
+}
+component AddrCommit {
+	def prepare(s: TxnState) -> PreparedCommit { return PreparedCommit(s.n > 0); }
+	def publish(s: TxnState, p: PreparedCommit, words: Array<RefWord>) {
+		for (w in words) s.append(if(p.rewrites, w.raw | (1uL << 62), w.raw));
+	}
+	def afterCommitPoint(s: TxnState) { s.mutator.segment++; }
+}
+component AddrGc {
+	def selectionMagic = "GCSL0008";
+	def controlClassCount = 12;
+	def witnessesSurvivors = true;
+	def copiesSurvivors = false;
+}

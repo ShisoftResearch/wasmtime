@@ -1,0 +1,20 @@
+// Is per-variant state of a variant that keeps nothing zero-sized?
+type Nothing #unboxed { }
+type Pair(a: u64, b: int) #unboxed { }
+class Holder<T> {
+	var before: int;
+	var ext: T;
+	var after: int;
+	new(before, ext, after) { }
+}
+def use<T>(h: Holder<T>) -> T { h.before++; h.after++; return h.ext; }
+def main(x: int) -> int {
+	var v: void;
+	var n: Nothing;
+	var a = Holder<void>.new(x, v, 1);
+	var b = Holder<Nothing>.new(x, n, 2);
+	var c = Holder<int>.new(x, 3, 3);
+	var d = Holder<Pair>.new(x, Pair(4uL, 5), 4);
+	use(a); use(b);
+	return use(c) + use(d).b + a.after + b.after;
+}

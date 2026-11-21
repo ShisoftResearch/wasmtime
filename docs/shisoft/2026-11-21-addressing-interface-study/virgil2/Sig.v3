@@ -1,0 +1,42 @@
+// The component interface as signature classes: what a variant must provide, with types.
+// A type parameter stands for an "associated type"; an immutable field for a fact or a hook.
+// Tag is a phantom type naming the variant (one signature object per Tag).
+
+type RefClass { case Null; case I31(v: int); case Volatile(handle: u32); case Persistent; }
+enum AddressingKind { ObjectTable, PersistentOffset }
+
+// Addressing proper: facts about a reference word, and its codec.
+// R = the reference word.
+class AddressingSig<Tag, R>(
+	kind: AddressingKind,			// fact
+	rootSlotBytes: int,			// fact
+	relocation: bool,			// fact
+	classify: R -> RefClass,		// hook
+	encodeVolatile: u32 -> R,		// hook
+	bits: R -> u64) { }			// hook
+
+// Provided protocol: the per-store mutator. S = transaction state, Mu = mutator state.
+class MutatorSig<Tag, S, Mu>(
+	create: void -> Mu,
+	invalidate: S -> void) { }
+
+// Provided protocol: commit staging, consumed by the commit pipeline.
+// P = what prepare decided (per-variant state; void-like for a mode without staging).
+class CommitStagingSig<Tag, S, R, P>(
+	prepare: S -> P,
+	publish: (S, P, Array<R>) -> void,
+	afterCommitPoint: S -> void) { }
+
+// Provided protocol: the durable GC record format, consumed by the GC control code. Facts only.
+class GcFormatSig<Tag>(
+	selectionMagic: string,
+	controlClassCount: int,
+	witnessesSurvivors: bool,
+	copiesSurvivors: bool) { }
+
+// The bundle: one variant of each component.
+class Bundle<Tag, S, R, Mu, P>(
+	addressing: AddressingSig<Tag, R>,
+	mutator: MutatorSig<Tag, S, Mu>,
+	commit: CommitStagingSig<Tag, S, R, P>,
+	gc: GcFormatSig<Tag>) { }

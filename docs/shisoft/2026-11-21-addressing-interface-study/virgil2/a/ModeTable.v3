@@ -1,0 +1,26 @@
+// Object-table addressing: a word is a 32-bit handle.
+type RefWord(raw: u32) #unboxed { }
+class Mutator { var epoch: int; }
+type StateExt #unboxed { }			// nothing: no per-variant state
+component Addr {
+	def kind = AddressingKind.ObjectTable;
+	def rootSlotBytes = 8;
+	def relocation = true;
+	def classify(w: RefWord) -> RefClass {
+		if (w.raw == 0) return RefClass.Null;
+		if ((w.raw & 1u) == 1u) return RefClass.I31(int.view(w.raw) >> 1);
+		return RefClass.Volatile(w.raw);
+	}
+	def encodeVolatile(h: u32) -> RefWord { return RefWord(h << 1); }
+	def bits(w: RefWord) -> u64 { return w.raw; }
+}
+component AddrMutator {
+	def create() -> Mutator { return Mutator.new(); }
+	def invalidate(s: TxnState) { s.mutator.epoch++; }
+}
+component AddrGc {
+	def selectionMagic = "GCSL0004";
+	def controlClassCount = 7;
+	def witnessesSurvivors = true;
+	def copiesSurvivors = true;
+}
