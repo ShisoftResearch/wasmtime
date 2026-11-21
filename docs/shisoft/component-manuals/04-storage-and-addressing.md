@@ -712,6 +712,39 @@ branches (below).
 
 The durable format bytes are pinned by golden tests in both builds.
 
+### Who owns each member
+
+`Addressing` is documented as what a persistent reference word denotes and
+how a read resolves it; in practice it also carries everything else that
+differs between a table and an offset build. The table says, for each
+member of the interface (the 8 traits of `addressing.rs` and
+`addressing/mvcc.rs`), whether it is about the word itself or belongs to a
+neighbouring protocol that the mode only parameterises. Only about a third
+is addressing proper. A third mode implements every row; the owner column
+says where to look for the contract, and which consumer calls the member.
+Source: the addressing interface study
+(`docs/shisoft/2026-11-21-addressing-interface-study/README.md`, 1.3), whose
+1.4 proposes one provided type per neighbouring row (the last column).
+
+| Owner | Members | Count | Consumers | Provided type proposed (1.4) |
+| --- | --- | --- | --- | --- |
+| **Addressing proper: facts about the word** | `KIND`, `RELOCATION`, `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`, `ROOT_SLOT_BYTES` | 5 consts | `components.rs` mirrors, compatibility matrix, recovery root decoding | stays on `Addressing` |
+| **Addressing proper: stateless codec** | `classify_ref`, `is_persistent_ref`, `names_no_object`, `encode_volatile`, `encode_extern`, `extern_bridge_handle`, `detached_volatile_handle` (`ReferenceAddressing`), `decode_root_slot` (`RecoveryAddressing`); type `RefBits` | 8 fns, 1 type | `vm/libcalls.rs`, recovery | stays (`RefBits` would become a word newtype `type Ref`) |
+| **Addressing proper: resolving a word against state** | `cached_identity`, `persistent_reference_for_object`, `object_id_for_ref`, `live_ref_value` | 4 fns | `vm/libcalls.rs`, `state.rs`, `promotion.rs` | stays |
+| **Addressing proper: reads and writes through a word** | all of `ObjectAccessAddressing` (selected mode only) | 5 fns | object builtins in `vm/libcalls.rs` | stays |
+| **Per-mode state** | types `Components`, `Mutator`, `StateExt` | 3 types | `TransactionStateG<K>` (M00 0.1.1) | stays |
+| **Mutator** | `MutatorAddressing` (two of its hooks serve `Visibility::ReadBackoff`) | 12 fns | `state/mutator.rs` | stays |
+| **Commit pipeline: the mode's staging** | all 14 of `CommitAddressing`; types `PreparedCommit`, `CommitAdmission`, `Targets`, `PublicationPlan`; 5 of `MvccAddressing` (`publishes_native_graph`, `committed_targets`, `rewrite_committed_table_value`, `quarantined_owner`, `stage_native_commit_history`) | 19 fns, 4 types | every commit: `vm/libcalls.rs`, `vm/libcalls/single_version_commit.rs`, `vm/libcalls/mvcc_commit.rs`, `state.rs` publish path | `type Commit: CommitStaging` |
+| **Store extern bridge and exception payloads** | the 8 `ReferenceAddressing` hooks that take `&mut StoreOpaque`; `EXCEPTION_PAYLOAD_CONVERTS`; `extern_durable_identity_for_native`, `extern_native_for_durable_identity` (`MvccAddressing`) | 10 fns, 1 const | `vm/libcalls.rs`, `vm/libcalls/mvcc_commit.rs`, `store.rs`, `store/gc.rs` | `type Externs: ExternBridge` |
+| **GC durable record format** | `GC_SELECTION_MAGIC`, `GC_CERTIFICATE_MAGIC`, `GC_CLOSURE_TAG`, `CONTROL_CLASS_COUNT`, `GC_WITNESSES_SURVIVORS`, `GC_COPIES_SURVIVORS`, `GC_CHAIN_MEMBERS`, `GC_MOVING_EPOCH`; type `MovingEpoch`; `validate_survivor_witness` | 8 consts, 1 type, 1 fn | `persist/gc_control.rs`, `persist/gc_copy/`, `collector.rs`, `components/derived.rs`, `state/control_capture*.rs`, `direct_gc.rs` | `type Gc: GcRecordFormat` |
+| **In-place homes** | `HomeAddressing`; type `HomeKey` | 3 fns, 1 type | version store (M06), commit paths under Undo/Redo | `type Homes: HomeFormat` |
+| **Recovery staging** | `prepare_recovered_install`, `install_recovered_staging`; type `RecoveredInstall` | 2 fns, 1 type | `store.rs` (open, recovery), `vm/memory/tmemory/recovery.rs` | `type Recovery: RecoveryStaging` |
+
+Rows marked "stays" are the word's own contract. A neighbouring row is still
+implemented on the mode type today; moving the commit, extern, home and
+recovery rows changes hot code and is after-freeze work that needs a Selene
+A/B (study 1.5).
+
 Codegen does not read the Cargo feature. `Tunables::transaction_addressing`
 (`environ/src/tunables.rs`) carries the mode:
 - `Config::validate` sets it from the build (`config.rs`);

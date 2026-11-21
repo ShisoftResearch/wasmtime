@@ -87,6 +87,13 @@ pub(crate) enum RefClass {
 /// holds the facts and associated types; the hooks are the sub-traits listed
 /// in the module docs.
 ///
+/// Not every member is about the word. Component manual M04 4.5 ("Who owns
+/// each member") lists, for each fact, type and hook, whether it is
+/// addressing proper (the word's facts, codec, resolution and object
+/// access) or a neighbouring protocol the mode parameterises (the mutator,
+/// commit staging, the Store's extern bridge, the GC record format, in-place
+/// homes, recovery staging), and which code consumes it.
+///
 /// # Implementing
 ///
 /// Provide a unit type that implements this trait and every sub-trait
