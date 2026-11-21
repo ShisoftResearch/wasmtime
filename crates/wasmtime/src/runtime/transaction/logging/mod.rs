@@ -50,6 +50,22 @@ use crate::runtime::vm::TMemory;
 /// the scheme-specific steps of that sequence. The commit point itself (the
 /// commit bit on the transaction's last log entry) and recovery are shared, so
 /// a transaction never mixes commit mechanisms.
+///
+/// # Implementing
+///
+/// Provide a unit type with a `TransactionLoggingScheme` variant (`KIND`) and
+/// its `const fn` mirrors (`in_place_objects`, `gc_control_capture`,
+/// `homes_after_commit`, `manifest_bits`, `version_store`); a free
+/// `MANIFEST_BITS` code, also accepted by `from_manifest_bits`; a `NAME`; the
+/// stated facts (`IN_PLACE_OBJECTS`, `HOMES_AFTER_COMMIT`,
+/// `ACCEPTS_REDO_RECORDS`), overriding a derived one only where it really
+/// differs; a [`VersionStore`] (`NoVersionStore` if homes are never
+/// overwritten); and the prepare hooks. The same type also implements
+/// `CommitSequence` (single-version commit, `vm/libcalls/single_version_commit/`)
+/// and `MvccCommitSequence` (MVCC terminal commit, `vm/libcalls/mvcc_commit/`).
+/// The commit point stays the shared one: a hook may write before it or
+/// install after it, never decide durability itself. Checklist: component
+/// manual M02 2.7.
 pub(crate) trait LoggingScheme: 'static {
     /// Public identity: manifests, build reports and errors.
     const KIND: TransactionLoggingScheme;

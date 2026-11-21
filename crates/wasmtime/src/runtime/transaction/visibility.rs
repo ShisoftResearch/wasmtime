@@ -76,7 +76,33 @@ impl ReadBackoff for bool {
     }
 }
 
-/// Compile-selected transaction visibility policy.
+/// Compile-selected transaction visibility policy: which version of a granule
+/// or object a transactional read returns.
+///
+/// Single-version visibility returns the current value; MVCC returns the
+/// newest version committed at or before the transaction's snapshot. A value
+/// of this type is a cheap, cloneable handle to the visibility's shared
+/// runtime (one per region runtime, or one per local state): every
+/// transaction begins a snapshot from it, every read goes through it, and the
+/// home version store and persistent GC ask it about snapshots. The commit
+/// side (prepare, certification, publication) is the build's `CommitDriver`
+/// (`vm/libcalls.rs`), not a hook of this trait.
+///
+/// # Implementing
+///
+/// Provide the runtime type and its `TransactionVisibilityMode` variant
+/// (`KIND`, with the `multiversion` mirror in `components.rs`); the
+/// `Snapshot` registration type; the per-transaction `State` (a
+/// [`VisibilityState`], zero-sized if the visibility keeps nothing) and the
+/// `ReadBackoff` flag type; and, in its own module under `vm/libcalls/`, a
+/// `CommitDriver` impl for the type. `MULTIVERSION` and `READ_WITNESSES` are
+/// derived from `KIND`; the const asserts in this file pin them and the
+/// zero-sized state. Every `read_*` must either call `current` (the live
+/// value) or answer from the visibility's own history, and must never call
+/// `current` while holding a lock `current` may take. The home-version-store
+/// and GC hooks have single-version defaults (no snapshots, full GC barrier);
+/// a visibility with snapshots overrides them. Checklist: component manual
+/// M01 1.9.2.
 pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// The visibility mode this type stands for.
     const KIND: super::TransactionVisibilityMode;
@@ -87,6 +113,11 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// table mutator's borrowed reads). Single-version only: an MVCC read is
     /// served by its snapshot and needs none.
     const READ_WITNESSES: bool = !Self::MULTIVERSION;
+    /// One transaction's registration with the visibility, held from begin
+    /// to commit or abort (in the state, or in a suspended workspace). `()`
+    /// for single-version; MVCC's `SnapshotRegistration` counts the snapshot
+    /// in the coordinator so its versions are not pruned. It is consumed by
+    /// `finish_snapshot`, never dropped silently.
     type Snapshot: core::fmt::Debug;
     /// What only this visibility keeps for a transaction, in the state and
     /// in each suspended workspace. MVCC keeps the terminal commit that
@@ -98,10 +129,39 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// for single-version reads, zero-sized under MVCC.
     type ReadBackoff: ReadBackoff;
 
+    /// Begin a transaction's snapshot: fix what its reads will see.
+    ///
+    /// Called at transaction begin (`TransactionState::begin`,
+    /// `begin_with_region_runtime`), before the transaction id is allocated,
+    /// and when a new workspace is entered; if the id allocation fails, the
+    /// caller finishes the snapshot. An `Err` refuses the
+    /// transaction: MVCC refuses while persistent GC holds its full barrier
+    /// (`"persistent GC is active"`) or, on offsets, while recovery is
+    /// required. Single-version never fails.
     fn begin_snapshot(&self) -> Result<Self::Snapshot>;
+    /// The commit timestamp `snapshot` reads at, copied into the read context
+    /// (`VisibilityReadContext`) and passed to every `read_*`. Single-version
+    /// returns `BASELINE_TIMESTAMP` (and ignores it in reads); MVCC returns
+    /// the visible timestamp captured at begin. Must be stable for the
+    /// snapshot's lifetime.
     fn snapshot_timestamp(snapshot: &Self::Snapshot) -> CommitTimestamp;
+    /// End `snapshot`, exactly once, when its transaction commits or aborts
+    /// (or a failed begin is unwound). MVCC unregisters it, then prunes a few
+    /// chains and advances the home version store, ignoring their errors; an
+    /// `Err` here is the unregistration's and is combined with the caller's
+    /// result. After it returns the visibility may release versions only this
+    /// snapshot needed.
     fn finish_snapshot(&self, snapshot: Self::Snapshot) -> Result<()>;
 
+    /// The bytes of the linear-memory granule `granule` (a `GranuleId::TMemory`)
+    /// visible at `snapshot`.
+    ///
+    /// `current` reads the live granule. Single-version always calls it. MVCC
+    /// calls it only when the granule has no version chain, and fails with
+    /// `"MVCC chain has no visible value"` when a chain exists but holds no
+    /// version at `snapshot`. MVCC calls `current` under its domains mutex, so
+    /// `current` must not take the MVCC domains lock. The same contract holds
+    /// for every `read_*` below.
     fn read_memory<F>(
         &self,
         snapshot: CommitTimestamp,
@@ -111,6 +171,9 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     where
         F: FnOnce() -> Result<Vec<u8>>;
 
+    /// The size (in pages) of the linear memory `granule` (a
+    /// `GranuleId::TMemorySize`) visible at `snapshot`; `current` reads the
+    /// live size. Contract as `read_memory`.
     fn read_memory_size<F>(
         &self,
         snapshot: CommitTimestamp,
@@ -120,6 +183,9 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     where
         F: FnOnce() -> Result<u64>;
 
+    /// The value of the transactional global `granule` (a `GranuleId::TGlobal`)
+    /// visible at `snapshot`; `current` reads the live value. Contract as
+    /// `read_memory`.
     fn read_global<F>(
         &self,
         snapshot: CommitTimestamp,
@@ -129,6 +195,9 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     where
         F: FnOnce() -> Result<GlobalSnapshot>;
 
+    /// The elements of the table granule `granule` (a `GranuleId::TTable`,
+    /// 16 elements) visible at `snapshot`; `current` reads the live granule.
+    /// Contract as `read_memory`.
     fn read_table<F>(
         &self,
         snapshot: CommitTimestamp,
@@ -138,6 +207,9 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     where
         F: FnOnce() -> Result<TableGranuleSnapshot>;
 
+    /// The length of the table `granule` (a `GranuleId::TTableSize`) visible
+    /// at `snapshot`; `current` reads the live length. Contract as
+    /// `read_memory`.
     fn read_table_size<F>(
         &self,
         snapshot: CommitTimestamp,
@@ -147,6 +219,13 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     where
         F: FnOnce() -> Result<u64>;
 
+    /// The whole payload of `object` visible at `snapshot`; `current` reads
+    /// the live payload. `Ok(None)` means the object has no version visible
+    /// at `snapshot` (it was born later, or `current` found none); the caller
+    /// turns that into "object is not visible at transaction snapshot". MVCC
+    /// never falls back to `current` for an object whose chain has no
+    /// visible version. Equivalent to `read_object_request` with
+    /// `ObjectRead::Payload`.
     fn read_object<F>(
         &self,
         snapshot: CommitTimestamp,
@@ -156,6 +235,15 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     where
         F: FnOnce() -> Result<Option<ObjectPayload>>;
 
+    /// One projection of `object` (`request`: the payload, a struct field, an
+    /// array element or the array length) visible at `snapshot`; `current`
+    /// answers the request from the live object. Called by the canonical
+    /// object read (`TransactionState::read_object_request`) and the offset
+    /// direct reads.
+    /// Under in-place homes MVCC first asks the home version store
+    /// (`InPlaceStore::select`): a stored version is decoded and projected, a
+    /// version that is the home's calls `current`. `Ok(None)` as for
+    /// `read_object`.
     fn read_object_request<F>(
         &self,
         snapshot: CommitTimestamp,

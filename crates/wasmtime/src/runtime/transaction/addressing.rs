@@ -56,6 +56,33 @@ pub(crate) enum RefClass {
 }
 
 /// Persistent addressing: what a persistent reference word names.
+///
+/// The mode fixes the reference ABI generated code targets
+/// (`wasmtime_environ::TransactionAddressing`), how a word resolves to an
+/// object, the per-Store mutator, what a commit publishes and relocates, the
+/// durable GC control format, and how recovery decodes roots. This trait
+/// holds the facts and associated types; the hooks are the sub-traits listed
+/// in the module docs.
+///
+/// # Implementing
+///
+/// Provide a unit type that implements this trait and every sub-trait
+/// (`CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`,
+/// `RecoveryAddressing`, `HomeAddressing`, and `MvccAddressing` in MVCC
+/// builds); `ObjectAccessAddressing` is implemented only for the selected
+/// mode, in its own module. Name `Components = BuildComponents<Self>`, a
+/// `HomeKey` and a `MovingEpoch` (`NoMovingEpoch` without one). Add a
+/// `TransactionAddressingMode` variant for `KIND` with the `const fn` mirrors
+/// of `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`,
+/// `GC_WITNESSES_SURVIVORS` and `GC_MOVING_EPOCH` (`components.rs`) and a
+/// reference ABI variant; the const asserts after `SelectedAddressing` pin
+/// them. The durable GC constants (`GC_SELECTION_MAGIC`,
+/// `GC_CERTIFICATE_MAGIC`, `GC_CLOSURE_TAG`, `CONTROL_CLASS_COUNT`,
+/// `ROOT_SLOT_BYTES`) are format identifiers: a new mode takes values no other
+/// mode uses, so a store written under one mode never validates under
+/// another. Every mode must certify survivors somehow
+/// (`GC_WITNESSES_SURVIVORS || GC_COPIES_SURVIVORS`, asserted), and compatibility
+/// rules 2 and 5 read its facts. Checklist: component manual M04 4.10.
 pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// The addressing mode this type stands for.
     const KIND: TransactionAddressingMode;
@@ -84,13 +111,20 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// actually read records also needs out-of-place versions: the derived
     /// `components::derived::SNAPSHOT_HISTORY_IN_RECORDS`.
     const OUT_OF_PLACE_HISTORY_IN_RECORDS: bool;
-    /// Durable seal-record magic (gc_control).
+    /// Durable seal-record magic (gc_control). A format identifier: a mode
+    /// (or a mode's format revision) that changes what a seal means takes a
+    /// new value, so older or foreign seals are refused.
     const GC_SELECTION_MAGIC: &'static [u8; 8];
-    /// Durable carrier-record magic (gc_control).
+    /// Durable carrier-record magic (gc_control); versioned like
+    /// `GC_SELECTION_MAGIC`.
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8];
-    /// Durable control-closure digest domain (gc_control).
+    /// Durable control-closure digest domain (gc_control); versioned like
+    /// `GC_SELECTION_MAGIC`, since it separates the digests of different
+    /// formats.
     const GC_CLOSURE_TAG: &'static [u8];
-    /// Number of durable control classes (gc_control).
+    /// Number of durable control classes (gc_control): the length of the
+    /// per-class count array in a control envelope, so it fixes the envelope
+    /// size. Must cover every wire class the mode's controls can carry.
     const CONTROL_CLASS_COUNT: usize;
     /// The control seal can certify a survivor where it lies: an in-place
     /// witness (GCIP1) that names the survivor's current record, written by
@@ -120,7 +154,11 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// cannot skip it (compatibility rule 5). The object table relocates
     /// through its identities instead and has no such epoch.
     const GC_MOVING_EPOCH: bool;
-    /// Width of one root slot in a durable root publication payload.
+    /// Width of one root slot in a durable root publication payload
+    /// (8: an identity; 16: a physical word and its cached identity, decoded
+    /// by `RecoveryAddressing::decode_root_slot`). A durable format fact,
+    /// read by recovery's root decoding (`ROOT_OBJECT_REF_BYTES`,
+    /// `vm/memory/tmemory/recovery.rs`).
     const ROOT_SLOT_BYTES: usize;
     /// A reference word is converted when it enters or leaves a native
     /// exception payload (see `ReferenceAddressing::exception_payload_word`).
@@ -370,8 +408,15 @@ pub(crate) trait MutatorAddressing: Addressing {
         _backoff: ReadBackoffOf<Self::Components>,
     ) {
     }
+    /// Test hook: whether the mutator currently holds an admitted segment.
+    /// Read through `TransactionStateG::mutator_segment_active_for_test`
+    /// (`state/mutator.rs`) by tests of safepoints, polls and suppression.
     #[cfg(test)]
     fn mutator_segment_active_for_test(state: &TransactionStateG<Self::Components>) -> bool;
+    /// Test hook: how many times an admitted segment was handed off at a
+    /// boundary since the mutator was created: each `suspend_mutator_segment`
+    /// that dropped a segment, plus each poll that kept one in place
+    /// (`retain_mutator_segment_at_poll`). Only ever increases.
     #[cfg(test)]
     fn mutator_handoffs_for_test(state: &TransactionStateG<Self::Components>) -> u64;
 }

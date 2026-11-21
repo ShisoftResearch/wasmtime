@@ -55,6 +55,26 @@ pub(crate) enum VersionStoreKind {
 }
 
 /// Static facts of one version store.
+///
+/// The store keeps the versions of in-place object homes that a reader needs
+/// but the home does not hold. The data structure is the shared
+/// `HomeVersionStore` (one per region, in `HomeVersionMode` of this kind);
+/// this trait states what the kind guarantees, which the compatibility matrix
+/// and the derived constants below read, and what the kind does at the sites
+/// that release versions without a Store's durable sink.
+///
+/// # Implementing
+///
+/// Provide a unit type, a `VersionStoreKind` variant (`KIND`) with its
+/// `const fn` mirrors on `VersionStoreKind`, and a `HomeVersionMode` for it
+/// (`HomeVersionMode::for_kind`, `home_versions.rs`) if it keeps chains. State
+/// `CURRENT_IN_STORE`, `SERVES_SNAPSHOTS` and `DRAINED_AT_FULL_REBASE`;
+/// override the derived `SERVES_GC_E_VIEW` and `VALIDATES_CURRENT_READS` only
+/// if the kind does not keep the guarantee they state. Override the hooks the
+/// kind needs; no hook may require a durable sink. A logging scheme names the
+/// store (`LoggingScheme::VersionStore`), and the const assert at the end of
+/// this file pins the scheme-to-store mapping. Checklist: component manual
+/// M06 6.9.
 pub(crate) trait VersionStore: 'static {
     /// The store this type stands for.
     const KIND: VersionStoreKind;

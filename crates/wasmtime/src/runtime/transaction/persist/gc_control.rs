@@ -132,13 +132,28 @@ pub(crate) trait MovingControlRecords:
     fn class_from_wire(n: u32) -> Option<Self::Class>;
     /// The wire value of a class.
     fn class_wire(class: Self::Class) -> u32;
+    /// The wire class of this record; `class_wire(self.class())` is the
+    /// class word its carrier frame stores, and `decode` of that class must
+    /// accept the record's encoding.
     fn class(&self) -> Self::Class;
     /// The root a record rewrites, for semantic consumers.
     fn root_key(&self) -> Option<PersistentRootKey>;
     /// The validated normalized key ([`ControlPayload`]'s `key`).
     fn key(&self) -> Result<PayloadKey>;
+    /// The exact number of bytes `encode_into` appends for this record (the
+    /// payload length the carrier frame records). Validates the record; an
+    /// `Err` refuses to frame it. The carrier encoder checks the two agree
+    /// ("control carrier encoder length mismatch").
     fn encoded_len(&self) -> Result<usize>;
+    /// Append the record's canonical payload encoding to `out`, nothing
+    /// else: exactly `encoded_len` bytes, deterministic for equal records
+    /// (control batch digests cover these bytes).
     fn encode_into(&self, out: &mut Vec<u8>) -> Result<()>;
+    /// Decode one complete payload of `class` from `bytes`, the whole payload
+    /// the carrier frame delimits (it must reject trailing bytes), and
+    /// validate it. The inverse of `encode_into`: recovery reads moving controls
+    /// through it, so it must fail closed on anything `encode_into` would not
+    /// produce.
     fn decode(class: Self::Class, bytes: &[u8]) -> Result<Self>;
 
     /// The exact size of a fixed-size class (`ranged.rs`).

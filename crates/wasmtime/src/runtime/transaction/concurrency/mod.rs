@@ -367,6 +367,42 @@ fn action_from_aborted_transaction(aborted: Option<TransactionId>) -> Transactio
     }
 }
 
+/// A concurrency-control policy: decides whether a transaction may read or
+/// write a granule, what happens on a conflict, and whether the versions a
+/// transaction saw still hold at commit.
+///
+/// A policy owns no data values. It keeps owners, readers, recorded versions
+/// and timestamps per granule, and every version it compares is computed by
+/// the caller (`TransactionState::current_version_for_granule`); a policy
+/// never reads storage. One instance holds one lock domain: a local
+/// `ConcurrencyControlStateG`, or one of the 64 shards of a shared region's
+/// lock authority (`region_runtime/lock_authority.rs`), each of which sees
+/// only its own granules. Every method runs with exclusive access to its
+/// domain (the shard's lock, or the owning `TransactionState` borrowed
+/// mutably), so an implementation needs no interior locking and must not block:
+/// waiting is the caller's job (`TransactionConflictAction::WouldWait`).
+/// Commits of overlapping read and write sets are made atomic by the shared
+/// certification authority (`optimistic_certification.rs`), not by the
+/// policy.
+///
+/// # Implementing
+///
+/// Provide a `Default + Debug` unit-like struct in its own
+/// `concurrency/<name>.rs`, declared once under its `transaction-cc-<name>`
+/// feature and named by `SelectedConcurrencyControl`; add a
+/// `TransactionConcurrencyPolicy` variant for `KIND`. State
+/// `READS_EXCLUDE_COMMITTER` and `CERTIFIES_COMMITS` (and
+/// `READS_REFUSE_OLDER_WRITERS` if reads refuse older writers), and the
+/// matching `const fn` mirrors on `TransactionConcurrencyPolicy` (`config.rs`);
+/// the const asserts below check that the two agree. `WAITS`,
+/// `HOLDS_WRITES_THROUGH_PUBLISH` and `VALIDATES_READ_VERSIONS` are derived;
+/// override one only if the policy really differs, and keep its mirror in
+/// step. Refuse with `bail!` messages that start with
+/// `"transaction read conflict"` or `"transaction write conflict"`, which
+/// `transaction_error_is_conflict` (`mod.rs`) classifies as retryable; any
+/// other error is a hard failure. A policy with no exclusive owner returns
+/// `None` from `owner_for_granule` and relies on version validation at commit.
+/// Checklist: component manual M01 1.9.1.
 pub(crate) trait ConcurrencyControl {
     /// The policy this implementation stands for.
     const KIND: TransactionConcurrencyPolicy;
@@ -415,9 +451,25 @@ pub(crate) trait ConcurrencyControl {
     /// whose begin-to-write window is longer than the spacing of other
     /// transactions' reads of the same granule can be refused on every
     /// restart, i.e. writer starvation is a known liveness limit, never a
-    /// safety one (M03).
+    /// safety one (M01 1.11 item 12). Read only by tests, which space their
+    /// reader loops by it.
     const READS_REFUSE_OLDER_WRITERS: bool = false;
 
+    /// Admit `transaction` to read `granule`, whose version is now
+    /// `current_version`.
+    ///
+    /// Called on the first read of a granule in a transaction (single-version)
+    /// or on a read of an unversioned granule (MVCC: `VolatileObject`, `TData`,
+    /// `TElem`), from `TransactionState`'s granule acquisition. `Ok(Continue)`
+    /// grants the read and records `current_version` for
+    /// `(transaction, granule)`; a repeat call with the same version must be a
+    /// no-op, and one with a different version must fail with a read-version
+    /// conflict. `Ok(AbortOther(victim))` wounds an owner: the policy has
+    /// already dropped the victim's state in this instance and the caller
+    /// releases it everywhere; a non-waiting policy must have granted the
+    /// read as well, since the caller does not retry it. `Ok(WouldWait(holder))`
+    /// (waiting policies only, `WAITS`) asks the caller to wait for `holder`
+    /// and retry. On `WouldWait` or `Err` nothing may be recorded.
     fn acquire_granule_read(
         &mut self,
         transaction: TransactionId,
@@ -425,6 +477,15 @@ pub(crate) trait ConcurrencyControl {
         current_version: u64,
     ) -> Result<TransactionConflictAction>;
 
+    /// Admit `transaction` to write `granule`, whose version is now
+    /// `current_version`.
+    ///
+    /// Called before the first write of a granule in a transaction (both
+    /// visibilities). Must fail if the transaction recorded a different read
+    /// version for the granule. On `Ok(Continue)` the policy must afterwards
+    /// answer `validate_write` for this pair: owner-based policies record the
+    /// owner, ownerless ones the write version. The actions mean what they
+    /// mean for `acquire_granule_read`.
     fn acquire_granule_write(
         &mut self,
         transaction: TransactionId,
@@ -432,6 +493,15 @@ pub(crate) trait ConcurrencyControl {
         current_version: u64,
     ) -> Result<TransactionConflictAction>;
 
+    /// Check at commit that a read of `granule` by `transaction` still holds:
+    /// the granule's version is now `current_version`.
+    ///
+    /// Called for each read granule after the commit's certification permit
+    /// is taken (or, under strict 2PL, with its locks held) and before the
+    /// commit is applied. Fails with a read conflict if another transaction
+    /// owns the granule (owner-based policies) or the recorded read version
+    /// differs from `current_version`; a granule with no recorded version
+    /// passes. Must not change any state.
     fn validate_read(
         &self,
         transaction: TransactionId,
@@ -439,6 +509,14 @@ pub(crate) trait ConcurrencyControl {
         current_version: u64,
     ) -> Result<()>;
 
+    /// Check at commit that `transaction` may still publish its write of
+    /// `granule`, whose version is now `current_version`.
+    ///
+    /// Called for each written granule at commit, after certification, like
+    /// `validate_read`. Owner-based policies require that `transaction` still
+    /// owns the granule (they may ignore `current_version`); ownerless
+    /// policies require the recorded write version to equal it. Must not
+    /// change any state.
     fn validate_write(
         &self,
         transaction: TransactionId,
@@ -446,6 +524,15 @@ pub(crate) trait ConcurrencyControl {
         current_version: u64,
     ) -> Result<()>;
 
+    /// Overwrite the read version recorded for `(transaction, granule)` with
+    /// `current_version`.
+    ///
+    /// Called after an acquisition that wounded another transaction
+    /// (`AbortOther`), once the victim's cleanup may have bumped the
+    /// granule's version (`TransactionState::acquire_granule_read`/`_write`
+    /// and the waiting retry loop), so the
+    /// requester's record matches what it reads next. Must change an existing
+    /// record only and never create one.
     fn refresh_read_version(
         &mut self,
         transaction: TransactionId,
@@ -453,13 +540,32 @@ pub(crate) trait ConcurrencyControl {
         current_version: u64,
     );
 
+    /// Drop every owner, reader, lock and per-transaction version entry of
+    /// `transaction` in this instance.
+    ///
+    /// Called when the transaction ends (commit, abort, conflict abort, wound),
+    /// by the shared lock authority on every shard the transaction touched,
+    /// and by a wounding policy itself on its victim. Must be idempotent and
+    /// must not fail. Per-granule history that outlives a transaction (the
+    /// timestamps of timestamp ordering) may stay.
     fn release_transaction(&mut self, transaction: TransactionId);
 
+    /// `release_transaction`, for callers that propagate a failure: the local
+    /// (unshared) lock domain at the end of a transaction. The default
+    /// releases and returns `Ok`; a policy whose release can fail reports it
+    /// here, after it has released whatever it could.
     fn release_transaction_result(&mut self, transaction: TransactionId) -> Result<()> {
         self.release_transaction(transaction);
         Ok(())
     }
 
+    /// The exclusive owner (writer) of `granule`, if any.
+    ///
+    /// The shared runtime uses it to refuse (or, for waiting policies, wait
+    /// for) a holder that has begun its terminal commit
+    /// (`check_terminal_owner_conflict`) and, through the default
+    /// `conflicting_holders`, to take the single-shard fast path. Ownerless
+    /// policies (optimistic validation, timestamp ordering) return `None`.
     fn owner_for_granule(&self, granule: GranuleId) -> Option<TransactionId>;
 
     /// Every other transaction whose lock conflicts with `transaction`
@@ -483,19 +589,50 @@ pub(crate) trait ConcurrencyControl {
     /// policies consult it.
     fn attach_transaction_timestamps(&mut self, _timestamps: Arc<TransactionTimestamps>) {}
 
+    /// The granules `transaction` holds a recorded read of in this instance.
+    ///
+    /// Read only by the local (unshared) lock domain, to list the reads to
+    /// validate at commit (`TransactionState::active_read_granules`). The
+    /// shared runtime and MVCC keep footprints in the transaction state
+    /// instead, since each shard sees only its own granules. Must include
+    /// every granule `validate_read` would check.
     fn read_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
 
+    /// The granules `transaction` holds write permission for in this
+    /// instance (owned granules, or recorded write versions for ownerless
+    /// policies). Read only by tests (directly and through the lock
+    /// authority's test footprint); commit validation iterates the state's
+    /// own write set.
     fn write_granules_for_transaction(&self, transaction: TransactionId) -> Vec<GranuleId>;
 
+    /// Note that `transaction` committed, before it is released.
+    ///
+    /// Called once per lock domain after the commit is applied and its
+    /// versions bumped (`TransactionState::finish_commit_after_policy_hook`;
+    /// in a shared runtime once per touched shard), and before
+    /// `release_transaction`, so the transaction's entries are still present.
+    /// Policies whose state advances only on commit use it: timestamp
+    /// ordering raises each written granule's write timestamp here. An `Err`
+    /// fails the commit call after the commit is durable; the default does
+    /// nothing.
     fn commit_transaction_result(&mut self, _transaction: TransactionId) -> Result<()> {
         Ok(())
     }
 
+    /// Test hook: remove the exclusive owner of `granule` and return it,
+    /// simulating a lost write permission (the permission model in
+    /// `tests.rs`). Owner-based policies implement it; the default (`None`)
+    /// fits ownerless policies, which implement
+    /// `remove_write_version_for_test` instead.
     #[cfg(test)]
     fn remove_owner_for_granule_for_test(&mut self, _granule: GranuleId) -> Option<TransactionId> {
         None
     }
 
+    /// Test hook: remove the write version recorded for
+    /// `(transaction, granule)` and say whether one existed, simulating a lost
+    /// write permission for an ownerless policy (optimistic validation,
+    /// timestamp ordering). The default records nothing and returns `false`.
     #[cfg(test)]
     fn remove_write_version_for_test(
         &mut self,
@@ -505,11 +642,16 @@ pub(crate) trait ConcurrencyControl {
         false
     }
 
+    /// Test hook: the transactions `commit_transaction_result` has seen, if
+    /// the policy records them (`LockBased` only); `None` otherwise.
     #[cfg(test)]
     fn committed_transactions_for_test(&self) -> Option<BTreeSet<TransactionId>> {
         None
     }
 
+    /// Test hook: make the next `commit_transaction_result` fail once, to test
+    /// the commit path's handling of a post-apply policy failure
+    /// (`LockBased` only; the default does nothing).
     #[cfg(test)]
     fn fail_commit_transaction_once_for_test(&mut self) {}
 }
