@@ -1,0 +1,62 @@
+use super::*;
+
+#[test]
+fn optimistic_validation_records_writes_without_ownership() {
+    let mut policy = OptimisticValidation::default();
+    let transaction = TransactionId::from_raw(1);
+    let granule = GranuleId::TMemory {
+        instance: Some(1),
+        memory_index: 0,
+        granule_index: 7,
+    };
+
+    policy.acquire_write(transaction, granule, 5).unwrap();
+
+    assert_eq!(policy.owner_for_granule(granule), None);
+    assert_eq!(
+        policy.write_granules_for_transaction(transaction),
+        vec![granule]
+    );
+    policy.validate_write(transaction, granule, 5).unwrap();
+}
+
+#[test]
+fn optimistic_validation_rejects_changed_write_version() {
+    let mut policy = OptimisticValidation::default();
+    let transaction = TransactionId::from_raw(1);
+    let granule = GranuleId::TMemory {
+        instance: Some(1),
+        memory_index: 0,
+        granule_index: 7,
+    };
+
+    policy.acquire_write(transaction, granule, 5).unwrap();
+
+    let error = policy
+        .validate_write_result_for_test(transaction, granule, 6)
+        .unwrap_err();
+    assert_eq!(
+        error,
+        OptimisticValidationConflictKindForTest::WriteVersionMismatch
+    );
+}
+
+#[test]
+fn selected_concurrency_control_uses_optimistic_validation_semantics() {
+    let mut policy =
+        ConcurrencyControlState::for_config(TransactionConcurrencyPolicy::OptimisticValidation).unwrap();
+    let first = TransactionId::from_raw(1);
+    let second = TransactionId::from_raw(2);
+    let granule = GranuleId::TMemory {
+        instance: Some(1),
+        memory_index: 0,
+        granule_index: 7,
+    };
+
+    policy.acquire_granule_write(first, granule, 5).unwrap();
+    policy.acquire_granule_write(second, granule, 5).unwrap();
+
+    assert_eq!(policy.owner_for_granule(granule), None);
+    policy.validate_write(first, granule, 5).unwrap();
+    policy.validate_write(second, granule, 5).unwrap();
+}
