@@ -18,7 +18,7 @@ const _: () = assert!(
     <SelectedVisibility as Visibility>::MULTIVERSION
         == <SelectedVisibility as Visibility>::KIND.multiversion()
 );
-// `READ_WITNESSES` replaced `not(feature = "transaction-mvcc")` in the lock authority.
+// `READ_WITNESSES` replaced the single-version gates of the lock authority.
 const _: () = assert!(
     <SelectedVisibility as Visibility>::READ_WITNESSES == !cfg!(feature = "transaction-mvcc")
 );
