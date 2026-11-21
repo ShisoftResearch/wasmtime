@@ -5,6 +5,6 @@
 set -e
 D=$(cd "$(dirname "$0")" && pwd); R=$(cd "$1" && pwd); O=${2:-$R/target/interface-reference}; mkdir -p "$O"
 C=$(git -C "$R" rev-parse --short=10 HEAD)
-TRAITS=TransactionComponents,ConcurrencyControl,Visibility,VisibilityState,ReadBackoff,CommitDriver,LoggingScheme,CommitSequence,MvccCommitSequence,VersionStore,HomeKey,HomeIo,Addressing,CommitAddressing,ReferenceAddressing,MutatorAddressing,ObjectAccessAddressing,RecoveryAddressing,HomeAddressing,MvccAddressing,GcMovingEpoch,MovingControlRecords,CaptureMoves,PersistentCollector,CollectorTrace,TransactionPersistentGc,MarkMeter,TxDurableLogBackend,DurableMappedBytes,PmemPolicy
+TRAITS=TransactionComponents,ConcurrencyControl,Visibility,VisibilityState,ReadBackoff,CommitDriver,LoggingScheme,CommitSequence,MvccCommitSequence,VersionStore,HomeKey,HomeIo,Addressing,CompleteAddressing,CommitAddressing,ReferenceAddressing,MutatorAddressing,ObjectAccessAddressing,RecoveryAddressing,HomeAddressing,MvccAddressing,GcRecordFormat,GcMovingEpoch,MovingControlRecords,CaptureMoves,PersistentCollector,CollectorTrace,TransactionPersistentGc,MarkMeter,TxDurableLogBackend,DurableMappedBytes,PmemPolicy
 python3 "$D/extract.py" "$R/crates/wasmtime/src/runtime" $TRAITS "$O/src.json" | head -1
 python3 "$D/gen.py" "$R" "$C" "$O/src.json" "$O/component-interface-reference.html"
