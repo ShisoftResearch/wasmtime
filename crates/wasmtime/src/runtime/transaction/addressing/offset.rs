@@ -467,15 +467,6 @@ impl ObjectAccessAddressing for PersistentOffset {
 }
 
 impl RecoveryAddressing for PersistentOffset {
-    fn validate_survivor_witness(record: &super::super::persist::GcObjectRecordRef) -> Result<()> {
-        ensure!(record.region == 0, "direct GC requires one native region");
-        super::super::direct_address::PersistentDirectRef::new(
-            u64::from(record.block) * crate::runtime::vm::block_region::BLOCK_SIZE as u64
-                + u64::from(record.offset),
-            record.generation,
-        )?;
-        Ok(())
-    }
     fn decode_root_slot(
         slot: &[u8],
     ) -> Result<Option<(super::super::direct_address::PersistentDirectRef, super::super::ObjectId)>> {

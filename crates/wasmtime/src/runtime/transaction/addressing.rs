@@ -12,7 +12,7 @@
 //! | [`ObjectAccessAddressing`] | object reads and writes through a reference word; the mode's read cache ahead of the canonical read |
 //! | [`RecoveryAddressing`] | durable root slots; staged install from a recovered region |
 //! | [`HomeAddressing`] | in-place object homes: which committed writes overwrite a home, and the mode's own check of a home overwrite |
-//! | [`GcRecordFormat`] (`addressing/gc_format.rs`, the provided type `Addressing::Gc`) | the durable GC record format: control-record identifiers, envelope size, survivor proofs |
+//! | [`GcRecordFormat`] (`addressing/gc_format.rs`, the provided type `Addressing::Gc`) | the durable GC record format: control-record identifiers, envelope size, survivor proofs, survivor witness framing |
 //! | `MvccAddressing` (`addressing/mvcc.rs`, MVCC builds) | the native graph and committed targets of an MVCC commit, explicit durable extern bindings |
 //!
 //! `SelectedAddressing` picks the build's mode; dispatch is static.
@@ -523,15 +523,6 @@ pub(crate) trait RecoveryAddressing: Addressing {
         staged: &TransactionRegionRuntime,
         permit: &PersistentGcRegionPermit,
     ) -> Result<()>;
-
-    /// Mode-specific framing of a record an in-place survivor witness
-    /// (GCIP1) names, beyond the shared witness rules (original ordinary
-    /// source, no predecessor, unchanged record). The object table accepts
-    /// any validated record; offsets need a direct reference in one region.
-    fn validate_survivor_witness(record: &super::persist::GcObjectRecordRef) -> Result<()> {
-        let _ = record;
-        Ok(())
-    }
 }
 
 /// How a control capture certifies a survivor whose current record has no

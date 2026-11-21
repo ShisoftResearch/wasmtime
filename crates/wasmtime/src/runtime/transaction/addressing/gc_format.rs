@@ -14,11 +14,14 @@
 //! offsets. Offsets have two formats; `transaction-gc-offset-moving`
 //! selects between them in one place ([`SelectedOffsetGcFormat`]).
 
+use super::super::direct_address::PersistentDirectRef;
+use super::super::persist::GcObjectRecordRef;
 use super::{Addressing, SelectedAddressing};
+use crate::prelude::*;
 
 /// The durable GC record format of an addressing mode: the identifiers of
-/// its control records, the size of a control envelope, and how a cycle
-/// certifies a survivor.
+/// its control records, the size of a control envelope, how a cycle
+/// certifies a survivor, and the framing a survivor witness checks.
 ///
 /// The identifiers are format identifiers: a format (or a format revision)
 /// that changes what a record means takes values no other format uses, so a
@@ -34,7 +37,9 @@ use super::{Addressing, SelectedAddressing};
 /// (`GC_WITNESSES_SURVIVORS || GC_COPIES_SURVIVORS`, asserted for the selected
 /// mode in `addressing.rs`), and its public mirrors
 /// (`TransactionAddressingMode::gc_witnesses_survivors`, `gc_moving_epoch`)
-/// read it. Checklist: component manual M04 4.10, step 8.
+/// read it. A format whose witnessed records need more than the shared
+/// witness rules overrides `validate_survivor_witness`. Checklist: component
+/// manual M04 4.10, step 8.
 pub(crate) trait GcRecordFormat: 'static {
     /// Durable seal-record magic (gc_control). A format identifier: a mode
     /// (or a mode's format revision) that changes what a seal means takes a
@@ -80,6 +85,16 @@ pub(crate) trait GcRecordFormat: 'static {
     /// through its identities instead and has no such epoch. The epoch's
     /// records and capture state are `Addressing::MovingEpoch`.
     const GC_MOVING_EPOCH: bool;
+
+    /// Mode-specific framing of a record an in-place survivor witness
+    /// (GCIP1) names, beyond the shared witness rules (original ordinary
+    /// source, no predecessor, unchanged record; `direct_gc.rs`). The object
+    /// table accepts any validated record; offsets need a direct reference in
+    /// one region (`validate_direct_survivor_witness`).
+    fn validate_survivor_witness(record: &GcObjectRecordRef) -> Result<()> {
+        let _ = record;
+        Ok(())
+    }
 }
 
 /// The object table's GC record format (revision 4): identities, copied
@@ -113,6 +128,11 @@ impl GcRecordFormat for OffsetGcFormat {
     const GC_COPIES_SURVIVORS: bool = false;
     const GC_CHAIN_MEMBERS: bool = true;
     const GC_MOVING_EPOCH: bool = false;
+
+    #[inline]
+    fn validate_survivor_witness(record: &GcObjectRecordRef) -> Result<()> {
+        validate_direct_survivor_witness::<Self>(record)
+    }
 }
 
 /// The offsets' GC record format with the moving epoch (revision 9): as
@@ -131,6 +151,32 @@ impl GcRecordFormat for OffsetMovingGcFormat {
     const GC_COPIES_SURVIVORS: bool = false;
     const GC_CHAIN_MEMBERS: bool = true;
     const GC_MOVING_EPOCH: bool = true;
+
+    #[inline]
+    fn validate_survivor_witness(record: &GcObjectRecordRef) -> Result<()> {
+        validate_direct_survivor_witness::<Self>(record)
+    }
+}
+
+/// The offsets' witness framing, shared by both offset formats: a witnessed
+/// record lies in the one native region, and its block, offset and generation
+/// form a valid direct reference (`PersistentDirectRef::new`).
+///
+/// Generic over the calling format `F` so that only a build that calls an
+/// offset format's hook (an offset build) compiles it: a non-generic helper
+/// called from an inlinable hook would be exported, and compiled, in every
+/// build. Kept out of line, as the offsets' hook was before it moved here:
+/// witness validation is cold, and its caller (`direct_gc.rs`) stays as it
+/// was.
+#[inline(never)]
+fn validate_direct_survivor_witness<F: GcRecordFormat>(record: &GcObjectRecordRef) -> Result<()> {
+    ensure!(record.region == 0, "direct GC requires one native region");
+    PersistentDirectRef::new(
+        u64::from(record.block) * crate::runtime::vm::block_region::BLOCK_SIZE as u64
+            + u64::from(record.offset),
+        record.generation,
+    )?;
+    Ok(())
 }
 
 cfg_select! {
