@@ -15,9 +15,10 @@
 //! state code can pass itself to `K::Addressing`'s hooks. A mode's bundle is
 //! [`BuildComponents`] of the mode: the build's selection of every other
 //! component. The bundle also bounds its mode by `MutatorAddressing`, the
-//! sub-trait generic state code calls, so that code needs no `where` clause. Both modes have one (the object table's hooks are compiled into
-//! offset builds too); only the selected mode's bundle is ever instantiated as
-//! a Store's state.
+//! sub-trait generic state code calls, so that code needs no `where` clause.
+//! Both modes have one (the object table's hooks are compiled into offset
+//! builds too); only the selected mode's bundle is ever instantiated as a
+//! Store's state.
 
 use super::super::concurrency::{ConcurrencyControl, SelectedConcurrencyControl};
 use super::super::logging::{LoggingScheme, SelectedLoggingScheme};
@@ -61,7 +62,9 @@ impl<A> core::fmt::Debug for BuildComponents<A> {
     }
 }
 
-impl<A: Addressing<Components = Self> + MutatorAddressing> TransactionComponents for BuildComponents<A> {
+impl<A: Addressing<Components = Self> + MutatorAddressing> TransactionComponents
+    for BuildComponents<A>
+{
     type Addressing = A;
     type Visibility = SelectedVisibility;
     type ConcurrencyControl = SelectedConcurrencyControl;

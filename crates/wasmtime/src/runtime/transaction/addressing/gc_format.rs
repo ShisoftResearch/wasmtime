@@ -106,7 +106,8 @@ pub(crate) struct OffsetGcFormat;
 impl GcRecordFormat for OffsetGcFormat {
     const GC_SELECTION_MAGIC: &'static [u8; 8] = b"GCSL0008";
     const GC_CERTIFICATE_MAGIC: &'static [u8; 8] = b"GCCR0008";
-    const GC_CLOSURE_TAG: &'static [u8] = b"wasmtime-transaction-control-closure-v8-chain-members\0";
+    const GC_CLOSURE_TAG: &'static [u8] =
+        b"wasmtime-transaction-control-closure-v8-chain-members\0";
     const CONTROL_CLASS_COUNT: usize = 12;
     const GC_WITNESSES_SURVIVORS: bool = true;
     const GC_COPIES_SURVIVORS: bool = false;

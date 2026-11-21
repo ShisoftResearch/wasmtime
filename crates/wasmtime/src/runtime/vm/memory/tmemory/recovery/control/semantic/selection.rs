@@ -190,7 +190,8 @@ impl SelectedControlCursor {
     /// Moving selected-C graph/rebind validation is still synchronous. Owners
     /// must time that operation separately rather than charge one ranged unit.
     pub(crate) fn next_step_is_synchronous(&self) -> bool {
-        <SelectedGcFormat as GcRecordFormat>::GC_MOVING_EPOCH && matches!(self.phase, Phase::Selected)
+        <SelectedGcFormat as GcRecordFormat>::GC_MOVING_EPOCH
+            && matches!(self.phase, Phase::Selected)
     }
 
     pub(crate) fn new(reader: GcPageReader, publisher: u32) -> Result<Self> {
