@@ -1565,3 +1565,148 @@ the phase 3b commits except for rule B).
 - Model: 33 TLC cases, all as expected (above).
 - Feature-gate lines: 2139 → 2140, the `offset_repromotion_tests` `mod`
   line; shared code +0.
+
+## Phase 4 notes (2026-11-20): the moving epoch over in-place offset homes
+
+Rule 6 is retired: every collector is admitted per GC call over in-place
+offset homes, the moving ones included (rule 5 still refuses a NonMoving
+cycle of a collector that ends with the epoch, as for Zero offsets). The
+golden file gained the eight sections of offsets with Undo or Redo under
+`transaction-gc-offset-moving` (with and without MVCC and
+`transaction-gc-parallel`); no earlier section changed.
+
+What landed:
+
+- **Admission** (`state::DirectMoveDeferral`, `direct_move_deferral`, read
+  where `MOVE_NEEDS_DRAINED_HOMES` holds; elsewhere an inlined `None`).
+  Before the epoch's admission the Store drains what it can: Undo pre-images
+  no pin needs (`VersionStore::advance`), Redo installs through its own sink
+  (`service_installs_after_finalized`, which also polls the retirements of
+  completed install groups), the collapsed chains the visibility releases,
+  and post-commit undo chunk retirements. The epoch then waits while any
+  cause holds, in this order: `Snapshot` (an MVCC snapshot open or a commit
+  pending: the full barrier is unavailable, new hook
+  `Visibility::gc_barrier_available`), `GcPin` (a GC E pin holds versions
+  keyed by the old words), `UninstalledImage`, `StoreVersions` (the store
+  is not drained), `ImageBody` (an image body of this runtime's commits is
+  not retired). Under the admission `ensure_drained_homes_for_move` rechecks
+  the same facts race-free, before any latch of the admission is set, so a
+  violation fails closed without poisoning the store.
+- **Deferral semantics** (*departure* from "defers the call (cycle
+  intact)", §2.8). The epoch runs after a *completed* cycle, whose
+  reclamation is already durable and whose paged state is gone, so a
+  deferred epoch is skipped: the call reports the cycle complete, nothing is
+  copied, and the next completed cycle tries the epoch again. A call that
+  reported itself incomplete instead would make a caller that loops until
+  `complete` run whole new cycles back to back while, say, a long snapshot
+  stays open; and a latch that keeps the move pending across application
+  transactions is a new state the moving code was never run in. The
+  explicit relocation of an unfinished exclusive trace
+  (`transaction_persistent_gc_relocate`) defers the same way (it moves
+  nothing); an exclusive trace holds no E pin (only interleaved marking
+  pins E, and relocation requires an exclusive trace), so over in-place
+  homes it relocates as for Zero.
+- **Bootstrap.** The first GC call of a moving build bootstraps the moving
+  control before marking; its seal is a recovery cut too. It waits for the
+  same causes (`direct_bootstrap_deferral`; the call returns incomplete with
+  transactions allowed) and shares the admission's recheck.
+- **Rule (b), the image floor, is the moving seal's cut** (*departure*:
+  neither of the two implementations of §2.8). The moving seal is a control
+  seal (`prepare_moving_control` captures the streams like a GC control
+  seal), and recovery under a selected seal replays only log entries after
+  its cut (`control_activation::recover_selected`; phase 2 relied on the
+  same rule for the control seal). Every image logged before the epoch lies
+  before that cut, so recovery never replays it into a moved home. No record
+  version bump and no durable format change.
+- **Rule (a) covers this runtime's bodies** (*departure*). Admission waits
+  for the image bodies of this runtime's commits
+  (`TransactionRegionRuntime::image_retirements_outstanding`, the pending
+  and post-commit undo chunk sets, `redo_groups_retained`), not for chunks an
+  earlier process left live: nothing ever retires those leftovers, so the
+  literal rule would disable the epoch for good after one crash in a
+  commit's cleanup window. Recovery repairs homes by object identity into the
+  *selected* home, and copies keep their record version, so a replayed
+  pre-move leftover would land in the moved home; the cut (rule (b)) is what
+  excludes it. New sibling model `inplace_offset_move` checks exactly this
+  (below).
+- **Frame coverage of the moving carriers** (R2/R3 closed for the epoch).
+  The record checksums the epoch writes and checks (`validate_source`,
+  `normalize_graph`, the RAM install check `prepare_direct_mapped_record`,
+  the selected-E source check) use `gc_record_checksum`, now
+  `crc32fast::hash` exactly where `GC_CERTIFIES_PAYLOAD` holds and the frame
+  otherwise (it was test-only). The carried semantic digest is
+  `certified_normalization_digest`: the full normalization digest where
+  payloads are certified, else a frame digest (headers before the value
+  slots, slot count, stamp, key); `validate_normalization` still compares the
+  full digests in process (nothing commits during the epoch). Reopen-time
+  validation (`ValidatedControlBundle::validate_moving`, the trace binding's
+  inventory digest) uses the certified digest, and over in-place homes checks
+  the copies' frames and detached predecessors only
+  (`validate_normalized_frames`): commits after the move rewrite payloads and
+  may link objects born after it. Recovery's walk from the roots
+  (`direct_chain_recovery`) still rejects an edge with no committed record,
+  so the corruption test now states: a changed edge is refused, a changed
+  scalar is admitted (R8).
+- **Tests** (`in_place_offset_tests::moving`, Undo and Redo, offset-moving
+  builds; `moving::mvcc` under MVCC): the epoch relocates every home, rewrites
+  the back edge, later commits stay in place, two reopens and a second move;
+  a promotion after a move survives reopens; an unfinished exclusive trace is
+  relocated and the cycle moves again; deferral by a held GC pin; the three
+  drain causes staged in the store's counters (no real commit leaves them
+  after the drain); an MVCC snapshot defers the epoch (the cycle completes
+  beside it, homes unchanged) and a snapshot begun after the move reads its
+  version through the store keyed by the new homes; the crash matrix
+  (subprocess cuts before the seal, after it, after the RAM install, during
+  the retirement of the old homes, and no crash), each reopened twice with
+  in-place commits between and a later GC call; the workload's back edge is
+  the model's `bad_move_replays_old_image_redo` image (a payload with the
+  root's pre-move word), so after a sealed move a replayed pre-move image
+  would dangle. The existing offset-moving suites now run over in-place
+  homes: their fixtures bind `RetainedGraph` where the build default (the
+  reference collector) runs no epoch, the record-version assertions take an
+  in-place branch, the NonMoving in-place GC tests skip collectors that run
+  the epoch (rule 5), the Redo pre-E race bootstraps before its early pin, and
+  a final-facts recovery test about undo records returns early where the image
+  log is the Redo stream (as phase 2 did for three others).
+
+### Model: `tests/transaction_gc_tla/inplace_offset_move`
+
+Sibling of `inplace_offset_homes` (whose `Move` is atomic and whose undo
+repair is location-keyed): the epoch in three durable steps (copies, seal,
+retirement) with crashes between them, leftover bodies a crash leaves live
+and no later retirement retires, home repair by object identity into the
+selected home, and the admission as implemented. Two objects, locations 1–5,
+generations 0–1, 3 commits, 2 crashes, 1 move; exhaustive, TLC 2.19.
+
+| Case | Expected | Result | Distinct states | Counterexample states |
+|---|---|---|---:|---:|
+| `safe_undo` | holds | as expected | 2,844,765 | – |
+| `safe_redo` | holds | as expected | 13,913,187 | – |
+| `redundant_keep_bodies_undo` | holds | as expected | 2,844,765 | – |
+| `redundant_keep_bodies_redo` | holds | as expected | 28,031,475 | – |
+| `redundant_strict_bodies_no_cut_undo` | holds | as expected | 2,084,073 | – |
+| `redundant_strict_bodies_no_cut_redo` | holds | as expected | 8,716,479 | – |
+| `bad_no_cut_undo` | `CurrentReadCorrect` | as expected | 8,490 | 12 |
+| `bad_no_cut_redo` | `CurrentReadCorrect` | as expected | 4,182 | 8 |
+| `bad_keep_bodies_no_cut_undo` | `CurrentReadCorrect` | as expected | 4,546 | 12 |
+| `bad_keep_bodies_no_cut_redo` | `CurrentReadCorrect` | as expected | 6,563 | 8 |
+| `bad_move_undrained_redo` | `CurrentReadCorrect` | as expected | 2,156 | 8 |
+| `witness_leftover_at_move_{undo,redo}` | `NoLeftoverAtMove` | as expected | 825 / 897 | 6 / 6 |
+| `witness_crash_copied_{undo,redo}` | `NoCrashCopied` | as expected | 569 / 602 | 3 / 3 |
+| `witness_crash_sealed_{undo,redo}` | `NoCrashSealed` | as expected | 668 / 647 | 4 / 4 |
+| `witness_replay_after_move_{undo,redo}` | `NoReplayAfterMove` | as expected | 20,461 / 70,078 | 9 / 10 |
+| `witness_deferred_move_redo` | `NoDeferredMove` | as expected | 698 | 7 |
+
+Reading them: the implementation (`safe_*`) is safe; the cut alone suffices
+(`redundant_keep_bodies_*`), and so does the design's literal rule (a) alone
+(`redundant_strict_bodies_no_cut_*`), but that one never admits a move after
+a crash that left a body; with the implementation's rule (a) and no cut a
+leftover pre-move image is replayed into the moved home after a second crash
+(`bad_no_cut_*`), which is why the cut is the guard that matters for
+leftovers. Under Undo a body is retired before its commit ends, so
+`redundant_keep_bodies_undo` reaches exactly `safe_undo`'s states and the
+body cause is reachable only under Redo (`witness_deferred_move_redo`).
+`bad_move_undrained_redo` drops the body guard too: an uninstalled image
+keeps its body live. Counterexample lengths vary between runs (parallel
+workers); the counts above are from `evidence/checks.json`. The main model
+is unchanged.
