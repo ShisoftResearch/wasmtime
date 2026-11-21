@@ -127,27 +127,6 @@ fn collector_env_name(collector: crate::TransactionPersistentCollector) -> &'sta
         _ => "retained",
     }
 }
-
-/// Run a fixture test body with `collector` bound.
-#[cfg(feature = "transaction-gc-parallel")]
-fn with_collector(
-    collector: crate::TransactionPersistentCollector,
-    body: fn() -> Result<()>,
-) -> Result<()> {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            FIXTURE_COLLECTOR.with(|c| c.set(None));
-        }
-    }
-    let _reset = Reset;
-    FIXTURE_COLLECTOR.with(|c| c.set(Some(collector)));
-    assert!(
-        collector.runs_moving_epoch(),
-        "{collector:?} runs no moving epoch"
-    );
-    body()
-}
 const OFFSET_MASK: u64 = (1 << 51) - 4;
 
 fn engine_module() -> Result<(Engine, Module)> {
@@ -888,30 +867,54 @@ fn moving_offset_gc_recovery_rejects_corrupted_selected_record_and_edge() -> Res
 
 mod overlap;
 
-/// The completed-cycle moving suite with ParallelSnapshot bound (item E):
-/// the moving epoch is shared, so every fixture above must hold unchanged.
-/// The unfinished-trace rebind is RetainedGraph-cursor specific in `overlap`;
-/// its ParallelSnapshot counterpart is in `state/parallel_snapshot/tests`.
 #[cfg(feature = "transaction-gc-parallel")]
-mod parallel_snapshot {
-    macro_rules! with_parallel_snapshot {
-        ($($name:ident),* $(,)?) => {$(
-            #[test]
-            fn $name() -> crate::Result<()> {
-                super::with_collector(
-                    crate::TransactionPersistentCollector::ParallelSnapshot,
-                    super::$name,
-                )
+mod parallel_gc {
+    use super::*;
+
+    /// Run a fixture test body with `collector` bound.
+    fn with_collector(
+        collector: crate::TransactionPersistentCollector,
+        body: fn() -> Result<()>,
+    ) -> Result<()> {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                FIXTURE_COLLECTOR.with(|c| c.set(None));
             }
-        )*};
+        }
+        let _reset = Reset;
+        FIXTURE_COLLECTOR.with(|c| c.set(Some(collector)));
+        assert!(
+            collector.runs_moving_epoch(),
+            "{collector:?} runs no moving epoch"
+        );
+        body()
     }
-    with_parallel_snapshot!(
-        moving_offset_gc_preserves_graph_versions_and_owned_aliases_across_two_reopens,
-        moving_offset_gc_consecutive_cycles_without_application_transactions,
-        moving_offset_gc_retires_and_reuses_old_object_chunks,
-        moving_offset_gc_updates_selected_width_host_table_slots,
-        moving_offset_gc_protects_persistent_child_reachable_only_through_volatile_owner,
-        moving_offset_gc_crash_matrix_recovers_first_and_carried_second_move,
-        moving_offset_gc_recovery_rejects_corrupted_selected_record_and_edge,
-    );
+
+    /// The completed-cycle moving suite with ParallelSnapshot bound (item E):
+    /// the moving epoch is shared, so every fixture above must hold unchanged.
+    /// The unfinished-trace rebind is RetainedGraph-cursor specific in `overlap`;
+    /// its ParallelSnapshot counterpart is in `state/parallel_snapshot/tests`.
+    mod parallel_snapshot {
+        macro_rules! with_parallel_snapshot {
+            ($($name:ident),* $(,)?) => {$(
+                #[test]
+                fn $name() -> crate::Result<()> {
+                    super::with_collector(
+                        crate::TransactionPersistentCollector::ParallelSnapshot,
+                        super::$name,
+                    )
+                }
+            )*};
+        }
+        with_parallel_snapshot!(
+            moving_offset_gc_preserves_graph_versions_and_owned_aliases_across_two_reopens,
+            moving_offset_gc_consecutive_cycles_without_application_transactions,
+            moving_offset_gc_retires_and_reuses_old_object_chunks,
+            moving_offset_gc_updates_selected_width_host_table_slots,
+            moving_offset_gc_protects_persistent_child_reachable_only_through_volatile_owner,
+            moving_offset_gc_crash_matrix_recovers_first_and_carried_second_move,
+            moving_offset_gc_recovery_rejects_corrupted_selected_record_and_edge,
+        );
+    }
 }

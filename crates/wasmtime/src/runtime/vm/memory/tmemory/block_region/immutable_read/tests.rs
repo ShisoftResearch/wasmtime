@@ -197,127 +197,6 @@ fn immutable_payload_research_dax_source_delegates_to_file_pin() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "transaction-address-offset")]
-#[test]
-fn atomic_forward_cell_rejects_unaligned_and_uses_append_and_shortening_cas() -> Result<()> {
-    use super::super::StorageExecutionOwner;
-    let mapping = fixture()?;
-    let source = mapping.metadata_clone();
-    let owner = Arc::new(StorageExecutionOwner::new());
-    owner.claim(vec![source.backing_lifetime_pin()?])?;
-    assert_eq!(source.load_rebuildable_forward_cell(64)?, 0);
-    for offset in [4, 12, 60, 68] {
-        assert!(source.load_rebuildable_forward_cell(offset).is_err());
-        assert!(
-            source
-                .store_rebuildable_forward_cell_with_owner(offset, 2, &owner)
-                .is_err()
-        );
-        assert!(
-            source
-                .compare_exchange_rebuildable_forward_cell_with_owner(offset, 0, 2, &owner)
-                .is_err()
-        );
-        assert!(
-            source
-                .try_replace_rebuildable_forward_cell_with_owner(offset, 1, 2, &owner)
-                .is_err()
-        );
-    }
-    assert!(!source.try_replace_rebuildable_forward_cell_with_owner(64, 0, 2, &owner)?);
-    assert_eq!(source.load_rebuildable_forward_cell(64)?, 0);
-    assert!(source.compare_exchange_rebuildable_forward_cell_with_owner(64, 0, 2, &owner)?);
-    assert!(!source.compare_exchange_rebuildable_forward_cell_with_owner(64, 0, 3, &owner)?);
-    assert!(source.try_replace_rebuildable_forward_cell_with_owner(64, 2, 4, &owner)?);
-    assert!(!source.try_replace_rebuildable_forward_cell_with_owner(64, 2, 6, &owner)?);
-    for (expected, replacement) in [(4, 0), (4, 4)] {
-        assert!(
-            source
-                .compare_exchange_rebuildable_forward_cell_with_owner(
-                    64,
-                    expected,
-                    replacement,
-                    &owner
-                )
-                .is_err()
-        );
-    }
-    let foreign = Arc::new(StorageExecutionOwner::new());
-    assert!(
-        source
-            .compare_exchange_rebuildable_forward_cell_with_owner(64, 4, 6, &foreign)
-            .is_err()
-    );
-    assert_eq!(source.load_rebuildable_forward_cell(64)?, 4);
-    assert_eq!(mapping.read(64, 8)?, 4u64.to_le_bytes());
-    let payload = source.pin_immutable_range(PAYLOAD, 4)?.unwrap();
-    assert_eq!(value(&payload)?, VALUE);
-    Ok(())
-}
-
-#[cfg(feature = "transaction-address-offset")]
-#[test]
-fn atomic_forward_cell_independent_aliases_have_one_null_append_winner() -> Result<()> {
-    use super::super::StorageExecutionOwner;
-    let directory = tempfile::tempdir()?;
-    let path = directory.path().join("cells");
-    let alias = directory.path().join("alias");
-    let mapping = FileBackedMapping::new_path(path.clone(), 4096)?;
-    std::fs::hard_link(&path, &alias)?;
-    let independent = FileBackedMapping::open_existing_path(alias)?;
-    let owner = Arc::new(StorageExecutionOwner::new());
-    owner.claim(vec![mapping.backing_lifetime_pin()?])?;
-    let barrier = Arc::new(std::sync::Barrier::new(3));
-    let mut workers = Vec::new();
-    for (source, replacement) in [(mapping.metadata_clone(), 2), (independent, 3)] {
-        let owner = owner.clone();
-        let barrier = barrier.clone();
-        workers.push(std::thread::spawn(move || {
-            barrier.wait();
-            source.compare_exchange_rebuildable_forward_cell_with_owner(64, 0, replacement, &owner)
-        }));
-    }
-    barrier.wait();
-    let mut winners = 0;
-    for worker in workers {
-        winners += usize::from(worker.join().unwrap()?);
-    }
-    assert_eq!(winners, 1);
-    assert!(matches!(mapping.load_rebuildable_forward_cell(64)?, 2 | 3));
-    Ok(())
-}
-
-#[cfg(feature = "transaction-address-offset")]
-#[test]
-fn atomic_forward_cell_writer_uses_shared_backing_exclusion() -> Result<()> {
-    use super::super::StorageExecutionOwner;
-    use std::sync::mpsc;
-    use std::time::Duration;
-    let mapping = fixture()?;
-    let source = mapping.metadata_clone();
-    let owner = Arc::new(StorageExecutionOwner::new());
-    owner.claim(vec![source.backing_lifetime_pin()?])?;
-    let shared = mapping
-        .inner
-        .native_exclusion
-        .mapping_bytes()
-        .read()
-        .unwrap();
-    let (sent, received) = mpsc::channel();
-    let worker = std::thread::spawn(move || {
-        let result = source.compare_exchange_rebuildable_forward_cell_with_owner(64, 0, 2, &owner);
-        sent.send(result).unwrap();
-    });
-    let result = received.recv_timeout(Duration::from_secs(5));
-    // Release before joining even on failure, so a regression does not leave a
-    // blocked native test worker. A concurrent shared reader must not block CAS.
-    drop(shared);
-    worker.join().unwrap();
-    assert!(result??);
-    assert_eq!(mapping.load_rebuildable_forward_cell(64)?, 2);
-    Ok(())
-}
-
 #[cfg(target_os = "linux")]
 #[test]
 fn immutable_payload_pin_survives_whole_prefix_fixed_remap() -> Result<()> {
@@ -377,4 +256,133 @@ fn immutable_payload_pin_survives_whole_prefix_fixed_remap() -> Result<()> {
     drop(mapping);
     assert_eq!(value(&range)?, VALUE);
     Ok(())
+}
+
+#[cfg(feature = "transaction-address-offset")]
+mod offset {
+    use super::*;
+
+    #[test]
+    fn atomic_forward_cell_rejects_unaligned_and_uses_append_and_shortening_cas() -> Result<()> {
+        use super::super::super::StorageExecutionOwner;
+        let mapping = fixture()?;
+        let source = mapping.metadata_clone();
+        let owner = Arc::new(StorageExecutionOwner::new());
+        owner.claim(vec![source.backing_lifetime_pin()?])?;
+        assert_eq!(source.load_rebuildable_forward_cell(64)?, 0);
+        for offset in [4, 12, 60, 68] {
+            assert!(source.load_rebuildable_forward_cell(offset).is_err());
+            assert!(
+                source
+                    .store_rebuildable_forward_cell_with_owner(offset, 2, &owner)
+                    .is_err()
+            );
+            assert!(
+                source
+                    .compare_exchange_rebuildable_forward_cell_with_owner(offset, 0, 2, &owner)
+                    .is_err()
+            );
+            assert!(
+                source
+                    .try_replace_rebuildable_forward_cell_with_owner(offset, 1, 2, &owner)
+                    .is_err()
+            );
+        }
+        assert!(!source.try_replace_rebuildable_forward_cell_with_owner(64, 0, 2, &owner)?);
+        assert_eq!(source.load_rebuildable_forward_cell(64)?, 0);
+        assert!(source.compare_exchange_rebuildable_forward_cell_with_owner(64, 0, 2, &owner)?);
+        assert!(!source.compare_exchange_rebuildable_forward_cell_with_owner(64, 0, 3, &owner)?);
+        assert!(source.try_replace_rebuildable_forward_cell_with_owner(64, 2, 4, &owner)?);
+        assert!(!source.try_replace_rebuildable_forward_cell_with_owner(64, 2, 6, &owner)?);
+        for (expected, replacement) in [(4, 0), (4, 4)] {
+            assert!(
+                source
+                    .compare_exchange_rebuildable_forward_cell_with_owner(
+                        64,
+                        expected,
+                        replacement,
+                        &owner
+                    )
+                    .is_err()
+            );
+        }
+        let foreign = Arc::new(StorageExecutionOwner::new());
+        assert!(
+            source
+                .compare_exchange_rebuildable_forward_cell_with_owner(64, 4, 6, &foreign)
+                .is_err()
+        );
+        assert_eq!(source.load_rebuildable_forward_cell(64)?, 4);
+        assert_eq!(mapping.read(64, 8)?, 4u64.to_le_bytes());
+        let payload = source.pin_immutable_range(PAYLOAD, 4)?.unwrap();
+        assert_eq!(value(&payload)?, VALUE);
+        Ok(())
+    }
+
+    #[test]
+    fn atomic_forward_cell_independent_aliases_have_one_null_append_winner() -> Result<()> {
+        use super::super::super::StorageExecutionOwner;
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("cells");
+        let alias = directory.path().join("alias");
+        let mapping = FileBackedMapping::new_path(path.clone(), 4096)?;
+        std::fs::hard_link(&path, &alias)?;
+        let independent = FileBackedMapping::open_existing_path(alias)?;
+        let owner = Arc::new(StorageExecutionOwner::new());
+        owner.claim(vec![mapping.backing_lifetime_pin()?])?;
+        let barrier = Arc::new(std::sync::Barrier::new(3));
+        let mut workers = Vec::new();
+        for (source, replacement) in [(mapping.metadata_clone(), 2), (independent, 3)] {
+            let owner = owner.clone();
+            let barrier = barrier.clone();
+            workers.push(std::thread::spawn(move || {
+                barrier.wait();
+                source.compare_exchange_rebuildable_forward_cell_with_owner(
+                    64,
+                    0,
+                    replacement,
+                    &owner,
+                )
+            }));
+        }
+        barrier.wait();
+        let mut winners = 0;
+        for worker in workers {
+            winners += usize::from(worker.join().unwrap()?);
+        }
+        assert_eq!(winners, 1);
+        assert!(matches!(mapping.load_rebuildable_forward_cell(64)?, 2 | 3));
+        Ok(())
+    }
+
+    #[test]
+    fn atomic_forward_cell_writer_uses_shared_backing_exclusion() -> Result<()> {
+        use super::super::super::StorageExecutionOwner;
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let mapping = fixture()?;
+        let source = mapping.metadata_clone();
+        let owner = Arc::new(StorageExecutionOwner::new());
+        owner.claim(vec![source.backing_lifetime_pin()?])?;
+        let shared = mapping
+            .inner
+            .native_exclusion
+            .mapping_bytes()
+            .read()
+            .unwrap();
+        let (sent, received) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let result =
+                source.compare_exchange_rebuildable_forward_cell_with_owner(64, 0, 2, &owner);
+            sent.send(result).unwrap();
+        });
+        let result = received.recv_timeout(Duration::from_secs(5));
+        // Release before joining even on failure, so a regression does not leave a
+        // blocked native test worker. A concurrent shared reader must not block CAS.
+        drop(shared);
+        worker.join().unwrap();
+        assert!(result??);
+        assert_eq!(mapping.load_rebuildable_forward_cell(64)?, 2);
+        Ok(())
+    }
 }

@@ -161,43 +161,6 @@ fn canonical_cursor_checks_serial_conflicts_across_distinct_objects() {
 }
 
 #[test]
-#[cfg(not(feature = "transaction-address-offset"))]
-fn canonical_cursor_checks_every_certificate_before_selecting_latest_copy() {
-    let ordinary = raw(0, 1, 1, 1);
-    let first = certificate(ordinary, 1, None);
-    let second = certificate(ordinary, 2, Some(first));
-    let mut cursor = CanonicalCandidateCursor::new();
-    for cert in [second, first, second] {
-        cursor
-            .admit(
-                0,
-                ObjectCandidate::from_ordinary(ordinary, Some(cert)).unwrap(),
-            )
-            .unwrap();
-    }
-    cursor.seal().unwrap();
-    while !cursor.step(ReadBudget { bytes: 0, work: 1 }).unwrap().done {}
-    let (entries, _) = cursor.finish().unwrap();
-    assert_eq!(entries[&1].1.certificate(), Some(&second));
-
-    let mut fork = CanonicalCandidateCursor::new();
-    fork.admit(
-        0,
-        ObjectCandidate::from_ordinary(ordinary, Some(second)).unwrap(),
-    )
-    .unwrap();
-    let branch = certificate(ordinary, 3, Some(first));
-    assert!(
-        fork.admit(
-            0,
-            ObjectCandidate::from_ordinary(ordinary, Some(branch)).unwrap()
-        )
-        .is_err()
-    );
-    assert!(fork.finish().is_err());
-}
-
-#[test]
 fn canonical_cursor_never_exposes_unfinished_maps() {
     assert!(CanonicalCandidateCursor::new().finish().is_err());
     let mut cursor = CanonicalCandidateCursor::new();
@@ -210,125 +173,167 @@ fn canonical_cursor_never_exposes_unfinished_maps() {
     assert!(cursor.finish().is_err());
 }
 
-#[test]
 #[cfg(not(feature = "transaction-address-offset"))]
-fn snapshot_cursor_joins_committed_suffix_before_latest_version_reduction() {
-    let ordinary = raw(0, 1, 1, 1);
-    let first = certificate(ordinary, 1, None);
-    let second = certificate(ordinary, 9, Some(first));
-    for work in [1, 3, u64::MAX] {
+mod object_table_addressing {
+    use super::*;
+
+    #[test]
+    fn canonical_cursor_checks_every_certificate_before_selecting_latest_copy() {
+        let ordinary = raw(0, 1, 1, 1);
+        let first = certificate(ordinary, 1, None);
+        let second = certificate(ordinary, 2, Some(first));
+        let mut cursor = CanonicalCandidateCursor::new();
+        for cert in [second, first, second] {
+            cursor
+                .admit(
+                    0,
+                    ObjectCandidate::from_ordinary(ordinary, Some(cert)).unwrap(),
+                )
+                .unwrap();
+        }
+        cursor.seal().unwrap();
+        while !cursor.step(ReadBudget { bytes: 0, work: 1 }).unwrap().done {}
+        let (entries, _) = cursor.finish().unwrap();
+        assert_eq!(entries[&1].1.certificate(), Some(&second));
+
+        let mut fork = CanonicalCandidateCursor::new();
+        fork.admit(
+            0,
+            ObjectCandidate::from_ordinary(ordinary, Some(second)).unwrap(),
+        )
+        .unwrap();
+        let branch = certificate(ordinary, 3, Some(first));
+        assert!(
+            fork.admit(
+                0,
+                ObjectCandidate::from_ordinary(ordinary, Some(branch)).unwrap()
+            )
+            .is_err()
+        );
+        assert!(fork.finish().is_err());
+    }
+
+    #[test]
+    fn snapshot_cursor_joins_committed_suffix_before_latest_version_reduction() {
+        let ordinary = raw(0, 1, 1, 1);
+        let first = certificate(ordinary, 1, None);
+        let second = certificate(ordinary, 9, Some(first));
+        for work in [1, 3, u64::MAX] {
+            let mut cursor = CanonicalCandidateCursor::new_snapshot();
+            cursor.admit(0, candidate(0, 1, 2, 2)).unwrap();
+            cursor
+                .admit(0, ObjectCandidate::from_ordinary(ordinary, None).unwrap())
+                .unwrap();
+            // Input order is immaterial, exact duplicates preserve current state.
+            for cert in [second, first, second] {
+                cursor.admit_committed_certificate(cert).unwrap();
+            }
+            cursor.seal().unwrap();
+            while !cursor.step(ReadBudget { bytes: 0, work }).unwrap().done {}
+            let (entries, versions) = cursor.finish().unwrap();
+            assert_eq!(versions, BTreeMap::from([(1, 2)]));
+            assert_eq!(entries[&1].1.key().unwrap(), (1, 2));
+            assert!(entries[&1].1.certificate().is_none());
+        }
         let mut cursor = CanonicalCandidateCursor::new_snapshot();
-        cursor.admit(0, candidate(0, 1, 2, 2)).unwrap();
         cursor
             .admit(0, ObjectCandidate::from_ordinary(ordinary, None).unwrap())
             .unwrap();
-        // Input order is immaterial, exact duplicates preserve current state.
-        for cert in [second, first, second] {
+        for cert in [second, first] {
             cursor.admit_committed_certificate(cert).unwrap();
         }
         cursor.seal().unwrap();
-        while !cursor.step(ReadBudget { bytes: 0, work }).unwrap().done {}
-        let (entries, versions) = cursor.finish().unwrap();
-        assert_eq!(versions, BTreeMap::from([(1, 2)]));
-        assert_eq!(entries[&1].1.key().unwrap(), (1, 2));
-        assert!(entries[&1].1.certificate().is_none());
+        while !cursor.step(ReadBudget { bytes: 0, work: 1 }).unwrap().done {}
+        assert_eq!(
+            cursor.finish().unwrap().0[&1].1.certificate(),
+            Some(&second)
+        );
     }
-    let mut cursor = CanonicalCandidateCursor::new_snapshot();
-    cursor
-        .admit(0, ObjectCandidate::from_ordinary(ordinary, None).unwrap())
-        .unwrap();
-    for cert in [second, first] {
-        cursor.admit_committed_certificate(cert).unwrap();
+
+    #[test]
+    fn snapshot_cursor_rejects_orphan_old_version_and_bypassed_chain() {
+        let ordinary = raw(0, 1, 1, 1);
+        let first = certificate(ordinary, 1, None);
+        let missing = certificate(ordinary, 3, Some(first));
+        let third = certificate(ordinary, 7, Some(missing));
+        for fault in 0..3 {
+            let mut cursor = CanonicalCandidateCursor::new_snapshot();
+            cursor.admit(0, candidate(0, 1, 9, 9)).unwrap();
+            match fault {
+                0 => {} // New version cannot hide a certificate with no old anchor.
+                1 => {
+                    cursor.admit(0, candidate(0, 1, 1, 2)).unwrap();
+                }
+                _ => {
+                    cursor
+                        .admit(0, ObjectCandidate::from_ordinary(ordinary, None).unwrap())
+                        .unwrap();
+                    cursor.admit_committed_certificate(third).unwrap();
+                }
+            }
+            cursor.admit_committed_certificate(first).unwrap();
+            cursor.seal().unwrap();
+            loop {
+                match cursor.step(ReadBudget { bytes: 0, work: 1 }) {
+                    Ok(progress) => assert!(!progress.done),
+                    Err(_) => break,
+                }
+            }
+            assert!(cursor.finish().is_err());
+        }
     }
-    cursor.seal().unwrap();
-    while !cursor.step(ReadBudget { bytes: 0, work: 1 }).unwrap().done {}
-    assert_eq!(
-        cursor.finish().unwrap().0[&1].1.certificate(),
-        Some(&second)
-    );
+
+    #[test]
+    fn snapshot_join_ready_resolves_regional_app_entry_before_latest_discard() {
+        let raw = raw(0, 1, 1, 1);
+        let first = certificate(raw, 1, None);
+        let second = certificate(raw, 9, Some(first));
+        let mut cursor = CanonicalCandidateCursor::new_snapshot();
+        cursor
+            .admit(0, ObjectCandidate::from_ordinary(raw, None).unwrap())
+            .unwrap();
+        for cert in [second, first] {
+            cursor.admit_committed_certificate(cert).unwrap();
+        }
+        cursor.seal().unwrap();
+        while !cursor
+            .step_join(ReadBudget { bytes: 0, work: 1 })
+            .unwrap()
+            .done
+        {}
+        let candidate = cursor.replay_candidate(0, raw.entry).unwrap();
+        assert_eq!(
+            candidate.winner().unwrap().data_block,
+            second.replacement.block
+        );
+        assert_eq!(candidate.ordinary_origin(), Some(&raw));
+        assert!(cursor.replay_candidate(1, raw.entry).is_err());
+        let mut altered = raw.entry;
+        altered.tx_meta ^= 2;
+        altered.seal_crc32();
+        assert!(cursor.replay_candidate(0, altered).is_err());
+        while !cursor.step(ReadBudget { bytes: 0, work: 1 }).unwrap().done {}
+        assert_eq!(
+            cursor.finish().unwrap().0[&1].1.certificate(),
+            Some(&second)
+        );
+    }
 }
 
-#[test]
-#[cfg(not(feature = "transaction-address-offset"))]
-fn snapshot_cursor_rejects_orphan_old_version_and_bypassed_chain() {
-    let ordinary = raw(0, 1, 1, 1);
-    let first = certificate(ordinary, 1, None);
-    let missing = certificate(ordinary, 3, Some(first));
-    let third = certificate(ordinary, 7, Some(missing));
-    for fault in 0..3 {
+#[cfg(feature = "transaction-address-offset")]
+mod offset {
+    use super::*;
+
+    #[test]
+    fn snapshot_cursor_rejects_raw_direct_suffix_without_selected_authority() {
+        let ordinary = raw(0, 1, 1, 1);
         let mut cursor = CanonicalCandidateCursor::new_snapshot();
-        cursor.admit(0, candidate(0, 1, 9, 9)).unwrap();
-        match fault {
-            0 => {} // New version cannot hide a certificate with no old anchor.
-            1 => {
-                cursor.admit(0, candidate(0, 1, 1, 2)).unwrap();
-            }
-            _ => {
-                cursor
-                    .admit(0, ObjectCandidate::from_ordinary(ordinary, None).unwrap())
-                    .unwrap();
-                cursor.admit_committed_certificate(third).unwrap();
-            }
-        }
-        cursor.admit_committed_certificate(first).unwrap();
-        cursor.seal().unwrap();
-        loop {
-            match cursor.step(ReadBudget { bytes: 0, work: 1 }) {
-                Ok(progress) => assert!(!progress.done),
-                Err(_) => break,
-            }
-        }
+        cursor.admit(0, candidate(0, 1, 1, 1)).unwrap();
+        assert!(
+            cursor
+                .admit_committed_certificate(certificate(ordinary, 1, None))
+                .is_err()
+        );
         assert!(cursor.finish().is_err());
     }
-}
-
-#[test]
-#[cfg(feature = "transaction-address-offset")]
-fn snapshot_cursor_rejects_raw_direct_suffix_without_selected_authority() {
-    let ordinary = raw(0, 1, 1, 1);
-    let mut cursor = CanonicalCandidateCursor::new_snapshot();
-    cursor.admit(0, candidate(0, 1, 1, 1)).unwrap();
-    assert!(
-        cursor
-            .admit_committed_certificate(certificate(ordinary, 1, None))
-            .is_err()
-    );
-    assert!(cursor.finish().is_err());
-}
-
-#[test]
-#[cfg(not(feature = "transaction-address-offset"))]
-fn snapshot_join_ready_resolves_regional_app_entry_before_latest_discard() {
-    let raw = raw(0, 1, 1, 1);
-    let first = certificate(raw, 1, None);
-    let second = certificate(raw, 9, Some(first));
-    let mut cursor = CanonicalCandidateCursor::new_snapshot();
-    cursor
-        .admit(0, ObjectCandidate::from_ordinary(raw, None).unwrap())
-        .unwrap();
-    for cert in [second, first] {
-        cursor.admit_committed_certificate(cert).unwrap();
-    }
-    cursor.seal().unwrap();
-    while !cursor
-        .step_join(ReadBudget { bytes: 0, work: 1 })
-        .unwrap()
-        .done
-    {}
-    let candidate = cursor.replay_candidate(0, raw.entry).unwrap();
-    assert_eq!(
-        candidate.winner().unwrap().data_block,
-        second.replacement.block
-    );
-    assert_eq!(candidate.ordinary_origin(), Some(&raw));
-    assert!(cursor.replay_candidate(1, raw.entry).is_err());
-    let mut altered = raw.entry;
-    altered.tx_meta ^= 2;
-    altered.seal_crc32();
-    assert!(cursor.replay_candidate(0, altered).is_err());
-    while !cursor.step(ReadBudget { bytes: 0, work: 1 }).unwrap().done {}
-    assert_eq!(
-        cursor.finish().unwrap().0[&1].1.certificate(),
-        Some(&second)
-    );
 }

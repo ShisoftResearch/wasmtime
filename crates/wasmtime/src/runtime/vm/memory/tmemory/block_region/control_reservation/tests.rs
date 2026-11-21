@@ -308,104 +308,6 @@ fn control_reservation_geometry_generation_exhaustion_cannot_wrap() {
     assert_eq!(region.read(0, region.view().bytes_len()).unwrap(), before);
 }
 
-// These additional cases exercise the direct codec's smaller generation field;
-// the original test above retains the table allocator's exhaustion assertion.
-#[test]
-#[cfg(feature = "transaction-address-offset")]
-fn control_reservation_geometry_all_direct_generations_exhausted_refuses_without_io() {
-    use crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION;
-    let (_directory, mut region) = fixture();
-    let candidates = region
-        .block_metas
-        .iter()
-        .enumerate()
-        .filter_map(|(block, meta)| (meta.state().unwrap() == BlockState::Free).then_some(block))
-        .collect::<Vec<_>>();
-    assert!(candidates.len() >= 4);
-    for &block in &candidates {
-        let mut retired = BlockMeta::active(
-            BlockKind::ObjectData,
-            MAX_DIRECT_GENERATION,
-            3,
-            block as u32,
-            1,
-        );
-        retired.state = BlockState::Retired as u8;
-        region.write_block_meta(block, retired).unwrap();
-        region.flush_block_meta_range(block, 1).unwrap();
-    }
-    region.fence().unwrap();
-    let plan = publication(&region, 1);
-    let before = region.read(0, region.view().bytes_len()).unwrap();
-    let streams = region.streams.clone();
-    no_io(|| {
-        let error = prepare(&region, &plan).unwrap_err();
-        assert!(error.downcast_ref::<ControlSpaceDeficit>().is_some());
-    });
-    assert_eq!(region.streams, streams);
-    assert_eq!(region.read(0, region.view().bytes_len()).unwrap(), before);
-    for block in candidates {
-        assert_eq!(region.block_metas[block].generation, MAX_DIRECT_GENERATION);
-        assert_eq!(
-            region.block_metas[block].state().unwrap(),
-            BlockState::Retired
-        );
-    }
-}
-
-#[test]
-#[cfg(feature = "transaction-address-offset")]
-fn control_reservation_geometry_last_direct_generation_is_usable_once_then_excluded() {
-    use crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION;
-    let (_directory, mut region) = fixture();
-    let block = region
-        .block_metas
-        .iter()
-        .position(|meta| meta.state().unwrap() == BlockState::Free)
-        .unwrap();
-    let mut retired = BlockMeta::active(
-        BlockKind::ObjectData,
-        MAX_DIRECT_GENERATION - 1,
-        3,
-        block as u32,
-        1,
-    );
-    retired.state = BlockState::Retired as u8;
-    region.write_block_meta(block, retired).unwrap();
-    region.flush_block_meta_range(block, 1).unwrap();
-    region.fence().unwrap();
-    let plan = publication(&region, 1);
-    let before = region.read(0, region.view().bytes_len()).unwrap();
-    no_io(|| {
-        let geometry = prepare(&region, &plan).unwrap();
-        let claim = geometry
-            .claims()
-            .iter()
-            .find(|claim| claim.start() == block as u32)
-            .unwrap();
-        assert_eq!(claim.blocks(), 1);
-        assert_eq!(claim.generation(), MAX_DIRECT_GENERATION);
-    });
-    assert_eq!(region.read(0, region.view().bytes_len()).unwrap(), before);
-    // Model that final claim's subsequent retirement. No generation reset or
-    // wrapping claim may be used after the last encodable allocation.
-    retired.generation = MAX_DIRECT_GENERATION;
-    region.write_block_meta(block, retired).unwrap();
-    region.flush_block_meta_range(block, 1).unwrap();
-    region.fence().unwrap();
-    let before = region.read(0, region.view().bytes_len()).unwrap();
-    no_io(|| {
-        let geometry = prepare(&region, &plan).unwrap();
-        for claim in geometry.claims() {
-            assert!(
-                (block as u32) < claim.start() || (block as u32) >= claim.start() + claim.blocks()
-            );
-            assert!(claim.generation() <= MAX_DIRECT_GENERATION);
-        }
-    });
-    assert_eq!(region.read(0, region.view().bytes_len()).unwrap(), before);
-}
-
 #[test]
 fn control_reservation_geometry_all_regions_fit_before_any_physical_preparation() {
     let (_publisher_directory, publisher) = fixture();
@@ -1142,4 +1044,108 @@ fn control_reservation_capacity_refusal_retains_owned_session_and_retries_withou
     // authenticated outcome path may release it, even before record append.
     assert!(alias.refresh_from_image().is_err());
     Ok(())
+}
+
+#[cfg(feature = "transaction-address-offset")]
+mod offset {
+    use super::*;
+
+    // These additional cases exercise the direct codec's smaller generation field;
+    // the original test above retains the table allocator's exhaustion assertion.
+    #[test]
+    fn control_reservation_geometry_all_direct_generations_exhausted_refuses_without_io() {
+        use crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION;
+        let (_directory, mut region) = fixture();
+        let candidates = region
+            .block_metas
+            .iter()
+            .enumerate()
+            .filter_map(|(block, meta)| {
+                (meta.state().unwrap() == BlockState::Free).then_some(block)
+            })
+            .collect::<Vec<_>>();
+        assert!(candidates.len() >= 4);
+        for &block in &candidates {
+            let mut retired = BlockMeta::active(
+                BlockKind::ObjectData,
+                MAX_DIRECT_GENERATION,
+                3,
+                block as u32,
+                1,
+            );
+            retired.state = BlockState::Retired as u8;
+            region.write_block_meta(block, retired).unwrap();
+            region.flush_block_meta_range(block, 1).unwrap();
+        }
+        region.fence().unwrap();
+        let plan = publication(&region, 1);
+        let before = region.read(0, region.view().bytes_len()).unwrap();
+        let streams = region.streams.clone();
+        no_io(|| {
+            let error = prepare(&region, &plan).unwrap_err();
+            assert!(error.downcast_ref::<ControlSpaceDeficit>().is_some());
+        });
+        assert_eq!(region.streams, streams);
+        assert_eq!(region.read(0, region.view().bytes_len()).unwrap(), before);
+        for block in candidates {
+            assert_eq!(region.block_metas[block].generation, MAX_DIRECT_GENERATION);
+            assert_eq!(
+                region.block_metas[block].state().unwrap(),
+                BlockState::Retired
+            );
+        }
+    }
+
+    #[test]
+    fn control_reservation_geometry_last_direct_generation_is_usable_once_then_excluded() {
+        use crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION;
+        let (_directory, mut region) = fixture();
+        let block = region
+            .block_metas
+            .iter()
+            .position(|meta| meta.state().unwrap() == BlockState::Free)
+            .unwrap();
+        let mut retired = BlockMeta::active(
+            BlockKind::ObjectData,
+            MAX_DIRECT_GENERATION - 1,
+            3,
+            block as u32,
+            1,
+        );
+        retired.state = BlockState::Retired as u8;
+        region.write_block_meta(block, retired).unwrap();
+        region.flush_block_meta_range(block, 1).unwrap();
+        region.fence().unwrap();
+        let plan = publication(&region, 1);
+        let before = region.read(0, region.view().bytes_len()).unwrap();
+        no_io(|| {
+            let geometry = prepare(&region, &plan).unwrap();
+            let claim = geometry
+                .claims()
+                .iter()
+                .find(|claim| claim.start() == block as u32)
+                .unwrap();
+            assert_eq!(claim.blocks(), 1);
+            assert_eq!(claim.generation(), MAX_DIRECT_GENERATION);
+        });
+        assert_eq!(region.read(0, region.view().bytes_len()).unwrap(), before);
+        // Model that final claim's subsequent retirement. No generation reset or
+        // wrapping claim may be used after the last encodable allocation.
+        retired.generation = MAX_DIRECT_GENERATION;
+        region.write_block_meta(block, retired).unwrap();
+        region.flush_block_meta_range(block, 1).unwrap();
+        region.fence().unwrap();
+        let before = region.read(0, region.view().bytes_len()).unwrap();
+        no_io(|| {
+            let geometry = prepare(&region, &plan).unwrap();
+            for claim in geometry.claims() {
+                assert!(
+                    (block as u32) < claim.start()
+                        || (block as u32) >= claim.start() + claim.blocks()
+                );
+                assert!(claim.generation() <= MAX_DIRECT_GENERATION);
+            }
+        });
+        assert_eq!(region.read(0, region.view().bytes_len()).unwrap(), before);
+    }
 }
