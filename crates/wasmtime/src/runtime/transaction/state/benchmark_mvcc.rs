@@ -3,6 +3,38 @@
 //! injection points. The single-version benchmark commit is in `state.rs`.
 use super::*;
 
+#[derive(Debug)]
+pub(crate) struct BenchmarkMvccTerminalCommitState {
+    visibility: Arc<mvcc::MvccRuntime>,
+    commit: Arc<mvcc::CommitRecord>,
+    pending: Option<mvcc::PendingCommitRegistration>,
+    certification: Option<concurrency::MvccCertificationPermit>,
+    user_region_permit: Option<region_runtime::UserTransactionRegionPermit>,
+    prepared: PreparedDomainValues,
+    /// Granules whose home holds the prepared value. Written before the
+    /// commit point unless `homes_after_commit`; a rollback restores exactly
+    /// these.
+    installed: BTreeSet<GranuleId>,
+    /// Granules whose logging-scheme image is durable in the log: an undo
+    /// before-image (Zero, Undo) or a redo after-image (Redo).
+    image_logged: BTreeSet<GranuleId>,
+    /// The homes are written after the commit point
+    /// (`LoggingScheme::HOMES_AFTER_COMMIT` on a logged memory). Fixed by the
+    /// first pre-commit step, so a retry resumes the same sequence.
+    homes_after_commit: bool,
+    /// `homes_after_commit`: every home is installed and the commit's image
+    /// chunks were handed to retirement (`finish_tmemory_redo_install`).
+    images_retired: bool,
+    stream_id: u32,
+    txid: u32,
+    final_marker: Option<PendingCommitLogEntry>,
+    lp_published: bool,
+    version_bumps_applied: bool,
+    wrote: bool,
+    decision: MvccTerminalDecision,
+    completion_error: Option<String>,
+}
+
 impl TransactionState {
     pub(crate) fn take_benchmark_committed_mvcc_versions_after_error(&mut self) -> u64 {
         mem::take(&mut self.benchmark_committed_mvcc_versions_after_error)

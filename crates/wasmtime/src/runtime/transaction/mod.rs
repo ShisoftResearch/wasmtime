@@ -273,7 +273,9 @@ pub(crate) use state::{
     TransactionStateG,
 };
 #[cfg(feature = "transaction-mvcc")]
-pub(crate) use state::{MvccInPlaceHomes, MvccTerminalDecision, SelectedMvccTerminalCommitState};
+pub(crate) use state::{
+    MvccInPlaceHomes, MvccTerminalCommitState, MvccTerminalDecision, SelectedMvccTerminalCommitState,
+};
 pub(crate) use state::NativeExternRoot;
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) use state::PreparedDirectCommit;

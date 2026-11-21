@@ -19,6 +19,27 @@ const _: () = assert!(
         == <SelectedVisibility as Visibility>::KIND.multiversion()
 );
 
+/// The slot `Visibility::TerminalCommit` names: empty, or one terminal
+/// commit in flight.
+pub(crate) trait TerminalCommitSlot: Default {
+    /// A terminal commit is in flight.
+    fn is_pending(&self) -> bool;
+}
+
+impl TerminalCommitSlot for () {
+    #[inline(always)]
+    fn is_pending(&self) -> bool {
+        false
+    }
+}
+
+impl<T> TerminalCommitSlot for Option<T> {
+    #[inline(always)]
+    fn is_pending(&self) -> bool {
+        self.is_some()
+    }
+}
+
 /// Compile-selected transaction visibility policy.
 pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// The visibility mode this type stands for.
@@ -26,6 +47,11 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
     /// Reads resolve through a per-transaction snapshot of retained versions.
     const MULTIVERSION: bool = matches!(Self::KIND, super::TransactionVisibilityMode::Mvcc);
     type Snapshot: core::fmt::Debug;
+    /// The state of a terminal commit that outlives the call that began it,
+    /// kept by the transaction state and its suspended workspaces. Only an
+    /// MVCC commit does (`MvccTerminalCommitState`); single-version builds
+    /// keep `()`, so the field costs nothing there.
+    type TerminalCommit<A: super::Addressing>: TerminalCommitSlot;
 
     fn begin_snapshot(&self) -> Result<Self::Snapshot>;
     fn snapshot_timestamp(snapshot: &Self::Snapshot) -> CommitTimestamp;

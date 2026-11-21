@@ -3269,16 +3269,15 @@ impl TransactionRegionRuntime {
         })
     }
 
-    #[cfg(feature = "transaction-mvcc")]
+    /// The MVCC tests' name for `acquire_granule_write` (the same call).
+    #[cfg(all(test, feature = "transaction-mvcc"))]
     pub(crate) fn acquire_mvcc_granule_write(
         &self,
         transaction: TransactionId,
         granule: GranuleId,
         current_version: u64,
     ) -> Result<TransactionConflictAction> {
-        self.acquire_granule_with(transaction, granule, true, |concurrency| {
-            concurrency.acquire_mvcc_granule_write(transaction, granule, current_version)
-        })
+        self.acquire_granule_write(transaction, granule, current_version)
     }
 
     pub(crate) fn validate_granule_read(

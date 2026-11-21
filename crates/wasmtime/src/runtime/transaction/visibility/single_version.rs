@@ -19,6 +19,7 @@ impl Visibility for SingleVersionVisibility {
         super::super::TransactionVisibilityMode::SingleVersion;
 
     type Snapshot = ();
+    type TerminalCommit<A: crate::runtime::transaction::Addressing> = ();
 
     fn begin_snapshot(&self) -> Result<Self::Snapshot> {
         Ok(())
