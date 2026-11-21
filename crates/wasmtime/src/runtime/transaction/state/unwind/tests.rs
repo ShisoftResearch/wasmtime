@@ -302,7 +302,7 @@ fn terminal(
     // Empty pending terminal state is sufficient for the retention gate; it is
     // not an acknowledged publication and does not fabricate a log marker.
     Ok(SelectedMvccTerminalCommitState {
-        prepared_commit: SelectedAddressing::prepare_commit(state, _objects)?,
+        prepared_commit: SelectedCommitStaging::prepare_commit(state, _objects)?,
         commit_admission: None,
         instance: InstanceId::from_u32(0),
         stream_id: 0,

@@ -1,7 +1,9 @@
 //! Persistent-offset addressing (`PersistentOffset`): references name
 //! physical storage offsets with generations. Compiled only into
 //! `transaction-address-offset` builds, where it is `SelectedAddressing`.
-use super::super::region_runtime::PersistentGcRegionPermit;
+use super::super::persist::{DurableSink, StreamPublisher};
+use super::super::region_runtime::{PersistentGcRegionPermit, TransactionRegionRuntime};
+use super::super::state::PersistentRootDelta;
 use super::*;
 use crate::runtime::vm::RecoveredRegion;
 
@@ -22,10 +24,7 @@ impl Addressing for PersistentOffset {
     type Mutator = super::super::state::DirectMutatorState;
     type StateExt = super::super::state::DirectStateExt;
 
-    type PreparedCommit = super::super::state::PreparedDirectCommit;
-    type CommitAdmission = super::super::region_runtime::DirectChainPublicationGuard;
-    type Targets = alloc::collections::BTreeMap<super::super::ObjectId, u64>;
-    type PublicationPlan = super::super::persist::DirectPublicationPlan;
+    type Commit = DirectCommitStaging;
     type Recovery = DirectRecoveryStaging;
     type Gc = SelectedOffsetGcFormat;
     #[cfg(feature = "transaction-gc-offset-moving")]
@@ -69,34 +68,46 @@ impl HomeAddressing for PersistentOffset {
     }
 }
 
-impl CommitAddressing for PersistentOffset {
+/// The offsets' commit staging (`Addressing::Commit`): the direct commit's
+/// classification and chain admission, the relocation of local handles at the
+/// commit point, the physical chain plan of a publication batch, and the
+/// settlement of its outcome in the direct-chain registry.
+pub(crate) struct DirectCommitStaging;
+
+impl CommitStaging for DirectCommitStaging {
+    type Addressing = PersistentOffset;
+    type Prepared = super::super::state::PreparedDirectCommit;
+    type Admission = super::super::region_runtime::DirectChainPublicationGuard;
+    type Targets = alloc::collections::BTreeMap<super::super::ObjectId, u64>;
+    type PublicationPlan = super::super::persist::DirectPublicationPlan;
+
     #[inline]
     fn prepare_commit(
-        state: &mut TransactionStateG<Self::Components>,
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         objects: &ObjectTable,
-    ) -> Result<Self::PreparedCommit> {
+    ) -> Result<Self::Prepared> {
         state.prepare_direct_commit(objects)
     }
     #[inline]
     fn acquire_commit_admission(
-        prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self::Components>,
+        prepared: &Self::Prepared,
+        state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         runtime: &TransactionRegionRuntime,
-    ) -> Result<Option<Self::CommitAdmission>> {
+    ) -> Result<Option<Self::Admission>> {
         prepared.acquire(state, runtime)
     }
     #[inline]
     fn validate_pending_commit(
-        prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self::Components>,
+        prepared: &Self::Prepared,
+        state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         objects: &ObjectTable,
     ) -> Result<()> {
         prepared.validate_pending(state, objects)
     }
     #[inline]
     fn validate_commit(
-        prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self::Components>,
+        prepared: &Self::Prepared,
+        state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         publications: &[PendingPublication],
         roots: &PersistentRootDelta,
     ) -> Result<()> {
@@ -104,14 +115,14 @@ impl CommitAddressing for PersistentOffset {
     }
     #[inline]
     fn retain_quarantined_admission(
-        state: &mut TransactionStateG<Self::Components>,
-        admission: Option<Self::CommitAdmission>,
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
+        admission: Option<Self::Admission>,
     ) {
         state.retain_quarantined_direct_commit_admission(admission)
     }
     fn relocation_targets(
-        prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self::Components>,
+        prepared: &Self::Prepared,
+        state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         publications: &[PendingPublication],
         markers: &[PendingCommitLogEntry],
     ) -> Result<Option<Self::Targets>> {
@@ -122,12 +133,15 @@ impl CommitAddressing for PersistentOffset {
     fn publish_relocated<R>(
         store: &mut StoreOpaque,
         targets: &Self::Targets,
-        publish: impl FnOnce(&mut TransactionStateG<Self::Components>, &mut ObjectTable) -> Result<R>,
+        publish: impl FnOnce(
+            &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
+            &mut ObjectTable,
+        ) -> Result<R>,
     ) -> Result<R> {
         store.publish_direct_reference_relocation_admitted(targets, publish)
     }
     fn prepare_publication_plan(
-        state: &mut TransactionStateG<Self::Components>,
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         objects: &ObjectTable,
         stream_id: u32,
         txid: u32,
@@ -159,22 +173,28 @@ impl CommitAddressing for PersistentOffset {
     }
     #[inline]
     fn settle_publication(
-        state: &mut TransactionStateG<Self::Components>,
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         publications: &[PendingPublication],
         result: &Result<Vec<PendingCommitLogEntry>>,
     ) -> Result<()> {
         state.settle_direct_publication(publications, result)
     }
     #[inline]
-    fn after_commit_lp(state: &mut TransactionStateG<Self::Components>) -> Result<()> {
+    fn after_commit_lp(
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
+    ) -> Result<()> {
         state.commit_owned_direct_chain_after_lp()
     }
     #[inline]
-    fn finish_outcome(state: &mut TransactionStateG<Self::Components>) -> Result<()> {
+    fn finish_outcome(
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
+    ) -> Result<()> {
         state.finish_direct_chain_outcome()
     }
     #[inline]
-    fn abort_outcome(state: &mut TransactionStateG<Self::Components>) -> Result<()> {
+    fn abort_outcome(
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
+    ) -> Result<()> {
         state.abort_direct_chain_outcome()
     }
     fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()> {
@@ -197,7 +217,7 @@ impl CommitAddressing for PersistentOffset {
                 // finalization never retains or traverses; resolving it would only
                 // take a source lease and mark an inert escape. Every other word
                 // (volatile, local, extern) keeps the identity lookup.
-                if Self::is_persistent_ref(u64::from(raw)) {
+                if PersistentOffset::is_persistent_ref(u64::from(raw)) {
                     return Ok(raw);
                 }
                 if let Some(object) = state.known_object_id_for_transaction_ref_handle(objects, raw)

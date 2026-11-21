@@ -414,7 +414,7 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         let (mut object_publications, volatile_objects, homes) =
             state.prepare_mvcc_object_payload_publications(object_table)?;
         let root_delta = state.staged_persistent_root_delta(&*object_table)?;
-        SelectedAddressing::validate_commit(
+        SelectedCommitStaging::validate_commit(
             &prepared_commit,
             state,
             &object_publications,
@@ -443,7 +443,7 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         .objects
         .retain(|object, _| !homes.updates_object(*object));
     let mut homes = homes;
-    SelectedAddressing::stage_native_commit_history(
+    SelectedCommitStaging::stage_native_commit_history(
         store.store_opaque_mut().transaction_state_mut(),
         &mut pending,
         stream_id,
@@ -515,13 +515,13 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
     {
         let admission = (|| -> Result<()> {
             if terminal.commit_admission.is_none() {
-                terminal.commit_admission = SelectedAddressing::acquire_commit_admission(
+                terminal.commit_admission = SelectedCommitStaging::acquire_commit_admission(
                     &terminal.prepared_commit,
                     store.store_opaque().transaction_state(),
                     store.store_opaque().transaction_region_runtime(),
                 )?;
             }
-            SelectedAddressing::validate_commit(
+            SelectedCommitStaging::validate_commit(
                 &terminal.prepared_commit,
                 store.store_opaque().transaction_state(),
                 &terminal.durable_publications,
@@ -688,7 +688,7 @@ fn finish_mvcc_pre_decision_failure(
     }
     // The transaction is aborted: retire its publication outcome as one
     // (offsets: the aborted births leave the direct-chain registry, rule B).
-    SelectedAddressing::abort_outcome(store.store_opaque_mut().transaction_state_mut())?;
+    SelectedCommitStaging::abort_outcome(store.store_opaque_mut().transaction_state_mut())?;
     let rollback = rollback_mvcc_current_values(store, visibility, &mut terminal);
     let remove_versions = if abort_record.is_ok() && rollback.is_ok() {
         visibility.remove_aborted_commit_versions(&terminal.commit)
@@ -913,7 +913,7 @@ fn publish_mvcc_durable_values(
         // whose final marker came from linear-memory undo publication.
         return Ok(());
     }
-    if SelectedAddressing::publishes_native_graph(&terminal.prepared_commit) {
+    if SelectedCommitStaging::publishes_native_graph(&terminal.prepared_commit) {
         ensure!(
             terminal.durable_publication_markers.is_empty(),
             "direct publication cannot resume a partial graph batch"
@@ -1066,7 +1066,7 @@ fn force_complete_mvcc_commit(
         install_mvcc_global_value(store, terminal.instance, granule, value)?;
         terminal.installed.globals.insert(granule);
     }
-    let committed_targets = SelectedAddressing::committed_targets(
+    let committed_targets = SelectedCommitStaging::committed_targets(
         store.store_opaque().transaction_state(),
         &terminal.durable_publications,
         &terminal.durable_publication_markers,
@@ -1084,7 +1084,8 @@ fn force_complete_mvcc_commit(
         // Newly grown granules were not present in the pre-LP root inventory.
         // Their semantic identities must use this accepted publication's
         // destinations even while installation of RAM object metadata is pending.
-        let value = SelectedAddressing::rewrite_committed_table_value(&committed_targets, value)?;
+        let value =
+            SelectedCommitStaging::rewrite_committed_table_value(&committed_targets, value)?;
         install_mvcc_table_value(store, terminal.instance, granule, &value)?;
         terminal.installed.tables.insert(granule);
     }
@@ -1176,7 +1177,7 @@ fn publish_mvcc_record_and_cleanup(
     // serialised this object's committers through their publish), so the
     // store may now drop the pre-images (install the images) no pin needs.
     mvcc_commit_sequence::publish_mvcc_homes(store, terminal)?;
-    SelectedAddressing::finish_outcome(store.store_opaque_mut().transaction_state_mut())?;
+    SelectedCommitStaging::finish_outcome(store.store_opaque_mut().transaction_state_mut())?;
     #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterRecordTransition)?;
     #[cfg(test)]

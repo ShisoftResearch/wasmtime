@@ -117,13 +117,13 @@ use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
 use crate::runtime::transaction::addressing::SELECTED_IS_OFFSET;
 use crate::runtime::transaction::{
-    Addressing, CommitAddressing, ExternAddressing, ObjectAccessAddressing, ObjectFieldRead,
-    RefClass, ReferenceAddressing, SelectedAddressing, TransactionAddressingMode,
+    Addressing, CommitStaging, ExternAddressing, ObjectAccessAddressing, ObjectFieldRead, RefClass,
+    ReferenceAddressing, SelectedAddressing, SelectedCommitStaging, TransactionAddressingMode,
 };
 use crate::runtime::transaction::{LoggingScheme, SelectedLoggingScheme, SelectedVisibility, Visibility};
 use crate::runtime::transaction::{TMemoryGranuleSnapshot, collect_tmemory_access_versions};
 #[cfg(feature = "transaction-mvcc")]
-use crate::runtime::transaction::{MvccAddressing, MvccExternAddressing};
+use crate::runtime::transaction::{MvccCommitStaging, MvccExternAddressing};
 #[cfg(feature = "gc")]
 use crate::runtime::transaction::DurableExternRefHostData;
 #[cfg(all(test, feature = "transaction-mvcc"))]
@@ -1210,7 +1210,7 @@ fn preserve_transaction_commit_references(store: &mut dyn VMStore) -> Result<()>
         .store_opaque_mut()
         .transaction_state_mut()
         .suppress_mutator();
-    SelectedAddressing::preserve_commit_stack_roots(store.store_opaque_mut())?;
+    SelectedCommitStaging::preserve_commit_stack_roots(store.store_opaque_mut())?;
     transaction_preserve_global_refs(store)?;
 
     Ok(())
@@ -1275,15 +1275,15 @@ fn crash_after_commit_lp_for_test() {
 fn prepare_commit_with_admission(
     store: &mut dyn VMStore,
 ) -> Result<(
-    <SelectedAddressing as Addressing>::PreparedCommit,
-    Option<<SelectedAddressing as Addressing>::CommitAdmission>,
+    <SelectedCommitStaging as CommitStaging>::Prepared,
+    Option<<SelectedCommitStaging as CommitStaging>::Admission>,
 )> {
     let prepared = {
         let opaque = store.store_opaque_mut();
         let (state, objects) = opaque.transaction_state_and_object_table_mut();
-        SelectedAddressing::prepare_commit(state, objects)?
+        SelectedCommitStaging::prepare_commit(state, objects)?
     };
-    let admission = SelectedAddressing::acquire_commit_admission(
+    let admission = SelectedCommitStaging::acquire_commit_admission(
         &prepared,
         store.store_opaque().transaction_state(),
         store.store_opaque().transaction_region_runtime(),
@@ -1298,21 +1298,21 @@ fn publish_transaction_commit_authority(
     marker: crate::runtime::transaction::persist::PendingCommitLogEntry,
     publications: &[crate::runtime::transaction::persist::PendingPublication],
     markers: &[crate::runtime::transaction::persist::PendingCommitLogEntry],
-    prepared: &<SelectedAddressing as Addressing>::PreparedCommit,
+    prepared: &<SelectedCommitStaging as CommitStaging>::Prepared,
 ) -> Result<()> {
-    SelectedAddressing::validate_commit(
+    SelectedCommitStaging::validate_commit(
         prepared,
         store.store_opaque().transaction_state(),
         publications,
         &Default::default(),
     )?;
-    if let Some(targets) = SelectedAddressing::relocation_targets(
+    if let Some(targets) = SelectedCommitStaging::relocation_targets(
         prepared,
         store.store_opaque().transaction_state(),
         publications,
         markers,
     )? {
-        SelectedAddressing::publish_relocated(
+        SelectedCommitStaging::publish_relocated(
             store.store_opaque_mut(),
             &targets,
             |state, _objects| state.publish_commit_lp_authority(stream, txid, marker),

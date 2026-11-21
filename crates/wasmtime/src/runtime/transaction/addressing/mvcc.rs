@@ -2,7 +2,7 @@
 //! `transaction-mvcc`, as traits beside `Addressing`, so the shape of the
 //! addressing interface does not depend on the visibility feature.
 
-use super::{CommitAddressing, ExternAddressing, ObjectTableAddressing};
+use super::{Addressing, CommitStaging, ExternAddressing, NoCommitStaging, ObjectTableAddressing};
 use crate::prelude::*;
 use crate::runtime::store::StoreOpaque;
 use crate::runtime::transaction::TableGranuleSnapshot;
@@ -15,18 +15,23 @@ use crate::runtime::transaction::persist::{PendingCommitLogEntry, PendingPublica
 use crate::runtime::transaction::state::TransactionStateG;
 use alloc::sync::Arc;
 
-/// The commit hooks an addressing mode needs only under MVCC: the commit's
-/// native graph and its committed targets, the quarantined owner's
-/// terminal-commit retry, and the native chain history of an MVCC commit.
-/// It requires [`MvccExternAddressing`], so the one visibility bound of
-/// [`CompleteAddressing`](super::CompleteAddressing) (`VisibilityAddressing`)
-/// covers both MVCC traits.
-pub(crate) trait MvccAddressing: CommitAddressing + MvccExternAddressing {
+/// The commit-staging hooks a mode needs only under MVCC, on its
+/// `Addressing::Commit`: the commit's native graph and its committed targets,
+/// the quarantined owner's terminal-commit retry, and the native chain
+/// history of an MVCC commit.
+///
+/// # Implementing
+///
+/// `NoCommitStaging` has the impl below for every mode; a mode with its own
+/// commit staging implements it for that type in this file (offsets:
+/// `DirectCommitStaging`). Required through the `Addressing::Commit` bound
+/// (`VisibilityCommitStaging`) in MVCC builds.
+pub(crate) trait MvccCommitStaging: CommitStaging {
     /// The commit publishes a physical graph (a resumed partial batch cannot).
-    fn publishes_native_graph(prepared: &Self::PreparedCommit) -> bool;
+    fn publishes_native_graph(prepared: &Self::Prepared) -> bool;
     /// Destinations of an accepted publication.
     fn committed_targets(
-        state: &TransactionStateG<Self::Components>,
+        state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         publications: &[PendingPublication],
         markers: &[PendingCommitLogEntry],
     ) -> Result<Self::Targets>;
@@ -37,7 +42,7 @@ pub(crate) trait MvccAddressing: CommitAddressing + MvccExternAddressing {
     ) -> Result<TableGranuleSnapshot>;
     /// A quarantined commit point owner may keep driving its terminal commit.
     fn quarantined_owner(
-        state: &TransactionStateG<Self::Components>,
+        state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
         thread_transaction: Option<TransactionId>,
         stream_id: u32,
         txid: u32,
@@ -45,7 +50,7 @@ pub(crate) trait MvccAddressing: CommitAddressing + MvccExternAddressing {
     /// Stage the native chain publication of a durable MVCC commit and keep
     /// RAM history only for objects the physical chain does not hold.
     fn stage_native_commit_history(
-        state: &mut TransactionStateG<Self::Components>,
+        state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
         pending: &mut PendingCommitRegistration,
         stream_id: u32,
         txid: u32,
@@ -62,9 +67,10 @@ pub(crate) trait MvccAddressing: CommitAddressing + MvccExternAddressing {
 ///
 /// # Implementing
 ///
-/// Implement it beside the mode's `MvccAddressing` impl in this file; a mode
-/// without explicit bindings bails, as the object table does. Required of
-/// every mode in MVCC builds through [`CompleteAddressing`](super::CompleteAddressing).
+/// Implement it for the mode in this file; a mode without explicit bindings
+/// bails, as the object table does. Required of every mode in MVCC builds
+/// through [`CompleteAddressing`](super::CompleteAddressing)
+/// (`VisibilityAddressing`).
 pub(crate) trait MvccExternAddressing: ExternAddressing {
     /// The durable identity bound to a native extern slot.
     fn extern_durable_identity_for_native(
@@ -78,14 +84,14 @@ pub(crate) trait MvccExternAddressing: ExternAddressing {
     ) -> Result<u32>;
 }
 
-impl MvccAddressing for ObjectTableAddressing {
+impl<A: Addressing> MvccCommitStaging for NoCommitStaging<A> {
     #[inline(always)]
     fn publishes_native_graph(_prepared: &()) -> bool {
         false
     }
     #[inline(always)]
     fn committed_targets(
-        _state: &TransactionStateG<Self::Components>,
+        _state: &TransactionStateG<A::Components>,
         _publications: &[PendingPublication],
         _markers: &[PendingCommitLogEntry],
     ) -> Result<()> {
@@ -100,7 +106,7 @@ impl MvccAddressing for ObjectTableAddressing {
     }
     #[inline(always)]
     fn quarantined_owner(
-        _state: &TransactionStateG<Self::Components>,
+        _state: &TransactionStateG<A::Components>,
         _thread_transaction: Option<TransactionId>,
         _stream_id: u32,
         _txid: u32,
@@ -109,7 +115,7 @@ impl MvccAddressing for ObjectTableAddressing {
     }
     #[inline(always)]
     fn stage_native_commit_history(
-        _state: &mut TransactionStateG<Self::Components>,
+        _state: &mut TransactionStateG<A::Components>,
         _pending: &mut PendingCommitRegistration,
         _stream_id: u32,
         _txid: u32,
@@ -140,16 +146,17 @@ impl MvccExternAddressing for ObjectTableAddressing {
 #[cfg(feature = "transaction-address-offset")]
 mod offset_hooks {
     use super::super::PersistentOffset;
+    use super::super::offset::DirectCommitStaging;
     use super::*;
 
-    impl MvccAddressing for PersistentOffset {
+    impl MvccCommitStaging for DirectCommitStaging {
         #[inline]
-        fn publishes_native_graph(prepared: &Self::PreparedCommit) -> bool {
+        fn publishes_native_graph(prepared: &Self::Prepared) -> bool {
             prepared.publishes_native_graph()
         }
         #[inline]
         fn committed_targets(
-            state: &TransactionStateG<Self::Components>,
+            state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
             publications: &[PendingPublication],
             markers: &[PendingCommitLogEntry],
         ) -> Result<Self::Targets> {
@@ -177,7 +184,7 @@ mod offset_hooks {
         }
         #[inline]
         fn quarantined_owner(
-            state: &TransactionStateG<Self::Components>,
+            state: &TransactionStateG<<Self::Addressing as Addressing>::Components>,
             thread_transaction: Option<TransactionId>,
             stream_id: u32,
             txid: u32,
@@ -185,7 +192,7 @@ mod offset_hooks {
             state.quarantined_direct_owner(thread_transaction, stream_id, txid)
         }
         fn stage_native_commit_history(
-            state: &mut TransactionStateG<Self::Components>,
+            state: &mut TransactionStateG<<Self::Addressing as Addressing>::Components>,
             pending: &mut PendingCommitRegistration,
             stream_id: u32,
             txid: u32,

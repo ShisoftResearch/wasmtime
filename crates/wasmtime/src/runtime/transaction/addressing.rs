@@ -6,15 +6,15 @@
 //!
 //! | Trait | Hooks |
 //! |---|---|
-//! | [`CommitAddressing`] | classify, admit and validate a commit; relocate at the commit point; publish; settle the outcome |
 //! | [`ReferenceAddressing`] | decode and encode reference words and durable root slots; resolve identities |
 //! | [`ExternAddressing`] | the Store's extern bridge words and durable extern bindings; native exception payload words |
 //! | [`MutatorAddressing`] | the per-Store mutator's segment and workspace epoch |
 //! | [`ObjectAccessAddressing`] | object reads and writes through a reference word; the mode's read cache ahead of the canonical read |
 //! | [`HomeAddressing`] | in-place object homes: which committed writes overwrite a home, and the mode's own check of a home overwrite |
 //! | [`GcRecordFormat`] (`addressing/gc_format.rs`, the provided type `Addressing::Gc`) | the durable GC record format: control-record identifiers, envelope size, survivor proofs, survivor witness framing |
+//! | [`CommitStaging`] (`addressing/commit_staging.rs`, the provided type `Addressing::Commit`) | classify, admit and validate a commit; relocate at the commit point; publish; settle the outcome |
 //! | [`RecoveryStaging`] (`addressing/recovery_staging.rs`, the provided type `Addressing::Recovery`) | staged install from a recovered region |
-//! | `MvccAddressing` (`addressing/mvcc.rs`, MVCC builds) | the native graph and committed targets of an MVCC commit |
+//! | `MvccCommitStaging` (`addressing/mvcc.rs`, MVCC builds, on `Addressing::Commit`) | the native graph and committed targets of an MVCC commit |
 //! | `MvccExternAddressing` (`addressing/mvcc.rs`, MVCC builds) | explicit durable extern bindings |
 //!
 //! `SelectedAddressing` picks the build's mode; dispatch is static.
@@ -28,9 +28,8 @@
 //! (which adds `ObjectAccessAddressing`), turn a missing sub-trait into a
 //! compile error naming the trait and component manual M04 4.10.
 
-use super::persist::{DurableSink, PendingCommitLogEntry, PendingPublication, StreamPublisher};
-use super::region_runtime::TransactionRegionRuntime;
-use super::state::{PersistentRootDelta, TransactionStateG};
+use super::persist::{PendingCommitLogEntry, PendingPublication};
+use super::state::TransactionStateG;
 use super::visibility::ReadBackoffOf;
 use super::{
     ObjectId, ObjectTable, TransactionAddressingMode, TransactionBuildComponents,
@@ -43,6 +42,8 @@ use crate::prelude::*;
 use crate::runtime::store::StoreOpaque;
 use wasmtime_environ::TransactionRefBits;
 
+mod commit_staging;
+pub(crate) use commit_staging::{CommitStaging, NoCommitStaging};
 mod gc_format;
 pub(crate) use gc_format::{
     GcRecordFormat, ObjectTableGcFormat, SelectedGcFormat, SelectedOffsetGcFormat,
@@ -50,26 +51,38 @@ pub(crate) use gc_format::{
 mod recovery_staging;
 pub(crate) use recovery_staging::{NoRecoveryStaging, RecoveryStaging};
 
-// The hooks a mode needs only under the selected visibility. MVCC builds
-// compile `MvccAddressing` and require it of every mode; a single-version
-// build requires nothing (a blanket-implemented empty trait).
+// The hooks a mode and its commit staging need only under the selected
+// visibility. MVCC builds compile `MvccExternAddressing` and
+// `MvccCommitStaging` and require them of every mode and of its
+// `Addressing::Commit`; a single-version build requires nothing (two
+// blanket-implemented empty traits).
 cfg_select! {
     feature = "transaction-mvcc" => {
         mod mvcc;
-        pub(crate) use mvcc::{MvccAddressing, MvccExternAddressing};
-        pub(crate) use mvcc::MvccAddressing as VisibilityAddressing;
+        pub(crate) use mvcc::{MvccCommitStaging, MvccExternAddressing};
+        pub(crate) use mvcc::MvccCommitStaging as VisibilityCommitStaging;
+        pub(crate) use mvcc::MvccExternAddressing as VisibilityAddressing;
     }
     _ => {
         /// The addressing hooks the selected visibility needs from every
-        /// mode: none in a single-version build (`MvccAddressing`, with
-        /// `MvccExternAddressing`, in an MVCC build). Part of
-        /// [`CompleteAddressing`].
+        /// mode: none in a single-version build (`MvccExternAddressing` in an
+        /// MVCC build). Part of [`CompleteAddressing`].
         ///
         /// # Implementing
         ///
         /// Nothing to implement: every type has the blanket impl.
         pub(crate) trait VisibilityAddressing {}
         impl<A: ?Sized> VisibilityAddressing for A {}
+
+        /// The commit-staging hooks the selected visibility needs from every
+        /// mode's `Addressing::Commit`: none in a single-version build
+        /// (`MvccCommitStaging` in an MVCC build).
+        ///
+        /// # Implementing
+        ///
+        /// Nothing to implement: every type has the blanket impl.
+        pub(crate) trait VisibilityCommitStaging {}
+        impl<C: ?Sized> VisibilityCommitStaging for C {}
     }
 }
 
@@ -107,13 +120,14 @@ pub(crate) enum RefClass {
 /// # Implementing
 ///
 /// Provide a unit type that implements this trait and every sub-trait
-/// (`CommitAddressing`, `ReferenceAddressing`, `ExternAddressing`,
-/// `MutatorAddressing`, `HomeAddressing` with its home `Key`, and
-/// `MvccAddressing` and `MvccExternAddressing` in MVCC builds);
-/// `ObjectAccessAddressing` is implemented only for the selected mode, in its
-/// own module. Assert the checklist beside the impl
+/// (`ReferenceAddressing`, `ExternAddressing`, `MutatorAddressing`,
+/// `HomeAddressing` with its home `Key`, and `MvccExternAddressing` in MVCC
+/// builds); `ObjectAccessAddressing` is implemented only for the selected
+/// mode, in its own module. Assert the checklist beside the impl
 /// (`const _: () = assert_complete_addressing::<NewMode>();`,
 /// [`CompleteAddressing`]). Name `Components = BuildComponents<Self>`, a
+/// commit staging `Commit` ([`CommitStaging`], `NoCommitStaging<Self>`
+/// without one; it also implements `MvccCommitStaging` in MVCC builds), a
 /// recovery staging `Recovery` ([`RecoveryStaging`], `NoRecoveryStaging<Self>`
 /// without one), a GC record format `Gc` ([`GcRecordFormat`],
 /// `addressing/gc_format.rs`) and a `MovingEpoch` (`NoMovingEpoch` without
@@ -175,14 +189,13 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// addressing, nothing for the object table).
     type StateExt: Default + Send + core::fmt::Debug;
 
-    /// What `prepare_commit` decided; carried across commit retries.
-    type PreparedCommit: Send + core::fmt::Debug;
-    /// Authority held across an uncertain commit point.
-    type CommitAdmission: Send + core::fmt::Debug;
-    /// Relocation targets of rewritten edges.
-    type Targets;
-    /// Chain publication plan handed to the stream publisher.
-    type PublicationPlan: Send;
+    /// The commit staging of this mode: how a commit is classified, admitted,
+    /// validated, relocated, published and settled
+    /// (`addressing/commit_staging.rs`). A neighbouring protocol the mode
+    /// parameterises, called through `SelectedCommitStaging`;
+    /// `NoCommitStaging<Self>` where the mode stages nothing. In MVCC builds
+    /// it also carries the MVCC commit hooks (`VisibilityCommitStaging`).
+    type Commit: CommitStaging<Addressing = Self> + VisibilityCommitStaging;
     /// The recovery staging of this mode: what scan recovery stages from the
     /// recovered region and installs after it (`addressing/recovery_staging.rs`).
     /// A neighbouring protocol the mode parameterises, called through
@@ -199,84 +212,6 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// records and the survivor moves a control capture carries.
     /// `NoMovingEpoch` where the epoch is not compiled in.
     type MovingEpoch: super::moving_epoch::GcMovingEpoch;
-}
-
-/// The commit side of an addressing mode: classify, admit and validate a
-/// commit, relocate the references its commit point rewrites, publish its
-/// records, and settle the outcome.
-pub(crate) trait CommitAddressing: Addressing {
-    /// Classify the commit before any effect; must not mutate durable state.
-    fn prepare_commit(
-        state: &mut TransactionStateG<Self::Components>,
-        objects: &ObjectTable,
-    ) -> Result<Self::PreparedCommit>;
-    /// Freeze Store attachment until the commit's root fixups finish.
-    fn acquire_commit_admission(
-        prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self::Components>,
-        runtime: &TransactionRegionRuntime,
-    ) -> Result<Option<Self::CommitAdmission>>;
-    /// Prove the plan still matches the transaction before publication.
-    fn validate_pending_commit(
-        prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self::Components>,
-        objects: &ObjectTable,
-    ) -> Result<()>;
-    /// Prove the plan still matches the prepared publications.
-    fn validate_commit(
-        prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self::Components>,
-        publications: &[PendingPublication],
-        roots: &PersistentRootDelta,
-    ) -> Result<()>;
-    /// Keep the admission after an uncertain commit point.
-    fn retain_quarantined_admission(
-        state: &mut TransactionStateG<Self::Components>,
-        admission: Option<Self::CommitAdmission>,
-    );
-    /// Targets the commit point must relocate references to, when it has any.
-    fn relocation_targets(
-        prepared: &Self::PreparedCommit,
-        state: &TransactionStateG<Self::Components>,
-        publications: &[PendingPublication],
-        markers: &[PendingCommitLogEntry],
-    ) -> Result<Option<Self::Targets>>;
-    /// Run `publish` with every reference rewritten to `targets` admitted.
-    fn publish_relocated<R>(
-        store: &mut StoreOpaque,
-        targets: &Self::Targets,
-        publish: impl FnOnce(&mut TransactionStateG<Self::Components>, &mut ObjectTable) -> Result<R>,
-    ) -> Result<R>;
-    /// Plan the durable chain of a publication batch, if the mode has one.
-    fn prepare_publication_plan(
-        state: &mut TransactionStateG<Self::Components>,
-        objects: &ObjectTable,
-        stream_id: u32,
-        txid: u32,
-        publications: &[PendingPublication],
-    ) -> Result<Option<Self::PublicationPlan>>;
-    /// Append a publication batch to the bound stream.
-    fn publish_object_publications<S: DurableSink>(
-        sink: &mut S,
-        stream_id: u32,
-        txid: u32,
-        plan: Option<Self::PublicationPlan>,
-        publications: &[PendingPublication],
-    ) -> Result<Vec<PendingCommitLogEntry>>;
-    /// Install or quarantine according to the outcome of a publication batch.
-    fn settle_publication(
-        state: &mut TransactionStateG<Self::Components>,
-        publications: &[PendingPublication],
-        result: &Result<Vec<PendingCommitLogEntry>>,
-    ) -> Result<()>;
-    /// Take ownership of the decision once the commit point is durable.
-    fn after_commit_lp(state: &mut TransactionStateG<Self::Components>) -> Result<()>;
-    /// Retire the publication outcome after the transaction ended.
-    fn finish_outcome(state: &mut TransactionStateG<Self::Components>) -> Result<()>;
-    /// Retire the publication outcome of an aborted transaction.
-    fn abort_outcome(state: &mut TransactionStateG<Self::Components>) -> Result<()>;
-    /// Retain escaping volatile objects as roots before commit promotion.
-    fn preserve_commit_stack_roots(store: &mut StoreOpaque) -> Result<()>;
 }
 
 /// The reference side of an addressing mode: what a reference word is, how it
@@ -624,12 +559,12 @@ pub(crate) trait HomeAddressing: Addressing {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a complete addressing mode",
     label = "a compiled addressing mode implements every sub-trait of `CompleteAddressing`",
-    note = "a mode implements `Addressing`, `CommitAddressing`, `ReferenceAddressing`, `ExternAddressing`, `MutatorAddressing` and `HomeAddressing` (`transaction/addressing.rs`), and `MvccAddressing` and `MvccExternAddressing` in MVCC builds (`transaction/addressing/mvcc.rs`); the `help` above names the missing one",
+    note = "a mode implements `Addressing`, `ReferenceAddressing`, `ExternAddressing`, `MutatorAddressing` and `HomeAddressing` (`transaction/addressing.rs`), and `MvccExternAddressing` in MVCC builds (`transaction/addressing/mvcc.rs`); the `help` above names the missing one",
+    note = "commit and recovery staging are the provided types `Addressing::Commit` and `Addressing::Recovery` (`NoCommitStaging<Self>` and `NoRecoveryStaging<Self>` for a mode that stages nothing)",
     note = "checklist: component manual M04 4.10, step 1"
 )]
 pub(crate) trait CompleteAddressing:
     Addressing
-    + CommitAddressing
     + ReferenceAddressing
     + ExternAddressing
     + MutatorAddressing
@@ -640,7 +575,6 @@ pub(crate) trait CompleteAddressing:
 
 impl<A> CompleteAddressing for A where
     A: Addressing
-        + CommitAddressing
         + ReferenceAddressing
         + ExternAddressing
         + MutatorAddressing
@@ -673,10 +607,7 @@ impl Addressing for ObjectTableAddressing {
     type Mutator = super::state::TableMutatorState;
     type StateExt = ();
 
-    type PreparedCommit = ();
-    type CommitAdmission = ();
-    type Targets = ();
-    type PublicationPlan = ();
+    type Commit = NoCommitStaging<Self>;
     type Recovery = NoRecoveryStaging<Self>;
     type Gc = ObjectTableGcFormat;
     type MovingEpoch = super::moving_epoch::NoMovingEpoch;
@@ -695,105 +626,6 @@ impl HomeAddressing for ObjectTableAddressing {
     #[inline(always)]
     fn writes_home_in_place(commit_promotes: bool) -> bool {
         !commit_promotes
-    }
-}
-
-impl CommitAddressing for ObjectTableAddressing {
-    #[inline(always)]
-    fn prepare_commit(_state: &mut TransactionStateG<Self::Components>, _objects: &ObjectTable) -> Result<()> {
-        Ok(())
-    }
-    #[inline(always)]
-    fn acquire_commit_admission(
-        _prepared: &(),
-        _state: &TransactionStateG<Self::Components>,
-        _runtime: &TransactionRegionRuntime,
-    ) -> Result<Option<()>> {
-        Ok(None)
-    }
-    #[inline(always)]
-    fn validate_pending_commit(
-        _prepared: &(),
-        _state: &TransactionStateG<Self::Components>,
-        _objects: &ObjectTable,
-    ) -> Result<()> {
-        Ok(())
-    }
-    #[inline(always)]
-    fn validate_commit(
-        _prepared: &(),
-        _state: &TransactionStateG<Self::Components>,
-        _publications: &[PendingPublication],
-        _roots: &PersistentRootDelta,
-    ) -> Result<()> {
-        Ok(())
-    }
-    #[inline(always)]
-    fn retain_quarantined_admission(_state: &mut TransactionStateG<Self::Components>, _admission: Option<()>) {}
-    #[inline(always)]
-    fn relocation_targets(
-        _prepared: &(),
-        _state: &TransactionStateG<Self::Components>,
-        _publications: &[PendingPublication],
-        _markers: &[PendingCommitLogEntry],
-    ) -> Result<Option<()>> {
-        Ok(None)
-    }
-    #[inline]
-    fn publish_relocated<R>(
-        store: &mut StoreOpaque,
-        _targets: &(),
-        publish: impl FnOnce(&mut TransactionStateG<Self::Components>, &mut ObjectTable) -> Result<R>,
-    ) -> Result<R> {
-        let (state, objects) = store
-            .transaction_state_for_mode_and_object_table_mut::<Self>()
-            .context("object-table addressing is not this build's addressing mode")?;
-        publish(state, objects)
-    }
-    #[inline(always)]
-    fn prepare_publication_plan(
-        _state: &mut TransactionStateG<Self::Components>,
-        _objects: &ObjectTable,
-        _stream_id: u32,
-        _txid: u32,
-        _publications: &[PendingPublication],
-    ) -> Result<Option<()>> {
-        Ok(None)
-    }
-    #[inline]
-    fn publish_object_publications<S: DurableSink>(
-        sink: &mut S,
-        stream_id: u32,
-        txid: u32,
-        _plan: Option<()>,
-        publications: &[PendingPublication],
-    ) -> Result<Vec<PendingCommitLogEntry>> {
-        StreamPublisher::new(sink, stream_id, txid)
-            .publish_object_publications_before_commit_with_markers(publications)
-    }
-    #[inline(always)]
-    fn settle_publication(
-        _state: &mut TransactionStateG<Self::Components>,
-        _publications: &[PendingPublication],
-        _result: &Result<Vec<PendingCommitLogEntry>>,
-    ) -> Result<()> {
-        Ok(())
-    }
-    #[inline(always)]
-    fn after_commit_lp(_state: &mut TransactionStateG<Self::Components>) -> Result<()> {
-        Ok(())
-    }
-    #[inline(always)]
-    fn finish_outcome(_state: &mut TransactionStateG<Self::Components>) -> Result<()> {
-        Ok(())
-    }
-    #[inline(always)]
-    fn abort_outcome(_state: &mut TransactionStateG<Self::Components>) -> Result<()> {
-        Ok(())
-    }
-    #[inline(always)]
-    fn preserve_commit_stack_roots(_store: &mut StoreOpaque) -> Result<()> {
-        Ok(())
     }
 }
 
@@ -994,6 +826,9 @@ const _: () = assert_selected_addressing::<SelectedAddressing>();
 
 /// The key the selected mode files in-place homes under.
 pub(crate) type SelectedHomeKey = <SelectedAddressing as HomeAddressing>::Key;
+
+/// The commit staging of the selected mode.
+pub(crate) type SelectedCommitStaging = <SelectedAddressing as Addressing>::Commit;
 
 /// The recovery staging of the selected mode.
 pub(crate) type SelectedRecoveryStaging = <SelectedAddressing as Addressing>::Recovery;
