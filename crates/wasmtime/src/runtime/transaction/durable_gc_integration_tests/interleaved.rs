@@ -91,7 +91,7 @@ fn increments() -> TransactionPersistentGcConfig {
 fn check_completion_epoch(report: &super::super::TransactionPersistentGcReport, trace_epoch: u64) {
     assert!(report.complete);
     assert_eq!(report.epoch, trace_epoch);
-    if cfg!(feature = "transaction-gc-offset-moving") {
+    if <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH {
         assert!(report.copied_objects > 0);
     }
 }

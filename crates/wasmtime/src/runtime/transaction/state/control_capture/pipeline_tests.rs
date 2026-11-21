@@ -173,7 +173,10 @@ fn control_copy_group_keeps_both_old_aliases_until_end_of_inventory_drain() -> R
     runtime.set_durable_gc_pending(true)?;
     let permit = runtime.begin_durable_gc_for_test()?;
     let mut prepared = PreparedControlCapture::begin(&mut log, &runtime, &permit, 1)?;
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         let bytes_before = std::fs::read(directory.path().join("group-end-drain"))?;
         let mut ready = false;
         for _ in 0..1000 {
@@ -286,7 +289,10 @@ fn control_copy_group_keeps_both_old_aliases_until_end_of_inventory_drain() -> R
 
 #[test]
 fn control_reuse_and_region_change_drain_copies_in_certificate_inventory_id_order() -> Result<()> {
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         return offset_cohort_refusal_and_local_capture();
     }
 
@@ -674,7 +680,10 @@ fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Resul
         }
         assert!(done);
         assert!(retired_logs > 0);
-        if cfg!(feature = "transaction-address-offset") {
+        if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             // Both originals share the ordinary data chunk with the root.
             // GCIP1 must retain that chunk; only its superseded logs retire.
             assert_eq!(retired_data, 0);

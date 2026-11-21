@@ -433,7 +433,10 @@ fn exhaustive_capture_copies_ordinary_tail_and_reuses_host_prior_copy() -> Resul
     }
     assert_eq!(
         copied,
-        if cfg!(feature = "transaction-address-offset") {
+        if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             0
         } else {
             1
@@ -441,7 +444,10 @@ fn exhaustive_capture_copies_ordinary_tail_and_reuses_host_prior_copy() -> Resul
     );
     assert_eq!(
         reused,
-        if cfg!(feature = "transaction-address-offset") {
+        if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             2
         } else {
             1
@@ -451,7 +457,10 @@ fn exhaustive_capture_copies_ordinary_tail_and_reuses_host_prior_copy() -> Resul
     assert_eq!(certificates.len(), 2);
     assert_eq!(
         bytes,
-        if cfg!(feature = "transaction-address-offset") {
+        if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             0
         } else {
             u64::from(certificates[0].replacement.len)
@@ -527,7 +536,10 @@ fn small_control_capture_finishes_after_slice_budget_shrinks() -> Result<()> {
     assert!(shrunk && complete);
     assert_eq!(
         copied,
-        if cfg!(feature = "transaction-address-offset") {
+        if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             0
         } else {
             2
@@ -535,7 +547,10 @@ fn small_control_capture_finishes_after_slice_budget_shrinks() -> Result<()> {
     );
     let (barrier, certificates) = preparation.into_captured_objects(&permit)?;
     assert_eq!(certificates.len(), 2);
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         for certificate in &certificates {
             assert_eq!(certificate.origin.initial, certificate.expected);
             assert_eq!(certificate.expected, certificate.replacement);

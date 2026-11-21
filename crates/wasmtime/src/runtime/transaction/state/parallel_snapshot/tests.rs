@@ -290,7 +290,10 @@ fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
         // Offset-moving: the completed interleaved cycle ends with the moving
         // epoch (`MOVING_EPOCH`), after commits overlapped the markers.
         // Plain offsets certify survivors in place and copy nothing.
-        if cfg!(feature = "transaction-address-offset") {
+        if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             assert_eq!(
                 done.copied_objects > 0,
                 TransactionPersistentCollector::ParallelSnapshot.runs_moving_epoch(),

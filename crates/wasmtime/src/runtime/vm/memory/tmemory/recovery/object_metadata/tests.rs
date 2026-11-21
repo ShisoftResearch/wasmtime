@@ -309,7 +309,11 @@ fn metadata_root_trace_skips_dead_missing_and_corrupt_bodies_but_rejects_reached
             region.fence().unwrap();
             drop(region);
             let region = FileFixture::open_for_test(&path).unwrap();
-            if cfg!(feature = "transaction-address-offset") && reached {
+            if matches!(
+                crate::TransactionBuildComponents::compiled().addressing,
+                crate::TransactionAddressingMode::PersistentOffset
+            ) && reached
+            {
                 // OFFSET validates the reached durable root's physical prefix
                 // before exposing recovery. TABLE defers object reads below.
                 assert!(

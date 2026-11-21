@@ -195,7 +195,10 @@ fn two_large_current_certificates_reuse_across_captures_and_copy_only_updated_ve
         assert_eq!(
             (first.copied, first.reused),
             (
-                if cfg!(feature = "transaction-address-offset") {
+                if matches!(
+                    crate::TransactionBuildComponents::compiled().addressing,
+                    crate::TransactionAddressingMode::PersistentOffset
+                ) {
                     0
                 } else {
                     2
@@ -232,7 +235,10 @@ fn two_large_current_certificates_reuse_across_captures_and_copy_only_updated_ve
                 let publisher = publisher.with_direct_chain(chain_plan);
                 let mut publisher = publisher;
                 let mut drafts = vec![array_publication(1, 2, 31)?];
-                if cfg!(feature = "transaction-address-offset") {
+                if matches!(
+                    crate::TransactionBuildComponents::compiled().addressing,
+                    crate::TransactionAddressingMode::PersistentOffset
+                ) {
                     drafts.push(PendingPublication::persistent_global_root(0, 2, [Some(1)])?);
                 }
                 let markers =
@@ -246,7 +252,10 @@ fn two_large_current_certificates_reuse_across_captures_and_copy_only_updated_ve
         assert_eq!(
             (updated.copied, updated.reused),
             (
-                if cfg!(feature = "transaction-address-offset") {
+                if matches!(
+                    crate::TransactionBuildComponents::compiled().addressing,
+                    crate::TransactionAddressingMode::PersistentOffset
+                ) {
                     0
                 } else {
                     1

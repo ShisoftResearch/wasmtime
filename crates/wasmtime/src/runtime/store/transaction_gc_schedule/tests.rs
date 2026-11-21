@@ -611,8 +611,11 @@ fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> 
     drop(user);
     // The moving epoch is the physical maintenance under test with moving
     // offsets; elsewhere it is the cycle's own reclamation.
-    let moving = cfg!(feature = "transaction-gc-offset-moving");
-    let expected = if cfg!(feature = "transaction-address-offset") {
+    let moving = <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH;
+    let expected = if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         let current = if moving {
             // Updating the same identity leaves its old offset as a forwarding
             // anchor, which the cycle's reclamation keeps. Only the moving
@@ -701,7 +704,10 @@ fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> 
     })?;
     let value = instance.get_typed_func::<(), i32>(&mut store, "value")?;
     assert_eq!(value.call(&mut store, ())?, expected);
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         reader.with_region_view(key.region, |view| {
             let meta = view.block_meta(key.chunk)?;
             assert!(

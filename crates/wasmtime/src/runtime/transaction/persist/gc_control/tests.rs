@@ -16,7 +16,10 @@ fn certificate() -> [u8; 264] {
     let initial = GcObjectRecordRef {
         incarnation_high: 7,
         incarnation_low: 8,
-        region: if cfg!(feature = "transaction-address-offset") {
+        region: if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             0
         } else {
             9
@@ -47,7 +50,10 @@ fn certificate() -> [u8; 264] {
             initial,
         },
         expected: initial,
-        replacement: if cfg!(feature = "transaction-address-offset") {
+        replacement: if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             initial
         } else {
             GcObjectRecordRef {
@@ -392,7 +398,10 @@ fn lengths_checked_before_count_directed_allocation_and_unknown_schema_rejected(
 #[test]
 fn selected_certificate_shape_rejects_other_mode_and_legacy_conversion() {
     let mut c = GcCopyCertificate::decode(&certificate()).unwrap();
-    c.replacement = if cfg!(feature = "transaction-address-offset") {
+    c.replacement = if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         GcObjectRecordRef {
             chunk: 20,
             block: 20,
@@ -401,7 +410,10 @@ fn selected_certificate_shape_rejects_other_mode_and_legacy_conversion() {
     } else {
         c.expected
     };
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         assert!(c.encode().is_err());
     } else {
         // Object-table builds have both proof kinds: an unchanged record at
@@ -909,9 +921,12 @@ fn every_closed_resume_binds_both_data_floors_in_wire_and_closure() {
 #[test]
 fn selected_format_rejects_v3_envelopes_and_carriers_without_fallback() {
     let mut c = carriers()[0].encode().unwrap();
-    let expected_carrier = if cfg!(feature = "transaction-gc-offset-moving") {
+    let expected_carrier = if <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH {
         b"GCCR0009"
-    } else if cfg!(feature = "transaction-address-offset") {
+    } else if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         b"GCCR0008"
     } else {
         b"GCCR0004"
@@ -921,9 +936,12 @@ fn selected_format_rejects_v3_envelopes_and_carriers_without_fallback() {
     assert!(ControlCarrier::decode(&c).is_err());
     let (e, _) = accumulate(carriers()).finish().unwrap();
     let mut bytes = e.encode().unwrap();
-    let expected_seal = if cfg!(feature = "transaction-gc-offset-moving") {
+    let expected_seal = if <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH {
         b"GCSL0009"
-    } else if cfg!(feature = "transaction-address-offset") {
+    } else if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         b"GCSL0008"
     } else {
         b"GCSL0004"

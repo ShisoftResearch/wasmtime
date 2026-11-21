@@ -171,7 +171,10 @@ fn assert_reopened(
     )
     .unwrap();
     let live = recovered.materialize_reachable_objects().unwrap();
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         assert!(recovered.root_object_ids.is_empty());
         assert!(live.is_empty());
     } else {

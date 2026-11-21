@@ -217,7 +217,11 @@ fn check(earlier_commits: u32, restart: bool) -> Result<()> {
     );
     let homes_before_commit = !crate::runtime::transaction::TransactionLoggingScheme::compiled()
         .homes_after_commit();
-    if !cfg!(feature = "transaction-mvcc") && homes_before_commit {
+    if !matches!(
+        crate::TransactionBuildComponents::compiled().visibility,
+        crate::TransactionVisibilityMode::Mvcc
+    ) && homes_before_commit
+    {
         ensure!(
             home_after_crash == ABANDONED,
             "the crash image does not hold the in-place write, so this test proves nothing"
@@ -536,7 +540,10 @@ fn tmemory_commit_survives_crash_right_after_commit_point() -> Result<()> {
             home == COMMITTED,
             "redo wrote the home before the commit point"
         );
-    } else if !cfg!(feature = "transaction-mvcc") {
+    } else if !matches!(
+        crate::TransactionBuildComponents::compiled().visibility,
+        crate::TransactionVisibilityMode::Mvcc
+    ) {
         ensure!(
             home == ABANDONED,
             "undo did not write the home before the commit point"

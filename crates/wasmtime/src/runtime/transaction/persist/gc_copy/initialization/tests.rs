@@ -154,7 +154,7 @@ fn drain(
         if calls == 0 {
             assert!(bytes(sources) - before <= budget.bytes);
         } else {
-            assert!(cfg!(feature = "transaction-gc-offset-moving"));
+            assert!(<crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH);
             assert_eq!(calls, 1);
             assert!(nanos > 0);
         }
@@ -262,7 +262,7 @@ fn selected_known_and_born_streams_reuse_one_selection_and_match_old_context() {
         let unbounded = drain(&mut cursor, &sources, budget).unwrap();
         assert_eq!(
             unbounded,
-            u64::from(cfg!(feature = "transaction-gc-offset-moving"))
+            u64::from(<crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH)
         );
         let captured = cursor.finish().unwrap();
         let selected = captured.selection().selected().unwrap();
@@ -339,7 +339,10 @@ fn certificate(region: &FileBackedMemoryBlockRegion) -> GcCopyCertificate {
             initial,
         },
         expected: initial,
-        replacement: if cfg!(feature = "transaction-address-offset") {
+        replacement: if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             initial
         } else {
             GcObjectRecordRef {
@@ -388,7 +391,10 @@ fn real_certificate_index_matches_legacy_or_preserves_direct_refusal_without_bod
     let (_directory, mut region) = fixture("certificates");
     let first = certificate(&region);
     append_certificate(&mut region, first, 1);
-    let last = if cfg!(feature = "transaction-address-offset") {
+    let last = if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         first
     } else {
         let next = GcCopyCertificate {
@@ -407,7 +413,10 @@ fn real_certificate_index_matches_legacy_or_preserves_direct_refusal_without_bod
     };
     let (legacy_reader, _) = reader(&[&region]);
     let legacy = legacy_reader.capture_copy_context();
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         assert!(
             format!("{:#}", legacy.as_ref().unwrap_err()).contains("direct survivor witnesses")
         );
@@ -416,7 +425,10 @@ fn real_certificate_index_matches_legacy_or_preserves_direct_refusal_without_bod
         let (reader, sources) = reader(&[&region]);
         let mut cursor = GcCopyContextCaptureCursor::new(reader).unwrap();
         let result = drain(&mut cursor, &sources, budget);
-        if cfg!(feature = "transaction-address-offset") {
+        if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             assert!(format!("{:#}", result.unwrap_err()).contains("direct survivor witnesses"));
             assert!(cursor.finish().is_err());
         } else {
@@ -443,7 +455,10 @@ fn real_certificate_index_matches_legacy_or_preserves_direct_refusal_without_bod
 fn physical_certificate_order_cannot_be_repaired_by_sorted_admission() {
     let (_directory, mut region) = fixture("out-of-order");
     let first = certificate(&region);
-    let later = if cfg!(feature = "transaction-address-offset") {
+    let later = if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         GcCopyCertificate { serial: 9, ..first }
     } else {
         GcCopyCertificate {
@@ -458,7 +473,10 @@ fn physical_certificate_order_cannot_be_repaired_by_sorted_admission() {
             ..first
         }
     };
-    if !cfg!(feature = "transaction-address-offset") {
+    if !matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         // Sorting would make this particular chain admissible. The physical
         // reader must reject its reversed commit order before that can happen.
         assert!(GcCopyContext::from_scans(vec![BTreeMap::new()], vec![first, later]).is_ok());
@@ -472,7 +490,10 @@ fn physical_certificate_order_cannot_be_repaired_by_sorted_admission() {
         let mut cursor = GcCopyContextCaptureCursor::new(reader).unwrap();
         let error = drain(&mut cursor, &sources, budget).unwrap_err();
         let message = format!("{error:#}");
-        assert!(if cfg!(feature = "transaction-address-offset") {
+        assert!(if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             message.contains("direct survivor witnesses")
         } else {
             message.contains("monotonic commit order")

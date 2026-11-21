@@ -472,7 +472,10 @@ fn observe(recovered: &RecoveredRegion, labels: &BTreeMap<(u16, u64), String>) -
                     header.kind == domain as u16,
                     "adapter observed root kind mismatch"
                 );
-                let slot_bytes = if cfg!(feature = "transaction-address-offset") {
+                let slot_bytes = if matches!(
+                    crate::TransactionBuildComponents::compiled().addressing,
+                    crate::TransactionAddressingMode::PersistentOffset
+                ) {
                     16
                 } else {
                     8
@@ -700,7 +703,10 @@ fn scan_oracle_real_file_ordinary_histories() -> Result<()> {
         row["name"] = json!(name);
         row["schema"] = json!(1);
         row["seed"] = fixture["seed"].clone();
-        row["transaction_mvcc"] = json!(cfg!(feature = "transaction-mvcc"));
+        row["transaction_mvcc"] = json!(matches!(
+            crate::TransactionBuildComponents::compiled().visibility,
+            crate::TransactionVisibilityMode::Mvcc
+        ));
         check_expected(&fixture, &row)?;
         rows.push(row);
     }

@@ -38,7 +38,10 @@ fn gc_copy_region_one_publication_stays_local_when_application_selects_zero() {
     let origin = origins[1][&(1, 1)]
         .bind(source, PackedGranuleDomain::TStruct as u32)
         .unwrap();
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         let before = paths
             .iter()
             .map(std::fs::read)

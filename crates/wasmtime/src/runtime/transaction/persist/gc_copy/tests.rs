@@ -202,7 +202,10 @@ fn gc_copy_backend_unpublished_tail_at_former_encoded_cap() {
         })
         .is_err()
     );
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         assert_copy_refused_without_effects(&mut log, source);
         return;
     }
@@ -279,7 +282,10 @@ fn gc_copy_backend_relocation_replays_after_source_retired_and_reused() {
     drop(log);
     rotate_source(&path);
     let mut log = TxDurableLog::open_file_backed(&path).unwrap();
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         assert_copy_refused_without_effects(&mut log, source);
         return;
     }
@@ -543,7 +549,10 @@ fn gc_copy_backend_large_array_17_block_chunk_publish_retire_and_reopen() {
         .capture_copy_context()
         .unwrap();
     let provenance = context.prepare_source(source, 7).unwrap();
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         assert_eq!(provenance.origin.initial, source);
         assert_eq!(provenance.predecessor_serial, 0);
         assert_copy_refused_without_effects(&mut log, source);
@@ -760,7 +769,10 @@ fn gc_copy_backend_readback_crc_failure_leaves_tail_unpublished() {
     let mut log = TxDurableLog::create_file_backed(&path, 64).unwrap();
     let location = publish_object(&mut log, 1, 6554);
     let source = log.describe_gc_object_source(location).unwrap();
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         assert_copy_refused_without_effects(&mut log, source);
         return;
     }
@@ -879,7 +891,10 @@ fn gc_copy_backend_invalid_budgets_and_unrepresentable_extents_do_not_allocate()
             }
         }
     }
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         drop(_guard);
         assert_copy_refused_without_effects(&mut log, source);
         return;
@@ -1030,7 +1045,10 @@ fn gc_copy_backend_partial_large_copy_crash_preserves_original_and_restart() {
     let location = publish_array(&mut log, 6554);
     let source = log.describe_gc_object_source(location).unwrap();
     assert!(source.len > 65536);
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         assert_copy_refused_without_effects(&mut log, source);
         return;
     }
@@ -1162,7 +1180,10 @@ fn gc_copy_abandoned_increment_requires_rebuild_before_restart() {
     layout(&mut log);
     let location = publish_object(&mut log, 1, 1);
     let source = log.describe_gc_object_source(location).unwrap();
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         assert_copy_refused_without_effects(&mut log, source);
         return;
     }

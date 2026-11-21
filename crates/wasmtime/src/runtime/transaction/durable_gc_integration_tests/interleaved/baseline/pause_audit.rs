@@ -236,7 +236,7 @@ fn measure_pause(
     let after_volatile = check_live(&mut store, &instance, root_slots, volatile_records)?;
 
     let config = TransactionPersistentGcConfig {
-        interleave_transactions: !cfg!(feature = "transaction-gc-offset-moving"),
+        interleave_transactions: !<crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH,
         slice_bytes: 4096,
         slice_work: 128,
         max_slices: Some(1),
@@ -340,9 +340,15 @@ fn measure_pause(
     let mut observation = serde_json::json!({
             "schema_version": 2,
             "workload": workload, "trial": trial, "collector": format!("{collector:?}"),
-            "offset": cfg!(feature = "transaction-address-offset"),
-            "moving": cfg!(feature = "transaction-gc-offset-moving"),
-            "mvcc": cfg!(feature = "transaction-mvcc"),
+            "offset": matches!(
+                crate::TransactionBuildComponents::compiled().addressing,
+                crate::TransactionAddressingMode::PersistentOffset
+            ),
+            "moving": <crate::runtime::transaction::SelectedAddressing as crate::runtime::transaction::Addressing>::GC_MOVING_EPOCH,
+            "mvcc": matches!(
+                crate::TransactionBuildComponents::compiled().visibility,
+                crate::TransactionVisibilityMode::Mvcc
+            ),
             "owned_host_roots": root_slots, "wasm_table_slots": root_slots,
             "volatile_records": volatile_records, "persistent_array_elements": ARRAY_ELEMENTS,
             "slice_bytes": config.slice_bytes, "slice_work": config.slice_work,

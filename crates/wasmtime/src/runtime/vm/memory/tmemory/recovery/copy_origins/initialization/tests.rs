@@ -203,7 +203,10 @@ fn certificate(r: &FileBackedMemoryBlockRegion, serial: u64) -> GcCopyCertificat
             initial,
         },
         expected: initial,
-        replacement: if cfg!(feature = "transaction-address-offset") {
+        replacement: if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             initial
         } else {
             GcObjectRecordRef {
@@ -285,7 +288,10 @@ fn certificate_group_waits_for_crc_and_commit_then_emits_one_per_work_or_refuses
                 Ok(())
             },
         );
-        if cfg!(feature = "transaction-address-offset") {
+        if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             match result {
                 Ok(p) => {
                     assert!(!p.done);
@@ -379,7 +385,10 @@ fn certificate_crc_and_physical_order_errors_never_become_complete_or_direct_aut
                 Err(e) => break e,
             }
         };
-        if cfg!(feature = "transaction-address-offset") {
+        if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             assert!(
                 error
                     .to_string()
@@ -518,7 +527,10 @@ fn certificate_non_singleton_transaction_is_rejected_before_payload_or_direct_au
     )
     .unwrap();
     let error = drive(&mut cursor, &r, index, 1).unwrap_err();
-    let expected = if cfg!(feature = "transaction-address-offset") {
+    let expected = if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         "direct survivor witnesses require a selected main control seal"
     } else {
         "certificate transaction must be a singleton GC final LP"

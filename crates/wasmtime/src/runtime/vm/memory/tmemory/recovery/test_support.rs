@@ -101,7 +101,10 @@ pub(super) fn scalar_object_body(bytes: &[u8]) -> Vec<u8> {
 pub(super) fn null_root() -> Vec<u8> {
     vec![
         0;
-        if cfg!(feature = "transaction-address-offset") {
+        if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             16
         } else {
             8
@@ -183,7 +186,10 @@ pub(super) fn framing_only_root_slots<R: FramingRegion>(
     region: &mut R,
     ids: &[Option<u64>],
 ) -> Result<Vec<u8>> {
-    if !cfg!(feature = "transaction-address-offset") {
+    if !matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         return Ok(ids
             .iter()
             .flat_map(|id| id.map_or(0, |n| n + 1).to_le_bytes())

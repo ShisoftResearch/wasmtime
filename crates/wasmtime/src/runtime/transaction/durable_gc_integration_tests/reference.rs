@@ -204,11 +204,17 @@ fn reference_gc_rejects_incremental_contracts_before_storage_and_preserves_value
     assert!(!Collector::Reference.supports_interleaved_marking());
     assert_eq!(
         Collector::Reference.supports_moving_objects(),
-        !cfg!(feature = "transaction-address-offset")
+        !matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        )
     );
     assert_eq!(
         Collector::Reference.recovery_format(),
-        if cfg!(feature = "transaction-address-offset") {
+        if matches!(
+            crate::TransactionBuildComponents::compiled().addressing,
+            crate::TransactionAddressingMode::PersistentOffset
+        ) {
             7
         } else {
             6

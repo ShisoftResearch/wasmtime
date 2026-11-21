@@ -334,7 +334,10 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
         &inner,
     )
     .unwrap();
-    let source_stream = if cfg!(feature = "transaction-address-offset") {
+    let source_stream = if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         7
     } else {
         GC_COPY_STREAM

@@ -732,7 +732,10 @@ mod undo_home_store {
 
     /// Under MVCC a written object's chain stays resident for certification
     /// (until a rebase); without MVCC it is released at the commit.
-    const RESIDENT_AFTER_COMMIT: u64 = if cfg!(feature = "transaction-mvcc") { 1 } else { 0 };
+    const RESIDENT_AFTER_COMMIT: u64 = if matches!(
+        crate::TransactionBuildComponents::compiled().visibility,
+        crate::TransactionVisibilityMode::Mvcc
+    ) { 1 } else { 0 };
 
     fn pair(bytes: &[u8]) -> Result<(i32, i32)> {
         let ObjectPayload::Struct(values) = decode_record_bytes(bytes)? else {
@@ -774,7 +777,10 @@ mod undo_home_store {
         assert_eq!(c.preimage_dropped, 5);
         // Under MVCC the writer's own snapshot pins its predecessor through
         // its publish, so the pre-image drops when that snapshot ends.
-        let at_publish = if cfg!(feature = "transaction-mvcc") { 0 } else { 5 };
+        let at_publish = if matches!(
+            crate::TransactionBuildComponents::compiled().visibility,
+            crate::TransactionVisibilityMode::Mvcc
+        ) { 0 } else { 5 };
         assert_eq!(c.preimage_dropped_at_publish, at_publish);
         assert_eq!(c.chains_resident, RESIDENT_AFTER_COMMIT);
         assert_eq!(c.preimage_entries, 0);

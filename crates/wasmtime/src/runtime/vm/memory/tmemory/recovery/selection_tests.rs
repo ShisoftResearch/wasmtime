@@ -332,7 +332,10 @@ fn selection_dead_corrupt_latest_preserves_floors_and_reached_latest_never_falls
 
 #[test]
 fn selection_newer_ordinary_skips_missing_obsolete_copy_destination() {
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         offset::newer_ordinary_skips_obsolete_original();
         return;
     }
@@ -357,7 +360,10 @@ fn selection_newer_ordinary_skips_missing_obsolete_copy_destination() {
 
 #[test]
 fn selection_missing_latest_copy_destination_errors_without_ordinary_fallback() {
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         offset::missing_current_original_never_falls_back();
         return;
     }

@@ -97,7 +97,10 @@ fn selected_fixture_handle(raw: u32) -> wasmtime_environ::TransactionRefBits {
 )]
 #[test]
 fn maintenance_region_one_first_use_after_region_zero_capture_survives_cold_reopen() -> Result<()> {
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         return offset_cohort_refusal_and_local_capture();
     }
 

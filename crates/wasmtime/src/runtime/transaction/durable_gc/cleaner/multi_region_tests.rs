@@ -134,7 +134,10 @@ impl GcGraph for Graph<'_> {
 #[test]
 fn mixed_cleaner_two_region_policy_preserves_publication_and_reopen() -> Result<()> {
     #[cfg(feature = "transaction-address-offset")]
-    if cfg!(feature = "transaction-address-offset") {
+    if matches!(
+        crate::TransactionBuildComponents::compiled().addressing,
+        crate::TransactionAddressingMode::PersistentOffset
+    ) {
         return direct_native_region_policy();
     }
     use crate::runtime::transaction::persist::RecoveredGcRecord;

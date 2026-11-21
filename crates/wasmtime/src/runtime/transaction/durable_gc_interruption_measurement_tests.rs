@@ -101,7 +101,10 @@ impl Settings {
             "counts must be positive"
         );
         ensure!(
-            !s.mvcc_interleaving || cfg!(feature = "transaction-mvcc"),
+            !s.mvcc_interleaving || matches!(
+                crate::TransactionBuildComponents::compiled().visibility,
+                crate::TransactionVisibilityMode::Mvcc
+            ),
             "MVCC_INTERLEAVING requires transaction-mvcc"
         );
         ensure!(
@@ -1472,7 +1475,10 @@ fn durable_gc_interruption_measurements() -> Result<()> {
         "reuse_rounds": s.reuse_rounds, "log_blocks": s.log_blocks, "max_calls": s.max_calls,
         "gc": {"slice_bytes": budget.slice_bytes, "slice_work": budget.slice_work, "slices_per_batch": budget.slices_per_batch, "metadata_work": budget.metadata_work, "max_slices": budget.max_slices}, "gc_budget": s.gc_budget, "min_work_per_exit": s.min_work_per_exit,
         "test_binary": std::env::current_exe()?.to_string_lossy(), "storage_parent": parent.to_string_lossy(),
-        "debug_assertions": cfg!(debug_assertions), "transaction_mvcc": cfg!(feature = "transaction-mvcc"),
+        "debug_assertions": cfg!(debug_assertions), "transaction_mvcc": matches!(
+            crate::TransactionBuildComponents::compiled().visibility,
+            crate::TransactionVisibilityMode::Mvcc
+        ),
         "native_coverage": super::recovery_measurement::coverage(),
         "phase_cuts": s.phase_cuts,
         "runner_provenance": setting::<String>("PROVENANCE", "unspecified")?,
