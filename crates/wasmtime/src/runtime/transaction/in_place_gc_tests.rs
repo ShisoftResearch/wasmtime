@@ -707,6 +707,17 @@ pub(crate) mod redo {
     /// homes finds no path to `b`; E reaches `b` through `c`'s committed image.
     fn retained_graph_pre_e_race(bypass: bool) -> Result<(Outcome, HomeStoreCountersSnapshot)> {
         let mut race = create_race(TransactionPersistentCollector::RetainedGraph)?;
+        if crate::runtime::transaction::derived::MOVE_NEEDS_DRAINED_HOMES {
+            // The moving epoch's control is bootstrapped by the first GC
+            // call, which waits while the early pin holds images out of
+            // their homes (its seal would make recovery skip them,
+            // `DirectMoveDeferral`): bootstrap (one whole cycle) first.
+            ensure!(
+                race.store
+                    .transaction_persistent_gc(crate::TransactionPersistentGcConfig::default())?
+                    .complete
+            );
+        }
         early_pin_and_move(&mut race)?;
         open_marking(&mut race.store)?;
         if bypass {

@@ -985,7 +985,7 @@ impl ObjectHeap {
                     "invalid moving RAM mapping callback"
                 );
                 ensure!(
-                    crc32fast::hash(bytes) == reference.checksum,
+                    super::persist::gc_record_checksum(bytes) == reference.checksum,
                     "moving RAM source checksum differs from verified record"
                 );
                 let outer =

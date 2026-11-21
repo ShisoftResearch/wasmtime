@@ -22,7 +22,9 @@ use crate::runtime::transaction::visibility::{SelectedVisibility, Visibility};
 /// returns incomplete at the control step, the image stays uninstalled and
 /// the store still answers the snapshot with the base; no transaction enters
 /// meanwhile). When the snapshot ends the image installs and the same cycle
-/// completes; a reopen keeps the committed value in the same homes.
+/// completes; a reopen keeps the committed value, in the same homes unless
+/// the cycle ends with the offset moving epoch (`transaction-gc-offset-moving`),
+/// which then moves every home.
 #[test]
 fn a_control_seal_waits_for_the_installs_a_snapshot_holds() -> Result<()> {
     let _clear = clear_current_thread_transaction_on_drop_for_test();
@@ -77,8 +79,10 @@ fn a_control_seal_waits_for_the_installs_a_snapshot_holds() -> Result<()> {
     let (mut store, instance) = gc_open(directory.path(), false)?;
     assert_eq!(get(&mut store, &instance)?, (2, 7));
     let after = homes(&store)?;
+    let moved = crate::runtime::transaction::TransactionPersistentCollector::RetainedGraph
+        .runs_moving_epoch();
     for (id, home) in &after {
-        assert_eq!(before.get(id), Some(home), "a home moved: {id:?}");
+        assert_eq!(before.get(id) == Some(home), !moved, "{id:?}: moved {moved}");
     }
     Ok(())
 }

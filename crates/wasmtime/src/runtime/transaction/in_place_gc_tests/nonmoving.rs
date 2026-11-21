@@ -175,7 +175,13 @@ fn run_cycle(store: &mut Store<()>, config: TransactionPersistentGcConfig) -> Re
 fn collectors() -> impl Iterator<Item = TransactionPersistentCollector> {
     TransactionPersistentCollector::ALL
         .into_iter()
-        .filter(|collector| collector.is_available())
+        .filter(|collector| collector.is_available() && admits_non_moving(*collector))
+}
+
+/// Rule 5: a collector whose cycles end with the offset moving epoch
+/// (`transaction-gc-offset-moving`) runs no NonMoving cycle.
+fn admits_non_moving(collector: TransactionPersistentCollector) -> bool {
+    !collector.runs_moving_epoch()
 }
 
 /// One NonMoving cycle per available collector (Reference synchronous,
@@ -274,6 +280,9 @@ fn a_non_moving_cycle_retires_whole_dead_chunks_and_moves_nothing() -> Result<()
 #[test]
 fn a_cycle_keeps_the_reclamation_it_started_with() -> Result<()> {
     let collector = TransactionPersistentCollector::RetainedGraph;
+    if !admits_non_moving(collector) {
+        return Ok(());
+    }
     let mut heap = heap(collector)?;
     let home = heap.home()?;
     let stepping = |reclamation| stepping(reclamation);
@@ -307,6 +316,9 @@ fn a_cycle_keeps_the_reclamation_it_started_with() -> Result<()> {
 #[test]
 fn crash_after_the_whole_dead_pass_of_a_non_moving_cycle_recovers() -> Result<()> {
     let collector = TransactionPersistentCollector::RetainedGraph;
+    if !admits_non_moving(collector) {
+        return Ok(());
+    }
     let mut heap = heap(collector)?;
     let home = heap.home()?;
     let stepping = stepping(TransactionGcReclamation::NonMoving);

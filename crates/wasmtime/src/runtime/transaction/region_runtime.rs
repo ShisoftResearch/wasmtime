@@ -2530,6 +2530,16 @@ impl TransactionRegionRuntime {
             || self.redo_installs_outstanding())
     }
 
+    /// Whether an image-chunk retirement of a commit in this runtime is
+    /// still to run: a deferred linear undo cleanup, or a Redo commit whose
+    /// images wait for their install. Unlike `image_chunks_outstanding` it
+    /// leaves out the leftovers an earlier process left live (their entries
+    /// predate every control seal this runtime publishes, so recovery under
+    /// such a seal never replays them).
+    pub(crate) fn image_retirements_outstanding(&self) -> bool {
+        self.0.deferred_linear_undo_cleanup.may_have_entries() || self.redo_installs_outstanding()
+    }
+
     /// The stream floor below which log retirement must leave streams to
     /// persistent GC (they belong to the selected control seal), or None
     /// while a control capture is in progress.

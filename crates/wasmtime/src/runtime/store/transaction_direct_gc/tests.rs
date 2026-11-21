@@ -106,14 +106,17 @@ std::thread_local! {
 
 /// The collector the fixtures bind: a test's explicit choice, else the
 /// subprocess environment (crash children inherit the parent's choice), else
-/// the build default. Every collector with `MOVING_EPOCH` must pass this suite.
+/// the build default if it runs the moving epoch (in-place homes default to
+/// the reference collector, which does not: `RetainedGraph` then). Every
+/// collector with `MOVING_EPOCH` must pass this suite.
 fn fixture_collector() -> crate::TransactionPersistentCollector {
     use crate::TransactionPersistentCollector as C;
     FIXTURE_COLLECTOR.with(|c| c.get()).unwrap_or_else(|| {
         match std::env::var(COLLECTOR_ENV).as_deref() {
             Ok("parallel") => C::ParallelSnapshot,
             Ok("retained") => C::RetainedGraph,
-            _ => C::default(),
+            _ if C::default().runs_moving_epoch() => C::default(),
+            _ => C::RetainedGraph,
         }
     })
 }
@@ -401,8 +404,20 @@ fn moving_offset_gc_preserves_graph_versions_and_owned_aliases_across_two_reopen
                         .eq(after_updates.objects.keys()),
                     "ordinary update changed object identities"
                 );
+                // In-place homes (Undo/Redo) overwrite the child's one record:
+                // no new version, no new location.
+                let in_place = crate::TransactionLoggingScheme::compiled().in_place_objects();
                 for (&id, &version) in &before_update_facts.objects {
-                    if id == child_id {
+                    if id == child_id && in_place {
+                        assert_eq!(
+                            after_updates.objects[&id], version,
+                            "an in-place child update changed its record version"
+                        );
+                        assert_eq!(
+                            after_updates.locations[&id], before_update_facts.locations[&id],
+                            "an in-place child update moved its home"
+                        );
+                    } else if id == child_id {
                         assert_eq!(
                             after_updates.objects[&id],
                             version + 2,
@@ -842,11 +857,31 @@ fn moving_offset_gc_recovery_rejects_corrupted_selected_record_and_edge() -> Res
         file.write_all(&[image[usize::try_from(at)?] ^ 0x04])?;
         file.sync_all()?;
         drop(file);
-        assert!(
-            open_fixture(directory.path(), false).is_err(),
-            "corrupt selected {} was admitted",
-            if edge { "edge" } else { "record body" }
-        );
+        let what = if edge { "edge" } else { "record body" };
+        if crate::runtime::transaction::derived::GC_CERTIFIES_PAYLOAD {
+            assert!(
+                open_fixture(directory.path(), false).is_err(),
+                "corrupt selected {what} was admitted"
+            );
+        } else if edge {
+            // In-place homes: the seal certifies frames only, but recovery's
+            // walk from the roots still finds no committed record at the
+            // changed word.
+            let error = open_fixture(directory.path(), false)
+                .err()
+                .context("a corrupt edge was admitted")?;
+            assert!(
+                format!("{error:#}").contains("edge is absent from selected topology"),
+                "{error:#}"
+            );
+        } else {
+            // In-place homes: commits after the move overwrite the copies'
+            // payloads, so the moving seal certifies frames only and a
+            // framing-preserving scalar change is not detected (design
+            // 2026-11-20, risk R8).
+            open_fixture(directory.path(), false)
+                .with_context(|| format!("a frame-only seal refused a changed {what}"))?;
+        }
     }
     Ok(())
 }

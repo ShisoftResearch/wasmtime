@@ -13,13 +13,13 @@
 //! | 3 | in-place homes need a home's readers and writers ordered: a single-version read must exclude a committer or be validated by the version store; MVCC commits must hold their write set through publish (R10) | logging `IN_PLACE_OBJECTS`; visibility `MULTIVERSION`; CC `READS_EXCLUDE_COMMITTER`, `HOLDS_WRITES_THROUGH_PUBLISH`; version store `VALIDATES_CURRENT_READS` | "… requires reads that exclude a committer or a version store that validates them …", "… requires a commit that holds its writes through publish …" |
 //! | 4 | interleaved marking over in-place homes needs a version store that reproduces E for the marker | logging `IN_PLACE_OBJECTS`; version store `SERVES_GC_E_VIEW` | "… has no home version store that reproduces E …" |
 //! | 5 | a non-moving reclamation needs every survivor-moving step of a cycle to be skippable: a control capture that cannot be skipped must be able to witness survivors where they lie, and no offset moving epoch | logging `GC_CONTROL_CAPTURE`; addressing `GC_WITNESSES_SURVIVORS`, `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION`; GC config `reclamation` | "… cannot witness survivors in its control capture …", "… relocates the live … graph when a cycle completes …" |
-//! | 6 | in-place homes are not supported with the offset moving epoch yet (design 2026-11-20, phase 4: drained store, image floor, frame carriers): a GC call whose collector would end the cycle with it is refused | logging `IN_PLACE_OBJECTS`; addressing `GC_MOVING_EPOCH`; collector `OFFSET_RELOCATION` | "… not supported with the offset moving epoch yet" |
+//! | 6 | (retired with phase 4 of the in-place offset design) the offset moving epoch over in-place homes: it is admitted only with the home version store drained and every image body retired, and defers otherwise (derived `MOVE_NEEDS_DRAINED_HOMES`, `state::DirectMoveDeferral`); its carriers certify a home's frame (`GC_CERTIFIES_PAYLOAD`) | – | – |
 //! | 7 | (retired with phase 3 of the in-place offset design) in-place homes on offsets were staged by the design's phases; every combination the other rules admit is now supported | – | – |
 //! | – | collector × logging: every collector is admitted with every scheme | (rule 4 covers the concurrent markers) | – |
 //! | – | the default collector of in-place homes is the reference collector | logging `IN_PLACE_OBJECTS` | – |
 //!
-//! Rules 1–3 and 7 run when checked persistent storage is configured or
-//! opened ([`validate`]); rules 4–6 run for each persistent GC call
+//! Rules 1–3 run when checked persistent storage is configured or
+//! opened ([`validate`]); rules 4 and 5 run for each persistent GC call
 //! ([`validate_gc`], also through an automatic GC schedule), since
 //! interleaving and reclamation are per-call settings. Volatile storage skips the matrix:
 //! volatile logs fall back to publications, so no home is overwritten in place.
@@ -163,24 +163,6 @@ pub(crate) fn validate_reclamation(
     Ok(())
 }
 
-/// Rule 6 (until phase 4 of the in-place offset design): the offset moving
-/// epoch rewrites references, which over in-place homes needs the home store
-/// drained, earlier images made dead and frame-only carriers. A GC call whose
-/// collector would end its cycle with the epoch is refused.
-pub(crate) fn validate_moving_epoch(
-    build: TransactionBuildComponents,
-    collector: TransactionPersistentCollector,
-) -> Result<()> {
-    let (scheme, addressing) = (build.logging, build.addressing);
-    ensure!(
-        !scheme.in_place_objects()
-            || !collector.supports_offset_relocation()
-            || !addressing.gc_moving_epoch(),
-        "{scheme:?} logging with in-place object homes is not supported with the offset moving epoch yet ({collector:?} collection)"
-    );
-    Ok(())
-}
-
 /// One persistent GC call: the collector's own contract
 /// (`PersistentCollector::validate_gc`), then rules 4 and 5 for this build.
 pub(crate) fn validate_gc(
@@ -190,7 +172,6 @@ pub(crate) fn validate_gc(
     collector.validate_gc(config)?;
     let build = TransactionBuildComponents::compiled();
     validate_interleaving(build.logging, config.interleave_transactions)?;
-    validate_moving_epoch(build, collector)?;
     validate_reclamation(build, collector, config.reclamation)
 }
 

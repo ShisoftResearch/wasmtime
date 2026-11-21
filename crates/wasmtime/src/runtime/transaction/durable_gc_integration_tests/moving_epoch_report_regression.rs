@@ -21,8 +21,27 @@ fn moving_completion_preserves_trace_report_epoch_and_advances_authority_floor()
     let memory = directory.path().join("memory");
     let log = directory.path().join("log");
     let (engine, module) = engine_and_module()?;
+    // A collector that runs the epoch (in-place homes default to the
+    // reference collector, which does not).
+    let collector = match crate::TransactionPersistentCollector::default() {
+        c if c.runs_moving_epoch() => c,
+        _ => crate::TransactionPersistentCollector::RetainedGraph,
+    };
+    let profile = |mode| {
+        let mut profile =
+            crate::TransactionComponentConfig::new(crate::TransactionStorageConfig::FileBacked {
+                memory_path: memory.clone(),
+                log_path: log.clone(),
+                mode,
+            });
+        profile.persistent_collector = collector;
+        profile
+    };
     let mut store = Store::new(&engine, ());
-    store.create_transaction_storage(&module, &memory, &log, 256)?;
+    store.configure_transaction_components(
+        &module,
+        &profile(crate::TransactionStorageMode::Create { log_blocks: 256 }),
+    )?;
     let instance = Instance::new(&mut store, &module, &[])?;
     instance
         .get_typed_func::<i32, ()>(&mut store, "seed")?
@@ -66,7 +85,10 @@ fn moving_completion_preserves_trace_report_epoch_and_advances_authority_floor()
     }
     drop(store);
     let mut reopened = Store::new(&engine, ());
-    reopened.open_transaction_storage(&module, &memory, &log)?;
+    reopened.configure_transaction_components(
+        &module,
+        &profile(crate::TransactionStorageMode::Open),
+    )?;
     let instance = Instance::new(&mut reopened, &module, &[])?;
     assert_eq!(
         instance

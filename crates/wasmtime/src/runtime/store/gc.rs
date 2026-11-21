@@ -1275,6 +1275,15 @@ impl StoreOpaque {
             self.ensure_persistent_transaction_gc_ready()?;
             let storage_config = self.transaction_config.clone();
             let (state, objects) = self.transaction_state_and_object_table_mut();
+            if crate::runtime::transaction::derived::MOVE_NEEDS_DRAINED_HOMES
+                && state.direct_bootstrap_deferral()?.is_some()
+            {
+                // Over in-place homes: as the epoch, the bootstrap waits.
+                return Ok(crate::TransactionPersistentGcReport {
+                    transactions_allowed: true,
+                    ..Default::default()
+                });
+            }
             state.bootstrap_direct_moving_control(objects, &storage_config)?;
         }
         let mut report = self.collect_paged_cycle(config)?;

@@ -39,6 +39,19 @@ impl StoreOpaque {
         {
             return self.resume_direct_move_retirement(report, true);
         }
+        // Over in-place homes the epoch waits for a drained home version
+        // store and retired image bodies (`DirectMoveDeferral`). It is
+        // skipped: the completed cycle stays complete (its reclamation is
+        // durable) and the next completed cycle tries the epoch again; an
+        // unfinished trace stays unfinished and unmoved.
+        if crate::runtime::transaction::derived::MOVE_NEEDS_DRAINED_HOMES
+            && self
+                .transaction_state_mut()
+                .direct_move_deferral()?
+                .is_some()
+        {
+            return Ok(());
+        }
         let started = std::time::Instant::now();
         let config = self.transaction_config.clone();
         // Before admission: a collector's marker may still read the backing

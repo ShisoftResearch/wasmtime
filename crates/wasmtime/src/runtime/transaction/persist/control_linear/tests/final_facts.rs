@@ -156,6 +156,14 @@ fn install_logical_only_root(f: &mut Fixture) -> Result<ControlBatchId> {
 #[test]
 fn typed_final_facts_apply_and_fence_pending_undo_before_logical_root_projection_refusal()
 -> Result<()> {
+    // A pending undo image under a selected append policy: a build whose
+    // image log is the Redo image stream (`LoggingScheme::IMAGE_LOG`) never
+    // writes one, and its append policy refuses the undo role.
+    if crate::runtime::transaction::logging::IMAGE_LOG_STREAM_TAG
+        != crate::runtime::transaction::persist::DurableDataStream::TMemoryUndo.stream_tag()
+    {
+        return Ok(());
+    }
     let mut f = Fixture::new()?;
     let selected = install_logical_only_root(&mut f)?;
     f.publish_write(11, 99, false, 0)?;

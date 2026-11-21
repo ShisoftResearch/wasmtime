@@ -110,7 +110,9 @@ impl DirectMoveSourceAuthority {
             "moving source is not a member of the currently selected checkpoint"
         );
         ensure!(
-            record.len() == expected.len as usize && crc32fast::hash(record) == expected.checksum,
+            record.len() == expected.len as usize
+                && crate::runtime::transaction::persist::gc_record_checksum(record)
+                    == expected.checksum,
             "selected moving source immutable hash/length mismatch"
         );
         let outer = TxDataRecordHeader::from_bytes(&record[..24])?;

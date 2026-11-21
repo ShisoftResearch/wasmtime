@@ -83,6 +83,30 @@ pub(crate) fn normalization_digest(record: &[u8]) -> Result<[u8; 32]> {
     Ok(hash.finalize().into())
 }
 
+/// The semantic digest a moving record carries, which recovery checks
+/// against the copy at every reopen: [`normalization_digest`] where GC proofs
+/// certify payloads (`GC_CERTIFIES_PAYLOAD`). Over in-place homes commits
+/// after the move overwrite the copy's payload, so the carried digest covers
+/// its frame only: the bytes before the value slots (outer and object
+/// headers, the array header), the slot count, the stamp and the key. The
+/// in-process check of the epoch (`validate_normalization`) still compares
+/// the full digests: nothing commits during the epoch.
+#[inline(always)]
+pub(crate) fn certified_normalization_digest(record: &[u8]) -> Result<[u8; 32]> {
+    if crate::runtime::transaction::components::derived::GC_CERTIFIES_PAYLOAD {
+        return normalization_digest(record);
+    }
+    let frame = frame(record)?;
+    let mut hash = Sha256::new();
+    hash.update(b"wasmtime.direct-move.frame-normalization.v1\0");
+    hash.update((frame.slots as u64).to_le_bytes());
+    hash.update(&record[..frame.slots]);
+    hash.update((((frame.end - frame.slots) / SLOT) as u64).to_le_bytes());
+    hash.update(frame.metadata.timestamp.to_le_bytes());
+    hash.update(frame.metadata.publication.as_raw().to_le_bytes());
+    Ok(hash.finalize().into())
+}
+
 pub(crate) fn physical_edges(record: &[u8]) -> Result<Vec<(u64, u64)>> {
     let frame = frame(record)?;
     record[frame.slots..frame.end]
@@ -139,6 +163,28 @@ pub(crate) fn validate_normalized_graph(
     Ok(())
 }
 
+/// Cold validation of replacement topology over in-place homes, where commits
+/// after the move overwrite the copies' payloads (`GC_CERTIFIES_PAYLOAD` is
+/// false): the role catalog of [`validate_normalized_graph`] and its detached
+/// predecessors, without the payload's edges, which may name objects born
+/// after the move. The epoch checked those edges in process
+/// (`validate_normalization`), and the carried digests cover the frames.
+pub(crate) fn validate_normalized_frames(
+    scope: GcCopyScope,
+    bytes: u64,
+    sources: &[DirectMoveGraphSource],
+    roles: &[u32],
+) -> Result<()> {
+    role_catalog(scope, bytes, sources, roles)?;
+    for source in sources {
+        ensure!(
+            frame(&source.record)?.metadata.predecessor == 0,
+            "normalized topology has a nonzero predecessor"
+        );
+    }
+    Ok(())
+}
+
 /// Producer comparison additionally requires the caller's authenticated source
 /// set and quiescent/current/E-role proof. Routing-only bodies are not sources.
 pub(crate) fn validate_normalization(
@@ -187,7 +233,11 @@ pub(crate) fn validate_normalization(
             digest == normalization_digest(&new.record)?,
             "normalization changes own scalars, edges, stamp or key"
         );
-        digests.push(digest);
+        digests.push(if crate::runtime::transaction::components::derived::GC_CERTIFIES_PAYLOAD {
+            digest
+        } else {
+            certified_normalization_digest(&new.record)?
+        });
     }
     Ok(digests)
 }
@@ -261,7 +311,7 @@ pub(crate) fn normalize_graph(
                 ..frame.metadata
             },
         )?;
-        replacement.checksum = crc32fast::hash(&record);
+        replacement.checksum = super::super::gc_record_checksum(&record);
         new.push(DirectMoveGraphSource {
             reference: *replacement,
             record,

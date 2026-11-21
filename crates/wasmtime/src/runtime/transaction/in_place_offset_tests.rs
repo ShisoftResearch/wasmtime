@@ -7,12 +7,15 @@
 //! record. Every home stays a singleton version chain.
 //!
 //! Redo's delayed installs over offset homes are in [`redo`]; MVCC
-//! snapshots over offset homes (phase 3) are in [`mvcc`].
+//! snapshots over offset homes (phase 3) are in [`mvcc`]; the offset moving
+//! epoch over them (phase 4) is in [`moving`].
 
 use super::in_place_home_tests::{call, get, link_module, open, root_record_offset};
 use crate::prelude::*;
 use crate::runtime::vm::block_region::FileBackedMemoryBlockRegion;
 
+#[cfg(feature = "transaction-gc-offset-moving")]
+mod moving;
 #[cfg(feature = "transaction-mvcc")]
 mod mvcc;
 #[cfg(feature = "transaction-logging-redo")]

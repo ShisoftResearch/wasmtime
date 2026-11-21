@@ -154,7 +154,11 @@ impl ValidatedControlBundle {
             let scope = GcCopyScope { incarnation_high: incarnation.high, incarnation_low: incarnation.low, region: 0 };
             let roles = records.iter().map(|r| r.roles).collect::<Vec<_>>();
             if epoch.normalized {
-                validate_normalized_graph(scope, view.bytes_len() as u64, &sources, &roles)?;
+                if crate::runtime::transaction::derived::GC_CERTIFIES_PAYLOAD {
+                    validate_normalized_graph(scope, view.bytes_len() as u64, &sources, &roles)?;
+                } else {
+                    validate_normalized_frames(scope, view.bytes_len() as u64, &sources, &roles)?;
+                }
             } else {
                 // A nonmoving successor carries exact immutable normalization
                 // facts, while the complete member inventory retains routing
@@ -167,7 +171,7 @@ impl ValidatedControlBundle {
             for (record, source) in records.iter().zip(&sources) {
                 ensure!(crate::runtime::vm::TxDataRecordHeader::from_bytes(&source.record[..24])?.kind as u32 == record.kind,
                     "moving descriptor/native kind mismatch");
-                ensure!(normalization_digest(&source.record)? == record.semantic_digest,
+                ensure!(certified_normalization_digest(&source.record)? == record.semantic_digest,
                     "moving identity-normalization v2 semantic digest mismatch");
                 let metadata = crate::runtime::transaction::persist::direct_chain_format::metadata(&source.record)?
                     .context("moving output lacks native chain metadata")?;
@@ -302,7 +306,7 @@ impl ValidatedControlBundle {
                 r.version,
                 kind,
                 r.layout,
-                normalization_digest(&source.record)?,
+                certified_normalization_digest(&source.record)?,
             ));
         }
         ensure!(

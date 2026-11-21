@@ -67,8 +67,8 @@ fn in_place_schemes_reject_unsupported_components() {
                 .unwrap_or_else(|error| panic!("{scheme:?} {policy:?} MVCC: {error}"));
         }
         // Rule 2 admits offsets (singleton-chain homes, design D1) under
-        // every visibility and policy (rule 7 retired with phase 3). Rule 6
-        // (per GC call) refuses the moving epoch until phase 4.
+        // every visibility and policy (rule 7 retired with phase 3, rule 6
+        // with phase 4: the moving epoch defers until the store is drained).
         for visibility in [
             TransactionVisibilityMode::SingleVersion,
             TransactionVisibilityMode::Mvcc,
@@ -292,17 +292,14 @@ fn validate_gc_applies_the_reclamation_rule_of_this_build() {
     }
 }
 
-/// Rule 6: over in-place homes a GC call whose collector would end with the
-/// offset moving epoch is refused until phase 4; Zero and collectors without
-/// offset relocation are unaffected.
+/// Rule 6 is retired (phase 4): over in-place offset homes every collector
+/// is admitted per GC call, the moving ones included; only rule 5 still
+/// refuses a NonMoving cycle whose collector ends with the moving epoch, as
+/// for Zero offsets.
 #[test]
-fn in_place_homes_refuse_the_offset_moving_epoch() {
+fn in_place_offset_homes_admit_the_moving_epoch() {
     let moving = TransactionAddressingMode::PersistentOffset.gc_moving_epoch();
-    for scheme in [
-        TransactionLoggingScheme::Zero,
-        TransactionLoggingScheme::Undo,
-        TransactionLoggingScheme::Redo,
-    ] {
+    for scheme in [TransactionLoggingScheme::Undo, TransactionLoggingScheme::Redo] {
         let build = TransactionBuildComponents {
             concurrency_control: TransactionConcurrencyPolicy::LockBased,
             visibility: TransactionVisibilityMode::SingleVersion,
@@ -310,12 +307,12 @@ fn in_place_homes_refuse_the_offset_moving_epoch() {
             logging: scheme,
         };
         for collector in TransactionPersistentCollector::ALL {
-            let refused = scheme.in_place_objects()
-                && collector.supports_offset_relocation()
-                && moving;
+            validate_reclamation(build, collector, TransactionGcReclamation::Compacting)
+                .unwrap_or_else(|error| panic!("{scheme:?} {collector:?}: {error}"));
             assert_eq!(
-                validate_moving_epoch(build, collector).is_err(),
-                refused,
+                validate_reclamation(build, collector, TransactionGcReclamation::NonMoving)
+                    .is_err(),
+                collector.supports_offset_relocation() && moving,
                 "{scheme:?} {collector:?}"
             );
         }

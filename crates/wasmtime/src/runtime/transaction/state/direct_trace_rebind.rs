@@ -4,6 +4,28 @@ use super::*;
 use persist::direct_trace_rebind::TraceMoveRequest;
 
 impl TransactionState {
+    /// Over in-place homes, whether the moving control bootstrap (the first
+    /// GC call of a store without a selected seal) must wait, for the causes
+    /// of the moving epoch (`direct_move_deferral`): its admission is the
+    /// epoch's. Always `None` elsewhere, and once bootstrap has run.
+    #[inline(always)]
+    pub(crate) fn direct_bootstrap_deferral(
+        &mut self,
+    ) -> Result<Option<super::direct_moving_gc::DirectMoveDeferral>> {
+        if !super::super::components::derived::MOVE_NEEDS_DRAINED_HOMES
+            || self.direct_bootstrap_checked
+        {
+            return Ok(None);
+        }
+        let reader = self.durable_log.gc_page_reader()?;
+        if crate::runtime::vm::block_region::ValidatedControlBundle::read_selected(&reader, 0)?
+            .is_some()
+        {
+            return Ok(None);
+        }
+        self.direct_move_deferral()
+    }
+
     /// Initial control authority precedes E capture. This avoids manufacturing
     /// a historical baseline when the first unfinished cycle is relocated.
     pub(crate) fn bootstrap_direct_moving_control(
@@ -24,6 +46,10 @@ impl TransactionState {
             self.direct_bootstrap_checked = true;
             return Ok(());
         }
+        // Over in-place homes the admission requires a drained home version
+        // store (`ensure_drained_homes_for_move`): the bootstrap seal becomes
+        // the recovery authority, and recovery replays no image logged before
+        // its cut. The caller checked `direct_bootstrap_deferral`.
         let admission = self.begin_direct_moving_gc(objects)?;
         let runtime = admission.runtime();
         let epoch = self.direct_moving_epoch()?;

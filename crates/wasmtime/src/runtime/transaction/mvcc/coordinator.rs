@@ -384,6 +384,18 @@ impl MvccCoordinator {
         Ok(met)
     }
 
+    /// Whether [`Self::begin_gc_barrier`] would succeed now: no GC call
+    /// active, no snapshot open, no commit pending. An admission error
+    /// (publication recovery required) is an error, not an answer.
+    pub(crate) fn gc_barrier_available(&self) -> Result<bool> {
+        let state = self.lock()?;
+        state.check_admission()?;
+        Ok(!state.gc_active
+            && !state.gc_trace_active
+            && state.active_snapshots.is_empty()
+            && state.pending_commits == 0)
+    }
+
     pub(crate) fn record_gc_trace_slices(&self, slices: u64) -> Result<()> {
         let mut state = self.lock()?;
         state.gc_counters.trace_slices = state.gc_counters.trace_slices.saturating_add(slices);

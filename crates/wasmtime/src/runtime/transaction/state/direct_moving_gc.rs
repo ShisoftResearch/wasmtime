@@ -20,7 +20,122 @@ impl DirectMovingAdmission {
     }
 }
 
+/// Why the offset moving epoch over in-place homes waits (design 2026-11-20
+/// §2.8; derived `MOVE_NEEDS_DRAINED_HOMES`). The epoch rewrites every word
+/// that names a home, so no version keyed by an old word and no image logged
+/// before its seal may outlive it: the home version store must be drained and
+/// every image body retired. The move is then a `GcStep::Quiescent` step: it
+/// defers, and the GC call reports itself incomplete, while any cause holds.
+/// Model: `tests/transaction_gc_tla/inplace_offset_homes` (`bad_move_*`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum DirectMoveDeferral {
+    /// An MVCC snapshot is open or a commit is pending: the epoch needs the
+    /// full barrier (`bad_move_with_pin_*`).
+    Snapshot,
+    /// A GC E pin holds home versions keyed by the old words: an unfinished
+    /// cycle's marker reads them (`bad_move_with_pin_*`).
+    GcPin,
+    /// A committed Redo image is not installed in its home: it is keyed by
+    /// the old word (`bad_move_undrained_redo`).
+    UninstalledImage,
+    /// The home version store still holds a version, an Undo pre-image or a
+    /// chain a reader may still need (`bad_move_undrained_undo`).
+    StoreVersions,
+    /// An image body (an undo or redo image chunk) is not retired: its
+    /// payload holds pre-move words (`bad_move_replays_old_image_redo`).
+    ImageBody,
+}
+
 impl TransactionState {
+    /// Whether the offset moving epoch must wait, after draining what this
+    /// Store can drain: the installs its sink can run, the pre-images and
+    /// collapsed chains no reader needs, the image chunks it can retire.
+    /// Always `None` where no moving epoch runs over in-place homes
+    /// (`MOVE_NEEDS_DRAINED_HOMES`). The move rechecks the result under its
+    /// admission (`ensure_drained_homes_for_move`).
+    #[inline(always)]
+    pub(crate) fn direct_move_deferral(&mut self) -> Result<Option<DirectMoveDeferral>> {
+        if !super::super::components::derived::MOVE_NEEDS_DRAINED_HOMES {
+            return Ok(None);
+        }
+        self.drained_homes_deferral()
+    }
+
+    fn drained_homes_deferral(&mut self) -> Result<Option<DirectMoveDeferral>> {
+        let Some(runtime) = self.shared_region_runtime.clone() else {
+            return Ok(None);
+        };
+        if !self.visibility_for_new_workspace().gc_barrier_available()? {
+            return Ok(Some(DirectMoveDeferral::Snapshot));
+        }
+        if runtime.home_gc_pin_held() {
+            return Ok(Some(DirectMoveDeferral::GcPin));
+        }
+        if let Some(store) = runtime.home_versions().cloned() {
+            use super::super::version_store::{SelectedVersionStore, VersionStore};
+            // Undo: drop the pre-images no pin needs. Redo: ask for the
+            // install service, which this Store's sink runs (it also polls
+            // the image retirements of completed install groups).
+            <SelectedVersionStore as VersionStore>::advance(&store, None)
+                .map_err(|error| crate::format_err!("moving GC home version drain: {error}"))?;
+            if self.service_installs_after_finalized().is_err() {
+                return Ok(Some(DirectMoveDeferral::UninstalledImage));
+            }
+            runtime.visibility().release_collapsed_home_chains(&store);
+            if store.uninstalled_entries() != 0 {
+                return Ok(Some(DirectMoveDeferral::UninstalledImage));
+            }
+            if !store.is_drained() {
+                return Ok(Some(DirectMoveDeferral::StoreVersions));
+            }
+        }
+        self.retry_post_commit_linear_undo_retirement();
+        if self.image_retirements_outstanding(&runtime) {
+            return Ok(Some(DirectMoveDeferral::ImageBody));
+        }
+        Ok(None)
+    }
+
+    /// Under the moving admission (no transaction, no snapshot, no commit
+    /// can start): the epoch's preconditions over in-place homes hold. The
+    /// caller checked `direct_move_deferral` before admission; this is the
+    /// race-free recheck, so a violation is an error. Callers gate it on
+    /// `MOVE_NEEDS_DRAINED_HOMES`.
+    fn ensure_drained_homes_for_move(&self) -> Result<()> {
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("moving GC requires checked shared native storage")?;
+        ensure!(
+            !runtime.home_gc_pin_held(),
+            "the moving epoch over in-place homes requires no GC E pin"
+        );
+        if let Some(store) = runtime.home_versions() {
+            ensure!(
+                store.uninstalled_entries() == 0 && store.is_drained(),
+                "the moving epoch over in-place homes requires a drained home version store"
+            );
+        }
+        ensure!(
+            !self.image_retirements_outstanding(runtime),
+            "the moving epoch over in-place homes requires every image body retired"
+        );
+        Ok(())
+    }
+
+    /// Every image body of this runtime's commits is retired (rule (a) of
+    /// design §2.8). A chunk an earlier process left live (an interrupted
+    /// retirement) is not waited for: its entries lie before the moving
+    /// seal's cut, and recovery under a selected seal replays only entries
+    /// after its cut (rule (b), `control_activation::recover_selected`);
+    /// before that seal, recovery replays them into the unmoved homes they
+    /// were taken from.
+    fn image_retirements_outstanding(&self, runtime: &TransactionRegionRuntime) -> bool {
+        !self.post_commit_linear_undo_chunks.is_empty()
+            || !self.pending_linear_undo_chunks.is_empty()
+            || runtime.image_retirements_outstanding()
+    }
+
     pub(crate) fn direct_gc_address_space(
         &self,
         runtime: TransactionRegionRuntime,
@@ -77,9 +192,9 @@ impl TransactionState {
         {
             // Step 7: no full rebase while a GC E pin is held (see
             // `with_persistent_gc_admission`). The move needs the rebase, so
-            // it is refused until the cycle's pin ends. Unreachable today:
-            // schemes with a home version store require object-table
-            // addressing, and Zero holds no home pin.
+            // it is refused until the cycle's pin ends. Zero holds no home
+            // pin; over in-place offset homes the move defers before this
+            // admission while a pin is held (`DirectMoveDeferral::GcPin`).
             ensure!(
                 !runtime.home_gc_pin_held(),
                 "moving GC cannot rebase MVCC history while a GC E pin is held"
@@ -92,6 +207,11 @@ impl TransactionState {
         }
         #[cfg(not(feature = "transaction-mvcc"))]
         let _ = objects;
+        // Over in-place homes: the race-free recheck of the caller's
+        // `direct_move_deferral`, before any latch below is set.
+        if super::super::components::derived::MOVE_NEEDS_DRAINED_HOMES {
+            self.ensure_drained_homes_for_move()?;
+        }
         // No unfinished collector can read this view now. Its selected durable
         // GCIP authority remains protected until a replacement moving seal.
         runtime.set_durable_gc_pending(true)?;

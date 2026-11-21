@@ -41,7 +41,10 @@
 //! section. Phase 3 retired rule 7: the 144 `logging|` lines of offsets with
 //! Undo or Redo under MVCC, optimistic validation or timestamp ordering, and
 //! the 28 rule-7 answers of the two offset MVCC sections, now record what the
-//! other rules answer.
+//! other rules answer. Phase 4 retired rule 6 (the moving epoch over in-place
+//! homes) and added the eight sections of offsets with Undo or Redo under
+//! `transaction-gc-offset-moving` (with and without MVCC and
+//! `transaction-gc-parallel`); the 26 earlier sections are unchanged.
 //!
 //! Regenerate a section with
 //! `cargo test -p wasmtime --lib --features <row> -- --ignored --nocapture print_compatibility_golden`.

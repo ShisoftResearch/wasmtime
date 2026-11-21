@@ -29,10 +29,11 @@ fn member_store(directory: &Path, create: bool) -> Result<(Store<()>, Module)> {
     let module = Module::new(&engine, graph)?;
     let mut store = Store::new(&engine, ());
     let (memory, log) = paths(directory);
+    let collector = super::super::fixture_collector();
     if create {
-        store.create_transaction_storage(&module, memory, log, 256)?;
+        store.create_transaction_storage_with_collector(&module, &memory, &log, 256, collector)?;
     } else {
-        store.open_transaction_storage(&module, memory, log)?;
+        store.open_transaction_storage_with_collector(&module, &memory, &log, collector)?;
     }
     Ok((store, module))
 }

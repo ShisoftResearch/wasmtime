@@ -284,6 +284,10 @@ impl Visibility for MvccVisibility {
         self.0.coordinator.gc_need_met(need)
     }
 
+    fn gc_barrier_available(&self) -> Result<bool> {
+        self.0.coordinator.gc_barrier_available()
+    }
+
     fn forget_collected_object(&self, object: ObjectId) -> Result<()> {
         self.0.forget_collected_object(object)
     }

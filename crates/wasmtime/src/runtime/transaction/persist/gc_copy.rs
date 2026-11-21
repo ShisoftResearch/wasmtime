@@ -159,9 +159,14 @@ pub(crate) fn gc_certify_bytes(
 
 /// The checksum a GC proof records for the published object record `record`
 /// (its data record header first): `crc32` of the bytes the proof certifies
-/// (`gc_uncertified_payload`). Equal to `crc32fast::hash(record)` where
-/// records are never overwritten.
+/// (`gc_uncertified_payload`). Exactly `crc32fast::hash(record)` where
+/// records are never overwritten, so those builds keep the plain hash; the
+/// offset moving epoch's sources, copies and RAM install check use it.
+#[inline(always)]
 pub(crate) fn gc_record_checksum(record: &[u8]) -> u32 {
+    if crate::runtime::transaction::components::derived::GC_CERTIFIES_PAYLOAD {
+        return crc32fast::hash(record);
+    }
     let skip = (record.len() >= size_of::<DataHeader>())
         .then(|| DataHeader::from_bytes(&record[..size_of::<DataHeader>()]).ok())
         .flatten()

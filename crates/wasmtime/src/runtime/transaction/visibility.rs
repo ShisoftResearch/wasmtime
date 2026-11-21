@@ -176,6 +176,15 @@ pub(crate) trait Visibility: Clone + core::fmt::Debug + Default {
         Ok(true)
     }
 
+    /// Whether the full GC barrier could be taken now: no snapshot is open
+    /// and no commit is pending. A step that needs it
+    /// ([`GcStep::Quiescent`](super::gc_step::GcStep), such as the offset
+    /// moving epoch over in-place homes) defers instead of failing while it
+    /// cannot be taken.
+    fn gc_barrier_available(&self) -> Result<bool> {
+        Ok(true)
+    }
+
     /// A reclaiming GC step collected `object`: drop whatever history the
     /// visibility still keeps for it.
     fn forget_collected_object(&self, object: ObjectId) -> Result<()> {

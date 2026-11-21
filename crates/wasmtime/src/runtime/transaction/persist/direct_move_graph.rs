@@ -28,8 +28,8 @@ use sha2::{Digest, Sha256};
 
 mod normalization;
 pub(crate) use normalization::{
-    NormalizedGraph, normalization_digest, normalize_graph, physical_edges, validate_normalization,
-    validate_normalized_graph,
+    NormalizedGraph, certified_normalization_digest, normalization_digest, normalize_graph,
+    physical_edges, validate_normalization, validate_normalized_frames, validate_normalized_graph,
 };
 
 const OUTER: usize = size_of::<TxDataRecordHeader>();
@@ -238,8 +238,8 @@ fn validate_source(
     reference_location(scope, region_bytes, source.reference)?;
     ensure!(
         source.record.len() == source.reference.len as usize
-            && crc32fast::hash(&source.record) == source.reference.checksum,
-        "moving source length or full-record CRC mismatch"
+            && super::gc_record_checksum(&source.record) == source.reference.checksum,
+        "moving source length or certified-record CRC mismatch"
     );
     let frame = frame(&source.record)?;
     ensure!(
@@ -385,7 +385,7 @@ mod tests {
             object: id,
             version,
             layout: 101,
-            checksum: crc32fast::hash(&record),
+            checksum: super::super::gc_record_checksum(&record),
         };
         DirectMoveGraphSource { reference, record }
     }
@@ -424,7 +424,7 @@ mod tests {
     }
 
     fn rechecksum(source: &mut DirectMoveGraphSource) {
-        source.reference.checksum = crc32fast::hash(&source.record);
+        source.reference.checksum = super::super::gc_record_checksum(&source.record);
     }
 
     fn metadata(source: &mut DirectMoveGraphSource, change: impl FnOnce(&mut VersionMetadata)) {
@@ -480,6 +480,10 @@ mod tests {
             );
             assert_eq!(
                 normalization_digest(&original.record).unwrap(),
+                normalization_digest(&graph.records[index]).unwrap()
+            );
+            assert_eq!(
+                certified_normalization_digest(&graph.records[index]).unwrap(),
                 graph.semantic_digests[index]
             );
             let mut allocation =
@@ -495,7 +499,7 @@ mod tests {
             let cell = direct_chain_format::forward_cell_offset(aux_base).unwrap() - start;
             allocation[cell..cell + size_of::<u64>()].copy_from_slice(&raw(20, 1).to_le_bytes());
             assert_eq!(
-                crc32fast::hash(&allocation[..len]),
+                super::super::gc_record_checksum(&allocation[..len]),
                 graph.replacements[index].checksum
             );
         }
