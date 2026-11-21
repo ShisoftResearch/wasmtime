@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the scheme comparison (2.6) and known limits (2.9) describe `6d34ebf0b3`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the fallback rule (2.2), the guard table (2.5.4), the scheme comparison (2.6) and known limits (2.9) describe `6d34ebf0b3`.
 
 # 2. Durability logging schemes and transaction publication
 
