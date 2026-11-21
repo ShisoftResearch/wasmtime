@@ -14,7 +14,7 @@ use wasmtime::_internal::transaction_persistence::{
 use wasmtime::{
     Config, Engine, ExternRef, Func, Global, GlobalType, Instance, Linker, Module, Mutability,
     Result, Rooted, Store, TransactionAddressingMode, TransactionBuildComponents,
-    TransactionModuleNamespace, ValType,
+    TransactionConcurrencyPolicy, TransactionModuleNamespace, TransactionVisibilityMode, ValType,
 };
 
 const OBJECT_VALUE_ABI_TAG_FUNCREF_FOR_TEST: u32 = 6;
@@ -1049,7 +1049,10 @@ fn shared_runtime_two_store_object_graphs_recover_both_roots() -> Result<()> {
         // The documented offset limit: the second attached Store's object
         // publication is refused, and the first Store's commit survives.
         let error = format!("{:#}", publish_right.unwrap_err());
-        assert!(error.contains(OFFSET_MULTI_STORE_RELOCATION_ERROR), "{error}");
+        assert!(
+            error.contains(OFFSET_MULTI_STORE_RELOCATION_ERROR),
+            "{error}"
+        );
     } else {
         publish_right?;
     }
@@ -1085,7 +1088,9 @@ fn shared_runtime_two_store_object_graphs_recover_both_roots() -> Result<()> {
 
 #[test]
 fn shared_runtime_same_object_conflict_recovers_only_committed_version() -> Result<()> {
-    if skip_multi_store_object_test("shared_runtime_same_object_conflict_recovers_only_committed_version") {
+    if skip_multi_store_object_test(
+        "shared_runtime_same_object_conflict_recovers_only_committed_version",
+    ) {
         return Ok(());
     }
     use std::sync::{Arc, Condvar, Mutex};
@@ -1136,48 +1141,23 @@ fn shared_runtime_same_object_conflict_recovers_only_committed_version() -> Resu
     let second_outcome = second_instance
         .get_typed_func::<i32, ()>(&mut second_store, "publish")?
         .call(&mut second_store, 22);
-    #[cfg(not(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    )))]
-    {
+    if !compiled_cc_defers_write_conflicts() {
         let err = format!("{:?}", second_outcome.unwrap_err());
         assert!(err.contains("transaction write conflict"), "{err}");
+    } else {
+        second_outcome?;
     }
-    #[cfg(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    ))]
-    second_outcome?;
 
     *released = false;
     ready.notify_one();
     drop(released);
     let first_outcome = first.join().unwrap();
-    #[cfg(not(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    )))]
-    first_outcome?;
-    #[cfg(all(
-        not(feature = "transaction-mvcc"),
-        any(
-            feature = "transaction-cc-optimistic-validation",
-            feature = "transaction-cc-timestamp-ordering"
-        )
-    ))]
-    {
+    if !compiled_cc_defers_write_conflicts() {
+        first_outcome?;
+    } else if !compiled_mvcc() && compiled_cc_defers_write_conflicts() {
         let err = format!("{:?}", first_outcome.unwrap_err());
         assert_transaction_conflict(&err);
-    }
-    #[cfg(all(
-        feature = "transaction-mvcc",
-        any(
-            feature = "transaction-cc-optimistic-validation",
-            feature = "transaction-cc-timestamp-ordering"
-        )
-    ))]
-    {
+    } else {
         let err = format!("{:?}", first_outcome.unwrap_err());
         assert_mvcc_certification_conflict(&err);
     }
@@ -1188,16 +1168,11 @@ fn shared_runtime_same_object_conflict_recovers_only_committed_version() -> Resu
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 1);
     assert_eq!(recovered.object_winners.len(), 2);
-    #[cfg(not(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    )))]
-    assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![11]);
-    #[cfg(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    ))]
-    assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![22]);
+    if !compiled_cc_defers_write_conflicts() {
+        assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![11]);
+    } else {
+        assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![22]);
+    }
 
     Ok(())
 }
@@ -1251,265 +1226,6 @@ fn shared_runtime_threaded_tmemory_commits_recover_together() -> Result<()> {
     )?;
     assert_tmemory_file_bytes(&tmemory_path, 0, &0x1122_3344u32.to_le_bytes())?;
     assert_tmemory_file_bytes(&tmemory_path, 64, &0x5566_7788u32.to_le_bytes())?;
-
-    Ok(())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-#[test]
-fn mvcc_file_backed_restart_recovers_latest_current_state_without_history_records() -> Result<()> {
-    use std::sync::{Arc, Mutex, mpsc};
-    use std::thread;
-    use std::time::Duration;
-
-    let dir = tempdir()?;
-    let tmemory_path = dir.path().join("mvcc-latest-only.tmemory");
-    let tx_log_path = dir.path().join("mvcc-latest-only.txlog");
-    let engine = transaction_persistence_engine()?;
-    let module = Module::new(
-        &engine,
-        wat::parse_str(
-            r#"
-            (module
-              (import "" "pause" (tfunc $pause))
-              (tmemory 1)
-              (tfunc (export "write") (param $value i32)
-                (i32.tstore (i32.const 0) (local.get $value)))
-              (tfunc (export "read-current") (result i32)
-                (i32.tload (i32.const 0)))
-              (tfunc (export "read-twice") (result i32 i32)
-                (local $first i32)
-                (local.set $first (i32.tload (i32.const 0)))
-                (tcall $pause)
-                (local.get $first)
-                (i32.tload (i32.const 0))))
-            "#,
-        )?,
-    )?;
-    let runtime =
-        create_shared_file_backed_runtime_for_test(tmemory_path.clone(), tx_log_path.clone(), 64)?;
-
-    let mut writer_store = shared_store(&engine, &runtime)?;
-    let writer_pause = Func::wrap(&mut writer_store, || {});
-    let writer_instance = Instance::new(&mut writer_store, &module, &[writer_pause.into()])?;
-    let write = writer_instance.get_typed_func::<i32, ()>(&mut writer_store, "write")?;
-    let read_current =
-        writer_instance.get_typed_func::<(), i32>(&mut writer_store, "read-current")?;
-    write.call(&mut writer_store, 11)?;
-
-    let (reached_tx, reached_rx) = mpsc::sync_channel(1);
-    let (release_tx, release_rx) = mpsc::sync_channel(1);
-    let release_rx = Arc::new(Mutex::new(release_rx));
-    let (outcome_tx, outcome_rx) = mpsc::sync_channel(1);
-    let reader = {
-        let engine = engine.clone();
-        let module = module.clone();
-        let runtime = runtime.clone();
-        thread::spawn(move || {
-            let outcome = (|| -> Result<(i32, i32)> {
-                let mut store = shared_store(&engine, &runtime)?;
-                let release_rx = Arc::clone(&release_rx);
-                let pause = Func::wrap(&mut store, move || -> Result<()> {
-                    reached_tx
-                        .send(())
-                        .map_err(|_| wasmtime::Error::msg("reader gate receiver was dropped"))?;
-                    release_rx
-                        .lock()
-                        .map_err(|_| wasmtime::Error::msg("reader release gate was poisoned"))?
-                        .recv_timeout(Duration::from_secs(5))
-                        .map_err(|error| {
-                            wasmtime::Error::msg(format!(
-                                "timed out waiting to release old MVCC snapshot: {error}"
-                            ))
-                        })?;
-                    Ok(())
-                });
-                let instance = Instance::new(&mut store, &module, &[pause.into()])?;
-                instance
-                    .get_typed_func::<(), (i32, i32)>(&mut store, "read-twice")?
-                    .call(&mut store, ())
-            })();
-            outcome_tx.send(outcome)
-        })
-    };
-
-    let writer_outcome = (|| -> Result<i32> {
-        reached_rx
-            .recv_timeout(Duration::from_secs(5))
-            .map_err(|error| {
-                wasmtime::Error::msg(format!(
-                    "old MVCC snapshot did not reach its bounded gate: {error}"
-                ))
-            })?;
-        write.call(&mut writer_store, 22)?;
-        read_current.call(&mut writer_store, ())
-    })();
-    let release_outcome = release_tx
-        .send(())
-        .map_err(|_| wasmtime::Error::msg("old MVCC snapshot exited before release"));
-    let reader_outcome = outcome_rx
-        .recv_timeout(Duration::from_secs(5))
-        .map_err(|error| {
-            wasmtime::Error::msg(format!(
-                "old MVCC snapshot outcome was not collected during cleanup: {error}"
-            ))
-        });
-    let join_outcome = reader
-        .join()
-        .map_err(|_| wasmtime::Error::msg("old MVCC snapshot thread panicked"))
-        .and_then(|send_outcome| {
-            send_outcome
-                .map_err(|_| wasmtime::Error::msg("old MVCC snapshot outcome receiver was dropped"))
-        });
-
-    let current = writer_outcome?;
-    join_outcome?;
-    let reads = reader_outcome??;
-    release_outcome?;
-    assert_eq!(current, 22);
-    assert_eq!(reads, (11, 11));
-
-    drop(read_current);
-    drop(write);
-    drop(writer_store);
-    drop(runtime);
-
-    let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
-    assert!(recovered.winners.is_empty());
-    assert!(recovered.object_winners.is_empty());
-    assert!(recovered.root_object_ids.is_empty());
-    assert!(recovered.tmemory_undo_rollbacks.is_empty());
-
-    let mut reopened_store = Store::new(&engine, ());
-    wasmtime::_internal::transaction_persistence::open_file_backed_storage_for_test(
-        &mut reopened_store,
-        tmemory_path,
-        tx_log_path,
-    )?;
-    let reopened_pause = Func::wrap(&mut reopened_store, || {});
-    let reopened_instance = Instance::new(&mut reopened_store, &module, &[reopened_pause.into()])?;
-    assert_eq!(
-        reopened_instance
-            .get_typed_func::<(), i32>(&mut reopened_store, "read-current")?
-            .call(&mut reopened_store, ())?,
-        22
-    );
-
-    Ok(())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-#[test]
-fn mvcc_file_backed_restart_pre_lp_growth_tail_failure_recovers_predecessor() -> Result<()> {
-    let dir = tempdir()?;
-    let tmemory_path = dir.path().join("mvcc-growth-failure.tmemory");
-    let tx_log_path = dir.path().join("mvcc-growth-failure.txlog");
-    let engine = transaction_persistence_engine()?;
-    let module = Module::new(
-        &engine,
-        wat::parse_str(
-            r#"
-            (module
-              (tmemory $m 1 2)
-              (tfunc (export "grow-write")
-                (drop (tmemory.grow $m (i32.const 1)))
-                (i32.tstore $m (i32.const 65536) (i32.const 1144201745)))
-              (tfunc (export "grow-read") (result i32)
-                (drop (tmemory.grow $m (i32.const 1)))
-                (i32.tload $m (i32.const 65536))))
-            "#,
-        )?,
-    )?;
-    let runtime =
-        create_shared_file_backed_runtime_for_test(tmemory_path.clone(), tx_log_path.clone(), 64)?;
-    let mut store = shared_store(&engine, &runtime)?;
-    let instance = Instance::new(&mut store, &module, &[])?;
-    let grow_write = instance.get_typed_func::<(), ()>(&mut store, "grow-write")?;
-    let grow_read = instance.get_typed_func::<(), i32>(&mut store, "grow-read")?;
-
-    wasmtime::_internal::transaction_persistence::fail_next_commit_before_lp_for_test(&mut store);
-    let error = grow_write.call(&mut store, ()).unwrap_err();
-    assert!(
-        format!("{error:#}").contains("transaction test failure before commit LP"),
-        "{error:#}"
-    );
-    assert_eq!(grow_read.call(&mut store, ())?, 0);
-
-    // Storage is owned by one execution runtime; release it before recovery.
-    drop(store);
-    drop(runtime);
-
-    let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
-    assert_eq!(recovered.committed_tmemory_pages, Some(2));
-    assert_eq!(recovered.winners.len(), 1);
-    assert!(recovered.object_winners.is_empty());
-    assert!(recovered.root_object_ids.is_empty());
-    // Zero and Undo overwrite the linear-memory home before the commit point
-    // and log a before-image, so recovery rolls the failed write back. Redo
-    // logs an after-image and installs the home only after the commit point:
-    // the home was never written and the uncommitted image is discarded.
-    use wasmtime::TransactionLoggingScheme;
-    let expected_rollbacks = match TransactionBuildComponents::compiled().logging {
-        TransactionLoggingScheme::Zero | TransactionLoggingScheme::Undo => 1,
-        TransactionLoggingScheme::Redo => 0,
-    };
-    assert_eq!(recovered.tmemory_undo_rollbacks.len(), expected_rollbacks);
-    wasmtime::_internal::transaction_persistence::recover_file_backed_tmemory_for_test(
-        &tx_log_path,
-        &tmemory_path,
-        2,
-        Some(2),
-    )?;
-    assert_tmemory_file_bytes(&tmemory_path, 65536, &[0, 0, 0, 0])?;
-
-    Ok(())
-}
-
-#[cfg(feature = "transaction-mvcc")]
-#[test]
-fn mvcc_file_backed_restart_post_lp_growth_tail_recovers_committed_value() -> Result<()> {
-    let dir = tempdir()?;
-    let tmemory_path = dir.path().join("mvcc-growth-committed.tmemory");
-    let tx_log_path = dir.path().join("mvcc-growth-committed.txlog");
-    let engine = transaction_persistence_engine()?;
-    let module = Module::new(
-        &engine,
-        wat::parse_str(
-            r#"
-            (module
-              (tmemory $m 1 2)
-              (tfunc (export "grow-write")
-                (drop (tmemory.grow $m (i32.const 1)))
-                (i32.tstore $m (i32.const 65536) (i32.const 1144201745))))
-            "#,
-        )?,
-    )?;
-    let runtime =
-        create_shared_file_backed_runtime_for_test(tmemory_path.clone(), tx_log_path.clone(), 64)?;
-    let mut store = shared_store(&engine, &runtime)?;
-    let instance = Instance::new(&mut store, &module, &[])?;
-
-    instance
-        .get_typed_func::<(), ()>(&mut store, "grow-write")?
-        .call(&mut store, ())?;
-
-    // Storage is owned by one execution runtime; release it before recovery.
-    drop(store);
-    drop(runtime);
-
-    let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
-    assert_eq!(recovered.committed_tmemory_pages, Some(2));
-    assert_eq!(recovered.winners.len(), 1);
-    assert!(recovered.object_winners.is_empty());
-    assert!(recovered.root_object_ids.is_empty());
-    assert!(recovered.tmemory_undo_rollbacks.is_empty());
-    wasmtime::_internal::transaction_persistence::recover_file_backed_tmemory_for_test(
-        &tx_log_path,
-        &tmemory_path,
-        2,
-        Some(2),
-    )?;
-    assert_tmemory_file_bytes(&tmemory_path, 65536, &0x4433_2211u32.to_le_bytes())?;
 
     Ok(())
 }
@@ -1617,48 +1333,23 @@ fn shared_runtime_threaded_tmemory_conflict_recovers_only_committed_version() ->
     let second_outcome = second_instance
         .get_typed_func::<i32, ()>(&mut second_store, "write")?
         .call(&mut second_store, 0x5566_7788);
-    #[cfg(not(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    )))]
-    {
+    if !compiled_cc_defers_write_conflicts() {
         let err = format!("{:?}", second_outcome.unwrap_err());
         assert_transaction_conflict(&err);
+    } else {
+        second_outcome?;
     }
-    #[cfg(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    ))]
-    second_outcome?;
 
     *released = false;
     ready.notify_one();
     drop(released);
     let first_outcome = first.join().unwrap();
-    #[cfg(not(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    )))]
-    first_outcome?;
-    #[cfg(all(
-        not(feature = "transaction-mvcc"),
-        any(
-            feature = "transaction-cc-optimistic-validation",
-            feature = "transaction-cc-timestamp-ordering"
-        )
-    ))]
-    {
+    if !compiled_cc_defers_write_conflicts() {
+        first_outcome?;
+    } else if !compiled_mvcc() && compiled_cc_defers_write_conflicts() {
         let err = format!("{:?}", first_outcome.unwrap_err());
         assert_transaction_conflict(&err);
-    }
-    #[cfg(all(
-        feature = "transaction-mvcc",
-        any(
-            feature = "transaction-cc-optimistic-validation",
-            feature = "transaction-cc-timestamp-ordering"
-        )
-    ))]
-    {
+    } else {
         let err = format!("{:?}", first_outcome.unwrap_err());
         assert_mvcc_certification_conflict(&err);
     }
@@ -1672,97 +1363,20 @@ fn shared_runtime_threaded_tmemory_conflict_recovers_only_committed_version() ->
         1,
         Some(1),
     )?;
-    #[cfg(not(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    )))]
-    assert_tmemory_file_bytes(&tmemory_path, 0, &0x1122_3344u32.to_le_bytes())?;
-    #[cfg(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    ))]
-    assert_tmemory_file_bytes(&tmemory_path, 0, &0x5566_7788u32.to_le_bytes())?;
-
-    Ok(())
-}
-
-#[test]
-#[cfg(feature = "transaction-cc-nowait-abort")]
-fn shared_runtime_nowait_abort_does_not_preempt_existing_owner() -> Result<()> {
-    use std::sync::{Arc, Condvar, Mutex};
-    use std::thread;
-
-    let dir = tempdir()?;
-    let tmemory_path = dir.path().join("threaded-nowait-owner.tmemory");
-    let tx_log_path = dir.path().join("threaded-nowait-owner.txlog");
-    let engine = transaction_persistence_engine()?;
-    let module = blocking_tmemory_module(&engine)?;
-    let runtime =
-        create_shared_file_backed_runtime_for_test(tmemory_path.clone(), tx_log_path.clone(), 64)?;
-
-    warm_shared_module(&engine, &module, &runtime, 1)?;
-
-    let gate = Arc::new((Mutex::new(false), Condvar::new()));
-    let first = {
-        let engine = engine.clone();
-        let module = module.clone();
-        let runtime = runtime.clone();
-        let gate = gate.clone();
-        thread::spawn(move || -> Result<()> {
-            let mut store = shared_store(&engine, &runtime)?;
-            let gate = gate.clone();
-            let pause = Func::wrap(&mut store, move || {
-                let (lock, ready) = &*gate;
-                let mut released = lock.lock().unwrap();
-                *released = true;
-                ready.notify_one();
-                while *released {
-                    released = ready.wait(released).unwrap();
-                }
-            });
-            let instance = Instance::new(&mut store, &module, &[pause.into()])?;
-            instance
-                .get_typed_func::<i32, ()>(&mut store, "write")?
-                .call(&mut store, 0x1122_3344)?;
-            Ok(())
-        })
-    };
-
-    let (lock, ready) = &*gate;
-    let mut released = lock.lock().unwrap();
-    while !*released {
-        released = ready.wait(released).unwrap();
+    if !compiled_cc_defers_write_conflicts() {
+        assert_tmemory_file_bytes(&tmemory_path, 0, &0x1122_3344u32.to_le_bytes())?;
+    } else {
+        assert_tmemory_file_bytes(&tmemory_path, 0, &0x5566_7788u32.to_le_bytes())?;
     }
-
-    let mut second_store = shared_store(&engine, &runtime)?;
-    let second_pause = Func::wrap(&mut second_store, || {});
-    let second_instance = Instance::new(&mut second_store, &module, &[second_pause.into()])?;
-    let err = second_instance
-        .get_typed_func::<i32, ()>(&mut second_store, "write")?
-        .call(&mut second_store, 0x5566_7788)
-        .unwrap_err();
-    let err = format!("{err:?}");
-    assert_transaction_conflict(&err);
-
-    *released = false;
-    ready.notify_one();
-    drop(released);
-    first.join().unwrap()?;
-
-    wasmtime::_internal::transaction_persistence::recover_file_backed_tmemory_for_test(
-        &tx_log_path,
-        &tmemory_path,
-        1,
-        Some(1),
-    )?;
-    assert_tmemory_file_bytes(&tmemory_path, 0, &0x1122_3344u32.to_le_bytes())?;
 
     Ok(())
 }
 
 #[test]
 fn shared_runtime_threaded_mixed_conflict_recovers_only_committed_version() -> Result<()> {
-    if skip_multi_store_object_test("shared_runtime_threaded_mixed_conflict_recovers_only_committed_version") {
+    if skip_multi_store_object_test(
+        "shared_runtime_threaded_mixed_conflict_recovers_only_committed_version",
+    ) {
         return Ok(());
     }
     use std::sync::{Arc, Condvar, Mutex};
@@ -1816,48 +1430,23 @@ fn shared_runtime_threaded_mixed_conflict_recovers_only_committed_version() -> R
     let second_outcome = second_instance
         .get_typed_func::<i32, ()>(&mut second_store, "publish")?
         .call(&mut second_store, 22);
-    #[cfg(not(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    )))]
-    {
+    if !compiled_cc_defers_write_conflicts() {
         let err = format!("{:?}", second_outcome.unwrap_err());
         assert_transaction_conflict(&err);
+    } else {
+        second_outcome?;
     }
-    #[cfg(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    ))]
-    second_outcome?;
 
     *released = false;
     ready.notify_one();
     drop(released);
     let first_outcome = first.join().unwrap();
-    #[cfg(not(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    )))]
-    first_outcome?;
-    #[cfg(all(
-        not(feature = "transaction-mvcc"),
-        any(
-            feature = "transaction-cc-optimistic-validation",
-            feature = "transaction-cc-timestamp-ordering"
-        )
-    ))]
-    {
+    if !compiled_cc_defers_write_conflicts() {
+        first_outcome?;
+    } else if !compiled_mvcc() && compiled_cc_defers_write_conflicts() {
         let err = format!("{:?}", first_outcome.unwrap_err());
         assert_transaction_conflict(&err);
-    }
-    #[cfg(all(
-        feature = "transaction-mvcc",
-        any(
-            feature = "transaction-cc-optimistic-validation",
-            feature = "transaction-cc-timestamp-ordering"
-        )
-    ))]
-    {
+    } else {
         let err = format!("{:?}", first_outcome.unwrap_err());
         assert_mvcc_certification_conflict(&err);
     }
@@ -1868,16 +1457,11 @@ fn shared_runtime_threaded_mixed_conflict_recovers_only_committed_version() -> R
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     assert_eq!(recovered.root_object_ids.len(), 1);
     assert_eq!(recovered.object_winners.len(), 2);
-    #[cfg(not(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    )))]
-    assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![11]);
-    #[cfg(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    ))]
-    assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![22]);
+    if !compiled_cc_defers_write_conflicts() {
+        assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![11]);
+    } else {
+        assert_eq!(recovered_graph_leaf_values(&recovered)?, vec![22]);
+    }
 
     wasmtime::_internal::transaction_persistence::recover_file_backed_tmemory_for_test(
         &tx_log_path,
@@ -1885,23 +1469,20 @@ fn shared_runtime_threaded_mixed_conflict_recovers_only_committed_version() -> R
         1,
         Some(1),
     )?;
-    #[cfg(not(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    )))]
-    assert_tmemory_file_bytes(&tmemory_path, 0, &11u32.to_le_bytes())?;
-    #[cfg(any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
-    ))]
-    assert_tmemory_file_bytes(&tmemory_path, 0, &22u32.to_le_bytes())?;
+    if !compiled_cc_defers_write_conflicts() {
+        assert_tmemory_file_bytes(&tmemory_path, 0, &11u32.to_le_bytes())?;
+    } else {
+        assert_tmemory_file_bytes(&tmemory_path, 0, &22u32.to_le_bytes())?;
+    }
 
     Ok(())
 }
 
 #[test]
 fn shared_runtime_mixed_object_and_tmemory_commits_recover_together() -> Result<()> {
-    if skip_multi_store_object_test("shared_runtime_mixed_object_and_tmemory_commits_recover_together") {
+    if skip_multi_store_object_test(
+        "shared_runtime_mixed_object_and_tmemory_commits_recover_together",
+    ) {
         return Ok(());
     }
     let dir = tempdir()?;
@@ -2112,13 +1693,22 @@ fn assert_transaction_conflict(error: &str) {
     );
 }
 
-#[cfg(all(
-    feature = "transaction-mvcc",
-    any(
-        feature = "transaction-cc-optimistic-validation",
-        feature = "transaction-cc-timestamp-ordering"
+/// The compiled visibility is multiversion (MVCC).
+fn compiled_mvcc() -> bool {
+    TransactionBuildComponents::compiled().visibility == TransactionVisibilityMode::Mvcc
+}
+
+/// The compiled concurrency control lets a conflicting second writer proceed
+/// and settles the conflict at commit (optimistic validation, timestamp
+/// ordering) instead of refusing it at its write.
+fn compiled_cc_defers_write_conflicts() -> bool {
+    matches!(
+        TransactionBuildComponents::compiled().concurrency_control,
+        TransactionConcurrencyPolicy::OptimisticValidation
+            | TransactionConcurrencyPolicy::TimestampOrdering
     )
-))]
+}
+
 fn assert_mvcc_certification_conflict(error: &str) {
     if !error.contains("transaction MVCC certification conflict") {
         assert_transaction_conflict(error);
@@ -2388,4 +1978,360 @@ fn call_publish_root(
     let instance = Instance::new(&mut store, module, &[])?;
     let publish = instance.get_typed_func::<(), ()>(&mut store, "publish")?;
     publish.call(&mut store, ())
+}
+
+#[cfg(feature = "transaction-mvcc")]
+mod mvcc {
+    use super::*;
+
+    #[test]
+    fn mvcc_file_backed_restart_recovers_latest_current_state_without_history_records() -> Result<()>
+    {
+        use std::sync::{Arc, Mutex, mpsc};
+        use std::thread;
+        use std::time::Duration;
+
+        let dir = tempdir()?;
+        let tmemory_path = dir.path().join("mvcc-latest-only.tmemory");
+        let tx_log_path = dir.path().join("mvcc-latest-only.txlog");
+        let engine = transaction_persistence_engine()?;
+        let module = Module::new(
+            &engine,
+            wat::parse_str(
+                r#"
+            (module
+              (import "" "pause" (tfunc $pause))
+              (tmemory 1)
+              (tfunc (export "write") (param $value i32)
+                (i32.tstore (i32.const 0) (local.get $value)))
+              (tfunc (export "read-current") (result i32)
+                (i32.tload (i32.const 0)))
+              (tfunc (export "read-twice") (result i32 i32)
+                (local $first i32)
+                (local.set $first (i32.tload (i32.const 0)))
+                (tcall $pause)
+                (local.get $first)
+                (i32.tload (i32.const 0))))
+            "#,
+            )?,
+        )?;
+        let runtime = create_shared_file_backed_runtime_for_test(
+            tmemory_path.clone(),
+            tx_log_path.clone(),
+            64,
+        )?;
+
+        let mut writer_store = shared_store(&engine, &runtime)?;
+        let writer_pause = Func::wrap(&mut writer_store, || {});
+        let writer_instance = Instance::new(&mut writer_store, &module, &[writer_pause.into()])?;
+        let write = writer_instance.get_typed_func::<i32, ()>(&mut writer_store, "write")?;
+        let read_current =
+            writer_instance.get_typed_func::<(), i32>(&mut writer_store, "read-current")?;
+        write.call(&mut writer_store, 11)?;
+
+        let (reached_tx, reached_rx) = mpsc::sync_channel(1);
+        let (release_tx, release_rx) = mpsc::sync_channel(1);
+        let release_rx = Arc::new(Mutex::new(release_rx));
+        let (outcome_tx, outcome_rx) = mpsc::sync_channel(1);
+        let reader = {
+            let engine = engine.clone();
+            let module = module.clone();
+            let runtime = runtime.clone();
+            thread::spawn(move || {
+                let outcome = (|| -> Result<(i32, i32)> {
+                    let mut store = shared_store(&engine, &runtime)?;
+                    let release_rx = Arc::clone(&release_rx);
+                    let pause = Func::wrap(&mut store, move || -> Result<()> {
+                        reached_tx.send(()).map_err(|_| {
+                            wasmtime::Error::msg("reader gate receiver was dropped")
+                        })?;
+                        release_rx
+                            .lock()
+                            .map_err(|_| wasmtime::Error::msg("reader release gate was poisoned"))?
+                            .recv_timeout(Duration::from_secs(5))
+                            .map_err(|error| {
+                                wasmtime::Error::msg(format!(
+                                    "timed out waiting to release old MVCC snapshot: {error}"
+                                ))
+                            })?;
+                        Ok(())
+                    });
+                    let instance = Instance::new(&mut store, &module, &[pause.into()])?;
+                    instance
+                        .get_typed_func::<(), (i32, i32)>(&mut store, "read-twice")?
+                        .call(&mut store, ())
+                })();
+                outcome_tx.send(outcome)
+            })
+        };
+
+        let writer_outcome = (|| -> Result<i32> {
+            reached_rx
+                .recv_timeout(Duration::from_secs(5))
+                .map_err(|error| {
+                    wasmtime::Error::msg(format!(
+                        "old MVCC snapshot did not reach its bounded gate: {error}"
+                    ))
+                })?;
+            write.call(&mut writer_store, 22)?;
+            read_current.call(&mut writer_store, ())
+        })();
+        let release_outcome = release_tx
+            .send(())
+            .map_err(|_| wasmtime::Error::msg("old MVCC snapshot exited before release"));
+        let reader_outcome = outcome_rx
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|error| {
+                wasmtime::Error::msg(format!(
+                    "old MVCC snapshot outcome was not collected during cleanup: {error}"
+                ))
+            });
+        let join_outcome = reader
+            .join()
+            .map_err(|_| wasmtime::Error::msg("old MVCC snapshot thread panicked"))
+            .and_then(|send_outcome| {
+                send_outcome.map_err(|_| {
+                    wasmtime::Error::msg("old MVCC snapshot outcome receiver was dropped")
+                })
+            });
+
+        let current = writer_outcome?;
+        join_outcome?;
+        let reads = reader_outcome??;
+        release_outcome?;
+        assert_eq!(current, 22);
+        assert_eq!(reads, (11, 11));
+
+        drop(read_current);
+        drop(write);
+        drop(writer_store);
+        drop(runtime);
+
+        let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
+        assert!(recovered.winners.is_empty());
+        assert!(recovered.object_winners.is_empty());
+        assert!(recovered.root_object_ids.is_empty());
+        assert!(recovered.tmemory_undo_rollbacks.is_empty());
+
+        let mut reopened_store = Store::new(&engine, ());
+        wasmtime::_internal::transaction_persistence::open_file_backed_storage_for_test(
+            &mut reopened_store,
+            tmemory_path,
+            tx_log_path,
+        )?;
+        let reopened_pause = Func::wrap(&mut reopened_store, || {});
+        let reopened_instance =
+            Instance::new(&mut reopened_store, &module, &[reopened_pause.into()])?;
+        assert_eq!(
+            reopened_instance
+                .get_typed_func::<(), i32>(&mut reopened_store, "read-current")?
+                .call(&mut reopened_store, ())?,
+            22
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn mvcc_file_backed_restart_pre_lp_growth_tail_failure_recovers_predecessor() -> Result<()> {
+        let dir = tempdir()?;
+        let tmemory_path = dir.path().join("mvcc-growth-failure.tmemory");
+        let tx_log_path = dir.path().join("mvcc-growth-failure.txlog");
+        let engine = transaction_persistence_engine()?;
+        let module = Module::new(
+            &engine,
+            wat::parse_str(
+                r#"
+            (module
+              (tmemory $m 1 2)
+              (tfunc (export "grow-write")
+                (drop (tmemory.grow $m (i32.const 1)))
+                (i32.tstore $m (i32.const 65536) (i32.const 1144201745)))
+              (tfunc (export "grow-read") (result i32)
+                (drop (tmemory.grow $m (i32.const 1)))
+                (i32.tload $m (i32.const 65536))))
+            "#,
+            )?,
+        )?;
+        let runtime = create_shared_file_backed_runtime_for_test(
+            tmemory_path.clone(),
+            tx_log_path.clone(),
+            64,
+        )?;
+        let mut store = shared_store(&engine, &runtime)?;
+        let instance = Instance::new(&mut store, &module, &[])?;
+        let grow_write = instance.get_typed_func::<(), ()>(&mut store, "grow-write")?;
+        let grow_read = instance.get_typed_func::<(), i32>(&mut store, "grow-read")?;
+
+        wasmtime::_internal::transaction_persistence::fail_next_commit_before_lp_for_test(
+            &mut store,
+        );
+        let error = grow_write.call(&mut store, ()).unwrap_err();
+        assert!(
+            format!("{error:#}").contains("transaction test failure before commit LP"),
+            "{error:#}"
+        );
+        assert_eq!(grow_read.call(&mut store, ())?, 0);
+
+        // Storage is owned by one execution runtime; release it before recovery.
+        drop(store);
+        drop(runtime);
+
+        let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
+        assert_eq!(recovered.committed_tmemory_pages, Some(2));
+        assert_eq!(recovered.winners.len(), 1);
+        assert!(recovered.object_winners.is_empty());
+        assert!(recovered.root_object_ids.is_empty());
+        // Zero and Undo overwrite the linear-memory home before the commit point
+        // and log a before-image, so recovery rolls the failed write back. Redo
+        // logs an after-image and installs the home only after the commit point:
+        // the home was never written and the uncommitted image is discarded.
+        use wasmtime::TransactionLoggingScheme;
+        let expected_rollbacks = match TransactionBuildComponents::compiled().logging {
+            TransactionLoggingScheme::Zero | TransactionLoggingScheme::Undo => 1,
+            TransactionLoggingScheme::Redo => 0,
+        };
+        assert_eq!(recovered.tmemory_undo_rollbacks.len(), expected_rollbacks);
+        wasmtime::_internal::transaction_persistence::recover_file_backed_tmemory_for_test(
+            &tx_log_path,
+            &tmemory_path,
+            2,
+            Some(2),
+        )?;
+        assert_tmemory_file_bytes(&tmemory_path, 65536, &[0, 0, 0, 0])?;
+
+        Ok(())
+    }
+
+    #[test]
+    fn mvcc_file_backed_restart_post_lp_growth_tail_recovers_committed_value() -> Result<()> {
+        let dir = tempdir()?;
+        let tmemory_path = dir.path().join("mvcc-growth-committed.tmemory");
+        let tx_log_path = dir.path().join("mvcc-growth-committed.txlog");
+        let engine = transaction_persistence_engine()?;
+        let module = Module::new(
+            &engine,
+            wat::parse_str(
+                r#"
+            (module
+              (tmemory $m 1 2)
+              (tfunc (export "grow-write")
+                (drop (tmemory.grow $m (i32.const 1)))
+                (i32.tstore $m (i32.const 65536) (i32.const 1144201745))))
+            "#,
+            )?,
+        )?;
+        let runtime = create_shared_file_backed_runtime_for_test(
+            tmemory_path.clone(),
+            tx_log_path.clone(),
+            64,
+        )?;
+        let mut store = shared_store(&engine, &runtime)?;
+        let instance = Instance::new(&mut store, &module, &[])?;
+
+        instance
+            .get_typed_func::<(), ()>(&mut store, "grow-write")?
+            .call(&mut store, ())?;
+
+        // Storage is owned by one execution runtime; release it before recovery.
+        drop(store);
+        drop(runtime);
+
+        let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
+        assert_eq!(recovered.committed_tmemory_pages, Some(2));
+        assert_eq!(recovered.winners.len(), 1);
+        assert!(recovered.object_winners.is_empty());
+        assert!(recovered.root_object_ids.is_empty());
+        assert!(recovered.tmemory_undo_rollbacks.is_empty());
+        wasmtime::_internal::transaction_persistence::recover_file_backed_tmemory_for_test(
+            &tx_log_path,
+            &tmemory_path,
+            2,
+            Some(2),
+        )?;
+        assert_tmemory_file_bytes(&tmemory_path, 65536, &0x4433_2211u32.to_le_bytes())?;
+
+        Ok(())
+    }
+}
+
+#[cfg(feature = "transaction-cc-nowait-abort")]
+mod nowait_abort {
+    use super::*;
+
+    #[test]
+    fn shared_runtime_nowait_abort_does_not_preempt_existing_owner() -> Result<()> {
+        use std::sync::{Arc, Condvar, Mutex};
+        use std::thread;
+
+        let dir = tempdir()?;
+        let tmemory_path = dir.path().join("threaded-nowait-owner.tmemory");
+        let tx_log_path = dir.path().join("threaded-nowait-owner.txlog");
+        let engine = transaction_persistence_engine()?;
+        let module = blocking_tmemory_module(&engine)?;
+        let runtime = create_shared_file_backed_runtime_for_test(
+            tmemory_path.clone(),
+            tx_log_path.clone(),
+            64,
+        )?;
+
+        warm_shared_module(&engine, &module, &runtime, 1)?;
+
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let first = {
+            let engine = engine.clone();
+            let module = module.clone();
+            let runtime = runtime.clone();
+            let gate = gate.clone();
+            thread::spawn(move || -> Result<()> {
+                let mut store = shared_store(&engine, &runtime)?;
+                let gate = gate.clone();
+                let pause = Func::wrap(&mut store, move || {
+                    let (lock, ready) = &*gate;
+                    let mut released = lock.lock().unwrap();
+                    *released = true;
+                    ready.notify_one();
+                    while *released {
+                        released = ready.wait(released).unwrap();
+                    }
+                });
+                let instance = Instance::new(&mut store, &module, &[pause.into()])?;
+                instance
+                    .get_typed_func::<i32, ()>(&mut store, "write")?
+                    .call(&mut store, 0x1122_3344)?;
+                Ok(())
+            })
+        };
+
+        let (lock, ready) = &*gate;
+        let mut released = lock.lock().unwrap();
+        while !*released {
+            released = ready.wait(released).unwrap();
+        }
+
+        let mut second_store = shared_store(&engine, &runtime)?;
+        let second_pause = Func::wrap(&mut second_store, || {});
+        let second_instance = Instance::new(&mut second_store, &module, &[second_pause.into()])?;
+        let err = second_instance
+            .get_typed_func::<i32, ()>(&mut second_store, "write")?
+            .call(&mut second_store, 0x5566_7788)
+            .unwrap_err();
+        let err = format!("{err:?}");
+        assert_transaction_conflict(&err);
+
+        *released = false;
+        ready.notify_one();
+        drop(released);
+        first.join().unwrap()?;
+
+        wasmtime::_internal::transaction_persistence::recover_file_backed_tmemory_for_test(
+            &tx_log_path,
+            &tmemory_path,
+            1,
+            Some(1),
+        )?;
+        assert_tmemory_file_bytes(&tmemory_path, 0, &0x1122_3344u32.to_le_bytes())?;
+
+        Ok(())
+    }
 }
