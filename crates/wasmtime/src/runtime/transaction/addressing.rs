@@ -172,8 +172,6 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + core::fmt::Debug {
     /// `K::Addressing`. Each mode's is `BuildComponents<Self>`, the build's
     /// selection of the other components.
     type Components: TransactionComponents<Addressing = Self>;
-    /// Machine word of a transactional reference in Wasm and libcalls.
-    type RefBits: Copy + Eq + core::fmt::Debug + Into<u64>;
     /// Per-Store mutator state, kept behind one lock in the transaction state.
     type Mutator: Default + Send + core::fmt::Debug;
     /// Other per-Store mode state (direct commit publication state in offset
@@ -668,7 +666,6 @@ impl Addressing for ObjectTableAddressing {
     const EXCEPTION_PAYLOAD_CONVERTS: bool = false;
 
     type Components = super::BuildComponents<Self>;
-    type RefBits = wasmtime_environ::TransactionRefBits;
     type Mutator = super::state::TableMutatorState;
     type StateExt = ();
 

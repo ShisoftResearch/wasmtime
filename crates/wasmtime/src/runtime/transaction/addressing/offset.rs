@@ -18,7 +18,6 @@ impl Addressing for PersistentOffset {
     const EXCEPTION_PAYLOAD_CONVERTS: bool = true;
 
     type Components = super::super::BuildComponents<Self>;
-    type RefBits = wasmtime_environ::TransactionRefBits;
     type Mutator = super::super::state::DirectMutatorState;
     type StateExt = super::super::state::DirectStateExt;
 

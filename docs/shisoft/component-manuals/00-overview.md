@@ -232,7 +232,10 @@ Remaining non-test gates at `refactor/components-generic-2026-11-21` (lines
 matching `feature *= *"transaction-` under `crates/`, excluding `tests.rs`,
 `*_tests.rs`, `*_tests/`, `tests/` and `test_support.rs`; a line naming two
 groups counts in both). Total over all files 1309, non-test 892 (from 1327
-and 910 at `db8a3000ff`, 1421 and 1003 at `468c6a2490`):
+and 910 at `db8a3000ff`, 1421 and 1003 at `468c6a2490`). The pre-freeze
+addressing steps (`refactor/pre-freeze-addressing-2026-11-21`: the
+`cfg_select!` selections, the GC record format types) bring the totals to
+1295 and 878; the rows below are the counts before them:
 
 | Feature group | Non-test gates | What remains |
 | --- | --- | --- |

@@ -573,7 +573,6 @@ pub(crate) trait Addressing: 'static + Sized + Send + Sync + Debug {
                                        // TransactionStateG<Self::Components>. The bundle
                                        // bounds its mode by MutatorAddressing, which generic
                                        // state code (state/mutator.rs) calls
-    type RefBits;
     type Mutator;                      // per-Store mutator state (offset: direct mutator)
     type StateExt;                     // extra fields of TransactionStateG<K>
     type PreparedCommit; type CommitAdmission; type Targets;
@@ -750,7 +749,7 @@ Source: the addressing interface study
 | Owner | Members | Count | Consumers | Provided type proposed (1.4) |
 | --- | --- | --- | --- | --- |
 | **Addressing proper: facts about the word** | `KIND`, `RELOCATION`, `MUTABLE_HOMES`, `OUT_OF_PLACE_HISTORY_IN_RECORDS`, `ROOT_SLOT_BYTES` | 5 consts | `components.rs` mirrors, compatibility matrix, recovery root decoding | stays on `Addressing` |
-| **Addressing proper: stateless codec** | `classify_ref`, `is_persistent_ref`, `names_no_object`, `encode_volatile`, `encode_extern`, `extern_bridge_handle`, `detached_volatile_handle` (`ReferenceAddressing`), `decode_root_slot` (`RecoveryAddressing`); type `RefBits` | 8 fns, 1 type | `vm/libcalls.rs`, recovery | stays (`RefBits` would become a word newtype `type Ref`) |
+| **Addressing proper: stateless codec** | `classify_ref`, `is_persistent_ref`, `names_no_object`, `encode_volatile`, `encode_extern`, `extern_bridge_handle`, `detached_volatile_handle` (`ReferenceAddressing`), `decode_root_slot` (`RecoveryAddressing`); the word is `wasmtime_environ::TransactionRefBits` (a cfg alias, `u64` or `u32`), not a member | 8 fns | `vm/libcalls.rs`, recovery | stays (a per-mode word newtype `type Ref` is after-freeze work) |
 | **Addressing proper: resolving a word against state** | `cached_identity`, `persistent_reference_for_object`, `object_id_for_ref`, `live_ref_value` | 4 fns | `vm/libcalls.rs`, `state.rs`, `promotion.rs` | stays |
 | **Addressing proper: reads and writes through a word** | all of `ObjectAccessAddressing` (selected mode only) | 5 fns | object builtins in `vm/libcalls.rs` | stays |
 | **Per-mode state** | types `Components`, `Mutator`, `StateExt` | 3 types | `TransactionStateG<K>` (M00 0.1.1) | stays |
@@ -1217,7 +1216,7 @@ sub-traits).
 1. **Mode type.** `T/addressing/<name>.rs`, declared in `T/addressing.rs`
    under the mode's feature with its `pub(crate) use` (as `offset.rs` is): a
    unit type implementing `Addressing` with every fact and associated type
-   (`Components = BuildComponents<Self>`, `RefBits`, `Mutator`, `StateExt`,
+   (`Components = BuildComponents<Self>`, `Mutator`, `StateExt`,
    `PreparedCommit`, `CommitAdmission`, `Targets`, `PublicationPlan`,
    `RecoveredInstall`, `HomeKey`, `Gc` (step 8), `MovingEpoch`), and the sub-traits
    `CommitAddressing`, `ReferenceAddressing`, `MutatorAddressing`,
