@@ -550,8 +550,29 @@ fn generated_tmemory_demo_matches_reference_observable_eight_result_tuple() -> R
     ];
     test.call(&mut store, &params, &mut results)?;
 
-    assert!(matches!(results[0], Val::I32(0)));
-    assert!(matches!(results[1], Val::I32(9)));
+    // Under the pessimistic policies the outer read of the write-owned
+    // aggregate aborts (code 9, value 0). Optimistic validation and timestamp
+    // ordering record a write (version or write timestamp) only when its
+    // transaction commits, and tid1 has not committed, so the outer read
+    // succeeds and sees the immutable field (code 0, value 1), as the Python
+    // file asserts. The schedule stays serializable: the outer reads nothing
+    // tid1 writes.
+    #[cfg(not(any(
+        feature = "transaction-cc-optimistic-validation",
+        feature = "transaction-cc-timestamp-ordering"
+    )))]
+    {
+        assert!(matches!(results[0], Val::I32(0)));
+        assert!(matches!(results[1], Val::I32(9)));
+    }
+    #[cfg(any(
+        feature = "transaction-cc-optimistic-validation",
+        feature = "transaction-cc-timestamp-ordering"
+    ))]
+    {
+        assert!(matches!(results[0], Val::I32(1)));
+        assert!(matches!(results[1], Val::I32(0)));
+    }
     assert!(matches!(results[2], Val::I32(0)));
     assert!(matches!(results[3], Val::I64(0)));
     assert!(matches!(results[4], Val::I32(0)));
