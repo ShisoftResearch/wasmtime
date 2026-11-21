@@ -1,4 +1,4 @@
-> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`.
+> Part of the [component interface manual](00-overview.md). Describes commit `9da5ed8d16`; the log-backend dispatch (4.1, 4.4) describes `refactor/dispatch-audit-2026-11-21`.
 
 # 4. Storage backends, durable region layout, and addressing
 
@@ -43,7 +43,7 @@ The backend is not one trait. It is a stack of four layers.
 | Block region | `BlockRegionBackend` (trait) | `br.rs` | Chunk allocation and block metadata over a region image. |
 | GC view | `PersistentGcRegion` (trait) | `br.rs` | Block-metadata access and retirement for the persistent collector. |
 | Log storage | `DurableRegionStorage` (trait) | `transaction/persist.rs` | Streams, appends, commit marking, recovery snapshot. |
-| Log backend | `TxDurableLogBackend` (trait) | `transaction/persist.rs` | What `TxDurableLog` calls; implemented by `DurableRegionLog<R>` for any `R: DurableRegionStorage`. |
+| Log backend | `TxDurableLogBackend` (trait) | `transaction/persist.rs` | What `TxDurableLog` calls, through a trait object (4.4); implemented by `DurableRegionLog<R>` for any `R: DurableRegionStorage` and by `MultiRegionDurableLogBackend<R>` for region sets. |
 | Linear memory | `TMemoryBackendStorage` (trait) | `vm/memory/tmemory.rs` | Byte view for transactional linear memory (`tmemory`). |
 
 Concrete implementations:
@@ -56,6 +56,7 @@ Concrete implementations:
 | `DaxPmemBlockRegion` | `br.rs` | `BlockRegionBackend` (`br.rs`), `PersistentGcRegion` (`br.rs`), `DurableRegionStorage` (`persist.rs`) |
 | `FileBackedMemoryBlockRegion` | `br.rs` | `BlockRegionBackend` (`br.rs`), `PersistentGcRegion` (`br.rs`), `DurableRegionStorage` (`persist.rs`) |
 | `InMemoryTxDurableLog` | `transaction/persist.rs` | `TxDurableLogBackend` (`persist.rs`); volatile |
+| `MultiRegionDurableLogBackend<R>` | `transaction/persist_region_set.rs` | `TxDurableLogBackend`; routes a bound publication to one `DurableRegionLog<R>` of the set |
 | `VMemory`, `DaxPmemMemory`, `FileBackedMemory` | `vm/memory/tmemory.rs` | `TMemoryBackendStorage` |
 
 The Optane and CXL backends are **not** separate region types. Both use
@@ -466,6 +467,23 @@ The log itself is created by `TxDurableLog::create_persistent_for_execution`
 `DaxPmemBlockRegion::create_persistent_log_for_execution` (`br.rs`) and
 tag the cleanup identity `DaxPmem` (Optane) or `CxlPmem` (CXL)
 (`persist.rs`).
+
+**Dispatch.** `TxDurableLog` holds its backend as
+`Box<dyn TxDurableLogBackend>` (`TxDurableLog::with_backend`): volatile
+(`InMemoryTxDurableLog`), one file-backed or DAX region
+(`DurableRegionLog<FileBackedMemoryBlockRegion>`,
+`DurableRegionLog<DaxPmemBlockRegion>`), or a region set
+(`MultiRegionDurableLogBackend<_>`, also used for a retained cohort adopted
+by `from_pending_native_regions`). The sink's `publication_backend` returns
+the bound region as `&mut dyn TxDurableLogBackend`. Below the trait the calls
+are static (`DurableRegionLog<R>` is generic). The medium is chosen per Store
+at run time, so the state is not generic over it. A closed enum over these
+five backends was measured on Selene and not adopted: it does not reduce
+retired indirect branches (each `match` is a jump table) and its release A/B
+is up to 6.1% slower on Zero offset reads that make no backend call (M00
+0.1.2). Per Zero transaction the box costs about 66 backend method calls per
+offset write commit (43 on the object table), 3 per offset read-only
+transaction and none per read.
 
 ### Internal `TransactionConfig` constructors (`transaction/config.rs`)
 
@@ -1008,7 +1026,8 @@ This is how CXL was added (`docs/shisoft/2026-11-13-cxl-native-backend.md`).
    route is to reuse `DaxPmemBlockRegion` by wrapping the new mapping.
 3. Otherwise implement `BlockRegionBackend`, `PersistentGcRegion` and
    `DurableRegionStorage`. `DurableRegionLog<R>` then provides
-   `TxDurableLogBackend` for free (`persist.rs`).
+   `TxDurableLogBackend` for free (`persist.rs`), and `TxDurableLog::with_backend`
+   accepts it without a change to the log.
 4. Pin the backing with `StorageBackingPin` and route every mutation through the
    native mutation guard so execution ownership is enforced.
 
